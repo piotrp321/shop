@@ -34,8 +34,11 @@
 # Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check and order-expiry is active in the
 # namespace (the generator, a reindex), or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
-# (the list of addresses). Exit code: 0 the measurement is complete, 1 it failed, was refused or is incomplete (a Job that failed
-# or timed out, a crash of baseline.py or k6, no closing marker; an expected end at saturation is not a failure), 2 wrong arguments.
+# (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
+# it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
+# only the fallback. Exit code: 0 the measurement is complete, 1 it failed, was refused or is incomplete (a Job that failed
+# or timed out, a crash of baseline.py or k6, no closing marker, an ordered stage without its whole result; an expected end at
+# saturation is not a failure), 2 wrong arguments.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -140,6 +143,11 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' HUP INT TERM
 
+# The stages ordered of each Job (stages_problem: every one needs its whole result); hold: the seconds a Job keeps its pod
+# for the copy of its log (hold_results), polled every 15 s by wait_job.
+hold=600
+expected=
+expected_k6=
 script="$MEASURE_OUT/measure-job.sh"
 {
   echo 'set -u'
@@ -147,7 +155,10 @@ script="$MEASURE_OUT/measure-job.sh"
   echo 'apk add --no-cache curl > /dev/null'
   echo 'B="python3 /m/baseline.py"; API=http://varnish; STORE=http://store:3000'
   echo "mkdir -p /w; cd /w"
+  # The output goes to the log (Loki) and whole to /w/measure.log, which the pod keeps until wait_job copied it.
+  echo "stages() {"
   if has single; then
+    expected="single"
     echo "echo '##BEGIN single'"
     echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products --seed $seed || true"
     echo "need_file single single-urls.json"
@@ -163,6 +174,7 @@ script="$MEASURE_OUT/measure-job.sh"
       for r in $group_rates; do
         count=$((r * step))
         name="open-${group%%,*}-$r"
+        expected="$expected $name"
         echo "echo '##BEGIN $name'"
         echo "\$B urls \$API \$STORE $name-urls.json --listings $((count * per)) --products $count --seed $seed || true"
         echo "need_file $name $name-urls.json"
@@ -174,6 +186,7 @@ script="$MEASURE_OUT/measure-job.sh"
     done
   fi
   if has burst; then
+    expected="$expected burst"
     echo "echo '##BEGIN burst'"
     echo "\$B urls \$API \$STORE burst-urls.json --listings $((burst * 3)) --products $((burst * 3)) --seed $seed || true"
     echo "need_file burst burst-urls.json"
@@ -183,15 +196,21 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl; echo '##END burst'"
   fi
   echo "echo '##DONE'"
+  echo "}"
+  echo "stages 2>&1 | tee /w/measure.log"
+  echo "hold_results /w $hold"
 } > "$script"
 
-# wait_job <job> <log name>: waits for the Job, sampling the load of the node and pods every 15 s, and saves its log. The
-# measurement is complete only when the Job succeeded and its log has the closing marker ##DONE and no ##FAILED line
-# (log_problem); a failed or timed out Job, a crash of baseline.py or k6 and a log cut short set failed_job. The end of a k6 ramp at
-# saturation (exit 99) and baseline.py with failed requests (exit 1 with its meta file) are results, not failures.
+# wait_job <job> <log name> <directory in the pod> "<stages>": waits for the Job, sampling the load of the node and pods every
+# 15 s, and saves its whole log: once the stages are done (hold_results), it copies <directory>/measure.log from the pod and lets
+# the pod end; when the copy cannot be made, it falls back to kubectl logs. The measurement is complete only when the Job
+# succeeded, its log has the closing marker ##DONE and no ##FAILED line (log_problem) and every ordered stage has its whole
+# result (stages_problem); a failed or timed out Job, a crash of baseline.py or k6 and a log cut short set failed_job. The end of
+# a k6 ramp at saturation (exit 99) and baseline.py with failed requests (exit 1 with its meta file) are results, not failures.
 wait_job() {
   waited=0
   outcome=
+  copied=0
   while :; do
     state="$(kc get job "$1" -o jsonpath='{.status.succeeded}/{.status.failed}' 2> /dev/null < /dev/null || echo "?/?")"
     case "$state" in
@@ -199,12 +218,21 @@ wait_job() {
       */1 | */2) outcome=failed; break ;;
     esac
     [ "$waited" -lt "$timeout" ] || { outcome=timeout; break; }
+    if [ "$copied" = 0 ] && kc exec "job/$1" -- test -e "$3/ready" > /dev/null 2>&1 < /dev/null \
+      && kc exec "job/$1" -- cat "$3/measure.log" > "$MEASURE_OUT/$2.log" 2> /dev/null < /dev/null; then
+      copied=1
+      kc exec "job/$1" -- touch "$3/fetched" > /dev/null 2>&1 < /dev/null || true
+      continue
+    fi
     # The load of the node and of the pods, the Job of the measurement included (it takes part of the resources of the server).
     { date -u +%H:%M:%S; kc top pod --no-headers; kc top node --no-headers; } >> "$MEASURE_OUT/top.log" 2> /dev/null < /dev/null || true
     sleep 15
     waited=$((waited + 15))
   done
-  kc logs "job/$1" > "$MEASURE_OUT/$2.log" 2>&1 < /dev/null || true
+  if [ "$copied" = 0 ]; then
+    echo "measure: the whole log of $1 could not be copied from its pod; kubectl logs keeps only the end of a long log" >&2
+    kc logs "job/$1" > "$MEASURE_OUT/$2.log" 2>&1 < /dev/null || true
+  fi
   awk -v out="$MEASURE_OUT" '
     /^##BEGIN / { stage = $2; ext = "txt"; next }
     /^##URLS /   { ext = "urls.json"; next }
@@ -218,6 +246,12 @@ wait_job() {
     failed_job=1
   fi
   if problem="$(log_problem "$MEASURE_OUT/$2.log")"; then
+    :
+  else
+    echo "measure: the measurement of $1 is incomplete: $problem (log: $MEASURE_OUT/$2.log)" >&2
+    failed_job=1
+  fi
+  if problem="$(stages_problem "$MEASURE_OUT/$2.log" "$MEASURE_OUT" "$4")"; then
     :
   else
     echo "measure: the measurement of $1 is incomplete: $problem (log: $MEASURE_OUT/$2.log)" >&2
@@ -263,17 +297,19 @@ spec:
           configMap: {name: $config}
 EOF
   echo "measure: Job $job started at $(date -u +%H:%M:%S) UTC"
-  wait_job "$job" measure
+  wait_job "$job" measure /w "$expected"
 fi
 
 if has k6; then
   k6_script="$MEASURE_OUT/measure-k6-job.sh"
   {
     echo '. /m/lib.sh'
-    echo 'mkdir -p /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && cd load'
+    echo 'mkdir -p /tmp/r /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && cd load'
+    echo "stages() {"
     for run in $k6_runs; do
       name="${run%%:*}"
       mix="${run#*:}"
+      expected_k6="$expected_k6 k6-$name"
       echo "echo '##BEGIN k6-$name'"
       echo "rm -f /out/ramp.json /out/steady-rate"
       # No pipe: the exit code of k6 is kept (a pipe into tail would hide it); the end of the output is printed afterwards.
@@ -283,6 +319,9 @@ if has k6; then
       echo "echo '##JSONL k6-$name'; cat /out/ramp.json 2>&1; echo; echo '##END k6-$name'"
     done
     echo "echo '##DONE'"
+    echo "}"
+    echo "stages 2>&1 | tee /tmp/r/measure.log"
+    echo "hold_results /tmp/r $hold"
   } > "$k6_script"
   {
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-k6\ndata:\n  run.sh: |\n' "$config"
@@ -322,7 +361,7 @@ spec:
           emptyDir: {}
 EOF
   echo "measure: Job $job-k6 started at $(date -u +%H:%M:%S) UTC"
-  wait_job "$job-k6" measure-k6
+  wait_job "$job-k6" measure-k6 /tmp/r "$expected_k6"
 fi
 
 [ "$failed_job" = 0 ] || exit 1
