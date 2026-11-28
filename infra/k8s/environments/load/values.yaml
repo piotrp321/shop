@@ -29,25 +29,29 @@ postgres:
   sharedBuffers: 1GB
   effectiveCacheSize: 3GB
 
-# The resources of prod (requests and limits), copied: a profile cannot include another one.
+# The resources of prod (requests and limits), copied: a profile cannot include another one (tests/test_load_profile.py compares them).
 resources:
-  postgres: { requests: { cpu: 500m, memory: 1Gi }, limits: { memory: 2Gi } }
-  redis: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 512Mi } }
-  elasticsearch: { requests: { cpu: "1", memory: 3Gi }, limits: { memory: 4Gi } }
-  rabbitmq: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 1Gi } }
-  garage: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
-  keycloak: { requests: { cpu: 500m, memory: 1536Mi }, limits: { memory: 2Gi } }
-  mailpit: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
-  api: { requests: { cpu: "1", memory: 512Mi }, limits: { memory: 2Gi } }
-  # Together as much as the one worker before: 500m, 512Mi of requests, 1Gi of limits.
-  worker: { requests: { cpu: 300m, memory: 320Mi }, limits: { memory: 640Mi } }
-  workerCommands: { requests: { cpu: 200m, memory: 192Mi }, limits: { memory: 384Mi } }
+  postgres: { requests: { cpu: 1250m, memory: 1Gi }, limits: { memory: 2Gi } }
+  # The request is maxmemory (128 MiB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
+  redis: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
+  elasticsearch: { requests: { cpu: 2400m, memory: 3Gi }, limits: { memory: 4Gi } }
+  rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
+  garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
+  # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; no allowance above the request.
+  keycloak: { requests: { cpu: 250m, memory: 1792Mi }, limits: { memory: 1792Mi } }
+  mailpit: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 256Mi } }
+  # 242 MiB at 16 of the heaviest requests at once (the panel export and the image upload are measured by the test of task 4): the limit
+  # stays 2 GiB, below the 16 x 256M of memory_limit that the threads could take.
+  api: { requests: { cpu: "1", memory: 384Mi }, limits: { memory: 2Gi } }
+  worker: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 640Mi } }
+  workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (small-fixes spec, D4).
-  store: { requests: { cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }
-  admin: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 128Mi } }
-  imgproxy: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
-  varnish: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 512Mi } }
+  store: { requests: { cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
+  # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
+  imgproxy: { requests: { cpu: 250m, memory: 64Mi }, limits: { memory: 512Mi } }
+  varnish: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   # The generator of the demo data (CronJob demo-data, enabled by the profile ci): not a pod of prod. The run of the profile medium

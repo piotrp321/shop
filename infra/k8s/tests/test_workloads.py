@@ -245,6 +245,11 @@ class WorkloadsTest(unittest.TestCase):
                 store = env_of(containers(by_logical(case, "Deployment")["store"])[0])
                 self.assertEqual(store["STORE_URL"], admin["VITE_STORE_URL"])
 
+    def assertFits(self, violations):
+        """One line per fault, with the name of the service and the sums, so that the output of `make check` says what to change."""
+        if violations:
+            self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
+
     def test_prod_fits_the_server(self):
         """The rule of the node (tests/budget.py: Z1 and D1 variant A): the limits of the steady pods of the shop and of the application
         monitoring (Alloy, its operator, kube-state-metrics, node-exporter), the system and the reserve of the node in the memory of the
@@ -252,12 +257,12 @@ class WorkloadsTest(unittest.TestCase):
         monitoring_cpu, monitoring_memory = monitoring_budget()
         self.assertGreater(monitoring_cpu, 0)
         self.assertGreater(monitoring_memory, 0)
-        self.assertEqual([], budget.violations(docs("prod"), monitoring_budget()))
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget()))
 
     def test_prod_fits_the_server_while_the_generator_runs(self):
         """The same rule with the generator of the demo data at its full limit and one pod of every Job that can run besides it (the
         scenario `generator` of tests/budget.py): the shop is closed then, but its pods run on."""
-        self.assertEqual([], budget.violations(docs("prod"), monitoring_budget(), generator=True))
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), generator=True))
 
     def test_ci_profile_is_light(self):
         es = env_of(containers(by_logical("ci", "StatefulSet")["elasticsearch"])[0])
@@ -352,7 +357,7 @@ class BudgetRuleTest(unittest.TestCase):
             copy.append(extra)
         self.assertCaught(change, "extra (mailpit): no memory limit")
 
-    def test_a_sidecar_and_an_init_container_are_counted_and_need_a_limit(self):
+    def test_a_sidecar_is_counted_and_every_container_needs_a_limit(self):
         def sidecar(copy):
             budget.containers(budget.find(copy, "Deployment", "store")).append(
                 {"name": "sidecar", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "6Gi"}}})
@@ -367,11 +372,6 @@ class BudgetRuleTest(unittest.TestCase):
             spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}}}]
         self.assertCaught(init, "store (wait): no memory limit")
-
-        def big_init(copy):
-            spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
-            spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "9Gi"}}}]
-        self.assertCaught(big_init, "exceed the memory of the node")
 
     def test_a_workload_of_a_kind_the_budget_does_not_count(self):
         def change(copy):
@@ -392,6 +392,12 @@ class BudgetRuleTest(unittest.TestCase):
         def change(copy):
             budget.find(copy, "CronJob", "queue-check")["spec"]["concurrencyPolicy"] = "Allow"
         self.assertCaught(change, "queue-check: its Jobs may run in parallel", generator=True)
+
+    def test_the_init_container_of_a_job_that_works_there_is_counted(self):
+        def change(copy):
+            spec = budget.pod_spec(budget.find(copy, "CronJob", "queue-check"))
+            spec["initContainers"] = [{"name": "work", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "9Gi"}}}]
+        self.assertCaught(change, "queue-check 9.00 GiB", generator=True)
 
     def test_the_requests_of_cpu(self):
         def change(copy):

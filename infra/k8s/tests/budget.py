@@ -107,8 +107,9 @@ def heap(container):
 
 
 def pod(doc, problems, who):
-    """(request, limit, CPU request) of the memory of one pod of the workload: the larger of the sum of the containers and of the largest
-    init container. A container without the memory limit or the requests is a problem: the budget cannot count it."""
+    """(request, limit, CPU request) of the memory of one pod of the workload: the sum of the containers; of a Job also the largest init
+    container if it is larger, because a Job works there. A container without the memory limit or the requests is a problem: the budget
+    cannot count it."""
     spec = spec_of(doc)
 
     def sizes(container):
@@ -129,6 +130,8 @@ def pod(doc, problems, who):
 
     main = [sizes(c) for c in spec["containers"]]
     init = [sizes(c) for c in spec.get("initContainers", [])]
+    if doc["kind"] in STEADY_KINDS:
+        init = []
     request = max(sum(s[0] for s in main), max((s[0] for s in init), default=0))
     limit = max(sum(s[1] for s in main), max((s[1] for s in init), default=0))
     cpu = max(sum(s[2] for s in main), max((s[2] for s in init), default=0))
