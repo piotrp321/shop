@@ -33,7 +33,10 @@
     "elasticsearch",
     "postgres",
     "keycloak",
-    "resources"
+    "resources",
+    "redis",
+    "imgproxy",
+    "varnish"
   ],
   "properties": {
     "global": {
@@ -1132,6 +1135,48 @@
           "type": "integer",
           "minimum": 60,
           "description": "The time limit of a Job of the CronJob reindex, in seconds."
+        }
+      }
+    },
+    "redis": {
+      "type": "object",
+      "required": [
+        "maxmemory"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "maxmemory": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(kb|mb|gb)$",
+          "description": "maxmemory of Redis (an argument of the command), with the policy noeviction; the limit of the pod is at least twice that."
+        }
+      }
+    },
+    "imgproxy": {
+      "type": "object",
+      "required": [
+        "workers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "IMGPROXY_WORKERS: the images processed at once."
+        }
+      }
+    },
+    "varnish": {
+      "type": "object",
+      "required": [
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*[KMG]$",
+          "description": "VARNISH_SIZE: the malloc storage of the cache (the image reads it)."
         }
       }
     }

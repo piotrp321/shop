@@ -246,6 +246,22 @@ postgres:
   sharedBuffers: 128MB
   effectiveCacheSize: 512MB
 
+# Redis keeps sessions and the counters of the rate limiters, and every key has a TTL but none is a cache: a key that disappears is a user
+# logged out or a limit that opens. So maxmemory with the policy noeviction (set in the arguments of the container, as in compose): a full Redis
+# refuses writes and answers reads, instead of being killed by the limit of the pod and losing everything. The pod needs 2 x maxmemory + overhead
+# (the copy of the pages while the RDB is written); the size is a start, to be measured with MEMORY USAGE of the sessions and the limiters
+# (docs/features/runtime-config/spec.md, "Redis").
+redis:
+  maxmemory: 128mb
+
+# imgproxy takes 2 workers per CPU it sees by default (16 on the server, more on a machine with more cores), each with an image of up to 50 MP in memory.
+imgproxy:
+  workers: 4
+
+# The malloc storage of Varnish (the image defaults to 100M); the pod has to hold it with the threads and the transient storage.
+varnish:
+  size: 256M
+
 keycloak:
   javaHeap: -Xms256m -Xmx768m
   # The mail of the realms shop and backoffice (e-mail verification, password reset, make -C infra/k8s create-admin),
