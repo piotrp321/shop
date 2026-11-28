@@ -1,5 +1,6 @@
 #!/bin/sh
-# Functions of measure.sh that are tested alone (tests/test_measure.py); also copied into the Jobs (k6_outcome, baseline_outcome).
+# Functions of measure.sh that are tested alone (tests/test_measure.py); also copied into the Jobs (k6_outcome, baseline_outcome,
+# need_file, hold_results).
 # POSIX sh, no side effects on sourcing.
 
 # k6_runs_valid "<runs>": every run is name:kind:share[,kind:share...] with a name of [a-z0-9-], a kind that only reads
@@ -71,4 +72,28 @@ log_problem() {
   fi
   grep -q '^##DONE$' "$1" || { echo "no ##DONE: the Job stopped before the last stage"; return 1; }
   return 0
+}
+
+# stages_problem <log> <directory> "<stages>": prints the ordered stages without a whole result and returns 1; returns 0 when every
+# one has it. A whole result = the lines ##BEGIN <stage> and ##END <stage> in the log and a non-empty <directory>/<stage>.jsonl. A log
+# cut to its end (the rotation of the kubelet keeps only the end of a long log in kubectl logs) loses the first stages.
+stages_problem() {
+  sp_missing=""
+  for sp_stage in $3; do
+    if ! grep -qx "##BEGIN $sp_stage" "$1" 2> /dev/null || ! grep -qx "##END $sp_stage" "$1" 2> /dev/null || [ ! -s "$2/$sp_stage.jsonl" ]; then
+      sp_missing="$sp_missing $sp_stage"
+    fi
+  done
+  [ -z "$sp_missing" ] || { echo "no whole result of the stage(s):$sp_missing"; return 1; }
+}
+
+# hold_results <directory> <seconds>: the end of a Job. Marks <directory>/ready and keeps the pod running until wait_job has
+# copied the whole log (<directory>/measure.log, by kubectl exec) and made <directory>/fetched, at most <seconds>.
+hold_results() {
+  : > "$1/ready"
+  hr_waited=0
+  while [ ! -e "$1/fetched" ] && [ "$hr_waited" -lt "$2" ]; do
+    sleep 1
+    hr_waited=$((hr_waited + 1))
+  done
 }
