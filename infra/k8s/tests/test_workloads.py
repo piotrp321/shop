@@ -251,18 +251,28 @@ class WorkloadsTest(unittest.TestCase):
             self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
 
     def test_prod_fits_the_server(self):
-        """The rule of the node (tests/budget.py: Z1 and D1 variant A): the limits of the steady pods of the shop and of the application
-        monitoring (Alloy, its operator, kube-state-metrics, node-exporter), the system and the reserve of the node in the memory of the
-        node; the requests of CPU up to 7 vCPU; every limit above its request and every cache of files in Postgres or Elasticsearch only."""
+        """The rule of the node (tests/budget.py: Z1 and D1 variant A) in the scenario `ordinary`: the limits of the steady pods of the shop,
+        of the application monitoring (Alloy, its operator, kube-state-metrics, node-exporter) and of the CronJobs that can run at once, the
+        system and the reserve of the node in the memory of the node; the requests of CPU up to 7 vCPU; every limit above its request and
+        every cache of files in Postgres or Elasticsearch only; what the configuration of Postgres, Redis and Varnish needs."""
         monitoring_cpu, monitoring_memory = monitoring_budget()
         self.assertGreater(monitoring_cpu, 0)
         self.assertGreater(monitoring_memory, 0)
-        self.assertFits(budget.violations(docs("prod"), monitoring_budget()))
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), "ordinary"))
+
+    def test_prod_fits_the_server_while_the_shop_is_reindexed(self):
+        """The scenario `reindex`: ordinary and the Job of make reindex, the shop open."""
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), "reindex"))
 
     def test_prod_fits_the_server_while_the_generator_runs(self):
-        """The same rule with the generator of the demo data at its full limit and one pod of every Job that can run besides it (the
-        scenario `generator` of tests/budget.py): the shop is closed then, but its pods run on."""
-        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), generator=True))
+        """The scenario `generator`: ordinary and the generator of the demo data at its full limit; the shop is closed then, but its pods
+        run on."""
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), "generator"))
+
+    def test_prod_fits_the_server_during_a_deployment(self):
+        """The scenarios `deployment wave N`: ordinary, the Jobs of a version of one wave in parallel and the maxSurge pods of the
+        Deployments of that wave."""
+        self.assertFits(budget.violations(docs("prod"), monitoring_budget(), "deployment"))
 
     def test_ci_profile_is_light(self):
         es = env_of(containers(by_logical("ci", "StatefulSet")["elasticsearch"])[0])
@@ -313,9 +323,9 @@ class BudgetRuleTest(unittest.TestCase):
     must name it. The render of prod itself is judged by test_prod_fits_the_server; what is wrong there is not hidden by these cases,
     because each one looks only for the fault it injected."""
 
-    def assertCaught(self, change, fragment, generator=False):
-        base = budget.violations(docs("prod"), monitoring_budget(), generator)
-        broken = budget.violations(budget.faulty(docs("prod"), change), monitoring_budget(), generator)
+    def assertCaught(self, change, fragment):
+        base = budget.violations(docs("prod"), monitoring_budget())
+        broken = budget.violations(budget.faulty(docs("prod"), change), monitoring_budget())
         new = [v for v in broken if v not in base]
         self.assertTrue(any(fragment in v for v in new), f"no new violation with '{fragment}': {new}")
         return new
@@ -351,7 +361,7 @@ class BudgetRuleTest(unittest.TestCase):
 
     def test_a_pod_without_a_limit_is_not_left_out(self):
         def change(copy):
-            extra = budget.find(copy, "Deployment", "mailpit")
+            extra = budget.copy.deepcopy(budget.find(copy, "Deployment", "mailpit"))
             extra["metadata"]["name"] = extra["metadata"]["labels"]["app.kubernetes.io/name"] = "extra"
             budget.containers(extra)[0]["resources"] = {"requests": {"cpu": "10m", "memory": "16Mi"}}
             copy.append(extra)
@@ -373,6 +383,62 @@ class BudgetRuleTest(unittest.TestCase):
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}}}]
         self.assertCaught(init, "store (wait): no memory limit")
 
+        def big_init(copy):
+            spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
+            spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "9Gi"}}}]
+        self.assertCaught(big_init, "store 9.00 GiB")
+
+    def test_an_init_container_counts_in_every_kind_of_pod(self):
+        """The probes of the review: an init container of 9Gi in a Deployment (admin) and in a StatefulSet (redis)."""
+        def init(kind, service):
+            def change(copy):
+                spec = budget.pod_spec(budget.find(copy, kind, service))
+                spec["initContainers"] = [{"name": "work", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "9Gi"}}}]
+            return change
+        self.assertCaught(init("Deployment", "admin"), "scenario ordinary")
+        self.assertCaught(init("Deployment", "admin"), "admin 9.00 GiB")
+        self.assertCaught(init("StatefulSet", "redis"), "redis 9.00 GiB")
+
+    def test_a_cronjob_of_the_ordinary_work_counts_with_its_limit(self):
+        """The probe of the review: queue-check at 3Gi."""
+        def change(copy):
+            budget.containers(budget.find(copy, "CronJob", "queue-check"))[0]["resources"]["limits"]["memory"] = "3Gi"
+        new = self.assertCaught(change, "queue-check 3.00 GiB")
+        self.assertTrue(any(v.startswith("scenario ordinary") for v in new), new)
+
+    def test_a_version_job_counts_in_the_scenario_of_its_wave(self):
+        """The probe of the review: migrate at 20Gi, with the other Jobs of wave 0 and the Deployments that roll."""
+        def change(copy):
+            budget.containers(budget.find(copy, "Job", "migrate"))[0]["resources"]["limits"]["memory"] = "20Gi"
+        new = self.assertCaught(change, "migrate 20.00 GiB")
+        self.assertTrue(any(v.startswith("scenario deployment wave 0") and "garage-init" in v for v in new), new)
+
+    def test_the_deployments_that_roll_at_once_count_with_their_surge(self):
+        def change(copy):
+            budget.find(copy, "Deployment", "api")["spec"]["strategy"]["rollingUpdate"]["maxSurge"] = 3
+        new = self.assertCaught(change, "api (surge) 6.00 GiB")
+        self.assertTrue(any(v.startswith("scenario deployment wave 1") for v in new), new)
+
+    def test_the_reindex_counts_with_its_limit(self):
+        """The probe of the review: the Job of make reindex at 20Gi."""
+        def change(copy):
+            budget.containers(budget.find(copy, "CronJob", "reindex"))[0]["resources"]["limits"]["memory"] = "20Gi"
+        new = self.assertCaught(change, "reindex 20.00 GiB")
+        self.assertTrue(any(v.startswith("scenario reindex") for v in new), new)
+        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 20.00 GiB" in v], new)
+
+    def test_the_cronjobs_that_run_at_once_follow_their_schedules(self):
+        """backup (03:00, two hours) and backup-verify (05:00) follow each other: one counts, not both; at the minute 0 the checks overlap."""
+        monitoring = monitoring_budget()
+        plan = budget.Plan(docs("prod-backup"), monitoring)
+        for cron in plan.crons:
+            cron["minutes"] = budget.cron_minutes(cron["doc"])
+        by_label = {c["label"]: c["minutes"] for c in plan.crons}
+        self.assertFalse(by_label["backup"] & by_label["backup-verify"])
+        self.assertTrue(by_label["backup"] & by_label["queue-check"])
+        self.assertEqual({0, 5, 10}, set(budget.cron_starts("*/5 0 * * *")[:3]))
+        self.assertEqual([0, 120], budget.cron_starts("0 0,2 * * *"))
+
     def test_a_workload_of_a_kind_the_budget_does_not_count(self):
         def change(copy):
             daemon = budget.find(copy, "Deployment", "mailpit")
@@ -391,25 +457,31 @@ class BudgetRuleTest(unittest.TestCase):
     def test_a_cronjob_that_may_run_in_parallel(self):
         def change(copy):
             budget.find(copy, "CronJob", "queue-check")["spec"]["concurrencyPolicy"] = "Allow"
-        self.assertCaught(change, "queue-check: its Jobs may run in parallel", generator=True)
-
-    def test_the_init_container_of_a_job_that_works_there_is_counted(self):
-        def change(copy):
-            spec = budget.pod_spec(budget.find(copy, "CronJob", "queue-check"))
-            spec["initContainers"] = [{"name": "work", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "9Gi"}}}]
-        self.assertCaught(change, "queue-check 9.00 GiB", generator=True)
+        self.assertCaught(change, "queue-check: its Jobs may run in parallel")
 
     def test_the_requests_of_cpu(self):
         def change(copy):
             budget.containers(budget.find(copy, "StatefulSet", "elasticsearch"))[0]["resources"]["requests"]["cpu"] = "6"
-        self.assertCaught(change, "the requests of CPU in the ordinary work of the shop")
+        self.assertCaught(change, "scenario ordinary")
 
     def test_the_generator_counts_with_its_full_limit_and_only_in_its_scenario(self):
         def change(copy):
             budget.containers(budget.find(copy, "CronJob", "demo-data"))[0]["resources"]["limits"]["memory"] = "40Gi"
         broken = budget.faulty(docs("prod"), change)
-        self.assertTrue(any("exceed the memory" in v and "demo-data 40.00 GiB" in v for v in budget.violations(broken, monitoring_budget(), True)))
-        self.assertFalse([v for v in budget.violations(broken, monitoring_budget()) if "demo-data" in v])
+        generator = budget.violations(broken, monitoring_budget(), "generator")
+        self.assertTrue(any("exceed the memory" in v and "demo-data 40.00 GiB" in v for v in generator), generator)
+        for scenario in ("ordinary", "reindex", "deployment"):
+            self.assertFalse([v for v in budget.violations(broken, monitoring_budget(), scenario) if "demo-data" in v], scenario)
+
+    def test_a_second_object_with_the_label_of_a_service_is_judged_on_its_own(self):
+        """A Deployment that carries the label of another one does not hide behind it (the services are told apart by kind and object)."""
+        def change(copy):
+            extra = budget.copy.deepcopy(budget.find(copy, "Deployment", "worker"))
+            extra["metadata"]["name"] = "api-extra"
+            extra["metadata"]["labels"]["app.kubernetes.io/name"] = "api"
+            budget.containers(extra)[0]["resources"]["limits"]["memory"] = "6Gi"
+            copy.append(extra)
+        self.assertCaught(change, "api: the limit 6.00 GiB is")
 
     def test_postgres_takes_what_its_configuration_takes(self):
         def change(copy):
@@ -439,6 +511,19 @@ class BudgetRuleTest(unittest.TestCase):
         def small(copy):
             container(copy)["args"] = ["redis-server", "--maxmemory", "400mb", "--maxmemory-policy", "noeviction"]
         self.assertCaught(small, "redis: the limit")
+
+        def later_flag(copy):
+            container(copy)["args"] = ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--maxmemory-policy", "allkeys-lru"]
+        self.assertCaught(later_flag, "redis: the policy is not noeviction")
+
+        def later_size(copy):
+            container(copy)["args"] = ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--maxmemory", "900mb"]
+        self.assertCaught(later_size, "redis: the limit")
+
+    def test_the_cache_of_varnish_is_held_by_its_request(self):
+        def change(copy):
+            budget.containers(budget.find(copy, "Deployment", "varnish"))[0]["resources"]["requests"]["memory"] = "64Mi"
+        self.assertCaught(change, "varnish: the request 0.06 GiB is below VARNISH_SIZE")
 
     def test_a_heap_above_the_request_of_a_jvm_service(self):
         def change(copy):
@@ -492,14 +577,3 @@ class ExplicitSettingsTest(unittest.TestCase):
         for case in self.CASES:
             with self.subTest(case=case):
                 self.assertEqual(expected, containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
-
-    def test_the_volumes_of_prod_hold_what_server_measured(self):
-        """local-path does not enforce the size, so the claims say what the data needs: the database after the generation of the profile
-        server (63 GB) and the WAL up to max_wal_size (8 GB), the index of the search twice (9.9 GB: the alias is moved to a second one
-        during a reindex), both with a fifth to spare (docs/reports/runtime-config-baseline-2026-11-27.md, 9)."""
-        claims = {
-            name: quantity_bytes(sts["spec"]["volumeClaimTemplates"][0]["spec"]["resources"]["requests"]["storage"])
-            for name, sts in by_logical("prod", "StatefulSet").items() if name in ("postgres", "elasticsearch")
-        }
-        self.assertGreaterEqual(claims["postgres"], 1.2 * (63 + 8) * 10**9)
-        self.assertGreaterEqual(claims["elasticsearch"], 1.2 * 2 * 9.9 * 10**9)

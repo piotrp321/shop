@@ -8,22 +8,25 @@ and a margin: 1 GiB) do not exceed the memory of the node (22.9 GiB). Then all t
 gives back its own file cache at its own limit and the node never reaches the threshold of the eviction. The sum of the requests alone would
 not say that: it leaves out the transient allocations of the services that run together.
 
-Two scenarios, both over the same render:
-  steady     the Deployments and StatefulSets (replicas times the pods) and the monitoring: the ordinary work of the shop;
-  generator  steady, the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data, at its full limit)
-             and one pod of every CronJob that is not suspended: the Jobs that run besides it. The shop is closed then (the NetworkPolicy
-             shop-closed), but its pods run on and keep their limits. The Jobs of the CronJobs reindex, restore and load are not there:
-             `make reindex` takes the lock of `make generate`, the other two are started by hand. The Jobs of a version (migrate, backfill,
-             ...) run at a deployment, and a deployment does not happen while the generator runs (scripts/reindex.sh, runbook).
-The short Jobs of the CronJobs (seconds long) that run besides the ordinary work are in the scenario generator only; in steady they are
-covered by what the sum leaves of the node. A pod counts with its effective limit: the larger of the sum of its containers and of its largest init container
-(the init containers run one after another, before the containers).
+A pod counts with its effective limit, as Kubernetes counts it: the larger of the sum of its containers and of its largest init container
+(the init containers run one after another, before the containers), for every kind of workload. The scenarios are the sets of pods that
+can exist at the same time, each named in the message of an error with its components:
+  ordinary    the Deployments and StatefulSets (replicas times the pods), the monitoring, and the CronJobs that are not suspended and can run
+              at once: their schedules and activeDeadlineSeconds are laid over a day, a CronJob with concurrencyPolicy Forbid is one pod, and the
+              minute with the most memory counts (a CronJob without a deadline runs all the time);
+  reindex     ordinary and the Job of the suspended CronJob reindex (`make reindex`: the shop is open);
+  generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data, at its full
+              limit). The shop is closed then (the NetworkPolicy shop-closed), but its pods run on and keep their limits. It does not run
+              together with the reindex: both take the lock of scripts/shop-closed.sh;
+  deployment  ordinary, the Jobs of a version of one sync wave (migrate, ... run in parallel) and the extra pod of every Deployment of that wave
+              (rollingUpdate maxSurge), one scenario for every wave that has any.
+The CronJobs restore and load are started by hand and are in no scenario.
 """
 
 import copy
 import re
 
-from support import JOBS, REPO, containers, logical, name, pod_spec, quantity_bytes, quantity_cpu
+from support import JOBS, REPO, containers, logical, name, pod_spec, quantity_bytes, quantity_cpu, wave
 
 MIB = 2**20
 GIB = 2**30
@@ -43,6 +46,8 @@ POSTGRES_PROCESSES = 250 * MIB
 # Redis writes its RDB in a forked process whose pages are copied when they change: up to the size of the data, so the limit is twice the
 # maxmemory, and what a client buffer and the fragmentation add on top is the overhead.
 REDIS_OVERHEAD = 64 * MIB
+# Varnish keeps its cache (VARNISH_SIZE) in its own memory, and the threads, the VCL and the transient storage come on top.
+VARNISH_OVERHEAD = 64 * MIB
 
 # What a service may hold above its request: the transient allocations that were measured (docs/reports/runtime-config-baseline-2026-11-27.md,
 # 4.1 and 5.1), not a cache of files. Only Postgres and Elasticsearch get a cache of files in their limit (Z1); a limit of another service
@@ -59,7 +64,7 @@ TRANSIENT_ALLOWANCE = {
     "worker": 576 * MIB,
     "worker-commands": 336 * MIB,
     "redis": 384 * MIB,
-    "varnish": 448 * MIB,
+    "varnish": 192 * MIB,
     "mailpit": 224 * MIB,
     "admin": 112 * MIB,
 }
@@ -67,6 +72,7 @@ TRANSIENT_ALLOWANCE = {
 STEADY_KINDS = ("Deployment", "StatefulSet")
 # Everything that makes a pod. A kind of this list that the budget does not count is an error: a pod it leaves out is a pod it cannot see.
 POD_KINDS = ("Deployment", "StatefulSet", "DaemonSet", "ReplicaSet", "ReplicationController", "Job", "CronJob", "Pod")
+DAY = 1440
 
 
 def spec_of(doc):
@@ -95,6 +101,13 @@ def redis_bytes(value):
     return int(match.group(1)) * {"kb": 2**10, "mb": 2**20, "gb": 2**30}[match.group(2)]
 
 
+def varnish_bytes(value):
+    """A size of VARNISH_SIZE (K, M, G: powers of 1024)."""
+    match = re.fullmatch(r"(\d+)([KMG])", str(value).strip())
+    assert match, f"not a size of Varnish: {value}"
+    return int(match.group(1)) * {"K": 2**10, "M": 2**20, "G": 2**30}[match.group(2)]
+
+
 def heap(container):
     """-Xmx of a JVM container, in bytes (the options are in the variable of ES or of Keycloak), or None."""
     for variable in ("ES_JAVA_OPTS", "JAVA_OPTS_KC_HEAP"):
@@ -107,9 +120,9 @@ def heap(container):
 
 
 def pod(doc, problems, who):
-    """(request, limit, CPU request) of the memory of one pod of the workload: the sum of the containers; of a Job also the largest init
-    container if it is larger, because a Job works there. A container without the memory limit or the requests is a problem: the budget
-    cannot count it."""
+    """The sizes of one pod of the workload: (request, limit, CPU request) of the pod as Kubernetes counts it (the larger of the sum of
+    the containers and of the largest init container), and (request, limit) of the containers alone (what the service has for itself). A
+    container without the memory limit or the requests is a problem: the budget cannot count it."""
     spec = spec_of(doc)
 
     def sizes(container):
@@ -130,97 +143,175 @@ def pod(doc, problems, who):
 
     main = [sizes(c) for c in spec["containers"]]
     init = [sizes(c) for c in spec.get("initContainers", [])]
-    if doc["kind"] in STEADY_KINDS:
-        init = []
-    request = max(sum(s[0] for s in main), max((s[0] for s in init), default=0))
-    limit = max(sum(s[1] for s in main), max((s[1] for s in init), default=0))
+    main_request, main_limit = sum(s[0] for s in main), sum(s[1] for s in main)
+    request = max(main_request, max((s[0] for s in init), default=0))
+    limit = max(main_limit, max((s[1] for s in init), default=0))
     cpu = max(sum(s[2] for s in main), max((s[2] for s in init), default=0))
-    return request, limit, cpu
+    return {"request": request, "limit": limit, "cpu": cpu, "main_request": main_request, "main_limit": main_limit}
 
 
-def pods(docs, generator, problems):
-    """The pods of a scenario: a list of (name, kind, count, request, limit, CPU request)."""
-    found = []
-    for doc in docs:
-        kind = doc["kind"]
-        if kind not in POD_KINDS:
-            continue
-        who = f"{kind} {name(doc)}"
-        if kind in STEADY_KINDS:
-            count = doc["spec"].get("replicas", 1)
-        elif kind == "CronJob":
-            suspended = doc["spec"].get("suspend", False)
-            if label(doc) == "demo-data":
-                count = 1 if generator else 0
-            else:
-                count = 0 if suspended or not generator else 1
-            if not suspended and doc["spec"].get("concurrencyPolicy") != "Forbid":
-                problems.append(f"{who}: its Jobs may run in parallel (concurrencyPolicy is not Forbid), and the budget counts one pod")
-        elif kind == "Job" and label(doc) in JOBS:
-            count = 0
+def cron_field(text, low, high):
+    """The values of a field of a cron schedule: `*`, `*/n`, `a`, `a-b`, `a-b/n`, `a/n` and lists of them."""
+    values = set()
+    for part in text.split(","):
+        step = 1
+        if "/" in part:
+            part, step_text = part.split("/", 1)
+            step = int(step_text)
+        if part == "*":
+            first, last = low, high
+        elif "-" in part:
+            first, last = (int(x) for x in part.split("-", 1))
         else:
-            problems.append(f"{who}: a pod of the kind {kind} that the budget does not count")
-            continue
-        request, limit, cpu = pod(doc, problems, who)
-        found.append((label(doc), kind, count, request, limit, cpu))
-    return found
+            first = int(part)
+            last = high if step != 1 else first
+        values.update(range(first, last + 1, step))
+    return values
 
 
-def monitoring_pods(budget):
-    return [("monitoring", "Monitoring", 1, 0, budget[1], budget[0])]
+def cron_starts(schedule):
+    """The minutes of a day (0..1439) at which a CronJob starts: the minute and the hour fields, every day (days are not narrowed: the
+    schedule that runs less often is counted as if it ran every day)."""
+    minute, hour = schedule.split()[:2]
+    return sorted(h * 60 + m for h in cron_field(hour, 0, 23) for m in cron_field(minute, 0, 59))
 
 
-def violations(docs, monitoring, generator=False):
-    """The list of the faults of the budget of the node in the render `docs`, in the scenario steady (generator False) or generator.
-    monitoring is (CPU requests, memory limits) of the monitoring, as support.monitoring_budget() gives them. Empty: it fits."""
-    problems = []
-    found = pods(docs, generator, problems) + monitoring_pods(monitoring)
-    scenario = "with the generator and the Jobs that run besides it" if generator else "in the ordinary work of the shop"
+def cron_minutes(doc):
+    """The minutes of a day in which a pod of the CronJob can be running: from every start for its activeDeadlineSeconds (Forbid: one pod)."""
+    deadline = doc["spec"]["jobTemplate"]["spec"].get("activeDeadlineSeconds")
+    if deadline is None:
+        return set(range(DAY))
+    length = max(1, -(-deadline // 60))
+    if length >= DAY:
+        return set(range(DAY))
+    return {(start + i) % DAY for start in cron_starts(doc["spec"]["schedule"]) for i in range(length)}
 
-    # The pods one by one.
-    by_name = {}
-    for service, kind, count, request, limit, cpu in found:
-        if kind in STEADY_KINDS:
-            by_name[service] = (request, limit, cpu, doc_of(docs, service, kind))
-    for service, (request, limit, cpu, doc) in sorted(by_name.items()):
-        if service in CACHE_SERVICES:
-            continue
-        allowance = TRANSIENT_ALLOWANCE.get(service)
-        if allowance is None:
-            problems.append(f"{service}: no allowance of the transient memory in tests/budget.py; measure it and write it there")
-        elif limit - request > allowance:
+
+class Plan:
+    """What a render holds, sorted into the parts of the scenarios; `problems` are the faults that belong to no scenario."""
+
+    def __init__(self, docs, monitoring):
+        self.problems = []
+        self.steady = []  # one entry per Deployment or StatefulSet: dict(kind, object, label, doc, replicas, sizes)
+        self.crons = []  # the CronJobs that are not suspended: dict(label, doc, sizes)
+        self.manual = {}  # label -> sizes of the suspended CronJobs
+        self.version_jobs = []  # dict(label, wave, sizes)
+        self.monitoring = {"label": "monitoring", "limit": monitoring[1], "cpu": monitoring[0]}
+        for doc in docs:
+            kind = doc["kind"]
+            if kind not in POD_KINDS:
+                continue
+            who = f"{kind} {name(doc)}"
+            if kind in STEADY_KINDS:
+                self.steady.append({"kind": kind, "object": name(doc), "label": label(doc), "doc": doc,
+                                    "replicas": doc["spec"].get("replicas", 1), "sizes": pod(doc, self.problems, who)})
+            elif kind == "CronJob":
+                suspended = doc["spec"].get("suspend", False)
+                if not suspended and doc["spec"].get("concurrencyPolicy") != "Forbid":
+                    self.problems.append(f"{who}: its Jobs may run in parallel (concurrencyPolicy is not Forbid), and the budget counts one pod")
+                sizes = pod(doc, self.problems, who)
+                if suspended:
+                    self.manual[label(doc)] = sizes
+                else:
+                    self.crons.append({"label": label(doc), "doc": doc, "sizes": sizes})
+            elif kind == "Job" and label(doc) in JOBS:
+                self.version_jobs.append({"label": label(doc), "wave": wave(doc), "sizes": pod(doc, self.problems, who)})
+            else:
+                self.problems.append(f"{who}: a pod of the kind {kind} that the budget does not count")
+
+    def component(self, label_, sizes, count=1):
+        return {"label": label_, "limit": count * sizes["limit"], "cpu": count * sizes["cpu"]}
+
+    def ordinary(self):
+        """The steady pods, the monitoring and the CronJobs of the busiest minute of the day."""
+        parts = [self.component(s["label"], s["sizes"], s["replicas"]) for s in self.steady] + [self.monitoring]
+        busiest, at = [], 0
+        for minute in range(DAY):
+            active = [c for c in self.crons if minute in c["minutes"]]
+            if sum(c["sizes"]["limit"] for c in active) > sum(c["sizes"]["limit"] for c in busiest):
+                busiest, at = active, minute
+        crons = [self.component(c["label"], c["sizes"]) for c in busiest]
+        return parts, crons, f"{at // 60:02d}:{at % 60:02d}"
+
+    def scenarios(self):
+        for cron in self.crons:
+            cron["minutes"] = cron_minutes(cron["doc"])
+        base, crons, at = self.ordinary()
+        ordinary = base + crons
+        result = [("ordinary", f"steady pods and monitoring, and the CronJobs of {at} that run at once", ordinary, base)]
+        if "reindex" in self.manual:
+            result.append(("reindex", "ordinary and the Job of make reindex (the shop is open)", ordinary + [self.component("reindex", self.manual["reindex"])], base))
+        if "demo-data" in self.manual:
+            generator = self.component("demo-data", self.manual["demo-data"])
+            result.append(("generator", "ordinary and the generator of the demo data at its full limit (the shop is closed, its pods run on)",
+                           ordinary + [generator], base + [generator]))
+        surging = {}
+        for s in self.steady:
+            strategy = s["doc"]["spec"].get("strategy", {})
+            if s["kind"] == "Deployment" and strategy.get("type", "RollingUpdate") == "RollingUpdate":
+                surge = strategy.get("rollingUpdate", {}).get("maxSurge", 1)
+                surging.setdefault(wave(s["doc"]), []).append(self.component(f"{s['label']} (surge)", s["sizes"], surge))
+        jobs = {}
+        for j in self.version_jobs:
+            jobs.setdefault(j["wave"], []).append(self.component(j["label"], j["sizes"]))
+        for number in sorted(set(surging) | set(jobs)):
+            extra = jobs.get(number, []) + surging.get(number, [])
+            result.append((f"deployment wave {number}",
+                           f"ordinary, the version Jobs of the wave in parallel and the Deployments of the wave that roll at once (maxSurge): "
+                           f"{', '.join(c['label'] for c in extra)}", ordinary + extra, base))
+        return result
+
+
+def violations(docs, monitoring, scenario=None):
+    """The faults of the budget of the node in the render `docs`: those of single services, and those of every scenario (docstring of the
+    module), each with its scenario, the components and the sums in the message. monitoring is (CPU requests, memory limits) of the monitoring,
+    as support.monitoring_budget() gives them. `scenario` limits the result to the scenarios whose name starts so (and to the faults of single
+    services for "ordinary"). Empty: it fits."""
+    plan = Plan(docs, monitoring)
+    problems = list(plan.problems) + services(plan)
+    for name_, description, components, steady_cpu in plan.scenarios():
+        memory = sum(c["limit"] for c in components)
+        total = memory + SYSTEM_MEMORY + RESERVE_MEMORY
+        where = f"scenario {name_} ({description})"
+        if total > NODE_MEMORY:
+            parts = ", ".join(f"{c['label']} {gib(c['limit'])}" for c in sorted(components, key=lambda c: -c["limit"]) if c["limit"])
             problems.append(
-                f"{service}: the limit {gib(limit)} is {gib(limit - request)} above the request {gib(request)}, the measured transient "
-                f"allocations are {gib(allowance)}: the rest would be a cache of files, which only Postgres and Elasticsearch get")
-    problems += services(docs, by_name)
-
-    # The node.
-    memory = sum(count * limit for _, _, count, _, limit, _ in found)
-    total = memory + SYSTEM_MEMORY + RESERVE_MEMORY
-    if total > NODE_MEMORY:
-        parts = ", ".join(f"{service} {gib(count * limit)}" for service, _, count, _, limit, _ in sorted(found, key=lambda f: -f[2] * f[4]) if count * limit)
-        problems.append(
-            f"the limits of the memory {scenario}: {gib(memory)} (monitoring included) + system {gib(SYSTEM_MEMORY)} + reserve "
-            f"{gib(RESERVE_MEMORY)} = {gib(total)} exceed the memory of the node {gib(NODE_MEMORY)} by {gib(total - NODE_MEMORY)}; "
-            f"by service: {parts}")
-    steady_cpu = sum(count * cpu for service, kind, count, _, _, cpu in found if kind in STEADY_KINDS or kind == "Monitoring" or service == "demo-data")
-    all_cpu = sum(count * cpu for _, _, count, _, _, cpu in found)
-    if steady_cpu > CPU_STEADY:
-        problems.append(f"the requests of CPU {scenario}: {steady_cpu:.2f} vCPU (monitoring included) exceed {CPU_STEADY} vCPU")
-    if all_cpu > CPU_ALLOCATABLE:
-        problems.append(f"the requests of CPU {scenario}: {all_cpu:.2f} vCPU with the Jobs exceed {CPU_ALLOCATABLE} vCPU")
+                f"{where}: the limits of the memory {gib(memory)} (monitoring included) + system {gib(SYSTEM_MEMORY)} + reserve "
+                f"{gib(RESERVE_MEMORY)} = {gib(total)} exceed the memory of the node {gib(NODE_MEMORY)} by {gib(total - NODE_MEMORY)}; "
+                f"components: {parts}")
+        cpu = sum(c["cpu"] for c in components)
+        pods_cpu = sum(c["cpu"] for c in steady_cpu)
+        if name_ in ("ordinary", "generator") and pods_cpu > CPU_STEADY:
+            problems.append(
+                f"{where}: the requests of CPU of the steady pods and the monitoring{' and the generator' if name_ == 'generator' else ''} "
+                f"{pods_cpu:.2f} vCPU exceed {CPU_STEADY} vCPU")
+        if cpu > CPU_ALLOCATABLE:
+            problems.append(f"{where}: the requests of CPU {cpu:.2f} vCPU exceed the {CPU_ALLOCATABLE} vCPU of the node")
+    if scenario is not None:
+        problems = [p for p in problems if p.startswith(f"scenario {scenario}") or (scenario == "ordinary" and not p.startswith("scenario "))]
     return problems
 
 
-def doc_of(docs, service, kind):
-    return next(d for d in docs if d["kind"] == kind and label(d) == service)
-
-
-def services(docs, by_name):
-    """The rules of single services: what their configuration needs, and the settings that must agree with their limit."""
+def services(plan):
+    """The rules of single services: what their configuration needs, the transient allowance, and the settings that must agree with the limit.
+    A service is a Deployment or a StatefulSet, by its kind and the name of the object (the label can be shared or changed)."""
     problems = []
-    for service, (request, limit, _, doc) in sorted(by_name.items()):
-        container = containers(doc)[0]
+    seen = {}
+    for s in plan.steady:
+        key = (s["kind"], s["object"])
+        if key in seen:
+            problems.append(f"{s['kind']} {s['object']}: twice in the render")
+        seen[key] = s
+        service, request, limit = s["label"], s["sizes"]["main_request"], s["sizes"]["main_limit"]
+        container = containers(s["doc"])[0]
+        if service not in CACHE_SERVICES:
+            allowance = TRANSIENT_ALLOWANCE.get(service)
+            if allowance is None:
+                problems.append(f"{service}: no allowance of the transient memory in tests/budget.py; measure it and write it there")
+            elif limit - request > allowance:
+                problems.append(
+                    f"{service}: the limit {gib(limit)} is {gib(limit - request)} above the request {gib(request)}, the measured transient "
+                    f"allocations are {gib(allowance)}: the rest would be a cache of files, which only Postgres and Elasticsearch get")
         if service == "postgres":
             problems += postgres(container, request, limit)
         elif service in ("elasticsearch", "keycloak"):
@@ -231,6 +322,8 @@ def services(docs, by_name):
                 problems.append(f"{service}: the request {gib(request)} is below its heap {gib(xmx)} (-Xmx), the heap is memory that cannot be reclaimed")
         elif service == "redis":
             problems += redis(container, request, limit)
+        elif service == "varnish":
+            problems += varnish(container, request, limit)
     return problems
 
 
@@ -260,21 +353,46 @@ def postgres(container, request, limit):
     return problems
 
 
+def last_value(args, flag):
+    """The value of the last `flag` in the arguments (Redis reads them in order, a later one wins), or None."""
+    for i in range(len(args) - 2, -1, -1):
+        if args[i] == flag:
+            return args[i + 1]
+    return None
+
+
 def redis(container, request, limit):
     """maxmemory with noeviction (no key may disappear: they are sessions and limiters), a pod that holds the copy of the fork."""
     args = container.get("args", [])
-    if "--maxmemory" not in args or "--maxmemory-policy" not in args:
+    memory, policy = last_value(args, "--maxmemory"), last_value(args, "--maxmemory-policy")
+    if memory is None or policy is None:
         return [f"redis: no --maxmemory or --maxmemory-policy in its arguments {args}: without a maxmemory a full Redis is killed by the memory limit and loses every key"]
-    maxmemory = redis_bytes(args[args.index("--maxmemory") + 1])
+    maxmemory = redis_bytes(memory)
     problems = []
-    if args[args.index("--maxmemory-policy") + 1] != "noeviction":
-        problems.append("redis: the policy is not noeviction: every key (a session, a limiter) is one that must not disappear")
+    if policy != "noeviction":
+        problems.append(f"redis: the policy is not noeviction (arguments {args}): every key (a session, a limiter) is one that must not disappear")
     if limit < 2 * maxmemory + REDIS_OVERHEAD:
         problems.append(
             f"redis: the limit {gib(limit)} is below 2 x maxmemory {gib(maxmemory)} + overhead {gib(REDIS_OVERHEAD)} "
             f"(the copy of the pages while the RDB is written)")
     if request < maxmemory:
         problems.append(f"redis: the request {gib(request)} is below maxmemory {gib(maxmemory)}: a full Redis is memory that cannot be reclaimed")
+    return problems
+
+
+def varnish(container, request, limit):
+    """The cache of Varnish is memory of the pod that cannot be reclaimed once it fills: the request holds it with the overhead."""
+    size = next((e.get("value") for e in container.get("env", []) if e["name"] == "VARNISH_SIZE"), None)
+    if size is None:
+        return ["varnish: no VARNISH_SIZE, so the cache is the default of the image"]
+    cache = varnish_bytes(size)
+    problems = []
+    if request < cache + VARNISH_OVERHEAD:
+        problems.append(
+            f"varnish: the request {gib(request)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(VARNISH_OVERHEAD)}: "
+            f"a full cache is memory that cannot be reclaimed")
+    if limit < cache + VARNISH_OVERHEAD:
+        problems.append(f"varnish: the limit {gib(limit)} is below VARNISH_SIZE {gib(cache)} + overhead {gib(VARNISH_OVERHEAD)}")
     return problems
 
 
