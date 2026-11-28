@@ -11,7 +11,7 @@ import unittest
 from support import REPO, by_logical, containers, env_of, of_kind, pod_spec, quantity_bytes
 
 CASES = ("prod", "prod-indexing", "ci", "load", "ci-indexing")
-REPLICAS = {"prod": 1, "prod-indexing": 4, "ci": 1, "load": 1, "ci-indexing": 4}
+REPLICAS = {"prod": 4, "prod-indexing": 4, "ci": 1, "load": 1, "ci-indexing": 4}
 BATCH_SIZES = {"prod": "500", "prod-indexing": "500", "ci": "500", "load": "500", "ci-indexing": "1000"}
 
 
