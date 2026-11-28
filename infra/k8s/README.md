@@ -334,6 +334,13 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   na `main`, uruchamia wdrożenie (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`), a po opublikowaniu
   nowego snapshotu włącza automatyczną synchronizację `root` (z `prune` i `selfHeal`, jak w
   `argocd/root.yaml`): `root` przywraca z gita automatyczną synchronizację `shop`, która wdraża nowy snapshot.
+- **Granice mapy strony** (`/api/v1/sitemap/product-chunks`): endpoint czyta wersję granic z tabeli `catalog_sitemap_cut`, nigdy ich nie liczy.
+  Wersję tnie komenda `catalog:sitemap:cut` (jedno zapytanie po kluczu głównym produktów, ok. 10 s przy 10 mln): na końcu Joba `migrate`
+  wdrożenia (przed startem nowego API), co godzinę CronJob `sitemap-cut` (minuta 20), na końcu `bin/seed-demo` i `bin/generate-demo` oraz
+  worker `worker-commands`, gdy porcja wersji przekroczy limit wierszy albo wersji brak. Druga instancja cięcia przy wziętej blokadzie
+  kończy z kodem 0 bez obliczenia; nieudany Job (`kubectl -n shop get jobs`, log przez `make -C infra/k8s status`) zostawia poprzednią wersję, która
+  jest dalej poprawna (granice to zakresy `id`), więc alertu nie ma. Bez wersji (wyczyszczona tabela) endpoint odpowiada 503 z `Retry-After`
+  i prosi worker o cięcie; ręczne cięcie to Job z CronJoba (`kubectl create job --from=cronjob/sitemap-cut`, zgoda użytkownika).
 - **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex
   KUBE_DIR=<katalog z kubeconfigiem>`. Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma
   więcej niż jeden shard (np. zbudowany przed modelem z jednym shardem; `setup` w Jobie `migrate` ostrzega o nim) i gdy indeks
@@ -805,7 +812,7 @@ make -C infra/k8s generate PROFILE=medium \
   połączenia przy zwalnianiu): ręczne usunięcie w „Po błędzie albo przerwaniu”.
 - Przebieg `generate`: sprawdzenia bez zmian, pytanie, blokada, reguła `shop-closed`, restart podów Traefika, sonda
   „zamknięty”, sekret puli zdjęć, usunięcie Joba `demo-data-run` poprzedniego przebiegu, generowanie (nowy Job
-  `demo-data-run`; skrypt tylko czeka), `open`. `open`: wyczyszczona pula `cache.sitemap`, indeksy Postgresa, alias wyszukiwarki, Job `load` ze ścieżkami
+  `demo-data-run`; skrypt tylko czeka), `open`. `open`: indeksy Postgresa, alias wyszukiwarki, Job `load` ze ścieżkami
   sklepu (strona główna, listing, produkt, wyszukiwarka, koszyk i checkout gościa), liczby produktów i zamówień
   (obejmują zamówienie checkoutu gościa `load-<n>@example.com`, które wygasa jak każde nieopłacone) i rozmiary, usunięcie
   reguły, sonda „otwarty”. `status` w tym czasie pokazuje zamknięcie i stan Joba.
