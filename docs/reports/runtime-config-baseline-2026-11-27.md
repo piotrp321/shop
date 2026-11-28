@@ -503,58 +503,54 @@ w `concurrent-run.sh` i `verify-run.sh`.
 ## 9. Zadanie 4: źródło wartości i budżet węzła (2026-11-28)
 
 Wartości w `infra/k8s/environments/prod/values.yaml` (i skopiowane do `load`), `charts/shop/values.yaml`, `docker-compose.yml`
-i `Caddyfile`. Reguła budżetu: `infra/k8s/tests/budget.py`, test `test_prod_fits_the_server` i
-`test_prod_fits_the_server_while_the_generator_runs`. Pomiar kryterium 3 (16 żądań API, 16 przetworzeń imgproxy, Redis
-z małym `maxmemory`) czeka na okno.
+i `Caddyfile`. Reguła budżetu: `infra/k8s/tests/budget.py`, testy `test_prod_fits_the_server*` w `test_workloads.py`. Pomiar
+kryterium 3 (16 żądań API, 16 przetworzeń imgproxy, Redis z małym `maxmemory`, odczyt istniejącej sesji przez sklep, `MEMORY USAGE`
+kluczy) idzie później na pełnym lokalnym profilu `server` (stos `perf-server`): `task4-limits-run.sh`, nie uruchamiany.
 
 | Wartość | Źródło |
 |---|---|
-| requesty i limity pamięci: Keycloak, sklep, API (limit bez zmiany), RabbitMQ, imgproxy, Garage, workery, Redis (limit bez zmiany), Varnish, Mailpit, admin | §5.1 i §4.1; Redis: request 128 Mi (nie 64 Mi z §5.1), bo `maxmemory` 128 mb to pamięć nieodzyskiwalna pełnego Redisa |
+| requesty i limity pamięci: Keycloak, sklep, API (limit bez zmiany), RabbitMQ, imgproxy, Garage, workery, Redis (limit bez zmiany), Mailpit, admin | §5.1 i §4.1; Redis: request 128 Mi (nie 64 Mi z §5.1), bo `maxmemory` 128 mb to pamięć nieodzyskiwalna pełnego Redisa |
+| Varnish: request 320 Mi, limit 512 Mi (bez zmiany) | `VARNISH_SIZE` 256M plus 64 MiB narzutu: pełny cache jest pamięcią nieodzyskiwalną (§5.1 dawało 64 Mi, co nie mieści cache) |
 | request CPU wszystkich usług, w tym Elasticsearch 2,4 i Postgres 1,25 | §5.4 |
 | generator (Job): request 384 Mi, 250m CPU, limit 4 GiB | §5.1 (request ze szczytu 304 MiB `medium` × 1,25); limit 4 GiB bez zmiany (decyzja właściciela) |
 | `maxmemory` 128 mb, `noeviction` | §5.1, D5; rozmiar do potwierdzenia `MEMORY USAGE` sesji i limiterów (§4.3) |
 | `IMGPROXY_WORKERS` 4 | §4.1 (248 MiB `anon` przy 16 równoległych), spec „Keycloak i imgproxy” |
 | `VARNISH_SIZE` 256M | §4.3 (szczyt `g_bytes` 0,9 MB), spec „Varnish” |
 | `num_threads` 16 | spec „API (FrankenPHP)”, Z5 (domyślnie 2 × CPU: 16 na serwerze) |
-| PVC `prod`: Postgres 100Gi, Elasticsearch 25Gi | baza 63 GB [PERF-0] + `max_wal_size` 8 GB, z zapasem 1/5; indeks 9,9 GB × 2 przy zamianie aliasu, z zapasem 1/5. `local-path` nie egzekwuje rozmiaru |
+| rozmiary PVC `prod` zostają (10Gi) | `volumeClaimTemplates` StatefulSetu są niezmienne, więc zmiana blokuje wdrożenie, a `local-path` i tak nie egzekwuje rozmiaru |
 | bez zmiany, czeka na D2/D3: sterta i limit Elasticsearcha (`-Xmx2g`, 4Gi), limit Postgresa (2Gi), `shared_buffers` (1GB), `effective_cache_size` (3GB), requesty pamięci Postgresa i Elasticsearcha | decyzja właściciela 2026-11-28 |
+| bez zmiany do reprezentatywnych pomiarów: limity generatora (4 GiB) i zadań cyklicznych (`job` 1 GiB, `backup` 1 GiB) | decyzja właściciela |
 
-Budżet węzła (limity pamięci, GiB; węzeł 22,9, system 2,8, rezerwa 1; wartości w `values.yaml` dziś):
+Budżet węzła: suma limitów pamięci składników scenariusza + system 2,8 GiB + rezerwa 1 GiB wobec 22,9 GiB. Pod liczy się jak
+w Kubernetesie: większy z sumy kontenerów i największego init containera, także w Deploymentach i StatefulSetach (init
+`wait-for` ma limit `job` 1 GiB). Scenariusze (nazwy jak w komunikacie testu), sumy limitów wartości `prod` z tej gałęzi:
 
-| Składnik | (a) praca zwykła | (b) generator i Joby obok |
-|---|---|---|
-| Elasticsearch 4, Postgres 2, API 2, Keycloak 1,75, sklep 1, RabbitMQ 0,75, workery 1, imgproxy, Varnish, Garage, Redis po 0,5, Mailpit 0,25, admin 0,125 | 14,875 | 14,875 |
-| monitoring (Alloy, operator, kube-state-metrics, node-exporter) | 1,375 | 1,375 |
-| generator `demo-data` (limit Joba) | – | 4 |
-| Joby CronJobów aktywnych (`cart-purge-expired`, `rate-limit-check`, `queue-check`, `order-expiry`: po 1 GiB, limit `job`) | – | 4 |
-| system + rezerwa | 3,8 | 3,8 |
-| **suma** | **20,05** (zapas 2,85) | **28,05** (ponad węzeł o 5,15) |
+| Scenariusz | Składniki | Suma z systemem i rezerwą | Wobec 22,9 GiB |
+|---|---|---|---|
+| `ordinary` | pody Deploymentów i StatefulSetów, monitoring 1,375, CronJoby z harmonogramów najbardziej obciążonej minuty (00:00: `cart-purge-expired` bez `activeDeadlineSeconds`, `rate-limit-check`, `queue-check`, `order-expiry`, po 1 GiB) | 25,55 | +2,65 |
+| `reindex` | ordinary i Job `reindex` (1 GiB), sklep otwarty | 26,55 | +3,65 |
+| `generator` | ordinary i `demo-data` (4 GiB) | 29,55 | +6,65 |
+| `deployment wave -1` | ordinary i `mailpit` (surge) | 25,80 | +2,90 |
+| `deployment wave 0` | ordinary i Joby `garage-init`, `migrate`, `keycloak-config` (po 1 GiB) | 28,55 | +5,65 |
+| `deployment wave 1` | ordinary i `maxSurge` siedmiu Deploymentów fali 1 (API 2, sklep, worker, worker-commands, imgproxy po 1, Varnish 0,5, admin 0,125; requesty CPU 9,16 vCPU ponad 8) | 32,17 | +9,27 |
+| `deployment wave 2` | ordinary i `initialize` | 26,55 | +3,65 |
+| `deployment wave 3` | ordinary i `purge-caches`, `backfill` | 27,55 | +4,65 |
 
-- Zestaw (b) wynika z `generate.sh` i chartu: wszystkie pody sklepu działają (skrypt wymaga gotowości wszystkich
-  workloadów, a zamknięcie sklepu to `NetworkPolicy shop-closed`, która nie zatrzymuje podów), jeden Job generatora
-  (`active_jobs` odmawia startu przy innym Jobie, poza trzema CronJobami krótkich kontroli), a obok mogą biec
-  CronJoby niewstrzymane: cztery wyżej (jedna sztuka każdy, `concurrencyPolicy: Forbid`) oraz `backup` i `backup-verify`,
-  gdy kopie są włączone (w `prod` dziś wyłączone: +2 GiB). `reindex` bierze tę samą blokadę co `generate`,
-  `restore` i `load` są wstrzymane i uruchamiane ręcznie. Joby wersji (`migrate`, `backfill`, …) biegną przy wdrożeniu,
-  a wdrożenia w trakcie generatora się nie robi (runbook).
-- Samo generowanie (bez Jobów obok) to 24,05 GiB: ponad węzeł o 1,15 GiB.
-- Przy wariancie startowym D2 (Postgres 3,75 GiB) zapas w (a) spada do 1,1 GiB, a (b) przekracza węzeł o 2,9 GiB (samo
-  generowanie) i 6,9 GiB (z Jobami).
-- Ocena bezpieczeństwa Jobów: izolacja przez limit cgroupy chroni inne usługi przed jednym Jobem, ale reguła sumy
-  limitów (b) jest niespełniona, więc gwarancji „wszystko naraz na limitach mieści się w pamięci” w oknie generatora nie ma.
-  Dane z `server` (24 h generowania przy limitach Postgres 2 / ES 4 / Job 4 GiB): `MemAvailable` węzła ≥ 13,3 GiB,
-  zero eksmisji i restartów, szczyt `anon` generatora 182 MiB, a 1,26 GiB jego cache to pliki odzyskiwalne (§1.2). Request 384 Mi
-  ustawia Job jako pierwszego kandydata do eksmisji przez kubelet (najbardziej ponad requestem) i do zabicia przez
-  jądro (najwyższy `oom_score_adj` wśród podów Burstable), czyli przy niedoborze pamięci przegrywa Job, nie Postgres
-  (dokumentacja Kubernetesa, nie sprawdzone na klastrze). To porządek skutków, nie gwarancja z reguły sumy limitów.
+- Pody stałe to 16,375 GiB, z monitoringiem 17,75, z systemem i rezerwą 21,55 (zapas 1,35 GiB); CronJoby
+  dokładają 4 GiB (limit `job` 1 GiB × 4), a init `wait-for` podnosi do 1 GiB limity imgproxy, workerów i worker-commands
+  (+1,5 GiB wobec samych kontenerów). Zakres: wartości `job` i zadań cyklicznych zostają do pomiarów, więc scenariusze
+  zostają czerwone; decyzja jest właściciela razem z D2/D3.
+- `backup` i `backup-verify` (1 GiB, 03:00 i 05:00, po 2 h) nie nakładają się na siebie; jeśli kopie zostaną włączone, w `ordinary`
+  liczy się jeden z nich w godzinach 03:00–07:00 (render `prod-backup`).
+- Z limitem Postgresa 3,75 GiB (D2) każda suma rośnie o 1,75 GiB.
+- Ocena bezpieczeństwa Jobów: izolacja przez limit cgroupy chroni inne usługi przed jednym Jobem, ale reguła sumy limitów
+  nie jest spełniona w żadnym scenariuszu z Jobem, więc gwarancji „wszystko naraz na limitach mieści się w pamięci” nie ma.
+  Dane z `server` (24 h generowania przy limitach Postgres 2 / ES 4 / Job 4 GiB): `MemAvailable` węzła ≥ 13,3 GiB, zero eksmisji
+  i restartów, szczyt `anon` generatora 182 MiB, a 1,26 GiB jego cache to pliki odzyskiwalne (§1.2). Request 384 Mi ustawia Job
+  jako pierwszego kandydata do eksmisji przez kubelet (najbardziej ponad requestem) i do zabicia przez jądro (najwyższy
+  `oom_score_adj` wśród podów Burstable), czyli przy niedoborze pamięci przegrywa Job, nie Postgres (dokumentacja Kubernetesa,
+  nie sprawdzone na klastrze). To porządek skutków, nie gwarancja z reguły sumy limitów.
 - Test budżetu na obecnych wartościach `prod` zgłasza trzy rzeczy Postgresa (D2): request 1 GiB i limit 2 GiB poniżej tego,
   co bierze konfiguracja (`shared_buffers` 1 GB + 4 × `maintenance_work_mem` 256 MB + 3 × `autovacuum_work_mem` 128 MB + ok. 250 MB
   procesów = 2,62 GiB) oraz `effective_cache_size` 3 GB ponad tym, co limit zostawia na cache. Pomija je dopiero D2.
-- Init containery Deploymentów (czekanie na usługi, zasoby `job` 256 Mi / 1 GiB) nie wchodzą do sumy stanu ustalonego
-  (zakończyły pracę); w Jobie liczy się większy z sumy kontenerów i największego init containera (backup pracuje w init).
-  Start wszystkich podów naraz po restarcie węzła (inity naraz) nie jest modelowany.
-- Wdrożenie przesuwa Deployment z `maxSurge: 1`: na czas rolloutu jest o jeden pod tego Deploymentu więcej (największe: API 2 GiB,
-  Keycloak 1,75 GiB); reguła tego nie liczy.
-- Zmiana `volumeClaimTemplates` istniejącego StatefulSetu (Postgres, Elasticsearch: 10Gi → 100Gi i 25Gi) jest odrzucana przez
-  Kubernetes (pole niezmienne): synchronizacja Argo CD tych dwóch StatefulSetów wymaga usunięcia ich z `--cascade=orphan`
-  (PVC zostają). Przed wdrożeniem za zgodą właściciela.
+- Reguła nie modeluje startu wszystkich podów naraz po restarcie węzła (inity naraz).

@@ -243,9 +243,10 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   - `values.yaml` – wspólne; wymagane wartości walidowane schematem (`values.schema.json`), więc brak np. sekretu SMTP
     przy `orderMail: brevo` kończy render (i synchronizację Argo) błędem z nazwą wartości;
   - `environments/prod/values.yaml` – domena, przełączniki D10, `clientIpHeader: CF-Connecting-IP`, zasoby na serwer
-    docelowy (8 vCore, 24 GB RAM): suma requestów CPU do 7 vCPU (limity CPU mogą je przekraczać), suma limitów pamięci
-    do 20 GB; `demoData` (profil, chwila odniesienia, sekret puli zdjęć, `minFreeGb`, limity czasu `medium` 6 h i `server`
-    24 h) z zasobami Joba poza tym budżetem;
+    docelowy (8 vCPU, 22,9 GiB RAM): suma requestów CPU do 7 vCPU, suma limitów pamięci wszystkich podów, które mogą istnieć
+    naraz, z systemem i rezerwą do 22,9 GiB (reguła i scenariusze: `docs/adr/runtime-resources.md`, test `infra/k8s/tests/budget.py`);
+    `demoData` (profil, chwila odniesienia, sekret puli zdjęć, `minFreeGb`, limity czasu `medium` 6 h i `server` 24 h)
+    z zasobami Joba liczonymi w scenariuszu generatora;
   - `environments/ci/values.yaml` – odchudzony profil smoke testu: hosty `*.localhost`, zwykłe sekrety, bez
     `ipAllowList` i bez `clientIpHeader`, minimalne requesty, sterta ES 512 MB, mniejsza sterta Keycloaka, poczta do Mailpita; mieści się na `ubuntu-latest` (16 GB RAM, 4 vCPU, 14 GB SSD).
 

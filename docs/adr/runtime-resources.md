@@ -29,18 +29,21 @@ worf.pl, jest oznaczone jako otwarte.
 
 ### Budżet pamięci (limity, GiB)
 
-Węzeł 22,9, system 2,8, rezerwa 1 (raport §9). Wartości z `infra/k8s/environments/prod/values.yaml`.
+Węzeł 22,9, system 2,8, rezerwa 1 (raport §9). Wartości z `infra/k8s/environments/prod/values.yaml`. Pod liczy się jak
+w Kubernetesie (większy z sumy kontenerów i największego init containera), a scenariusze to zbiory podów, które mogą istnieć
+naraz (`infra/k8s/tests/budget.py`): `ordinary` (pody stałe, monitoring i CronJoby, które mogą biec naraz według harmonogramów),
+`reindex`, `generator` (limit Joba 4) i `deployment wave N` (Joby wersji fali i `maxSurge` jej Deploymentów).
 
-| Składnik | (a) praca zwykła | (b) generator i Joby obok |
+| Scenariusz | Suma z systemem i rezerwą | Wobec węzła |
 |---|---|---|
-| Elasticsearch 4, Postgres 2, API 2, Keycloak 1,75, sklep 1, RabbitMQ 0,75, workery 1, imgproxy, Varnish, Garage i Redis po 0,5, Mailpit 0,25, admin 0,125 | 14,875 | 14,875 |
-| monitoring | 1,375 | 1,375 |
-| generator (limit Joba 4) | – | 4 |
-| Joby CronJobów (`cart-purge-expired`, `rate-limit-check`, `queue-check`, `order-expiry`: po 1) | – | 4 |
-| system + rezerwa | 3,8 | 3,8 |
-| **suma** | **20,05** (zapas 2,85) | **28,05** (ponad węzeł o 5,15) |
+| pody stałe 16,375 + monitoring 1,375 + system i rezerwa 3,8 (bez CronJobów) | 21,55 | zapas 1,35 |
+| `ordinary` (+ 4 CronJoby po 1) | 25,55 | +2,65 |
+| `reindex` | 26,55 | +3,65 |
+| `generator` | 29,55 | +6,65 |
+| `deployment wave -1`, `0`, `1`, `2`, `3` | 25,80; 28,55; 32,17; 26,55; 27,55 | +2,90; +5,65; +9,27; +3,65; +4,65 |
 
-Requesty pamięci: ok. 3,9 GiB usług poza Postgresem i Elasticsearchem (raport §5.1) plus Postgres 1 GiB i Elasticsearch 3 GiB.
+Requesty pamięci: ok. 3,9 GiB usług poza Postgresem i Elasticsearchem (raport §5.1; Varnish 320 Mi: cache 256M i narzut)
+plus Postgres 1 GiB i Elasticsearch 3 GiB.
 
 ### Budżet CPU
 
@@ -56,9 +59,9 @@ rezerwa superużytkownika 3. Zmierzone szczyty: `shop` 6, `keycloak` 6 przy impo
 
 ### Budżet dysku
 
-Wolumeny `prod` (`local-path` nie egzekwuje rozmiaru): Postgres 100Gi (baza 63 GB + `max_wal_size` 8 GB + 1/5 zapasu),
-Elasticsearch 25Gi (indeks 9,9 GB × 2 przy zamianie aliasu + 1/5). Zmierzony szczyt `/` przy generowaniu i reindeksie `server`:
-103,1 z 207 GB (50%) przy `max_wal_size` 1 GB; przy 8 GB ok. 53% (szacunek); granica 80% (raport §1.6, §5.4).
+Rozmiary wolumenów (10Gi Postgres i Elasticsearch) zostają: `volumeClaimTemplates` są niezmienne, więc ich zmiana blokuje wdrożenie,
+a `local-path` rozmiaru i tak nie egzekwuje. Zmierzony szczyt `/` przy generowaniu i reindeksie `server`: 103,1 z 207 GB (50%) przy
+`max_wal_size` 1 GB; przy 8 GB ok. 53% (szacunek); granica 80% (raport §1.6, §5.4).
 
 ### Ustawienia inne niż domyślne
 
@@ -80,7 +83,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | Redis `maxmemory`, `maxmemory-policy` | 128 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; bez limitu OOM kasuje wszystkie | raport §5.1, §9 |
 | `num_threads` FrankenPHP | 16 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
-| `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu | raport §4.3, §9 |
+| `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu; request poda 320 Mi (cache i narzut) | raport §4.3, §9 |
 | `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 100; zmierzony szczyt 6 | raport §4.2, §5.4 |
 
 Przerwane zapytanie (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5`. Przy pełnym Redisie API przepuszcza żądanie
@@ -102,9 +105,10 @@ bez limitu (alert `RateLimitsOff`), a sklep odpowiada 503 na nowe logowanie.
   - **D2/D3:** limit i request Postgresa (dziś 2 GiB i 1 GiB), sterta i limit Elasticsearcha (dziś `-Xmx2g`, 4 GiB) czekają
     na pomiar PERF-2B na worf.pl; wariant startowy Postgresa 3,75 GiB zmierzono tylko na `medium` (raport §8).
     Do tego czasu test budżetu zgłasza, że Postgres ma poniżej tego, co bierze jego konfiguracja (ok. 2,6 GiB).
-  - **Budżet z aktywnym generatorem:** w (b) reguła sumy limitów nie jest spełniona (przy samym generatorze ponad węzeł
-    o 1,15 GiB). Ochrona to request generatora 384 Mi, który ustawia go jako pierwszego do eksmisji, nie gwarancja
-    z reguły (raport §9).
+  - **Scenariusze z Jobami:** reguła sumy limitów jest niespełniona w każdym scenariuszu z CronJobami, reindeksem, generatorem
+    i wdrożeniem (tabela wyżej), także w `ordinary`; testy `test_prod_fits_the_server*` zostają czerwone do decyzji właściciela razem
+    z D2/D3, bez mechanizmu zatrzymywania podów. Ochrona generatora to request 384 Mi, który ustawia go jako pierwszego do eksmisji,
+    nie gwarancja z reguły (raport §9).
   - **Limity Joba generatora i zadań cyklicznych:** 4 GiB (szczyt `anon` 182 MiB na `server`) i 1 GiB czekają na
     reprezentatywny pomiar.
   - **Niepotwierdzone na `server`:** W15 w definicji D4, szczyt dysku, W14 i pomiar W3, W5, W6 po zmianie czekają na
