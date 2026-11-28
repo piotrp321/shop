@@ -85,7 +85,10 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   które z definicji się nie skalują (np. ładowanie całego katalogu do pamięci). Decyzje i kompromisy, które mogą
   istotnie ograniczyć skalowalność, zgłaszaj użytkownikowi. Nie wprowadzaj przedwcześnie złożonych optymalizacji,
   dodatkowych usług ani abstrakcji bez rzeczywistej potrzeby. Nie twierdź, że system spełnia wymagania wydajnościowe,
-  dopóki nie potwierdzą tego testy obciążeniowe.
+  dopóki nie potwierdzą tego testy obciążeniowe. Czas zmierzony na hoście, który w tym czasie obciążają inne stosy,
+  testy, przeglądy albo sesje, nie jest wynikiem pomiaru. Przed pomiarem czasów sesja sprawdza działające kontenery
+  (`docker ps`, także jednorazowe) i uzgadnia okno z sesjami pracującymi na tym hoście. Przebieg spod obciążenia raport
+  oznacza jako porównawczy i nie wyciąga z niego wniosków o wydajności.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji
   zachowujących dane ani zgodności ze starszą wersją wyłącznie dla ciągłości działania; wybierz proste wdrożenie,
