@@ -4,6 +4,8 @@
 // FrankenPHP in the API (D18): the payment simulator runs in the API container, and the webhook of a payment is delivered
 // to the same server that waits for the checkout. The result of the checkout at this concurrency is not a benchmark of the
 // checkout and not a throughput of the system. Writes /out/steady.json.
+// Exit code (k6): 0 a measurement at the rate; 99 no measurement at the rate: the generator dropped iterations of the read
+// scenario (no free virtual user when one was due; the threshold on dropped_iterations), the summary says how many.
 //
 //   STEADY_RATE (required)     iterations per second of the read and cart scenario
 //   CHECKOUT_VUS (required)    virtual users of the checkout scenario
@@ -26,7 +28,7 @@ const think = number('CHECKOUT_THINK_SECONDS', 0);
 const FLOWS = ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout'];
 const thresholds = {};
 reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', ...FLOWS.map((flow) => `flow:${flow}`)]);
-thresholds['dropped_iterations{scenario:read_steady}'] = [];
+thresholds['dropped_iterations{scenario:read_steady}'] = ['count==0'];
 thresholds['orders_placed{scenario:checkout}'] = [];
 thresholds['payments_started{scenario:checkout}'] = [];
 thresholds['iterations_done{scenario:checkout}'] = [];
@@ -91,9 +93,12 @@ export function handleSummary(summary) {
     },
     flows: Object.fromEntries(FLOWS.filter((flow) => flow !== 'checkout_cart' && flow !== 'checkout').map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)])),
   };
+  // The same rule as the threshold on dropped_iterations: the verdict says why a run that fails is no measurement.
+  result.measurement_at_rate = !(result.read_and_cart.dropped_iterations > 0);
   const text =
     table('Steady run: read and cart (maximum-throughput side)', [['scenario read_steady', result.read_and_cart.scenario], ['read', result.read_and_cart.kinds.read], ['cart', result.read_and_cart.kinds.cart], ...Object.entries(result.flows)]) +
     table(`Checkout at a limited concurrency of ${checkoutVus} (not a benchmark)`, [['scenario checkout', result.checkout.scenario], ['checkout_cart', result.checkout.flows.checkout_cart], ['checkout', result.checkout.flows.checkout]]) +
-    `\norders placed ${result.checkout.orders_placed}, payments started ${result.checkout.payments_started}, dropped iterations of the read scenario ${result.read_and_cart.dropped_iterations}\n`;
+    `\norders placed ${result.checkout.orders_placed}, payments started ${result.checkout.payments_started}, dropped iterations of the read scenario ${result.read_and_cart.dropped_iterations}\n` +
+    (result.measurement_at_rate ? 'verdict: a measurement at the rate\n' : `verdict: NOT a measurement at the rate: the generator dropped ${result.read_and_cart.dropped_iterations} iterations of the read scenario\n`);
   return { stdout: text, '/out/steady.json': JSON.stringify(result, null, 2) };
 }
