@@ -23,7 +23,7 @@ powtarza tych pomiarów, tylko je wskazuje. Liczby oznaczone [SZACUNEK] to ekstr
 | produkty: fraza 2-znakowa „qx”, fraza z samej interpunkcji `#!#` (#10–#12) | 0,3–1,5 s, licznik do 0,85 s | 4–15 s [SZACUNEK] | pg_trgm nie wyciąga trygramu: GIN zwraca 617 tys. kandydatów albo pełne przejście |
 | zamówienia i klienci: fraza `#!#` (#23, #24, #28) | 0,33–0,41 s i 40–52 ms | ok. 2 s przy 5 mln zamówień, ok. 0,5 s przy 1 mln klientów [SZACUNEK] | jak wyżej: fragment ma 3 znaki, ale pg_trgm nie wyciąga z niego trygramu |
 | kody rabatowe: aktywne użycia na wiersz (A4) | 15,6 ms ciepło, 176 ms zimno | ok. 80 ms ciepło, ok. 1 s zimno [SZACUNEK] | `count(*)` bez limitu na wiersz strony |
-| granice porcji mapy strony (#33, K6) | 0,55–1,3 s | 6–13 s [SZACUNEK] | `row_number()` po całym kluczu głównym; wynik trzyma pula `cache.sitemap` przez godzinę |
+| granice porcji mapy strony (#33, K6) | 0,55–1,3 s | 10,2 s (zmierzone) | `row_number()` po całym kluczu głównym, liczone poza żądaniem i publikowane w `catalog_sitemap_cut` |
 | front panelu (A3) | `useCursorPager` ignoruje spóźnione odpowiedzi, ale ich nie przerywa | – | brak `AbortController` w panelu |
 
 Indeksy `catalog_product` dziś: `(name, id)`, `(updated_at, id)`, te same dwa częściowe dla szkiców, częściowy
@@ -189,39 +189,43 @@ z budżetem (fragmenty bez trygramu mają zwykle mało trafień, więc i tak czy
 
 ### Granice mapy strony
 
-Gwarancje, niezależne od wybranego wariantu i od statystyk:
+Granice porcji liczy M0 poza ścieżką żądania i publikuje je jako jedną wersję; endpointy mapy strony tylko je czytają.
 
-- **G1, twardy limit:** odpowiedź porcji nigdy nie ma więcej niż `app.sitemap.row_limit` (50 000) produktów. Dziś
-  zapewnia to `LIMIT` w `DbalSitemapProductSource::publishedInRange` i tak zostaje.
+- **Obliczenie (M0):** jedno zapytanie `row_number()` po kluczu głównym `catalog_product` (identyfikatory na pozycjach
+  N + 1, 2N + 1, …). Jedno zapytanie widzi jeden stan danych, więc nie potrzebuje transakcji `REPEATABLE READ`.
+  Uruchamia je komenda `catalog:sitemap:cut`: w Jobie wdrożenia przed startem nowej wersji API (po migracjach), co
+  godzinę w CronJobie, na końcu generatora danych demo i seeda, oraz w workerze po wiadomości o przepełnieniu porcji
+  (G3).
+- **Publikacja:** wynik trafia do tabeli `catalog_sitemap_cut` jednym zapisem (granice, rozmiar porcji, liczba
+  produktów, chwila cięcia), więc czytający widzi poprzednią albo nową wersję, nigdy część. Błąd obliczenia albo zapisu
+  zostawia poprzednią wersję bez zmian.
+- **Równoległość:** komenda bierze blokadę doradczą PostgreSQL na czas obliczenia i zapisu; druga, która jej nie
+  dostanie, kończy się bez obliczenia (kod 0, komunikat), więc w danej chwili liczy jedna instancja.
+- **Odczyt:** lista porcji czyta opublikowaną wersję dla rozmiaru porcji z konfiguracji. Bez opublikowanej wersji
+  (pierwsze wdrożenie przed Jobem, ręcznie wyczyszczona tabela) endpoint `product-chunks` odpowiada 503 z `Retry-After`
+  i wysyła wiadomość o cięciu; to zachowanie awaryjne, normalne wdrożenie ma granice przed startem API.
+
+Gwarancje, niezależne od statystyk:
+
+- **G1, twardy limit:** odpowiedź porcji nigdy nie ma więcej niż `app.sitemap.row_limit` (50 000) produktów
+  (`LIMIT` w `DbalSitemapProductSource::publishedInRange`).
 - **G2, kompletność w chwili cięcia:** granice dzielą całą przestrzeń kluczy (pierwsza porcja bez początku, ostatnia
-  bez końca), więc każdy produkt należy do dokładnie jednej porcji; każda porcja ma w chwili cięcia najwyżej
-  `row_limit` produktów, sprawdzone odczytem kluczy, nie oszacowaniem. Cięcie złożone z kilku zapytań (M1, M2)
-  idzie w jednej transakcji tylko do odczytu na poziomie `REPEATABLE READ`, więc wszystkie zapytania widzą ten sam
-  stan danych mimo równoległych wstawień i usunięć; granice są ściśle rosnące, a granicą może być identyfikator
-  produktu usuniętego później (przedziały są po wartościach, nie po istniejących wierszach). Test: równoległe
-  wstawienia i usunięcia w trakcie cięcia, potem każdy produkt ze stanu transakcji w dokładnie jednej porcji
-  i każda porcja do `row_limit`.
-- **G3, zmiany po cięciu:** porcja, która między cięciem a odczytem urosła ponad `row_limit`, jest dziś obcinana
-  z ostrzeżeniem w logu do następnego cięcia (do godziny). Po zmianie takie przepełnienie dodatkowo unieważnia
-  wpis granic w `cache.sitemap`, ale tylko gdy porcja jest porcją zapisanego cięcia (`from` i `to` to kolejne wpisy
-  zapisanych granic albo otwarte końce); klucz ręczny albo ze starszego cięcia ich nie usuwa, więc skan dalej biegnie
-  najwyżej raz na godzinę. Następne pobranie indeksu mapy tnie od nowa. Test: przepełnienie po dodaniu
-  produktów do jednej porcji, potem pełna mapa bez braków.
+  bez końca), więc każdy produkt należy do dokładnie jednej porcji, także produkt dodany po cięciu; każda porcja ma
+  w chwili cięcia dokładnie N produktów (ostatnia najwyżej N), bo cięcie jest jednym zapytaniem na jednym stanie danych.
+  Granice są ściśle rosnące; granicą może być identyfikator produktu usuniętego później (przedziały są po wartościach).
+  Test: równoległe wstawienia i usunięcia w trakcie cięcia, potem każdy produkt ze stanu cięcia w dokładnie jednej
+  porcji i każda porcja do `row_limit`.
+- **G3, zmiany po cięciu:** porcja opublikowanej wersji (`from` i `to` to kolejne granice tej wersji albo otwarte końce),
+  która urosła ponad `row_limit`, jest obcinana z ostrzeżeniem w logu i wysyła wiadomość o cięciu; do publikacji nowej
+  wersji endpointy czytają poprzednią. Klucz ręczny albo ze starszego cięcia wiadomości nie wysyła. Test: przepełnienie
+  po dodaniu produktów do jednej porcji, przetworzenie wiadomości, potem pełna mapa bez braków.
+- **Aktualność:** wersja ma najwyżej godzinę przy działającym CronJobie; starsza wersja jest dalej poprawna według G1
+  i G2 (zmienia się tylko rozmiar porcji), a przepełnienie obsługuje G3.
 
-Sprawdzenie G2 czyta wszystkie klucze, więc każdy poprawny wariant ma koszt liniowy w liczbie produktów (indeks
-klucza głównego). Histogram statystyk może tylko zmniejszyć liczbę albo długość zapytań, nie koszt asymptotyczny.
-
-| Wariant | Zmiana | Koszt |
-|---|---|---|
-| M0 | dziś: `row_number()` po całym kluczu głównym w jednym zapytaniu | liniowy, jedno długie zapytanie (6–13 s przy 10 mln [SZACUNEK]) |
-| M1 | keyset od granicy do granicy: `WHERE id > :prev ORDER BY id OFFSET :n - 1 LIMIT 1` aż do końca | liniowy, dokładnie N na porcję, każde zapytanie krótkie (ok. 10 tys. wpisów indeksu) |
-| M2 | granice kandydujące z `pg_stats.histogram_bounds` (`SET STATISTICS` dla `catalog_product.id`), każda porcja sprawdzona licznikiem `LIMIT row_limit + 1` (odczyt samego indeksu); porcja ponad limit dzielona keysetem jak w M1 | liniowy jak M1; mniej zapytań; porcje około N zamiast dokładnie N |
-
-Wybór: najprostszy wariant, którego zimne obliczenie granic na `server` mieści się w budżecie zatwierdzonym przez
-właściciela (propozycja: maksimum W7, 2000 ms) i nie narusza P4. Jeśli żaden się nie mieści, decyzja właściciela
-z liczbami (np. budżet dla żądania robota raz na godzinę). M2 zmienia decyzję D1 w `docs/features/seo/spec.md`
-(„dokładnie N” na „około N, najwyżej `row_limit`”); kontrakt API (`product-chunks`, `products`) bez zmian w każdym
-wariancie. Pula `cache.sitemap` zostaje jako ochrona przed powtórzeniami, nie jako warunek wydajności.
+Zmierzone na `server` (10 mln produktów, raport `docs/reports/admin-queries-server-2026-11-28*`): M0 10,2 s przy
+mapie widoczności tabeli 75% (stan po generatorze), 3,1 s po `VACUUM`; keyset (M1) 85–118 s i 1,3 s w tych samych
+stanach, więc w zwykłym stanie tabeli M1 jest wolniejszy i odpada. Odczyt opublikowanych granic przez endpoint jest
+odczytem jednego wiersza. Kontrakt API (`product-chunks`, `products`) bez zmian poza 503 w zachowaniu awaryjnym.
 
 ### Front panelu
 
@@ -259,7 +263,7 @@ Podjęte przez właściciela:
 | D2 | Semantyka wyszukiwania zamówień i klientów bez zmian; wariant według kosztu (Z0, Z1). |
 | D3 | Histogram dopuszczalny wyłącznie jako optymalizacja; gwarancje G1–G3 obowiązują w każdym wariancie. |
 | D4 | Tempo mieszanki panelu do W7: 5 żądań na sekundę. |
-| D5 | Warianty po zadaniu 1: K1 z usuwaniem duplikatów gałęzi dodatkowej, F1 + F2, Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`), M1 z budżetem zimnego obliczenia granic 2000 ms. |
+| D5 | Warianty po zadaniu 1: K1 z usuwaniem duplikatów gałęzi dodatkowej, F1 + F2, Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`), granice mapy strony M0 liczone poza żądaniem i publikowane atomowo (zmierzone na `server`: M1 wolniejszy od M0 przy zwykłym stanie tabeli; decyzja właściciela 2026-11-28). |
 | D6 | Bez wyjątków od W7 i bez ograniczania funkcjonalności, dokładności wyszukiwania, sortowania, paginacji ani liczników. Fraza częsta skorelowana z sortem: rosnący budżet przejścia (zadanie 2); dział + szkice i dział + bez zdjęć: częściowe btree po kategorii (zadanie 3); dział + fraza średnia: test kandydatów zawężonych do poddrzewa (zadanie 3). Kopia kategorii głównej w `catalog_product_category` (dział + fraza częsta) odroczona do pomiaru na `server`. |
 | D7 | Kryterium P4 z progiem szumu: największa z wartości 2 × rozrzut bez panelu, 10% mediany bez panelu, 5 ms (p50) albo 10 ms (p95, p99). |
 | D8 | Koszt zapisu (P8) zaakceptowany warunkowo: zadanie 7 mierzy wpływ nowych indeksów na W20, przepustowość zapisów produktów i zasoby (rozmiar, pamięć, WAL, odczyty dysku). |

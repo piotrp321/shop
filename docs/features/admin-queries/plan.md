@@ -25,6 +25,7 @@ walidatorem planera przed zleceniem fali 2.
 | 2 | PERF-7-2, PERF-7-4 | PERF-7-2 zmergowane (7ec8414b); PERF-7-4 zmergowane (pełny `test` z Keycloakiem zielony w CI gałęzi epiku na 9866fb79); do PERF-7-7 na `server`: R1 (fraza częsta, sort `name`, szacunek ponad 2 s) i licznik frazy gęstej tylko w prefiksie porządku (przejście do 2 mln wierszy); PERF-7-5 w odwodzie (Z0): rusza tylko, gdy Z0 nie spełni P2 albo P4 na wspólnym profilu `server` |
 | 3 | PERF-7-3 | zmergowane (01452133, przegląd: 1 runda poprawek); do decyzji właściciela: fraza częsta nieobecna w dziale (zasada 5, R2; `rowerowa` szacunek ok. 3,9 s na `server`); do PERF-7-7: koszt przejścia małej kategorii, dział + szkice/bez zdjęć (szacunek ok. 0,4–0,5 s), licznik działu „bez zdjęć” ma tylko asercję planu (bez granicy wierszy) |
 | 4 | PERF-7-7 | wspólny lokalny profil `server` (D9) w generowaniu od 2026-11-28 na stosie `perf-server` (kod 9866fb79, limity pamięci z prod values, CPU i dysk hosta); pomiary przed i po na tych samych danych (przed: migracje epiku cofnięte, kod `main`), akceptacyjne zgrupowane po generowaniu |
+| 4a | PERF-7-8 | w toku: pomiar na `server` 2026-11-28 (dane wygenerowane, reindeks na modelu R, `demo-data:verify` OK): zimne cięcie M1 85–118 s i fraza częsta `nurkowania` ponad 30 s (500); właściciel zatwierdził M0 poza żądaniem z atomową publikacją; frazy: eksperyment z wąską projekcją i ocena ES jako modelu odczytu panelu (bez migracji bez zgody) |
 
 Kolumnę „Status” (zmergowane do gałęzi epiku, commit, zadanie odpadło) uzupełnia sesja orkiestrująca.
 
@@ -190,6 +191,20 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
       ]
     },
     {
+      "id": "PERF-7-8",
+      "title": "Granice mapy strony M0 poza żądaniem, publikowane atomowo",
+      "scope": "Według sekcji „Granice mapy strony” specyfikacji: M1 wycofany, `DbalSitemapProductSource::boundaries` jednym zapytaniem M0; komenda `catalog:sitemap:cut` (blokada doradcza, atomowy zapis wersji w tabeli `catalog_sitemap_cut`, poprzednia wersja przy błędzie); odczyt listy porcji z opublikowanej wersji, 503 z `Retry-After` bez wersji; przepełnienie porcji opublikowanej wersji wysyła wiadomość o cięciu (worker) zamiast unieważniać pulę; pula `cache.sitemap` usunięta. Uruchomienia: Job wdrożenia po migracjach, CronJob co godzinę (chart), koniec `bin/generate-demo`, `make seed` i inicjalizacja stosu. Aktualizacja `docs/features/seo/spec.md` (D2, D8, opis granic, testy).",
+      "acceptance_criteria": [
+        "Testy G1–G3 i publikacji: równoległe wstawienia i usunięcia w trakcie cięcia, błąd obliczenia zostawia poprzednią wersję, druga komenda przy wziętej blokadzie nie liczy, przepełnienie wysyła wiadomość i po jej przetworzeniu mapa jest pełna, 503 z `Retry-After` bez wersji.",
+        "Czas komendy i endpointu `product-chunks` na `server` w raporcie PERF-7-7.",
+        "`make check` i testy `apps/api` przechodzą; `make -C infra/k8s check` przy zmianie chartu."
+      ],
+      "risk": "STANDARD",
+      "depends_on": ["PERF-7-4"],
+      "parallel_with": [],
+      "paths": ["apps/api/", "infra/k8s/charts/shop/", "docs/features/seo/spec.md", "docs/features/admin-queries/"]
+    },
+    {
       "id": "PERF-7-7",
       "title": "Pomiar po zmianie na `medium` i `server`, raport epiku",
       "scope": "Scenariusze z zadania 1 na tej samej konfiguracji i danych: macierz na `small` i `medium`, W7 mieszanki, P4 z kryterium D7 i poprawionym scenariuszem koszyka, granice mapy strony, koszt zapisu (P8), rozmiary nowych indeksów. Weryfikacja warunkowej akceptacji P8 (D8): W20 (czas fazy produktów generatora przed i po na tej samej maszynie), przepustowość zapisu produktów, WAL, pamięć i odczyty dysku. Pomiar akceptacyjny na wspólnym lokalnym profilu `server` (D9): P1, P2, P3, P4 i czas z P5, także Z0 dla zamówień i klientów (decyzja o PERF-7-5) i kopia kategorii głównej dla działu z frazą częstą (D6); kosztowne pomiary zgrupowane w uzgodnionych oknach. worf.pl tylko za osobną zgodą właściciela. Status PERF-7 w `docs/features/performance-program/plan.md`.",
@@ -205,7 +220,8 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
         "PERF-7-3",
         "PERF-7-4",
         "PERF-7-5",
-        "PERF-7-6"
+        "PERF-7-6",
+        "PERF-7-8"
       ],
       "parallel_with": [],
       "paths": [
