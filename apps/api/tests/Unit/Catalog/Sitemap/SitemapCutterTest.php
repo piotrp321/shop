@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Sitemap;
 
-use App\Catalog\Application\Command\SitemapCutter;
 use App\Catalog\Application\Command\SitemapCutStatus;
+use App\Catalog\Application\Command\SitemapCutter;
 use App\Catalog\Application\Port\SitemapBoundaries;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use PHPUnit\Framework\TestCase;

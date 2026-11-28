@@ -64,9 +64,11 @@ final class CutSitemapIntegrationTest extends KernelTestCase
 
         self::assertSame(0, $exit);
         self::assertMatchesRegularExpression('/2 boundaries.*7 products.*\d+(\.\d+)? s/s', $tester->getDisplay());
+        $boundaries = $this->connection->fetchOne('SELECT boundaries FROM catalog_sitemap_cut WHERE chunk_size = 3');
+        self::assertIsString($boundaries);
         self::assertSame(
             ['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000007'],
-            json_decode((string) $this->connection->fetchOne('SELECT boundaries FROM catalog_sitemap_cut WHERE chunk_size = 3'), true, flags: \JSON_THROW_ON_ERROR),
+            json_decode($boundaries, true, flags: \JSON_THROW_ON_ERROR),
         );
         self::assertSame(7, $this->connection->fetchOne('SELECT product_count FROM catalog_sitemap_cut WHERE chunk_size = 3'));
     }

@@ -36,7 +36,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json` |
 | `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
-| `sitemap-cold-cut.sh` | czas zimnego obliczenia granic mapy strony (`DbalSitemapProductSource::boundaries`, bez HTTP i cache): kilka przebiegów i skrót identyfikatorów do porównania przed i po zmianie cięcia (PERF-7, budżet 2000 ms); `COMPOSE_PROJECT_NAME=<projekt> sh load/sitemap-cold-cut.sh` |
+| `sitemap-cold-cut.sh` | czas cięcia granic mapy strony (`DbalSitemapProductSource::boundaries`, jedno zapytanie poza żądaniem, bez HTTP i bez zapisu wersji): kilka przebiegów i skrót identyfikatorów do porównania przed i po zmianie cięcia (PERF-7); `COMPOSE_PROJECT_NAME=<projekt> sh load/sitemap-cold-cut.sh` |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: token administratora, mieszanka z danych, k6, trzy przebiegi, raport |
 | `panel.js` | scenariusz k6 panelu (mieszanka w modelu otwartym, wątki najgorszych przypadków, odczyt granic mapy strony, ruch sklepu dla P4) |
 | `panel_token.py` | token administratora bez przeglądarki (kod autoryzacyjny z PKCE, hasło i TOTP konta demo), z tokenem odświeżania |
@@ -296,8 +296,8 @@ make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez pane
 - **P4:** w tle sklep (API): `SHOP_LISTING_RATE` zimnych listingów na sekundę (adresy z `python3 load/baseline.py urls <api>
   <sklep> PLIK --listings N`, każdy raz; N co najmniej `SHOP_LISTING_RATE × PANEL_SECONDS`) i `SHOP_CART_RATE` koszyków na sekundę
   (utworzenie, dodanie, odczyt, zmiana ilości: W5). Przebieg „z panelem” dodaje mieszankę, `PANEL_WORST_VUS` (8) wątków
-  najcięższych klas bez przerwy i zimne obliczenie granic mapy strony co `BOUNDARIES_EVERY` (30) sekund (cache `cache.sitemap`
-  jest czyszczony w tym czasie). Przy każdym przebiegu zapisywane są liczniki PostgreSQL przed i po (odczyty z dysku i trafienia
+  najcięższych klas bez przerwy i cięcie granic mapy strony (`catalog:sitemap:cut`, skan klucza głównego) co `BOUNDARIES_EVERY` (30) sekund
+  (endpoint listy porcji czyta w tym czasie opublikowaną wersję). Przy każdym przebiegu zapisywane są liczniki PostgreSQL przed i po (odczyty z dysku i trafienia
   w bufory, bajty tymczasowe, WAL) oraz próbki co 5 s (aktywne sesje, CPU kontenerów). Raport podaje dwa kryteria: różnica median z panelem i bez nie większa niż rozrzut przebiegów bez panelu oraz D7 (specyfikacja `docs/features/admin-queries/spec.md`: największa z 2 × rozrzut, 10% mediany bez panelu, 5 ms dla p50, 10 ms dla p95 i p99);
   werdykt dotyczy niepowodzeń i opuszczonych żądań sklepu, a niepowodzenia samej mieszanki panelu wypisuje osobno.
 - **Tryb `shop`:** sam sklep (bez panelu) w tempie P4, `PANEL_RUNS` przebiegów: do dobrania tempa, które stos utrzymuje przed P4,

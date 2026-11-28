@@ -61,7 +61,7 @@ final class DbalSitemapCutsTest extends KernelTestCase
         self::assertSame(10000, $version->chunkSize);
         self::assertSame([self::ID_A, self::ID_B], $version->boundaries, 'The boundaries keep their order.');
         self::assertSame(25000, $version->productCount);
-        self::assertEquals($cutAt, $version->cutAt, 'The moment of the cut keeps its microseconds.');
+        self::assertEquals(new \DateTimeImmutable('2026-11-28T12:34:56+01:00'), $version->cutAt, 'The moment of the cut is kept to the second, rounded down: a version is never taken for newer than it is.');
     }
 
     public function testAVersionWithoutBoundariesIsReadBackAsAnEmptyList(): void
@@ -81,7 +81,7 @@ final class DbalSitemapCutsTest extends KernelTestCase
 
         $reader = new DbalSitemapCuts($this->reader);
         self::assertSame([self::ID_B], $reader->published(10000)?->boundaries);
-        self::assertSame(16000, $reader->published(10000)?->productCount);
+        self::assertSame(16000, $reader->published(10000)->productCount);
         self::assertSame([self::ID_C], $reader->published(500)?->boundaries);
         self::assertSame(2, $this->reader->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
     }

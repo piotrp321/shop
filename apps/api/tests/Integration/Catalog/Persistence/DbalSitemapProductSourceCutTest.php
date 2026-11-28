@@ -193,7 +193,7 @@ final class DbalSitemapProductSourceCutTest extends KernelTestCase
     }
 
     /**
-     * @param list<string>          $ids   the ids of the state the cut read
+     * @param list<string>          $ids  the ids of the state the cut read
      * @param list<SitemapChunkKey> $keys
      */
     private function assertEveryIdInOneChunkOfAtMost(array $ids, array $keys, ?int $limit): void

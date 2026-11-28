@@ -89,6 +89,8 @@ framework:
                     max_retries: 5
                     delay: 1000
                     multiplier: 3
+            # The cut of the sitemap chunks (CutSitemap), sent by the endpoints of the sitemap when no cut is published or a
+            # chunk of it has outgrown the row limit; SitemapCutter takes an advisory lock, so only one runs at a time.
             # Work in the background started by a change in the domain and done by the worker as a chain of batches (the
             # reindexing of a category subtree, ReindexCategoryBatch): each batch is a short transaction that locks its
             # run, and sends the next batch in that transaction on the same connection. A row taken by a worker that died
@@ -123,3 +125,4 @@ framework:
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions
             App\Pricing\Application\Command\RefreshPromotionProducts: promotions
             App\Catalog\Application\Command\ReindexCategoryBatch: jobs
+            App\Catalog\Application\Command\CutSitemap: jobs

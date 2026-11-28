@@ -12,7 +12,8 @@
 #                         the rates the stack holds before p4, and as a baseline of the shop
 #   sh load/panel.sh p4   the shop (SHOP_LISTING_RATE cold listings and SHOP_CART_RATE carts per second) without the panel and with
 #                         it (the mix at PANEL_RATE, PANEL_WORST_VUS threads of the heaviest classes, default 8, and the boundaries
-#                         of the sitemap cut cold every BOUNDARIES_EVERY seconds, default 30), PANEL_RUNS runs of each, alternating;
+#                         of the sitemap cut by the command catalog:sitemap:cut every BOUNDARIES_EVERY seconds, default 30, and
+#                         read by the endpoint at the same pace), PANEL_RUNS runs of each, alternating;
 #                         the load of PostgreSQL and of the containers is sampled and written next to every run
 #
 # Settings (environment): PANEL_OUT (default a new directory in $TMPDIR), PANEL_MIX, PANEL_RUNS, PANEL_RATE, PANEL_SECONDS,
@@ -88,10 +89,11 @@ sample() {
   done
 }
 
-# The cut of the boundaries is cold when the cache of the sitemap is empty: purged every BOUNDARIES_EVERY seconds during the run.
-purge_loop() {
+# The cut of the boundaries runs, as the CronJob, the Job of the deployment and the worker run it, every BOUNDARIES_EVERY seconds during the
+# run (the scan of the key of the products; the endpoint of the chunks only reads the published version).
+cut_loop() {
   while [ ! -e "$1.stop" ]; do
-    docker compose exec -T api bin/console cache:pool:clear cache.sitemap > /dev/null 2>&1 || true
+    docker compose exec -T api bin/console catalog:sitemap:cut > /dev/null 2>&1 || true
     sleep "$2"
   done
 }
@@ -110,10 +112,10 @@ run_k6() {
   snapshot > "$dir/pg-before.json" || true
   sample "$dir" &
   sampler=$!
-  purger=""
+  cutter=""
   if [ "${boundaries:-0}" -gt 0 ]; then
-    purge_loop "$dir" "$boundaries" &
-    purger=$!
+    cut_loop "$dir" "$boundaries" &
+    cutter=$!
   fi
   code=0
   # shellcheck disable=SC2086 # the options of k6 are separate words
@@ -123,7 +125,7 @@ run_k6() {
   # The token is a credential of the administrator (short-lived, but not for the results): it stays out of them.
   rm -f "$dir/token.json"
   snapshot > "$dir/pg-after.json" || true
-  wait "$sampler" ${purger:+"$purger"} 2> /dev/null || true
+  wait "$sampler" ${cutter:+"$cutter"} 2> /dev/null || true
   mv "$dir.samples" "$dir/samples.txt" 2> /dev/null || true
   rm -f "$dir.stop"
   cat "$dir/k6.txt"

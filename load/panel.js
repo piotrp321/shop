@@ -9,7 +9,7 @@
 //   PANEL_RATE (5)               requests of the mix per second (the open model, as the users of the panel come); 0: no panel
 //   PANEL_SECONDS (300)          the length of the run
 //   PANEL_WORST_VUS (0)          threads that repeat the heaviest classes of the mix without a pause (P4: 8)
-//   BOUNDARIES_EVERY (0)         seconds between two reads of the boundaries of the sitemap (the shell purges their cache)
+//   BOUNDARIES_EVERY (0)         seconds between two reads of the boundaries of the sitemap (the shell cuts them again at the same pace)
 //   SHOP_LISTING_RATE (0)        cold listings of the shop per second (the addresses of baseline.py urls in SHOP_URLS)
 //   SHOP_CART_RATE (0)           carts of the shop per second: create, add, read, change (W5)
 //   SHOP_URLS                    the file of baseline.py urls, with SHOP_LISTING_RATE
