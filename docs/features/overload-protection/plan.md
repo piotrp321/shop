@@ -6,12 +6,14 @@ realizuje subagent we własnym worktree na gałęzi zadania; sesja orkiestrując
 epiku i wypycha ją. Zadania nie mają własnych PR. Zadania jednej fali z listą `parallel_with` mogą iść naraz. Plan jest
 dokumentem roboczym: po ukończeniu epiku usuń go.
 
-**Warunki startu.** Decyzja właściciela o realizacji epiku (po wynikach bieżących optymalizacji) i akceptacja D1–D8;
+**Warunki startu.** Decyzja właściciela o realizacji epiku (po wynikach bieżących optymalizacji) i akceptacja D1–D9;
 PERF-1 zmergowany do `main` (wspólne `Caddyfile`, mapowanie 503, `values.yaml`); lokalny stos z pełnym profilem
-`server` dostępny dla zadania 5. Bez operacji na worf.pl.
+`server` i klaster k3d `load` dostępne dla zadania 5. Bez operacji na worf.pl.
 
 TDD obowiązuje zadania 2 i 3 (RED i GREEN w raporcie); zadanie 1 pisze `varnishtest` przed zmianą VCL; zadanie 4
-weryfikuje się testem renderu chartu i `make -C infra/k8s check`.
+weryfikuje się testami chartu i alertów oraz `make -C infra/k8s check`. Niespełnione kryterium K1–K7 w zadaniu 5
+oznacza, że epik nie jest przyjęty: raport zapisuje wynik, sesja zatrzymuje się przed końcowym przeglądem i pyta
+właściciela.
 
 ## Status
 
@@ -32,51 +34,67 @@ Kolumnę „Status” (zmergowane do gałęzi epiku, commit) uzupełnia sesja or
   "tasks": [
     {
       "id": "PERF-3-1",
-      "title": "Varnish: limit i kolejka wyszukiwania, kopia przy błędzie, miękki purge",
-      "scope": "infra/varnish: R1, R2 i część Varnisha z R3 specyfikacji. Backendy api_search i api z limitami, kolejką i czasami (wartości kandydujące, ostateczne ustala PERF-3-5), grace 1 h, req.grace 0 s przy zdrowej odpowiedzi, abandon i restart po 5xx, X-Cache STALE, Retry-After na 503 Varnisha, xkey.softpurge. Bez zmian chartu (VCL jest dowiązany) i sklepu.",
+      "title": "Varnish: limit i kolejka, kopia tylko dla listingu, purge twardy i miękki",
+      "scope": "infra/varnish: R1, R2 i część Varnisha z R3 specyfikacji. Backendy api_search i api z max_connections, wait_limit, wait_timeout, connect_timeout i first_byte_timeout według „Budżet współbieżności” (wartości kandydujące, ostateczne ustala PERF-3-5); grace 1 h, req.grace 0 s przy zdrowej odpowiedzi; abandon po 5xx i restart z kopią tylko dla żądań z X-Allow-Stale (nagłówek usuwany przed backendem); X-Cache STALE; Retry-After na 503 Varnisha; xkey-purge twardy i xkey-softpurge miękki z tym samym tokenem i ACL. Bez zmian chartu (VCL jest dowiązany) i sklepu.",
       "acceptance_criteria": [
         "varnishtest: ponad max_connections żądania czekają w kolejce do wait_limit, nadmiar dostaje od razu 503 z Retry-After; limit api_search nie dotyczy pozostałych odczytów katalogu i odwrotnie",
-        "varnishtest: po softpurge każdego tagu następne żądanie dostaje świeżą odpowiedź; przy zdrowym backendzie nigdy STALE, także po TTL",
-        "varnishtest: 5xx albo błąd backendu przy istniejącej kopii młodszej niż 1 h daje 200 z kopii i X-Cache STALE; bez kopii 503 z Retry-After; po 503 następne żądanie znów idzie do backendu (brak hit-for-miss)",
-        "varnishtest: istniejące testy (pass, ACL i token purge, sitemap, przekierowanie, correlation id, TTL) przechodzą z purge miękkim; obejścia: HEAD, inna kolejność parametrów, adres spoza listy VCL, PURGE bez tokenu",
+        "varnishtest: rozłączony klient nie zwalnia miejsca w max_connections przed odpowiedzią backendu (eksperyment 7)",
+        "varnishtest: 5xx albo błąd backendu przy kopii młodszej niż 1 h daje 200 z kopii i X-Cache STALE tylko z X-Allow-Stale; bez nagłówka albo bez kopii 503 z Retry-After; X-Allow-Stale nie dociera do backendu; po 503 następne żądanie znów idzie do backendu (brak hit-for-miss)",
+        "varnishtest: po xkey-purge kopii nie ma także przy błędzie backendu; po xkey-softpurge następne żądanie dostaje świeżą odpowiedź, a przy błędzie kopię; przy zdrowym backendzie nigdy STALE, także po TTL",
+        "varnishtest: istniejące testy (pass, ACL i token purge, sitemap, przekierowanie, correlation id, TTL) przechodzą; obejścia: HEAD, inna kolejność parametrów, adres spoza listy VCL, oba rodzaje purge bez tokenu i spoza ACL",
         "komentarze default.vcl opisują reguły; make varnish-test i make check przechodzą"
       ],
       "risk": "STANDARD",
       "depends_on": [],
-      "paths": ["infra/varnish/"],
-      "parallel_with": ["PERF-3-2", "PERF-3-3", "PERF-3-4"]
+      "paths": [
+        "infra/varnish/"
+      ],
+      "parallel_with": [
+        "PERF-3-2",
+        "PERF-3-3",
+        "PERF-3-4"
+      ]
     },
     {
       "id": "PERF-3-2",
-      "title": "API: Retry-After i log zamiast Sentry dla 503 wyszukiwarki, max_wait_time",
-      "scope": "apps/api: R4 specyfikacji. ListProductsController (503 z Retry-After 5), filtr zgłoszeń Sentry dla 503 z SearchUnavailable (log ostrzeżenia), max_wait_time w Caddyfile (kandydat 2 s). OpenAPI i klienci TS bez zmian. Bez zmiany klienta Elasticsearcha i num_threads.",
+      "title": "API: rodzaj purge, Retry-After i zdarzenie zamiast Sentry dla 503 wyszukiwarki, max_wait_time",
+      "scope": "apps/api: R3 (strona API) i R4 specyfikacji. StorefrontCache z rodzajem purge (twardy domyślnie; miękki tylko dla catalog przy Created, Revised, Moved, Reordered) w Varnishu (xkey-purge albo xkey-softpurge) i w treści POST /api/revalidate sklepu (mode soft albo brak); ListProductsController (503 z Retry-After 5); zdarzenie search_unavailable z przyczyną w logu zamiast Sentry; max_wait_time w Caddyfile (kandydat 2 s). OpenAPI i klienci TS bez zmian. Bez zmiany limitu klienta Elasticsearcha i num_threads.",
       "acceptance_criteria": [
+        "testy: każda zmiana produktu, ceny, stanu i promocji oraz Deleted i purge-all dają purge twardy; Created, Revised, Moved i Reordered drzewa miękki, w Varnishu i w treści do sklepu; RED przed zmianą",
         "test integracyjny z nieosiągalnym Elasticsearchem: GET /api/v1/products daje 503 z Retry-After 5, problemem bez szczegółów technicznych i private, no-store; RED przed zmianą",
-        "test: 503 z SearchUnavailable nie wywołuje zdarzenia Sentry i zapisuje log ostrzeżenia; inne 5xx nadal trafiają do Sentry",
-        "Caddyfile ma max_wait_time z komentarzem o odpowiedzi 503 text/plain (spec, eksperyment 4)",
+        "test: 503 z SearchUnavailable nie wywołuje zdarzenia Sentry i zapisuje search_unavailable z przyczyną timeout, connection, rejected albo error; inne 5xx nadal trafiają do Sentry",
+        "Caddyfile ma max_wait_time z komentarzem, że ogranicza tylko czekanie na wątek, i o odpowiedzi 503 text/plain (eksperymenty 4 i 6)",
         "make -C apps/api check i testy API przechodzą"
       ],
       "risk": "STANDARD",
       "depends_on": [],
       "paths": [
         "apps/api/src/Catalog/UI/Http/ListProductsController.php",
+        "apps/api/src/Catalog/Infrastructure/Search/",
+        "apps/api/src/Catalog/Infrastructure/Storefront/",
+        "apps/api/src/Shared/Infrastructure/Http/Cache/",
         "apps/api/src/Shared/Infrastructure/Observability/",
         "apps/api/config/packages/sentry.yaml",
         "apps/api/docker/frankenphp/Caddyfile",
         "apps/api/tests/"
       ],
-      "parallel_with": ["PERF-3-1", "PERF-3-3", "PERF-3-4"]
+      "parallel_with": [
+        "PERF-3-1",
+        "PERF-3-3",
+        "PERF-3-4"
+      ]
     },
     {
       "id": "PERF-3-3",
-      "title": "Sklep: limit czasu odczytów katalogu, lista niedostępna bez 500, rewalidacja catalog w tle",
-      "scope": "apps/store: R5 i część sklepu z R3 specyfikacji. Limit czasu (kandydat 5 s) dla odczytów przez API_CATALOG_URL, wynik unavailable w loadCatalog i jego render na /, /c/... i /szukaj (także metadane), revalidateTag catalog w trybie max, tagi produktów z expire 0. Bez limitu czasu dla API_INTERNAL_URL. Dokumentacja rewalidacji.",
+      "title": "Sklep: limit czasu katalogu, lista niedostępna bez 500, znacznik, rodzaj rewalidacji, test awarii",
+      "scope": "apps/store: R2 (strona sklepu), R3 (strona sklepu), R5 i zdarzenia sklepu z R7 specyfikacji. Limit czasu (kandydat 5 s) dla odczytów przez API_CATALOG_URL; X-Allow-Stale tylko w odczytach loadCatalog; wynik unavailable i jego render na /, /c/... i /szukaj (także metadane); data-catalog-state ok, stale albo unavailable; zdarzenie catalog_degraded; POST /api/revalidate z mode soft (revalidateTag max) albo bez (expire 0). Test awarii i odzyskania na buildzie produkcyjnym jako cel make store-catalog-outage w CI_AFTER_E2E. Bez limitu czasu dla API_INTERNAL_URL. Dokumentacja rewalidacji.",
       "acceptance_criteria": [
-        "testy: loadCatalog zwraca unavailable dla 5xx, przekroczenia limitu czasu i błędu sieci; 400 i 404 bez zmian; RED przed zmianą",
-        "testy renderu: /, /c/... i /szukaj przy unavailable dają 200 z komunikatem z specyfikacji w aria-live, odnośnikiem ponowienia osiągalnym klawiaturą, nazwą kategorii, bez listy i filtrów, bez noindex; ekran 375 px",
-        "test: odczyty przez API_CATALOG_URL mają limit czasu, odczyty i zapisy przez API_INTERNAL_URL nie",
-        "test: POST /api/revalidate woła revalidateTag z max dla catalog i z expire 0 dla tagów produktów",
-        "apps/store/CLAUDE.md, docs/features/product-page/spec.md i docs/features/isr-tag-limit/spec.md opisują nowy tryb rewalidacji",
+        "testy: loadCatalog zwraca unavailable dla 5xx, 429, przekroczenia limitu czasu i błędu sieci, a stale przy X-Cache STALE; 400 i 404 bez zmian; każdy przypadek zapisuje catalog_degraded z rodzajem i przyczyną; RED przed zmianą",
+        "testy renderu: /, /c/... i /szukaj przy unavailable dają 200 z komunikatem ze specyfikacji w aria-live, odnośnikiem ponowienia osiągalnym klawiaturą, nazwą kategorii, bez listy i filtrów, bez noindex, z data-catalog-state; ekran 375 px",
+        "test: odczyty przez API_CATALOG_URL mają limit czasu, X-Allow-Stale wysyłają tylko odczyty loadCatalog, odczyty i zapisy przez API_INTERNAL_URL są bez limitu",
+        "test: POST /api/revalidate woła revalidateTag z max przy mode soft, z expire 0 bez mode, a inna wartość mode daje 400",
+        "make store-catalog-outage na buildzie produkcyjnym: przypadki z „Weryfikacja” specyfikacji przechodzą; cel przywraca usługi także po błędzie; ścieżka błędu (tryb inny niż production, brak stosu) daje kod błędu z komunikatem",
+        "apps/store/CLAUDE.md, docs/features/product-page/spec.md i docs/features/isr-tag-limit/spec.md opisują rodzaje rewalidacji",
         "make -C apps/store check i testy sklepu przechodzą"
       ],
       "risk": "STANDARD",
@@ -85,45 +103,67 @@ Kolumnę „Status” (zmergowane do gałęzi epiku, commit) uzupełnia sesja or
         "apps/store/src/",
         "apps/store/app/",
         "apps/store/tests/",
+        "apps/store/scripts/",
         "apps/store/CLAUDE.md",
+        "make/store.mk",
         "docs/features/product-page/spec.md",
         "docs/features/isr-tag-limit/spec.md"
       ],
-      "parallel_with": ["PERF-3-1", "PERF-3-2", "PERF-3-4"]
+      "parallel_with": [
+        "PERF-3-1",
+        "PERF-3-2",
+        "PERF-3-4"
+      ]
     },
     {
       "id": "PERF-3-4",
-      "title": "Chart: inFlightReq na bezpośrednim wejściu do listy produktów",
-      "scope": "infra/k8s: R6 specyfikacji. Ingress hosta api dla /api/v1/products (Exact) z middleware inFlightReq (requestHost, kandydat 2, wartość w values.yaml) i middleware polityki hosta. Bez zmian compose (lokalnie nie ma Traefika).",
+      "title": "Chart i monitoring: inFlightReq, dziennik Traefika dla 429 i 5xx, alert CatalogDegraded",
+      "scope": "infra/k8s: R6 i część R7 specyfikacji. Ingress hosta api dla /api/v1/products (Exact) z middleware inFlightReq (requestHost, kandydat 2, wartość w values.yaml) i middleware polityki hosta; filtr dziennika dostępu Traefika (429 i 5xx) w HelmChartConfig; alert CatalogDegraded na zdarzeniach search_unavailable i catalog_degraded oraz dzienniku Traefika (istniejąca synchronizacja reguł, a jeśli nie przyjmuje LogQL, licznik w potoku logów Alloy i reguła w 00-alerts.yaml); zapytania LogQL i alert w runbooku. Zastosowanie HelmChartConfig na serwerze to krok runbooka ze zgodą właściciela, poza epikiem. Bez zmian compose (lokalnie nie ma Traefika).",
       "acceptance_criteria": [
-        "test renderu: ingress /api/v1/products ma inFlightReq z requestHost i middleware allow list, HSTS, noindex i buffering jak host api",
-        "test renderu: inne ścieżki hosta api i host sklepu bez inFlightReq; ścieżka /api/v1/products/{slug} nie dostaje limitu",
+        "test renderu: ingress /api/v1/products ma inFlightReq z requestHost i middleware allow list, HSTS, noindex i buffering jak host api; inne ścieżki hosta api, /api/v1/products/{slug} i host sklepu bez inFlightReq",
+        "test: HelmChartConfig Traefika włącza dziennik dostępu JSON tylko dla 429 i 5xx i zachowuje externalTrafficPolicy Local",
+        "test alertów: CatalogDegraded ma wyrażenie, próg, czas 5 min i opis po polsku z odnośnikiem do runbooka; make -C infra/k8s monitoring-smoke albo równoważne sprawdzenie potwierdza, że synchronizacja przyjmuje regułę",
+        "runbook infra/k8s/README.md (Eksploatacja): zapytania LogQL zdarzeń według rodzaju i przyczyny, postępowanie przy CatalogDegraded, krok zastosowania HelmChartConfig oznaczony „zgoda użytkownika”",
         "make -C infra/k8s check przechodzi"
       ],
-      "risk": "FAST",
+      "risk": "STANDARD",
       "depends_on": [],
       "paths": [
         "infra/k8s/charts/shop/templates/ingress.yaml",
         "infra/k8s/charts/shop/templates/middlewares.yaml",
+        "infra/k8s/charts/shop/templates/00-alerts.yaml",
         "infra/k8s/charts/shop/values.yaml",
-        "infra/k8s/tests/"
+        "infra/k8s/argocd/install/traefik.yaml",
+        "infra/k8s/argocd/apps/monitoring.yaml",
+        "infra/k8s/tests/",
+        "infra/k8s/README.md"
       ],
-      "parallel_with": ["PERF-3-1", "PERF-3-2", "PERF-3-3"]
+      "parallel_with": [
+        "PERF-3-1",
+        "PERF-3-2",
+        "PERF-3-3"
+      ]
     },
     {
       "id": "PERF-3-5",
-      "title": "Pomiar na lokalnym profilu server i wartości limitów",
-      "scope": "Weryfikacja K1–K6 specyfikacji na lokalnym pełnym profilu server bez generowania danych i bez reindeksu, istniejącymi narzędziami (load/baseline.py, load/steady.js). Ustala wartości limitów R1, R4, R5 i R6 z pomiaru i wpisuje je do konfiguracji; raport w docs/reports/.",
+      "title": "Pomiar lokalny (profil server i k3d load), wartości limitów, akceptacja",
+      "scope": "Weryfikacja K1–K7 specyfikacji: K1–K6 na lokalnym pełnym profilu server bez generowania danych i bez reindeksu, K7 na klastrze k3d load, istniejącymi narzędziami (load/baseline.py, load/steady.js, make -C infra/k8s load). Oba skrypty load liczą jako niepowodzenie 429, 5xx, data-catalog-state inne niż ok i X-Cache STALE. Ustala wartości limitów z pomiaru według reguł i niezmiennika specyfikacji i wpisuje je do konfiguracji; raport w docs/reports/.",
       "acceptance_criteria": [
-        "K1 zmierzone przed zmianami (rewizja main), K2–K5 po, na tej samej rewizji danych; trzy przebiegi, wynik środkowy z rozrzutem",
-        "K2: W12 przy 2 × K1 z koszykiem i zamówieniami spełnione albo niespełnione z przyczyną; odpowiedzi STALE, 429 i 503 liczone jako niepowodzenia",
-        "K4: zatrzymany Elasticsearch przez 5 min ruchu daje 0 odpowiedzi 500 sklepu, zamówienia w W6, W13 po przebiegu",
-        "wartości max_connections, wait_limit, wait_timeout, max_wait_time, limit czasu sklepu i inFlightReq wynikają z pomiaru i są w raporcie z regułą ze specyfikacji",
+        "load/baseline.py i load/steady.js liczą odpowiedzi zdegradowane i odrzucone jako niepowodzenia; ich testy (make load-logic) obejmują każdy rodzaj; RED przed zmianą",
+        "K1 zmierzone przed zmianami (rewizja main), K2–K5 po, na tej samej rewizji danych; trzy przebiegi, wynik środkowy z rozrzutem; liczby zdarzeń catalog_degraded i search_unavailable z logów każdego przebiegu",
+        "K2–K5 i K7 spełnione; niespełnione kryterium = epik nieprzyjęty: raport zapisuje wynik i przyczynę, sesja pyta właściciela przed dalszą pracą",
+        "wartości max_connections, wait_limit, wait_timeout, first_byte_timeout, max_wait_time, limit czasu sklepu i inFlightReq wynikają z pomiaru, spełniają niezmiennik i są w raporcie z regułą każdej",
         "raport z komendami do powtórzenia; make check i testy dotkniętych aplikacji przechodzą"
       ],
       "risk": "STANDARD",
-      "depends_on": ["PERF-3-1", "PERF-3-2", "PERF-3-3", "PERF-3-4"],
+      "depends_on": [
+        "PERF-3-1",
+        "PERF-3-2",
+        "PERF-3-3",
+        "PERF-3-4"
+      ],
       "paths": [
+        "load/",
         "infra/varnish/default.vcl",
         "apps/api/docker/frankenphp/Caddyfile",
         "apps/store/src/",
