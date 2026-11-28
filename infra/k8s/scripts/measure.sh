@@ -162,10 +162,10 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "echo '##BEGIN single'"
     echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products --seed $seed || true"
     echo "need_file single single-urls.json"
-    echo "echo '##URLS single'; cat single-urls.json"
+    echo "echo '##URLS single'; cat single-urls.json 2>/dev/null"
     echo "\$B run single-urls.json single.jsonl --mode single; baseline_outcome single \$? single.jsonl.meta.json"
     echo "\$B report single.jsonl || true"
-    echo "echo '##META single'; cat single.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL single'; cat single.jsonl; echo '##END single'"
+    echo "need_file single single.jsonl; echo '##META single'; cat single.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL single'; cat single.jsonl 2>/dev/null; echo '##END single'"
   fi
   # The open steps run per group of kinds: the kinds that fail in every request would stop (20% failures) the steps of the others.
   if has open; then
@@ -178,10 +178,10 @@ script="$MEASURE_OUT/measure-job.sh"
         echo "echo '##BEGIN $name'"
         echo "\$B urls \$API \$STORE $name-urls.json --listings $((count * per)) --products $count --seed $seed || true"
         echo "need_file $name $name-urls.json"
-        echo "echo '##URLS $name'; cat $name-urls.json"
+        echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null"
         echo "\$B run $name-urls.json $name.jsonl --mode open --rate $r --duration $step --kinds $group; baseline_outcome $name \$? $name.jsonl.meta.json"
         echo "\$B report $name.jsonl || true"
-        echo "echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl; echo '##END $name'"
+        echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
       done
     done
   fi
@@ -190,10 +190,10 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "echo '##BEGIN burst'"
     echo "\$B urls \$API \$STORE burst-urls.json --listings $((burst * 3)) --products $((burst * 3)) --seed $seed || true"
     echo "need_file burst burst-urls.json"
-    echo "echo '##URLS burst'; cat burst-urls.json"
+    echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null"
     echo "\$B run burst-urls.json burst.jsonl --mode burst --n $burst --rounds 3 --pause 90; baseline_outcome burst \$? burst.jsonl.meta.json"
     echo "\$B report burst.jsonl || true"
-    echo "echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl; echo '##END burst'"
+    echo "need_file burst burst.jsonl; echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl 2>/dev/null; echo '##END burst'"
   fi
   echo "echo '##DONE'"
   echo "}"
@@ -233,8 +233,16 @@ wait_job() {
     echo "measure: the whole log of $1 could not be copied from its pod; kubectl logs keeps only the end of a long log" >&2
     kc logs "job/$1" > "$MEASURE_OUT/$2.log" 2>&1 < /dev/null || true
   fi
+  # Every file of a stage is emptied at its ##BEGIN, so that a section without data never leaves the file of an earlier run
+  # in MEASURE_OUT (stages_problem then sees an empty result). The output of the stages goes 2>&1 into the log, so the files
+  # are printed with 2>/dev/null and a missing one is a ##FAILED line (need_file, k6_outcome), never data.
   awk -v out="$MEASURE_OUT" '
-    /^##BEGIN / { stage = $2; ext = "txt"; next }
+    /^##BEGIN / {
+      stage = $2; ext = "txt"
+      split("txt urls.json meta.json jsonl", exts, " ")
+      for (i in exts) { printf "" > (out "/" stage "." exts[i]) }
+      next
+    }
     /^##URLS /   { ext = "urls.json"; next }
     /^##META /   { ext = "meta.json"; next }
     /^##JSONL /  { ext = "jsonl"; next }
@@ -316,7 +324,7 @@ if has k6; then
       echo "MIX='$mix' RAMP_START_RATE=$k6_start RAMP_RATE_STEP=$k6_rate_step RAMP_STEPS=$k6_steps RAMP_STEP_SECONDS=$k6_step_seconds RAMP_VUS=50 RAMP_MAX_VUS=$k6_max_vus \\"
       echo "  STORE_URL=http://store:3000 API_URL=http://varnish k6 run --quiet saturate.js > /tmp/k6.out 2>&1"
       echo "rc=\$?; tail -n 60 /tmp/k6.out; k6_outcome $name \$rc /out/ramp.json"
-      echo "echo '##JSONL k6-$name'; cat /out/ramp.json 2>&1; echo; echo '##END k6-$name'"
+      echo "echo '##JSONL k6-$name'; cat /out/ramp.json 2>/dev/null; echo; echo '##END k6-$name'"
     done
     echo "echo '##DONE'"
     echo "}"

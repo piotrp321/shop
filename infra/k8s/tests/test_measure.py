@@ -203,11 +203,13 @@ def section(stage):
 class Results(unittest.TestCase):
     STAGES = ("single", "open-product-2", "open-leaf-1")
 
-    def measure(self, full, tail, **extra):
+    def measure(self, full, tail, stale=(), **extra):
         tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
         (tmp / "kube").mkdir()
         (tmp / "kube/config").write_text("apiVersion: v1\n")
         (tmp / "out").mkdir()
+        for name in stale:  # the results of an earlier run in the same MEASURE_OUT
+            (tmp / "out" / name).write_text('{"stage": "earlier run"}\n')
         (tmp / "bin").mkdir()
         (tmp / "full.log").write_text(full)
         (tmp / "tail.log").write_text(tail)
@@ -222,10 +224,9 @@ class Results(unittest.TestCase):
             STUB_TAIL=str(tmp / "tail.log"),
             KUBE_DIR=str(tmp / "kube"),
             MEASURE_OUT=str(tmp / "out"),
-            MEASURE_STAGES="single open",
             MEASURE_RATES="2",
             MEASURE_LISTING_RATES="1",
-            **extra,
+            **{"MEASURE_STAGES": "single open", **extra},
         )
         result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True, timeout=60)
         return result, tmp / "out"
@@ -250,6 +251,30 @@ class Results(unittest.TestCase):
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn("single open-product-2", result.stderr)
         self.assertNotIn("measure: done", result.stdout)
+
+    def test_a_result_of_an_earlier_run_is_not_taken_for_this_one(self):
+        empty = "##BEGIN single\nreport\n##URLS single\n[]\n##META single\n{}\n##JSONL single\n##END single\n##RC single exit=0\n"
+        full = empty + section("open-product-2") + section("open-leaf-1") + "##DONE\n"
+        result, out = self.measure(full, full, stale=("single.jsonl", "single.meta.json", "single.txt", "single.urls.json"))
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("stage(s): single", result.stderr)
+        for name in ("single.jsonl", "single.meta.json", "single.txt", "single.urls.json"):
+            with self.subTest(file=name):
+                self.assertNotIn("earlier run", (out / name).read_text())
+
+    def test_a_missing_result_file_is_a_failure_and_its_error_is_no_result(self):
+        """The output of the stages goes 2>&1 into the log: the error of cat must not land in the section JSONL as data."""
+        result, out = self.measure("", "", STUB_NO_EXEC="1", MEASURE_STAGES="single open burst")
+        job = (out / "measure-job.sh").read_text()
+        for stage in ("single", "open-product-2", "open-leaf-1", "burst"):
+            with self.subTest(stage=stage):
+                self.assertIn(f"need_file {stage} {stage}.jsonl; echo '##META {stage}'", job)  # in the report, not in a data file
+                self.assertIn(f"echo '##JSONL {stage}'; cat {stage}.jsonl 2>/dev/null; echo '##END {stage}'", job)
+        self.assertNotIn("cat /out/ramp.json 2>&1", (SCRIPTS / "measure.sh").read_text())
+        self.assertIn("cat /out/ramp.json 2>/dev/null", (SCRIPTS / "measure.sh").read_text())
+        with tempfile.TemporaryDirectory() as pod:
+            run = subprocess.run(["sh", "-c", f". {LIB}\nneed_file single single.jsonl; cat single.jsonl 2>/dev/null"], cwd=pod, capture_output=True, text=True)
+            self.assertEqual("##FAILED single no single.jsonl\n", run.stdout + run.stderr)
 
     def test_a_stage_missing_from_the_whole_log_fails_the_run(self):
         full = section("single") + section("open-leaf-1") + "##DONE\n"
