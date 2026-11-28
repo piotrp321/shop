@@ -18,8 +18,8 @@ związane z AO są wstrzymane (ADR, punkt 6 „Bez AO”).
 W toku: brak epiku. Blokery: brak.
 Ostatni zmergowany epik: ASYNC-INDEXING (`async-indexing`, końcowy PR #988, zmergowany 2026-11-28; epik natywny
 z danymi pomiaru; 6 interwencji właściciela, 5 oczekiwań, łącznie 155 min czekania). Ostatni zmergowany epik serii:
-DELIVERY etap 1 (#120, końcowy PR #819). Retro do zrobienia: PRODUCT-DATA (`product-data`), ASYNC-INDEXING
-(`async-indexing`) (retro PERF-2B, `perf-2b`: ten PR). Otwartych issues z etykietą `agent` jest 147, zamkniętych 111.
+DELIVERY etap 1 (#120, końcowy PR #819). Retro do zrobienia: PRODUCT-DATA (`product-data`) (retro ASYNC-INDEXING,
+`async-indexing`: ten PR). Otwartych issues z etykietą `agent` jest 147, zamkniętych 111.
 
 Seria ASH v1.0 (specyfikacja `docs/features/ash-v1/spec.md`): trzy epiki prowadzone natywnie według „Przebiegu epiku”
 w ADR, ocenianie metrykami i retrospektywami `/retro`. Seria jest w toku od założenia tagu `ash-v1.0` do retrospektywy
