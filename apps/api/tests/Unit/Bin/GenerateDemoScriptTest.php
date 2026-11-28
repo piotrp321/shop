@@ -81,7 +81,7 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:order-numbers '.$common, 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'storefront:cache:purge-all', 'demo-data:verify '.$common],
+            ['demo-data:stock '.$common, 'demo-data:order-numbers '.$common, 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all', 'demo-data:verify '.$common],
             \array_slice($calls, 12),
         );
     }
@@ -163,8 +163,8 @@ final class GenerateDemoScriptTest extends TestCase
      */
     public static function failingSteps(): iterable
     {
-        $steps = ['check', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:photos', 'demo-data:prices', 'demo-data:promotions', 'demo-data:accounts', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers', 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'storefront:cache:purge-all', 'demo-data:verify'];
-        foreach (['seed-demo', 'demo-data:categories', 'demo-data:photos', 'demo-data:prices', 'demo-data:promotions', 'demo-data:accounts', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers', 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'storefront:cache:purge-all', 'demo-data:verify'] as $failing) {
+        $steps = ['check', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:photos', 'demo-data:prices', 'demo-data:promotions', 'demo-data:accounts', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers', 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all', 'demo-data:verify'];
+        foreach (['seed-demo', 'demo-data:categories', 'demo-data:photos', 'demo-data:prices', 'demo-data:promotions', 'demo-data:accounts', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers', 'ordering:read-models:rebuild', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all', 'demo-data:verify'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.
