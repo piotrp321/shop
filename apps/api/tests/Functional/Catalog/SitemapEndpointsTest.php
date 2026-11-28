@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Catalog;
 
+use App\Catalog\Application\Command\CutSitemap;
+use App\Catalog\Application\Command\SitemapCutter;
 use App\Catalog\Application\Query\SitemapChunkKey;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -12,11 +14,12 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\Security\TestTokenFactory;
-use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -33,7 +36,6 @@ final class SitemapEndpointsTest extends WebTestCase
     private KernelBrowser $client;
     private DoctrineProductRepository $products;
     private Category $category;
-    private Connection $connection;
 
     protected function setUp(): void
     {
@@ -41,28 +43,16 @@ final class SitemapEndpointsTest extends WebTestCase
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->products = new DoctrineProductRepository($entityManager);
-        // The DAMA transaction of the test is opened below DBAL, so the connection does not count it: the cut would try to
-        // open a transaction of its own and set its isolation level inside the DAMA one, which PostgreSQL refuses. A
-        // transaction of the caller makes the cut run as the keyset in it (the cut in a transaction of its own is
-        // DbalSitemapProductSourceCutTest); the kernel is not rebooted between requests, so that it stays the same connection.
+        // The kernel is not rebooted between requests: the messages the requests send stay in the in-memory transport.
         $this->client->disableReboot();
-        $this->connection = $entityManager->getConnection();
-        $this->connection->beginTransaction();
         $this->category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($this->category);
-    }
-
-    protected function tearDown(): void
-    {
-        if ($this->connection->isTransactionActive()) {
-            $this->connection->rollBack();
-        }
-        parent::tearDown();
     }
 
     public function testTheChunkListNeedsNoTokenAndHasTheDocumentedShape(): void
     {
         $this->createProducts(7);
+        $this->cut();
 
         $body = $this->get(self::CHUNKS);
 
@@ -81,6 +71,8 @@ final class SitemapEndpointsTest extends WebTestCase
 
     public function testTheChunkListOfAnEmptyCatalogueIsOneChunk(): void
     {
+        $this->cut();
+
         $body = $this->get(self::CHUNKS);
 
         self::assertResponseStatusCodeSame(200);
@@ -90,6 +82,7 @@ final class SitemapEndpointsTest extends WebTestCase
 
     public function testTheChunkListIsKeptBrieflyByTheBrowserForAnHourByVarnishAndTaggedWithTheCatalog(): void
     {
+        $this->cut();
         $this->get(self::CHUNKS);
 
         $headers = $this->client->getResponse()->headers;
@@ -97,6 +90,50 @@ final class SitemapEndpointsTest extends WebTestCase
         self::assertSame('60', $headers->getCacheControlDirective('max-age'));
         self::assertSame('3600', $headers->getCacheControlDirective('s-maxage'));
         self::assertSame('catalog', $headers->get('xkey'));
+    }
+
+    public function testWithoutAPublishedVersionTheChunkListIsA503WithRetryAfterThatIsNotStoredAndAsksForACut(): void
+    {
+        $this->createProducts(7);
+
+        $this->client->request('GET', self::CHUNKS);
+
+        self::assertResponseStatusCodeSame(503);
+        $response = $this->client->getResponse();
+        self::assertSame('30', $response->headers->get('Retry-After'));
+        self::assertStringStartsWith('application/problem+json', (string) $response->headers->get('Content-Type'));
+        $problem = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertSame(['type' => 'about:blank', 'title' => 'Service Unavailable', 'status' => 503], $problem);
+        $directives = array_map('trim', explode(',', (string) $response->headers->get('Cache-Control')));
+        sort($directives);
+        self::assertSame(['no-store', 'private'], $directives);
+        self::assertFalse($response->headers->has('xkey'));
+        self::assertCount(1, $this->sentCutMessages(), 'The worker is asked for the cut.');
+    }
+
+    public function testAfterTheCutTheSameRequestIsAnswered(): void
+    {
+        $this->createProducts(7);
+        $this->client->request('GET', self::CHUNKS);
+        self::assertResponseStatusCodeSame(503);
+
+        $this->cut();
+        $body = $this->get(self::CHUNKS);
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($body['chunks']);
+        self::assertCount(3, $body['chunks']);
+        self::assertFalse($this->client->getResponse()->headers->has('Retry-After'));
+    }
+
+    public function testTheChunkOfProductsNeedsNoPublishedVersion(): void
+    {
+        $this->createProducts(2);
+
+        $this->get(self::PRODUCTS.'?chunk='.SitemapChunkKey::between(null, null)->encode());
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([], $this->sentCutMessages());
     }
 
     public function testAChunkListsItsPublishedProductsWithTheTimeOfTheLastChange(): void
@@ -141,6 +178,7 @@ final class SitemapEndpointsTest extends WebTestCase
 
     public function testBothAnswerAHeadRequestWithoutBody(): void
     {
+        $this->cut();
         foreach ([self::CHUNKS, self::PRODUCTS.'?chunk='.$this->firstChunkKey()] as $path) {
             $this->client->request('HEAD', $path);
 
@@ -211,6 +249,7 @@ final class SitemapEndpointsTest extends WebTestCase
     #[DataProvider('bothPaths')]
     public function testAValidCustomerTokenIsAccepted(string $path): void
     {
+        $this->cut();
         $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::customer()]);
 
         self::assertResponseStatusCodeSame(200);
@@ -233,6 +272,7 @@ final class SitemapEndpointsTest extends WebTestCase
         $chunks = self::arrayAt($paths, self::CHUNKS, 'get');
         self::assertEqualsCanonicalizing(['200', '401', '503'], array_keys(self::arrayAt($chunks, 'responses')));
         self::assertSame('#/components/schemas/SitemapChunkList', self::arrayAt($chunks, 'responses', '200', 'content', 'application/json', 'schema')['$ref'] ?? null);
+        self::assertArrayHasKey('Retry-After', self::arrayAt($chunks, 'responses', '503', 'headers'), 'The 503 of the chunk list names the Retry-After header.');
 
         $products = self::arrayAt($paths, self::PRODUCTS, 'get');
         self::assertEqualsCanonicalizing(['200', '400', '401', '503'], array_keys(self::arrayAt($products, 'responses')));
@@ -244,6 +284,7 @@ final class SitemapEndpointsTest extends WebTestCase
     public function testTheResponsesMatchTheSchemasOfTheExportedSpecification(): void
     {
         $this->createProducts(2);
+        $this->cut();
 
         $chunks = $this->get(self::CHUNKS);
         $this->assertKeysMatchSchema($chunks, 'SitemapChunkList');
@@ -268,14 +309,39 @@ final class SitemapEndpointsTest extends WebTestCase
         self::assertArrayNotHasKey(self::PRODUCTS, $paths);
     }
 
+    /**
+     * @return list<CutSitemap>
+     */
+    private function sentCutMessages(): array
+    {
+        $transport = self::getContainer()->get('messenger.transport.jobs');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return array_values(array_map(
+            static fn (Envelope $envelope): CutSitemap => $envelope->getMessage() instanceof CutSitemap ? $envelope->getMessage() : throw new \LogicException('Not a cut.'),
+            array_filter($transport->getSent(), static fn (Envelope $envelope): bool => $envelope->getMessage() instanceof CutSitemap),
+        ));
+    }
+
     private function firstChunkKey(): string
     {
+        $this->cut();
         $chunks = $this->get(self::CHUNKS)['chunks'];
         self::assertIsArray($chunks);
         self::assertIsArray($chunks[0]);
         self::assertIsString($chunks[0]['key']);
 
         return $chunks[0]['key'];
+    }
+
+    /**
+     * What `catalog:sitemap:cut` does: publishes the boundaries the chunk list is read from.
+     */
+    private function cut(): void
+    {
+        $cutter = self::getContainer()->get(SitemapCutter::class);
+        self::assertInstanceOf(SitemapCutter::class, $cutter);
+        $cutter->cut();
     }
 
     private function createProducts(int $count): void

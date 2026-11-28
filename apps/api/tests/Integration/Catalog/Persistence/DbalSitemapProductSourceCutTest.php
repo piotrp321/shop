@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Persistence;
 
-use App\Catalog\Application\Query\ListSitemapProductChunks;
-use App\Catalog\Application\Query\ListSitemapProductChunksHandler;
-use App\Catalog\Application\Query\SitemapChunk;
+use App\Catalog\Application\Port\SitemapBoundaries;
 use App\Catalog\Application\Query\SitemapChunkKey;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource;
-use App\Tests\Support\HookedConnection;
+use App\Tests\Support\RecordingConnection;
 use App\Tests\Unit\Ordering\SpyLogger;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -18,18 +16,19 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * The guarantees of the cut of the sitemap chunks (docs/features/admin-queries/spec.md, G1 to G3), on rows that are
- * committed (the test connections are outside the DAMA transaction of the kernel; the rows are deleted after the
- * test), because the cut is one read-only REPEATABLE READ transaction of its own and other connections change the data
- * while it runs: a test closure runs on `HookedConnection` right after a chosen statement of the cut.
+ * The guarantees of the cut of the sitemap chunks (docs/features/admin-queries/spec.md, G1 and G2), on rows that are
+ * committed (the test connections are outside the DAMA transaction of the kernel; the rows are deleted after the test),
+ * so that other connections change the data before and after the cut.
+ *
+ * The cut is one statement, and a statement sees one state of the data whatever other connections commit while it
+ * runs, so G2 needs no transaction; that it is one statement is a test of its own. A change that lands inside the
+ * statement cannot be placed by a test, so the changes here land right before and right after it.
  */
 final class DbalSitemapProductSourceCutTest extends KernelTestCase
 {
     private Connection $control;
-    private HookedConnection $cutting;
+    private RecordingConnection $cutting;
     private string $category;
-    /** @var list<int> numbers of the hooks that ran, in order */
-    private array $hooksThatRan = [];
 
     protected function setUp(): void
     {
@@ -38,7 +37,7 @@ final class DbalSitemapProductSourceCutTest extends KernelTestCase
         /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
         $params = $kernelConnection->getParams();
         $this->control = DriverManager::getConnection($params, new DbalConfiguration());
-        $this->cutting = DriverManager::getConnection(['wrapperClass' => HookedConnection::class] + $params, new DbalConfiguration());
+        $this->cutting = DriverManager::getConnection(['wrapperClass' => RecordingConnection::class] + $params, new DbalConfiguration());
 
         self::assertSame(0, $this->control->fetchOne('SELECT count(*) FROM catalog_product'), 'The test needs a catalogue without committed products.');
         $this->category = Uuid::v7()->toRfc4122();
@@ -54,28 +53,69 @@ final class DbalSitemapProductSourceCutTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testProductsInsertedAndDeletedWhileTheCutRunsDoNotChangeTheBoundariesOfTheStateItStartedFrom(): void
+    public function testTheBoundariesAreTheIdsAtPositionsAfterEveryChunkSizeAndTheCutCountsTheProducts(): void
     {
         $this->insert(10, 20, 30, 40, 50, 60, 70, 80, 90, 100);
-        $this->changeTheDataDuringTheCut();
 
-        $boundaries = $this->source(10)->boundaries(3);
+        $cut = $this->source(10)->boundaries(3);
 
-        // Positions 4, 7 and 10 of the ten products that existed when the cut started; the boundary 70 was deleted
-        // while the cut ran and is still a boundary (the chunks are ranges of values, not lists of rows).
-        self::assertSame([self::id(40), self::id(70), self::id(100)], $boundaries);
-        self::assertSame([1, 2, 3], $this->hooksThatRan, 'The cut has to run as several statements, the data changed between them.');
+        // Positions 4, 7 and 10 of the ten products.
+        self::assertEquals(new SitemapBoundaries([self::id(40), self::id(70), self::id(100)], 10), $cut);
     }
 
-    public function testEveryProductOfTheStateTheCutStartedFromIsInExactlyOneChunkAndNoChunkHasMoreThanTheRowLimit(): void
+    public function testTheCutIsOneStatementWithoutATransactionOfItsOwn(): void
+    {
+        $this->insert(1, 2, 3, 4, 5, 6, 7);
+
+        $this->source(10)->boundaries(3);
+
+        self::assertCount(1, $this->cutting->queries, 'One statement reads one state of the data.');
+        self::assertSame([], $this->cutting->transactionEvents);
+        self::assertSame('read committed', $this->cutting->fetchOne('SHOW transaction_isolation'));
+    }
+
+    public function testACutInsideATransactionOfTheCallerJoinsItWithoutChangingIt(): void
+    {
+        $this->insert(1, 2, 3, 4, 5, 6, 7);
+        $this->cutting->beginTransaction();
+
+        try {
+            $boundaries = $this->source(10)->boundaries(3)->ids;
+
+            self::assertSame([self::id(4), self::id(7)], $boundaries);
+            self::assertTrue($this->cutting->isTransactionActive(), 'The transaction of the caller stays open.');
+        } finally {
+            $this->cutting->rollBack();
+        }
+    }
+
+    public function testEveryProductOfTheStateOfTheCutIsInExactlyOneChunkAndANewProductBelongsToOneToo(): void
     {
         $this->insert(10, 20, 30, 40, 50, 60, 70, 80, 90, 100);
         $snapshot = $this->committedIds();
-        $this->changeTheDataDuringTheCut();
 
         $keys = $this->chunkKeys($this->source(4), 3);
+        // After the cut: products below, inside and above the boundaries are inserted, and some of the cut are deleted,
+        // among them the product of a boundary.
+        $this->insert(5, 41, 42, 71, 101);
+        $this->delete(20, 50, 70);
 
-        self::assertSame([1, 2, 3], $this->hooksThatRan);
+        $this->assertEveryIdInOneChunkOfAtMost($snapshot, $keys, 4);
+        $this->assertEveryIdInOneChunkOfAtMost($this->committedIds(), $keys, null);
+        // The boundary 70 is gone and is still a boundary: the chunks are ranges of values, not lists of rows.
+        self::assertSame(self::id(70), $keys[2]->from);
+    }
+
+    public function testProductsInsertedAndDeletedBeforeTheCutAreTheStateItReads(): void
+    {
+        $this->insert(10, 20, 30, 40, 50, 60, 70, 80, 90, 100);
+        $this->insert(5, 41, 42, 71, 101);
+        $this->delete(20, 50);
+
+        $snapshot = $this->committedIds();
+        $keys = $this->chunkKeys($this->source(4), 3);
+
+        self::assertCount(13, $snapshot);
         $this->assertEveryIdInOneChunkOfAtMost($snapshot, $keys, 4);
     }
 
@@ -97,119 +137,66 @@ final class DbalSitemapProductSourceCutTest extends KernelTestCase
 
         self::assertCount(10, $keys);
         $this->assertEveryIdInOneChunkOfAtMost($snapshot, $keys, 5);
+        self::assertSame(50, $this->source(5)->boundaries(5)->productCount);
     }
 
     public function testAChunkSizeAboveTheRowLimitIsCutByTheRowLimit(): void
     {
         $this->insert(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);
 
-        $boundaries = $this->source(4)->boundaries(6);
+        $cut = $this->source(4)->boundaries(6);
 
-        self::assertSame([self::id(5), self::id(9)], $boundaries);
+        self::assertSame([self::id(5), self::id(9)], $cut->ids);
     }
 
     public function testThereAreNoBoundariesWithoutProductsOrWithAtMostAChunkOfThem(): void
     {
-        self::assertSame([], $this->source(10)->boundaries(3));
+        self::assertEquals(new SitemapBoundaries([], 0), $this->source(10)->boundaries(3));
 
         $this->insert(1, 2, 3);
 
-        self::assertSame([], $this->source(10)->boundaries(3));
+        self::assertEquals(new SitemapBoundaries([], 3), $this->source(10)->boundaries(3));
     }
 
-    public function testTheCutIsOneReadOnlyRepeatableReadTransactionThatEndsWithTheCut(): void
+    public function testTheProductAtTheLastPositionOfAChunkIsNotItsBoundary(): void
     {
-        $this->insert(1, 2, 3, 4, 5, 6, 7);
-        $inside = [];
-        $this->cutting->afterFetch[1] = function () use (&$inside): void {
-            $inside = $this->cutting->fetchAssociative("SELECT current_setting('transaction_isolation') AS isolation, current_setting('transaction_read_only') AS read_only");
-        };
+        // Six products in chunks of three: the boundary is the fourth, the sixth only closes the last chunk.
+        $this->insert(1, 2, 3, 4, 5, 6);
 
-        $this->source(10)->boundaries(3);
-
-        self::assertSame(['isolation' => 'repeatable read', 'read_only' => 'on'], $inside);
-        self::assertFalse($this->cutting->isTransactionActive());
-        self::assertSame('read committed', $this->cutting->fetchOne('SHOW transaction_isolation'));
+        self::assertEquals(new SitemapBoundaries([self::id(4)], 6), $this->source(10)->boundaries(3));
     }
 
-    public function testAFailureInTheMiddleOfTheCutRollsTheTransactionBack(): void
+    public function testAFailureOfTheStatementReachesTheCaller(): void
     {
         $this->insert(1, 2, 3, 4, 5, 6, 7);
-        $this->cutting->afterFetch[2] = static function (): void {
+        $this->cutting->beforeQuery = static function (): never {
             throw new \RuntimeException('The connection broke.');
         };
 
-        try {
-            $this->source(10)->boundaries(2);
-            self::fail('The failure has to reach the caller.');
-        } catch (\RuntimeException $failure) {
-            self::assertSame('The connection broke.', $failure->getMessage());
-        }
+        $this->expectExceptionMessage('The connection broke.');
 
-        self::assertFalse($this->cutting->isTransactionActive());
-        self::assertSame(7, $this->cutting->fetchOne('SELECT count(*) FROM catalog_product'));
-        self::assertSame('read committed', $this->cutting->fetchOne('SHOW transaction_isolation'));
-    }
-
-    public function testACutInsideARepeatableReadTransactionOfTheCallerJoinsItAndKeepsTheSnapshot(): void
-    {
-        $this->insert(10, 20, 30, 40, 50, 60, 70, 80, 90, 100);
-        $this->changeTheDataDuringTheCut();
-        $this->cutting->beginTransaction();
-
-        try {
-            $this->cutting->executeStatement('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ');
-
-            $boundaries = $this->source(10)->boundaries(3);
-
-            self::assertSame([self::id(40), self::id(70), self::id(100)], $boundaries);
-            self::assertSame([1, 2, 3], $this->hooksThatRan);
-            self::assertTrue($this->cutting->isTransactionActive(), 'The transaction of the caller stays open.');
-        } finally {
-            $this->cutting->rollBack();
-        }
+        $this->source(10)->boundaries(3);
     }
 
     /**
-     * After each of the first three statements of the cut other connections commit changes: products inserted below,
-     * inside and above the part that is already read, and deleted ones ahead of the cut and (hook 2) the boundary
-     * that has just been read.
-     */
-    private function changeTheDataDuringTheCut(): void
-    {
-        $this->hooksThatRan = [];
-        $this->cutting->afterFetch[1] = function (): void {
-            $this->hooksThatRan[] = 1;
-            $this->insert(5, 41, 42, 71);
-            $this->delete(20, 50);
-        };
-        $this->cutting->afterFetch[2] = function (): void {
-            $this->hooksThatRan[] = 2;
-            $this->delete(70);
-            $this->insert(11, 12);
-        };
-        $this->cutting->afterFetch[3] = function (): void {
-            $this->hooksThatRan[] = 3;
-            $this->delete(90);
-            $this->insert(101);
-        };
-    }
-
-    /**
+     * The chunks of a cut: chunk i runs from boundary i - 1 to boundary i, the first and the last with an open end.
+     *
      * @return list<SitemapChunkKey>
      */
     private function chunkKeys(DbalSitemapProductSource $source, int $chunkSize): array
     {
-        $list = new ListSitemapProductChunksHandler($source, $chunkSize)(new ListSitemapProductChunks());
+        $ids = $source->boundaries($chunkSize)->ids;
+        $starts = [null, ...$ids];
+        $ends = [...$ids, null];
 
-        return array_map(static fn (SitemapChunk $chunk): SitemapChunkKey => SitemapChunkKey::decode($chunk->key), $list->chunks);
+        return array_map(static fn (?string $start, ?string $end): SitemapChunkKey => SitemapChunkKey::between($start, $end), $starts, $ends);
     }
 
     /**
-     * @param list<string>          $ids  the ids of the state the cut started from
+     * @param list<string>          $ids   the ids of the state the cut read
      * @param list<SitemapChunkKey> $keys
      */
-    private function assertEveryIdInOneChunkOfAtMost(array $ids, array $keys, int $limit): void
+    private function assertEveryIdInOneChunkOfAtMost(array $ids, array $keys, ?int $limit): void
     {
         self::assertNull($keys[0]->from, 'The first chunk has no start.');
         self::assertNull($keys[\count($keys) - 1]->to, 'The last chunk has no end.');
@@ -223,6 +210,9 @@ final class DbalSitemapProductSourceCutTest extends KernelTestCase
             }
             self::assertCount(1, $containing, 'Product '.$id.' is in chunks '.implode(', ', $containing));
             ++$perChunk[$containing[0]];
+        }
+        if (null === $limit) {
+            return;
         }
         foreach ($perChunk as $index => $count) {
             self::assertLessThanOrEqual($limit, $count, 'Chunk '.$index.' has '.$count.' products.');

@@ -1,0 +1,155 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Catalog\Query;
+
+use App\Catalog\Application\Command\CutSitemap;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSitemapCutLock;
+use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\ProductFactory;
+use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Zenstruck\Foundry\Test\Factories;
+
+/**
+ * `catalog:sitemap:cut` and the message of the worker on the real database (shop_test, rolled back after each test): both
+ * run the same cut under the same advisory lock. The test configuration cuts chunks of 3 products.
+ */
+final class CutSitemapIntegrationTest extends KernelTestCase
+{
+    use Factories;
+
+    private Connection $connection;
+    private ?Connection $otherSession = null;
+
+    protected function setUp(): void
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $this->connection = $entityManager->getConnection();
+        $category = CategoryFactory::createOne();
+        new DoctrineCategoryRepository($entityManager)->save($category);
+        $products = new DoctrineProductRepository($entityManager);
+        for ($number = 1; $number <= 7; ++$number) {
+            $products->save(ProductFactory::createOne([
+                'id' => \sprintf('00000000-0000-4000-8000-%012d', $number),
+                'slug' => 'product-'.$number,
+                'mainCategory' => $category,
+            ]), null, null, new \DateTimeImmutable());
+        }
+    }
+
+    protected function tearDown(): void
+    {
+        $this->otherSession?->close();
+        parent::tearDown();
+    }
+
+    public function testTheCommandPublishesTheBoundariesAndPrintsTheCountsAndTheTime(): void
+    {
+        $tester = $this->command();
+
+        $exit = $tester->execute([]);
+
+        self::assertSame(0, $exit);
+        self::assertMatchesRegularExpression('/2 boundaries.*7 products.*\d+(\.\d+)? s/s', $tester->getDisplay());
+        self::assertSame(
+            ['00000000-0000-4000-8000-000000000004', '00000000-0000-4000-8000-000000000007'],
+            json_decode((string) $this->connection->fetchOne('SELECT boundaries FROM catalog_sitemap_cut WHERE chunk_size = 3'), true, flags: \JSON_THROW_ON_ERROR),
+        );
+        self::assertSame(7, $this->connection->fetchOne('SELECT product_count FROM catalog_sitemap_cut WHERE chunk_size = 3'));
+    }
+
+    public function testWhenAnotherSessionHoldsTheLockTheCommandEndsWithCodeZeroWithoutCutting(): void
+    {
+        $holder = new PostgresSitemapCutLock($this->otherSession());
+        self::assertTrue($holder->tryAcquire());
+        $tester = $this->command();
+
+        $exit = $tester->execute([]);
+
+        self::assertSame(0, $exit);
+        self::assertStringContainsString('another cut is running', $tester->getDisplay());
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
+        $holder->release();
+    }
+
+    public function testTheCommandCutsAgainOnceTheLockIsFree(): void
+    {
+        $holder = new PostgresSitemapCutLock($this->otherSession());
+        $holder->tryAcquire();
+        $this->command()->execute([]);
+        $holder->release();
+
+        $exit = $this->command()->execute([]);
+
+        self::assertSame(0, $exit);
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
+    }
+
+    public function testTheLockOfTheCommandIsReleasedWhenItEnds(): void
+    {
+        $this->command()->execute([]);
+
+        $other = new PostgresSitemapCutLock($this->otherSession());
+        self::assertTrue($other->tryAcquire(), 'The command must not leave its advisory lock on the connection.');
+        $other->release();
+    }
+
+    public function testTheMessageOfTheWorkerCutsUnderTheSameLock(): void
+    {
+        $holder = new PostgresSitemapCutLock($this->otherSession());
+        $holder->tryAcquire();
+        $this->handle(new CutSitemap(new \DateTimeImmutable()));
+        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'), 'A held lock: no cut.');
+        $holder->release();
+
+        $this->handle(new CutSitemap(new \DateTimeImmutable()));
+
+        self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
+    }
+
+    public function testAMessageSentBeforeTheVersionWasCutIsHandledWithoutAnotherCut(): void
+    {
+        $requestedAt = new \DateTimeImmutable('-1 minute');
+        $this->command()->execute([]);
+        $cutAt = $this->connection->fetchOne('SELECT cut_at FROM catalog_sitemap_cut WHERE chunk_size = 3');
+
+        $this->handle(new CutSitemap($requestedAt));
+
+        self::assertSame($cutAt, $this->connection->fetchOne('SELECT cut_at FROM catalog_sitemap_cut WHERE chunk_size = 3'));
+    }
+
+    private function command(): CommandTester
+    {
+        $application = new Application(self::$kernel ?? self::bootKernel());
+
+        return new CommandTester($application->find('catalog:sitemap:cut'));
+    }
+
+    private function handle(CutSitemap $message): void
+    {
+        $bus = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+        $bus->dispatch(new Envelope($message, [new ReceivedStamp('jobs')]));
+    }
+
+    private function otherSession(): Connection
+    {
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $this->connection->getParams();
+
+        return $this->otherSession ??= DriverManager::getConnection($params, new DbalConfiguration());
+    }
+}
