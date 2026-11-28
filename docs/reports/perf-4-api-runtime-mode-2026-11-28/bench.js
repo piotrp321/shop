@@ -17,10 +17,13 @@ export function setup() {
   if (KIND.startsWith('cart')) {
     for (let i = 0; i < VUS; i++) {
       const r = http.post(`${BASE}/api/v1/guest-carts`, '{}', J);
+      if (r.status !== 201) throw new Error(`setup: cart ${i} not created (status ${r.status})`);
       const id = r.json('id');
-      http.post(`${BASE}/api/v1/guest-carts/${id}/items`, JSON.stringify({ variantId: VARIANT, quantity: 1 }), J);
+      const a = http.post(`${BASE}/api/v1/guest-carts/${id}/items`, JSON.stringify({ variantId: VARIANT, quantity: 1 }), J);
+      if (a.status < 200 || a.status > 299) throw new Error(`setup: item not added to cart ${id} (status ${a.status})`);
       carts.push(id);
     }
+    if (carts.length !== VUS) throw new Error(`setup: ${carts.length} carts for ${VUS} VUs`);
   }
   return { carts };
 }

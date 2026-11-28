@@ -11,15 +11,17 @@ Raport rozdziela **potwierdzone** (zmierzone albo odczytane z kodu i zależnośc
 
 - **Potwierdzone:** oba warianty usuwają koszt P7 (jądro i połączenie z Postgresem przy każdym żądaniu). Przy 16
   klientach i 4 rdzeniach dla API przepustowość względem trybu klasycznego: strona produktu ×7–11 (same trwałe
-  połączenia PDO) i ×14–22 (worker), koszyk do odczytu ×4–6 i ×7–13, zapis do koszyka ×1,1–1,4 i ×2,9–3,0, listing
-  ×1,9–2,2 i ×3,3–5. CPU Postgresa na żądanie spada w obu z 3,5–6,8 ms do 0,3–1,7 ms.
+  połączenia PDO) i ×14–22 (worker), koszyk do odczytu ×4–6 i ×7–13, listing ×1,9–2,2 i ×3,3–5; zapis do koszyka
+  ×1,1–1,4 i ×2,9–3,0 tylko orientacyjnie, bo w tym pomiarze zawodził limiter w Redisie (§3.2, §3.4). CPU Postgresa
+  na żądanie spada w obu z 3,5–6,8 ms do 0,3–1,7 ms.
 - **Potwierdzone:** kod API jest prawie gotowy na worker: Symfony Runtime 8.1 obsługuje go bez nowej zależności,
   serwisy nie trzymają stanu żądania poza `CorrelationId` (resetowanym), Sentry i Doctrine resetują się same. Główne
-  ryzyko to połączenie z Postgresem, które przeżywa żądanie: po zerwaniu połączeń pierwsze żądanie każdego wątku kończy
-  się 500 (worker 16 z 64, trwałe PDO 8 z 64, klasyczny 0).
+  ryzyko w obu wariantach to połączenie z Postgresem, które przeżywa żądanie: po zerwaniu połączeń pierwsze żądanie
+  każdego wątku kończy się 500 (worker 16 z 64, trwałe PDO 8 z 64, klasyczny 0), a stan sesji Postgresa (ustawienia,
+  blokady sesyjne) przechodzi do następnego żądania (§4).
 - **Rekomendacja (§6):** wariant A bez worker mode (trwałe połączenia PDO z ochroną przed martwym połączeniem) jako
   pierwszy krok PERF-4; worker tylko wtedy, gdy po A pomiar na pełnym profilu `server` pokaże, że API ogranicza
-  zapis koszyka i zamówienia (W5, W6, W10).
+  zapis koszyka i zamówienia (W5, W6, W10). W13 i W14 są obowiązkowe dla obu wariantów (kryterium PERF-4).
 - **Brakuje linii bazowej dla kryterium PERF-4:** raport z 2026-11-26 nie mierzył przepustowości API strony produktu
   (rampa szła przez Varnish i nie nasyciła API) ani koszyka (zapisów nie uruchamiano). Kryterium „×3 względem linii
   bazowej” wymaga najpierw pomiaru trybu klasycznego tym samym narzędziem co pomiar po zmianie (lokalnie na pełnym
@@ -40,7 +42,7 @@ Wersje: FrankenPHP 1.13.6 na PHP 8.5.13 ZTS (`apps/api/Dockerfile`), `symfony/ru
 | `EntityManager` po wyjątku | zapisy idą przez `command.bus` z `doctrine_transaction`; nieudany `flush` zamyka EM, a `Registry::reset()` (kernel.reset) czyści otwarty EM i odtwarza zamknięty | niskie: ten sam mechanizm działa dziś w `worker` i `worker-commands` dla tych samych handlerów |
 | mapa tożsamości | czyszczona przy resecie; repozytoria zamówień, płatności i koszyka i tak czytają wiersz na nowo pod `FOR UPDATE` | niskie |
 | blokady Postgresa | ścieżki HTTP mają tylko blokady transakcyjne (`pg_advisory_xact_lock`, `pg_try_advisory_xact_lock`, `FOR UPDATE`); jedyna blokada sesyjna (`PostgresSearchIndexRebuildLock`) jest w komendach konsoli | brak dla HTTP |
-| połączenie z Postgresem | jedno połączenie DBAL na wątek, trzymane między żądaniami; DoctrineBundle zamyka je po `idle_connection_ttl` (600 s) | **wysokie**: martwe połączenie daje 500 (§3.3); otwarta transakcja przeżyje żądanie (§4) |
+| połączenie z Postgresem | jedno połączenie DBAL na wątek, trzymane między żądaniami; DoctrineBundle zamyka je po `idle_connection_ttl` (600 s) | **wysokie**: martwe połączenie daje 500 (§3.3); otwarta transakcja i stan sesji przeżyją żądanie (§4) |
 | Elasticsearch | `ElasticsearchClientFactory` jest już przygotowany na długie procesy (węzeł nigdy nie zostaje „martwy”, 0 ponowień); HttpClient trzyma keep-alive | korzyść |
 | Redis (limity, blokady) | połączenie leniwe, w trybie klasycznym nowe przy każdym żądaniu (§3.4) | korzyść: w workerze połączenie zostaje |
 | Monolog, Sentry | `fingers_crossed` resetowany przez MonologBundle; Sentry 5.16 ma `RuntimeContextListener`, który izoluje kontekst każdego głównego żądania (wprost dla FrankenPHP) | niskie |
@@ -72,7 +74,7 @@ Wersje: FrankenPHP 1.13.6 na PHP 8.5.13 ZTS (`apps/api/Dockerfile`), `symfony/ru
 | koszyk, odczyt | klasyczny | 8,5 / 11,3 | 196 / 306 | 109 / 95 | 20,3 / 12,9 | 5,3 / 5,2 |
 | | trwałe PDO | 3,5 / 3,6 | 1091 / 1235 | 41 / 30 | 3,2 / 2,9 | 0,8 / 0,7 |
 | | worker | 2,6 / 2,9 | 2618 / 2227 | 13 / 16 | 1,2 / 1,4 | 0,6 / 0,8 |
-| koszyk, zapis | klasyczny | 11,7 / 16,1 | 388 / 326 | 103 / 119 | 9,2 / 9,9 | 5,1 / 5,7 |
+| koszyk, zapis (orientacyjnie) | klasyczny | 11,7 / 16,1 | 388 / 326 | 103 / 119 | 9,2 / 9,9 | 5,1 / 5,7 |
 | | trwałe PDO | 6,0 / 9,8 | 538 / 347 | 88 / 131 | 5,7 / 6,9 | 1,1 / 1,3 |
 | | worker | 3,2 / 4,7 | 1114 / 980 | 55 / 59 | 2,1 / 2,2 | 1,0 / 1,1 |
 | listing działu | klasyczny | 11,2 / 10,4 | 287 / 299 | 117 / 94 | 11,1 / 13,3 | 4,3 / 3,9 |
@@ -82,8 +84,10 @@ Wersje: FrankenPHP 1.13.6 na PHP 8.5.13 ZTS (`apps/api/Dockerfile`), `symfony/ru
 - **Potwierdzone:** w trybie klasycznym CPU API strony produktu rośnie z 4,3–5,5 ms przy N=1 do 14–20 ms przy N=16,
   jak w audycie (P7: 4,3 → 20,7 ms); w obu nowych wariantach nie rośnie. Postgres zużywa w trybie klasycznym 3,5–6,8 ms
   CPU na każde żądanie na samo zestawienie połączenia (SCRAM, nowy proces), w nowych wariantach 0,3–1,7 ms.
-- **Potwierdzone:** zapis koszyka zyskuje na samych trwałych połączeniach najmniej (×1,1–1,4), bo zostaje koszt jądra
-  Symfony i transakcji; worker daje ×2,9–3,0.
+- **Orientacyjne:** zapis koszyka zyskuje na samych trwałych połączeniach najmniej (×1,1–1,4), a worker daje
+  ×2,9–3,0. W przebiegach trwałego PDO przy N=16 blokada limitu w Redisie zawodziła i przepuszczała żądania (§3.4),
+  więc część zapisów nie wykonała pełnej pracy; w trybie klasycznym liczby tych błędów nie zebrano. Wyniki zapisu nie
+  są podstawą kryterium ×3; rozstrzygnie pomiar na pełnym profilu `server` po PERF-1.
 - **Hipoteza:** wzrost CPU API w trybie klasycznym przy współbieżności to koszt SCRAM po stronie klienta i rywalizacja
   16 wątków o 4 rdzenie; nie profilowano.
 - **Hipoteza:** na pełnym profilu `server` i na worf.pl (8 wolniejszych vCPU, API i Postgres na jednym węźle
@@ -107,6 +111,8 @@ jak przy restarcie Postgresa albo `idle_in_transaction_session_timeout`), potem 
   odrzucony z `results-predis.tsv`); najpewniej setup nie założył części koszyków, czego nie sprawdzono.
 - **Potwierdzone (`t.php`):** trwałe PDO cofa transakcję pozostawioną przez żądanie, także po błędzie krytycznym PHP
   (połączenie wraca w stanie `idle`, nie `idle in transaction`).
+- **Hipoteza (niesprawdzona):** poza cofnięciem transakcji trwałe PDO nie przywraca stanu sesji Postgresa: `SET` bez
+  `LOCAL`, blokady sesyjne (`pg_advisory_lock`), tabele tymczasowe i `LISTEN` zostają dla następnego żądania wątku.
 
 ### 3.4 Połączenia z Redisem przy dużej liczbie zapisów
 
@@ -114,6 +120,7 @@ jak przy restarcie Postgresa albo `idle_in_transaction_session_timeout`), potem 
   limitu przy każdym zapisie koszyka. Przy ok. 540 zapisach/s zabrakło portów efemerycznych (`Cannot assign requested
   address`, 4701 ostrzeżeń w 30 s) i blokada limitu przepuszczała żądania bez limitu (fail open z ABUSE-LIMITS, D1).
   Worker: 0 takich błędów. `persistent=1` w DSN Redisa w prototypie tego nie usunął (325 błędów); przyczyny nie badano.
+  Zgłoszenie: piotrp321/shop#992.
 - **Hipoteza:** na worf.pl ten sam limit (jeden adres poda API do jednego adresu Redisa) wystąpi przy podobnej liczbie
   zapisów na sekundę; dziś ruch zapisu jest dużo mniejszy.
 
@@ -122,16 +129,28 @@ jak przy restarcie Postgresa albo `idle_in_transaction_session_timeout`), potem 
 | | Wariant A: trwałe PDO | Wariant B: worker |
 |---|---|---|
 | zmiana | opcja w `doctrine.yaml` (compose i chart, także CI i E2E) | blok `worker` w `Caddyfile`, `num_threads`, `FRANKENPHP_LOOP_MAX`; w compose `watch` albo osobny tryb dev, bo kod ładuje się raz |
-| ochrona połączenia | wykrycie martwego połączenia przed pierwszym zapytaniem żądania i ponowne połączenie (test z `pg_terminate_backend`) | to samo |
+| ochrona połączenia | wykrycie martwego połączenia przed pierwszym zapytaniem żądania i ponowne połączenie (test z `pg_terminate_backend`); nigdy ponowienie zapytania, transakcji ani komendy po błędzie w trakcie transakcji albo przy `COMMIT` | to samo |
 | otwarta transakcja | PHP cofa ją na końcu żądania (§3.3) | nikt jej nie cofa: transakcja z `FOR UPDATE` na zamówieniu albo stanie zostaje na wątku do `idle_in_transaction_session_timeout` (60 s w PERF-1), a następne żądanie tego wątku dostaje 500; potrzebny strażnik przy `kernel.terminate`: rollback i błąd w logu (wniosek z modelu, nie zmierzony) |
-| stan między żądaniami | nie dotyczy (jądro co żądanie) | test funkcjonalny z `disableReboot()`: dwa żądania różnych klientów na jednym jądrze (koszyk, zamówienie, `me`) i strażnik w przeglądzie: serwis z polem mutowalnym implementuje `ResetInterface` |
-| walidacja | W13 po pomiarze zapisów | W13 i bieg W14 (2 h, pamięć i trend p95) |
-| szacunek | 1 zadanie | 3–4 zadania i bieg W14 |
+| stan sesji Postgresa | przechodzi między żądaniami wątku (§3.3): dziś `SET` sesji, tabele tymczasowe i blokady sesyjne są tylko w komendach konsoli (`DemoData`, `PostgresSearchIndexRebuildLock`), ścieżki HTTP mają blokady transakcyjne (§2), ale nic tego nie pilnuje; potrzebna reguła z testem (w HTTP bez sesyjnych `SET`, blokad sesyjnych i tabel tymczasowych) albo reset sesji przy ponownym użyciu połączenia (`DISCARD ALL`, koszt do zmierzenia) | to samo |
+| stan PHP między żądaniami | nie dotyczy (jądro co żądanie) | test funkcjonalny z `disableReboot()`: dwa żądania różnych klientów na jednym jądrze (koszyk, zamówienie, `me`) i strażnik w przeglądzie: serwis z polem mutowalnym implementuje `ResetInterface` |
+| walidacja | W13 i W14 (bieg 2 h), obowiązkowe | W13 i W14 (bieg 2 h), obowiązkowe |
+| szacunek | 1–2 zadania i bieg W14 | 3–4 zadania i bieg W14 |
 
-Ryzyko dla zamówień i płatności w obu wariantach dotyczy błędów, nie spójności: zamówienie i start płatności idą
-w jednej transakcji z blokadami transakcyjnymi, więc żądanie przerwane przez martwe połączenie niczego nie zapisuje.
-Klient widzi jednak błąd składania zamówienia; webhook dostawcy płatności jest ponawiany. W wariancie B dochodzą:
-pozostawiona transakcja (blokady zamówienia do 60 s) i przeniesienie danych klienta przez serwis bez resetu.
+Ryzyko dla zamówień i płatności w obu wariantach obejmuje też spójność, nie tylko błędy:
+
+- Zamówienie i start płatności idą w jednej transakcji z blokadami transakcyjnymi, więc żądanie przerwane **przed**
+  `COMMIT` niczego nie zapisuje. Gdy połączenie zerwie się w trakcie `COMMIT`, wynik jest nieznany: transakcja mogła
+  się zatwierdzić, a klient dostaje 500. To ryzyko istnieje też w trybie klasycznym; warianty go nie zwiększają, o ile
+  ochrona połączenia niczego nie ponawia.
+- Operacji biznesowej (zapytania, transakcji, komendy `command.bus`) nie ponawia się automatycznie po błędzie
+  połączenia: ponowne połączenie tylko przed pierwszym zapytaniem żądania, po błędzie w trakcie transakcji albo przy
+  `COMMIT` żądanie kończy się błędem. Powtórzenie należy do klienta z tym samym kluczem idempotencji: składanie
+  zamówienia i start płatności mają klucz (`Ordering\Domain\IdempotencyKey`, `Payment\Domain\IdempotencyKey`)
+  i odtwarzają wynik. Czy sklep po 500 ponawia z tym samym kluczem, w tej analizie nie sprawdzono.
+- Start płatności zakłada sesję u dostawcy przed `COMMIT`; przy nieznanym wyniku sesja u dostawcy może istnieć bez
+  zapisu lokalnego (tak samo jak dziś). Skutek po pomiarze sprawdza W13 (brak podwójnych zamówień i płatności).
+- W wariancie B dochodzą: pozostawiona transakcja (blokady zamówienia do 60 s) i przeniesienie danych klienta przez
+  serwis bez resetu.
 
 ## 5. Wpływ na PERF-1 (`docs/features/runtime-config/spec.md`)
 
@@ -150,11 +169,12 @@ pozostawiona transakcja (blokady zamówienia do 60 s) i przeniesienie danych kli
 
 1. **Wariant A (bez worker mode) jako PERF-4:** trwałe połączenia PDO z ochroną przed martwym połączeniem. Lokalnie
    spełnia kryterium ×3 dla strony produktu i odczytu koszyka, usuwa koszt Postgresa z P7, nie zmienia modelu
-   żądania i nie wymaga strażników stanu. Nie spełnia ×3 dla zapisu koszyka (×1,1–1,4).
+   żądania i nie wymaga strażników stanu PHP. Wymaga reguły dla stanu sesji Postgresa i zakazu automatycznego
+   ponawiania operacji biznesowych (§4). Zapis koszyka zyskuje orientacyjnie ×1,1–1,4. Walidacja: W13 i W14.
 2. **Przed implementacją:** zmierzyć tryb klasyczny lokalnie na pełnym profilu `server` jako linię bazową kryterium
    (strona produktu i koszyk bezpośrednio do API, z pominięciem Varnisha, skryptami z katalogu raportu); bez tego
    kryterium planu nie da się sprawdzić.
 3. **Wariant B (worker) tylko na podstawie pomiaru po A:** gdy na `server` API ogranicza W5, W6 albo W10 (zapis
-   koszyka i zamówienia ×2,9–3,0 w tym prototypie). Wtedy koszt z §4 i bieg W14.
-4. **Niezależnie od wariantu:** zgłoszenie dla limitów przy dużym ruchu zapisu (§3.4): blokada limitu przepuszcza
-   żądania, gdy zabraknie portów do Redisa. Do decyzji właściciela, czy w PERF-3, czy osobno.
+   koszyka i zamówienia orientacyjnie ×2,9–3,0 w tym prototypie). Wtedy koszt z §4; W13 i W14 jak w A.
+4. **Niezależnie od wariantu:** piotrp321/shop#992 (§3.4): blokada limitu przepuszcza żądania, gdy przy dużym ruchu
+   zapisu zabraknie portów do Redisa.
