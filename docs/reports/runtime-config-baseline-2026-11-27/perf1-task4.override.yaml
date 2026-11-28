@@ -1,0 +1,16 @@
+# Added after perf1.override.yaml for the PERF-1 task 4 measurement (docs/reports/runtime-config-baseline-2026-11-27.md, 9): the memory limits of
+# the services that task 4 changed in infra/k8s/environments/prod/values.yaml (the others, and the Postgres of the variant of the owner, are in
+# perf1.override.yaml). The settings of Redis (maxmemory), imgproxy (IMGPROXY_WORKERS) and Varnish (VARNISH_SIZE) are in infra/docker-compose.yml
+# and the threads of FrankenPHP in the Caddyfile of the image (docker compose build api). Used through COMPOSE_FILE in the local .env:
+#   COMPOSE_FILE=compose.yaml:docs/reports/runtime-config-baseline-2026-11-27/perf1.override.yaml:docs/reports/runtime-config-baseline-2026-11-27/perf1-task4.override.yaml
+services:
+  keycloak:
+    mem_limit: 1792m
+  store:
+    mem_limit: 1g
+  rabbitmq:
+    mem_limit: 768m
+  garage:
+    mem_limit: 512m
+  imgproxy:
+    mem_limit: 512m
