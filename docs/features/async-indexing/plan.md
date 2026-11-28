@@ -9,12 +9,8 @@ Istotne decyzje DDD są w specyfikacji; zmiana któregokolwiek rozstrzygnięcia 
 | Fala | Zadania | Status |
 |---|---|---|
 | 0 | 1 (pomiar przyczyny) + **brama**: użytkownik zatwierdza kryterium wydajnościowe (spec, kryterium 12) | zrobione 2026-11-26 (R=4, B=500, T=800, C=3 godz. 45 min) |
-| 1–4 | 2–6 jednym PR i w jednej sesji (polecenie użytkownika 2026-11-28) | zaimplementowane 2026-11-28, przegląd `code-reviewer` (rdzeń współbieżności i finalizacji) po poprawkach; po niezależnym przeglądzie: rejestr paczek z odciskiem identyfikatorów, `verify` względem katalogu, `catalog:reindex:resume`, `abort --restored` w Jobie `restore`, sprzątanie indeksu po zapisie w trakcie abortu; PR #988 do akceptacji użytkownika |
-| 5 | 7 (pomiar po wdrożeniu, tylko za zgodą użytkownika) | |
-
-**Realizacja zadań 2–6:** jeden PR, jedna sesja, testy celowane lokalnie na własnym stosie worktree, pełne testy w CI.
-Bez ciężkich testów kolidujących z generowaniem profilu `server` przez PERF-7, bez dotykania worf.pl. Przegląd ograniczony
-do logiki współbieżności, finalizacji i przełączenia aliasu.
+| 1–4 | 2–6 jednym PR i w jednej sesji (polecenie użytkownika 2026-11-28) | zrobione: PR #988 zmergowany 2026-11-28 (`b02aa187`), niewdrożony |
+| 5 | 7 (pomiar po wdrożeniu, tylko za zgodą użytkownika) | odłożone: czeka na decyzję użytkownika, lokalnie po zakończeniu generowania profilu `server` przez PERF-7 |
 
 ## Dostosowanie do PERF-2B (stan `main` z 2026-11-28)
 
