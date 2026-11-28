@@ -116,9 +116,9 @@ elasticsearch:
   # The heap waits for D3 (the smallest one that keeps the heap after GC below 75% and no breaker under the load W8 on the index of the
   # server, from the measurement of PERF-2 B); the limit below waits for D2 and D3 together.
   javaOpts: -Xms2g -Xmx2g
-  # Four threads for a listing of a wide result set (docs/features/search/spec.md, "Infrastruktura"); the index of the cluster
-  # gets them with make -C infra/k8s reindex.
-  shards: 4
+  # 5 s is a conditional decision: it stands only if the measurement W16 together with PERF-6 confirms it
+  # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
+  refreshInterval: 5s
 
 # The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2). These two and the limit of the pod
 # (resources.postgres) wait for D2 and D3, which come after the measurement of PERF-2 B: the starting configuration measured on `medium`
