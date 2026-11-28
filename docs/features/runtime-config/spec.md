@@ -305,8 +305,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 
 ### Wolumeny i dysk
 
-- Rozmiary PVC w `prod` odpowiadają zmierzonym rozmiarom `server` z zapasem (`local-path` ich nie egzekwuje; to opis
-  dla czytelności i przyszłej klasy pamięci). **[server]**
+- Rozmiary PVC w `prod` zostają (10Gi): `volumeClaimTemplates` StatefulSetu są niezmienne, więc zmiana blokuje wdrożenie,
+  a `local-path` rozmiaru nie egzekwuje.
 - Budżet dysku (ADR): system i obrazy, baza, zmierzony szczyt `pg_wal` z zapasem (nie sama wartość `max_wal_size`),
   indeks × 2 przy przebudowie aliasu, kopia zapasowa (`pg_dump` na dysku węzła), Garage. Szczyt ≤ 80% dysku (próg
   `low` Elasticsearcha to 85%). Jeśli szczyt reindeksu `server` przekracza 80%, decyzja **D6**. **[server]**

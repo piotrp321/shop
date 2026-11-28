@@ -5,9 +5,11 @@
 #     less than the configuration needs (the heap of a JVM, shared_buffers + maintenance_work_mem of Postgres, maxmemory of Redis);
 #   - limit of the memory = the request + the transient allocations that were measured (the heaviest requests at once, the fork of Redis).
 #     Only Postgres and Elasticsearch get a cache of files in their limit; for another service a limit above that is an error;
-#   - the limits of every pod that can exist at once + the monitoring + the system (k3s, the kernel, Argo CD: 2.8 GiB) + the reserve of the
-#     node (1 GiB) <= 22.9 GiB, so that all of them at their limits fit in the memory and the kubelet never evicts for lack of it. The
-#     scenarios: the ordinary work of the shop, and the generator at its full limit of 4 GiB with the Jobs that can run besides it;
+#   - the limits of every pod that can exist at once (a pod counts as the larger of its containers and its largest init container) +
+#     the monitoring + the system (k3s, the kernel, Argo CD: 2.8 GiB) + the reserve of the node (1 GiB) <= 22.9 GiB, so that all of them
+#     at their limits fit in the memory and the kubelet never evicts for lack of it. The scenarios are named in tests/budget.py: the
+#     ordinary work (with the CronJobs that can run at once by their schedules), the reindex, the generator of the demo data at its
+#     full limit of 4 GiB, and a deployment (the Jobs of a version of one wave and the maxSurge pods of its Deployments);
 #   - the requests of the CPU are weights, no limit of CPU on the path of a request (no throttling): up to 7 vCPU of the 8, monitoring and
 #     the generator included.
 # Waiting for the decisions D2 and D3, which come after the measurement of PERF-2 B: the heap and the limit of Elasticsearch, and the limit,
@@ -158,18 +160,11 @@ resources:
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 250m, memory: 64Mi }, limits: { memory: 512Mi } }
-  varnish: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
+  # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
+  varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
-  # The generator of the demo data (a Job, outside the steady state): 304 MiB at its peak on `medium`, 182 MiB on the server; the 2.4 GiB of
+  # The generator of the demo data (a Job, in the scenario generator of the budget): 304 MiB at its peak on `medium`, 182 MiB on the server; the 2.4 GiB of
   # cache that it fills are temporary files that the kernel reclaims. The limit of 4 GiB stays until a representative measurement; the
   # request is its peak with a quarter to spare, so that under pressure it is the first pod to go, before Postgres and Elasticsearch.
   demoData: { requests: { cpu: 250m, memory: 384Mi }, limits: { memory: 4Gi } }
-
-# The volumes (local-path does not enforce the size: the claims tell what the data needs). Postgres: the database after the generation of the
-# profile server (63 GB) and the WAL up to max_wal_size (8 GB), with a fifth to spare. Elasticsearch: the index twice (9.9 GB: during a reindex
-# the alias moves to a second one), with a fifth to spare. The others are as before, not measured on the server
-# (docs/reports/runtime-config-baseline-2026-11-27.md, 9).
-storage:
-  postgres: 100Gi
-  elasticsearch: 25Gi
