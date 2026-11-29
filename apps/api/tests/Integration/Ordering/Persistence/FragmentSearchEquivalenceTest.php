@@ -25,7 +25,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * through the same cursors and with the same counts as the reference, which is the statement the readers sent before
  * the bigram route (the condition on the lowered text, character for character). The fragments are the ones the
  * specification names (`#!#`, `---`, `a.b`, `ab-cd`, `ąęś`, `kowal`, a number, a full e-mail) and the ones that
- * pull the two routes apart: a pair of characters that is in a row but not next to each other, the letter case, the
+ * pull the two routes apart: the bigrams of a fragment that are in a row but not next to each other (`a.b` and `---`), the letter case, the
  * pattern characters `%`, `_` and `\`, a fragment across the end of one field and the start of the next.
  *
  * The data are in the tables of the test (rolled back after it), so the indexes of the migrations are the ones the
@@ -61,18 +61,28 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
     {
         yield 'punctuation only' => ['#!#', true];
         yield 'dashes' => ['---', true];
-        yield 'a dot between letters' => ['a.b', true];
-        yield 'two words of two letters with a dash' => ['ab-cd', true];
-        yield 'two words of two letters in capitals' => ['AB-CD', true];
-        yield 'a dot and an at' => ['.@x', true];
-        yield 'an at and a dot' => ['@y.', true];
-        yield 'a space between short words' => ['y b', true];
-        yield 'a space and a dash' => ['d -', true];
-        yield 'a percent sign' => ['0%', true];
-        yield 'a percent between letters' => ['t%s', true];
-        yield 'an underscore between letters' => ['e_t', true];
-        yield 'a backslash' => ['k\\s', true];
-        yield 'two backslashes' => ['k\\\\s', true];
+        yield 'a question mark between exclamation marks' => ['!?!', true];
+        yield 'percent signs only' => ['%%%', true];
+        yield 'underscores only' => ['___', true];
+        yield 'two backslashes and a dash' => ['\\\\-', true];
+        yield 'dots' => ['...', true];
+        yield 'a letter, then punctuation only' => ['a--', true];
+        yield 'a digit, then punctuation only' => ['1..', true];
+        yield 'no row at all' => ['~~~', true];
+        yield 'a dot between letters' => ['a.b', false];
+        yield 'a dot between letters in capitals' => ['A.B', false];
+        yield 'two words of two letters with a dash' => ['ab-cd', false];
+        yield 'two words of two letters in capitals' => ['AB-CD', false];
+        yield 'a dot and an at' => ['.@x', false];
+        yield 'an at and a dot' => ['@y.', false];
+        yield 'a domain' => ['@wp.pl', false];
+        yield 'a space between short words' => ['y b', false];
+        yield 'a space and a dash' => ['d -', false];
+        yield 'a percent sign' => ['0%', false];
+        yield 'a percent between letters' => ['t%s', false];
+        yield 'an underscore between letters' => ['e_t', false];
+        yield 'a backslash' => ['k\\s', false];
+        yield 'two backslashes' => ['k\\\\s', false];
         yield 'polish letters' => ['ąęś', false];
         yield 'polish capitals for lower case letters' => ['ĄĘŚ', false];
         yield 'polish capitals of a name' => ['łódź', false];
@@ -84,7 +94,6 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
         yield 'a full email in capitals' => ['ANNA.NOWAK@EXAMPLE.COM', false];
         yield 'a full number' => ['R-100003', false];
         yield 'across the number and the email' => ['100001jan', false];
-        yield 'no row at all' => ['q#q', true];
         yield 'no row, a word' => ['zzzzz', false];
     }
 
@@ -121,7 +130,7 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
     public function testTheFragmentsThatTheBigramsNarrowDoFindTheRowsThatHoldThem(): void
     {
         // Not only the same as the reference: the reference finds something for these, so an empty result would differ.
-        foreach (['#!#', '---', 'a.b', 'ab-cd', 'ąęś'] as $fragment) {
+        foreach (['#!#', '---', '!?!', '%%%', '___', '...', 'a--', '1..', 'a.b', 'ab-cd', 'ąęś'] as $fragment) {
             self::assertNotSame([], $this->referenceOrders($fragment), 'orders of '.$fragment);
             self::assertNotSame([], $this->referenceCustomers($fragment, BackofficeCustomerSort::Name), 'customers of '.$fragment);
         }
@@ -148,6 +157,9 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
             ['R-100014', 'ends.with.a', '.bees Name', '2026-11-05 16:00:00'],
             ['R-100015', 'jan@kowalski.pl', 'Ab Cd', '2026-11-05 16:00:00'],
             ['R-100016', 'pl@pl.pl', 'Ola -a- b', '2026-11-05 16:00:00'],
+            ['R-100017', 'wow@example.com', 'Wow !?! ___ %%% ... a-- 1..', '2026-11-05 16:00:00'],
+            // The bigrams of `---` are in the row (`--` twice), but the three dashes are not next to each other.
+            ['R-100018', 'dd@example.com', 'Dd -- - x', '2026-11-05 16:00:00'],
         ];
         foreach ($rows as [$number, $email, $name, $placedAt]) {
             BackofficeOrderFixture::order($this->connection, 'paid', $placedAt, $number, email: $email, fullName: $name);
@@ -173,6 +185,8 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
             ['kc-14', 'ends.with.a', '.bees Name', 1, 100, '2026-11-05 16:00:00+00'],
             ['kc-15', 'jan@kowalski.pl', 'Ab Cd', 2, 100, '2026-11-05 16:00:00+00'],
             ['kc-16', 'pl@pl.pl', 'Ola -a- b', 2, 100, '2026-11-05 16:00:00+00'],
+            ['kc-17', 'wow@example.com', 'Wow !?! ___ %%% ... a-- 1..', 1, 100, '2026-11-05 16:00:00+00'],
+            ['kc-18', 'dd@example.com', 'Dd -- - x', 1, 100, '2026-11-05 16:00:00+00'],
         ];
         foreach ($rows as [$id, $email, $name, $orders, $paidGross, $lastOrderAt]) {
             $this->connection->executeStatement(

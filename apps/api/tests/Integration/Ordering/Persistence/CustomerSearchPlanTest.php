@@ -15,10 +15,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
  * The plan of the search of the customer list by fragment on 100 000 customers, as the planner chooses it on its own
- * statistics (after ANALYZE), not steered by switches. A fragment with a word of three characters is read through the
- * trigram indexes of the email and of the name, as before; a fragment without one (`#!#`, `---`, `a.b`, `ab-cd`) through
- * the indexes of the bigrams of the same two expressions, and the rows the table reads are bounded by the variable of
- * that class: the rows that hold all the bigrams of the fragment in the email or in the name.
+ * statistics (after ANALYZE), not steered by switches. A fragment with a trigram is read through the trigram indexes of
+ * the email and of the name, as before (`a.b`, `ab-cd` and `@wp.pl` too); a fragment from which pg_trgm extracts no
+ * trigram at all (`#!#`, `---`) through the indexes of the bigrams of the same two expressions, and the rows the table
+ * reads are bounded by the variable of that class: the rows that hold all the bigrams of the fragment in the email or in
+ * the name (a dense fragment may be answered by a walk of the sort instead).
  *
  * The customers are in a temporary table that takes the place of ordering_customer for the connection of the test (a
  * copy of its definition with its indexes), so the table of the test database is not filled with rows that the
@@ -46,64 +47,85 @@ final class CustomerSearchPlanTest extends KernelTestCase
     }
 
     /**
-     * One test for all of them, so the 100 000 customers are written and analysed once.
+     * One test for all of them, so the 100 000 customers are written and analysed once. The rows that hold `!?!` are 30
+     * emails, the ones that hold `---` 20 names, a fifth of the table holds `~~~` in the name (a fragment from which
+     * pg_trgm extracts no trigram, dense).
      */
     public function testAFragmentWithoutATrigramReadsOnlyTheRowsThatHoldItsBigramsNotTheTable(): void
     {
         [$emailTrigrams, $nameTrigrams] = $this->indexes('gin_trgm_ops');
         self::assertSame(self::CUSTOMERS, $this->connection->fetchOne('SELECT count(*) FROM ordering_customer'));
-        // The rows that hold the bigrams of `a.b` and of `ab-cd`: 30 in the email and 20 in the name of the first, 25 and 25 of the second.
-        $cases = [
-            ['#!#', 0],
-            ['---', 0],
-            ['a.b', 50],
-            ['A.B', 50],
-            ['ab-cd', 50],
-        ];
 
-        foreach ($cases as [$fragment, $hits]) {
+        foreach (['#!#', '!?!', '---', '~~~'] as $fragment) {
+            $hits = $this->hits($fragment);
             foreach ([BackofficeCustomerSort::LastOrderDescending, BackofficeCustomerSort::Name, BackofficeCustomerSort::PaidGrossDescending] as $sort) {
                 $label = $fragment.' by '.$sort->value;
                 $page = $this->reader->page($fragment, $sort, null, 26);
                 self::assertCount(min($hits, 26), $page, $label);
                 $pagePlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
-                self::assertSame($hits, $this->reader->count($fragment)->value, $label);
+                self::assertSame(min($hits, 10_000), $this->reader->count($fragment)->value, $label);
                 $countPlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
 
                 foreach ([$pagePlan, $countPlan] as $plan) {
-                    self::assertFalse($plan->hasSequentialScanOf('ordering_customer'), $label."\n".$plan->text);
+                    self::assertFalse($plan->hasSequentialScanOf('ordering_customer') && $hits < 1_000, $label."\n".$plan->text);
                     // What the table reads is the rows that hold the bigrams (a few more for a lossy bitmap), never the table.
                     self::assertLessThanOrEqual($hits + 20, $plan->rowsRead('ordering_customer'), $label."\n".$plan->text);
-                    [$emailBigrams, $nameBigrams] = $this->indexes('ordering_text_bigrams');
-                    self::assertEqualsCanonicalizing([$emailBigrams, $nameBigrams], array_values(array_intersect($plan->bitmapIndexes(), [$emailBigrams, $nameBigrams])), $label."\n".$plan->text);
                     self::assertSame([], array_values(array_intersect($plan->indexes(), [$emailTrigrams, $nameTrigrams])), $label."\n".$plan->text);
+                    if ($hits < 1_000) {
+                        [$emailBigrams, $nameBigrams] = $this->indexes('ordering_text_bigrams');
+                        self::assertEqualsCanonicalizing([$emailBigrams, $nameBigrams], array_values(array_intersect($plan->bitmapIndexes(), [$emailBigrams, $nameBigrams])), $label."\n".$plan->text);
+                    }
                 }
             }
-            self::assertSame($hits, $this->connection->fetchOne(
-                'SELECT count(*) FROM ordering_customer c WHERE ordering_text_bigrams(lower(c.email)) @> ordering_text_bigrams(lower(:fragment)) OR ordering_text_bigrams(lower(c.full_name)) @> ordering_text_bigrams(lower(:fragment))',
-                ['fragment' => $fragment],
-            ), $fragment.': the rows that hold the bigrams of the fragment are the planted ones');
         }
     }
 
-    public function testAFragmentWithATrigramIsStillReadThroughTheTrigramIndexes(): void
+    /**
+     * A fragment with a trigram, selective or not (`a.b` and `ab-cd` have only the padded edge of a short word, `@wp.pl`
+     * is in a fifth of the rows), is sent as it was before the bigram route: the same condition, which the trigram
+     * indexes answer, and never a bigram index. The selective ones are read through the two trigram indexes.
+     */
+    public function testAFragmentWithATrigramIsSentAsBeforeAndNeverReadsThroughTheBigrams(): void
     {
         [$emailTrigrams, $nameTrigrams] = $this->indexes('gin_trgm_ops');
+        [$emailBigrams, $nameBigrams] = $this->indexes('ordering_text_bigrams');
+        $reference = "(lower(c.email) LIKE '%' || lower(:fragment) || '%' OR lower(c.full_name) LIKE '%' || lower(:fragment) || '%')";
 
-        foreach (['wiśniewski-kow', 'hieronim.zielonka@', 'WIŚNIEWSKI'] as $fragment) {
+        foreach (['wiśniewski-kow' => true, 'hieronim.zielonka@' => true, 'WIŚNIEWSKI' => true, 'a.b' => false, 'ab-cd' => false, '@wp.pl' => false] as $fragment => $selective) {
+            $fragment = (string) $fragment;
+            self::assertNotSame(0, $this->hits($fragment), $fragment);
             $page = $this->reader->page($fragment, BackofficeCustomerSort::LastOrderDescending, null, 26);
             self::assertNotSame([], $page, $fragment);
+            $pageSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $pagePlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
             $this->reader->count($fragment);
+            $countSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $countPlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
 
-            foreach ([$pagePlan, $countPlan] as $plan) {
-                self::assertEqualsCanonicalizing([$emailTrigrams, $nameTrigrams], array_values(array_intersect($plan->bitmapIndexes(), [$emailTrigrams, $nameTrigrams])), $fragment."\n".$plan->text);
-                self::assertFalse($plan->hasSequentialScanOf('ordering_customer'), $fragment."\n".$plan->text);
-                [$emailBigrams, $nameBigrams] = $this->indexes('ordering_text_bigrams');
+            foreach ([[$pageSql, $pagePlan], [$countSql, $countPlan]] as [$sql, $plan]) {
+                self::assertStringContainsString(' WHERE '.$reference.' ', $sql, $fragment);
+                self::assertStringNotContainsString('ordering_text_bigrams', $sql, $fragment);
                 self::assertSame([], array_values(array_intersect($plan->indexes(), [$emailBigrams, $nameBigrams])), $fragment."\n".$plan->text);
+                if ($selective) {
+                    self::assertEqualsCanonicalizing([$emailTrigrams, $nameTrigrams], array_values(array_intersect($plan->bitmapIndexes(), [$emailTrigrams, $nameTrigrams])), $fragment."\n".$plan->text);
+                    self::assertFalse($plan->hasSequentialScanOf('ordering_customer'), $fragment."\n".$plan->text);
+                }
             }
         }
+    }
+
+    /**
+     * The rows that hold the fragment, by the condition the readers had before the bigram route.
+     */
+    private function hits(string $fragment): int
+    {
+        $hits = $this->connection->fetchOne(
+            "SELECT count(*) FROM ordering_customer c WHERE lower(c.email) LIKE '%' || lower(:fragment) || '%' OR lower(c.full_name) LIKE '%' || lower(:fragment) || '%'",
+            ['fragment' => strtr($fragment, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_'])],
+        );
+        self::assertIsInt($hits);
+
+        return $hits;
     }
 
     /**
@@ -128,7 +150,8 @@ final class CustomerSearchPlanTest extends KernelTestCase
 
     /**
      * 100 000 customers of emails and names of many different characters, one with a surname nobody else has (and an
-     * email of its own), 30 + 25 with `a.b` and `ab-cd` in the email and 20 + 25 in the name.
+     * email of its own), 30 emails with `!?!`, 20 names with `---`, 30 + 25 emails with `a.b` and `ab-cd` and 20 + 25
+     * names with them, a fifth with the domain wp.pl and a fifth whose name ends with `~~~`.
      */
     private function fill(): void
     {
@@ -137,13 +160,16 @@ final class CustomerSearchPlanTest extends KernelTestCase
                 INSERT INTO ordering_customer (customer_id, email, full_name, phone, order_count, paid_count, paid_gross, first_order_at, last_order_at, last_order_id)
                 SELECT 'plan-'||n,
                        CASE WHEN n = 77777 THEN 'hieronim.zielonka@example.org'
+                            WHEN n BETWEEN 5001 AND 5030 THEN 'x'||n||'!?!@example.com'
                             WHEN n BETWEEN 10001 AND 10030 THEN 'x'||n||'a.b@example.com'
                             WHEN n BETWEEN 20001 AND 20025 THEN 'y'||n||'ab-cd@example.com'
                             ELSE substr(md5('e'||n), 1, 12)||'@'||(ARRAY['gmail.com', 'wp.pl', 'example.com', 'onet.pl', 'o2.pl'])[1 + n % 5] END,
                        CASE WHEN n = 77777 THEN 'Hieronim '||:surname
+                            WHEN n BETWEEN 6001 AND 6020 THEN 'Zed ---'
                             WHEN n BETWEEN 30001 AND 30020 THEN 'Zed a.b'
                             WHEN n BETWEEN 40001 AND 40025 THEN 'Ola ab-cd'
-                            ELSE (ARRAY['Anna', 'Jan', 'Piotr', 'Maria', 'Krzysztof', 'Zofia', 'Tomasz', 'Ewa'])[1 + n % 8]||' '||substr(md5('n'||n), 1, 3)||(ARRAY['ski', 'wicz', 'czyk', 'ak', 'ek'])[1 + n % 5] END,
+                            ELSE (ARRAY['Anna', 'Jan', 'Piotr', 'Maria', 'Krzysztof', 'Zofia', 'Tomasz', 'Ewa'])[1 + n % 8]||' '||substr(md5('n'||n), 1, 3)||(ARRAY['ski', 'wicz', 'czyk', 'ak', 'ek'])[1 + n % 5] END
+                            || CASE WHEN n % 5 = 3 THEN ' ~~~' ELSE '' END,
                        '+48600100200', 1 + n % 7, 0, (n * 37) % 100000,
                        timestamptz '2026-01-01 00:00:00+00', timestamptz '2026-01-01 00:00:00+00' + n * interval '5 minutes', gen_random_uuid()
                 FROM generate_series(1, :customers) AS n
