@@ -75,6 +75,27 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame('another', $this->definitionHash($index));
     }
 
+    public function testIndexOfAnotherDocumentVersionIsReportedAsOutdatedAndLeftAlone(): void
+    {
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+        IndexMeta::setDocumentVersion(self::esClient(), $index, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $result = $this->maintenance()->setup();
+
+        self::assertSame($index, $result->outdatedIndex);
+        self::assertSame([$index], $this->aliasTargets());
+    }
+
+    public function testIndexCreatedBeforeTheDocumentVersionExistedIsCurrentSoTheVersionForcesNoRebuild(): void
+    {
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+        IndexMeta::setDocumentVersion(self::esClient(), $index, null);
+
+        self::assertNull($this->maintenance()->setup()->outdatedIndex);
+    }
+
     public function testIndexWithMoreThanOneShardIsReportedAsOutdatedAndLeftAlone(): void
     {
         $index = $this->createIndexWithShards(4);
@@ -286,7 +307,8 @@ final class SearchIndexSetupTest extends KernelTestCase
             self::assertSame(Command::SUCCESS, $tester->execute([]));
             // The block of SymfonyStyle wraps long lines.
             $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
-            self::assertStringContainsString('rebuild of the search index is running', $display);
+            // Neutral: the lock is held by a rebuild or by another setup, the command cannot tell which.
+            self::assertStringContainsString('Another operation on the search index (a rebuild or a setup) holds its lock', $display);
             self::assertStringContainsString($index, $display);
             self::assertStringNotContainsString('another index definition', $display);
             self::assertSame($before, $this->aliasTargets());

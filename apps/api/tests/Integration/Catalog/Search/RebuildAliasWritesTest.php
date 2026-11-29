@@ -13,8 +13,10 @@ use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Application\Search\ProductSearchSnapshot;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchIndexError;
+use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\FixedCatalogClock;
@@ -301,6 +303,40 @@ final class RebuildAliasWritesTest extends TestCase
 
         self::assertSame([], $outcome['failures'], 'The writer had failures (a message in failed).');
         self::assertGreaterThan(0, $writesDuringRebuilds, 'No write fell into a rebuild.');
+    }
+
+    public function testASingleWriteWhileTheRebuildAliasIsOnAnIndexOfAnotherDocumentVersionWritesNothingAndIsRetried(): void
+    {
+        // A rebuild started by another version of the application (a deployment during the rebuild): its index must not
+        // get a document of this version, nor the alias one that the new index would then miss.
+        $previous = $this->maintenance()->activeIndex();
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+        $this->clock->advance('+1 second');
+        $this->names[self::IDS[0]] = 'Written by another version';
+
+        try {
+            $this->indexing(new InMemoryProductOfferFacts())->reindex(self::IDS[0]);
+            self::fail('Expected the write to wait until the rebuild of another version ends.');
+        } catch (SearchUnavailable $e) {
+            self::assertStringContainsString($new, $e->getMessage());
+        }
+
+        self::assertNull($this->nameIn($new, self::IDS[0]));
+        self::assertNull($this->nameIn($previous, self::IDS[0]));
+    }
+
+    public function testASingleWriteReachesTheIndexOfARebuildStartedBeforeTheDocumentVersionExisted(): void
+    {
+        // The first deployment of the document version: the index of a rebuild that runs has no document_version.
+        $previous = $this->maintenance()->activeIndex();
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, null);
+
+        $this->change(self::IDS[0], 'Written during an older rebuild');
+
+        self::assertSame('Written during an older rebuild', $this->nameIn($new, self::IDS[0]));
+        self::assertSame('Written during an older rebuild', $this->nameIn($previous, self::IDS[0]));
     }
 
     private function change(string $id, string $name): void
