@@ -396,7 +396,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   - Opisy po polsku mówią, co sprawdzić (`make -C infra/k8s failed`, ekran „Stan systemu”, `make -C infra/k8s status`)
     i odsyłają do runbooka. Metryki są już na liście dozwolonych. `MessagingUnhealthy` i `OrderExpiryFailed` milkną po
     pierwszym udanym Jobie po naprawie.
-- Reguł jest jedenaście (w `prod` przy wyłączonych kopiach siedem).
+- Reguł jest dwanaście (w `prod` przy wyłączonych kopiach osiem).
 - Odtworzenie: `restore.sh` nie odmawia z powodu aktywnych Jobów tych dwóch CronJobów (krótkie limity czasu); wstrzymuje
   je razem z `cart-purge-expired` i `backup`, czeka na ich aktywne Joby (najwyżej ich `activeDeadlineSeconds`) przed
   skalowaniem do zera i przywraca je jak pozostałe (także po przerwanej próbie). Test dymny sprawdza je w pętli CronJobów

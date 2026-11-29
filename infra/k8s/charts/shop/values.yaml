@@ -236,8 +236,12 @@ workers:
   indexing:
     # The replicas of worker-indexing, which write the batches of a rebuild in parallel (the demand on Postgres and Elasticsearch
     # grows with them: the measurement of the rebuild compares 1, 2 and 4). The finalization of a run is one message, so it is
-    # handled by one of them.
+    # handled by one of them. Argo CD applies them only when it creates the Deployment (argocd/apps/shop.yaml ignores them);
+    # make -C infra/k8s indexing-scale changes them on the cluster.
     replicas: 1
+    # The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas of the Deployment): as many as the
+    # budget of the node fits with the resources of one replica (resources.workerIndexing; test_prod_fits_the_server renders prod with them).
+    maxReplicas: 4
 
 # The suspended CronJob reindex: its Jobs (make -C infra/k8s reindex) rebuild the search index with catalog:reindex of the deployed
 # revision. Every profile has it and it never runs by itself.
