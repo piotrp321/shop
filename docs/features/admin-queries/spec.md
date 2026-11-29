@@ -29,7 +29,8 @@ powtarza tych pomiarów, tylko je wskazuje. Liczby oznaczone [SZACUNEK] to ekstr
 
 Indeksy `catalog_product` dziś: `(name, id)`, `(updated_at, id)`, te same dwa częściowe dla szkiców, częściowy
 `(id) WHERE images = '[]'`, `(primary_category_id)`, GIN trygramów na `name`. Zamówienia: GIN trygramów na
-`lower(number || email || full_name)`; klienci: GIN trygramów na `lower(email)` i `lower(full_name)`. PostgreSQL 18.
+`lower(number || email || full_name)` oraz GIN bigramów tego samego wyrażenia (`ordering_text_bigrams`); klienci: GIN
+trygramów i GIN bigramów na `lower(email)` i `lower(full_name)`. PostgreSQL 18.
 
 Cztery ekrany (Produkty, Ceny, Stany, wybór wariantów promocji) korzystają z jednego zapytania
 `DbalBackofficeProductSource::page` (Ceny i Stany przez `QueryBusProductDirectory` w `Pricing` i `Inventory`), więc
@@ -234,6 +235,19 @@ tabelę. Zadanie 1 ustala planem zapytania, które fragmenty z macierzy należą
 |---|---|---|---|
 | Z0 | bez zmian | fragment bez trygramu: liniowy, ok. 2 s przy 5 mln zamówień i ok. 0,5 s przy 1 mln klientów [SZACUNEK] | – |
 | Z1 | GIN bigramów na tych samych wyrażeniach co dzisiejsze GIN trygramów (zamówienia: jedno, klienci: dwa); fraza bez trygramu szuka kandydatów po bigramach, `LIKE` zostaje warunkiem dokładnym | listy pozycji bigramów frazy (rzadkie dla interpunkcji, długie dla częstych bigramów) | wpis GIN przy wstawieniu i każdej nie-HOT aktualizacji wiersza: zamówienie przy złożeniu, płatności i zmianach statusu; mierzone W6, W11 i WAL na cykl zamówienia (P8) |
+
+Z1 w kodzie: `FragmentRoute` (Ordering, Infrastructure) wybiera drogę po fragmencie: bigramy tylko wtedy, gdy pg_trgm
+nie wyciąga z wzorca `%fragment%` żadnego trygramu (`#!#`, `---`, `a--`, `1..`: indeks trygramów byłby czytany w całości),
+inaczej trygramy, jak przed Z1. Słowo wzorca (ciąg liter i cyfr) daje trygram, gdy jego znaki razem z dopełnieniem (dwie
+spacje przed, jedna po; pierwsze słowo fragmentu nie ma dopełnienia przed sobą, ostatnie po sobie) to co najmniej trzy,
+więc `a.b`, `ab-cd`, `@wp.pl` i `R-12` mają trygram (także nieselektywny) i idą po staremu tym samym zapytaniem, z
+oszacowaniem warunku dokładnego i przejściem indeksu sortowania, gdy fragment jest gęsty. Droga bigramów dodaje warunek `ordering_text_bigrams(<wyrażenie indeksu>) @> ordering_text_bigrams(lower(fragment))`
+i zostawia dokładny `LIKE` na `(<wyrażenie> || '')`, którego indeks trygramów nie dopasowuje, więc kandydatów daje indeks
+bigramów bez sterowania planistą. Funkcja IMMUTABLE `ordering_text_bigrams(text)` jest własna dla Ordering (migracja
+`Version20261129100000`), indeksy powstają `CONCURRENTLY`: `ordering_order_search_bigrams_idx` na wyrażeniu indeksu
+trygramów zamówień, `ordering_customer_email_bigrams_idx` i `ordering_customer_name_bigrams_idx` na `lower(email)` i
+`lower(full_name)`. Wynik jest ten sam co przy Z0, bo wiersz z fragmentem ma każdy jego bigram; kryterium drogi decyduje
+tylko o koszcie.
 
 Wybór: Z0, jeśli na `server` spełnia P2 dla zamówień i klientów i nie narusza P4; inaczej Z1, jeśli koszt zapisu
 z P8 jest akceptowalny; jeśli żaden, decyzja właściciela z liczbami obu wariantów. Odrzucone: ograniczanie dozwolonych

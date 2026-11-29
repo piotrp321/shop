@@ -152,6 +152,50 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     }
 
     /**
+     * @return iterable<string, array{string, list<string>}> the term, the customers it finds, newest last order first
+     */
+    public static function punctuationAndShortWordFragments(): iterable
+    {
+        yield 'punctuation only' => ['#!#', ['kc-e']];
+        yield 'dashes' => ['---', ['kc-f']];
+        yield 'a dot between letters, not the pair apart' => ['a.b', ['kc-d']];
+        yield 'a dot between letters in capitals' => ['A.B', ['kc-d']];
+        yield 'two short words with a dash' => ['ab-cd', ['kc-g']];
+        yield 'polish letters in the name' => ['ąęś', ['kc-h']];
+        yield 'polish capitals' => ['ĄĘŚ', ['kc-h']];
+        yield 'no customer holds it' => ['q#q', []];
+    }
+
+    /**
+     * @param list<string> $expected
+     */
+    #[DataProvider('punctuationAndShortWordFragments')]
+    public function testAFragmentOfPunctuationOrShortWordsFindsExactlyTheCustomersThatHoldIt(string $q, array $expected): void
+    {
+        $this->customers();
+        foreach ([
+            ['kc-d', 'a.b@example.pl', 'Adam Bart', '2026-11-04 10:00:00+00'],
+            ['kc-e', 'hash@example.com', 'Ola #!# Test', '2026-11-05 10:00:00+00'],
+            ['kc-f', 'dash@example.com', 'Ola --- Test', '2026-11-06 10:00:00+00'],
+            ['kc-g', 'cd@example.com', 'Ab-Cd Nowak', '2026-11-07 10:00:00+00'],
+            ['kc-h', 'zaneta@example.com', 'Żaneta Ąęśćźż', '2026-11-08 10:00:00+00'],
+            // The two bigrams of `a.b` are in this one (`a.` of the email, `.b` of the name), but not next to each other.
+            ['kc-i', 'a.x@y.pl', 'Zed y.b', '2026-11-09 10:00:00+00'],
+        ] as [$id, $email, $name, $lastOrderAt]) {
+            $this->connection->executeStatement(
+                "INSERT INTO ordering_customer (customer_id, email, full_name, phone, order_count, paid_count, paid_gross, first_order_at, last_order_at, last_order_id)
+                 VALUES (?, ?, ?, '+48600100200', 1, 0, 0, ?, ?, gen_random_uuid())",
+                [$id, $email, $name, $lastOrderAt, $lastOrderAt],
+            );
+        }
+
+        $list = $this->list('q='.rawurlencode($q), self::staff(['admin']));
+
+        self::assertSame($expected, self::ids($list));
+        self::assertSame(['value' => \count($expected), 'capped' => false], $list['total']);
+    }
+
+    /**
      * @return iterable<string, array{string, list<string>}>
      */
     public static function sorts(): iterable

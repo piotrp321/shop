@@ -36,6 +36,8 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
     private const string ORDER_PAYMENTS = 'Version20261115160100IndexOrderPaidAt';
     private const string CUSTOMER_SEARCH = 'Version20261116090100IndexCustomerSearch';
     private const string PRODUCT_CATEGORY = 'Version20261129130000DropCatalogProductPostgresListIndexes';
+    private const string ORDER_SEARCH_BIGRAMS = 'Version20261129100100IndexOrderSearchBigrams';
+    private const string CUSTOMER_SEARCH_BIGRAMS = 'Version20261129100200IndexCustomerSearchBigrams';
 
     private Connection $connection;
     private string $migrationClass = '';
@@ -92,6 +94,18 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
             'ordering_customer',
             ['ordering_customer_email_trgm_idx' => 'USING gin (lower(email) gin_trgm_ops)', 'ordering_customer_name_trgm_idx' => 'USING gin (lower(full_name) gin_trgm_ops)'],
             ['ordering_customer_email_trgm_idx' => 'USING gin (lower((email)::text) gin_trgm_ops)', 'ordering_customer_name_trgm_idx' => 'USING gin (lower((full_name)::text) gin_trgm_ops)'],
+        ];
+        yield 'the order index of the bigrams of the search by fragment' => [
+            self::ORDER_SEARCH_BIGRAMS,
+            'ordering_order',
+            ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower(number || E'\\x1f' || email || E'\\x1f' || full_name)))"],
+            ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower((((((number)::text || '\x1f'::text) || (email)::text) || '\x1f'::text) || (full_name)::text))))"],
+        ];
+        yield 'the customer indexes of the bigrams of the search by fragment' => [
+            self::CUSTOMER_SEARCH_BIGRAMS,
+            'ordering_customer',
+            ['ordering_customer_email_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower(email)))', 'ordering_customer_name_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower(full_name)))'],
+            ['ordering_customer_email_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower((email)::text)))', 'ordering_customer_name_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower((full_name)::text)))'],
         ];
     }
 
