@@ -105,7 +105,7 @@ serwera” i „Smoke test i check”).
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.
   - Joba utworzonego z CronJoba (`restore-run-*`, `restore-reindex-*`, `backup-*`, `cart-purge-expired-*`,
-    `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc
+    `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `sitemap-cut-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc
     `restore-run-*` powtórzyłby odtworzenie (usunięcie i odtworzenie baz, usunięcie zdjęć spoza snapshotu, `FLUSHALL`)
     bez pytania o `tak`, bez kopii `pre-restore` i przy działających aplikacjach, a `demo-data-*` zastąpiłby dane sklepu
     bez zamknięcia sklepu i sprawdzeń. `rerun.sh` odmawia tylko Joba generatora (etykieta `app.kubernetes.io/name:

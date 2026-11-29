@@ -263,7 +263,7 @@ class Script(unittest.TestCase):
         self.assertLess(calls[0], self.text.index('  log "backup"'))
         self.assertRegex(self.text[: calls[0]].rstrip().splitlines()[-1], r'^ *log "')
 
-    def test_the_refused_restore_checks_that_none_of_the_five_cronjobs_was_suspended(self):
+    def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
         self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-cut; do", self.text)
 
     def test_the_header_names_the_phase_and_the_cronjobs(self):
