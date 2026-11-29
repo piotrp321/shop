@@ -82,7 +82,7 @@ oba warianty miały główny `CLAUDE.md` i kod). Spełnione asercje ze skillem i
 | Skill | Ze skillem | Bez skilla | Tokeny ze skillem względem wariantu bez |
 |---|---|---|---|
 | `design` | 9/9 | 6/9 | +32% |
-| `qa` | 17/17 | 16/17 | −11% |
+| `qa` | 17/17 | 16/17 | −7% |
 | `perf` | 10/10 (9/10 przed poprawką skilla) | 8/10 | +9% |
 | `ui` | 11/11 | 6/11 | +2% |
 
