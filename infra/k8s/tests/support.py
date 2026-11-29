@@ -102,21 +102,21 @@ def alloy_resources(alloy):
 
 
 def monitoring_budget(nodes=1):
-    """(CPU requests in vCPU, memory limits in bytes) of what the application monitoring runs: the pods of the Alloy resources (the
+    """(CPU requests in vCPU, memory requests in bytes) of what the application monitoring runs: the pods of the Alloy resources (the
     resources of Alloy and of its reloader, times the replicas), the Deployments (the operator, kube-state-metrics) and the DaemonSets
-    (node-exporter, one pod per node). A container without requests of CPU or a limit of memory is an error."""
+    (node-exporter, one pod per node). A container without requests of CPU and memory or a limit of memory is an error."""
     cpu = memory = 0
     for alloy in of_kind("monitoring", "Alloy"):
         replicas = alloy["spec"]["controller"].get("replicas", 1)
         for container, resources in alloy_resources(alloy):
-            assert resources and "cpu" in resources.get("requests", {}) and "memory" in resources.get("limits", {}), f"Alloy {container} has no explicit resources"
+            assert resources and {"cpu", "memory"} <= set(resources.get("requests", {})) and "memory" in resources.get("limits", {}), f"Alloy {container} has no explicit resources"
             cpu += quantity_cpu(resources["requests"]["cpu"]) * replicas
-            memory += quantity_bytes(resources["limits"]["memory"]) * replicas
+            memory += quantity_bytes(resources["requests"]["memory"]) * replicas
     for workload in of_kind("monitoring", "Deployment", "StatefulSet", "DaemonSet"):
         replicas = nodes if workload["kind"] == "DaemonSet" else workload["spec"].get("replicas", 1)
         for container in containers(workload):
             resources = container.get("resources", {})
-            assert "cpu" in resources.get("requests", {}) and "memory" in resources.get("limits", {}), f"{name(workload)}/{container['name']} has no explicit resources"
+            assert {"cpu", "memory"} <= set(resources.get("requests", {})) and "memory" in resources.get("limits", {}), f"{name(workload)}/{container['name']} has no explicit resources"
             cpu += quantity_cpu(resources["requests"]["cpu"]) * replicas
-            memory += quantity_bytes(resources["limits"]["memory"]) * replicas
+            memory += quantity_bytes(resources["requests"]["memory"]) * replicas
     return cpu, memory

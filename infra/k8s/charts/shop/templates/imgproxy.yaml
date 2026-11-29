@@ -30,6 +30,9 @@ env:
     value: "67108864"
   - name: IMGPROXY_MAX_SRC_RESOLUTION
     value: "50"
+  # The images processed at once (the default is 2 x the CPUs it sees): up to 50 MP each in memory, so the limit of the pod holds this many.
+  - name: IMGPROXY_WORKERS
+    value: {{ .Values.imgproxy.workers | quote }}
 {{ include "shop.envFromSecret" . }}
 ports:
   - name: http

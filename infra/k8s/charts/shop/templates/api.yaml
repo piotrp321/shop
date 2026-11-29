@@ -113,7 +113,7 @@ The secrets come with envFrom (the .env.local of the compose file).
     {{- include "shop.apiEnv" . | nindent 4 }}
   {{- include "shop.envFromSecret" . | nindent 2 }}
   resources:
-    {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 4 }}
+    {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
 {{- end }}
 
 {{- define "shop.api.container" -}}

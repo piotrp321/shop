@@ -31,8 +31,12 @@
     "storage",
     "reindex",
     "elasticsearch",
+    "postgres",
     "keycloak",
     "resources",
+    "redis",
+    "imgproxy",
+    "varnish",
     "search",
     "workers"
   ],
@@ -361,7 +365,8 @@
               "PAYMENT_DEMO_TRANSFER_API_KEY",
               "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
               "PAYMENT_DEMO_CARD_API_KEY",
-              "PAYMENT_DEMO_CARD_WEBHOOK_SECRET"
+              "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
+              "EXPORTER_DB_PASSWORD"
             ],
             "additionalProperties": {
               "type": "string",
@@ -722,6 +727,26 @@
         }
       }
     },
+    "postgres": {
+      "type": "object",
+      "required": [
+        "sharedBuffers",
+        "effectiveCacheSize"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sharedBuffers": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(kB|MB|GB|TB)$",
+          "description": "shared_buffers of Postgres (-c of the command): 25% of the memory limit of the pod."
+        },
+        "effectiveCacheSize": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(kB|MB|GB|TB)$",
+          "description": "effective_cache_size of Postgres (-c of the command): shared_buffers plus the file cache the limit leaves."
+        }
+      }
+    },
     "keycloak": {
       "type": "object",
       "required": [
@@ -772,6 +797,8 @@
         "varnish",
         "backup",
         "job",
+        "check",
+        "init",
         "demoData",
         "k6"
       ],
@@ -1064,6 +1091,42 @@
             }
           }
         },
+        "check": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "init": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
         "demoData": {
           "type": "object",
           "required": [
@@ -1131,6 +1194,48 @@
           "type": "integer",
           "minimum": 60,
           "description": "The time limit of a Job of the CronJob reindex, in seconds."
+        }
+      }
+    },
+    "redis": {
+      "type": "object",
+      "required": [
+        "maxmemory"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "maxmemory": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(kb|mb|gb)$",
+          "description": "maxmemory of Redis (an argument of the command), with the policy noeviction; the limit of the pod is at least twice that."
+        }
+      }
+    },
+    "imgproxy": {
+      "type": "object",
+      "required": [
+        "workers"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "workers": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "IMGPROXY_WORKERS: the images processed at once."
+        }
+      }
+    },
+    "varnish": {
+      "type": "object",
+      "required": [
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "size": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]*[KMG]$",
+          "description": "VARNISH_SIZE: the malloc storage of the cache (the image reads it)."
         }
       }
     },

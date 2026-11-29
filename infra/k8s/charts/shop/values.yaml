@@ -251,6 +251,39 @@ reindex:
   # (docs/reports/async-indexing-measurement-2026-11-26.md, bound by the reads of Postgres); 12 hours leave room above that.
   activeDeadlineSeconds: 43200
 
+# Postgres: the settings that do not depend on the memory are in infra/postgres/postgresql.conf (a ConfigMap, the same file as in compose); the
+# two that do are -c arguments of the command, set per environment: shared_buffers is 25% of the memory limit of the pod, effective_cache_size
+# is shared_buffers plus the file cache that the limit leaves (the limit minus the processes, `maintenance_work_mem` and `autovacuum_work_mem`).
+# The values here are those of the profile ci (the pod has no limit, requests of 128Mi); prod and load set their own.
+# The memory of the pod is at least shared_buffers + 4 x maintenance_work_mem (the four COPY processes of the generator build indexes) +
+# autovacuum_max_workers (3) x autovacuum_work_mem + about 250 MB of the processes of the connections; /dev/shm (an emptyDir in memory, 1Gi)
+# comes on top while a parallel query uses it.
+#
+# The budget of the connections (max_connections 100, superuser_reserved_connections 3 of them): the API 16 (a connection per request, at
+# most one per thread, num_threads 16), the workers 2 (worker, worker-commands), the cron jobs 3, a reindex or the generator 4, the backup 1,
+# the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 50 of 100. Another replica or worker adds its
+# connections here; the sum stays under max_connections with the margin of a job that runs besides.
+postgres:
+  sharedBuffers: 128MB
+  effectiveCacheSize: 512MB
+
+# Redis keeps sessions and the counters of the rate limiters, and every key has a TTL but none is a cache: a key that disappears is a user
+# logged out or a limit that opens. So maxmemory with the policy noeviction (set in the arguments of the container, as in compose): a full Redis
+# refuses writes and answers reads, instead of being killed by the limit of the pod and losing everything. The pod needs 2 x maxmemory + overhead
+# (the copy of the pages while the RDB is written). 512 MB: a session takes 3.6 KB and lives 30 minutes without activity, so the 60 000
+# users active at once of docs/vision.md hold about 216 MB of sessions; the rest is room for the logins, the limiters and the fragmentation
+# (docs/features/runtime-config/spec.md, "Redis").
+redis:
+  maxmemory: 512mb
+
+# imgproxy takes 2 workers per CPU it sees by default (16 on the server, more on a machine with more cores), each with an image of up to 50 MP in memory.
+imgproxy:
+  workers: 4
+
+# The malloc storage of Varnish (the image defaults to 100M); the pod has to hold it with the threads and the transient storage.
+varnish:
+  size: 256M
+
 keycloak:
   javaHeap: -Xms256m -Xmx768m
   # The mail of the realms shop and backoffice (e-mail verification, password reset, make -C infra/k8s create-admin),
@@ -270,7 +303,7 @@ load:
 # Requests and limits per service; the profiles override them as a whole.
 resources:
   postgres: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
-  redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
+  redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 1152Mi } }
   elasticsearch: { requests: { cpu: 500m, memory: 1536Mi }, limits: { memory: 2Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
@@ -288,8 +321,12 @@ resources:
   varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   # The containers of the backup (pg_dump, rclone, restic).
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
-  # Jobs, the cron job and the waiting initContainers.
+  # The Jobs and the CronJobs that change data or run the code of the api on many rows.
   job: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } }
+  # The CronJobs that only check (rate-limit-check, queue-check: 23 and 27 MiB at their peak).
+  check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  # The initContainers that wait (nc, kubectl rollout status, doctrine:migrations:up-to-date: 6 to 35 MiB at their peak).
+  init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (CronJob demo-data): several PHP processes at once, each with the memory limit of the api.
   demoData: { requests: { cpu: 500m, memory: 512Mi }, limits: { memory: 2Gi } }
   # k6 of the CronJob load (the same in every profile: the measurement of the load runs on the resources of prod).

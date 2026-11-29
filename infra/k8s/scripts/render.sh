@@ -49,8 +49,7 @@ render() {
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
   # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.
-  # worker-indexing at workers.indexing.maxReplicas of prod (make indexing-scale goes up to it): the node still fits them
-  # (tests/test_workloads.py, tests/test_indexing.py).
+  # The four replicas of worker-indexing of the criterion of the rebuild: the node still fits them (tests/test_workloads.py, tests/test_indexing.py).
   render prod-indexing prod --set image.tag=$rev1 $digests --set workers.indexing.replicas=8
   render prod-demo-data-medium prod --set image.tag=$rev1 $digests --set demoData.profile=medium
 }
@@ -134,6 +133,8 @@ for workflow in "$TOOLS_REPO"/.github/workflows/*.yml "$TOOLS_REPO"/.github/work
 done
 # The charts of the applications prometheus-crds and monitoring with the values of their manifests (monitoring.yaml,
 # monitoring.ndjson, prometheus-crds.yaml, ... for kubeconform and tests/test_monitoring.py) and the log masking run in a real
-# Alloy (masking-output.log for tests/test_log_masking.py).
+# Alloy (masking-output.log for tests/test_log_masking.py), and the exporters of the databases run in a real Alloy against databases
+# that are not there (exporters-*.* for tests/test_monitoring.py).
 sh "$here/monitoring-render.sh" "$out"
 sh "$here/masking.sh" "$out"
+sh "$here/exporters.sh" "$out"
