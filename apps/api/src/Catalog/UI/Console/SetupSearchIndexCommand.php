@@ -37,9 +37,7 @@ final readonly class SetupSearchIndexCommand
         }
 
         if (!$this->lock->tryAcquire()) {
-            $io->error('A rebuild or setup of the search index is running. Try again when it has finished.');
-
-            return Command::FAILURE;
+            return $this->whileARebuildRuns($io, $recreate);
         }
 
         try {
@@ -72,6 +70,34 @@ final readonly class SetupSearchIndexCommand
             ));
         }
         $io->success('The search index is set up.');
+
+        return Command::SUCCESS;
+    }
+
+    /**
+     * The lock is held by a rebuild (or another setup). With the alias on exactly one index there is nothing to set up, so the
+     * Job migrate of a deployment goes on and the rebuild is left alone; the checks of the definition wait for the next setup.
+     * Without the alias, with the alias on other than one index, or with --recreate it is a refusal, as before.
+     */
+    private function whileARebuildRuns(SymfonyStyle $io, bool $recreate): int
+    {
+        $refusal = 'A rebuild or setup of the search index is running. Try again when it has finished.';
+        if ($recreate) {
+            $io->error($refusal);
+
+            return Command::FAILURE;
+        }
+        try {
+            $index = $this->maintenance->activeIndex();
+        } catch (SearchIndexError|SearchUnavailable) {
+            $io->error($refusal);
+
+            return Command::FAILURE;
+        }
+        $io->success(\sprintf(
+            'A rebuild of the search index is running; the alias is on the index "%s", so there is nothing to set up now. The checks of the index definition wait for the next setup.',
+            $index,
+        ));
 
         return Command::SUCCESS;
     }

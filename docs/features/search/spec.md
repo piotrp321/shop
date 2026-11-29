@@ -527,9 +527,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
   czeka na niego i sprawdza, że alias wskazuje nowy indeks o jednym shardzie. Sklep działa w trakcie
-  na starym indeksie; nieudany przebieg zostawia alias bez zmian. Wdrożenie rozpoczęte w trakcie przebudowy kończy
-  się nieudanym Jobem `migrate` (`catalog:search-index:setup` odmawia przy zajętej blokadzie przebudowy), który po
-  końcu przebudowy ponawia `rerun`. Zmiany zapisane w trakcie przebudowy trafiają do nowego indeksu („Zapisy
+  na starym indeksie; nieudany przebieg zostawia alias bez zmian. Wdrożenie w trakcie przebudowy przechodzi: Job `migrate`
+  (`catalog:search-index:setup`) przy trwającej przebudowie i aliasie na jednym indeksie kończy się sukcesem bez zmian
+  (`docs/features/async-indexing/spec.md`, kryterium 9). Zmiany zapisane w trakcie przebudowy trafiają do nowego indeksu („Zapisy
   w trakcie przebudowy”), więc przebudowa pod normalnym ruchem jest dopuszczalna; dodawanie produktów w panelu jest
   w jej trakcie wstrzymane (409 `search-rebuild-running`). Nieudaną przebudowę ponawia się
   kolejnym uruchomieniem celu (zaczyna od początku, alias do tego czasu na starym indeksie).

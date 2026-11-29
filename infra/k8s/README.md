@@ -346,9 +346,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
   z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Cel trzyma do końca blokadę
-  `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. **Nie wdrażaj nowej wersji w trakcie przebudowy**:
-  Job `migrate` wdrożenia kończy się wtedy błędem (`catalog:search-index:setup` odmawia przy trwającej przebudowie),
-  a po jej końcu trzeba go ponowić (`make -C infra/k8s rerun JOB=<migrate-…>`). Odmowa (kod 1, „nothing changed”):
+  `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. Wdrożenie w trakcie przebudowy przechodzi
+  (`catalog:search-index:setup` Joba `migrate` nic wtedy nie zmienia), a przebieg trwa na nowych podach `worker-indexing`;
+  wdrożenie zmieniające definicję indeksu albo budowę dokumentu wymaga po nim nowej przebudowy, a restart Elasticsearcha
+  może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing changed”):
   aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check` i `order-expiry` nie
   są powodem odmowy), blokada `demo-data-lock` innego przebiegu albo nieczytelny indeks. Porażka (kod 1, „FAILED”):
   komunikat mówi, na którym indeksie jest alias (nieudany Job zostawia go na starym), log Joba jest w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie (nie `rerun`). Liczba

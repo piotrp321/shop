@@ -229,8 +229,14 @@ w `DbalCatalogReset`) wykluczają się wzajemnie jedną regułą:
   operacja synchroniczna widzi albo wiersz (odmawia), albo, przy zajętej blokadzie, odmowa blokady; start asynchroniczny przy
   trwającej operacji synchronicznej nie dostaje blokady (odmowa), a po jej końcu widzi stan indeksu po niej. Nie ma kolejności,
   w której obie ruszają.
-- `setup`, `reset` i przebudowa synchroniczna odmawiają również podczas finalizacji (status `finalizing`…`activated` jest
-  aktywny), więc nie ścigają się z `activate` ani `deleteIndex`.
+- `reset` i przebudowa synchroniczna odmawiają również podczas finalizacji (status `finalizing`…`activated` jest
+  aktywny), więc nie ścigają się z `activate` ani `deleteIndex`. `setup` (Job `migrate` każdego wdrożenia) przy zajętej
+  blokadzie albo aktywnym przebiegu, gdy alias wskazuje dokładnie jeden indeks, kończy się sukcesem bez żadnej zmiany i bez
+  sprawdzeń definicji (nie ma czego zakładać), więc wdrożenie w trakcie przebudowy przechodzi, a przebieg trwa dalej na
+  nowych podach `worker-indexing`. Brak aliasu, alias na innej liczbie indeksów niż jeden i `--recreate` to odmowa.
+  Wdrożenie, które zmienia definicję indeksu albo budowę dokumentu, wymaga po nim nowej przebudowy (część dokumentów
+  zapisał stary kod); wdrożenie, które restartuje Elasticsearch, może wyczerpać ponowienia paczek i zakończyć przebieg
+  błędem (alias bez zmian, przebudowę się ponawia).
 
 **Rozliczenie paczki** (po udanym zapisie do ES, jedna krótka transakcja, bez operacji na ES w środku):
 
@@ -411,7 +417,7 @@ odtworzona z przebiegiem w każdym etapie.
 | Producent zabity w trakcie rozsyłania | Przebieg `producing` bez heartbeatu; martwy po limicie; `abort` usuwa indeks; wysłane paczki kończą się bez zapisu |
 | RabbitMQ niedostępny przy produkcji | Przebieg `failed`, nowy indeks usunięty, alias bez zmian |
 | Wiadomości paczek utracone w brokerze | Przebieg nie dochodzi do kompletu; martwy po limicie heartbeatu; `abort` i powtórzenie od początku |
-| Jednoczesne `catalog:reindex` (sync/async), `setup`, `reset` | Wzajemnie wykluczone blokadą i wierszem przebiegu (wyżej); druga odmawia z przyczyną |
+| Jednoczesne `catalog:reindex` (sync/async), `setup`, `reset` | Wzajemnie wykluczone blokadą i wierszem przebiegu (wyżej); druga odmawia z przyczyną, poza `setup` przy aliasie na jednym indeksie (sukces bez zmian) |
 | Restart całego stosu w trakcie | Kolejka trwała, rejestr i finalizacja w Postgresie; przebieg kończy się, gdy workery wrócą |
 | Produkt zmieniony w trakcie przebiegu | Jak dziś (`docs/features/search/spec.md`, „Zapisy w trakcie przebudowy”): zapis pojedynczy idzie do aliasu i do aliasu przebudowy, więc trafia też do nowego indeksu; tworzenie produktu w trakcie przebiegu jest odrzucane (409 `search-rebuild-running`; tworzenie bez odmowy: #979) |
 
@@ -444,7 +450,8 @@ odtworzona z przebiegiem w każdym etapie.
    kończą przebieg poprawnie; alias zmienia się najwyżej raz, a `succeeded` nie jest nadpisany.
    Finalizacja nie opóźnia wiadomości `worker-commands`. Wersja dokumentu jest czasem sprzed odczytu migawek także w paczce.
 8. `abort` nie usuwa indeksu aliasu, nie ściga się z finalizacją, odmawia po `finalizing`.
-9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu.
+9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu; wyjątek: `setup`
+   w trakcie przebudowy przy aliasie na jednym indeksie kończy się sukcesem bez zmian (wdrożenie nie czeka na przebudowę).
 10. `catalog:reindex` bez `--async` działa jak dziś; zdarzenia sklepu nie czekają na `indexing`.
 11. `make check` i testy API przechodzą; chart i compose mają `worker-indexing`; `generate-demo` kończy `--async --wait`.
 12. **Kryterium wydajnościowe** (zatwierdzone 2026-11-26 na podstawie

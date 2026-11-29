@@ -110,8 +110,8 @@ serwera” i „Smoke test i check”).
     wyszukiwarki przy otwartym sklepie i przepina na niego alias; Job woła `catalog:reindex --async --wait`, a paczki zapisują
     repliki `worker-indexing`, więc cel odmawia bez gotowej repliki; zmiany zapisane w trakcie budowy trafiają też do nowego
     indeksu, więc przebudowa pod ruchem jest dozwolona, a dodawanie produktów w panelu jest w jej trakcie wstrzymane
-    (409 `search-rebuild-running`); w trakcie przebudowy nie uruchamia się
-    wdrożenia, bo jego Job `migrate` kończy się błędem; zgoda nazywa operację i host).
+    (409 `search-rebuild-running`); wdrożenie w trakcie przebudowy przechodzi (`setup` Joba `migrate` przy
+    aliasie na jednym indeksie nic nie zmienia), a liczbę konsumentów zmienia `indexing-scale`; zgoda nazywa operację i host).
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`) i `backups` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
