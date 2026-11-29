@@ -25,8 +25,8 @@ walidatorem planera przed zleceniem fali 2.
 | 2 | PERF-7-2, PERF-7-4 | PERF-7-2 zmergowane (7ec8414b); PERF-7-4 zmergowane (pełny `test` z Keycloakiem zielony w CI gałęzi epiku na 9866fb79); do PERF-7-7 na `server`: R1 (fraza częsta, sort `name`, szacunek ponad 2 s) i licznik frazy gęstej tylko w prefiksie porządku (przejście do 2 mln wierszy); PERF-7-5 w odwodzie (Z0): rusza tylko, gdy Z0 nie spełni P2 albo P4 na wspólnym profilu `server` |
 | 3 | PERF-7-3 | zmergowane (01452133, przegląd: 1 runda poprawek); do decyzji właściciela: fraza częsta nieobecna w dziale (zasada 5, R2; `rowerowa` szacunek ok. 3,9 s na `server`); do PERF-7-7: koszt przejścia małej kategorii, dział + szkice/bez zdjęć (szacunek ok. 0,4–0,5 s), licznik działu „bez zdjęć” ma tylko asercję planu (bez granicy wierszy) |
 | 4 | PERF-7-7 | wspólny lokalny profil `server` (D9) w generowaniu od 2026-11-28 na stosie `perf-server` (kod 9866fb79, limity pamięci z prod values, CPU i dysk hosta); pomiary przed i po na tych samych danych (przed: migracje epiku cofnięte, kod `main`), akceptacyjne zgrupowane po generowaniu |
-| 4a | PERF-7-8 | zrobione: granice liczy M0 komendą `catalog:sitemap:cut` (Job `migrate`, CronJob `sitemap-cut` co godzinę, seed i generator, worker po przepełnieniu) pod blokadą transakcyjną i publikuje jednym zapisem w `catalog_sitemap_cut`; bez wersji 503 z `Retry-After`; pula `cache.sitemap` i M1 usunięte; code-reviewer 2 rundy, PASS. Czas cięcia na `server` mierzy PERF-7-7. Frazy: pomiar P2 na `server` 2026-11-29, eksperyment z wąską projekcją i ocena ES jako modelu odczytu panelu (bez migracji bez zgody). Jeden wspólny indeks (kierunek właściciela 2026-11-29): projekt do akceptacji w specyfikacji („Lista produktów z indeksu wyszukiwania”, D11–D15), pomiary `results/shared-index-2026-11-29.md`; zadania implementacji powstaną po decyzji D11–D15. Eksperyment D15 zrobiony 2026-11-29 na ES 8 GiB / PG 5 GiB / 8 vCPU (`results/d15/`, `results/p2-es8-pg5/`, `results/p4-sitemap-attribution/`): wildcard i n-gramy dokładne, n-gramy najszybsze; P4/D7 nie spełnia żaden wariant przy 8 wątkach bez przerwy; właściciel wybrał n-gramy (D15) i przyjął D11–D14 2026-11-29; implementacja w PERF-7-9…PERF-7-12 |
-| 4b | PERF-7-9, PERF-7-10, PERF-7-11, PERF-7-12, PERF-7-5 | w toku od 2026-11-29: PERF-7-9 i PERF-7-5 równolegle, potem 7-10, 7-11, 7-12 po kolei |
+| 4a | PERF-7-8 | zrobione: granice liczy M0 komendą `catalog:sitemap:cut` (Job `migrate`, CronJob `sitemap-cut` co godzinę, seed i generator, worker po przepełnieniu) pod blokadą transakcyjną i publikuje jednym zapisem w `catalog_sitemap_cut`; bez wersji 503 z `Retry-After`; pula `cache.sitemap` i M1 usunięte; code-reviewer 2 rundy, PASS. Czas cięcia na `server` mierzy PERF-7-7. Frazy: pomiar P2 na `server` 2026-11-29, eksperyment z wąską projekcją i ocena ES jako modelu odczytu panelu (bez migracji bez zgody). Jeden wspólny indeks (kierunek właściciela 2026-11-29): projekt do akceptacji w specyfikacji („Lista produktów z indeksu wyszukiwania”, D11–D15), pomiary `results/shared-index-2026-11-29.md`; zadania implementacji powstaną po decyzji D11–D15. Eksperyment D15 zrobiony 2026-11-29 na ES 8 GiB / PG 5 GiB / 8 vCPU (`results/d15/`, `results/p2-es8-pg5/`, `results/p4-sitemap-attribution/`): wildcard i n-gramy dokładne, n-gramy najszybsze; P4/D7 nie spełnia żaden wariant przy 8 wątkach bez przerwy; właściciel wybrał n-gramy (D15) i przyjął D11–D14 2026-11-29; implementacja w PERF-7-9, PERF-7-10, PERF-7-12 |
+| 4b | PERF-7-9, PERF-7-10, PERF-7-12, PERF-7-5 | w toku od 2026-11-29: PERF-7-9, PERF-7-5 i PERF-7-12 równolegle, PERF-7-10 po PERF-7-9 (te same pola indeksu); przebudowa indeksu na `perf-server` zaraz po PERF-7-9; przegląd najwyżej 2 rundy |
 
 Kolumnę „Status” (zmergowane do gałęzi epiku, commit, zadanie odpadło) uzupełnia sesja orkiestrująca.
 
@@ -162,7 +162,8 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
       "parallel_with": [
         "PERF-7-6",
         "PERF-7-9",
-        "PERF-7-10"
+        "PERF-7-10",
+        "PERF-7-12"
       ],
       "paths": [
         "apps/api/src/Ordering/",
@@ -229,24 +230,27 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
         "PERF-7-8"
       ],
       "parallel_with": [
-        "PERF-7-5"
+        "PERF-7-5",
+        "PERF-7-12"
       ],
       "paths": [
         "apps/api/src/Catalog/Infrastructure/Search/",
         "apps/api/src/Catalog/Application/Search/",
-        "apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/",
         "apps/api/config/",
-        "apps/api/tests/"
+        "apps/api/tests/",
+        "apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/DbalProductSearchSource.php"
       ]
     },
     {
       "id": "PERF-7-10",
-      "title": "Lista produktów panelu z indeksu i ścieżka awaryjna",
-      "scope": "Według specyfikacji („Zapytanie panelu”, D14): `ElasticsearchBackofficeProductSource` (`page`, `count`) na aliasie `products`, kursor w obecnym formacie, `track_total_hits` 10001; wybór źródła: Elasticsearch, a przy `SearchUnavailable`, limicie czasu klienta albo indeksie starszej definicji `DbalBackofficeProductSource` z limitem 2 jednoczesnych zapytań awaryjnych (blokady doradcze) i `statement_timeout` PERF-1; odpowiedź listy z `degraded`, OpenAPI i klienci TS, komunikat w panelu w `aria-live` na ekranach Produkty, Ceny, Stany i wybór wariantów promocji. `summaries(ids)` bez zmian.",
+      "title": "Lista produktów panelu z indeksu, ścieżka awaryjna i widoczność własnych zapisów",
+      "scope": "Według specyfikacji („Zapytanie panelu”, D14): `ElasticsearchBackofficeProductSource` (`page`, `count`) na aliasie `products`, kursor w obecnym formacie, `track_total_hits` 10001; wybór źródła: Elasticsearch, a przy `SearchUnavailable`, limicie czasu klienta albo indeksie starszej definicji `DbalBackofficeProductSource` z limitem 2 jednoczesnych zapytań awaryjnych (blokady doradcze) i `statement_timeout` PERF-1; odpowiedź listy z `degraded`, OpenAPI i klienci TS, komunikat w panelu w `aria-live` na ekranach Produkty, Ceny, Stany i wybór wariantów promocji. `summaries(ids)` bez zmian. Widoczność własnych zapisów (D12): endpoint `search-status` produktu (wyszukiwanie po id na `products`, porównanie `updated_at`), w OpenAPI panelu i kliencie TS; w panelu po własnym zapisie produktu komunikat w `aria-live`, sprawdzanie co 1 s, jedno odświeżenie listy po potwierdzeniu, po 30 s albo 503 komunikat z przyciskiem odświeżenia. Istniejące mechanizmy pagera i zapisu bez nowych abstrakcji. Bez zmian w zapisie i indeksowaniu.",
       "acceptance_criteria": [
         "Kryterium 1 specyfikacji: test równoważności ES z obecnym SQL na tym samym korpusie (wiersze, kolejność, kursory, liczniki z `BoundedCount`) dla każdej kombinacji frazy, kategorii (główna i dodatkowa w poddrzewie), statusu, bez zdjęć i obu kierunków obu sortów; kursor wydany przez jedną ścieżkę działa na drugiej.",
         "Testy ścieżki awaryjnej: Elasticsearch niedostępny, limit czasu, starsza definicja → wyniki PostgreSQL z `degraded: true`; trzecie jednoczesne zapytanie awaryjne i zapytanie przerwane `statement_timeout` → 503 z `Retry-After`; blokada zwolniona po wyjątku.",
         "Testy panelu: komunikat trybu awaryjnego w `aria-live` na czterech ekranach, brak komunikatu przy zwykłej odpowiedzi.",
+        "Testy API: `indexed` false przed zaindeksowaniem i dla starszego `updated_at`, true po; 404 dla nieistniejącego produktu, 400 dla złego parametru, 503 przy niedostępnym Elasticsearchu.",
+        "Testy panelu: komunikat i jedno odświeżenie po potwierdzeniu, zatrzymanie po 30 s i po 503, przerwanie sprawdzania przy odmontowaniu widoku.",
         "`make check`, testy `apps/api` i `apps/admin` przechodzą."
       ],
       "risk": "STANDARD",
@@ -254,33 +258,14 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
         "PERF-7-9"
       ],
       "parallel_with": [
-        "PERF-7-5"
+        "PERF-7-5",
+        "PERF-7-12"
       ],
       "paths": [
-        "apps/api/src/Catalog/",
+        "apps/api/src/Catalog/Infrastructure/Search/",
+        "apps/api/src/Catalog/Application/",
+        "apps/api/src/Catalog/UI/",
         "apps/api/config/",
-        "apps/api/tests/",
-        "apps/api/openapi-admin.json",
-        "apps/admin/src/"
-      ]
-    },
-    {
-      "id": "PERF-7-11",
-      "title": "Widoczność własnych zapisów w liście produktów panelu (D12)",
-      "scope": "Według specyfikacji (D12): nagłówek `Search-Write-Token` w odpowiedziach komend panelu, które zmieniają produkt; panel trzyma najwyżej 20 tokenów przez 60 s i dołącza je do żądań list produktów (Produkty, Ceny, Stany, wybór wariantów promocji); API sprawdza wersje i przynależność w Elasticsearchu jednym zapytaniem, a produkty niewidoczne jeszcze w wyszukiwaniu ocenia w PostgreSQL po kluczu i scala ze stroną, kursorem i licznikiem. Bez zmian w zapisie i indeksowaniu.",
-      "acceptance_criteria": [
-        "Testy scalania: nowy produkt pasujący i niepasujący do filtrów, zmiana nazwy przenosząca produkt na inną stronę, zmiana statusu i kategorii zmieniająca przynależność (licznik ±1, także przy liczniku ograniczonym), produkt na granicy strony, ostatnia strona, token przeterminowany i nieczytelny pominięty, wyszukiwanie widzące już zapis (bez scalania), zmiana innej osoby po zapisie (pokazany stan PostgreSQL).",
-        "Ścieżka awaryjna z tokenami daje wynik PostgreSQL bez scalania.",
-        "Panel: test przekazania tokenów po zapisie i wygaśnięcia po 60 s.",
-        "`make check`, testy `apps/api` i `apps/admin` przechodzą."
-      ],
-      "risk": "STANDARD",
-      "depends_on": [
-        "PERF-7-10"
-      ],
-      "parallel_with": [],
-      "paths": [
-        "apps/api/src/Catalog/",
         "apps/api/tests/",
         "apps/api/openapi-admin.json",
         "apps/admin/src/"
@@ -289,30 +274,33 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
     {
       "id": "PERF-7-12",
       "title": "Usunięcie zbędnych optymalizacji PostgreSQL listy produktów",
-      "scope": "Po weryfikacji ścieżki awaryjnej na `server` (pomiar P2 przypadków produktów wymuszoną ścieżką awaryjną na kodzie gałęzi i na zapytaniach `main`): `DbalBackofficeProductSource` wraca do zapytań `main`; usunięte `PhraseSearch`, `PhraseRoute`, `CategoryList` i reszta `BackofficeProductList`, wyjątek D10 i jego zasady w `apps/api/CLAUDE.md`, migracja usuwająca GIN bigramów z `catalog_name_bigrams` i indeksy PERF-7-3 z przywróceniem `(primary_category_id)`; indeksy `main` zostają. Specyfikacja: usunięcie sekcji „Filtr kategorii” i „Fraza w liście produktów” (wariantów PostgreSQL) i D10.",
+      "scope": "Ścieżkę awaryjną na zapytaniach `main` weryfikuje pomiar PERF-7-7 (P2 przypadków produktów z wymuszoną ścieżką awaryjną). `DbalBackofficeProductSource` wraca do zapytań `main`; usunięte `PhraseSearch`, `PhraseRoute`, `CategoryList` i reszta `BackofficeProductList`, wyjątek D10 i jego zasady w `apps/api/CLAUDE.md`, migracja usuwająca GIN bigramów z `catalog_name_bigrams` i indeksy PERF-7-3 z przywróceniem `(primary_category_id)`; indeksy `main` zostają. Specyfikacja: usunięcie sekcji „Filtr kategorii” i „Fraza w liście produktów” (wariantów PostgreSQL) i D10.",
       "acceptance_criteria": [
-        "Raport pomiaru ścieżki awaryjnej przed i po usunięciu w `docs/reports/` (przypadki, czasy, 503 z przyczyną).",
         "`git grep` nie pokazuje odczytu usuwanych indeksów ani klas; testy równoważności z PERF-7-10 przechodzą na zapytaniach `main`.",
         "`make check` i testy `apps/api` przechodzą."
       ],
       "risk": "STANDARD",
       "depends_on": [
-        "PERF-7-11"
+        "PERF-7-8"
       ],
-      "parallel_with": [],
+      "parallel_with": [
+        "PERF-7-9",
+        "PERF-7-10",
+        "PERF-7-5"
+      ],
       "paths": [
-        "apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/",
+        "apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/DbalBackofficeProductSource.php",
+        "apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/BackofficeProductList/",
         "apps/api/migrations/",
-        "apps/api/tests/",
+        "apps/api/tests/Integration/Catalog/",
         "apps/api/CLAUDE.md",
-        "docs/features/admin-queries/spec.md",
-        "docs/reports/"
+        "docs/features/admin-queries/spec.md"
       ]
     },
     {
       "id": "PERF-7-7",
       "title": "Pomiar po zmianie na `medium` i `server`, raport epiku",
-      "scope": "Scenariusze z zadania 1 na tej samej konfiguracji i danych: macierz na `small` i `medium`, W7 mieszanki, P4 z kryterium D7 i poprawionym scenariuszem koszyka, granice mapy strony, koszt zapisu (P8), rozmiary nowych indeksów. Weryfikacja warunkowej akceptacji P8 (D8): W20 (czas fazy produktów generatora przed i po na tej samej maszynie), przepustowość zapisu produktów, WAL, pamięć i odczyty dysku. Pomiar akceptacyjny na wspólnym lokalnym profilu `server` (D9): P1, P2, P3, P4 i czas z P5, także Z0 dla zamówień i klientów (decyzja o PERF-7-5) i kopia kategorii głównej dla działu z frazą częstą (D6); kosztowne pomiary zgrupowane w uzgodnionych oknach. worf.pl tylko za osobną zgodą właściciela. Status PERF-7 w `docs/features/performance-program/plan.md`. Pomiary końcowe przez rzeczywiste API na jednym wspólnym indeksie przebudowanym z nowym mapowaniem (lokalna przebudowa na `perf-server`, ES 8 GiB / sterta 2 GiB, PG 5 GiB, 8 vCPU): P2, W7, P4 nominalne i osobno P4 przeciążeniowe (specyfikacja, „Wpływ na sklep”), z liczbami do ustalenia izolacji z PERF-3; czas przebudowy i rozmiar indeksu.",
+      "scope": "Scenariusze z zadania 1 na tej samej konfiguracji i danych: macierz na `small` i `medium`, W7 mieszanki, P4 z kryterium D7 i poprawionym scenariuszem koszyka, granice mapy strony, koszt zapisu (P8), rozmiary nowych indeksów. Weryfikacja warunkowej akceptacji P8 (D8): W20 (czas fazy produktów generatora przed i po na tej samej maszynie), przepustowość zapisu produktów, WAL, pamięć i odczyty dysku. Pomiar akceptacyjny na wspólnym lokalnym profilu `server` (D9): P1, P2, P3, P4 i czas z P5, także Z0 dla zamówień i klientów (decyzja o PERF-7-5) i kopia kategorii głównej dla działu z frazą częstą (D6); kosztowne pomiary zgrupowane w uzgodnionych oknach. worf.pl tylko za osobną zgodą właściciela. Status PERF-7 w `docs/features/performance-program/plan.md`. Pomiary końcowe przez rzeczywiste API na jednym wspólnym indeksie przebudowanym z nowym mapowaniem (lokalna przebudowa na `perf-server`, ES 8 GiB / sterta 2 GiB, PG 5 GiB, 8 vCPU): P2, W7, P4 nominalne i osobno P4 przeciążeniowe (specyfikacja, „Wpływ na sklep”), z liczbami do ustalenia izolacji z PERF-3; czas przebudowy i rozmiar indeksu. Ścieżka awaryjna: P2 przypadków produktów z wymuszonym trybem awaryjnym na zapytaniach `main`.",
       "acceptance_criteria": [
         "Kryteria 3, 4, 5, 8 i 11 specyfikacji: raport w `docs/reports/` z tabelą przed i po, rozrzutem trzech przebiegów, poleceniami do powtórzenia i listą niespełnionych albo niepotwierdzonych wymagań z przyczyną (w tym R1–R5 z wynikiem), bez wyjątków od W7 (D6).",
         "Wynik W20, przepustowości zapisu produktów i zasobów z nowymi indeksami (D8) w raporcie; przy przekroczeniu decyzja właściciela z liczbami.",
@@ -322,7 +310,6 @@ nakładają się na ciężkie pomiary PERF-2; każdy pomiar na worf.pl tylko za 
       "risk": "STANDARD",
       "depends_on": [
         "PERF-7-10",
-        "PERF-7-11",
         "PERF-7-12",
         "PERF-7-2",
         "PERF-7-3",
