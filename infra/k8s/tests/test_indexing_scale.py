@@ -10,12 +10,19 @@ from test_server_scripts import ServerScripts
 HOST = "deploy@203.0.113.7"
 
 # Stub of ssh: the line of arguments of every call in $STUB_LOG; the read of the Deployment answers "<replicas> <annotation>"
-# (STUB_READ), STUB_SSH_FAIL fails every call like an unreachable host, STUB_SCALE_FAIL and STUB_ROLLOUT_FAIL fail those calls.
+# (STUB_READ; the second read, after the rollout, answers STUB_READ_AFTER when it is set, like a Deployment that a deploy changed in
+# the meantime), STUB_SSH_FAIL fails every call like an unreachable host, STUB_SCALE_FAIL and STUB_ROLLOUT_FAIL fail those calls,
+# STUB_READ_AFTER_FAIL the read after the rollout.
 SSH = r"""#!/bin/sh
 printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 [ -z "${STUB_SSH_FAIL:-}" ] || { echo "ssh: connect to host: Connection timed out" >&2; exit 255; }
 case "$*" in
-  *"get deployment worker-indexing"*) printf '%s' "${STUB_READ-4 8}" ;;
+  *"get deployment worker-indexing"*)
+    if [ "$(grep -c 'get deployment worker-indexing' "$STUB_LOG")" -gt 1 ]; then
+      [ -z "${STUB_READ_AFTER_FAIL:-}" ] || exit 1
+      [ -z "${STUB_READ_AFTER+x}" ] || { printf '%s' "$STUB_READ_AFTER"; exit 0; }
+    fi
+    printf '%s' "${STUB_READ-4 8}" ;;
   *"scale deployment worker-indexing"*) [ -z "${STUB_SCALE_FAIL:-}" ] || exit 1; echo "deployment.apps/worker-indexing scaled" ;;
   *"rollout status deployment worker-indexing"*) [ -z "${STUB_ROLLOUT_FAIL:-}" ] || exit 1; echo "successfully rolled out" ;;
   *) echo "stub: unexpected call" >&2; exit 1 ;;
@@ -45,10 +52,12 @@ class IndexingScale(ServerScripts):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("4 -> 8 replica(s), all ready (at most 8)", result.stdout)
         calls = self.calls()
-        self.assertEqual(3, len(calls))
+        self.assertEqual(4, len(calls))
         self.assertIn("kubectl -n shop get deployment worker-indexing -o 'jsonpath={.spec.replicas} {.metadata.annotations.shop/max-replicas}'", calls[0])
         self.assertIn("kubectl -n shop scale deployment worker-indexing --replicas=8", calls[1])
         self.assertIn("kubectl -n shop rollout status deployment worker-indexing --timeout=300s", calls[2])
+        # After the rollout the annotation and the replicas are read again: a deploy in the meantime can have changed the maximum.
+        self.assertIn("kubectl -n shop get deployment worker-indexing -o 'jsonpath={.spec.replicas} {.metadata.annotations.shop/max-replicas}'", calls[3])
 
     def test_it_scales_down(self):
         result = self.scale(HOST, "1", STUB_READ="8 8")
@@ -90,6 +99,32 @@ class IndexingScale(ServerScripts):
     def test_replicas_that_do_not_become_ready_are_a_failure(self):
         result = self.scale(HOST, "8", STUB_ROLLOUT_FAIL="1", INDEXING_SCALE_TIMEOUT="60")
         self.assertRefused(result, 1, "not every replica became ready in 60 s")
+
+    def test_a_maximum_that_a_deploy_lowered_in_the_meantime_is_an_error_without_a_revert(self):
+        # The read after the rollout: the Deployment has 8 replicas and the maximum is now 4.
+        result = self.scale(HOST, "8", STUB_READ_AFTER="8 4")
+        self.assertRefused(result, 1, "has 8 replica(s), above 4")
+        self.assertIn("workers.indexing.maxReplicas", result.stderr)
+        self.assertIn("indexing-scale", result.stderr)
+        self.assertIn("REPLICAS=4", result.stderr)
+        self.assertEqual(2, len(self.changes()), "scale and rollout status only: the replicas are not set back")
+        self.assertFalse([call for call in self.calls() if "--replicas=4" in call])
+
+    def test_a_lowered_maximum_that_the_replicas_still_fit_is_a_success_with_the_new_maximum(self):
+        result = self.scale(HOST, "4", STUB_READ_AFTER="4 6")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("4 replica(s), all ready (at most 6)", result.stdout)
+
+    def test_replicas_changed_by_someone_else_above_the_maximum_are_an_error(self):
+        self.assertRefused(self.scale(HOST, "2", STUB_READ_AFTER="9 8"), 1, "has 9 replica(s), above 8")
+
+    def test_a_read_after_the_rollout_that_fails_or_has_no_annotation_is_an_error_that_says_the_state_is_unverified(self):
+        for env in ({"STUB_READ_AFTER_FAIL": "1"}, {"STUB_READ_AFTER": "2"}, {"STUB_READ_AFTER": "2 eight"}, {"STUB_READ_AFTER": ""}):
+            with self.subTest(env=env):
+                self.log.write_text("")
+                result = self.scale(HOST, "2", **env)
+                self.assertRefused(result, 1, "could not verify")
+                self.assertIn("scaled to 2", result.stderr)
 
 
 if __name__ == "__main__":

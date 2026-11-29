@@ -946,6 +946,73 @@ tests:
         alertname: WorkloadNotReady
         exp_alerts: []
 
+  # --- IndexingReplicasAboveMaximum: the replicas of worker-indexing above workers.indexing.maxReplicas of the render (prod: 8) for 10 min.
+  # At the maximum: silent.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x300'
+      # @healthy-workloads except=worker-indexing
+      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
+        values: '8x300'
+      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
+        values: '8x300'
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: IndexingReplicasAboveMaximum
+        exp_alerts: []
+
+  # Above the maximum (9 of 8): silent for the first 10 min, then it fires.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x300'
+      # @healthy-workloads except=worker-indexing
+      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
+        values: '9x300'
+      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
+        values: '9x300'
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: IndexingReplicasAboveMaximum
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: IndexingReplicasAboveMaximum
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              namespace: shop
+              deployment: worker-indexing
+            exp_annotations:
+              summary: "worker-indexing ma więcej replik niż dopuszcza chart"
+              description: "Deployment worker-indexing ma więcej replik niż workers.indexing.maxReplicas (8), więc budżet zasobów węzła może być przekroczony. Zmniejsz repliki: make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej 8> (runbook: Eksploatacja). Wdrożenie, które obniża maksimum albo zasoby workera, zawsze poprzedza zmniejszenie replik."
+
+  # Back to the maximum before the 10 min pass (a scale down after a deploy): silent.
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x300'
+      # @healthy-workloads except=worker-indexing
+      - series: 'kube_deployment_spec_replicas{namespace="shop",deployment="worker-indexing"}'
+        values: '9x6 8x300'
+      - series: 'kube_deployment_status_replicas_available{namespace="shop",deployment="worker-indexing"}'
+        values: '8x300'
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: IndexingReplicasAboveMaximum
+        exp_alerts: []
+
+  # The Deployment is gone (no metric): no alert of this rule (it is WorkloadNotReady's).
+  - interval: 1m
+    input_series:
+      - series: 'kube_node_info{node="node1"}'
+        values: '1x300'
+      # @healthy-workloads except=worker-indexing
+    alert_rule_test:
+      - eval_time: 30m
+        alertname: IndexingReplicasAboveMaximum
+        exp_alerts: []
+
   # --- The same object reported by two series that differ only in the label instance (a new pod of kube-state-metrics next to the
   # old one, or two scrapes): the rules must not fail with a many-to-many match and must not report an object twice.
   # BackupFailed and BackupVerifyFailed: two series of the last success of the CronJob.

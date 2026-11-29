@@ -102,15 +102,15 @@ class StatusDemoData(ServerScripts):
         self.assertFalse([call for call in self.calls() if "--container=initialize" in call])
 
     def test_a_failing_read_of_any_of_them_is_exit_code_1_and_the_others_still_run(self):
-        # The calls before the demo data: the applications, the pods, the jobs, the failed jobs (no failed job, so no log): 4.
+        # The calls before the demo data: the applications, the pods, the jobs, worker-indexing, the failed jobs (no failed job, so no log): 5.
         for match, message, calls in (
-            ("get networkpolicy shop-closed", "could not read the rule shop-closed", 11),
-            ("get configmap demo-data-lock", "could not read the lock demo-data-lock", 11),
-            (".type}", "could not read the states of the jobs", 11),
-            ("get cronjob demo-data", "could not read the Secret of the photo pool", 10),
-            ("get secret ", "could not read the Secret of the photo pool", 11),
-            ("get jobs -l app.kubernetes.io/name=initialize", "could not read the jobs initialize", 10),
-            ("--container=initialize", "could not read the log of the job initialize-3fa9c1d2e4", 11),
+            ("get networkpolicy shop-closed", "could not read the rule shop-closed", 12),
+            ("get configmap demo-data-lock", "could not read the lock demo-data-lock", 12),
+            (".type}", "could not read the states of the jobs", 12),
+            ("get cronjob demo-data", "could not read the Secret of the photo pool", 11),
+            ("get secret ", "could not read the Secret of the photo pool", 12),
+            ("get jobs -l app.kubernetes.io/name=initialize", "could not read the jobs initialize", 11),
+            ("--container=initialize", "could not read the log of the job initialize-3fa9c1d2e4", 12),
         ):
             with self.subTest(match=match):
                 self.log.write_text("")
@@ -126,7 +126,7 @@ class StatusDemoData(ServerScripts):
 
     def test_the_reads_only_read(self):
         self.status(STUB_CLOSED=CLOSED)
-        reads = self.calls()[4:]
+        reads = self.calls()[5:]
         self.assertEqual(7, len(reads), reads)
         for call in reads:
             call = call.split("k3s kubectl", 1)[1]
