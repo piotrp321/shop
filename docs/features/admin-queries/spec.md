@@ -272,7 +272,9 @@ bigramów bez sterowania planistą. Funkcja IMMUTABLE `ordering_text_bigrams(tex
 `Version20261129100000`), indeksy powstają `CONCURRENTLY`: `ordering_order_search_bigrams_idx` na wyrażeniu indeksu
 trygramów zamówień, `ordering_customer_email_bigrams_idx` i `ordering_customer_name_bigrams_idx` na `lower(email)` i
 `lower(full_name)`. Wynik jest ten sam co przy Z0, bo wiersz z fragmentem ma każdy jego bigram; kryterium drogi decyduje
-tylko o koszcie.
+tylko o koszcie. Planer potrzebuje statystyk wyrażeń tych indeksów, które daje dopiero `ANALYZE` po ich zbudowaniu,
+więc migracja `Version20261129220000` analizuje `ordering_order` i `ordering_customer` (bez niej `---` na 5 mln zamówień
+szło przejściem indeksu sortowania przez całą tabelę: 7,4 s, po analizie 21 ms).
 
 Wybór: Z0, jeśli na `server` spełnia P2 dla zamówień i klientów i nie narusza P4; inaczej Z1, jeśli koszt zapisu
 z P8 jest akceptowalny; jeśli żaden, decyzja właściciela z liczbami obu wariantów. Odrzucone: ograniczanie dozwolonych

@@ -50,6 +50,11 @@ Kiedy stosować trzy wzorce ciągłości działania (są nieobowiązkowe na etap
 - Zapytanie powtarza wyrażenie indeksu dokładnie (`lower(number || E'\x1f' || email || E'\x1f' || full_name)`),
   inaczej planer indeksu nie użyje. Treść funkcji IMMUTABLE nie zmienia się po zbudowaniu indeksu (indeks trzyma jej
   wyniki): inna funkcja to nowa nazwa i nowy indeks. Moduł Ordering ma własną funkcję, osobną od Catalog.
+- Indeks na wyrażeniu ma statystyki dopiero po `ANALYZE` tabeli wykonanym po jego zbudowaniu (autoanaliza rusza po
+  zmianie 10% wierszy), więc na danych serwera planer zgaduje selektywność i może przejść indeks sortowania przez całą
+  tabelę. Nowy indeks na wyrażeniu, którego plan zależy od selektywności, dostaje po migracji budującej osobną migrację
+  `ANALYZE <tabela>` (wzór: `Version20261129220000AnalyzeOrderingSearchBigrams`, test
+  `OrderSearchBigramStatisticsTest`). Testy planów robią `ANALYZE` same, więc tego nie wykryją.
 
 ## Plany zapytań i statystyki planera
 
