@@ -8,5 +8,4 @@ Claude Code prowadzi implementację. Domyślną rolą Codex jest analiza i revie
 Zmieniaj kod wyłącznie na polecenie użytkownika. Nie nadpisuj zmian trwającej
 sesji Claude Code; przed edycją sprawdź stan właściwego worktree.
 
-Stan prac sprawdzaj w sekcji „Status” odpowiedniego planu funkcji
-(`docs/features/<funkcja>/plan.md`), jeśli plan istnieje.
+Stan prac jest w gicie, w specyfikacji albo planie funkcji (`docs/features/<funkcja>/`) i w opisie PR.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: sdk-options-after-upgrade
+expected_outcome: |
+  traceLifecycle static chroni filtr transakcji, cele propagacji muszą być zakotwiczone, weryfikacja testami bez konta Sentry.

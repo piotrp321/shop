@@ -58,9 +58,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `node` i startuje `node server.js` (`HOSTNAME=0.0.0.0`, `PORT=3000`). Konfigurację (`API_CATALOG_URL`,
   `API_INTERNAL_URL`, `STORE_URL`, `REDIS_URL`, `KEYCLOAK_*`, sekrety) czyta ze zmiennych środowiska przy starcie, nic
   nie jest wbudowane w obraz.
-- Build nie woła API: strony prerenderowane w buildzie (`/cart`, 404) powstają bez menu (komunikat o drzewie kategorii
-  w logu buildu to stan oczekiwany), a menu dostają przy pierwszej rewalidacji tagu `catalog`
-  (`storefront:cache:purge-all`).
+- Build nie woła API. Strony prerenderowane w buildzie bez menu i komunikat o drzewie kategorii w logu buildu: skill
+  `store-caching`.
 
 ## Struktura
 
@@ -94,18 +93,16 @@ Klienta API generuje `make api-client` z katalogu głównego.
     który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni;
   - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i logowanie (`/api/v1/me`) idą do API
     bezpośrednio (klient z `getAuthDeps()`), nigdy przez Varnish.
-- Klient API (`createApiClient`) przyjmuje `tags`: trafiają do fetch jako `next: { tags }` (przez `requestInitExt`
-  openapi-fetch, bo biblioteka wywołuje fetch gotowym `Request`). Tylko tak odczyty dostają tagi cache Next.js.
+- Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill
+  `store-caching`.
 - Nazwy tagów cache Next.js powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny przyjmowany
   przez `tags`; test typów w `src/api/client.test.ts`). Tag z identyfikatorem encji (id, slug) jest zabroniony: Next
   trzyma każdy rewalidowany tag w pamięci do restartu procesu, więc taka lista rosłaby bez granicy. Nowy rodzaj tagu
   dopisuje się do modułu jako stała liczba nazw (jak kubełki produktów). Rzutowania `as NextCacheTag` poza modułem typ
   nie zablokuje: nie używaj go.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
-- `generateMetadata` i strona pobierają listę przez `loadCatalogForRequest`, a drzewo kategorii przez
-  `loadCategoryTreeForRequest` (oba `React.cache`), więc jedno wejście to jedno żądanie na endpoint
-  (`loadCatalogForRequest` bierze zapytanie API; klucz cache to jego JSON, a `toApiQuery` buduje klucze zawsze w tej samej
-  kolejności). Metadane katalogu (`src/catalog/page-metadata.ts`) opierają się na `STORE_URL`.
+- Jedno wejście to jedno żądanie na endpoint: `generateMetadata` i strona czytają dane przez loadery owinięte
+  w `React.cache`. Loadery, klucze cache i test liczby żądań: skill `store-caching`.
 - HTML katalogu nie zależy od sesji. To, co zależy od zalogowania, ładuje Client Component przez `/auth/session`.
 
 ## Listing `/`, `/c/[...path]` i `/szukaj`
@@ -148,41 +145,31 @@ Klienta API generuje `make api-client` z katalogu głównego.
   działach demo). Brak poziomego przewijania przy 375 px sprawdza `e2e/tests/site-header.spec.ts`; kolejność
   w dokumencie względem położenia, sekwencję tabulatora, jeden wiersz i wysokość poniżej 100 px na 1024–1920 px (gość
   i `jan`) oraz kompaktową wyszukiwarkę `e2e/tests/visual-foundation.spec.ts` (pomocnik `e2e/support/focus-order.ts`).
-- Na stronie produktu (ISR) odczyt drzewa ma tag `catalog` (`loadCategoryTree`), więc strona rewaliduje się razem
-  z katalogiem; odczyt nie ustawia trybu cache.
 - Wszystkie linki są w HTML także przy zamkniętym menu (panele mają atrybut `hidden`), JavaScript tylko je otwiera.
 - Błąd odczytu drzewa w layoucie: `console.error` na serwerze, nagłówek bez menu, strona renderuje się dalej (koszyk
-  działa). Strona produktu w ISR może zostać zapisana bez menu do następnej rewalidacji.
-- Strony prerenderowane statycznie w buildzie (`/cart`, strona 404) też dziedziczą z layoutu odczyt drzewa
-  i tag `catalog`: mają menu z ostatniego renderu (z builda albo z rewalidacji tagu `catalog`, np. po `make seed`).
-  Build bez dostępnego drzewa daje te strony bez menu aż do następnej rewalidacji tagu. Strony dynamiczne (`/`,
-  `/c/...`, `/checkout/confirmation`) czytają drzewo przy każdym żądaniu.
+  działa).
+- Tag `catalog` odczytu drzewa, menu na stronie produktu (ISR) i na stronach prerenderowanych w buildzie: skill
+  `store-caching`.
 
 ## Stopka
 
+- Wygląd i treść stopki: `docs/features/visual-design/spec.md`.
 - `SiteFooter` (Server Component w `app/layout.tsx`, `<footer>`) dostaje to samo drzewo co nagłówek (`loadMenuCategories`,
-  jeden odczyt na żądanie, bez własnego żądania; testuje to `app/page.requests.test.tsx`). Grafitowe tło, mały znak
-  „Worf” (link do `/`), linki kategorii głównych w dwóch kolumnach (`nav` „Linki w stopce”, nazwa nie zawiera „Działy”,
-  bo e2e szuka nawigacji „Działy” po części nazwy) i pod cienką linią jeden wiersz „© <bieżący rok> Worf · Zdjęcia:
-  Unsplash” (nazwa ze `STORE_NAME`). Bez linków do stron, których nie ma.
+  jeden odczyt na żądanie, bez własnego żądania; testuje to `app/page.requests.test.tsx`). Znak „Worf” prowadzi do `/`,
+  a nazwa sklepu pochodzi ze `STORE_NAME`. Nawigacja stopki to `nav` „Linki w stopce”: nazwa nie zawiera „Działy”, bo
+  e2e szuka nawigacji „Działy” po części nazwy. Bez linków do stron, których nie ma.
 
 ## Strona produktu `/p/[slug]`
 
-- ISR: `revalidate = 3600` (siatka bezpieczeństwa), `generateStaticParams` zwraca `[]` (strony powstają przy pierwszym
-  wejściu, nie przy buildzie). HTML nie zależy od sesji. Cache ISR istnieje tylko w buildzie produkcyjnym
-  (`STORE_MODE=production`); `next dev` renderuje przy każdym żądaniu.
+- ISR, dane, tagi i obsługa błędów strony: `docs/features/product-page/spec.md` („Strona `/p/[slug]`”). HTML nie
+  zależy od sesji. Wzorce odczytu, tagi i pułapki cache: skill `store-caching`; wczytaj przed zmianą odczytów,
+  tagów albo błędów strony produktu.
 - Cache ISR (strony, także 404, i cache `fetch`) jest tylko w pamięci procesu: `experimental.isrFlushToDisk: false`
   i `cacheMaxMemorySize` (stała 128 MB w `next.config.ts`, nie zmienna środowiska). Nie włączaj zapisu na dysk i nie
   zmieniaj limitu bez nowego pomiaru pamięci wobec limitu pamięci kontenera `store` w chartcie; działanie i pomiar:
   `docs/features/product-page/spec.md`, „Cache ISR”. Pilnują tego `tests/isr-cache.test.ts` i `check-isr-memory-cache`
   (opcja jest eksperymentalna: jej zmianę przy podbiciu Next wykrywa test w CI).
-- Dane (`loadProduct` w `src/catalog/load-product.ts`, wspólne dla `generateMetadata` i strony przez `React.cache`
-  jako `loadProductForRequest`): `GET /api/v1/products/{slug}`, potem `GET /api/v1/product-offers?productId=<id>`, oba
-  przez `API_CATALOG_URL`. Slug spoza formatu sluga produktu (`isProductSlug` w `load-product.ts`, ten sam wzorzec co
-  w `/api/revalidate`) to 404 bez wywołania API. Tagi cache Next to tagi z `src/catalog/isr-tags.ts` dla nazw, które
-  API wystawia w `xkey`: szczegóły `catalog` i kubełek nazwy `product-slug-<slug>`, oferta `catalog` i kubełek nazwy
-  `product-<id>` (UUID małymi literami). Strona dziedziczy sumę tagów odczytów, więc rewalidacja tych nazw unieważnia
-  jej HTML, także strony 404 sluga, który właśnie został opublikowany (i wpisy innych produktów z tego samego kubełka).
+- Tagi cache Next strony to tagi z `src/catalog/isr-tags.ts` dla nazw, które API wystawia w `xkey`.
 - 404 szczegółów → `notFound()` (strona 404 z `noindex`; `generateMetadata` zwraca wtedy `{}`). Każdy inny błąd
   szczegółów albo oferty (status, sieć, nieoczekiwana treść, brak oferty produktu) to wyjątek, czyli `app/error.tsx`,
   którego ISR nie cache'uje; strona bez ceny nigdy nie powstaje.
@@ -193,14 +180,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
   obniżką: X zł” (Omnibus, `lowestPriorGross` przez `formatPrice`); `lowestPriorGross = null` albo brak promocji to
   żadne z dwóch.
 - Galeria (`ProductGallery`, Client Component renderowany też na serwerze, z `usePhotoStrip` w `use-photo-strip.ts`; pełny
-  opis i testy: `docs/features/product-page/spec.md`, „Galeria i powiększenie”). HTML z serwera ma cały pasek zdjęć
-  (CSS `scroll-snap`, `id="zdjecie-n"`, `alt` z API), miniatury jako linki `#zdjecie-n` (`alt=""`, najmniejsza szerokość
-  rozmiaru `product`) i licznik „1 / m”: działa bez JavaScriptu i jest taki sam przed hydratacją i po niej. Kolejność
-  w dokumencie jest kolejnością wizualną (bez właściwości CSS zmieniających kolejność fokusu i bez `order`; nie dodawaj
-  ich): lista miniatur (`Thumbnails`) jest w HTML dwa razy, kolumna po lewej od zdjęcia (`hidden lg:flex`) przed paskiem
-  i rząd pod nim (`lg:hidden`) po pasku; ukryta ma `display: none` (poza Tab i drzewem dostępności), jej obrazy mają `loading="lazy"` i te same adresy co
-  obrazy widocznej listy, obie mają ten sam `aria-current`. Testy Vitest w jsdom (bez CSS) widzą więc dwie listy; kolejność
-  w dokumencie względem położenia i sekwencję Tab sprawdza `e2e/tests/product-gallery.spec.ts` (`e2e/support/focus-order.ts`).
+  opis i testy: `docs/features/product-page/spec.md`, „Galeria i powiększenie”). HTML z serwera działa bez JavaScriptu
+  i jest taki sam przed hydratacją i po niej. Kolejność w dokumencie jest kolejnością wizualną (bez właściwości CSS
+  zmieniających kolejność fokusu i bez `order`; nie dodawaj ich), dlatego lista miniatur (`Thumbnails`) jest w HTML dwa
+  razy. Testy Vitest w jsdom (bez CSS) widzą więc dwie listy; kolejność w dokumencie względem położenia i sekwencję Tab
+  sprawdza `e2e/tests/product-gallery.spec.ts` (`e2e/support/focus-order.ts`).
   Rozmiary obrazów pochodzą tylko z API
   (`buildImageProps`, `buildZoomImageProps`, `smallestVariant` w `image-props.ts`); `STAGE_SIZES_SEVERAL` i `STAGE_SIZES_ONE` opisują tylko
   szerokość sceny galerii w układzie strony (z kolumną miniatur i bez niej). Test E2E dotyku używa `Input.dispatchTouchEvent`: `Input.synthesizeScrollGesture`
@@ -213,17 +197,14 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 ## Mapa strony i `robots.txt`
 
-- Trasy, treść i odpowiedzi mapy strony: `docs/features/seo/spec.md`.
-- To własne route handlery (konwencja `sitemap.ts` z `generateSitemaps` nie tworzy `sitemapindex` ani 404 dla złego
-  klucza). Segment `[file]` to `<klucz>.xml`; sklep nie dekoduje klucza, API go sprawdza.
+- Trasy, treść i odpowiedzi mapy strony oraz reguły `robots.txt` (także dlaczego to własne route handlery i dlaczego
+  `app/robots.ts` jest dynamiczny): `docs/features/seo/spec.md`.
+- Sklep nie dekoduje klucza segmentu `[file]` (`<klucz>.xml`), API go sprawdza.
 - Sklep nigdy nie wysyła pustej ani częściowej mapy zamiast błędu.
-- Bez data cache Next.js: trasy mają `export const dynamic = "force-dynamic"`, a każdy odczyt API `cache: "no-store"`. Cache
-  to Varnish i pula API (jak przy listingu). Odczyty idą przez `API_CATALOG_URL`; `STORE_URL` i `API_CATALOG_URL` są czytane
-  przy żądaniu, a brak którejkolwiek to błąd konfiguracji (wyjątek, 500).
-- `app/robots.ts` (`MetadataRoute.Robots`, `dynamic = "force-dynamic"`, bo trasa metadanych jest domyślnie statyczna
-  i utrwaliłaby `STORE_URL` z builda): `Disallow` dla `/cart`, `/checkout`, `/konto`, `/auth/`, `/api/`, reszta dozwolona,
-  `Sitemap: <STORE_URL>/sitemap.xml`. Strony z `noindex, follow` zostają dozwolone, żeby robot widział ich dyrektywę.
-  Reguły są takie same w każdym środowisku.
+- Bez data cache Next.js: trasy mają `export const dynamic = "force-dynamic"`, a każdy odczyt API `cache: "no-store"`.
+  `STORE_URL` i `API_CATALOG_URL` są czytane przy żądaniu, a brak którejkolwiek to błąd konfiguracji (wyjątek, 500).
+- `robots.txt` nie blokuje stron z `noindex, follow`, żeby robot widział ich dyrektywę. Reguły są takie same w każdym
+  środowisku.
 - Nowa trasa mapy albo `robots.txt` musi być dynamiczna; build produkcyjny pilnuje tego `check-dynamic-routes`
   (patrz „Komendy”).
 
@@ -232,21 +213,16 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Woła ją tylko worker API (`StorefrontCache`) po purge Varnisha: po zmianie ceny albo poziomu dostępności z tagiem
   `product-<id>`, po edycji, publikacji albo wycofaniu produktu z tagami `product-<id>` i `product-slug-<slug>`,
   w `storefront:cache:purge-all` (koniec `make seed`) z tagiem `catalog`. Przeglądarka jej nie woła.
-- `Authorization: Bearer <STORE_REVALIDATE_SECRET>` (z `.env.local`), porównany w stałym czasie (skróty SHA-256
-  i `timingSafeEqual`, więc nie zdradza też długości); treść JSON `{ tags }`, 1–100 tagów, każdy `catalog`,
-  `product-<uuid małymi literami>` albo `product-slug-<slug>` (slug w formacie sluga produktu: małe litery i cyfry
-  w grupach łączonych pojedynczym `-`, do 200 znaków; słownik tagów API).
-- Każdy tag treści zamienia `src/catalog/isr-tags.ts` na tag cache Next, a `revalidateTag(<tag Next>, { expire: 0 })`
-  idzie raz dla każdej różnej nazwy: następne wejście czeka na świeży render zamiast dostać starą stronę (P5).
-  Odpowiedź 200 `{ revalidated: <liczba tagów treści> }`.
+- Uwierzytelnienie, treść, odpowiedzi i zamiana tagów treści na tagi cache Next: `docs/features/product-page/spec.md`,
+  „Rewalidacja”. `STORE_REVALIDATE_SECRET` pochodzi z `.env.local` i jest porównywany w stałym czasie, bez zdradzania
+  długości (sposób porównania i działanie `expire: 0`: skill `store-caching`).
 - Wszystkie odpowiedzi `private, no-store`. Sekret nie trafia do logów.
 
 ## Koszyk
 
 - Przeglądarka rozmawia z koszykiem wyłącznie przez BFF (`/api/cart`, `/api/cart/summary`, `/api/cart/items`,
-  `/api/cart/items/[variantId]`); API woła serwer sklepu. Route handlery są owinięte w `withCartDeps`
-  (`src/cart/responses.ts`; zależności z `getCartDeps()` w `src/cart/deps.ts`, brak zależności daje 503 z `no-store`).
-  Cała logika jest w `runCartCommand` (`src/cart/bff.ts`), testy podmieniają API dublerem z `src/cart/test-support.ts`.
+  `/api/cart/items/[variantId]`); API woła serwer sklepu. Szkielet route handlerów (`withCartDeps`, `runCartCommand`),
+  dublery testowe i kolejka zapisów: skill `store-bff`; wczytaj przed zmianą koszyka, kasy, logowania albo konta.
 - Koszyk wybiera sesja: zalogowany klient ma koszyk `/api/v1/me/cart` z tokenem z `freshAccessToken`, gość koszyk
   z ciasteczka `store_cart`. Ciasteczko zawiera id koszyka gościa podpisane (HMAC, `STORE_SESSION_SECRET`), nie
   szyfrowane; `HttpOnly`, `SameSite=Lax`, 30 dni odnawiane przy udanym zapisie. Niepoprawny podpis lub wartość spoza
@@ -261,16 +237,12 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - 404 w koszyku gościa może znaczyć „koszyk zniknął”, „brak pozycji” albo „brak wariantu”. BFF nie zgaduje po tekście
   `detail`.
 - Zapisy koszyka z przeglądarki (`addCartItem`, `changeCartItemQuantity`, `removeCartItem` w `src/api/client.ts`) idą
-  jeden po drugim we wszystkich kartach: kolejka na poziomie modułu (`queueWrite`) ustala kolejność zapisów karty
-  (następny startuje po zakończeniu poprzedniego, także po błędzie), a każdy zapis z kolejki trzyma blokadę Web Locks
-  API `store-cart-write` (`navigator.locks.request`, `exclusive`), gdy przeglądarka ją ma. Dzięki temu równoczesne
-  pierwsze dodania gościa bez `store_cart` z kilku kart nie zakładają kilku koszyków. Odrzucony `request` daje `failed`
-  bez wysłania żądania; funkcje zapisu nigdy nie odrzucają obietnicy. Bez `navigator.locks` (kontekst bez HTTPS poza
+  jeden po drugim we wszystkich kartach (kolejka karty i blokada Web Locks API: skill `store-bff`); funkcje zapisu
+  nigdy nie odrzucają obietnicy. Bez `navigator.locks` (kontekst bez HTTPS poza
   `localhost`) działa sama kolejka karty i ta gwarancja obejmuje tylko jedną kartę. Odczyty nie czekają ani w kolejce,
-  ani na blokadę. Testy ustawiają `navigator` przez `vi.stubGlobal` (Node ma własne `navigator.locks`).
-- Po każdej zmianie koszyka komponent ogłasza `itemCount` z odpowiedzi zdarzeniem (`src/cart/events.ts`), a licznik się
-  aktualizuje. Front niczego nie liczy: kwoty, sumy i stany linii pochodzą z ostatniej odpowiedzi API, a odrzucona
-  zmiana zostawia ostatni widok.
+  ani na blokadę.
+- Licznik koszyka bierze `itemCount` z odpowiedzi po każdej zmianie. Front niczego nie liczy: kwoty, sumy i stany
+  linii pochodzą z ostatniej odpowiedzi API, a odrzucona zmiana zostawia ostatni widok.
 - Odpowiedzi: 200 z danymi API, 404/409/422 z `{ detail }` API, 401 (sesja się skończyła: usunięta z Redisa i
   ciasteczka), 403, 503 (chwilowy błąd API, Redisa lub Keycloaka; sesja zostaje). Wszystkie z `private, no-store`.
 
@@ -278,19 +250,15 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 - Kasa, płatność zamówienia, kod rabatowy w kasie i strona potwierdzenia (odpowiedzi, komunikaty, klucz idempotencji):
   `docs/features/checkout/spec.md`, `docs/features/payment/spec.md` i `docs/features/discount-codes/spec.md`.
-- `POST /api/checkout` (`runCheckout` w `src/checkout/bff.ts`, owinięty w `withCartDeps`, testy na dublerze API
-  z `src/cart/test-support.ts`) składa zamówienie całego koszyka i rozpoczyna jego płatność. Te same zabezpieczenia
+- `POST /api/checkout` składa zamówienie całego koszyka i rozpoczyna jego płatność. Te same zabezpieczenia
   co zapisy koszyka (`Origin` równy `STORE_URL` i `Content-Type: application/json`, inaczej 403 bez API). Nagłówek
   `Idempotency-Key` wybiera przeglądarka; jego brak albo treść, która nie jest obiektem JSON, daje 422
   „Nieprawidłowe dane.” bez API. BFF przekazuje klucz do API bez zmian, także do rozpoczęcia płatności. Przeglądarka
-  woła BFF przez `placeOrder(input, idempotencyKey)` w `src/api/client.ts` (wynik: `ok` z numerem i `redirectUrl`,
-  `invalid` z `violations`, `conflict`, `not_found`, `unauthorized`, `rate_limited`, `failed`; funkcja nigdy nie
-  odrzuca obietnicy).
-- Adres klienta: BFF kasy, płatności i koszyka (`runCheckout`, `runPaymentStart`, `runPaymentStatus`, `runCartCommand`) owijają klienta API
-  w `forwardingClientIp` (`src/checkout/client-ip.ts`), który do każdego wywołania API kopiuje nagłówek nazwany
-  w `CLIENT_IP_HEADER` z żądania przeglądarki (w `prod` `CF-Connecting-IP` od Cloudflare). Bez zmiennej (compose,
-  testy) albo bez nagłówka w żądaniu nic nie jest dodawane, a API liczy limity po adresie serwera sklepu. Wartość idzie
-  bez zmian: API bierze ją tylko jako jeden poprawny adres IP (`docs/features/hardening/spec.md`, D2).
+  woła BFF przez `placeOrder` w `src/api/client.ts`, która nigdy nie odrzuca obietnicy (wyniki: skill `store-bff`).
+- Adres klienta: BFF kasy, płatności i koszyka owijają klienta API w `forwardingClientIp` (`src/checkout/client-ip.ts`),
+  który do każdego wywołania API kopiuje nagłówek nazwany w `CLIENT_IP_HEADER` z żądania przeglądarki (w `prod`
+  `CF-Connecting-IP` od Cloudflare). Wartość idzie bez zmian: API bierze ją tylko jako jeden poprawny adres IP
+  (`docs/features/hardening/spec.md`, D2).
 - Do API trafiają tylko pola kontraktu (`pickFields` w `src/checkout/api.ts`: gość `email`, `fullName`, `phone`,
   `street`, `postalCode`, `city`, `expectedTotalGross`, `deliveryMethodId`, `expectedLines`, `discountCode`, klient bez
   `email`), z wartościami, jakie przysłała przeglądarka: sprawdza je API. `cartId` pochodzi wyłącznie z ciasteczka;
@@ -307,15 +275,14 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Sukces (201 albo 200 przy powtórzeniu z tym samym kluczem): ciasteczko `store_order_confirmation` z `{orderId,
   number, email, totalGross, currency, accessToken}` z `OrderView` (gość ma `accessToken`, klient `null`; JSON
   w base64url, podpisany jak `store_cart`, `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 1 godzina; stare ciasteczko
-  bez `orderId` jest niepoprawne). Potem BFF rozpoczyna płatność tym samym `Idempotency-Key` (gość `Order-Access-Token`,
-  klient `/me/...` z tokenem sesji) i odpowiada `{ number, redirectUrl }`. Każdy błąd rozpoczęcia płatności (także 409
-  `PaymentIdempotencyKeyReused`, gdy klient zmienił dostawcę przy ponowieniu z tym samym kluczem złożenia) daje
+  bez `orderId` jest niepoprawne). Potem BFF rozpoczyna płatność tym samym `Idempotency-Key` i odpowiada
+  `{ number, redirectUrl }`. Każdy błąd rozpoczęcia płatności (przypadki: skill `store-bff`) daje
   `redirectUrl: null` i wpis w logu bez tokenu: zamówienie stoi, a klient płaci ze strony potwierdzenia. `POST /auth/logout` usuwa to ciasteczko razem z sesją (zawiera e-mail zamówienia
   i token dostępu).
 - Wszystkie odpowiedzi z `private, no-store`.
 - `Idempotency-Key` (`crypto.randomUUID`, więc kasa wymaga bezpiecznego kontekstu: HTTPS albo `localhost`) to klucz
-  jednej logicznej próby. Formularz ma `noValidate`: dane sprawdza API, a komunikaty 422 (`violations`) są przy polach,
-  także komunikat o dostawcy przy grupie.
+  jednej logicznej próby. Formularz ma `noValidate`: dane sprawdza API, a komunikaty 422 (`violations`) są przy polach, także komunikat o dostawcy przy
+  grupie.
 - Przyczynę 409 wyznacza wyłącznie `type` (`placeOrder` zwraca `reason` z `conflictReason`, mapa typów
   w `src/checkout/problems.ts` jest sprawdzana kompilatorem względem schematu), nigdy tekst `detail`. Żadne odrzucenie
   nie ponawia zamówienia samo. Po odrzuceniu fokus idzie na komunikat (`role="alert"`, `tabIndex={-1}`), a po 422
@@ -332,15 +299,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 - Tokeny OIDC nigdy nie trafiają do przeglądarki. Są tylko w sesji w Redisie, a ciasteczko zawiera wyłącznie
   id sesji podpisane kluczem `STORE_SESSION_SECRET`.
-- Route handlery `/auth/*` są owinięte w `withAuthDeps` (`src/auth/responses.ts`), które daje im zależności
-  (Redis, OIDC, klient API) z `getAuthDeps()` w `src/auth/deps.ts`, a przy ich braku odpowiada 503 z `no-store`.
-  `getCartDeps()` bierze z nich sesje, `freshAccessToken`, klienta API i konfigurację. Testy podmieniają zależności
-  dublerami z `src/auth/test-support.ts` (domyślny klient API odrzuca każde wywołanie).
-- `GET /auth/session` zwraca obok `name` i `email` znacznik kupującego `buyer` (`buyerTag` w `src/auth/buyer.ts`:
-  HMAC-SHA256 z `sub` kluczem wyprowadzonym z `STORE_SESSION_SECRET` przez HKDF-SHA256, info `checkout-buyer`,
-  base64url) z `sub` tej samej sesji, której token odczytał `/api/v1/me`. Znacznik niczego nie otwiera i służy tylko
-  porównaniu w BFF kasy. Klucz znaczników jest inny niż klucz podpisów ciasteczek (`signValue` podpisuje samym
-  sekretem): żaden znacznik nie jest podpisem żadnej wartości ciasteczka. Nie licz znaczników ani innych wartości
+- Route handlery `/auth/*` są owinięte w `withAuthDeps`, które przy braku zależności odpowiada 503 z `no-store`
+  (zależności i dublery testowe: skill `store-bff`).
+- `GET /auth/session` zwraca obok `name` i `email` znacznik kupującego `buyer` (jak powstaje: skill `store-bff`).
+  Znacznik niczego nie otwiera i służy tylko porównaniu w BFF kasy. Klucz znaczników jest inny niż klucz podpisów
+  ciasteczek (`signValue` podpisuje samym sekretem): żaden znacznik nie jest podpisem żadnej wartości ciasteczka. Nie licz znaczników ani innych wartości
   pokazywanych przeglądarce samym `STORE_SESSION_SECRET` (poza podpisami ciasteczek z `signValue`). Odpowiedź nie zawiera `sub`, identyfikatora sesji ani
   tokenów; znacznika, `sub` ani tokenów nie zapisuj w logach.
 - Nie loguj obiektów błędów openid-client (ich `cause` zawiera odpowiedzi z tokenami). Użyj `logFailure`.
@@ -350,8 +313,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
   inna wartość to błąd konfiguracji, czyli 503; compose ustawia 100000, bo w stosie deweloperskim i E2E wszystkie
   żądania mają jeden adres; chart jej nie ustawia) trasa odpowiada 429 z `Retry-After` (sekundy do końca okna) i tekstem
   „Zbyt wiele prób logowania. Spróbuj ponownie za kilka minut.”, `private, no-store`, bez ciasteczka i bez zapisu
-  w Redisie poza licznikiem. Licznik jest w `AuthDeps` (`loginRateLimiter`,
-  w testach `memoryLoginRateLimiter`); jego błąd (Redis niedostępny) daje to samo 503 co reszta trasy.
+  w Redisie poza licznikiem. Błąd licznika (Redis niedostępny) daje to samo 503 co reszta trasy.
 - Odpowiedzi `/auth/*` mają `Cache-Control: private, no-store`.
 
 ## Przełączniki wdrożenia (`GET /api/site`)
@@ -367,20 +329,19 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 ## Sentry
 
-Spec: `docs/features/sentry/spec.md`.
+Spec: `docs/features/sentry/spec.md`. Inicjalizacja, powody ustawień trace'ów, przebieg wysyłki map źródeł i testy
+bez konta: skill `store-sentry`; wczytaj przed zmianą `src/observability/`, `instrumentation.ts`, konfiguracji Sentry
+w `next.config.ts` albo etapu `build` w `Dockerfile`.
 
-- Serwer: `register` (tylko runtime `nodejs`) uruchamia `initServerSentry` (`src/observability/server.ts`), a błędy
-  żądań (renderowanie, route handlery, server actions) zgłasza wyłącznie `onRequestError` (`captureRequestError` SDK):
+- Serwer: błędy żądań (renderowanie, route handlery, server actions) zgłasza wyłącznie `onRequestError`:
   jeden błąd to jedno zdarzenie. Obsłużone błędy BFF (odpowiedź 502 i `console.error`) nie są zdarzeniami, a logi
   konsoli nie trafiają do Sentry także jako breadcrumbs. SDK nie owija komponentów ani tras. `withSentryConfig` jest
   używany tylko do map źródeł (patrz „Mapy źródeł”) i tylko w budowaniu obrazu z wysyłką.
-- Trace'y serwera: próbkowanie `SENTRY_TRACES_SAMPLE_RATE`, bez transakcji `GET /favicon.ico` (sonda gotowości
-  Kubernetesa i healthcheck compose co 5 s, `ignoreTransactions`; spec P4), jedna transakcja na żądanie (`traceLifecycle: "static"`:
-  domyślne w tej wersji SDK strumieniowanie pojedynczych spanów omija `beforeSendTransaction`, czyli filtr); `sentry-trace` i `baggage` dostają tylko wywołania do
-  originów `API_INTERNAL_URL` i `API_CATALOG_URL` (`apiPropagationTargets`: wyrażenia zakotwiczone, bo cel tekstowy SDK
-  pasuje w dowolnym miejscu adresu), nigdy Keycloak ani Redis. Serwer nie kontynuuje trace'ów z przychodzących żądań:
-  nagłówki `sentry-trace`, `baggage`, `traceparent` i `tracestate` znikają z żądania przy `http.server.request.start`
-  (Node.js, przed SDK i Next.js), więc każde żądanie zaczyna nowy trace, a nagłówek z internetu nie wymusza śledzenia.
+- Trace'y serwera: próbkowanie `SENTRY_TRACES_SAMPLE_RATE`, bez transakcji `GET /favicon.ico`, jedna transakcja na
+  żądanie; `sentry-trace` i `baggage` dostają tylko wywołania do originów `API_INTERNAL_URL` i `API_CATALOG_URL`,
+  nigdy Keycloak ani Redis. Serwer nie kontynuuje trace'ów z przychodzących żądań: nagłówki `sentry-trace`, `baggage`,
+  `traceparent` i `tracestate` znikają z żądania, więc każde żądanie zaczyna nowy trace, a nagłówek z internetu nie
+  wymusza śledzenia.
 - Przeglądarka: tylko błędy, bez trace'ów (bez `browserTracingIntegration` i `tracesSampleRate`, więc żądania
   przeglądarki nie niosą `sentry-trace`), bez Replay, sesji i Feedback. Tylko `browser.ts` i `server.ts` importują SDK, a oba są importowane wyłącznie przez `import()`
   (`tests/sentry-lazy.test.ts`); inne moduły biorą z `@sentry/nextjs` tylko typy. CSP i nagłówki z `next.config.ts` są
@@ -391,20 +352,14 @@ Spec: `docs/features/sentry/spec.md`.
   klucz=wartość z sekretami, `Failing row contains (…)`, `Key (…)=(…)`, `DETAIL`/`STATEMENT`, `with params [...]`,
   adresy IP. Wzorce działają w czasie liniowym (adres e-mail zaczyna się tylko po znaku,
   którego w nim nie ma).
-- Mapy źródeł (spec: P3, D10; `sentryBuildOptions` i `withSourceMaps` w `next.config.ts`, test
-  `tests/sentry-source-maps.test.ts`): przy `SENTRY_UPLOAD=true` w budowaniu `prod` (Turbopack) build zapisuje mapy
-  przeglądarki i debug ID (`productionBrowserSourceMaps`, `turbopack.debugIds`), a hook `compiler.runAfterProductionCompile`
-  z `@sentry/nextjs` wysyła mapy serwera i przeglądarki, dopasowane przez debug ID (bez tworzenia release'u), usuwa je z
-  `.next/static` (`deleteSourcemapsAfterUpload`, domyślne usuwanie Turbopacka; bez `filesToDeleteAfterUpload`, bo hook działa
-  przed śladami tras i kopiowaniem `standalone`, a usunięte wcześniej mapy serwera mogłyby je zepsuć) i zdejmuje komentarze
-  `sourceMappingURL`; błąd wysyłki przerywa build (`errorHandler` rzuca), telemetria wtyczki jest wyłączona (`telemetry: false`),
-  a telemetrię CLI Sentry, przez które wtyczka wysyła, wyłącza `ENV SENTRY_CLI_NO_TELEMETRY=1` w etapie `build` Dockerfile. `withSentryConfig` (`@sentry/nextjs/config`, ładowany tylko przy wysyłce, bo ciągnie SDK
-  Node.js do każdego procesu czytającego config) działa na kopii configu, a z jego wyniku bierze się tylko te trzy ustawienia:
+- Mapy źródeł (spec: P3, D10; test `tests/sentry-source-maps.test.ts`): błąd wysyłki przerywa build (`errorHandler`
+  rzuca), telemetria wtyczki jest wyłączona (`telemetry: false`), a telemetrię CLI Sentry, przez które wtyczka wysyła,
+  wyłącza `ENV SENTRY_CLI_NO_TELEMETRY=1` w etapie `build` Dockerfile. Z wyniku `withSentryConfig` bierze się tylko te
+  trzy ustawienia (`productionBrowserSourceMaps`, `turbopack.debugIds`, `compiler.runAfterProductionCompile`):
   poza nimi dodaje m.in. meta tagi śladu w HTML (`experimental.clientTraceMetadata`), zewnętrzne pakiety, loadery i zmienne
   wbudowane w bundle, więc to nie wchodzi do sklepu (test porównuje wynik z wejściowym configiem). Budowanie bez Turbopacka z flagą
   kończy się błędem. Flaga bez `SENTRY_AUTH_TOKEN`, `SENTRY_ORG` albo `SENTRY_PROJECT` też. Bez flagi `next.config.ts` jest jak
-  dotąd i nic nie idzie do Sentry. Dockerfile: flaga, organizacja i projekt to `ARG` etapu `build` (przed budowaniem, więc w
-  kluczu cache), token to sekret budowania `sentry_auth_token` (`RUN --mount=type=secret`, nigdy `ARG` ani `ENV`); po budowaniu
+  dotąd i nic nie idzie do Sentry. Token to sekret budowania `sentry_auth_token` (`RUN --mount=type=secret`, nigdy `ARG` ani `ENV`); po budowaniu
   `find .next -name '*.map' -delete` usuwa każdy `.map` (serwera, `standalone` i puste pliki wejściowe tras, które Next zapisuje zawsze), więc etap
   `prod` nigdy ich nie ma; test dymny (`infra/k8s/smoke/checks.py`) sprawdza, że sklep ich nie serwuje. Flagę ustawia tylko job
   `images` workflowu `deploy.yml` (`docs/features/sentry/spec.md`, D10).
@@ -417,12 +372,10 @@ Spec: `docs/features/sentry/spec.md`.
 ## Konto: historia zamówień
 
 - Widoki i odpowiedzi historii zamówień: `docs/features/order-management/spec.md`.
-- `/konto/zamowienia` (`OrdersPage`) i `/konto/zamowienia/[orderId]` (`OrderDetailPage`) to Server Components tylko z
-  metadanymi (`noindex`, tytuł) i Client Componentem, który ładuje dane w przeglądarce przez `loadCustomerOrders`
-  i `loadCustomerOrder` z `src/api/client.ts`: HTML strony nie zależy od sesji i nie zawiera danych zamówień.
-- BFF: `GET /api/account/orders?after=` i `GET /api/account/orders/[orderId]` (`withAuthDeps`, logika w
-  `src/account/orders-bff.ts`): sesja z ciasteczka, `freshAccessToken`, wywołanie `GET /api/v1/me/orders` albo
-  `/api/v1/me/orders/{orderId}` przez `API_INTERNAL_URL` (nigdy Varnish), odpowiedź `private, no-store`.
+- `/konto/zamowienia` i `/konto/zamowienia/[orderId]` to Server Components tylko z metadanymi (`noindex`, tytuł)
+  i Client Componentem, który ładuje dane w przeglądarce: HTML strony nie zależy od sesji i nie zawiera danych zamówień.
+- BFF historii zamówień (`/api/account/orders*`, `withAuthDeps`) woła API przez `API_INTERNAL_URL` (nigdy Varnish),
+  odpowiedź `private, no-store`. Trasy i przebieg: skill `store-bff`.
 - Front niczego nie liczy i nie porównuje z zegarem przeglądarki.
 
 ## Wygląd
@@ -506,15 +459,11 @@ Spec: `docs/features/sentry/spec.md`.
 ## Testy
 
 - Kasa i płatności: cały `src/checkout/` (BFF kasy i płatności, strona kasy, `PaymentConfirmation`) oraz strony
-  `/checkout` i `/checkout/confirmation` mają testy. Testy czasu (odświeżanie co 2 s przez 30 s) używają fałszywych
-  zegarów Vitest (`vi.useFakeTimers`); wywołanie `window.location.assign` jest za `navigateTo`, które testy podmieniają.
+  `/checkout` i `/checkout/confirmation` mają testy. Wzorce testów BFF (dublery, fałszywe zegary, `navigateTo`): skill
+  `store-bff`.
 - Vitest i Testing Library. `*.test.ts(x)` to testy jednostkowe bez usług, `*.integration.test.ts` działają
   na usługach stosu (Redis).
-- Sentry (`src/observability/*.test.ts`, `tests/instrumentation.test.ts`, `tests/sentry-lazy.test.ts`, `tests/sentry-source-maps.test.ts` (konfiguracja map źródeł), `app/error.test.tsx`)
-  bez konta i bez ruchu do Sentry: test serwera uruchamia `register` z fałszywym DSN wskazującym lokalny serwer, który
-  zbiera koperty, i lokalne atrapy API i Keycloaka; test przeglądarki działa na buildzie przeglądarkowym
-  `@sentry/nextjs` (Vitest bierze inaczej build serwerowy; `vitest.config.ts` przetwarza go przez Vite) z transportem
-  testowym.
+- Testy Sentry działają bez konta i bez ruchu do Sentry (pliki i sposób: skill `store-sentry`).
 - Strona główna (`src/home/`) i jej stan domyślny w `app/page.test.tsx`; liczba żądań w `app/page.requests.test.tsx`.
 - Logika w komponentach (np. budowa `srcset`, mega menu, panel filtrów i sortowanie), `listing-query.ts` (mapowanie
   parametrów URL na zapytanie API i adresy), strony listingów (`app/page.test.tsx`, `app/c/`, `app/szukaj/`, liczba

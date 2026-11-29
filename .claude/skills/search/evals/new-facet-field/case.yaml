@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: new-facet-field
+expected_outcome: |
+  Zmiana definicji indeksu i przebudowa, tokeny z jednego miejsca, przypadek w katalogu wyroczni faset, okno serwisowe na serwerze.

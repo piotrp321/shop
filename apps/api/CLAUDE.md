@@ -62,7 +62,7 @@ cały katalog w Varnishu i w sklepie. `ordering:read-models:rebuild` i `inventor
 `bin/seed-demo`) wypełnia dane, dla których migracje dodały tylko schemat (wzorzec nieobowiązkowy na etapie demo:
 „Infrastruktura”, punkt o migracjach) (`docs/features/admin-features/spec.md`,
 „Wdrożenie: schemat w migracjach, wypełnienie po rolloucie”). Nowy krok implementuje `Shared\Infrastructure\Backfill\BackfillStep` w warstwie Infrastructure modułu
-(rejestracja tagiem z interfejsu, kolejność `#[AsTaggedItem(priority: …)]` malejąco), jest idempotentny, działa
+(rejestracja i kolejność: skill `persistence`), jest idempotentny, działa
 partiami w osobnych transakcjach i jest poprawny przy ruchu. Ukończony krok nie uruchomi się drugi raz bez `--force`,
 więc nowy model odczytu dostaje własny krok, a nie zmianę istniejącego.
 
@@ -146,7 +146,7 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   DBAL (`DbalSearchRebuildRuns`, rekordy tylko definiują schemat). Każde przejście statusu to `UPDATE … WHERE status IN
   (:widziane)`, rozliczenie paczki `UPDATE` przebiegu i warunkowy `UPDATE` wiersza paczki zarejestrowanego przez producenta w jednej transakcji, a wiadomość
   finalizacji idzie w tej transakcji, więc współbieżne handlery nie przełączą aliasu dwa razy ani nie nadpiszą statusu
-  końcowego (`docs/features/async-indexing/spec.md`).
+  końcowego (`docs/features/async-indexing/spec.md`; przebieg przebudowy: skill `search`).
 - Ordering, sprzedaż godzinowa (`ordering_sales_hour`) i klienci panelu (`ordering_customer`): zapis i odczyt przez DBAL
   (rekordy tylko definiują schemat). Dopisanie przyrostowe to jeden `INSERT … ON CONFLICT … DO UPDATE` w transakcji
   `MarkOrderPaid` albo `PlaceOrder`, więc wycofana transakcja wycofuje też licznik. Godzinę i kubełek liczą wyłącznie
@@ -176,6 +176,9 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   realmy z repo ani Job `keycloak-config`, i zmienia tylko konta grupy `demo-data-generated`. Nie publikuje zdarzeń
   ani nie planuje wiadomości, więc nie obowiązuje go zasada „zdarzenie w tej samej transakcji co agregat”; indeks
   i cache sklepu odświeża koniec `bin/generate-demo`. Dotyczy tylko danych demo (`docs/features/demo-data/spec.md`).
+
+Wykonanie migracji na dużych tabelach, mapowanie indeksów i testy planów zapytań: skill `persistence`; wczytaj przed
+zmianą migracji, indeksu albo zapytania listy.
 
 ### Transakcje między contextami
 
@@ -273,6 +276,9 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
 - Elasticsearch to tylko model odczytu. Nigdy nie podejmuj na jego podstawie decyzji biznesowych.
 
 ## API
+
+Wzorce i klasy dziur bezpieczeństwa tego projektu: skill `security`; wczytaj przed zmianą uprawnień, trasy
+publicznej, wejścia albo limitów.
 
 - REST, JSON, wersjonowane pod `/api/v1`.
 - Wejście przez DTO z Symfony Validator. Domena dodatkowo pilnuje swoich niezmienników. Złe parametry zapytania
@@ -404,64 +410,41 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
     kopię.
   - Api nie przekazuje trace'a dalej: wywołania wychodzące nie niosą `sentry-trace` ani `baggage`
     (`trace_propagation_targets: []`).
-- Transporty Messengera na Doctrine (`scheduled`, `payment_simulator`, `promotions`, `jobs`; ta sama tabela
-  `messenger_messages` i to samo połączenie co `outbox`) trzymają wiadomości zapisane w transakcji wywołującego, więc
-  przestój workera tylko opóźnia ich obsługę. W `test` są w pamięci (jak `outbox`), w `test_messaging` prawdziwe.
-  Trzy workery z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy): `worker` konsumuje
-  `outbox events`, `worker-commands` `payment_simulator scheduled promotions jobs` po kolei, bez RabbitMQ (webhooki
-  symulatora przed anulowaniami), więc długa kolejka wcześniejszego transportu opóźnia następne w tym samym workerze
-  (`docs/features/async-reliability/spec.md`, W1), a `worker-indexing` `indexing_finalize indexing` (pełna przebudowa
-  indeksu, skalowana replikami; zdarzenia sklepu na nią nie czekają). Każdy transport poza `failed` konsumuje któryś z workerów (test
-  chartu). Granice promocji mają osobną
-  kolejkę `promotions`, bo `ordering:seed-demo` czyści całe `scheduled`. Nowy transport: compose i chart w tym samym PR
-  (`infra/k8s/CLAUDE.md`).
+- Workery Messengera: trzy z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
+  Każdy transport poza `failed` konsumuje któryś z workerów (test chartu). Nowy transport: compose i chart w tym samym
+  PR (`infra/k8s/CLAUDE.md`). Transporty, przydział do workerów, outbox, ponowienia, `failed`, idempotentni konsumenci
+  i testy na kernelu `test_messaging`: skill `messaging`; wczytaj przed zmianą wiadomości, handlera, transportu albo
+  workera.
 - Handler, który czeka na Elasticsearch sekundy albo minuty (paczka i finalizacja przebudowy), działa na `indexing.bus`
-  bez `doctrine_transaction`; jego zapisy do bazy to krótkie jawne transakcje DBAL po operacji na indeksie. Pełna przebudowa
-  asynchroniczna to **wachlarz paczek** (`docs/features/async-indexing/spec.md`), nie łańcuch: producent rozsyła wszystkie
-  paczki naraz, każda jest liczona raz (`INSERT … ON CONFLICT` i warunkowy `UPDATE` przebiegu), a komplet przełącza przebieg
-  do finalizacji w tej samej transakcji, w której zapisuje jej wiadomość.
+  bez `doctrine_transaction`; jego zapisy do bazy to krótkie jawne transakcje DBAL po operacji na indeksie. Pełna
+  przebudowa asynchroniczna to **wachlarz paczek** (`docs/features/async-indexing/spec.md`), nie łańcuch: producent
+  rozsyła wszystkie paczki naraz, każda jest liczona raz (warunkowy `UPDATE` wiersza paczki i przebiegu), a komplet
+  przełącza przebieg do finalizacji w tej samej transakcji, w której zapisuje jej wiadomość. Model
+  indeksu, zapytania, zapis dokumentu i przebudowa (także asynchroniczna): skill `search`; wczytaj przed zmianą
+  mappingu, zapytania, faset albo indeksowania.
 - **Wzorzec łańcucha partii** (transport `jobs`) to sposób zadań wywołanych zmianą w domenie i wykonywanych przez
   workera (komendy uruchamiane świadomie, jak `catalog:reindex`, `cart:purge-expired` i `pricing:reconcile-tax`, zostają
-  przy swoich wzorcach): odbiorca zdarzenia w jednej transakcji `command.bus` zakłada wiersz przebiegu (`next_batch` 0,
-  `cursor` pusty) i wysyła wiadomość pierwszej partii `{runId, batch}`; handler partii w jednej transakcji `command.bus`
-  najpierw blokuje wiersz przebiegu (`SELECT … FOR UPDATE`), partia inna niż `next_batch` albo przebieg zakończony
-  (albo nieznany) to koniec bez skutku, potem robi partię po `cursor`, zapisuje nowy `cursor` i `next_batch + 1`
-  i wysyła wiadomość następnej partii w tej samej transakcji; pusta partia ustawia `finished_at`. Druga kopia partii
-  czeka na blokadę i widzi nowy `next_batch`, więc partia jest zrobiona raz i następna wiadomość jest jedna
-  (`CategoryReindexConcurrencyTest`, dwa procesy). Partia trwa sekundy, daleko poniżej `redeliver_timeout`. Przebieg,
-  którego wiadomość trafiła do `failed`, zostaje bez `finished_at` i nikt go nie wznawia, a skutek naprawia narzędzie
-  zadania (dla reindeksacji `catalog:reindex`).
+  przy swoich wzorcach). Przebieg wzorca (wiersz przebiegu, blokada, `next_batch`, `cursor`): skill `messaging`.
 - Nigdy nie edytuj migracji, która jest już w repo. Utwórz nową.
 - Migracje nie wołają kodu aplikacji. Na etapie demo („Zgodność wersji” niżej) migracja może zmieniać schemat
   niezgodnie z poprzednią wersją i wypełniać dane w tej samej wersji; przestój i blokada tabeli w jej trakcie są
   dopuszczalne, a przy zmianie, której prostszym przejściem jest odtworzenie danych demo, wybierz odtworzenie.
-  Trzy wzorce niżej (dane wypełniane po rolloucie krokiem `app:backfill`, indeks `CONCURRENTLY`, CHECK `NOT VALID`
+  Trzy wzorce ciągłości działania (dane wypełniane po rolloucie krokiem `app:backfill`, indeks `CONCURRENTLY`, CHECK `NOT VALID`
   z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
   tabeli (`ordering_order`, `catalog_product`, `inventory_stock_item`) trwałaby na danych serwera demo dłużej, niż
   można przyjąć jako przestój, albo gdy wymaga tego zadanie. Istniejących migracji i kroków `app:backfill` nie
-  przerabiamy.
-- Indeks na dużej tabeli tworzony bez blokady zapisów powstaje w osobnej migracji
-  nietransakcyjnej (`isTransactional(): false`, bo `CONCURRENTLY` nie działa w transakcji; `all_or_nothing` jest
-  wyłączone): `up()` sprawdza w `pg_index.indisvalid`, czy indeks o tej nazwie jest `INVALID` (zostawia go nieudane albo
-  przerwane `CREATE INDEX CONCURRENTLY`), i tylko wtedy dodaje `DROP INDEX CONCURRENTLY IF EXISTS`, potem zawsze
-  `CREATE INDEX CONCURRENTLY IF NOT EXISTS`. Poprawny indeks zostaje, więc ponowiony Job `migrate` przechodzi. Pozostałe
-  zmiany schematu idą w zwykłej, transakcyjnej migracji obok. Wzór: `Version20261115120100IndexStockLevels`, test:
-  `StockLevelIndexMigrationTest`.
-- Ograniczenie CHECK na dużej tabeli dodawane bez długiej blokady migracja zapisuje jako `NOT VALID` (bez skanu
-  tabeli pod blokadą `ACCESS EXCLUSIVE` migracji; nowe i zmieniane wiersze są sprawdzane od razu), a osobna, późniejsza migracja robi `VALIDATE CONSTRAINT`
-  (skan pod `SHARE UPDATE EXCLUSIVE`, odczyty i zapisy trwają). Wzór: `Version20261121100000AddOrderDelivery`
-  i `Version20261121100100ValidateOrderDeliveryChecks`, test: `OrderDeliveryMigrationTest`.
-- Mapowanie jest równe schematowi po migracjach: indeks częściowy ma w `#[ORM\Index]` warunek zapisany tak, jak zwraca
-  go PostgreSQL; indeksy na wyrażeniach (mapowanie ich nie zna) narzędzia schematu pomijają. Zgodności pilnują testy
-  schematu modułów (np. `OrderingSchemaTest`).
+  przerabiamy. Wykonanie wzorców (migracja nietransakcyjna z `CONCURRENTLY` odporna na ponowienie Joba `migrate`,
+  CHECK `NOT VALID` z późniejszym `VALIDATE`, rejestracja kroku `app:backfill`) z wzorami w repo: skill `persistence`.
+- Mapowanie jest równe schematowi po migracjach (zapis indeksów częściowych i na wyrażeniach: skill `persistence`).
+  Zgodności pilnują testy schematu modułów (np. `OrderingSchemaTest`).
 - Listy panelu (`docs/features/admin-features/spec.md`, „Sortowanie” i „Liczniki wyników”):
   - stronicowanie kursorem keyset, który niesie klucz sortu, więc kursor innego sortu to 400 przy `after`; `sort`
     z zamkniętą listą kluczy, a połączenia filtrów i sortów, których żaden indeks nie obsługuje, to 400 z naruszeniem
     pola `sort`;
-  - nowy klucz sortu to nowy indeks w migracji nietransakcyjnej (reguła wyżej), wpis `#[ORM\Index]` w rekordzie
-    (mapowanie równe schematowi) i test planu pierwszej strony na `RecordingConnection` (`tests/Support`; wyłączone
-    `enable_seqscan` i `enable_sort`, plan ma używać indeksu bez węzła `Sort`); id rozstrzyga remisy w kierunku sortu,
-    więc oba kierunki czytają ten sam indeks;
+  - nowy klucz sortu to nowy indeks w migracji nietransakcyjnej (`CONCURRENTLY`, skill `persistence`), wpis
+    `#[ORM\Index]` w rekordzie (mapowanie równe schematowi) i test planu pierwszej strony (plan ma używać indeksu bez
+    węzła `Sort`; sposób: skill `persistence`); id rozstrzyga remisy w kierunku sortu, więc oba kierunki czytają ten sam
+    indeks;
   - licznik wyników to `BoundedCounter` (`Shared\Infrastructure\Persistence`, najwyżej 10 001 wierszy): nowa lista
     dopisuje metodę `count(...)` do portu odczytu, składa warunki jednym helperem dla strony i licznika (jak `filter()`
     w `DbalBackofficeProductSource`), woła licznik tylko na pierwszej stronie (`after === null`), która ma następną;
@@ -477,10 +460,8 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   (`docs/features/runtime-config/spec.md`, „Limity czasu w bazie”). Nowy endpoint, którego zapytanie czyta całą tabelę
   albo ma koszt rosnący z jej rozmiarem (skan, agregat bez limitu), dopisuje się do `app.database_timeouts.long_routes`
   w `config/services.yaml` (jedyne miejsce wyjątków) i do inwentarza w specyfikacji; zapytanie ograniczone limitem albo
-  indeksem nie. Zapytanie przerwane limitem (`57014`) to 503 z `Retry-After`, nigdy 500. Instrukcja `CONCURRENTLY`
-  (indeks w migracji nietransakcyjnej) idzie bez `lock_timeout`, bo czeka na starsze transakcje i nikogo nie blokuje:
-  rozpoznaje ją middleware po tekście SQL, więc migracja nie ustawia nic sama, a test przegląda każdą migrację; nowa
-  migracja z `CONCURRENTLY` zapisuje instrukcję w `addSql('CREATE INDEX CONCURRENTLY …')`.
+  indeksem nie. Zapytanie przerwane limitem (`57014`) to 503 z `Retry-After`, nigdy 500. `CONCURRENTLY` w migracji
+  a `lock_timeout`: skill `persistence`.
 - Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją).
   Wyszukiwanie zamówień i klientów ma dodatkowo indeksy GIN bigramów na własnej funkcji IMMUTABLE
   `ordering_text_bigrams(text)` z migracji (jej treść nie zmienia się po zbudowaniu indeksu). Rozszerzenie musi być
@@ -535,27 +516,21 @@ Fakty potrzebne do oceny skutku:
   `StartPaymentConcurrencyTest`). Rodzic woła przed forkiem `gc_collect_cycles()`: niezebrane cykle (np. połączenie AMQP po
   teście z kernelem `test_messaging`) dziecko odziedziczyłoby, a `Kernel::shutdown()` w jego procesie uruchomiłby ich
   destruktory na gnieździe wspólnym z rodzicem i czekał ~30 s na odpowiedź brokera.
-- Kernel `test_messaging` ma krótsze ponowienia transportu `events`: pierwsze opóźnienie 2 ms zamiast 1 s i `max_delay`
-  600 ms zamiast 300 s (liczba prób, mnożnik i proporcja opóźnień jak w produkcji, pilnuje tego
-  `EventsRetryStrategyTest`), a testy czekające na ponowienie śpią 300 ms.
-  Worker w testach pyta o wiadomości co 50 ms (`--sleep`). Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
+- Testy kolejek na kernelu `test_messaging` (pomniejszone ponowienia `events`, `--sleep` workera, odpytywanie kolejki
+  zamiast spania): skill `messaging`. Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
   `ProbesTest`, timeouty DSN Redisa, limity w `DashboardTimingTest` i podobne), czekają ich prawdziwy czas; test wolnego
-  sklepu (`HttpStorefrontCacheTest`) używa klienta z pomniejszonymi limitami. Test, który czeka na powrót ponowienia do
-  kolejki, odpytuje ją co 20 ms (`awaitEventsInQueue`, do 3 s) zamiast spać.
+  sklepu (`HttpStorefrontCacheTest`) używa klienta z pomniejszonymi limitami.
 - Wywołania HTTP do symulatora płatności w `test` idą przez `KernelForwardingHttpClient` (`tests/Support`: osobna
   instancja kernela z własnym `EntityManager`, więc `flush` i błąd symulatora nie dotykają `UnitOfWork` wywołującego);
   testy błędów dostawcy podmieniają serwis na klienta ze stałymi odpowiedziami.
 - Testy generatora danych demo biegną na `shop_test` w transakcji testu, bez `bin/seed-demo` i bez czyszczenia cache
-  sklepu (worker i Varnish nie obsługują `shop_test`). Test, który po krokach czyta załadowane wiersze, kończy kroki
-  `demo-data:analyze` w swojej transakcji (`RunsDemoDataSteps::analyze()`, już w `catalogSteps()`): autovacuum innej
-  sesji nie liczy niezatwierdzonych wierszy testu, planer oczekuje wtedy pustych tabel i odczyty trwają minuty
-  (`StepsPlannerStatisticsTest`). Testy kont na Keycloaku stosu używają tymczasowych realmów
+  sklepu (worker i Varnish nie obsługują `shop_test`). Statystyki planera w testach generatora (`demo-data:analyze`
+  w transakcji testu): skill `persistence`. Testy kont na Keycloaku stosu używają tymczasowych realmów
   (`KeycloakTestRealms`, `demo-data-test-*`, usuwane po teście), nigdy realmów `shop` i `backoffice`, i ziarna losowanego
   na test (id kont są globalne w Keycloaku).
-- `make test` czyści (`TRUNCATE`, `TEST_TABLES` w Makefile) tabele generatora w `shop_test` przed każdą suitą: wycofane
-  transakcje testów zostawiają w stercie tysiące stron, a `ANALYZE` próbkuje najwyżej 30 000 stron, więc testy, które
-  czytają statystyki albo plany (licznik produktów pulpitu, `*PlanTest`), dostałyby szacunek zamiast dokładnej liczby.
-  Nowa tabela, którą pisze generator, i każda tabela z kluczem obcym do tabel tej listy trafia też do
+- `make test` czyści (`TRUNCATE`, `TEST_TABLES` w Makefile) tabele generatora w `shop_test` przed każdą suitą (powód
+  w komentarzu przy `TEST_TABLES`), żeby testy, które czytają statystyki albo plany (licznik produktów pulpitu,
+  `*PlanTest`), nie dostały szacunku zamiast dokładnej liczby. Nowa tabela, którą pisze generator, i każda tabela z kluczem obcym do tabel tej listy trafia też do
   listy (`TRUNCATE` bez `CASCADE`).
 
 ## Czego nie robić

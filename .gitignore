@@ -40,3 +40,6 @@ docker-compose.override.yml
 # its worktree by tools/agent-security/claude-agent and removed when the executor ends.
 /.agent-tmp/
 ###< Agent executors ###
+
+# Results of local skill eval runs (claude plugin eval)
+.claude/skills/*/evals/results/

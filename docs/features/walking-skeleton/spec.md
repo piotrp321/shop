@@ -801,7 +801,7 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
 
 - Server Components, renderowane przy każdym żądaniu. Odczyty przez Varnish (`API_CATALOG_URL`, `http://varnish`,
   wygenerowany klient): strona produktów dla `page` (na `/c/` dla kategorii wskazanej ścieżką slugów w drzewie),
-  oferty strony, a drzewo kategorii raz na żądanie dla nagłówka, metadanych i strony (szczegóły: `apps/store/CLAUDE.md`).
+  oferty strony, a drzewo kategorii raz na żądanie dla nagłówka, metadanych i strony (szczegóły: skill `store-caching`).
 - Nagłówek z menu działów zbudowanym z drzewa kategorii (zamiast lewej kolumny z drzewem).
 - Siatka produktów: kafel (`card`) ze zdjęciem i nazwą. Responsywnie 2, 3 albo 4 kolumny.
 - Paginacja (`pagination`): linki „Poprzednia” i „Następna” w adresach strony (`/c/<ścieżka>?page=n`).
