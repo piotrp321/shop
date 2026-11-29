@@ -79,8 +79,10 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
   `local-path`). Na serwerze wolumeny i warstwy kontenerów są na jednym systemie plików `/`.
 - **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, krok kont
   woła Keycloaka, a `storefront:cache:purge-all` kończy się błędem, gdy Varnish albo sklep nie odpowiada
-  (`PurgeAllStorefrontCacheCommand`). Dlatego wzorzec `restore` (skalowanie `api`, `worker`, `store`, `keycloak` do
-  zera) tu nie pasuje.
+  (`PurgeAllStorefrontCacheCommand`). Krok indeksowania generatora (`catalog:reindex --async --wait`,
+  `docs/features/async-indexing/spec.md`) zapisuje paczki przez `worker-indexing`: bez jego gotowej repliki `--wait` kończy się
+  błędem po braku postępu, a krok i Job razem z nim. Dlatego wzorzec `restore` (skalowanie `api`, `worker`,
+  `worker-indexing`, `store`, `keycloak` do zera) tu nie pasuje.
 - **Z5. Przebudowa indeksu sprząta po przerwanej.** `catalog:reindex` usuwa indeksy bez aliasu przed budową nowego
   (`ElasticsearchSearchIndexMaintenance`), więc przerwany przebieg nie zostawia trwale zajętego miejsca.
 - **Z6. `initialize` nie rusza wygenerowanych danych.** Przy niepustych produktach, cenach i stanach kończy się bez
@@ -109,7 +111,7 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
 - **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (ruch przychodzący do każdego poda
-  tylko z podów tej przestrzeni). Wszystkie hosty (`worf.pl`, `api.`, `admin.`, `auth.`, `img.`) odpowiadają 502.
+  tylko z podów tej przestrzeni, a z Alloy z przestrzeni `monitoring` wyłącznie na TCP 5432 i 9200: eksportery metryk baz). Wszystkie hosty (`worf.pl`, `api.`, `admin.`, `auth.`, `img.`) odpowiadają 502.
   Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada `generate`, usuwa wyłącznie `open`; nie
   jest częścią chartu i nie ma etykiet ani adnotacji śledzenia Argo CD, więc wdrożenie ani synchronizacja jej nie
   usuną (Z7). Cel `status` pokazuje, czy reguła istnieje.
@@ -180,7 +182,7 @@ Przebieg:
      profil wymaga zmiany wartości i wdrożenia;
    - CronJob `demo-data` istnieje i jest zawieszony; żaden Job przestrzeni nie jest aktywny, poza Jobami CronJobów
      krótkich sprawdzeń („Stan sklepu i blokada”); każdy Deployment i StatefulSet przestrzeni jest gotowy (generator
-     kończy się błędem, gdy Elasticsearch, Postgres, Keycloak, `worker`, Varnish albo sklep nie odpowiada);
+     kończy się błędem, gdy Elasticsearch, Postgres, Keycloak, `worker`, `worker-indexing`, Varnish albo sklep nie odpowiada);
    - gdy profil nie jest `seed`, a CronJob ma sekret puli zdjęć (`photosSecretName`): plik puli zdjęć
      (`DEMO_PHOTOS_ENV_FILE`, domyślnie `~/.config/shop/demo-photos.env`) ma cztery zmienne odczytu (brak: kod 2);
    - wolne miejsce każdego węzła (kubelet, `/api/v1/nodes/<węzeł>/proxy/stats/summary`) da się odczytać jako liczbę
@@ -191,7 +193,8 @@ Przebieg:
 2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, wolne miejsce
    węzłów, że sklep będzie niedostępny do udanego `make open`, i czeka na `tak` (bez `tak` odmowa, nic bez zmian).
    Po `tak` zakłada blokadę; gdy w międzyczasie założył ją inny przebieg, odmawia kodem 1 bez zmian.
-3. **Zamknięcie.** Zakłada regułę `shop-closed` (jeśli jej nie ma), usuwa pody Traefika (`kube-system`) i czeka, aż
+3. **Zamknięcie.** Zakłada regułę `shop-closed`, a regułę pozostawioną przez wcześniejszy przebieg zastępuje bieżącą
+   (wdrożenie jej nie aktualizuje, więc reguła starszej wersji skryptu zostałaby do otwarcia), usuwa pody Traefika (`kube-system`) i czeka, aż
    sonda poda „zamknięty” (`GENERATE_CLOSE_WAIT` sekund, 120). Bez potwierdzenia: kod 1, dane bez zmian, sklep
    zamknięty, Job poprzedniego przebiegu bez zmian (`make open` otwiera sklep na nim, jeśli jest `Complete`).
 4. **Generowanie.** Dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych odczytu (przez
@@ -382,6 +385,7 @@ Odzyskiwanie jest ręczne (U8): `make status`, potem ponowny `generate`, powrót
 | Usunięty albo zabity pod Joba (brak pamięci, eksmisja, limit czasu) | Job kończy się błędem i nie startuje ponownie (Z9); przy TERM skrypt zatrzymuje generator; sesje bazy generatora kończą się same także po zabiciu bez sygnału (Z11) | Dane niepełne, sklep zamknięty; ponowny `generate` albo seed; log z Grafana Cloud |
 | Restart Postgresa, Elasticsearcha albo Keycloaka w trakcie | Krok generatora kończy się błędem (przebudowa indeksu ponawia tylko błędy przejściowe), Job kończy się błędem | Jak wyżej |
 | Restart Traefika | Reguła działa dla nowych połączeń | Sklep nadal zamknięty |
+| `worker-indexing` stoi albo nie ma gotowej repliki w kroku indeksowania | `catalog:reindex --async --wait` kończy się po braku postępu kodem 1, alias zostaje na starym indeksie, krok i Job kończą się błędem | Przywrócić `worker-indexing` (`make status`), potem ponowny `generate` albo seed |
 | Restart serwera w trakcie Joba | Job kończy się błędem, jego pod i log kontenera znikają (Z10); reguła i sekret puli zdjęć zostają | Sklep zamknięty; ponowny `generate` albo seed; sekret puli usuwa `generate` przy wyjściu, a po jego zabiciu `open`; log z Grafana Cloud |
 | Restart serwera po udanym Jobie, przed otwarciem | Job `Complete`, reguła istnieje | `make open` |
 | Nieudane sprawdzenie w `open` | Sklep zamknięty, Job `Complete` | Ponowny `generate` albo seed (`open` powtarza te same sprawdzenia, więc po usunięciu przyczyny bez nowego generowania może przejść) |

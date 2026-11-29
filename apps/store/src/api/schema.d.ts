@@ -2814,10 +2814,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            /** @description No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail), or a query of the database ran longer than its time limit and was cancelled (problem details with a Polish `detail`; `Retry-After` tells the seconds to wait). */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (set when no cut is published yet). */
+                    /** @description Seconds to wait before the next attempt (set when no cut is published yet and with a cancelled query). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

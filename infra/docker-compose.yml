@@ -14,9 +14,22 @@ services:
     env_file:
       - path: ./.env.local
         required: true
+    # The settings independent of the memory are in infra/postgres/postgresql.conf; the two that depend on the memory of
+    # the container (25% of it, the chart has them in the values of the environment) are arguments. Compose gives the
+    # container no memory limit, so they are the values of the profile ci.
+    command:
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=512MB
+    # The parallel queries (a hash join) use /dev/shm; the 64 MB of Docker end them with `could not resize shared memory segment`.
+    shm_size: 1gb
     volumes:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+      - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h localhost -U postgres"]
       interval: 5s
@@ -27,6 +40,9 @@ services:
 
   redis:
     image: redis:8.10.3
+    # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
+    # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis-data:/data
     healthcheck:
@@ -112,6 +128,8 @@ services:
       KC_DB: postgres
       KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
       KC_DB_USERNAME: keycloak
+      # The pool of Keycloak takes up to 20 of the 100 connections of Postgres (the budget: charts/shop/values.yaml).
+      KC_DB_POOL_MAX_SIZE: "20"
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_HEALTH_ENABLED: "true"
       # Tokens are always issued for the public URL; containers reach Keycloak at http://keycloak:8080.
@@ -201,6 +219,8 @@ services:
       # Same limits as ProductImageStorage (64 MB, 50 MP); imgproxy is the second line of defence.
       IMGPROXY_MAX_SRC_FILE_SIZE: "67108864"
       IMGPROXY_MAX_SRC_RESOLUTION: "50"
+      # The images processed at once: written down, because the default is 2 x the CPUs it sees (the chart has the same value).
+      IMGPROXY_WORKERS: "4"
     # Maps our secret names to the AWS names read by the S3 client.
     entrypoint:
       - /bin/sh
@@ -259,6 +279,9 @@ services:
       # The refresh interval of the product index (a whole number with ms or s; SEARCH_REFRESH_INTERVAL of .env, 1s without
       # it): catalog:search-index:setup sets it on the index that exists, a rebuild sets it once the new index is filled.
       SEARCH_REFRESH_INTERVAL: ${SEARCH_REFRESH_INTERVAL:-1s}
+      # The products in one batch of the rebuild of the search index (catalog:reindex --async: one message and one bulk request; 1 to 5000,
+      # checked by the API, which also defaults to 500). --batch-size of the command overrides it for one run.
+      SEARCH_INDEX_BATCH_SIZE: ${SEARCH_INDEX_BATCH_SIZE:-500}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
@@ -316,6 +339,9 @@ services:
     # Extra flags of the image's standard varnishd command: default TTL 0, so a response without Cache-Control
     # is not cached.
     command: ["-t", "0"]
+    environment:
+      # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
+      VARNISH_SIZE: 256M
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
     healthcheck:
@@ -327,10 +353,10 @@ services:
       timeout: 5s
       retries: 10
 
-  # The two workers run the same image and differ in the transports they consume (docs/features/async-reliability/spec.md,
-  # W1 and W2). `make up` starts both last, once the migrations have created the tables, and recreates them every time,
-  # so that they always run the code (and handler wiring) as of that moment. `worker-commands` repeats `build` and
-  # `image` of this definition: both services use one image, built once (the second build is a cache hit, and CI
+  # The workers run the same image and differ in the transports they consume (docs/features/async-reliability/spec.md,
+  # W1 and W2). `make up` starts them all last, once the migrations have created the tables, and recreates them every time,
+  # so that they always run the code (and handler wiring) as of that moment. `worker-commands` and `worker-indexing` repeat
+  # `build` and `image` of this definition: the three services use one image, built once (the second build is a cache hit, and CI
   # preloads the image as `shop-worker`, so it builds nothing).
   # The events: the relay of the outbox to RabbitMQ and the events of RabbitMQ; the outbox goes first. The only one that
   # needs the broker.
@@ -385,6 +411,24 @@ services:
     command: ["bin/console", "messenger:consume", "payment_simulator", "scheduled", "promotions", "jobs", "--time-limit=86400", "--memory-limit=192M"]
     healthcheck:
       test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The batches of the full rebuild of the search index and its finalization (catalog:reindex --async, docs/features/async-indexing/spec.md):
+  # the transport indexing_finalize (Postgres) goes first, so that a finalization never waits behind the batches of the AMQP
+  # transport indexing. It is a worker of its own, so that it scales independently of the others and the events of the shop
+  # (worker) never wait behind a rebuild. It needs the broker.
+  worker-indexing:
+    <<: *worker
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-indexing
+    command: ["bin/console", "messenger:consume", "indexing_finalize", "indexing", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume indexing_finalize indexing --time-limit=86400 --memory-limit=192M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s

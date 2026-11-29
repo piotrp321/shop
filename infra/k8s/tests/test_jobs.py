@@ -76,14 +76,14 @@ class JobCommandsTest(unittest.TestCase):
         self.assertIn("storefront:cache:purge-all", command_line(by_logical("prod", "Job")["purge-caches"]))
 
     def test_backfill_runs_the_steps_after_the_rollout_with_a_deadline_of_its_own(self):
-        """Migrations change the schema only; app:backfill fills the data once api and both workers run the new version."""
+        """Migrations change the schema only; app:backfill fills the data once api and the three workers run the new version."""
         for case in ("prod", "ci"):
             jobs = by_logical(case, "Job")
             job = jobs["backfill"]
             self.assertEqual(["bin/console", "app:backfill"], containers(job)[0]["command"], case)
             self.assertNotIn("--force", command_line(job), case)
             self.assertEqual("prod", env_of(containers(job)[0])["APP_ENV"], case)
-            for worker in ("worker", "worker-commands"):
+            for worker in ("worker", "worker-commands", "worker-indexing"):
                 self.assertGreater(wave(job), wave(by_logical(case, "Deployment")[worker]), f"{case} {worker}")
             self.assertEqual(21600, job["spec"]["activeDeadlineSeconds"], case)
             self.assertEqual(1800, jobs["purge-caches"]["spec"]["activeDeadlineSeconds"], case)
@@ -165,8 +165,13 @@ class RateLimitCheckTest(unittest.TestCase):
             self.assertEqual(api["image"], container["image"], case)
             self.assertEqual(purge["env"], container["env"], case)
             self.assertEqual(purge["envFrom"], container["envFrom"], case)
-            self.assertEqual(purge["resources"], container["resources"], case)
+            # A check (resources.check), smaller than a Job that changes data (resources.job, cart-purge-expired).
+            queue = containers(by_logical(case, "CronJob")["queue-check"])[0]
+            self.assertEqual(queue["resources"], container["resources"], case)
+            self.assertNotEqual(purge["resources"], container["resources"], case)
             self.assertEqual(env_of(container), {k: v for k, v in env_of(api).items() if k in env_of(container)}, case)
+        # resources.check of prod (infra/k8s/environments/prod/values.yaml).
+        self.assertEqual({"requests": {"cpu": "20m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}}, containers(self.cron("prod"))[0]["resources"])
         self.assertTrue(containers(self.cron("prod"))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"))
 
     def test_the_schedule_is_a_value_of_the_chart(self):
@@ -288,7 +293,9 @@ class MessagingCronJobsTest(unittest.TestCase):
                 self.assertEqual(api["image"], container["image"], f"{case} {name}")
                 self.assertEqual(purge["env"], container["env"], f"{case} {name}")
                 self.assertEqual(purge["envFrom"], container["envFrom"], f"{case} {name}")
-                self.assertEqual(purge["resources"], container["resources"], f"{case} {name}")
+                # queue-check only checks (resources.check, as rate-limit-check), the others change data (resources.job).
+                expected = containers(by_logical(case, "CronJob")["rate-limit-check"])[0] if name == "queue-check" else purge
+                self.assertEqual(expected["resources"], container["resources"], f"{case} {name}")
                 self.assertEqual(name, container["name"], case)
         for name in self.SPECS:
             self.assertTrue(containers(self.cron("prod", name))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"), name)

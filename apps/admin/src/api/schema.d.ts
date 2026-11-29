@@ -1913,7 +1913,7 @@ export interface components {
         /** @description A queue of the database that a worker takes messages from. */
         DashboardTransportResponse: {
             /**
-             * @description The name of the transport: outbox, scheduled, payment_simulator, promotions or jobs.
+             * @description The name of the transport: outbox, scheduled, payment_simulator, promotions, jobs or indexing_finalize.
              * @example outbox
              */
             name: string;
@@ -1946,7 +1946,7 @@ export interface components {
              */
             healthy: boolean;
             failed: components["schemas"]["DashboardFailedMessagesResponse"];
-            /** @description Always in this order: outbox, scheduled, payment_simulator, promotions, jobs. */
+            /** @description Always in this order: outbox, scheduled, payment_simulator, promotions, jobs, indexing_finalize. */
             transports: components["schemas"]["DashboardTransportResponse"][];
         };
         /** @description The state of the system, for administrators. */
@@ -3506,9 +3506,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4407,9 +4409,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4805,9 +4809,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4939,9 +4945,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -5305,9 +5313,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

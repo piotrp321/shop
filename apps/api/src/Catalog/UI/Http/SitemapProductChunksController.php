@@ -56,8 +56,8 @@ final class SitemapProductChunksController
             ),
             new OA\Response(
                 response: 503,
-                description: 'No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).',
-                headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (set when no cut is published yet).', schema: new OA\Schema(type: 'integer', minimum: 1))],
+                description: 'No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail), or a query of the database ran longer than its time limit and was cancelled (problem details with a Polish `detail`; `Retry-After` tells the seconds to wait).',
+                headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (set when no cut is published yet and with a cancelled query).', schema: new OA\Schema(type: 'integer', minimum: 1))],
                 content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
             ),
         ],

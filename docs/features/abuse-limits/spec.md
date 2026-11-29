@@ -483,7 +483,7 @@ połączenia między podami nie działają (sieć, DNS). Redis nie ma hasła, wi
   kluczami liczników i blokad: komenda nie zużywa żadnego limitu.
 - **CronJob `rate-limit-check`** w chartcie, z parametrami CronJobów sprawdzających z ASYNC-RELIABILITY (W9): co
   5 minut, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 240`, `backoffLimit: 0`,
-  `activeDeadlineSeconds: 60`, historia 1 udany i 3 nieudane, zasoby `job`, środowisko `shop.apiEnv`. Harmonogram
+  `activeDeadlineSeconds: 60`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`. Harmonogram
   jest w wartościach chartu, jak `cartPurge`. CronJob jest w każdym profilu chartu; compose nie ma odpowiednika
   (funkcja serwera, jak kopie).
 - **Reguła `RateLimitsOff`** (`severity: warning`) w `00-alerts.yaml`, przy `alerts.enabled`: brak udanego przebiegu
@@ -511,7 +511,7 @@ Od początku awarii do alertu mija od 12 do 17 minut i czas ewaluacji reguły.
 2. Jednostkowy: błąd odpowiedzi Redisa (odrzucony zapis) i inna odczytana wartość dają kod różny od 0 z przyczyną na
    wyjściu, bez wyjątku; funkcjonalny z licznikiem zdarzeń transportu Sentry: niepowodzenie komendy nie daje
    zdarzenia.
-3. Render chartu: CronJob `rate-limit-check` ma obraz i środowisko kontenera `api`, zasoby `job`, harmonogram co
+3. Render chartu: CronJob `rate-limit-check` ma obraz i środowisko kontenera `api`, zasoby `check`, harmonogram co
    5 minut z wartości chartu (schemat wartości odrzuca brak harmonogramu), `concurrencyPolicy: Forbid`,
    `backoffLimit: 0` i limity czasu; w `prod` nie jest wstrzymany.
 4. `promtool test rules`: `RateLimitsOff` milczy przy udanych przebiegach co 5 minut, po jednym nieudanym, po którym

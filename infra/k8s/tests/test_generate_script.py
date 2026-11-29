@@ -248,6 +248,15 @@ elif verb == "create":
                                    deadline=doc["spec"]["activeDeadlineSeconds"], owner=doc["metadata"]["ownerReferences"][0]["name"])
     event(f"create {kind} {name}")
     save()
+elif verb == "replace":
+    doc = json.loads(stdin)
+    kind, name = doc["kind"], doc["metadata"]["name"]
+    assert kind == "NetworkPolicy", kind
+    if state["netpol"] is None:
+        fail(f'Error from server (NotFound): networkpolicies "{name}" not found')
+    state["netpol"] = doc
+    event(f"replace {kind} {name}")
+    save()
 elif verb == "delete":
     # An event only for what was there (--ignore-not-found deletes nothing else).
     kind = rest[1]
@@ -590,11 +599,30 @@ class Run(Case):
         self.assertEqual("seed", cluster.state()["jobs"][JOB]["env"]["DEMO_DATA_CONFIRM"])
         self.assertNotIn("create Secret demo-photos", cluster.events())
 
-    def test_a_closed_shop_after_a_failure_is_closed_again_without_a_second_rule(self):
+    def test_a_closed_shop_after_a_failure_is_closed_again_with_the_current_rule(self):
+        """A rule left by an earlier run, here without the ingress of Alloy, is replaced by the one of this script, not kept and not
+        made a second time: no deployment writes it, so a rule of an older version would stay until the shop opens."""
+        fresh = self.cluster()
+        fresh.run()
+        (current,) = [c["stdin"] for c in fresh.calls() if c["args"][-3:] == ["create", "-f", "-"] and '"NetworkPolicy"' in c["stdin"]]
         cluster = self.cluster(netpol=CLOSED)
         result = cluster.run()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["delete pods"], without_stamps(cluster.events())[:1])
+        self.assertEqual(["replace NetworkPolicy shop-closed", "delete pods"], without_stamps(cluster.events())[:2])
+        (replaced,) = [c["stdin"] for c in cluster.calls() if c["args"][-3:] == ["replace", "-f", "-"]]
+        self.assertEqual(json.loads(current), json.loads(replaced))
+
+    def test_a_rule_that_cannot_be_replaced_stops_before_any_change_with_the_old_rule_left(self):
+        whole = self.cluster(netpol=CLOSED)
+        whole.run()
+        kubectl = [c for c in whole.calls() if c["image"] == "registry.k8s.io/kubectl"]
+        (call,) = [i + 1 for i, c in enumerate(kubectl) if c["args"][-3:] == ["replace", "-f", "-"]]
+        cluster = self.cluster(netpol=CLOSED, trigger={"call": call, "action": "fail"})
+        result = cluster.run()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the NetworkPolicy shop-closed could not be replaced", result.stderr)
+        self.assertEqual(CLOSED, cluster.state()["netpol"])
+        self.assertEqual([], cluster.events())
 
     def test_a_closing_that_the_probe_does_not_confirm_stops_with_the_shop_closed(self):
         for probes in ({API_URL: "auto", STORE_URL: "200"}, {API_URL: "000", STORE_URL: "auto"}, {API_URL: "auto", STORE_URL: "500"}):
@@ -1261,6 +1289,98 @@ class CheckCronJobs(Case):
                 result = cluster.open()
                 self.assert_unchanged(cluster, result)
                 self.assertIn(name, result.stderr)
+
+
+def allowed(policy, source_namespace, source_labels, destination_labels, port, protocol="TCP", namespace="shop"):
+    """Whether the ingress rules of a NetworkPolicy of the namespace `shop` let a connection through, as Kubernetes reads them: the policy
+    applies to the pods its podSelector selects, a rule lets through the peers that one of its `from` entries selects (the namespaceSelector
+    and the podSelector of one entry both must match; a podSelector alone is the namespace of the policy) and, when it has ports, those ports."""
+    def matches(selector, labels):
+        return all(labels.get(k) == v for k, v in (selector or {}).get("matchLabels", {}).items()) and not (selector or {}).get("matchExpressions")
+
+    if not matches(policy["spec"]["podSelector"], destination_labels):
+        return True  # a pod the policy does not select is not closed by it
+    namespace_labels = {"kubernetes.io/metadata.name": source_namespace}
+    for rule in policy["spec"].get("ingress", []):
+        ports = rule.get("ports")
+        if ports is not None and not any(p.get("protocol", "TCP") == protocol and p["port"] == port for p in ports):
+            continue
+        for peer in rule.get("from", []):
+            if "namespaceSelector" in peer:
+                if matches(peer["namespaceSelector"], namespace_labels) and matches(peer.get("podSelector"), source_labels):
+                    return True
+            elif source_namespace == namespace and matches(peer.get("podSelector"), source_labels):
+                return True
+    return False
+
+
+class ClosedShopAndMonitoring(Case):
+    """The rule shop-closed lets Alloy of the namespace monitoring reach Postgres and Elasticsearch (the exporters of the metrics of the
+    databases: the window of the generator and of the reindex is the one that is measured) and nothing else from outside the shop."""
+
+    ALLOY = {"app.kubernetes.io/name": "alloy", "app.kubernetes.io/instance": "monitoring-alloy"}
+    POSTGRES = {"app.kubernetes.io/name": "postgres"}
+    ELASTICSEARCH = {"app.kubernetes.io/name": "elasticsearch"}
+    API = {"app.kubernetes.io/name": "api"}
+
+    def rule(self):
+        cluster = self.cluster()
+        cluster.run()
+        created = [json.loads(c["stdin"]) for c in cluster.calls() if c["stdin"] and c["args"][-3:] == ["create", "-f", "-"]]
+        (rule,) = [d for d in created if d["kind"] == "NetworkPolicy"]
+        return rule
+
+    def test_alloy_reaches_postgres_and_elasticsearch_on_their_ports(self):
+        rule = self.rule()
+        self.assertTrue(allowed(rule, "monitoring", self.ALLOY, self.POSTGRES, 5432))
+        self.assertTrue(allowed(rule, "monitoring", self.ALLOY, self.ELASTICSEARCH, 9200))
+
+    def test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in(self):
+        rule = self.rule()
+        # Other ports of the shop (the API, the store, Redis, Keycloak, RabbitMQ, the ingress) and of the two databases' neighbours.
+        for port in (80, 443, 3000, 5672, 6379, 8080, 9000, 9201, 5433, 15672):
+            with self.subTest(port=port):
+                self.assertFalse(allowed(rule, "monitoring", self.ALLOY, self.API, port))
+        # The same ports with UDP, which the rule does not name.
+        for port in (5432, 9200):
+            self.assertFalse(allowed(rule, "monitoring", self.ALLOY, self.POSTGRES, port, protocol="UDP"))
+        # Another pod of monitoring on the two ports (the operator, kube-state-metrics, node-exporter) and an Alloy that is not that Alloy.
+        for labels in ({"app.kubernetes.io/name": "alloy-operator", "app.kubernetes.io/instance": "monitoring"},
+                       {"app.kubernetes.io/name": "kube-state-metrics", "app.kubernetes.io/instance": "monitoring"},
+                       {"app.kubernetes.io/name": "node-exporter", "app.kubernetes.io/instance": "monitoring"},
+                       {"app.kubernetes.io/name": "alloy"}, {"app.kubernetes.io/instance": "monitoring-alloy"}, {}):
+            for port in (5432, 9200):
+                with self.subTest(labels=labels, port=port):
+                    self.assertFalse(allowed(rule, "monitoring", labels, self.POSTGRES, port))
+        # The labels of Alloy in another namespace (the namespace is the label that the API server sets, so a pod cannot give itself one).
+        for namespace in ("kube-system", "default", "monitoring-other", "shop-other", "argocd"):
+            for port in (5432, 9200, 80):
+                with self.subTest(namespace=namespace, port=port):
+                    self.assertFalse(allowed(rule, namespace, self.ALLOY, self.POSTGRES, port))
+
+    def test_the_pods_of_the_shop_still_reach_each_other_and_the_public_is_still_shut_out(self):
+        rule = self.rule()
+        for port in (80, 3000, 5432, 6379, 8080, 9200):
+            self.assertTrue(allowed(rule, "shop", self.API, self.POSTGRES, port))
+        # Traefik of kube-system (the ingress) and the rest of the cluster: 502.
+        for labels in ({"app.kubernetes.io/name": "traefik"}, {}):
+            for port in (80, 3000, 8080, 5432):
+                self.assertFalse(allowed(rule, "kube-system", labels, self.API, port))
+
+    def test_only_postgres_and_elasticsearch_listen_on_the_two_ports_of_the_rule(self):
+        """The rule has no destination of its own (it applies to every pod of the shop), so the ports are what restricts it: no other
+        workload of the chart may listen on 5432 or 9200."""
+        from support import logical, of_kind, pod_spec
+
+        for case in ("prod", "ci", "load"):
+            listening = {}
+            for workload in of_kind(case, "Deployment", "StatefulSet", "Job", "CronJob"):
+                spec = pod_spec(workload)
+                for container in spec["containers"] + spec.get("initContainers", []):
+                    for port in container.get("ports", []):
+                        if port.get("containerPort") in (5432, 9200):
+                            listening.setdefault(port["containerPort"], set()).add(logical(workload))
+            self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}}, listening, case)
 
 
 if __name__ == "__main__":

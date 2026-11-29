@@ -36,8 +36,15 @@ serwera” i „Smoke test i check”).
   zmienia się razem z wyjątkiem w `tests/test_workloads.py` (`test_images_are_those_of_compose`), nie w `images.*`;
   obraz powtórzony w `dockerfile_inline` (`garage-init`: `dxflrs/garage` i `alpine`) musi mieć ten sam tag co `image:`
   tej usługi albo co `images.alpine`, więc w PR Dependabota sesja sprawdza oba miejsca w compose.
-- Nowy transport workera trafia do compose i chartu w tym samym PR (test
-  `test_worker_consumes_the_transports_of_compose` w `tests/test_workloads.py`).
+- Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
+  i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
+  poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).
+- `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to
+  jedyny worker, którego liczbę replik ustawia chart (`workers.indexing.replicas`, domyślnie 1; paczki pełnej przebudowy
+  idą równolegle na wszystkich replikach). Pozostałe workery mają jedną replikę. Rozmiar paczki to `search.indexBatchSize`
+  (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
+  `test_prod_fits_the_server` pilnuje, że także cztery repliki mieszczą się w budżecie węzła `prod`. Zmiana
+  liczby replik na serwerze to zmiana wartości i wdrożenie, nie `kubectl scale` (Argo CD ją cofnie).
 - Nocne kopie zapasowe (CronJob `backup`: restic do Cloudflare R2) to funkcja tylko środowiska wdrożeniowego: compose się
   nie zmienia, a obrazy `restic/restic` i `rclone/rclone` w `images.*` chartu nie mają w nim odpowiednika (digest jak
   wyżej). Sekret `shop-backup` tworzy raz `make -C infra/k8s seal-secrets WHAT=backup`; hasło restic użytkownik trzyma
@@ -47,11 +54,15 @@ serwera” i „Smoke test i check”).
   z `seal-secrets WHAT=grafana`; aktualizacja chartu: runbook, sekcja 9). Logi są maskowane w Alloy (jeden blok etapów
   dla logów podów i zdarzeń), a źródło, którego nie da się zamaskować, nie jest zbierane (Mailpit: `extraDiscoveryRules`);
   nowa usługa z danymi klientów albo sekretami w logach dostaje regułę maskowania i wiersz w korpusie
-  `infra/k8s/tests/log-corpus` w tym samym PR. Alloy czyta z klastra tylko sekret `grafana-cloud`
+  `infra/k8s/tests/log-corpus` w tym samym PR. Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter`
   (`docs/features/deploy-ops/spec.md`, O5 i O7, `docs/adr/backups-observability.md`). Lista dozwolonych metryk w tym
   manifeście ma metryki alertów i metryki, od których zależy planowany hypercare z `docs/features/oncall/spec.md`
   (`kube_pod_container_info`, `kube_pod_owner`, `kube_pod_status_ready`, `kube_pod_container_status_restarts_total`;
-  pilnuje tego `check`).
+  pilnuje tego `check`). Metryki baz idą z dwóch eksporterów Alloy (`collectors.alloy.extraConfig`): nowa rodzina metryk
+  dochodzi do listy w manifeście i do tabeli serii w `tests/test_monitoring.py`, etykiety z tekstem zapytania nie wychodzą
+  (lista `labelkeep`), a DSN roli `exporter` jest tylko w sekrecie `shop-exporter`, który `seal-secrets WHAT=shop` pieczętuje razem
+  z `EXPORTER_DB_PASSWORD` z jednej wartości (zapieczętowanego hasła nie da się odczytać: bez pliku `shop-exporter.yaml` skrypt
+  się zatrzymuje).
 - Realmy w klastrze aktualizuje wyłącznie Job `keycloak-config` (pliki realmów z repo bez `users`, z adresami domeny;
   `docs/features/deploy/spec.md`, D9). Brakujący realm zakłada; w istniejącym `partialImport` z `ifResourceExists=SKIP`
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
@@ -68,7 +79,8 @@ serwera” i „Smoke test i check”).
   `load/baseline.py`; sklep może zostać zamknięty): agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację
   i host; niczego nie zmienia w danych, konfiguracji ani limitach, a Job i ConfigMap usuwa po sobie. Etap `k6` przyjmuje tylko
   scenariusze odczytu (`home`, `category`, `product`, `search`; walidacja przed utworzeniem czegokolwiek), wynik jest
-  kompletny dopiero z markerem `##DONE` i bez `##FAILED`, a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
+  kompletny dopiero z markerem `##DONE`, bez `##FAILED` i z całym wynikiem każdego zamówionego etapu (wyniki pochodzą z całego
+  logu Joba skopiowanego z poda; `kubectl logs` po rotacji kubeleta ma tylko koniec logu i jest jedynie awaryjny), a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
 - `load` z `LOAD_DATA` innym niż `seed` (`medium`, `server`, `full`) agent uruchamia tylko po zgodzie użytkownika
   w rozmowie: generator działa godzinami, dane zajmują dziesiątki do setek GB dysku, a cel czyta dane dostępu do prywatnego
   bucketu puli zdjęć z pliku użytkownika (`DEMO_PHOTOS_ENV_FILE`), którego agent nie czyta ani nie wypisuje. Do klastra
@@ -96,7 +108,8 @@ serwera” i „Smoke test i check”).
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
     czego zgoda nie zastępuje), `open` (otwiera zamknięty sklep po sprawdzeniu danych, więc też zmienia serwer; zgoda
     nazywa operację, host i profil danych, które sklep dostaje; `generate` woła go sam) i `reindex` (przebudowuje indeks
-    wyszukiwarki przy otwartym sklepie i przepina na niego alias; zmiany zapisane w trakcie budowy trafiają też do nowego
+    wyszukiwarki przy otwartym sklepie i przepina na niego alias; Job woła `catalog:reindex --async --wait`, a paczki zapisują
+    repliki `worker-indexing`, więc cel odmawia bez gotowej repliki; zmiany zapisane w trakcie budowy trafiają też do nowego
     indeksu, więc przebudowa pod ruchem jest dozwolona, a dodawanie produktów w panelu jest w jej trakcie wstrzymane
     (409 `search-rebuild-running`); w trakcie przebudowy nie uruchamia się
     wdrożenia, bo jego Job `migrate` kończy się błędem; zgoda nazywa operację i host).

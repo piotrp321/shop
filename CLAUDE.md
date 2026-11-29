@@ -85,7 +85,10 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   które z definicji się nie skalują (np. ładowanie całego katalogu do pamięci). Decyzje i kompromisy, które mogą
   istotnie ograniczyć skalowalność, zgłaszaj użytkownikowi. Nie wprowadzaj przedwcześnie złożonych optymalizacji,
   dodatkowych usług ani abstrakcji bez rzeczywistej potrzeby. Nie twierdź, że system spełnia wymagania wydajnościowe,
-  dopóki nie potwierdzą tego testy obciążeniowe.
+  dopóki nie potwierdzą tego testy obciążeniowe. Czas zmierzony na hoście, który w tym czasie obciążają inne stosy,
+  testy, przeglądy albo sesje, nie jest wynikiem pomiaru. Przed pomiarem czasów sesja sprawdza działające kontenery
+  (`docker ps`, także jednorazowe) i uzgadnia okno z sesjami pracującymi na tym hoście. Przebieg spod obciążenia raport
+  oznacza jako porównawczy i nie wyciąga z niego wniosków o wydajności.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji
   zachowujących dane ani zgodności ze starszą wersją wyłącznie dla ciągłości działania; wybierz proste wdrożenie,
@@ -139,7 +142,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Epiki, agenci i przegląd
 
 - Epik prowadzi główna sesja Claude Code jako orkiestrator: natywne subagenty w osobnych worktree, agenci z `.claude/`,
-  CI i rulesety. Przed startem epiku przeczytaj „Przebieg epiku” w `docs/adr/agentic-software-house.md`. Specyfikacja
+  CI i rulesety. Przed startem epiku i przed jego wznowieniem w nowej sesji przeczytaj „Przebieg epiku”
+  w `docs/adr/agentic-software-house.md`; realizacja zadań planu funkcji, także ich części, jest epikiem. Specyfikacja
   przez `/brainstorm`, plan przez `/planner`. Epik ma jedną gałąź spoza `epic/*` (tam bezpośredni push blokuje ruleset
   `epic-merge`) z draft PR do `main` od początku, więc CI biegnie przy każdym pushu. Zadania planu implementuje
   subagent `developer`; zadania `STANDARD` i `CRITICAL` przegląda `code-reviewer` w świeżym kontekście, `FAST` sprawdza
@@ -147,6 +151,14 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   to izolacja i zasoby. Na końcu jeden przegląd całej zmiany: `architecture-reviewer`, `qa-adversarial`, `ux-reviewer`
   (tryb `integration`) według ryzyka i rodzaju zmiany. Większa zmiana poza epikiem też kończy się przeglądem całej
   zmiany w świeżym kontekście.
+- Prośba właściciela o tempo, oszczędzanie limitów albo ograniczenie przeglądów („szybko”, „ogranicz przeglądy do
+  niezbędnych”, „jeden PR i jedna sesja”) zmienia tylko to, co ADR zostawia sesji: model i effort w zleceniach,
+  równoległość, testy celowane lokalnie i pełne w CI oraz dobór reviewerów przeglądu epiku według ryzyka (krok 6). Nie
+  zwalnia z fazy RED w TDD, z `metrics.py start`, ze stałych sekcji opisu PR, z wykonawcy `developer`
+  z `isolation: worktree`, z niezawężonego zlecenia przeglądu, z oceny przed odroczeniem i oceny odroczeń ani
+  z zewnętrznego review. Ryzyka sesja nie wpisuje do specyfikacji jako przyjętego bez decyzji właściciela. Gdy polecenie
+  właściciela wprost wymaga pominięcia jednego z tych kroków, sesja przed pominięciem pyta raz, podając krok i jego
+  skutek, a odstępstwo zapisuje w „Problemach i zastojach”.
 - Jedna sesja prowadzi jeden epik. Po potwierdzonym merge'u zapisuje rekord pomiaru i komentarz „Przekazanie do
   retro” w końcowym PR, po czym kończy komunikatem: „Epik zakończony. Uruchom /retro <epik> w nowej sesji. Tę sesję
   można zarchiwizować”. Nie zaczyna kolejnego epiku i nie archiwizuje się sama.

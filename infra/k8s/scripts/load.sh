@@ -58,7 +58,8 @@
 # without a read variable, no Docker, too few CPUs or too little memory in the Docker VM, too little room on the disks before the
 # start or a fall below 10% of diskPeakGb during the run, a free space or diskPeakGb that cannot be read, pods not ready, the
 # generator failed or did not finish in time, no chunks of the sitemap, the data of the demo or the stocks not prepared, the
-# warm-up failed) with a message, 1 anything else that went wrong (a failed run of k6 in the ramp or the steady run, a failed build,
+# warm-up failed) with a message, 1 anything else that went wrong (a failed run of k6 in the ramp or the steady run, a steady run with
+# dropped iterations, which is no measurement at the rate, a failed build,
 # a run that went to its end while the host slept: its results are in LOAD_OUT, but its times are not to be trusted; a run that
 # failed with 2 keeps 2 and only names the pause), 130 after INT (Ctrl-C) and 143 after TERM (the cluster is deleted on both).
 # Exit 125 of `docker run` of k6 is Docker failing to start it (named so in the message), not a shop that does not answer.
@@ -78,7 +79,7 @@
 #   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60   the choice of the products of k6 (load/README.md)
 #   LOAD_BUILD=0          use the images shop-load-<cluster>/<app>:r1 that are already there
 #   LOAD_TIMEOUT=1200     seconds to wait for the cluster to settle
-#   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the pods of prod ask for about 5 vCPU and 8.5 GiB);
+#   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the requests of the pods of prod are about 5.3 vCPU and 11.1 GiB; the limits and the budget: docs/adr/runtime-resources.md);
 #                         the memory counts with a tolerance of 5% (docker info reports a little less than is set)
 #   LOAD_CHECKOUT_VUS     virtual users of the checkout of the steady run; by default a quarter of the threads of
 #                         FrankenPHP in the API (below half of them, D18)
@@ -338,9 +339,9 @@ docker_mem="${docker_info#* }"
 case "$docker_cpus$docker_mem" in
   "" | *[!0-9]*) fail "cannot read the CPUs and the memory of the Docker VM (docker info answered '$docker_info')" ;;
 esac
-[ "$docker_cpus" -ge "$LOAD_MIN_CPUS" ] || fail "the Docker VM has $docker_cpus CPUs, the measurement needs at least $LOAD_MIN_CPUS (the pods of prod ask for about 5 vCPU; give Docker more CPUs, or lower LOAD_MIN_CPUS knowingly)"
+[ "$docker_cpus" -ge "$LOAD_MIN_CPUS" ] || fail "the Docker VM has $docker_cpus CPUs, the measurement needs at least $LOAD_MIN_CPUS (the requests of the pods of prod are about 5.3 vCPU; give Docker more CPUs, or lower LOAD_MIN_CPUS knowingly)"
 # MemTotal of the Docker VM is a little below what is set (Docker Desktop: 32 GiB gives 31.3 GiB), so 95% of the limit counts.
-[ "$docker_mem" -ge $(( LOAD_MIN_MEM_GIB * 1073741824 * 95 / 100 )) ] || fail "the Docker VM has $(( docker_mem / 1073741824 )) GiB of memory, the measurement needs at least $LOAD_MIN_MEM_GIB GiB (the pods of prod ask for about 8.5 GiB; give Docker more memory, or lower LOAD_MIN_MEM_GIB knowingly)"
+[ "$docker_mem" -ge $(( LOAD_MIN_MEM_GIB * 1073741824 * 95 / 100 )) ] || fail "the Docker VM has $(( docker_mem / 1073741824 )) GiB of memory, the measurement needs at least $LOAD_MIN_MEM_GIB GiB (the requests of the pods of prod are about 11.1 GiB; give Docker more memory, or lower LOAD_MIN_MEM_GIB knowingly)"
 
 # k6 writes its results to LOAD_OUT mounted into its container (k6_run); Docker Desktop mounts only the paths shared with it
 # (Settings > Resources > File Sharing). The same mount, with the same user, is tried now with a short container of an image
@@ -858,8 +859,10 @@ nap "$LOAD_COOLDOWN"
 
 log "steady run (70% of the saturation, with the checkout)"
 run_k6 steady.js steady -e "STEADY_RATE=$steady_rate" -e "CHECKOUT_VUS=$checkout_vus"
-# The steady run has no thresholds: any exit code but 0 is a run that did not happen.
+# 99 is the threshold on the dropped iterations (load/steady.js): the run happened, but not at the rate, so it is no
+# measurement; any other exit code but 0 is a run that did not happen.
 [ "$k6_status" -ne 125 ] || { echo "load: the steady run failed: $docker_not_started" >&2; exit 1; }
+[ "$k6_status" -ne 99 ] || { echo "load: the steady run is not a measurement at the rate: the generator dropped iterations (k6 exit 99; above)" >&2; exit 1; }
 [ "$k6_status" -eq 0 ] || { echo "load: the steady run failed (k6 exit $k6_status; above)" >&2; exit 1; }
 [ -s "$out/steady.json" ] || { echo "load: the steady run wrote no result (above)" >&2; exit 1; }
 echo "load: peak CPU and memory per pod: see top.log; the node: node-stats.log"
