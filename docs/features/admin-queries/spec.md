@@ -198,7 +198,9 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
   w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany.”, sprawdza status co 1 s i po potwierdzeniu wszystkich
   zapisów raz odświeża listę. Po 30 s od zapisu albo przy błędzie (503 też) przestaje i pokazuje „Zmiana pojawi się na
   liście za chwilę.” z przyciskiem „Odśwież listę”; opuszczenie widoku przerywa sprawdzanie, a zapis zostaje w pamięci,
-  więc lista otwarta później (w ciągu 30 s) dalej na niego czeka. Zapisy starsze niż 30 s są pomijane.
+  więc lista otwarta później (w ciągu 30 s) dalej na niego czeka. Zapisy starsze niż 30 s są pomijane. Strona
+  odczytana z bazy (`degraded`) ma już każdy zapis, więc lista wtedy nie czeka: zapomina zapisy i czyści komunikat
+  (indeks starej definicji nie ma wersji produktu i nigdy by ich nie potwierdził).
 - Ceny, Stany i wybór wariantów promocji nie czekają na własne zapisy produktu: pokazują zmianę po jej drodze
   zdarzeń (W16).
 - Zmiany innych osób, cen i stanów są widoczne po ścieżce zdarzeń (W16).

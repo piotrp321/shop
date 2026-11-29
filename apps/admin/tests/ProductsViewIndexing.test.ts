@@ -26,7 +26,7 @@ type StatusCall = { id: string; version: number; signal: AbortSignal };
 type StatusAnswer = boolean | "unavailable" | "network" | "pending";
 
 /** The answers of the status of the products, in the order of the requests; the last one repeats. */
-function serve(answers: Record<string, StatusAnswer[]>) {
+function serve(answers: Record<string, StatusAnswer[]>, degraded = false) {
   const calls: StatusCall[] = [];
   const resolvers: ((answer: { data: { indexed: boolean }; response: { status: number } }) => void)[] = [];
   mocks.get.mockImplementation(async (path: string, options?: { params?: { path?: { id: string }; query?: { version?: number } }; signal?: AbortSignal }) => {
@@ -34,7 +34,7 @@ function serve(answers: Record<string, StatusAnswer[]>) {
       return { data: [], response: { status: 200 } };
     }
     if (path === PRODUCTS) {
-      return { data: { items: [item("Buty")], next: null, total: { value: 1, capped: false }, degraded: false }, response: { status: 200 } };
+      return { data: { items: [item("Buty")], next: null, total: { value: 1, capped: false }, degraded }, response: { status: 200 } };
     }
     expect(path).toBe(STATUS);
     const id = options!.params!.path!.id;
@@ -111,6 +111,18 @@ describe("ProductsView: the list shows the writes of the staff member once the i
     expect(notice().attributes("aria-live")).toBe("polite");
     expect(notice().text()).toBe("");
     expect(statusCalls()).toBe(0);
+  });
+
+  it("does not wait for the index when the list was read from the database: the page already holds the write", async () => {
+    const { calls } = serve({ "id-Buty": [false] }, true);
+    ownWrites.record("id-Buty", 4);
+    wrapper = await mountView();
+    await vi.advanceTimersByTimeAsync(GIVE_UP_AFTER_MS);
+
+    expect(notice().text()).toBe("");
+    expect(calls.length).toBeLessThanOrEqual(1);
+    expect(listRequests()).toBe(1);
+    expect(ownWrites.list.value).toEqual([]);
   });
 
   it("tells in the live region that the list will refresh, asks every second with the version of the write, and refreshes the list once when the index has it", async () => {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ExternalLink, Image as ImageIcon, Pencil, Plus } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
@@ -32,6 +32,12 @@ const { search, searchHint, query, filtered, items, loading, loaded, error, forb
 
 // The list reads the search index: a product the staff member has just written shows once the index has it (spec D12).
 const indexing = useIndexingConfirmation(() => list.refresh());
+// A page read from the database already shows the writes: the list does not wait for the index.
+watch(degraded, (fromDatabase) => {
+  if (fromDatabase) {
+    indexing.settleFromDatabase();
+  }
+});
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();

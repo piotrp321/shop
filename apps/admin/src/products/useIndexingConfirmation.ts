@@ -152,7 +152,20 @@ export function useIndexingConfirmation(onIndexed: () => unknown) {
     await onIndexed();
   }
 
+  /**
+   * The page on the screen was read from the database (`degraded`), which already holds every write: nothing to wait
+   * for, and the index may never confirm (an index of an older definition has no version of the product).
+   */
+  function settleFromDatabase(): void {
+    for (const write of ownWrites.list.value) {
+      ownWrites.forget(write.id, write.version);
+    }
+    stopChecks();
+    confirmed = false;
+    state.value = "idle";
+  }
+
   onUnmounted(stopChecks);
 
-  return { state, message, refreshNow };
+  return { state, message, refreshNow, settleFromDatabase };
 }
