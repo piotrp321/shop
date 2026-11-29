@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Application;
 
 use App\Catalog\Application\Query\BackofficeProduct;
+use App\Catalog\Application\Query\FallbackUsed;
 use App\Catalog\Application\Query\InvalidBackofficeProductSearch;
 use App\Catalog\Application\Query\InvalidProductCursor;
 use App\Catalog\Application\Query\ProductSort;
@@ -22,6 +23,7 @@ use PHPUnit\Framework\TestCase;
 final class SearchBackofficeProductsHandlerTest extends TestCase
 {
     private InMemoryBackofficeProductSource $source;
+    private FallbackUsed $used;
     private SearchBackofficeProductsHandler $handler;
 
     protected function setUp(): void
@@ -31,7 +33,42 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
             self::product(2),
             self::product(3),
         ]);
-        $this->handler = new SearchBackofficeProductsHandler($this->source, new InMemoryCategoryRepository());
+        $this->used = new FallbackUsed();
+        $this->handler = new SearchBackofficeProductsHandler($this->source, new InMemoryCategoryRepository(), $this->used);
+    }
+
+    public function testAPageIsDegradedWhenTheSourceReadItFromTheFallback(): void
+    {
+        $this->source->onRead = fn () => $this->used->mark();
+
+        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 2));
+
+        self::assertTrue($page->degraded);
+    }
+
+    public function testAPageIsDegradedWhenOnlyTheCountCameFromTheFallback(): void
+    {
+        $reads = 0;
+        $this->source->onRead = function () use (&$reads): void {
+            if (2 === ++$reads) {
+                $this->used->mark();
+            }
+        };
+
+        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 2));
+
+        self::assertSame(2, $reads, 'the page and the count of the first page');
+        self::assertTrue($page->degraded);
+    }
+
+    public function testAPageIsNotDegradedByTheFallbackOfAnEarlierRead(): void
+    {
+        $this->used->mark();
+
+        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 25));
+
+        self::assertFalse($page->degraded);
+        self::assertFalse($this->used->isMarked());
     }
 
     public function testAFirstPageWithoutANextOneIsTheWholeResultAndIsNotCounted(): void

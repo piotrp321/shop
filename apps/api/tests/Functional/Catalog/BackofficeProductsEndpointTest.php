@@ -5,8 +5,17 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Domain\Product\TaxClassCode;
+use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
 use App\Tests\Factory\CategoryFactory;
+use App\Tests\Integration\Catalog\Search\FailingBackofficeProductSource;
+use App\Tests\Support\ProductListFallback;
+use App\Tests\Support\Search\FaultingHttpClient;
 use App\Tests\Support\Security\TestTokenFactory;
+use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -133,7 +142,86 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testAnEmptyCatalogGivesAnEmptyList(): void
     {
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false]], $this->api('GET', '/api/v1/admin/products'));
+        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $this->api('GET', '/api/v1/admin/products'));
+    }
+
+    public function testWhileTheIndexFailsTheListComesFromTheDatabaseAndSaysSo(): void
+    {
+        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $this->createProduct(['name' => 'Plecak', 'slug' => 'plecak']);
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::TIMEOUT);
+
+        $body = $this->api('GET', '/api/v1/admin/products?q=bidon');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['Bidon 1'], array_column(self::list($body['items']), 'name'));
+        self::assertSame(['value' => 1, 'capped' => false], $body['total']);
+        self::assertTrue($body['degraded']);
+        $this->assertKeysMatchSchema($body, 'ProductListResponse');
+    }
+
+    public function testTheDegradationOfOneListIsNotTheStateOfTheNext(): void
+    {
+        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        $http = ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
+        self::assertTrue($this->api('GET', '/api/v1/admin/products')['degraded']);
+
+        // The cluster is back (and has nothing indexed in the tests): an answering index is no degradation.
+        $http->fault = null;
+        $body = $this->api('GET', '/api/v1/admin/products');
+
+        self::assertFalse($body['degraded']);
+        self::assertSame([], $body['items']);
+    }
+
+    public function testWhenTheIndexFailsAndTheTwoPlacesOfTheFallbackAreTakenTheListIsUnavailableWithRetryAfter(): void
+    {
+        $this->createProduct(['name' => 'Bidon 1', 'slug' => 'bidon-1']);
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($connection instanceof Connection);
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $connection->getParams();
+        $first = DriverManager::getConnection($params, new DbalConfiguration());
+        $second = DriverManager::getConnection($params, new DbalConfiguration());
+
+        try {
+            new PostgresFallbackSlots($first)->run(function () use ($second): void {
+                new PostgresFallbackSlots($second)->run(function (): void {
+                    $this->api('GET', '/api/v1/admin/products');
+                });
+            });
+        } finally {
+            $first->close();
+            $second->close();
+        }
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
+        self::assertGreaterThanOrEqual(1, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Lista produktów jest chwilowo przeciążona. Spróbuj ponownie za chwilę.', $this->decoded()['detail'] ?? null);
+    }
+
+    public function testAFallbackQueryCancelledByTheTimeLimitIsUnavailableWithRetryAfter(): void
+    {
+        $driver = new class() extends \Exception implements DriverExceptionInterface {
+            public function __construct()
+            {
+                parent::__construct('ERROR: canceling statement due to statement timeout');
+            }
+
+            public function getSQLState(): string
+            {
+                return '57014';
+            }
+        };
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED, new FailingBackofficeProductSource(new DriverException($driver, null)));
+
+        $this->api('GET', '/api/v1/admin/products');
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertGreaterThanOrEqual(1, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame('Zapytanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie za chwilę.', $this->decoded()['detail'] ?? null);
     }
 
     public function testTheListFiltersByStatusWithKeysetPaging(): void

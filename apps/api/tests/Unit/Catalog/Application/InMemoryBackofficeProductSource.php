@@ -31,6 +31,8 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
     /** @var list<int> the limit of each count */
     public array $countLimits = [];
     public BoundedCount $total;
+    /** @var (\Closure(): void)|null runs on every page and count read, like a source that falls back to the database would mark its use */
+    public ?\Closure $onRead = null;
 
     /**
      * @param list<BackofficeProduct> $products
@@ -42,6 +44,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
 
     public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
     {
+        $this->onRead?->__invoke();
         $this->withoutImagesOfPages[] = $withoutImages;
         $this->pages[] = [$term, $category, $status, $after, $limit];
         $this->sorts[] = $sort;
@@ -51,6 +54,7 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
 
     public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
     {
+        $this->onRead?->__invoke();
         $this->countLimits[] = $limit;
         $this->withoutImagesOfCounts[] = $withoutImages;
         $this->counts[] = [$term, $category, $status];
