@@ -114,6 +114,110 @@ Każdy przypadek dla sortów `name` i `-updatedAt`, pierwszej i dalszej strony, 
 | zamówienia i klienci | przypadki #19–#28 z audytu; fragmenty `#!#`, `---`, `a.b`, `ab-cd`, `ąęś`, `kowal`; numer `R-…`; pełny e-mail |
 | inne | kody rabatowe (A4), drzewo kategorii z licznikami, dashboard |
 
+## Lista produktów z indeksu wyszukiwania (projekt do akceptacji)
+
+Kierunek właściciela (2026-11-29): jeden wspólny indeks produktów dla sklepu i panelu, bez osobnego indeksu,
+dokumentu, kolejki i mechanizmu indeksowania. PostgreSQL zostaje źródłem prawdy. Powód: na `server` lista produktów
+z PostgreSQL ma 32 z 187 pomiarów P2 ponad 2 s, a wąska projekcja przyspiesza tylko 2–3 razy. Pomiary:
+`docs/reports/admin-queries-server-2026-11-28/results/summary-2026-11-29.md` i `shared-index-2026-11-29.md`.
+Sekcje „Filtr kategorii” i „Fraza w liście produktów” niżej opisują kod na gałęzi, który ten projekt zastępuje.
+
+**Pola dokumentu.** `ProductDocumentBuilder` wypełnia je z tej samej migawki co dziś. `ProductSearchSource` czyta
+dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza.
+
+| Pole | Mapowanie | Wartość | Użycie |
+|---|---|---|---|
+| `name.lc` | multi-field `keyword`, normalizator `lowercase` bez `asciifolding` | nazwa | fraza: `*fraza*`, czyli `name ILIKE '%fraza%'` |
+| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl) i bajty UTF-8 nazwy | sort `name` i `-name`, kursor |
+| `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
+| `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
+
+- `status`, `category_ancestor_ids` (kategoria główna i dodatkowe z przodkami, czyli dzisiejszy warunek ścieżki) i `id`
+  już są w dokumencie.
+- Kolejność `name_order, id` jest identyczna z `ORDER BY name, id` PostgreSQL. Na 10 000 191 nazwach i 65 trudnych
+  napisach nie ma ani jednego odwrócenia.
+- `lowercase` Elasticsearcha równa się `lower()` PostgreSQL dla wszystkich znaków z nazw.
+- Test korpusu porównuje oba porządki i wielkość liter. Zmiana glibc albo ICU w obrazach łamie go od razu.
+
+**Zapytanie panelu.**
+- Same filtry (`bool.filter`), sort `[klucz, id]` w kierunku sortu, `search_after` jako kursor. Format kursora dla
+  klienta się nie zmienia, a kursor innego sortu to 400 jak dziś.
+- Licznik pierwszej strony: `track_total_hits: 10001`, z semantyką `BoundedCount`.
+- Odpowiedź Elasticsearcha to same identyfikatory. Wiersze strony czyta `summaries(ids)` z PostgreSQL (zmierzone
+  22–26 ms na zimno), więc pokazane wartości zawsze pochodzą ze źródła prawdy.
+- Port `BackofficeProductSource` się nie zmienia, więc Produkty, Ceny, Stany i wybór wariantów promocji zmieniają się
+  razem.
+
+**Ochrona szkiców w API publicznym.**
+- Alias filtrowany `products-published` (`term status: published`) wskazuje ten sam indeks.
+- `activate` przepina `products` i `products-published` (i usuwa `-rebuild`) jednym żądaniem `_aliases`, więc
+  atomowo.
+- Adaptery sklepu czytają wyłącznie przez `products-published`. Elasticsearch nakłada filtr aliasu na każde
+  `_search`, `_msearch` i `_count`. Odczyt po identyfikatorze (GET, mget) omija filtr aliasu, a kod sklepu go nie używa.
+  Test zapisujący klienta pilnuje, że adapter sklepu woła tylko wyszukiwanie na aliasie publicznym.
+- Warunek `status: published` w `ProductSearchQuery` zostaje jako druga warstwa.
+- Test: szkic pasujący do każdego zapytania sklepu nie wraca także przy zapytaniu bez warunku statusu.
+- Panel czyta `products` przez osobny adapter, używany tylko przez zapytanie panelu.
+
+**Widoczność zapisu w panelu.**
+- Komenda panelu, która zmienia produkt, po zatwierdzeniu transakcji w tym samym żądaniu woła
+  `ProductIndexing::reindex` z `refresh=wait_for`. To ten sam kod i ta sama wersja co handler zdarzenia, więc
+  późniejszy zapis ze zdarzenia nic nie psuje.
+- Odpowiedź przychodzi, gdy zmiana jest widoczna w wyszukiwaniu, najpóźniej po `refresh_interval` (dziś 5 s w `prod`,
+  wybór 1 s albo 5 s to D11 PERF-6).
+- Bez wymuszonego odświeżenia: dokładałoby odświeżenia wspólnego indeksu i unieważniało request cache sklepu.
+- Elasticsearch niedostępny: zapis zostaje (PostgreSQL), a odpowiedź ma `searchIndexPending: true`. Panel pokazuje
+  komunikat w `aria-live`, a zdarzenie z outboxa zaindeksuje zmianę później.
+- Zmiany innych osób, cen i stanów są widoczne po ścieżce zdarzeń (W16).
+
+**Indeksowanie i przebudowa.**
+- Nowa kolejka, worker ani wiadomość nie powstają.
+- Zmiana mapowania zmienia skrót definicji. Jedna pełna przebudowa istniejącym mechanizmem (`catalog:reindex
+  --async`, przebieg, finalizacja, przełączenie aliasów) wypełnia pola. Na stosie `server` i na worf.pl wymaga zgody
+  właściciela.
+- Panel odpowiada 503, gdy alias wskazuje indeks starszej definicji. Zapytanie o brakujące pole dałoby po cichu złe
+  wyniki.
+- Klucze ICU dla 10 mln nazw liczą się w PHP ok. 25 s (zmierzone razem z odczytem), wobec 7,27 h przebudowy.
+- PERF-6 (D8 uzgodnienie, D9 dwa `_bulk` z `wait_for`, D10 wersja z sekwencji, W18 reindeks poddrzewa dla wszystkich
+  statusów) dotyczy tego samego dokumentu bez zmian. Zapis z panelu idzie przez ten sam `ProductIndexer`.
+
+**Wpływ na sklep (zmierzone, `shared-index-2026-11-29.md`, sekcja 5).**
+- Podciąg `*fraza*` na polu `keyword` przechodzi cały słownik 10 mln termów, ok. 0,45 s CPU na zapytanie, także bez
+  trafień.
+- Przy P4 (mieszanka 5/s i 8 wątków najcięższych fraz) Elasticsearch zajmuje 4–9 rdzeni. p95 listingów sklepu rośnie
+  z 318–324 ms do 579–2389 ms, a sklep ma błędy (do 12%).
+- To ograniczenie typu zapytania na wspólnym węźle, nie liczby indeksów: osobny indeks na tym węźle dzieliłby te same
+  rdzenie.
+- Podciąg musi więc korzystać z n-gramów, czyli z kosztu zależnego od trafień: multi-field `name` z tokenizerem
+  `ngram` (2–3 znaki, wszystkie znaki, `lowercase`) i `match_phrase` po pozycjach. Dokładność jest ta sama co
+  `ILIKE`, bo kolejne n-gramy frazy na kolejnych pozycjach odtwarzają podciąg.
+- Rozmiar i koszt tego pola są niezmierzone (wymagają reindeksu).
+- Osobno: sam sklep przy tempie nominalnym W1 (15 listingów/s) przeciąża Elasticsearcha na stosie `server` (42% błędów,
+  OOM kontenera przy limicie 4 GiB), więc P4 przy tempie nominalnym czeka na PERF-2B i PERF-1.
+
+**Zostaje w PostgreSQL.** Zamówienia i klienci (PERF-7-5, Z1: Z0 nie spełnia P2, `#!#` i `---` 2,2–13 s), mapa strony
+(PERF-7-8) i przerywanie żądań (PERF-7-6).
+
+**Do usunięcia po przełączeniu** (P8 maleje):
+- kod: `PhraseSearch`, `PhraseRoute`, `CategoryList` i reszta `BackofficeProductList`, którą przestanie wołać cokolwiek
+  innego;
+- wyjątek planisty D10 i jego zasady w `apps/api/CLAUDE.md`;
+- indeksy: GIN bigramów z funkcją `catalog_name_bigrams`, indeksy po kategorii z PERF-7-3 (z przywróceniem
+  `(primary_category_id)`), GIN trygramów nazwy, `(name, id)`, `(updated_at, id)`, częściowe szkiców i bez zdjęć.
+  Każdy usuwamy nową migracją, tylko jeśli `git grep` i testy planów nie pokażą innego odczytu.
+
+**Decyzje do akceptacji.**
+- **D11. Kolejność po nazwie:** klucz ICU `und-u-ka-shifted`, czyli dzisiejsza semantyka glibc. Alternatywa: alfabet
+  polski (`pl`), który zmienia kolejność 25 807 sąsiednich par.
+- **D12. Widoczność zapisu:** `wait_for` w żądaniu zapisu, czyli zapis czeka najwyżej `refresh_interval`.
+- **D13. Ochrona szkiców:** alias filtrowany.
+- **D14. Dostępność:** lista produktów panelu odpowiada 503, gdy Elasticsearch jest niedostępny albo ma starszą
+  definicję indeksu. Dziś działa bez niego.
+- **D15. Eksperyment przed implementacją:** `_reindex` wewnątrz Elasticsearcha z indeksu `products` do tymczasowego
+  indeksu bez aliasu, z mapowaniem rozszerzonym o `name.lc` i multi-field n-gramów (oba z pola `name`, bez
+  PostgreSQL). Mierzy rozmiar, P2 i P4 przy 5 listingach/s. Indeks jest usuwany po pomiarze, a publiczny indeks
+  i alias zostają bez zmian. Wymaga zgody (reindeks).
+
 ## Warianty
 
 Dla każdego obszaru warianty są ułożone od najprostszego. Zadanie 1 mierzy je po kolei na prototypach i wybiera
