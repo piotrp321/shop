@@ -371,6 +371,8 @@ final class ProductSearchIndexRebuilderTest extends TestCase
                 [],
                 [['id' => self::variantOf(\sprintf('00000000-0000-4000-8000-%012d', $i)), 'values' => []]],
                 ProductStatus::Published,
+                0,
+                1,
             );
         }
 

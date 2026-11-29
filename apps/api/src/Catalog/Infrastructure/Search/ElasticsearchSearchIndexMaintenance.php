@@ -326,6 +326,10 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         if (\in_array($index, $this->aliasTargets(), true)) {
             throw new SearchIndexError(\sprintf('Refusing to delete "%s": the alias "%s" points to it.', $index, $this->alias));
         }
+        // The store reads through the published alias, so an index behind it is not deleted whatever the alias says.
+        if (\in_array($index, $this->targetsOf(self::publishedAliasOf($this->alias)), true)) {
+            throw new SearchIndexError(\sprintf('Refusing to delete "%s": the alias "%s" points to it.', $index, self::publishedAliasOf($this->alias)));
+        }
 
         // A missing index counts as deleted, so a repeated deletion (a retried finalization) succeeds.
         $this->request('delete index', fn () => $this->longRequestClient->indices()->delete(['index' => $index]), [404]);
@@ -371,14 +375,24 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
     }
 
     /**
-     * The published alias on the index of the alias and on no other: an index built before the alias existed gets it, so
-     * the store keeps reading until the next rebuild. One request, so no reader sees it on two indexes or on none.
+     * The published alias on the index of the alias and on no other, with the filter of the published products: an index
+     * built before the alias existed gets it, so the store keeps reading until the next rebuild, and an alias without the
+     * filter or with another one (it would show drafts) is corrected. One request, so no reader sees it on two indexes or none.
      */
     private function ensurePublishedAlias(string $index): void
     {
         $published = self::publishedAliasOf($this->alias);
-        $targets = $this->targetsOf($published);
-        if ([$index] === $targets) {
+        $response = $this->request('read published alias', fn () => $this->client->indices()->getAlias(['name' => $published]), [404]);
+        $targets = [];
+        $filterIsRight = false;
+        if (404 !== $response->getStatusCode()) {
+            $state = $response->asArray();
+            $targets = array_map(strval(...), array_keys($state));
+            sort($targets);
+            // The filter as it was given to Elasticsearch: it returns it as it is.
+            $filterIsRight = self::publishedFilter() === self::at($state, $index, 'aliases', $published, 'filter');
+        }
+        if ([$index] === $targets && $filterIsRight) {
             return;
         }
 
@@ -387,6 +401,8 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         if ([] !== $others) {
             $actions[] = ['remove' => ['indices' => $others, 'alias' => $published]];
         }
+        // Replaced as a whole: an add of an alias that exists keeps no part of the old filter.
+        $actions[] = ['remove' => ['index' => $index, 'alias' => $published]];
         $actions[] = ['add' => ['index' => $index, 'alias' => $published, 'filter' => self::publishedFilter()]];
         $this->request('add published alias', fn () => $this->client->indices()->updateAliases(['body' => ['actions' => $actions]]));
     }

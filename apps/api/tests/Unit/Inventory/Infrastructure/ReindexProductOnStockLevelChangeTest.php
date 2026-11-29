@@ -141,7 +141,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
     private function consumer(): ReindexProductOnStockLevelChange
     {
         $source = new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published),
+            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
         return new ReindexProductOnStockLevelChange(
