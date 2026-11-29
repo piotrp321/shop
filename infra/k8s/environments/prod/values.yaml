@@ -132,8 +132,9 @@ resources:
   workerCommands: { requests: { cpu: 200m, memory: 192Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: the PHP process ends at 192 MB after a message, so the request is 192Mi and the
   # limit leaves room above it; one replica used 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products of 2026-11-29 (four
-  # replicas). Small, so that workers.indexing.maxReplicas of them fit the node (test_prod_fits_the_server).
-  workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 256Mi } }
+  # replicas). Small, so that workers.indexing.maxReplicas of them fit the node (test_prod_fits_the_server: eight with 224Mi fill
+  # the 20 GB of limits exactly).
+  workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 224Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (small-fixes spec, D4).
   store: { requests: { cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }
