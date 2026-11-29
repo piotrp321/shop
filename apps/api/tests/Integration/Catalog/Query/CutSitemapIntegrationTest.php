@@ -13,11 +13,13 @@ use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\ParameterType;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
+use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
 use Zenstruck\Foundry\Test\Factories;
@@ -120,6 +122,58 @@ final class CutSitemapIntegrationTest extends KernelTestCase
         $this->handle(new CutSitemap(new \DateTimeImmutable()));
 
         self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
+    }
+
+    public function testAFailedWriteOfTheMessageOfTheWorkerLeavesNoAdvisoryLockOnTheConnection(): void
+    {
+        $this->makeTheWriteOfTheVersionFail();
+
+        try {
+            $this->handle(new CutSitemap(new \DateTimeImmutable()));
+            self::fail('The failure of the write has to reach the worker.');
+        } catch (HandlerFailedException) {
+        }
+
+        // The connection of the worker lives on: a lock of the session that survived the rollback would stop every later cut.
+        self::assertTrue($this->theLockIsFreeForAnotherSession(), 'The cut failed in the transaction of the bus and left its lock.');
+    }
+
+    public function testAFailedWriteOfTheCommandLeavesNoAdvisoryLockOnTheConnection(): void
+    {
+        $this->makeTheWriteOfTheVersionFail();
+
+        try {
+            $this->command()->execute([]);
+            self::fail('The failure of the write has to reach the caller.');
+        } catch (\Throwable) {
+        }
+
+        self::assertTrue($this->theLockIsFreeForAnotherSession(), 'The command failed and left its lock.');
+    }
+
+    /**
+     * An error of PostgreSQL in the write of the version, as a lost connection or a full disk would be (in the transaction of the
+     * test, so it goes with it).
+     */
+    private function makeTheWriteOfTheVersionFail(): void
+    {
+        $this->connection->executeStatement("CREATE FUNCTION catalog_sitemap_cut_fails() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''the write of the version failed''; END'");
+        $this->connection->executeStatement('CREATE TRIGGER catalog_sitemap_cut_fails BEFORE INSERT OR UPDATE ON catalog_sitemap_cut FOR EACH ROW EXECUTE FUNCTION catalog_sitemap_cut_fails()');
+    }
+
+    /**
+     * Whether a session other than the one that cut can take the advisory lock of the cut (crc32 of its name; it is taken and
+     * given back at once).
+     */
+    private function theLockIsFreeForAnotherSession(): bool
+    {
+        $other = $this->otherSession();
+        $taken = $other->fetchOne('SELECT pg_try_advisory_lock(:key)', ['key' => crc32('catalog.sitemap_cut')], ['key' => ParameterType::INTEGER]);
+        if (true === $taken) {
+            $other->fetchOne('SELECT pg_advisory_unlock(:key)', ['key' => crc32('catalog.sitemap_cut')], ['key' => ParameterType::INTEGER]);
+        }
+
+        return true === $taken;
     }
 
     public function testAMessageSentBeforeTheVersionWasCutIsHandledWithoutAnotherCut(): void
