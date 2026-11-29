@@ -73,6 +73,28 @@ trait UsesTemporarySearchAlias
     }
 
     /**
+     * @return list<string> the indexes the published alias (<alias>-published) points to, sorted
+     */
+    protected function publishedAliasTargets(): array
+    {
+        return $this->targetsOf($this->alias().'-published');
+    }
+
+    /**
+     * The filter of the published alias on the given index, null when the alias has none or is not on the index.
+     *
+     * @return array<mixed>|null
+     */
+    protected function publishedAliasFilter(string $index): ?array
+    {
+        $response = self::esClient()->indices()->getAlias(['index' => $index, 'name' => $this->alias().'-published']);
+        \assert($response instanceof Elasticsearch);
+        $filter = $response->asArray()[$index]['aliases'][$this->alias().'-published']['filter'] ?? null;
+
+        return \is_array($filter) ? $filter : null;
+    }
+
+    /**
      * @return list<string>
      */
     private function targetsOf(string $alias): array

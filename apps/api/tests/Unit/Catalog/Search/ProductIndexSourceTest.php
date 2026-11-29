@@ -9,6 +9,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Catalog\Infrastructure\Search\ProductNameOrder;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -40,6 +41,33 @@ final class ProductIndexSourceTest extends TestCase
         self::assertSame(19_900, $source['from_gross']);
         self::assertSame(['Kolor', 'Rozmiar'], self::at($source, 'variants', 0, 'axes'));
         self::assertSame(['Kolor', 'Rozmiar'], self::at($source, 'variants', 1, 'axes'));
+    }
+
+    public function testTheSourceCarriesTheFieldsOfTheAdminList(): void
+    {
+        $source = ProductIndexDefinition::source(self::document());
+
+        self::assertSame(ProductNameOrder::of('Kurtka puchowa'), $source['name_order']);
+        self::assertSame(1_764_417_296_123_456, $source['updated_at']);
+        self::assertFalse($source['has_images']);
+    }
+
+    public function testAProductWithAnImageHasImages(): void
+    {
+        $source = ProductIndexDefinition::source(self::document(mainImage: ['key' => 'originals/a.jpg', 'alt' => 'Przód']));
+
+        self::assertTrue($source['has_images']);
+    }
+
+    public function testTheUpdateTimeIsReadBackFromTheSourceAndIsZeroInADocumentOfAnOlderIndex(): void
+    {
+        $document = self::document();
+        $source = ProductIndexDefinition::source($document);
+
+        self::assertSame(1_764_417_296_123_456, ProductIndexDefinition::document($source)->updatedAt);
+
+        unset($source['updated_at']);
+        self::assertSame(0, ProductIndexDefinition::document($source)->updatedAt);
     }
 
     public function testTheVariantsKeepTheirOptionsWithoutNestedPairs(): void
@@ -167,9 +195,10 @@ final class ProductIndexSourceTest extends TestCase
     }
 
     /**
-     * @param list<VariantDocument>|null $variants
+     * @param list<VariantDocument>|null           $variants
+     * @param array{key: string, alt: string}|null $mainImage
      */
-    private static function document(?array $variants = null, ?int $fromGross = 19_900, ProductStatus $status = ProductStatus::Published): ProductDocument
+    private static function document(?array $variants = null, ?int $fromGross = 19_900, ProductStatus $status = ProductStatus::Published, ?array $mainImage = null): ProductDocument
     {
         return new ProductDocument(
             id: self::ID,
@@ -181,7 +210,7 @@ final class ProductIndexSourceTest extends TestCase
             mainCategoryPath: 'p/c',
             categoryIds: ['c'],
             categoryAncestorIds: ['p', 'c'],
-            mainImage: null,
+            mainImage: $mainImage,
             categoryNames: ['Odzież', 'Kurtki'],
             variants: $variants ?? [
                 new VariantDocument(18_900, false, ['Kolor'.self::US.'czarne', 'Rozmiar'.self::US.'42']),
@@ -189,6 +218,7 @@ final class ProductIndexSourceTest extends TestCase
             ],
             fromGross: $fromGross,
             status: $status,
+            updatedAt: 1_764_417_296_123_456,
         );
     }
 
