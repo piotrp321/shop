@@ -82,13 +82,15 @@ oba warianty miały główny `CLAUDE.md` i kod). Spełnione asercje ze skillem i
 | Skill | Ze skillem | Bez skilla | Tokeny ze skillem względem wariantu bez |
 |---|---|---|---|
 | `design` | 9/9 | 6/9 | +32% |
-| `qa` | 9/9 | 9/9 | −6% |
+| `qa` | 17/17 | 16/17 | −11% |
 | `perf` | 10/10 (9/10 przed poprawką skilla) | 8/10 | +9% |
 | `ui` | 11/11 | 6/11 | +2% |
 
 Bez skilla brakowało m.in. weryfikacji skali przed implementacją i rekomendacji przy decyzjach (`design`) oraz
-najdłuższych wartości, szerokości 768 i 320 px i oglądania zrzutów (`ui`). Przypadki `qa` nie odróżniają skilla od
-samego `CLAUDE.md`: sprawdzają listę scenariuszy, a nie pracę na stosie, gdzie skill wnosi pułapki środowiska.
+najdłuższych wartości, szerokości 768 i 320 px i oglądania zrzutów (`ui`). W `qa` różnica jest mała: listę
+scenariuszy model układa dobrze z samego `CLAUDE.md` i kodu, a przy pułapkach środowiska skill dał tę samą treść
+szybciej (84 s wobec 157 s) i krócej. Przy drobnej zmianie tekstu oba warianty ograniczyły się do celowanego
+sprawdzenia, więc skill nie wymusza pełnej weryfikacji na stosie.
 Próba jest mała (jeden przebieg, ocena przez model, w jednym przypadku dwie oceny tej samej odpowiedzi różniły się
 jedną asercją), więc wynik pokazuje kierunek, nie wielkość efektu. Trafność automatycznego wyboru skilla nie była
 mierzona: skille załadują się dopiero z głównego checkoutu.
