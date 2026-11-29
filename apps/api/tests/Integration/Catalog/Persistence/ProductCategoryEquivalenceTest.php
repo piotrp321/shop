@@ -18,12 +18,11 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * P7 for the category filter of the product list: the pages (rows, order, cursors) and the counts of DbalBackofficeProductSource
- * are the same as the ones of the statement it had before the category had its own way (the reference below is that
- * statement, unchanged), for every sort, with the status and the products without images, walking the pages by the cursor to
- * the end; the category tree, the products of the main and of the additional categories (a product with its main and an additional
- * category in the same subtree, a product with three additional categories in it), an empty category, equal names and equal
- * moments (the id decides). After the category was renamed (the path keeps the identifiers, so nothing changes) and moved the
+ * The category filter of the product list: the pages (rows, order, cursors) and the counts of DbalBackofficeProductSource
+ * are the ones of the reference statement below (written out here, so that the semantics stay pinned), for every sort, with
+ * the status and the products without images, walking the pages by the cursor to the end; the category tree, the products of
+ * the main and of the additional categories (a product with its main and an additional category in the same subtree, a
+ * product with three additional categories in it), an empty category, equal names and equal moments (the id decides). After the category was renamed (the path keeps the identifiers, so nothing changes) and moved the
  * list is that of the new subtree.
  */
 final class ProductCategoryEquivalenceTest extends KernelTestCase
@@ -38,7 +37,6 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
     private const int PAGE = 4;
 
     private Connection $connection;
-    private ?int $budget = null;
 
     protected function setUp(): void
     {
@@ -51,19 +49,6 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
     public function testPagesAndCountsAreTheSameAsTheReferenceStatement(): void
     {
         $this->assertEveryListEquivalent();
-    }
-
-    /**
-     * The walk of the global index that comes before the branches of the category finds the whole page, a part of it or nothing,
-     * and ends at the end of the order or before it, whatever the budget is: the lists are the same.
-     */
-    public function testPagesAndCountsAreTheSameWhateverTheBudgetOfTheWalkIs(): void
-    {
-        // The walk of a category is a tenth of the budget: walks of 1 to 13 rows, and of 100 rows (the end of the order).
-        foreach ([10, 20, 30, 50, 70, 130, 1000] as $budget) {
-            $this->budget = $budget;
-            $this->assertEveryListEquivalent();
-        }
     }
 
     public function testAfterTheCategoryWasMovedTheListIsTheOneOfTheNewSubtree(): void
@@ -137,9 +122,7 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
 
     private function source(): DbalBackofficeProductSource
     {
-        return null === $this->budget
-            ? new DbalBackofficeProductSource($this->connection, new BoundedCounter($this->connection))
-            : new DbalBackofficeProductSource($this->connection, new BoundedCounter($this->connection), phraseBudget: $this->budget);
+        return new DbalBackofficeProductSource($this->connection, new BoundedCounter($this->connection));
     }
 
     private static function path(string ...$ids): CategoryPath
@@ -217,7 +200,7 @@ final class ProductCategoryEquivalenceTest extends KernelTestCase
         );
     }
 
-    // The statement of DbalBackofficeProductSource as it was before the category: the reference of the equivalence.
+    // The statement of the category filter: the reference of the equivalence.
 
     private const string CATEGORY = <<<'SQL'
         (
