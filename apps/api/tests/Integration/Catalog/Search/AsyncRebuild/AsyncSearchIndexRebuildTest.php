@@ -558,7 +558,7 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
 
         self::assertSame(SearchRebuildStatus::Failed, $this->runs->get($run->id)?->status);
         self::assertSame($previous, $this->maintenance->activeIndex());
-        self::assertTrue($this->indexExists($run->targetIndex));
+        self::assertFalse($this->indexExists($run->targetIndex), 'the failed run left its index behind');
     }
 
     public function testTheBatchSizeOutsideItsRangeIsRefused(): void
