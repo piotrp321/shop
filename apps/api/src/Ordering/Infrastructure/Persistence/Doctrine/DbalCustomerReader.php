@@ -23,7 +23,7 @@ use Doctrine\DBAL\ParameterType;
  * cursor of a descending sort is `column <= value AND (column < value OR customer_id > id)`, whose first part is an
  * index condition, and the one of the name a row comparison. The fragment is the expressions of the trigram indexes
  * (Version20261116090100IndexCustomerSearch), lower(email) and lower(full_name), each as it is, so the planner joins
- * two bitmap scans; for a fragment without a word of three characters the bigram indexes of the same two expressions
+ * two bitmap scans; for a fragment from which pg_trgm extracts no trigram the bigram indexes of the same two expressions
  * (Version20261129100200IndexCustomerSearchBigrams, see FragmentRoute) give the candidates the same way. The addresses are read from the last orders of the customer on the partial index
  * (customer_id, placed_at DESC, id DESC) of the orders of customers.
  */
@@ -140,7 +140,7 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
             return [[], []];
         }
 
-        // The trigram indexes give the candidates of a fragment with a word of three characters, the bigram indexes those of any other.
+        // The trigram indexes give the candidates of a fragment with a trigram, the bigram indexes those of one without.
         $route = FragmentRoute::of($fragment);
 
         return [['('.$route->contains('lower(c.email)').' OR '.$route->contains('lower(c.full_name)').')'], $route->parameters($fragment)];

@@ -77,8 +77,8 @@ final class FragmentSearchEquivalenceTest extends KernelTestCase
         yield 'an at and a dot' => ['@y.', false];
         yield 'a domain' => ['@wp.pl', false];
         yield 'a space between short words' => ['y b', false];
-        yield 'a space and a dash' => ['d -', false];
-        yield 'a percent sign' => ['0%', false];
+        yield 'a letter, a space and a dash' => ['d -', true];
+        yield 'a digit and a percent sign' => ['0%', true];
         yield 'a percent between letters' => ['t%s', false];
         yield 'an underscore between letters' => ['e_t', false];
         yield 'a backslash' => ['k\\s', false];

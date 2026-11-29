@@ -154,7 +154,7 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     /**
      * @return iterable<string, array{string, list<string>}> the term, the customers it finds, newest last order first
      */
-    public static function fragmentsWithoutAWord(): iterable
+    public static function punctuationAndShortWordFragments(): iterable
     {
         yield 'punctuation only' => ['#!#', ['kc-e']];
         yield 'dashes' => ['---', ['kc-f']];
@@ -169,8 +169,8 @@ final class BackofficeCustomersEndpointTest extends WebTestCase
     /**
      * @param list<string> $expected
      */
-    #[DataProvider('fragmentsWithoutAWord')]
-    public function testAFragmentWithoutAWordOfThreeCharactersFindsExactlyTheCustomersThatHoldIt(string $q, array $expected): void
+    #[DataProvider('punctuationAndShortWordFragments')]
+    public function testAFragmentOfPunctuationOrShortWordsFindsExactlyTheCustomersThatHoldIt(string $q, array $expected): void
     {
         $this->customers();
         foreach ([

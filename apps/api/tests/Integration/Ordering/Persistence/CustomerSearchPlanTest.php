@@ -96,15 +96,13 @@ final class CustomerSearchPlanTest extends KernelTestCase
             self::assertNotSame(0, $this->hits($fragment), $fragment);
             $page = $this->reader->page($fragment, BackofficeCustomerSort::LastOrderDescending, null, 26);
             self::assertNotSame([], $page, $fragment);
-            $pageSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $pagePlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
             $this->reader->count($fragment);
-            $countSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $countPlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
 
-            foreach ([[$pageSql, $pagePlan], [$countSql, $countPlan]] as [$sql, $plan]) {
-                self::assertStringContainsString(' WHERE '.$reference.' ', $sql, $fragment);
-                self::assertStringNotContainsString('ordering_text_bigrams', $sql, $fragment);
+            foreach ([$pagePlan, $countPlan] as $plan) {
+                self::assertStringContainsString(' WHERE '.$reference.' ', $plan->sql, $fragment);
+                self::assertStringNotContainsString('ordering_text_bigrams', $plan->sql, $fragment);
                 self::assertSame([], array_values(array_intersect($plan->indexes(), [$emailBigrams, $nameBigrams])), $fragment."\n".$plan->text);
                 if ($selective) {
                     self::assertEqualsCanonicalizing([$emailTrigrams, $nameTrigrams], array_values(array_intersect($plan->bitmapIndexes(), [$emailTrigrams, $nameTrigrams])), $fragment."\n".$plan->text);

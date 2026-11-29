@@ -148,15 +148,13 @@ final class OrderSearchPlanTest extends KernelTestCase
             }
 
             $this->reader->page($filter, null, 26);
-            $pageSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $pagePlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
             $this->reader->count($filter);
-            $countSql = $this->recording->queries[array_key_last($this->recording->queries)][0];
             $countPlan = AnalyzedPlan::ofTheLastQuery($this->recording, $this->connection);
 
-            foreach ([[$pageSql, $pagePlan], [$countSql, $countPlan]] as [$sql, $plan]) {
-                self::assertStringContainsString(' WHERE '.$reference.' ', $sql, $fragment);
-                self::assertStringNotContainsString('ordering_text_bigrams', $sql, $fragment);
+            foreach ([$pagePlan, $countPlan] as $plan) {
+                self::assertStringContainsString(' WHERE '.$reference.' ', $plan->sql, $fragment);
+                self::assertStringNotContainsString('ordering_text_bigrams', $plan->sql, $fragment);
                 self::assertNotContains($this->bigramIndex(), $plan->indexes(), $fragment."\n".$plan->text);
             }
         }

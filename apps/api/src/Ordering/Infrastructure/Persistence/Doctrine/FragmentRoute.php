@@ -7,17 +7,20 @@ namespace App\Ordering\Infrastructure\Persistence\Doctrine;
 /**
  * Which GIN index gives the candidates of a fragment of the search of the order list and of the customer list.
  *
- * pg_trgm extracts a trigram from a `%fragment%` pattern out of its words (runs of letters and digits): a word of three
- * characters or more has trigrams of its own, so the trigram index returns the rows that have them. A fragment without
- * such a word (`#!#`, `---`, `a.b`, `ab-cd`) gives it no trigram, or only the padded edge of a short word that most rows
- * have, so the trigram index returns a large part of the table, or the whole of it. The two-character substrings
- * (bigrams) of such a fragment are in few rows, and those come from the index of the bigrams. Both are candidates only:
- * the exact condition is the `LIKE` on the lowered text, which is what the result is.
+ * pg_trgm answers `%fragment%` with the trigrams of the words of the fragment (runs of letters and digits), each padded
+ * with two spaces before it and one after it, except that the first word of the fragment, which follows the `%`, has no
+ * padding before it and the last one, which precedes the `%`, none after it. A word gives a trigram when its characters
+ * and its padding are three or more. A fragment none of whose words does (`#!#`, `---`, `a--`, `1..`) gives no trigram,
+ * and the trigram index is then read whole, which is the whole table: the two-character substrings (bigrams) of such a
+ * fragment are in few rows, so those come from the index of the bigrams. Any other fragment has a trigram, selective or
+ * not (`a.b` has only the one of the padded end of `b`, `@wp.pl` ones that a fifth of the rows have), and stays on the
+ * trigram index as before: its statement is the one that was there before the bigram index, so the planner has the
+ * statistics of the exact condition and may walk the sort instead of reading the candidates.
  *
- * The route decides only the cost: the rows are the same on either, because a row that holds the fragment holds each of
- * its bigrams. The rule is the one of pg_trgm as far as it matters (a word of letters and digits, the locale of the
- * database may count a few more or fewer characters as letters): a wrong guess for an odd character costs a slower
- * query, never another result.
+ * Both are candidates only: the exact condition is the `LIKE` on the lowered text, which is what the result is. The route
+ * decides only the cost: the rows are the same on either, because a row that holds the fragment holds each of its
+ * bigrams. The letters and digits are those of the database (letters, decimal digits and letter numbers: `Ⅷ` is one,
+ * `²` is not); a wrong guess for an odd character costs a slower query, never another result.
  */
 enum FragmentRoute
 {
@@ -26,7 +29,19 @@ enum FragmentRoute
 
     public static function of(string $fragment): self
     {
-        return 1 === preg_match('/[\p{L}\p{N}]{3}/u', $fragment) ? self::Trigrams : self::Bigrams;
+        if (false === preg_match_all('/[\p{L}\p{Nd}\p{Nl}]+/u', $fragment, $words, \PREG_OFFSET_CAPTURE)) {
+            // Not UTF-8: no text of the API, so keep the route that was there.
+            return self::Trigrams;
+        }
+        $bytes = \strlen($fragment);
+        foreach ($words[0] as [$word, $offset]) {
+            $padding = ($offset > 0 ? 2 : 0) + ($offset + \strlen($word) < $bytes ? 1 : 0);
+            if (mb_strlen($word) + $padding >= 3) {
+                return self::Trigrams;
+            }
+        }
+
+        return self::Bigrams;
     }
 
     /**

@@ -78,7 +78,7 @@ final class OrderSearchEndpointTest extends WebTestCase
     /**
      * @return iterable<string, array{string, list<string>}> the term, the numbers of the orders it finds, newest first
      */
-    public static function fragmentsWithoutAWord(): iterable
+    public static function punctuationAndShortWordFragments(): iterable
     {
         yield 'punctuation only' => ['#!#', ['R-100202']];
         yield 'dashes' => ['---', ['R-100203']];
@@ -93,8 +93,8 @@ final class OrderSearchEndpointTest extends WebTestCase
     /**
      * @param list<string> $numbers
      */
-    #[DataProvider('fragmentsWithoutAWord')]
-    public function testAFragmentWithoutAWordOfThreeCharactersFindsExactlyTheOrdersThatHoldIt(string $q, array $numbers): void
+    #[DataProvider('punctuationAndShortWordFragments')]
+    public function testAFragmentOfPunctuationOrShortWordsFindsExactlyTheOrdersThatHoldIt(string $q, array $numbers): void
     {
         $this->order('R-100201', '-6 days', 'jan@example.com', 'Jan Kowalski');
         $this->order('R-100202', '-5 days', 'hash@example.com', 'Ola #!# Test');

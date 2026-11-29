@@ -15,8 +15,10 @@ final readonly class AnalyzedPlan
 {
     /**
      * @param array<mixed> $root the root node of the plan
+     * @param string       $text the statement and its plan as text, for a message
+     * @param string       $sql  the statement that was planned
      */
-    private function __construct(public array $root, public string $text)
+    private function __construct(public array $root, public string $text, public string $sql)
     {
     }
 
@@ -32,7 +34,7 @@ final readonly class AnalyzedPlan
         \assert(\is_array($decoded) && \is_array($decoded[0] ?? null) && \is_array($decoded[0]['Plan'] ?? null));
         $lines = $database->executeQuery('EXPLAIN (ANALYZE) '.$sql, $params, $types)->fetchFirstColumn();
 
-        return new self($decoded[0]['Plan'], $sql."\n".implode("\n", array_map(static fn (mixed $line): string => \is_string($line) ? $line : '', $lines)));
+        return new self($decoded[0]['Plan'], $sql."\n".implode("\n", array_map(static fn (mixed $line): string => \is_string($line) ? $line : '', $lines)), $sql);
     }
 
     /**

@@ -11,7 +11,7 @@ use Doctrine\Migrations\AbstractMigration;
  * The function ordering_text_bigrams(text): the distinct two-character substrings of the text as it is (the callers
  * lower it first). The search of the order list and of the customer list uses the GIN indexes on it
  * (Version20261129100100IndexOrderSearchBigrams, Version20261129100200IndexCustomerSearchBigrams) for a fragment from
- * which pg_trgm extracts no selective trigram (`#!#`, `---`, `a.b`, `ab-cd`): the bigrams of such a fragment are in few
+ * which pg_trgm extracts no trigram at all (`#!#`, `---`, `a--`): the bigrams of such a fragment are in few
  * rows, and the index only narrows the candidates, the exact condition is still `LIKE` on them. The module Ordering has
  * its own function, apart from the one of the module Catalog.
  *

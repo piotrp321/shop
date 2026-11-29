@@ -279,9 +279,9 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   może go użyć. Separator U+001F nie występuje w polach (numer, e-mail i imię i nazwisko odrzucają znaki sterujące)
   ani we fragmencie (400), więc fragment nie może przejść przez granicę pól: wynik jest taki sam jak dopasowanie
   w którymkolwiek polu osobno, bez fałszywych trafień.
-- Fragment, z którego pg_trgm nie wyciąga selektywnego trygramu (bez słowa z trzech liter lub cyfr: `#!#`, `---`,
-  `a.b`, `ab-cd`), bierze kandydatów z indeksu GIN bigramów na `ordering_text_bigrams(lower(…))` tego samego wyrażenia
-  (`ordering_order_search_bigrams_idx`); warunek dokładny `LIKE` zostaje, na wyrażeniu, którego indeks trigramów nie
+- Fragment, z którego pg_trgm nie wyciąga żadnego trygramu (żadne słowo wzorca nie daje trzech znaków
+  razem z dopełnieniem: `#!#`, `---`, `a--`, `1..`; `a.b`, `ab-cd` i `@wp.pl` trygram mają), bierze kandydatów z indeksu
+  GIN bigramów na `ordering_text_bigrams(lower(…))` tego samego wyrażenia (`ordering_order_search_bigrams_idx`); warunek dokładny `LIKE` zostaje, na wyrażeniu, którego indeks trigramów nie
   dopasowuje. Wynik jest ten sam co bez indeksu (`docs/features/admin-queries/spec.md`, „Wyszukiwanie zamówień
   i klientów”).
 - Weryfikacja: test funkcjonalny porównuje wyniki z dopasowaniem w każdym polu osobno, także dla fragmentów
@@ -403,7 +403,7 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 - Indeksy: `(last_order_at DESC, customer_id)`, `(lower(full_name), customer_id)`, `(order_count DESC, customer_id)`,
   `(paid_gross DESC, customer_id)` (migracja tabeli) i dwa GIN trigram na `lower(email)` i `lower(full_name)`
   (osobna migracja nietransakcyjna, `CONCURRENTLY`) oraz dwa GIN bigramów (`ordering_text_bigrams(lower(email))`,
-  `ordering_text_bigrams(lower(full_name))`) dla fragmentu bez słowa z trzech liter lub cyfr.
+  `ordering_text_bigrams(lower(full_name))`) dla fragmentu, z którego pg_trgm nie wyciąga żadnego trygramu.
 
 ### API (`openapi-admin.json`, tag `Customers`, `VIEW_CUSTOMERS`: `admin`, `support`)
 

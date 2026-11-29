@@ -22,7 +22,7 @@ use Doctrine\DBAL\ParameterType;
  * direction of the sorted column. The partial (refund_due_at, id) of the pending refunds serves their sort, and the overdue ones (due before a moment) as a range of it; the number
  * has its unique index and the email the index on lower(email), which the condition repeats as it is; the fragment is
  * searched in the number, the email and the name together, through the trigram index (Version20261115140000) or, for a
- * fragment without a word of three characters, the bigram index of the same expression (Version20261129100100, see
+ * fragment from which pg_trgm extracts no trigram, the bigram index of the same expression (Version20261129100100, see
  * FragmentRoute); the orders of a
  * customer the partial (customer_id, placed_at DESC, id DESC) of the orders of customers, whose condition is repeated. The cursor is a
  * row comparison of the columns of the sort in its direction, so it stays an index condition. The units of an order are
@@ -122,7 +122,7 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $parameters['email'] = $filter->email;
         }
         if (null !== $filter->fragment) {
-            // The trigram index gives the candidates of a fragment with a word of three characters, the bigram index those of any other.
+            // The trigram index gives the candidates of a fragment with a trigram, the bigram index those of one without.
             $route = FragmentRoute::of($filter->fragment);
             $conditions[] = $route->contains(self::SEARCH_TEXT);
             $parameters += $route->parameters($filter->fragment);
