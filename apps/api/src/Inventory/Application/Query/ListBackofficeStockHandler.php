@@ -56,7 +56,7 @@ final readonly class ListBackofficeStockHandler
 
         $page = $this->products->page($query->term, $query->categoryId, $query->after, $query->perPage, $query->sort);
         if ([] === $page->items) {
-            return new StockList([], $page->next, $page->total);
+            return new StockList([], $page->next, $page->total, $page->degraded);
         }
 
         $variants = $this->products->variantsOf(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items));
@@ -65,6 +65,7 @@ final readonly class ListBackofficeStockHandler
             $this->listed(array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $variants[$product->id->toString()] ?? []), $page->items), null),
             $page->next,
             $page->total,
+            $page->degraded,
         );
     }
 

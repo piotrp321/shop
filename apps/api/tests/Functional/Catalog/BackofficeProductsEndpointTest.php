@@ -168,7 +168,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
         // The cluster is back (and has nothing indexed in the tests): an answering index is no degradation.
         $http->fault = null;
-        $body = $this->api('GET', '/api/v1/admin/products');
+        $body = $this->api('GET', '/api/v1/admin/products?perPage=25');
 
         self::assertFalse($body['degraded']);
         self::assertSame([], $body['items']);
@@ -204,7 +204,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
 
     public function testAFallbackQueryCancelledByTheTimeLimitIsUnavailableWithRetryAfter(): void
     {
-        $driver = new class() extends \Exception implements DriverExceptionInterface {
+        $driver = new class extends \Exception implements DriverExceptionInterface {
             public function __construct()
             {
                 parent::__construct('ERROR: canceling statement due to statement timeout');

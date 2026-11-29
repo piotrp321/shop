@@ -10,6 +10,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus;
 use App\Tests\Support\Search\FaultingHttpClient;
+use Elastic\Elasticsearch\Response\Elasticsearch;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -48,7 +49,9 @@ final class ElasticsearchProductIndexStatusTest extends KernelTestCase
         $this->write(4);
 
         // Written, readable by id, but not yet refreshed: the list does not have it, so the status must not either.
-        self::assertSame(4, (int) self::esClient()->get(['index' => $this->alias(), 'id' => self::ID])->asArray()['_source']['product_version']);
+        $stored = self::esClient()->get(['index' => $this->alias(), 'id' => self::ID]);
+        \assert($stored instanceof Elasticsearch);
+        self::assertSame(4, self::esValue($stored->asArray(), '_source', 'product_version'));
         self::assertSame(3, $this->indexStatus()->indexedVersion(self::ID));
     }
 
@@ -66,7 +69,7 @@ final class ElasticsearchProductIndexStatusTest extends KernelTestCase
     public function testADocumentOfAnIndexWithoutTheFieldHasNoVersion(): void
     {
         // An index of an older definition: the document is there, the field is not.
-        self::esClient()->index(['index' => $this->alias(), 'id' => self::ID, 'refresh' => true, 'body' => ['id' => self::ID]]);
+        self::esClient()->index(['index' => $this->alias(), 'id' => self::ID, 'refresh' => 'true', 'body' => ['id' => self::ID]]);
 
         self::assertNull($this->indexStatus()->indexedVersion(self::ID));
     }

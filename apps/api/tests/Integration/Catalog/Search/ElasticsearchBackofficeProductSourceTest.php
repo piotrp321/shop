@@ -65,7 +65,7 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         $categories = ['none' => null, 'root' => self::path(self::ROOT), 'leaf' => self::path(self::ROOT, self::LEFT, self::LEAF), 'right' => self::path(self::RIGHT), 'empty' => self::path(self::EMPTY)];
         $statuses = ['both' => null, 'published' => ProductStatus::Published, 'draft' => ProductStatus::Draft];
         $compared = 0;
-        foreach (['ter', 'ŁÓDŹ', '#!#', '%', null] as $term) {
+        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', null] as $term) {
             foreach ($categories as $categoryLabel => $category) {
                 foreach ($statuses as $statusLabel => $status) {
                     foreach ([false, true] as $withoutImages) {
@@ -93,8 +93,8 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
      */
     public static function phrasesWithSpecialCharacters(): iterable
     {
-        foreach (['a.b', 'ab-cd', 'qx', '_', '\\', '*', '?', 'ą', 'Zażółć', 'ZAŻÓŁĆ', "'", '"', '1 l', 'a b', '[x]', ' ', '(1)'] as $phrase) {
-            yield json_encode($phrase, \JSON_UNESCAPED_UNICODE) => [$phrase];
+        foreach (['a.b', 'ab-cd', 'qx', 'a_', '_b', '\\k', 'a\\', '*z', 'a*', 'ę?', 'ąę', 'Zażółć', 'ZAŻÓŁĆ', "'t", '"p', '1 l', 'a b', '[x]', ' 1', '(1)', '100%'] as $phrase) {
+            yield (string) json_encode($phrase, \JSON_UNESCAPED_UNICODE) => [$phrase];
         }
     }
 
@@ -151,6 +151,26 @@ final class ElasticsearchBackofficeProductSourceTest extends KernelTestCase
         self::assertEquals(new BoundedCount(5, true), $count);
         self::assertEquals($this->database->count(null, null, null, false, 5), $count);
         self::assertEquals(new BoundedCount(0, false), $this->index->count('no such product anywhere', null, null, false));
+    }
+
+    public function testTheCorpusHasWhatTheEquivalenceIsAbout(): void
+    {
+        foreach (['ter', 'ŁÓDŹ', '#!#', '0%', 'a.b'] as $term) {
+            self::assertGreaterThan(0, $this->database->count($term, null, null)->value, $term);
+        }
+        foreach ([self::path(self::ROOT), self::path(self::ROOT, self::LEFT, self::LEAF), self::path(self::RIGHT)] as $category) {
+            foreach ([null, ProductStatus::Draft, ProductStatus::Published] as $status) {
+                self::assertGreaterThan(0, $this->database->count(null, $category, $status)->value, $category->toString());
+                self::assertGreaterThan(0, $this->database->count(null, $category, $status, true)->value, 'without images in '.$category->toString());
+            }
+        }
+        self::assertSame(0, $this->database->count(null, self::path(self::EMPTY), null)->value);
+        // A product in the root's subtree twice (the main category and an additional one), counted once.
+        self::assertSame(
+            $this->connection->fetchOne("SELECT count(*) FROM catalog_product p WHERE p.primary_category_id IN ('".self::ROOT."', '".self::LEFT."', '".self::LEAF."') OR EXISTS (SELECT 1 FROM catalog_product_category c WHERE c.product_id = p.id AND c.category_id IN ('".self::ROOT."', '".self::LEFT."', '".self::LEAF."'))"),
+            $this->index->count(null, self::path(self::ROOT), null)->value,
+        );
+        self::assertGreaterThan(30, $this->index->count(null, null, null)->value);
     }
 
     public function testAnEmptyCategoryAndAPhraseWithoutAHitGiveAnEmptyPage(): void

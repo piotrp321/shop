@@ -14,8 +14,8 @@ use App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Tests\Support\Search\FaultingHttpClient;
 use Doctrine\DBAL\Connection;
-use Psr\Container\ContainerInterface;
 use Psr\Log\NullLogger;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
  * Points the product list of the panel at the real source (the index first, the database after it) over an index that

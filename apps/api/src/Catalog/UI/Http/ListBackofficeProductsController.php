@@ -40,7 +40,7 @@ final class ListBackofficeProductsController
     #[OA\Get(
         operationId: 'listBackofficeProducts',
         summary: 'Product list',
-        description: 'A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. '
+        description: 'A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. '
             .'The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.',
         tags: ['Catalog'],
         parameters: [
@@ -75,7 +75,7 @@ final class ListBackofficeProductsController
             ),
             new OA\Response(
                 response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query).', schema: new OA\Schema(type: 'integer', minimum: 1))],
+                description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).', schema: new OA\Schema(type: 'integer', minimum: 1))],
                 content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
             ),
         ],

@@ -91,9 +91,6 @@ parameters:
     # The inventory with the reason for each route: the specification, "Limity czasu w bazie". A new route that reads a
     # whole table belongs here; one that is bounded by a limit or an index does not.
     app.database_timeouts.long_routes:
-        - catalog_backoffice_products
-        - inventory_backoffice_stock
-        - pricing_backoffice_prices
         - ordering_backoffice_orders
         - ordering_backoffice_customers
         - catalog_sitemap_product_chunks
@@ -235,6 +232,22 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
+    # The product list of the panel (spec admin-queries, "Zapytanie panelu" and D12, D14): the alias `products` (drafts too).
+    App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource:
+        arguments:
+            $client: '@app.search.client'
+            $alias: '%app.search.alias%'
+
+    App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus:
+        arguments:
+            $client: '@app.search.client'
+            $alias: '%app.search.alias%'
+
+    # The database behind the index when it cannot answer: the source of before, through two places at once at most.
+    App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource:
+        arguments:
+            $database: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
+
     App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock:
         arguments:
             $alias: '%app.search.alias%'
@@ -361,7 +374,8 @@ services:
     App\Catalog\Application\Port\SearchIndexRebuildLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock'
     App\Catalog\Application\Port\CatalogReset: '@App\Catalog\Infrastructure\Demo\DbalCatalogReset'
     App\Catalog\Application\Port\DemoCatalogSource: '@App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource'
-    App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
+    App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource'
+    App\Catalog\Application\Port\ProductIndexStatus: '@App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus'
     App\Catalog\Application\Port\ProductEditSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductEditSource'
     App\Catalog\Application\Port\VariantSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalVariantSource'
     App\Catalog\Application\Port\ProductDetailsSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductDetailsSource'
@@ -480,6 +494,25 @@ when@test: &test
         App\Tests\Support\SwitchableProductSearch:
             public: true
         App\Catalog\Application\Port\ProductSearch: '@App\Tests\Support\SwitchableProductSearch'
+        # The lists of the panel read the database in the tests (their products are created there only, nothing indexes them):
+        # a test of the index or of the fallback points this at the real source (App\Tests\Support\ProductListFallback).
+        App\Tests\Support\SwitchableBackofficeProductSource:
+            public: true
+        App\Catalog\Application\Port\BackofficeProductSource: '@App\Tests\Support\SwitchableBackofficeProductSource'
+        App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource:
+            public: true
+        App\Catalog\Application\Query\FallbackUsed:
+            public: true
+        App\Catalog\Infrastructure\Search\ProductIndexDefinition:
+            public: true
+            arguments:
+                $replicas: '%app.search.replicas%'
+                $refreshInterval: '%app.search.refresh_interval%'
+                $searchShards: '%env(default::SEARCH_SHARDS)%'
+        # Public, so a test can replace it with a stub that fails.
+        App\Catalog\Application\Port\ProductIndexStatus:
+            alias: App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus
+            public: true
         App\Catalog\Application\Port\ProductSearchSource:
             alias: App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource
             public: true

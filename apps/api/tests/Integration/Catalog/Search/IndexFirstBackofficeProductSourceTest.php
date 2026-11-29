@@ -23,9 +23,9 @@ use App\Shared\Infrastructure\Persistence\BoundedCounter;
 use App\Tests\Support\Search\FaultingHttpClient;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
-use Doctrine\DBAL\Driver\Exception as DriverExceptionInterface;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -170,7 +170,7 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
     {
         $ids = array_map(static fn (BackofficeProduct $p): string => $p->id, $this->database->page('termos', null, null, null, ProductSort::Name, 10));
 
-        self::assertSame($this->database->summaries($ids), $this->source->summaries($ids));
+        self::assertEquals($this->database->summaries($ids), $this->source->summaries($ids));
         self::assertFalse($this->used->isMarked());
     }
 
@@ -181,15 +181,17 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
         $source = $this->sourceOver($database);
 
         $refused = false;
-        new PostgresFallbackSlots($this->other())->run(fn (): mixed => new PostgresFallbackSlots($this->other())->run(function () use ($source, &$refused): null {
-            try {
-                $source->page(null, null, null, null, ProductSort::Name, 10);
-            } catch (ProductListBusy) {
-                $refused = true;
-            }
+        new PostgresFallbackSlots($this->other())->run(function () use ($source, &$refused): mixed {
+            return new PostgresFallbackSlots($this->other())->run(static function () use ($source, &$refused): null {
+                try {
+                    $source->page(null, null, null, null, ProductSort::Name, 10);
+                } catch (ProductListBusy) {
+                    $refused = true;
+                }
 
-            return null;
-        }));
+                return null;
+            });
+        });
 
         self::assertTrue($refused);
         self::assertSame(0, $database->calls['page'], 'a refused fallback never reaches the database');
@@ -198,11 +200,13 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
     public function testTheIndexThatAnswersIsNotHeldUpByBusyFallbackPlaces(): void
     {
         $result = null;
-        new PostgresFallbackSlots($this->other())->run(fn (): mixed => new PostgresFallbackSlots($this->other())->run(function () use (&$result): null {
-            $result = $this->source->count('termos', null, null);
+        new PostgresFallbackSlots($this->other())->run(function () use (&$result): mixed {
+            return new PostgresFallbackSlots($this->other())->run(function () use (&$result): null {
+                $result = $this->source->count('termos', null, null);
 
-            return null;
-        }));
+                return null;
+            });
+        });
 
         self::assertEquals(new BoundedCount(2, false), $result);
     }
@@ -277,7 +281,7 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
 
     private static function cancelledStatement(): DriverException
     {
-        $driver = new class() extends \Exception implements DriverExceptionInterface {
+        $driver = new class extends \Exception implements DriverExceptionInterface {
             public function __construct()
             {
                 parent::__construct('ERROR: canceling statement due to statement timeout');

@@ -40,42 +40,49 @@ final class PostgresFallbackSlotsTest extends KernelTestCase
 
     public function testTheWorkRunsAndItsResultIsReturned(): void
     {
-        self::assertSame('done', $this->slots($this->kernelConnection)->run(static fn (): string => 'done'));
+        $result = bin2hex(random_bytes(4));
+
+        self::assertSame($result, $this->slots($this->kernelConnection)->run(static fn (): string => $result));
     }
 
     public function testTwoWorksRunAtOnceAndTheThirdIsRefusedWithoutRunning(): void
     {
-        $ran = false;
+        $started = [];
 
-        $result = $this->slots($this->other())->run(fn (): string => $this->slots($this->other())->run(function () use (&$ran): string {
-            try {
-                $this->slots($this->kernelConnection)->run(static function () use (&$ran): string {
-                    $ran = true;
+        $this->slots($this->other())->run(function () use (&$started): void {
+            $started[] = 'first';
+            $this->slots($this->other())->run(function () use (&$started): void {
+                $started[] = 'second';
+                try {
+                    $this->slots($this->kernelConnection)->run(static function () use (&$started): void {
+                        $started[] = 'third';
+                    });
+                    $started[] = 'not refused';
+                } catch (ProductListBusy) {
+                    $started[] = 'refused';
+                }
+            });
+        });
 
-                    return 'third';
-                });
-            } catch (ProductListBusy) {
-                return 'refused';
-            }
-
-            return 'ran';
-        }));
-
-        self::assertSame('refused', $result);
-        self::assertFalse($ran, 'a refused work is never started');
+        self::assertSame(['first', 'second', 'refused'], $started, 'a refused work is never started');
     }
 
     public function testAPlaceIsGivenBackWhenTheWorkEnds(): void
     {
         $first = $this->other();
         $second = $this->other();
-        $this->slots($first)->run(static fn (): null => null);
-        $this->slots($second)->run(static fn (): null => null);
+        $this->slots($first)->run(static function (): void {});
+        $this->slots($second)->run(static function (): void {});
 
         // Both places are free again: two works at once fit, as in the first place.
-        $inner = $this->slots($first)->run(fn (): string => $this->slots($second)->run(static fn (): string => 'two at once'));
+        $ran = [];
+        $this->slots($first)->run(function () use ($second, &$ran): void {
+            $this->slots($second)->run(static function () use (&$ran): void {
+                $ran[] = 'two at once';
+            });
+        });
 
-        self::assertSame('two at once', $inner);
+        self::assertSame(['two at once'], $ran);
     }
 
     public function testAPlaceIsGivenBackWhenTheWorkFails(): void
@@ -83,52 +90,69 @@ final class PostgresFallbackSlotsTest extends KernelTestCase
         $holder = $this->other();
         $failing = $this->other();
 
+        $message = 'no failure';
         try {
-            $this->slots($failing)->run(static function (): never {
+            $this->slots($failing)->run(static function (): void {
                 throw new \RuntimeException('the query failed');
             });
-            self::fail('The failure of the work passes through.');
         } catch (\RuntimeException $e) {
-            self::assertSame('the query failed', $e->getMessage());
+            $message = $e->getMessage();
         }
+        self::assertSame('the query failed', $message, 'the failure of the work passes through');
 
         // The failed work's place is free: with one more holder the kernel's connection still gets the second place.
-        $result = $this->slots($holder)->run(fn (): string => $this->slots($this->kernelConnection)->run(static fn (): string => 'got a place'));
-        self::assertSame('got a place', $result);
+        $ran = [];
+        $this->slots($holder)->run(function () use (&$ran): void {
+            $this->slots($this->kernelConnection)->run(static function () use (&$ran): void {
+                $ran[] = 'got a place';
+            });
+        });
+        self::assertSame(['got a place'], $ran);
     }
 
-    public function testAPlaceIsGivenBackWhenTheWorkFailsOnTheSameConnectionManyTimes(): void
+    public function testAPlaceIsGivenBackWhenTheWorkFailsManyTimesOnTheSameConnection(): void
     {
         $slots = $this->slots($this->kernelConnection);
 
         // More failures than places: a place that was not given back would refuse the third one.
+        $failures = 0;
         for ($i = 0; $i < 5; ++$i) {
             try {
-                $slots->run(static function (): never {
+                $slots->run(static function (): void {
                     throw new \RuntimeException('failed');
                 });
             } catch (\RuntimeException) {
+                ++$failures;
             }
         }
+        self::assertSame(5, $failures);
 
-        self::assertSame('free', $slots->run(static fn (): string => 'free'));
-        $holder = $this->other();
-        self::assertSame('free', $this->slots($holder)->run(fn (): string => $slots->run(static fn (): string => 'free')));
+        // Two places free for two other sessions as well as for this one: the three of them cannot all be free if one stayed taken.
+        $ran = [];
+        $this->slots($this->other())->run(static function () use ($slots, &$ran): void {
+            $slots->run(static function () use (&$ran): void {
+                $ran[] = 'free';
+            });
+        });
+        self::assertSame(['free'], $ran);
     }
 
     public function testTheRefusalSaysToTryAgainLaterInPolish(): void
     {
-        $this->slots($this->other())->run(fn (): mixed => $this->slots($this->other())->run(function (): null {
-            try {
-                $this->slots($this->kernelConnection)->run(static fn (): null => null);
-                self::fail('The third work is refused.');
-            } catch (ProductListBusy $busy) {
-                self::assertSame('Lista produktów jest chwilowo przeciążona. Spróbuj ponownie za chwilę.', $busy->getMessage());
-                self::assertGreaterThanOrEqual(1, $busy->retryAfterSeconds());
-            }
+        $busy = null;
+        $this->slots($this->other())->run(function () use (&$busy): void {
+            $this->slots($this->other())->run(function () use (&$busy): void {
+                try {
+                    $this->slots($this->kernelConnection)->run(static function (): void {});
+                } catch (ProductListBusy $refusal) {
+                    $busy = $refusal;
+                }
+            });
+        });
 
-            return null;
-        }));
+        self::assertInstanceOf(ProductListBusy::class, $busy);
+        self::assertSame('Lista produktów jest chwilowo przeciążona. Spróbuj ponownie za chwilę.', $busy->getMessage());
+        self::assertGreaterThanOrEqual(1, $busy->retryAfterSeconds());
     }
 
     private function slots(Connection $connection): PostgresFallbackSlots

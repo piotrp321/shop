@@ -36,7 +36,7 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
         $withdrawn = $this->api('POST', '/api/v1/admin/products/'.self::string($created['id']).'/unpublish', ['version' => $published['version']]);
         self::assertResponseStatusCodeSame(200);
 
-        $versions = [$created['version'], $edited['version'], $published['version'], $withdrawn['version']];
+        $versions = array_map(self::int(...), [$created['version'], $edited['version'], $published['version'], $withdrawn['version']]);
 
         self::assertSame($versions, array_values(array_unique($versions)));
         $sorted = $versions;
@@ -149,7 +149,7 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
     public function testAnUnavailableIndexIs503WithRetryAfter(): void
     {
         $product = $this->createProduct();
-        self::getContainer()->set(ProductIndexStatus::class, new class() implements ProductIndexStatus {
+        self::getContainer()->set(ProductIndexStatus::class, new class implements ProductIndexStatus {
             public function indexedVersion(string $productId): ?int
             {
                 throw new SearchUnavailable('Elasticsearch is unreachable (search): Connection refused');

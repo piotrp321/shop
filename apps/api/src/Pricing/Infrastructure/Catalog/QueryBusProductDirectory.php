@@ -66,6 +66,7 @@ final class QueryBusProductDirectory implements ProductDirectory
             ),
             $page->next,
             $page->total,
+            $page->degraded,
         );
     }
 
