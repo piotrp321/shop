@@ -3,6 +3,7 @@ import { ClipboardPen, History, PackagePlus } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
@@ -22,7 +23,7 @@ import { useAuthStore } from "@/stores/auth";
 
 const categories = useCategoryTree();
 const list = useStockList({ nodes: categories.nodes, loaded: categories.loaded });
-const { search, searchHint, query, filtered, items, rows, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total, receiveStock, correctStock } = list;
+const { search, searchHint, query, filtered, items, rows, loading, loaded, error, forbidden, degraded, hasPrevious, hasNext, pageNumber, range, total, receiveStock, correctStock } = list;
 
 // The filter „Poziom”: while a level is on, the search and the category are off and the description says why.
 const levelFilterId = useId();
@@ -167,6 +168,8 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
       >
         {{ categories.error.value }}
       </Alert>
+
+      <DegradedNotice :degraded="degraded" />
 
       <DataTable
         label="Lista stanów magazynowych"

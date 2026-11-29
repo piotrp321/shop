@@ -69,7 +69,7 @@ export async function fetchPricePage({ query, after, signal }: PageRequest<Price
   try {
     const result = await getApiClient().GET("/api/v1/admin/prices", { params: { query: apiQuery }, signal });
     if (result.data) {
-      return { items: result.data.items, next: result.data.next, total: result.data.total };
+      return { items: result.data.items, next: result.data.next, total: result.data.total, degraded: result.data.degraded };
     }
     return { error: failureMessage(result.response.status), forbidden: result.response.status === 403 };
   } catch {
