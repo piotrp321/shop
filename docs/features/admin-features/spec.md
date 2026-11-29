@@ -352,7 +352,7 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
     nowy `next_batch`, więc nie przetwarza partii drugi raz ani nie wysyła drugiej wiadomości;
   - partia trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym
     odstępem, potem wiadomość trafia do `failed` z logiem `error`, przebieg zostaje bez `finished_at`, a stan indeksu
-    naprawia `catalog:reindex` (zapisane w `apps/api/CLAUDE.md`);
+    naprawia `catalog:reindex` (zapisane w skillu `messaging`);
   - `catalog:seed-demo` czyści `catalog_category_redirect`, `catalog_category_reindex` i kolejkę `jobs` (`DELETE FROM
     messenger_messages WHERE queue_name IN ('outbox', 'jobs')`), jak inne seedy swoje kolejki;
   - transport `jobs` (Doctrine, `queue_name=jobs`) konsumuje `worker-commands` w compose i chartcie razem z `payment_simulator`, `scheduled` i `promotions`; wzorzec

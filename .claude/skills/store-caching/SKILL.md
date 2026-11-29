@@ -1,0 +1,80 @@
+---
+name: store-caching
+description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, data cache i tagi Next, rewalidacja `POST /api/revalidate`, Varnish przed API, `React.cache` i liczba żądań na wejście, menu z drzewa kategorii na stronach statycznych. Użyj przy zmianie odczytów katalogu, `isr-tags.ts`, `load-product.ts`, layoutu, tras dynamicznych, mapy strony i przy objawach „stara strona”, „strona bez menu”, „za dużo żądań do API”."
+---
+
+# Renderowanie i cache sklepu
+
+Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w pamięci, listingi bez ISR, trasy mapy dynamiczne,
+kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi strony produktu i rewalidacja:
+`docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5) i
+`docs/features/isr-tag-limit/spec.md`. Tu są wzorce i pułapki.
+
+## Gdzie jest cache
+
+- Listing, mapa strony i `robots.txt`: zasady ich cache są w `apps/store/CLAUDE.md` („Listing”, „Mapa strony
+  i `robots.txt`”).
+- Strona produktu `/p/[slug]`: ISR w pamięci procesu `store` plus Varnish pod spodem. Cache ISR istnieje tylko
+  w buildzie produkcyjnym (`STORE_MODE=production`); `next dev` renderuje przy każdym żądaniu, więc w trybie `dev` nie
+  zobaczysz ani starej strony, ani skutku rewalidacji. Zachowanie cache sprawdzaj na buildzie produkcyjnym.
+- Strony prerenderowane w buildzie (`/cart`, 404): czytane z dysku, zapis tylko w pamięci.
+
+## Tagi Next w odczycie
+
+- Klient API (`createApiClient`) przyjmuje `tags`: trafiają do fetch jako `next: { tags }` przez `requestInitExt`
+  openapi-fetch, bo biblioteka wywołuje fetch gotowym `Request` i zwykłe opcje `next` by się zgubiły.
+- Strona dziedziczy sumę tagów swoich odczytów. Odczyt szczegółów produktu ma `catalog` i kubełek nazwy
+  `product-slug-<slug>` (id nie jest jeszcze znane), oferta `catalog` i kubełek nazwy `product-<id>` (UUID małymi
+  literami). Rewalidacja tych nazw unieważnia HTML strony, także strony 404 sluga, który właśnie został opublikowany,
+  i wpisy innych produktów z tego samego kubełka (koszt świadomy: lista tagów ma stałą długość).
+- `isProductSlug` z `src/catalog/load-product.ts` sprawdza slug na stronie produktu (slug spoza formatu daje 404 bez
+  wywołania API) i jest importowana przez `app/api/revalidate/route.ts` do walidacji tagu `product-slug-<slug>`: zmiana
+  formatu sluga w tej funkcji zmienia oba miejsca naraz.
+- Odczyt drzewa w layoucie (`loadCategoryTree`) ma tag `catalog` i nie ustawia trybu cache: na stronie produktu (ISR)
+  menu rewaliduje się razem z katalogiem, a strony dynamiczne (`/`, `/c/...`, `/checkout/confirmation`) czytają drzewo
+  przy każdym żądaniu.
+
+## Jedno wejście, jedno żądanie na endpoint
+
+- `generateMetadata` i strona czytają te same dane przez funkcje owinięte w `React.cache`: lista przez
+  `loadCatalogForRequest`, drzewo przez `loadCategoryTreeForRequest`, produkt przez `loadProductForRequest`
+  (`loadProduct` w `src/catalog/load-product.ts`). Nie wołaj loaderów bez `ForRequest` z dwóch miejsc tego samego
+  renderu.
+- `loadCatalogForRequest` bierze zapytanie API, a kluczem cache jest jego JSON. `toApiQuery` buduje klucze zawsze
+  w tej samej kolejności; nowe pole zapytania dopisz tak, żeby kolejność kluczy nie zależała od kolejności
+  parametrów URL, inaczej to samo wejście da dwa żądania.
+- Liczbę żądań wejścia pilnuje `app/page.requests.test.tsx`; nowy odczyt w layoucie albo komponencie strony dopisz
+  tam.
+- Metadane katalogu (`src/catalog/page-metadata.ts`) opierają się na `STORE_URL` czytanym przy żądaniu.
+
+## Menu na stronach statycznych i ISR
+
+- Build nie woła API. Strony prerenderowane w buildzie (`/cart`, 404) powstają bez menu: komunikat o drzewie
+  kategorii w logu buildu to stan oczekiwany, nie błąd do naprawy.
+- Te strony dziedziczą z layoutu odczyt drzewa i tag `catalog`, więc menu dostają przy pierwszej rewalidacji tagu
+  `catalog` (`storefront:cache:purge-all`, koniec `make seed`) i mają je z ostatniego renderu.
+- Po błędzie odczytu drzewa strona produktu w ISR może zostać zapisana bez menu i tak zostaje do
+  następnej rewalidacji. Strona „bez menu” na buildzie produkcyjnym to zwykle brak rewalidacji `catalog` po starcie,
+  nie błąd layoutu.
+
+## Rewalidacja
+
+- `revalidateTag(<tag Next>, { expire: 0 })`: wpis jest wygaszony od razu, więc następne wejście czeka na świeży render
+  zamiast dostać starą stronę (P5). Woła się go raz dla każdej różnej nazwy tagu Next, nie raz na tag z treści.
+- Porównanie sekretu w stałym czasie (zasada: `apps/store/CLAUDE.md`, „Rewalidacja”) idzie przez skróty SHA-256 obu
+  wartości i `timingSafeEqual` na buforach równej długości.
+- Nowy rodzaj tagu treści dotyka słownika tagów API, mapowania w `src/catalog/isr-tags.ts` (stała liczba nazw, jak
+  kubełki produktów) i walidacji treści w route handlerze.
+
+## Błędy a cache
+
+- Obsługa 404 i błędów strony produktu jest zasadą w `apps/store/CLAUDE.md` („Strona produktu”). Nie łap tych błędów
+  w komponencie, żeby pokazać stronę „bez ceny”: taki wynik trafiłby do cache.
+- Błąd przy wygaśnięciu czasowym a przy rewalidacji na żądanie: `docs/features/product-page/spec.md`,
+  „Strona `/p/[slug]`”.
+
+## Trasy dynamiczne
+
+- `app/robots.ts` to trasa metadanych: domyślnie statyczna, więc też potrzebuje `force-dynamic` (powód:
+  `docs/features/seo/spec.md`, „`robots.txt`”). Reguły `robots.txt` są w `src/seo/robots-rules.ts`.
+- Pomiar pamięci cache ISR albo czasu renderu: skill `perf`.

@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: new-409-problem-type
+expected_outcome: |
+  Mapa typów problemów sprawdzana kompilatorem, wygenerowany klient, przyczyna tylko z type, komunikat po polsku, test z dublerem.

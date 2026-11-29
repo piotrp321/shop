@@ -95,7 +95,7 @@ Założenia architektoniczne:
 | A4 | Zamówienie trzyma kopię dostawy (value object `OrderDelivery`), a `OrderTotals` obejmuje dostawę. Płatność (`GetOrderForPaymentHandler.php:38`, `Order::markPaid`), zwrot (`Order.php:270,288`) i suma klienta biorą sumę z dostawą bez zmian kodu; wartość towarów zostaje osobno dostępna dla statystyk sprzedaży (P14). |
 | A5 | Ograniczenia CHECK na dużej tabeli (`ordering_order`) dodaje migracja jako `NOT VALID`, a sprawdza osobna migracja `VALIDATE CONSTRAINT`. Nowa zasada w `apps/api/CLAUDE.md`. |
 | A6 | Numer przesyłki to nowy klucz `trackingNumber` żądania zmiany statusu; `Order::ship` go zapisuje. Zdarzenie `OrderShipped` się nie zmienia: `SendOrderShipped` wczytuje zamówienie i buduje `OrderView` (`Ordering/Application/EventHandler/SendOrderShipped.php:39-43`), więc e-mail dostaje numer z zamówienia. |
-| A7 | Kroki dostawy w złożeniu zamówienia to odczyty bez blokad w transakcji `command.bus` złożenia (`docs/features/checkout/spec.md`, A3); kolejność blokad (`apps/api/CLAUDE.md:165-168`) się nie zmienia. |
+| A7 | Kroki dostawy w złożeniu zamówienia to odczyty bez blokad w transakcji `command.bus` złożenia (`docs/features/checkout/spec.md`, A3); kolejność blokad (`apps/api/CLAUDE.md`, „Transakcje między contextami”) się nie zmienia. |
 | A8 | Limit 20 aktywnych metod sprawdza handler przy zapisie bez blokady. Dwóch administratorów aktywujących naraz dwudziestą metodę może dać 21 aktywnych; skutek to o jedną dłuższa lista i wycena, więc mechanizm szeregowania nie jest potrzebny („Ryzyka i ograniczenia”). |
 | A9 | Unikalność nazwy bez względu na wielkość liter daje indeks unikalny na `lower(name)` (baza w locale UTF-8 obrazu `postgres:18.6`, więc `lower` obejmuje polskie litery; potwierdza to test z „Ł” i „ł”). Konflikt to 409 z typem jak `DiscountCodeTaken` (`Pricing/Domain/DiscountCode/DiscountCodeTaken.php:13-15`). |
 
@@ -296,7 +296,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   zmian (A7). Metoda wyłączona po odczycie i przed zatwierdzeniem złożenia zostaje w tym zamówieniu (kopia z chwili
   odczytu).
 - Odcisk żądania (`RequestFingerprint::of`) dopisuje `delivery:<deliveryMethodId>` po opcjonalnym kodzie (zasada
-  `apps/api/CLAUDE.md:169-170`; prefiks odróżnia identyfikator od kodu). Powtórzenie z tym samym kluczem i odciskiem
+  `apps/api/CLAUDE.md`, „Transakcje między contextami”; prefiks odróżnia identyfikator od kodu). Powtórzenie z tym samym kluczem i odciskiem
   zwraca istniejące zamówienie jak dziś; ponowienie żądania sprzed wdrożenia (bez klucza `deliveryMethodId`) dostaje 422.
 - Limity bez zmian: istniejące limity złożenia działają; żadnej nowej trasy publicznej.
 
