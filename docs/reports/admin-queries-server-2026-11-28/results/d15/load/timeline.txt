@@ -1,0 +1,3 @@
+14:58:51 run 3 keyword
+15:07:04 run 5 wildcard
+15:15:20 run 7 ngram

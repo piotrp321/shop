@@ -1,0 +1,27 @@
+P4: 1 runs without and 1 with the panel; shop 15 listings/s and 5 carts/s
+                                   requests  failed  dropped   p50 ms   p95 ms   p99 ms   max ms
+without shop listings run 1            2683      32       18    107.9   3899.1   4754.3   6918.8
+without shop carts run 1               3548       0       14     49.5   3356.9   4105.1   4697.1
+with shop listings run 1               1587     301      941  24218.2  60001.7  60010.9  60029.7
+with shop carts run 1                  1193     266      321  24055.9  60001.9  60007.9  60028.9
+
+The median of the runs; the spread without the panel is the highest minus the lowest run (the criterion: the difference of the medians is not above it)
+  shop listings p50_ms   without 107.9 ms (spread 0), with 24218.2 ms, difference +24110.3 ms: ABOVE the spread; D7 limit 10.8 ms: ABOVE
+  shop listings p95_ms   without 3899.1 ms (spread 0), with 60001.7 ms, difference +56102.6 ms: ABOVE the spread; D7 limit 389.9 ms: ABOVE
+  shop listings p99_ms   without 4754.3 ms (spread 0), with 60010.9 ms, difference +55256.6 ms: ABOVE the spread; D7 limit 475.4 ms: ABOVE
+  shop carts    p50_ms   without 49.5 ms (spread 0), with 24055.9 ms, difference +24006.4 ms: ABOVE the spread; D7 limit 5.0 ms: ABOVE
+  shop carts    p95_ms   without 3356.9 ms (spread 0), with 60001.9 ms, difference +56645 ms: ABOVE the spread; D7 limit 335.7 ms: ABOVE
+  shop carts    p99_ms   without 4105.1 ms (spread 0), with 60007.9 ms, difference +55902.8 ms: ABOVE the spread; D7 limit 410.5 ms: ABOVE
+P4 (difference of the medians within the spread without the panel) not met: shop listings p50_ms, shop listings p95_ms, shop listings p99_ms, shop carts p50_ms, shop carts p95_ms, shop carts p99_ms
+P4 (D7: difference within the largest of 2 x the spread, 10% of the median, 5 ms for p50 and 10 ms for p95 and p99) not met: shop listings p50_ms, shop listings p95_ms, shop listings p99_ms, shop carts p50_ms, shop carts p95_ms, shop carts p99_ms
+P4 (the shop has no failed request, 5xx or 409 or 429 or other 4xx, and no dropped request, in both variants) not met:
+  without run 1 shop listings: 32 failed (5xx/net 32, 409 0, 429 0, other 4xx 0), 18 dropped
+  without run 1 shop carts: 0 failed (5xx/net 0, 409 0, 429 0, other 4xx 0), 14 dropped
+  with run 1 shop listings: 301 failed (5xx/net 301, 409 0, 429 0, other 4xx 0), 941 dropped
+  with run 1 shop carts: 266 failed (5xx/net 266, 409 0, 429 0, other 4xx 0), 321 dropped
+The panel mix had failed requests (reported for W7, not part of the verdict of P4):
+  with run 1 panel mix: 262 failed (5xx/net 262, 409 0, 429 0, other 4xx 0), 180 dropped
+
+Load of PostgreSQL and of the containers per run (counters over the run; sessions and CPU sampled every 5 s)
+  without run 1: {"active_sessions_avg": 1.4, "active_sessions_max": 3, "blks_hit": 6809949, "blks_read": 30627, "cpu_percent_avg": {"api": 98.9, "elasticsearch": 94.7, "postgres": 45.7}, "io_read_bytes": 248242176, "io_reads": 30303, "temp_bytes": 0, "wal_bytes": 1454114, "xact_commit": 28444}
+  with run 1: {"active_sessions_avg": 19.2, "active_sessions_max": 24, "blks_hit": 89894537, "blks_read": 6899324, "cpu_percent_avg": {"api": 70.7, "elasticsearch": 45.0, "postgres": 248.4}, "io_read_bytes": 42557612032, "io_reads": 4815405, "temp_bytes": 215919196, "wal_bytes": 1163104, "xact_commit": 14807}

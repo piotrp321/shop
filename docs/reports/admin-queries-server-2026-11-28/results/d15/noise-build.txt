@@ -1,0 +1,85 @@
+14:24:49 1688 confident_davinci=1614.37
+14:24:58 1496 confident_davinci=1428.27
+14:25:07 1432 confident_davinci=1232.30 sp-epic-rabbitmq-1=96.17 async-idx-m1-rabbitmq-1=57.40
+14:25:16 1986 confident_davinci=1954.84
+14:25:24 1772 confident_davinci=1734.76
+14:25:33 1600 confident_davinci=1572.95
+14:25:43 1585 confident_davinci=1438.83 sp-epic-rabbitmq-1=74.19
+14:25:51 1632 confident_davinci=1586.73
+14:26:00 491 confident_davinci=410.67
+14:26:08 289 confident_davinci=248.61
+14:26:16 264 confident_davinci=208.74
+14:26:23 1651 confident_davinci=1637.88
+14:26:31 359 confident_davinci=303.36
+14:26:39 325 confident_davinci=234.82 sp-epic-rabbitmq-1=76.99
+14:26:46 387 reverent_lumiere=125.78 confident_davinci=216.81
+14:26:54 364 confident_davinci=223.35 perf7-rabbitmq-1=106.94
+14:27:02 310 confident_davinci=217.46 async-idx-m1-rabbitmq-1=72.95
+14:27:09 219 confident_davinci=211.82
+14:27:16 328 confident_davinci=242.86 perf7-rabbitmq-1=73.60
+14:27:23 225 confident_davinci=221.03
+14:27:31 229 confident_davinci=220.99
+14:27:38 234 confident_davinci=215.55
+14:27:45 232 confident_davinci=223.14
+14:27:52 238 confident_davinci=217.84
+14:27:59 253 confident_davinci=246.56
+14:28:07 119 confident_davinci=111.04
+14:28:14 290 confident_davinci=105.32 sp-epic-rabbitmq-1=108.36 async-idx-m1-rabbitmq-1=71.27
+14:28:21 125 confident_davinci=109.74
+14:28:28 395 musing_sinoussi=127.35 confident_davinci=185.01 perf7-rabbitmq-1=75.54
+14:28:35 226 confident_davinci=132.73 async-idx-m1-rabbitmq-1=87.18
+14:28:42 174 confident_davinci=153.17
+14:28:50 132 confident_davinci=111.67
+14:28:57 126 confident_davinci=115.44
+14:29:04 6
+14:29:12 23
+14:29:19 9
+14:29:26 39
+14:29:33 16
+14:29:42 49
+14:29:49 10
+14:29:56 10
+14:30:03 21
+14:30:10 24
+14:30:18 13
+14:30:25 118 stupefied_diffie=110.38
+14:30:33 94 perf7-rabbitmq-1=64.58
+14:30:40 146 sp-epic-rabbitmq-1=67.34 async-idx-m1-rabbitmq-1=73.44
+14:30:47 11
+14:30:55 16
+14:31:02 27
+14:31:09 110 romantic_murdock=94.80
+14:31:16 111 romantic_murdock=97.33
+14:31:23 119 romantic_murdock=99.21
+14:31:31 1113 beautiful_ramanujan=1098.00
+14:31:38 434 beautiful_ramanujan=424.80
+14:31:45 427 beautiful_ramanujan=354.50 perf7-rabbitmq-1=67.20
+14:31:52 423 beautiful_ramanujan=351.98
+14:31:59 247 beautiful_ramanujan=239.44
+14:32:07 279 beautiful_ramanujan=246.27
+14:32:14 312 beautiful_ramanujan=228.53
+14:32:21 268 beautiful_ramanujan=260.96
+14:32:28 252 beautiful_ramanujan=231.00
+14:32:35 1429 beautiful_ramanujan=1418.92
+14:32:43 1283 beautiful_ramanujan=1245.32
+14:32:50 1413 beautiful_ramanujan=1402.12
+14:32:58 1288 beautiful_ramanujan=1228.90
+14:33:05 1381 beautiful_ramanujan=1217.80 musing_knuth=104.96
+14:33:14 429 beautiful_ramanujan=384.02
+14:33:22 233 beautiful_ramanujan=227.45
+14:33:29 331 beautiful_ramanujan=237.61 perf7-rabbitmq-1=74.91
+14:33:36 554 beautiful_ramanujan=480.68 sp-epic-rabbitmq-1=65.38
+14:33:44 249 beautiful_ramanujan=236.30
+14:33:51 289 beautiful_ramanujan=215.70 perf7-rabbitmq-1=64.50
+14:33:58 364 beautiful_ramanujan=211.88 sp-epic-rabbitmq-1=63.56 async-idx-m1-rabbitmq-1=76.01
+14:34:05 245 beautiful_ramanujan=228.83
+14:34:12 236 beautiful_ramanujan=227.18
+14:34:19 248 beautiful_ramanujan=231.59
+14:34:28 284 beautiful_ramanujan=247.52
+14:34:35 138 beautiful_ramanujan=113.19
+14:34:42 177 beautiful_ramanujan=110.37 perf7-rabbitmq-1=62.29
+14:34:49 262 beautiful_ramanujan=110.45 sp-epic-rabbitmq-1=64.29 async-idx-m1-rabbitmq-1=78.59
+14:34:57 143 beautiful_ramanujan=135.32
+14:35:04 122 beautiful_ramanujan=105.23
+14:35:11 154 beautiful_ramanujan=111.69
+14:35:18 128 beautiful_ramanujan=120.71

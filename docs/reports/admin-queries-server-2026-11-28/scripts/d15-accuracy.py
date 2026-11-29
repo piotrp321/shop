@@ -5,13 +5,13 @@ For every phrase: the exact number of `name ILIKE '%phrase%'` (the escaping of t
 `_count` of name.lc (keyword, lowercase), name_lower (native wildcard of the lowercased name) and name.ng (2-3-grams, phrase
 by positions) on the temporary indexes; for phrases with at most SET_LIMIT hits also the sets of ids; for one phrase the walk
 of all pages of 26 by search_after (no id twice, the same set); the bounded total of the first page (track_total_hits 10001).
-Run from the worktree of the stack (docker compose exec):  d15-accuracy.py OUT_FILE
+Run from the worktree of the stack (docker compose exec):  d15-accuracy.py OUT_FILE [PHRASES_JSON]  (a JSON list replaces PHRASES)
 """
 import json
 import subprocess
 import sys
 
-SET_LIMIT = 20000
+SET_LIMIT = 200000
 PHRASES = ["zzqqxx", "ravotar", "termos", "pro", "ka", "qx", "zx", "er", "#!#", "---", "a.b", "ab-cd", "bagażnik", "zupa",
            "rowerowa", "treningowe", "skała", "SKAŁA", "Skała", "nurkowania", "ŻÓŁ", "Łą", "%%", "_a", "a_", "\\\\", "a*b", "?",
            "  ", "pro ", " pro", "0,5", "1+", ": ", "-2", "x-"]
@@ -58,7 +58,8 @@ def ids_of(index, query, size=5000):
 
 def main():
     lines, counts = [], {}
-    for phrase in PHRASES:
+    phrases = json.load(open(sys.argv[2])) if len(sys.argv) > 2 else PHRASES
+    for phrase in phrases:
         count = int(pg("select count(*) from catalog_product where name ilike %s", like(phrase))[0])
         counts[phrase] = count
         row = [f"{phrase!r:14} pg {count:8}"]
@@ -76,7 +77,7 @@ def main():
         print(line, flush=True)
         lines.append(line)
     # The walk of all pages of 26 (the cursor of the panel) for the phrase with the most hits up to 5000.
-    phrase = max((p for p, c in counts.items() if c <= 5000), key=lambda p: counts[p])
+    phrase = max((p for p, c in counts.items() if 0 < c <= 5000), key=lambda p: counts[p])
     for name, (index, build) in VARIANTS.items():
         seen, after, pages = [], None, 0
         while True:
