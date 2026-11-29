@@ -266,10 +266,11 @@ postgres:
 # Redis keeps sessions and the counters of the rate limiters, and every key has a TTL but none is a cache: a key that disappears is a user
 # logged out or a limit that opens. So maxmemory with the policy noeviction (set in the arguments of the container, as in compose): a full Redis
 # refuses writes and answers reads, instead of being killed by the limit of the pod and losing everything. The pod needs 2 x maxmemory + overhead
-# (the copy of the pages while the RDB is written); the size is a start, to be measured with MEMORY USAGE of the sessions and the limiters
+# (the copy of the pages while the RDB is written). 512 MB: a session takes 3.6 KB and lives 30 minutes without activity, so the 60 000
+# users active at once of docs/vision.md hold about 216 MB of sessions; the rest is room for the logins, the limiters and the fragmentation
 # (docs/features/runtime-config/spec.md, "Redis").
 redis:
-  maxmemory: 128mb
+  maxmemory: 512mb
 
 # imgproxy takes 2 workers per CPU it sees by default (16 on the server, more on a machine with more cores), each with an image of up to 50 MP in memory.
 imgproxy:
@@ -298,7 +299,7 @@ load:
 # Requests and limits per service; the profiles override them as a whole.
 resources:
   postgres: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
-  redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
+  redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 1152Mi } }
   elasticsearch: { requests: { cpu: 500m, memory: 1536Mi }, limits: { memory: 2Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
@@ -316,8 +317,12 @@ resources:
   varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   # The containers of the backup (pg_dump, rclone, restic).
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
-  # Jobs, the cron job and the waiting initContainers.
+  # The Jobs and the CronJobs that change data or run the code of the api on many rows.
   job: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 1Gi } }
+  # The CronJobs that only check (rate-limit-check, queue-check: 23 and 27 MiB at their peak).
+  check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  # The initContainers that wait (nc, kubectl rollout status, doctrine:migrations:up-to-date: 6 to 35 MiB at their peak).
+  init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
   # The generator of the demo data (CronJob demo-data): several PHP processes at once, each with the memory limit of the api.
   demoData: { requests: { cpu: 500m, memory: 512Mi }, limits: { memory: 2Gi } }
   # k6 of the CronJob load (the same in every profile: the measurement of the load runs on the resources of prod).

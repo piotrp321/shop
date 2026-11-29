@@ -13,12 +13,16 @@ worf.pl, jest oznaczone jako otwarte.
 
 ### Zasady
 
-- **Z1 (D1, wariant A).** `requests.memory` to szczyt pamięci nieodzyskiwalnej (`anon`, `shmem`, jądro) z zapasem 25%,
-  nie mniej niż wymaga konfiguracja. `limits.memory` to request plus zmierzone chwilowe alokacje; cache plików w limicie
-  mają tylko Postgres i Elasticsearch. Suma limitów wszystkich podów, które mogą istnieć naraz, plus system (2,8 GiB)
-  i rezerwa węzła (1 GiB) mieści się w 22,9 GiB. Pilnuje tego `infra/k8s/tests/budget.py`. W15 mierzy pamięć
-  nieodzyskiwalną względem requestu, cache plików bez progu (D4).
-- **Z2.** Requesty CPU to wagi, bez limitów CPU na ścieżce żądania. Suma requestów ≤ 7 vCPU.
+- **Z1 (D1).** `requests.memory` to zmierzony szczyt zużycia z zapasem, nie mniej niż wymaga konfiguracja (sterta JVM,
+  `shared_buffers` z `maintenance_work_mem` × procesy Postgresa, `maxmemory` Redisa, cache Varnisha). `limits.memory` to
+  pułap jednej usługi z zapasem nad szczytem; Postgres i Elasticsearch mają w nim cache plików. Requesty wszystkich podów,
+  które mogą istnieć naraz, z monitoringiem, systemem (2,8 GiB) i rezerwą węzła (1 GiB) mieszczą się w 22,9 GiB.
+  Suma limitów może przekroczyć węzeł (kontrolowany overcommit): limit poda jest co najmniej requestem i najwyżej
+  pamięcią, którą węzeł daje podom (19,1 GiB). Pilnuje tego `infra/k8s/tests/budget.py`. Skutek overcommitu obserwujemy
+  w metrykach (restarty i OOM kontenerów, `container_memory_rss` i `container_memory_cache`, PSI pamięci węzła), nie liczymy go.
+  W15 mierzy pamięć nieodzyskiwalną względem requestu, cache plików bez progu (D4).
+- **Z2.** Requesty CPU to wagi typowego zużycia, nie szczytu, bez limitów CPU na ścieżce żądania. Pody stałe i generator
+  ≤ 7 vCPU, z Jobami i podami `maxSurge` wdrożenia ≤ 8 vCPU, więc każdy scenariusz da się zaplanować.
 - **Z3.** Ustawienie różni się od domyślnego tylko wtedy, gdy pomiar pokazuje problem, który usuwa, albo domyślna
   wartość jest sprzeczna z limitem kontenera lub zależy od liczby CPU.
 - **Z4.** Ustawienia Postgresa niezależne od pamięci są w `infra/postgres/postgresql.conf` (compose i chart); zależne od
@@ -27,29 +31,25 @@ worf.pl, jest oznaczone jako otwarte.
 - **Z6.** Bez nowych usług: bez PgBouncera, huge pages, eksportera Varnisha i Redisa. Pomiar natywnymi widokami
   i komponentami Alloy (D7).
 
-### Budżet pamięci (limity, GiB)
+### Budżet requestów
 
-Węzeł 22,9, system 2,8, rezerwa 1 (raport §9). Wartości z `infra/k8s/environments/prod/values.yaml`. Pod liczy się jak
-w Kubernetesie (większy z sumy kontenerów i największego init containera), a scenariusze to zbiory podów, które mogą istnieć
-naraz (`infra/k8s/tests/budget.py`): `ordinary` (pody stałe, monitoring i CronJoby, które mogą biec naraz według harmonogramów),
-`reindex`, `generator` (limit Joba 4) i `deployment wave N` (Joby wersji fali i `maxSurge` jej Deploymentów).
+Wartości z `infra/k8s/environments/prod/values.yaml`, scenariusze z `infra/k8s/tests/budget.py`: `ordinary` (pody stałe,
+monitoring i CronJoby, które mogą biec naraz według harmonogramów), `reindex`, `generator` i `deployment wave N` (Joby
+wersji fali i `maxSurge` jej Deploymentów). Pod liczy się jak w Kubernetesie (większy z sumy kontenerów i największego init
+containera).
 
-| Scenariusz | Suma z systemem i rezerwą | Wobec węzła |
+| Scenariusz | Pamięć z systemem i rezerwą (z 22,9 GiB) | CPU (z 8 vCPU) |
 |---|---|---|
-| pody stałe 16,375 + monitoring 1,375 + system i rezerwa 3,8 (bez CronJobów) | 21,55 | zapas 1,35 |
-| `ordinary` (+ 4 CronJoby po 1) | 25,55 | +2,65 |
-| `reindex` | 26,55 | +3,65 |
-| `generator` | 29,55 | +6,65 |
-| `deployment wave -1`, `0`, `1`, `2`, `3` | 25,80; 28,55; 32,17; 26,55; 27,55 | +2,90; +5,65; +9,27; +3,65; +4,65 |
+| `ordinary` | 16,18 | 5,90 (pody stałe 5,66 z 7) |
+| `reindex` | 16,43 | 6,00 |
+| `generator` | 16,68 | 6,15 (z generatorem 5,91 z 7) |
+| `deployment wave -1`, `0`, `1`, `2`, `3` | 16,21; 16,93; 17,93; 16,43; 16,68 | 5,95; 6,20; 7,85; 6,00; 6,10 |
 
-Requesty pamięci: ok. 3,9 GiB usług poza Postgresem i Elasticsearchem (raport §5.1; Varnish 320 Mi: cache 256M i narzut)
-plus Postgres 1 GiB i Elasticsearch 3 GiB.
-
-### Budżet CPU
-
-Requesty (raport §5.4): Elasticsearch 2,4, Postgres 1,25, API 1, sklep 0,5, Keycloak, imgproxy i generator po 0,25,
-workery, RabbitMQ, Varnish i Garage po 0,1, Redis, Mailpit i admin po 0,05; razem 6,55, z monitoringiem 0,36 to 6,91 z 7 vCPU.
-Limitów CPU nie ma. Szczyty z `server`: Postgres 2,3 rdzenia i Keycloak 3,8 przy generatorze (raport §1.3).
+Główne requesty pamięci: Elasticsearch 3 GiB (sterta 2 GiB), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
+3 × 128 MB i procesy), Keycloak 1,75 GiB, cztery repliki `worker-indexing` 1 GiB, API, sklep, RabbitMQ i Redis po 0,5 GiB.
+Limity: Elasticsearch 5 GiB, Postgres 4 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
+dają razem 20 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
+sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,1 (poza przebudową bezczynne), pozostałe 0,02–0,1.
 
 ### Budżet połączeń Postgresa
 
@@ -74,13 +74,15 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | Postgres `log_lock_waits`, `log_error_verbosity`, `log_min_error_statement` | on, `terse`, `panic` | blokady widoczne w logu, a wartości kluczy, wiersze `COPY` i tekst zapytań poza logiem | spec, „Dane w logach i metrykach” |
 | Postgres `wal_compression`, `max_wal_size`, `checkpoint_timeout` | `lz4`, 8 GB, 15 min | 81 z 89 checkpointów wymuszonych na `medium`, ok. 2 815 w 10 h na `server` | raport §1.5, §2.3, §5.3 |
 | Postgres `maintenance_work_mem`, `autovacuum_work_mem` | 256 MB, 128 MB | indeksy i VACUUM tabel 10 mln wierszy; 4 procesy generatora wchodzą w request (z konfiguracji, bez pomiaru budowy indeksu) | raport §5.3 |
-| Postgres `shared_buffers`, `effective_cache_size` | 1 GB, 3 GB (start) | −82% odczytów bloków i weryfikator 2,8–5 razy krótszy na `medium`; ostateczne w D2 | raport §3.1, §8 |
+| Postgres `shared_buffers`, `effective_cache_size`, limit | 1 GB, 3 GB, 4 GiB | −82% odczytów bloków i weryfikator 2,8–5 razy krótszy na `medium` (D2) | raport §3.1, §8 |
+| autovacuum `catalog_product` | 1% wierszy (vacuum, insert, analyze) zamiast 20% | po generatorze próg 20% nie przyszedł, mapa widoczności 75%, ścieżki index-only 85–118 s zamiast 1,3 s po VACUUM | raport §10.4 (PERF-7) |
+| Elasticsearch sterta, limit | 2 GiB, 5 GiB | cache plików 2,3 zamiast 1,4 GiB usunął błędy burstu W8 lokalnie, sterta 3 GiB nic nie zmieniła (D3) | raport §10.1 |
 | Postgres `/dev/shm` | 1 GiB | zapytania równoległe używają `posix`; domyślne 64 MB kończy je błędem | spec, „Postgres” |
 | `statement_timeout` API | 3 s; 90 s dla sześciu tras (lista w `apps/api/config/services.yaml`) | `max_exec_time` ścieżek sklepu ≤ 4 ms; trasy panelu i mapy strony rosną z tabelą | raport §5.3, spec |
 | `statement_timeout` workerów | 60 s | najdłuższe zapytanie reindeksu 100 ms; każdy handler pracuje na jednej encji albo partii | raport §4.2, §6 |
 | `idle_in_transaction_session_timeout` | 60 s (API, workery) | zabity proces nie trzyma blokad `FOR UPDATE` | spec |
 | `lock_timeout` migracji | 5 s, bez limitu dla `CONCURRENTLY` | DDL czekający na blokadę nie zatrzymuje ruchu; limit zostawiłby nieważny indeks | spec |
-| Redis `maxmemory`, `maxmemory-policy` | 128 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; bez limitu OOM kasuje wszystkie | raport §5.1, §9 |
+| Redis `maxmemory`, `maxmemory-policy` | 512 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; sesja 3,6 KB przez 30 min bezczynności, więc 60 tys. aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB sesji | raport §10.2 |
 | `num_threads` FrankenPHP | 16 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
 | `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu; request poda 320 Mi (cache i narzut) | raport §4.3, §9 |
@@ -91,25 +93,20 @@ bez limitu (alert `RateLimitsOff`), a sklep odpowiada 503 na nowe logowanie.
 
 ## Uzasadnienie
 
-- Suma limitów w węźle zamiast nadprzydziału (wariant B): każda cgroupa odzyskuje własny cache, a kubelet nie dochodzi do
-  progu eksmisji. Wariant B wymaga rezerw kubeleta i zmiany k3s, więc wchodzi tylko, gdy pomiar na `server` pokaże za mało cache.
+- Budżet requestów zamiast sumy limitów: harmonogram planuje pody według requestów, więc requesty w węźle gwarantują,
+  że każdy scenariusz się uruchomi. Suma limitów w węźle wymagała limitów bliskich szczytom i zatrzymywania podów przy
+  generatorze; overcommit z obserwacją presji pamięci jest typową praktyką Kubernetesa i nie ogranicza funkcji ani workerów.
 - Brak limitów CPU zostawia ścieżkę żądania bez throttlingu; wagi z requestów rozstrzygają rywalizację z workerami i Jobami.
 - `statement_timeout` zwalnia wątek API i połączenie, bo zapytanie, którego klient już nie czeka, inaczej biegnie
   w bazie bez końca. Wyjątek 90 s to limit jednej instrukcji, nie żądania.
 
 ## Konsekwencje
 
-- Zmiana pamięci usługi, liczby wątków albo puli połączeń zmienia budżet w tym ADR i test `budget.py` w tym samym PR.
+- Zmiana zasobów usługi, liczby replik, wątków albo puli połączeń zmienia ten ADR i przechodzi test `budget.py` w tym samym PR.
 - Zmiana `postgresql.conf` restartuje Postgresa; wdrożenie za zgodą właściciela.
-- Wartości Postgresa i Elasticsearcha i okno generatora są otwarte:
-  - **D2/D3:** limit i request Postgresa (dziś 2 GiB i 1 GiB), sterta i limit Elasticsearcha (dziś `-Xmx2g`, 4 GiB) czekają
-    na pomiar PERF-2B na worf.pl; wariant startowy Postgresa 3,75 GiB zmierzono tylko na `medium` (raport §8).
-    Do tego czasu test budżetu zgłasza, że Postgres ma poniżej tego, co bierze jego konfiguracja (ok. 2,6 GiB).
-  - **Scenariusze z Jobami:** reguła sumy limitów jest niespełniona w każdym scenariuszu z CronJobami, reindeksem, generatorem
-    i wdrożeniem (tabela wyżej), także w `ordinary`; testy `test_prod_fits_the_server*` zostają czerwone do decyzji właściciela razem
-    z D2/D3, bez mechanizmu zatrzymywania podów. Ochrona generatora to request 384 Mi, który ustawia go jako pierwszego do eksmisji,
-    nie gwarancja z reguły (raport §9).
-  - **Limity Joba generatora i zadań cyklicznych:** 4 GiB (szczyt `anon` 182 MiB na `server`) i 1 GiB czekają na
-    reprezentatywny pomiar.
-  - **Niepotwierdzone na `server`:** W15 w definicji D4, szczyt dysku, W14 i pomiar W3, W5, W6 po zmianie czekają na
-    wdrożenie i zgodę właściciela; wynik `medium` ich nie zamyka.
+- Przy overcommicie pod ponad swoim requestem może dostać OOM albo eksmisję, gdy węzłowi zabraknie pamięci; widać to
+  w restartach, OOM i PSI pamięci. Wartości są konfiguracją startową: koryguje je strojenie na worf.pl pod ruchem k6
+  i pomiar akceptacyjny PERF-9.
+- Niepotwierdzone na `server`: W8 (lokalny wynik nie zamyka kryterium produkcyjnego), W15 w definicji D4, szczyt dysku,
+  W14 i W3, W5, W6 po zmianie. Strony głębokie i frazy (W1) nie zależą lokalnie od pamięci: należą do optymalizacji
+  wyszukiwarki.

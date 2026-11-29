@@ -42,7 +42,7 @@ services:
     image: redis:8.10.3
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction"]
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis-data:/data
     healthcheck:

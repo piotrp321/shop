@@ -1,20 +1,15 @@
-# The server: one node with 8 vCPU and 22.9 GiB of RAM, no swap, behind Cloudflare. `make check` holds this budget
-# (docs/features/runtime-config/spec.md, Z1, Z2 and D1 variant A; the rule is infra/k8s/tests/budget.py, the numbers behind the values are
-# in docs/reports/runtime-config-baseline-2026-11-27.md, 5 and 9):
-#   - request of the memory = the memory that cannot be reclaimed (anon, shmem, kernel) at its measured peak with a quarter to spare, and not
-#     less than the configuration needs (the heap of a JVM, shared_buffers + maintenance_work_mem of Postgres, maxmemory of Redis);
-#   - limit of the memory = the request + the transient allocations that were measured (the heaviest requests at once, the fork of Redis).
-#     Only Postgres and Elasticsearch get a cache of files in their limit; for another service a limit above that is an error;
-#   - the limits of every pod that can exist at once (a pod counts as the larger of its containers and its largest init container) +
-#     the monitoring + the system (k3s, the kernel, Argo CD: 2.8 GiB) + the reserve of the node (1 GiB) <= 22.9 GiB, so that all of them
-#     at their limits fit in the memory and the kubelet never evicts for lack of it. The scenarios are named in tests/budget.py: the
-#     ordinary work (with the CronJobs that can run at once by their schedules), the reindex, the generator of the demo data at its
-#     full limit of 4 GiB, and a deployment (the Jobs of a version of one wave and the maxSurge pods of its Deployments);
-#   - the requests of the CPU are weights, no limit of CPU on the path of a request (no throttling): up to 7 vCPU of the 8, monitoring and
-#     the generator included.
-# Waiting for the decisions D2 and D3, which come after the measurement of PERF-2 B: the heap and the limit of Elasticsearch, and the limit,
-# shared_buffers and effective_cache_size of Postgres below keep their earlier values, and the test of the budget says so (Postgres is
-# below what its configuration takes).
+# The server: one node with 8 vCPU and 22.9 GiB of RAM, no swap, behind Cloudflare. The rule of the requests and the limits
+# (docs/features/runtime-config/spec.md, Z1, Z2 and D1; `make check` holds it with infra/k8s/tests/budget.py, the measured numbers behind
+# the values are in docs/reports/runtime-config-baseline-2026-11-27.md, 5, 9 and 10):
+#   - request of the memory = what the service uses at its measured peak, with a margin, and not less than its configuration needs (the
+#     heap of a JVM, shared_buffers + maintenance_work_mem of Postgres, maxmemory of Redis, the cache of Varnish);
+#   - the requests of every pod that can exist at once (the ordinary work with the CronJobs that can run together, the reindex, the
+#     generator, a wave of a deployment) + the monitoring + the system (k3s, the kernel, Argo CD: 2.8 GiB) + the reserve of the node (1 GiB)
+#     <= 22.9 GiB, and the requests of the CPU up to 7 vCPU of the 8 (the generator included), 8 with the Jobs: every scenario can be scheduled;
+#   - limit of the memory = the ceiling of one service, with room above its peak. Their sum may exceed the node (overcommit): what that costs
+#     is watched in the metrics of the monitoring (the restarts and the OOM kills of the containers, container_memory_rss and container_memory_cache, the memory
+#     PSI of the node), not computed. No limit of CPU on the path of a request (no throttling).
+# The values are a start: the tuning on worf.pl under the k6 traffic and PERF-9 correct them.
 
 global:
   domain: worf.pl
@@ -115,24 +110,21 @@ alerts:
   enabled: true
 
 elasticsearch:
-  # The heap waits for D3 (the smallest one that keeps the heap after GC below 75% and no breaker under the load W8 on the index of the
-  # server, from the measurement of PERF-2 B); the limit below waits for D2 and D3 together.
+  # 2 GiB of heap and a limit of 5 GiB (D3): the rest of the limit is the cache of the files of the index. On the local server profile a
+  # cache of 2.3 GiB instead of 1.4 GiB removed the errors of the burst W8, and a larger heap changed nothing (the report, 10.1).
   javaOpts: -Xms2g -Xmx2g
   # 5 s is a conditional decision: it stands only if the measurement W16 together with PERF-6 confirms it
   # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
   refreshInterval: 5s
 
-# The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2). These two and the limit of the pod
-# (resources.postgres) wait for D2 and D3, which come after the measurement of PERF-2 B: the starting configuration measured on `medium`
-# (docs/reports/runtime-config-baseline-2026-11-27.md, 8) is a limit of 3.75 GiB, 25% of it for shared_buffers and 3 GB of
-# effective_cache_size. They keep their earlier values until then, and with them the pod holds less than its configuration takes (about
-# 2.6 GiB: shared_buffers + 4 x maintenance_work_mem + 3 x autovacuum_work_mem + the processes), which the test of the budget reports.
+# The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2): shared_buffers 1 GB in a limit of
+# 4 GiB, and effective_cache_size 3 GB, what the limit leaves for the cache of the files (the start variant of the report, 8).
 postgres:
   sharedBuffers: 1GB
   effectiveCacheSize: 3GB
 
-# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four, the most the
-# budget of the node fits: test_prod_fits_the_server; docs/features/async-indexing/spec.md, criterion 12).
+# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four;
+# docs/features/async-indexing/spec.md, criterion 12). Their requests count in every scenario of the budget.
 workers:
   indexing:
     replicas: 4
@@ -142,27 +134,27 @@ keycloak:
   # E-mail verification, password reset and create-admin go out through Brevo.
   mail: brevo
 
-# Requests and limits: the rule is in the header. The sources of the numbers: docs/reports/runtime-config-baseline-2026-11-27.md, 5.1 and 5.4
-# (memory and CPU of the services other than Postgres and Elasticsearch, the measured peaks of `medium` and `server`). The CPU of Postgres and
-# Elasticsearch is the proposal of 5.4; their memory waits for D2 and D3 (above).
+# Requests and limits: the rule is in the header; the sources of the numbers are the report, 5.1, 5.4, 9 and 10. The requests of the CPU
+# are the usual use, not the peak (Elasticsearch took up to 2.2 cores under the load of PERF-2 B): a weight, so that the steady pods, the
+# CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU.
 resources:
-  postgres: { requests: { cpu: 1250m, memory: 1Gi }, limits: { memory: 2Gi } }
-  # The request is maxmemory (128 MiB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
-  redis: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
-  elasticsearch: { requests: { cpu: 2400m, memory: 3Gi }, limits: { memory: 4Gi } }
+  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 4Gi } }
+  # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
+  redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
+  elasticsearch: { requests: { cpu: 1500m, memory: 3Gi }, limits: { memory: 5Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
-  # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; no allowance above the request.
+  # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
   keycloak: { requests: { cpu: 250m, memory: 1792Mi }, limits: { memory: 1792Mi } }
   mailpit: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 256Mi } }
-  # 242 MiB at 16 of the heaviest requests at once (the panel export and the image upload are measured by the test of task 4): the limit
-  # stays 2 GiB, below the 16 x 256M of memory_limit that the threads could take.
-  api: { requests: { cpu: "1", memory: 384Mi }, limits: { memory: 2Gi } }
+  # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it; the limit stays 2 GiB, below the 16 x 256M
+  # of memory_limit that the threads could take.
+  api: { requests: { cpu: 750m, memory: 512Mi }, limits: { memory: 2Gi } }
   worker: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 640Mi } }
   workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild; the limit is that of worker-commands (the PHP process ends at 192 MB after a
-  # message). Four replicas, the most the criterion of the rebuild measures, count in every scenario of the budget (case prod-indexing).
-  workerIndexing: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 384Mi } }
+  # message). The CPU is a weight: the replicas are idle outside a rebuild, and in one they yield to the shop.
+  workerIndexing: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (small-fixes spec, D4).
   store: { requests: { cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
@@ -173,7 +165,9 @@ resources:
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
-  # The generator of the demo data (a Job, in the scenario generator of the budget): 304 MiB at its peak on `medium`, 182 MiB on the server; the 2.4 GiB of
-  # cache that it fills are temporary files that the kernel reclaims. The limit of 4 GiB stays until a representative measurement; the
-  # request is its peak with a quarter to spare, so that under pressure it is the first pod to go, before Postgres and Elasticsearch.
-  demoData: { requests: { cpu: 250m, memory: 384Mi }, limits: { memory: 4Gi } }
+  check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
+  init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
+  # The generator of the demo data (a Job, in the scenario generator of the budget): 402 MiB at its peak on the server profile (the report,
+  # 10.4); the cache that it fills are temporary files that the kernel reclaims. The request is its peak with a quarter to spare, the limit
+  # of 4 GiB the room of a larger profile.
+  demoData: { requests: { cpu: 250m, memory: 512Mi }, limits: { memory: 4Gi } }

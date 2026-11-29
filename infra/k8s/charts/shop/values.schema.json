@@ -797,6 +797,8 @@
         "varnish",
         "backup",
         "job",
+        "check",
+        "init",
         "demoData",
         "k6"
       ],
@@ -1072,6 +1074,42 @@
           }
         },
         "job": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "check": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "init": {
           "type": "object",
           "required": [
             "requests"

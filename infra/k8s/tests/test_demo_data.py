@@ -190,7 +190,7 @@ class AccessTest(unittest.TestCase):
     def test_prod_gives_it_the_resources_of_the_values_of_the_server(self):
         # The request is the peak of `medium` (304 MiB) with a quarter to spare and 250m of CPU (runtime-config report, 5.1 and 5.4); the limit
         # of 4 GiB stays until a representative measurement.
-        self.assertEqual({"requests": {"cpu": "250m", "memory": "384Mi"}, "limits": {"memory": "4Gi"}}, container("prod")["resources"])
+        self.assertEqual({"requests": {"cpu": "250m", "memory": "512Mi"}, "limits": {"memory": "4Gi"}}, container("prod")["resources"])
 
 
 class PhotoPoolSecretTest(unittest.TestCase):
