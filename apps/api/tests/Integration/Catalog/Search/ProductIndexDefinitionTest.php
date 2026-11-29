@@ -73,6 +73,8 @@ final class ProductIndexDefinitionTest extends TestCase
         self::assertSame(['type' => 'keyword', 'index' => false], self::at($properties, 'name_order'));
         self::assertSame(['type' => 'long'], self::at($properties, 'updated_at'));
         self::assertSame(['type' => 'boolean'], self::at($properties, 'has_images'));
+        // The version of the product: only its doc values are read (docvalue_fields), never searched.
+        self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
         $ngram = self::at($properties, 'name', 'fields', 'ng');
         self::assertIsArray($ngram);
         self::assertSame('text', $ngram['type'] ?? null);
@@ -134,6 +136,22 @@ final class ProductIndexDefinitionTest extends TestCase
             1,
             $this->countMatching(['bool' => ['filter' => [['term' => ['has_images' => true]]]]]),
         );
+    }
+
+    public function testTheVersionOfTheProductIsReadFromTheDocValues(): void
+    {
+        $this->maintenance()->setup();
+        $this->indexer()->index(self::document(productVersion: 7));
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
+            '_source' => false,
+            'docvalue_fields' => ['product_version'],
+            'query' => ['ids' => ['values' => [self::ID]]],
+        ]]);
+        \assert($response instanceof Elasticsearch);
+
+        self::assertSame([7], self::at($response->asArray(), 'hits', 'hits', '0', 'fields', 'product_version'));
     }
 
     public function testThePathOfTheMainCategoryIsStoredAsTheSortKeyAndReadBack(): void
@@ -417,7 +435,7 @@ final class ProductIndexDefinitionTest extends TestCase
      * @param list<VariantDocument>|null           $variants
      * @param array{key: string, alt: string}|null $mainImage
      */
-    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published, string $name = 'Kurtka puchowa', string $id = self::ID, int $updatedAt = 0, ?array $mainImage = null): ProductDocument
+    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published, string $name = 'Kurtka puchowa', string $id = self::ID, int $updatedAt = 0, ?array $mainImage = null, int $productVersion = 0): ProductDocument
     {
         return new ProductDocument(
             id: $id,
@@ -439,6 +457,7 @@ final class ProductIndexDefinitionTest extends TestCase
             fromGross: $fromGross,
             status: $status,
             updatedAt: $updatedAt,
+            productVersion: $productVersion,
         );
     }
 }

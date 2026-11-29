@@ -50,6 +50,7 @@ final class ProductIndexSourceTest extends TestCase
         self::assertSame(ProductNameOrder::of('Kurtka puchowa'), $source['name_order']);
         self::assertSame(1_764_417_296_123_456, $source['updated_at']);
         self::assertFalse($source['has_images']);
+        self::assertSame(7, $source['product_version']);
     }
 
     public function testAProductWithAnImageHasImages(): void
@@ -65,9 +66,11 @@ final class ProductIndexSourceTest extends TestCase
         $source = ProductIndexDefinition::source($document);
 
         self::assertSame(1_764_417_296_123_456, ProductIndexDefinition::document($source)->updatedAt);
+        self::assertSame(7, ProductIndexDefinition::document($source)->productVersion);
 
-        unset($source['updated_at']);
+        unset($source['updated_at'], $source['product_version']);
         self::assertSame(0, ProductIndexDefinition::document($source)->updatedAt);
+        self::assertSame(0, ProductIndexDefinition::document($source)->productVersion);
     }
 
     public function testTheVariantsKeepTheirOptionsWithoutNestedPairs(): void
@@ -219,6 +222,7 @@ final class ProductIndexSourceTest extends TestCase
             fromGross: $fromGross,
             status: $status,
             updatedAt: 1_764_417_296_123_456,
+            productVersion: 7,
         );
     }
 
