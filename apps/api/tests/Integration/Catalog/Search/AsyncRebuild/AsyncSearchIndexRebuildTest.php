@@ -453,8 +453,10 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
         $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
         self::assertNotNull($run);
-        foreach ($this->drain('indexing') as $envelope) {
-            $this->handle($envelope);
+        while ([] !== ($envelopes = $this->drain('indexing'))) {
+            foreach ($envelopes as $envelope) {
+                $this->handle($envelope);
+            }
         }
         self::assertSame(SearchRebuildStatus::Finalizing, $this->runs->get($run->id)?->status);
         IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, ProductIndexDefinition::DOCUMENT_VERSION + 1);
