@@ -32,9 +32,10 @@ final readonly class ProductIndexDefinition
      * field, a token, a derived value), so that a rebuild never activates an index written partly by another version of
      * the code (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu"); ProductDocumentVersionTest pins the
      * _source of each version. It is not part of the hash: an index without _meta.document_version was created before
-     * the field existed and holds the documents of version 1, so adding the field rebuilds nothing.
+     * the field existed and holds the documents of version 1, so it is current only for code of version 1.
+     * Version 2: the fields of the admin list (name_order, updated_at, has_images, product_version).
      */
-    public const int DOCUMENT_VERSION = 1;
+    public const int DOCUMENT_VERSION = 2;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';

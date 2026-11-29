@@ -216,6 +216,8 @@ Elasticsearcha.
 - Nowa kolejka, worker ani wiadomość nie powstają.
 - Zmiana mapowania zmienia skrót definicji. Jedna pełna przebudowa istniejącym mechanizmem (`catalog:reindex
   --async`, przebieg, finalizacja, przełączenie aliasów) wypełnia pola. Na worf.pl wymaga zgody właściciela.
+- Pola panelu (`name_order`, `updated_at`, `has_images`, `product_version`) to wersja dokumentu 2
+  (`ProductIndexDefinition::DOCUMENT_VERSION`, `docs/features/async-indexing/spec.md`, „Wersja formatu dokumentu”).
 - Klucze ICU dla 10 mln nazw liczą się w PHP ok. 25 s (zmierzone razem z odczytem), wobec 7,27 h przebudowy.
 - PERF-6 (wersja z sekwencji, dwa `_bulk` z `wait_for`, reindeks poddrzewa dla wszystkich statusów) dotyczy tego
   samego dokumentu bez zmian.
