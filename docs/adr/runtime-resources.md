@@ -97,7 +97,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | autovacuum `catalog_product` | 1% wierszy (vacuum, insert, analyze) zamiast 20% | po generatorze próg 20% nie przyszedł, mapa widoczności 75%, ścieżki index-only 85–118 s zamiast 1,3 s po VACUUM | raport §10.4 (PERF-7) |
 | Elasticsearch sterta, limit | 2 GiB, 8 GiB | cache plików 2,3 zamiast 1,4 GiB usunął błędy burstu W8 lokalnie, sterta 3 GiB nic nie zmieniła; przy 4 GiB OOM pod samym ruchem sklepu W1 (PERF-7) (D3) | raport §10.1 |
 | Postgres `/dev/shm` | 1 GiB | zapytania równoległe używają `posix`; domyślne 64 MB kończy je błędem | spec, „Postgres” |
-| `statement_timeout` API | 3 s; 90 s dla sześciu tras (lista w `apps/api/config/services.yaml`) | `max_exec_time` ścieżek sklepu ≤ 4 ms; trasy panelu i mapy strony rosną z tabelą | raport §5.3, spec |
+| `statement_timeout` API | 3 s; 90 s dla trzech tras (lista w `apps/api/config/services.yaml`) | `max_exec_time` ścieżek sklepu ≤ 4 ms; trasy panelu i mapy strony rosną z tabelą | raport §5.3, spec |
 | `statement_timeout` workerów | 60 s | najdłuższe zapytanie reindeksu 100 ms; każdy handler pracuje na jednej encji albo partii | raport §4.2, §6 |
 | `idle_in_transaction_session_timeout` | 60 s (API, workery) | zabity proces nie trzyma blokad `FOR UPDATE` | spec |
 | `lock_timeout` migracji | 5 s, bez limitu dla `CONCURRENTLY` | DDL czekający na blokadę nie zatrzymuje ruchu; limit zostawiłby nieważny indeks | spec |
