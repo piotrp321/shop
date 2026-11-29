@@ -35,8 +35,9 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
     private const string PRODUCT_IMAGES = 'Version20261115150000IndexCatalogProductWithoutImages';
     private const string ORDER_PAYMENTS = 'Version20261115160100IndexOrderPaidAt';
     private const string CUSTOMER_SEARCH = 'Version20261116090100IndexCustomerSearch';
-    private const string PRODUCT_BIGRAMS = 'Version20261127100000IndexCatalogProductNameBigrams';
-    private const string PRODUCT_CATEGORY = 'Version20261128100000IndexCatalogProductByCategory';
+    private const string PRODUCT_CATEGORY = 'Version20261129130000DropCatalogProductPostgresListIndexes';
+    private const string ORDER_SEARCH_BIGRAMS = 'Version20261129100100IndexOrderSearchBigrams';
+    private const string CUSTOMER_SEARCH_BIGRAMS = 'Version20261129100200IndexCustomerSearchBigrams';
 
     private Connection $connection;
     private string $migrationClass = '';
@@ -82,37 +83,29 @@ final class ConcurrentIndexMigrationsTest extends KernelTestCase
             ['ordering_order_paid_at_idx' => '(paid_at) WHERE paid_at IS NOT NULL'],
             ['ordering_order_paid_at_idx' => 'USING btree (paid_at) WHERE (paid_at IS NOT NULL)'],
         ];
-        yield 'the product index of the bigrams of the name' => [
-            self::PRODUCT_BIGRAMS,
-            'catalog_product',
-            ['catalog_product_name_bigrams_idx' => 'USING gin (catalog_name_bigrams(name))'],
-            ['catalog_product_name_bigrams_idx' => 'USING gin (catalog_name_bigrams((name)::text))'],
-        ];
-        yield 'the product indexes of a category' => [
+        yield 'the product index of the category' => [
             self::PRODUCT_CATEGORY,
             'catalog_product',
-            [
-                'catalog_product_category_name_id_idx' => '(primary_category_id, name, id)',
-                'catalog_product_category_updated_at_id_idx' => '(primary_category_id, updated_at, id)',
-                'catalog_product_category_draft_name_id_idx' => "(primary_category_id, name, id) WHERE status = 'draft'",
-                'catalog_product_category_draft_updated_at_id_idx' => "(primary_category_id, updated_at, id) WHERE status = 'draft'",
-                'catalog_product_category_without_images_name_id_idx' => "(primary_category_id, name, id) WHERE images = '[]'::jsonb",
-                'catalog_product_category_without_images_updated_at_id_idx' => "(primary_category_id, updated_at, id) WHERE images = '[]'::jsonb",
-            ],
-            [
-                'catalog_product_category_name_id_idx' => 'USING btree (primary_category_id, name, id)',
-                'catalog_product_category_updated_at_id_idx' => 'USING btree (primary_category_id, updated_at, id)',
-                'catalog_product_category_draft_name_id_idx' => "USING btree (primary_category_id, name, id) WHERE ((status)::text = 'draft'::text)",
-                'catalog_product_category_draft_updated_at_id_idx' => "USING btree (primary_category_id, updated_at, id) WHERE ((status)::text = 'draft'::text)",
-                'catalog_product_category_without_images_name_id_idx' => "USING btree (primary_category_id, name, id) WHERE (images = '[]'::jsonb)",
-                'catalog_product_category_without_images_updated_at_id_idx' => "USING btree (primary_category_id, updated_at, id) WHERE (images = '[]'::jsonb)",
-            ],
+            ['catalog_product_primary_category_id_idx' => '(primary_category_id)'],
+            ['catalog_product_primary_category_id_idx' => 'USING btree (primary_category_id)'],
         ];
         yield 'the customer indexes of the search by fragment' => [
             self::CUSTOMER_SEARCH,
             'ordering_customer',
             ['ordering_customer_email_trgm_idx' => 'USING gin (lower(email) gin_trgm_ops)', 'ordering_customer_name_trgm_idx' => 'USING gin (lower(full_name) gin_trgm_ops)'],
             ['ordering_customer_email_trgm_idx' => 'USING gin (lower((email)::text) gin_trgm_ops)', 'ordering_customer_name_trgm_idx' => 'USING gin (lower((full_name)::text) gin_trgm_ops)'],
+        ];
+        yield 'the order index of the bigrams of the search by fragment' => [
+            self::ORDER_SEARCH_BIGRAMS,
+            'ordering_order',
+            ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower(number || E'\\x1f' || email || E'\\x1f' || full_name)))"],
+            ['ordering_order_search_bigrams_idx' => "USING gin (ordering_text_bigrams(lower((((((number)::text || '\x1f'::text) || (email)::text) || '\x1f'::text) || (full_name)::text))))"],
+        ];
+        yield 'the customer indexes of the bigrams of the search by fragment' => [
+            self::CUSTOMER_SEARCH_BIGRAMS,
+            'ordering_customer',
+            ['ordering_customer_email_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower(email)))', 'ordering_customer_name_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower(full_name)))'],
+            ['ordering_customer_email_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower((email)::text)))', 'ordering_customer_name_bigrams_idx' => 'USING gin (ordering_text_bigrams(lower((full_name)::text)))'],
         ];
     }
 

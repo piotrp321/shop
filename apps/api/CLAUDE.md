@@ -462,8 +462,7 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
     (mapowanie równe schematowi) i test planu pierwszej strony na `RecordingConnection` (`tests/Support`; wyłączone
     `enable_seqscan` i `enable_sort`, plan ma używać indeksu bez węzła `Sort`); id rozstrzyga remisy w kierunku sortu,
     więc oba kierunki czytają ten sam indeks;
-  - licznik wyników to `BoundedCounter` (`Shared\Infrastructure\Persistence`, najwyżej 10 001 wierszy; wyjątek: licznik
-    frazy w nazwie produktu liczy `PhraseSearch::count` do tego samego limitu, tą drogą co strona): nowa lista
+  - licznik wyników to `BoundedCounter` (`Shared\Infrastructure\Persistence`, najwyżej 10 001 wierszy): nowa lista
     dopisuje metodę `count(...)` do portu odczytu, składa warunki jednym helperem dla strony i licznika (jak `filter()`
     w `DbalBackofficeProductSource`), woła licznik tylko na pierwszej stronie (`after === null`), która ma następną;
     strona bez następnej daje `BoundedCount(count(items), false)` bez drugiego skanu. Liczniki nie zależą od sortu;
@@ -482,13 +481,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   (indeks w migracji nietransakcyjnej) idzie bez `lock_timeout`, bo czeka na starsze transakcje i nikogo nie blokuje:
   rozpoznaje ją middleware po tekście SQL, więc migracja nie ustawia nic sama, a test przegląda każdą migrację; nowa
   migracja z `CONCURRENTLY` zapisuje instrukcję w `addSql('CREATE INDEX CONCURRENTLY …')`.
-- Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją)
-  i indeksu GIN bigramów na `catalog_name_bigrams(name)` (funkcja IMMUTABLE z migracji; jej treść nie zmienia się po
-  zbudowaniu indeksu). Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
-- Sterowanie planistą w kodzie produkcyjnym (`set_config` albo `SET LOCAL` na `enable_*`) tylko według D10 w
-  `docs/features/admin-queries/spec.md`: dwa zapytania kandydatów w `PhraseSearch`, lokalnie (transakcja albo savepoint
-  wycofany zawsze, także po wyjątku), bez zmiany konfiguracji serwera i limitów czasu. Każde inne miejsce wymaga
-  decyzji właściciela. Test planu odtwarza ustawienia, które kod faktycznie wysłał (`RecordingConnection`), nie własne.
+- Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją).
+  Wyszukiwanie zamówień i klientów ma dodatkowo indeksy GIN bigramów na własnej funkcji IMMUTABLE
+  `ordering_text_bigrams(text)` z migracji (jej treść nie zmienia się po zbudowaniu indeksu). Rozszerzenie musi być
+  dostępne w bazie, każda baza przechodzi przez migracje.
 - Profilowanie: SPX (php-spx) jest tylko w obrazie deweloperskim (target `dev` w Dockerfile), nigdy w obrazie produkcyjnym.
   Przy problemie z wydajnością najpierw zmierz w SPX, potem optymalizuj.
 - Obraz Docker (`apps/api/Dockerfile`): etap `prod` bez Composera, gita, SPX, pakietów dev i entrypointu instalującego

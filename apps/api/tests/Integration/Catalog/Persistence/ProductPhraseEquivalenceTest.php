@@ -19,12 +19,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * P7 for the phrase of the product list: the pages (rows, order, cursors) and the counts of DbalBackofficeProductSource
- * are the same as the ones of the statement it had before the phrase got its own way of choosing the plan (the reference
- * below is that statement, unchanged), for every sort, with and without the other filters, walking the pages by the
- * cursor to the end. The source runs with its default budget and with budgets of 1 to 100 rows, so that every way the phrase can
- * take (the walk, the candidates of the index, the growing of the budget, the end of the order reached by the walk) is taken on
- * this small catalog, and the result does not depend on the budget.
+ * The phrase of the product list: the pages (rows, order, cursors) and the counts of DbalBackofficeProductSource are the
+ * ones of the reference statement below (written out here, so that the semantics stay pinned), for every sort, with and
+ * without the other filters, walking the pages by the cursor to the end.
  *
  * The catalog has names with Polish characters and capitals, the characters of the pattern (`%`, `_`, `\`), phrases of
  * two characters and of punctuation only, equal names and equal moments (so the id decides), products of the main and
@@ -58,24 +55,12 @@ final class ProductPhraseEquivalenceTest extends KernelTestCase
     }
 
     #[DataProvider('phrases')]
-    public function testPagesAndCountsAreTheSameAsTheReferenceStatementWithTheDefaultBudget(string $term): void
+    public function testPagesAndCountsAreTheSameAsTheReferenceStatement(string $term): void
     {
         $this->assertEquivalent($term, new DbalBackofficeProductSource($this->connection, new BoundedCounter($this->connection)));
     }
 
-    #[DataProvider('phrases')]
-    public function testPagesAndCountsAreTheSameWhenEveryWayOfThePhraseIsTaken(string $term): void
-    {
-        // 1 row to 13 rows: every step of the budget is a short one on about 70 products; 100 rows: the walk reaches the end of the order
-        // (also on the pages after a cursor, which return fewer rows than the budget).
-        foreach ([1, 2, 3, 5, 7, 13, 100] as $budget) {
-            $source = new DbalBackofficeProductSource($this->connection, new BoundedCounter($this->connection), phraseBudget: $budget);
-
-            $this->assertEquivalent($term, $source, 'budget '.$budget);
-        }
-    }
-
-    private function assertEquivalent(string $term, DbalBackofficeProductSource $source, string $label = 'default'): void
+    private function assertEquivalent(string $term, DbalBackofficeProductSource $source): void
     {
         $filters = [
             'no filter' => [null, null, false],
@@ -87,7 +72,7 @@ final class ProductPhraseEquivalenceTest extends KernelTestCase
             'root, published, without images' => [CategoryPath::fromString('/'.self::ROOT.'/'), ProductStatus::Published, true],
         ];
         foreach ($filters as $filterLabel => [$category, $status, $withoutImages]) {
-            $where = \sprintf("'%s', %s, %s", $term, $filterLabel, $label);
+            $where = \sprintf("'%s', %s", $term, $filterLabel);
             foreach ([10_000, 3] as $limit) {
                 self::assertEquals(
                     $this->referenceCount($term, $category, $status, $withoutImages, $limit),
@@ -165,7 +150,7 @@ final class ProductPhraseEquivalenceTest extends KernelTestCase
         $this->connection->executeStatement('ANALYZE catalog_product');
     }
 
-    // The statement of DbalBackofficeProductSource as it was before the phrase: the reference of the equivalence.
+    // The statement of the phrase: the reference of the equivalence.
 
     private const string CATEGORY = <<<'SQL'
         (
