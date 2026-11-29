@@ -75,7 +75,8 @@ serwera” i „Smoke test i check”).
   `load/baseline.py`; sklep może zostać zamknięty): agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację
   i host; niczego nie zmienia w danych, konfiguracji ani limitach, a Job i ConfigMap usuwa po sobie. Etap `k6` przyjmuje tylko
   scenariusze odczytu (`home`, `category`, `product`, `search`; walidacja przed utworzeniem czegokolwiek), wynik jest
-  kompletny dopiero z markerem `##DONE` i bez `##FAILED`, a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
+  kompletny dopiero z markerem `##DONE`, bez `##FAILED` i z całym wynikiem każdego zamówionego etapu (wyniki pochodzą z całego
+  logu Joba skopiowanego z poda; `kubectl logs` po rotacji kubeleta ma tylko koniec logu i jest jedynie awaryjny), a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
 - `load` z `LOAD_DATA` innym niż `seed` (`medium`, `server`, `full`) agent uruchamia tylko po zgodzie użytkownika
   w rozmowie: generator działa godzinami, dane zajmują dziesiątki do setek GB dysku, a cel czyta dane dostępu do prywatnego
   bucketu puli zdjęć z pliku użytkownika (`DEMO_PHOTOS_ENV_FILE`), którego agent nie czyta ani nie wypisuje. Do klastra

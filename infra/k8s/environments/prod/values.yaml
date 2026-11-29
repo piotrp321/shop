@@ -105,6 +105,12 @@ elasticsearch:
   # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
   refreshInterval: 5s
 
+# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four, the most the
+# budget of the node fits: test_prod_fits_the_server; docs/features/async-indexing/spec.md, criterion 12).
+workers:
+  indexing:
+    replicas: 4
+
 keycloak:
   javaHeap: -Xms512m -Xmx1g
   # E-mail verification, password reset and create-admin go out through Brevo.

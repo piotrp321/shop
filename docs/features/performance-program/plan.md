@@ -18,8 +18,8 @@ i specyfikacjach funkcji.
 | PERF-1 | w toku (#975, status w `docs/features/runtime-config/plan.md`) |
 | PERF-7 | w toku (#973, status w `docs/features/admin-queries/plan.md`) |
 | PERF-3 | specyfikacja w przygotowaniu, bez implementacji |
-| PERF-6 | specyfikacja i plan (`docs/features/async-indexing/`, część „PERF-6”) czekają na akceptację właściciela (D6–D15); bez przyspieszenia i bez implementacji; pierwszy krok po wznowieniu: pomiar istniejącej przebudowy asynchronicznej po PERF-1 przy 1, 2 i 4 workerach na lokalnym `server` |
-| PERF-4 | analiza trybu uruchomienia API (kompatybilność Symfony, zmierzona korzyść, koszt, ryzyko stanu między żądaniami); tryb worker nie jest przesądzony ani obowiązkowy |
+| PERF-6 | kierunek i decyzje D6, D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 poprawione, czekają na ostateczną akceptację; bez przyspieszenia i bez implementacji; pierwszy krok po wznowieniu: pomiar istniejącej przebudowy asynchronicznej po PERF-1 przy 1, 2 i 4 replikach `worker-indexing` (prod ma 4, #996) na lokalnym `server` |
+| PERF-4 | analiza zakończona (raport [`perf-4-api-runtime-mode-2026-11-28.md`](../../reports/perf-4-api-runtime-mode-2026-11-28.md)); właściciel wybrał wariant A: trwałe połączenia PDO bez trybu worker; specyfikacja i plan po zakończeniu PERF-1, z #992 i pomiarem na pełnym profilu `server` |
 | PERF-5, PERF-8, PERF-9 | nie rozpoczęte |
 | Pozostałe epiki | ich konieczność i kolejność właściciel ocenia po wynikach PERF-2B, PERF-1 i PERF-7; do tej oceny bez implementacji |
 

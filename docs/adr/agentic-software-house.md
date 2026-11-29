@@ -97,7 +97,12 @@ nowa sesja, a `/retro` po epiku biegnie w osobnej, nowej sesji.
    podaje worktree zadania jako katalog przeglądu, `head_sha` i `base_sha` (`git merge-base task/<ID> <gałąź epiku>`)
    oraz ścieżkę transkryptu wykonawcy jako zapis uruchomień testów
    (`~/.claude/projects/*/<sesja>/subagents/agent-<id>.jsonl`).
-   Poprawki robi `developer`, po nich przegląd różnicy (DELTA). Zlecenie poprawek przekazuje ustalenia reviewera;
+   Poprawki robi `developer`, po nich przegląd różnicy (DELTA). Poprawkę uwagi przeglądu, która zmienia wyłącznie
+   dokumentację albo opis PR (bez kodu, testów, konfiguracji i treści kryteriów akceptacji), sesja robi i sprawdza
+   sama jak zadanie `FAST` i wpisuje ją z commitem do „Decyzji bez pytania”; to samo dotyczy poprawek po przeglądzie
+   epiku (krok 6) i po zewnętrznym review (krok 7). Każda poprawka kodu, testu albo konfiguracji idzie przez
+   `developer` i DELTA, także gdy sesja ocenia ją jako bezpieczną (fail-closed, jedna linia). Zlecenie poprawek
+   przekazuje ustalenia reviewera;
    to, co sesja dodaje od siebie (własna reguła, zawężenie albo rozszerzenie poprawki), oznacza jako decyzję sesji
    w zleceniu poprawek i w zleceniu przeglądu. Dla każdego ustalenia zlecenie podaje jego dowód (reprodukcję albo
    ścieżkę w kodzie; sondę albo skrypt reviewera, jeśli jest) i gwarancję, którą poprawka ma przywrócić
@@ -143,7 +148,12 @@ nowa sesja, a `/retro` po epiku biegnie w osobnej, nowej sesji.
    takie kryterium ma sposób „niezweryfikowane: czeka na decyzję właściciela (<przypadek>)” i wynik „do decyzji”.
    Raporty sesji nie podają wtedy, że wszystkie kryteria przeszły, a PR nie jest oznaczany jako gotowy przed decyzją.
 5. **Merge zadania.** Sesja merguje gałąź zadania do gałęzi epiku (`git merge`), wypycha ją i wpisuje commit
-   w „Status” planu. Czerwone CI draft PR naprawia przed kolejną falą. Czysty worktree zmergowanego zadania usuwa
+   w „Status” planu. Po każdym takim pushu uruchamia w tle `sh .github/scripts/ci-wait.sh "$(git rev-parse HEAD)"`
+   („Śledzenie CI”, krok 7), także gdy od razu prowadzi kolejne zadania, a przed merge'em następnego zadania czyta jego
+   wynik. Kod 3 (przebieg się nie pojawił) obsługuje od razu: `gh pr view <nr> --json mergeable,mergeStateStatus`; przy
+   konflikcie z `main` włącza `origin/main` do gałęzi epiku (`git merge`), inaczej wypycha ponownie. Testy, które sesja
+   przenosi z worktree zadania do CI, uznaje za wykonane dopiero po linii `ci-wait: success` dla SHA, które zawiera to
+   zadanie. Czerwone CI draft PR naprawia przed kolejną falą. Czysty worktree zmergowanego zadania usuwa
    (`git worktree unlock`, potem `git worktree remove`: aplikacja zostawia worktree subagenta zablokowany).
 6. **Przegląd epiku.** Po ostatnim zadaniu i zielonym CI, po kontroli wersji procesu (`metrics.py process <epik>`):
    jeden przegląd całego diffu `origin/main...<gałąź epiku>`.
@@ -226,8 +236,8 @@ nowa sesja, a `/retro` po epiku biegnie w osobnej, nowej sesji.
    (`tools/metrics/config.json`, `ci_time`).
 
    **Śledzenie CI** (tu i w kroku 5). Sesja nie kończy tury w oczekiwaniu na CI bez czegoś, co ją obudzi także po
-   sukcesie: powiadomienie aplikacji o błędach CI (Auto-fix) nie zgłasza zielonego wyniku. Po pushu, na którego wynik
-   czeka, uruchamia w tle jedno polecenie, które kończy się razem z przebiegiem CI wypchniętego commita
+   sukcesie: powiadomienie aplikacji o błędach CI (Auto-fix) nie zgłasza zielonego wyniku. Po każdym pushu gałęzi epiku
+   (także merge'u zadania w kroku 5) uruchamia w tle jedno polecenie, które kończy się razem z przebiegiem CI wypchniętego commita
    (`sh .github/scripts/ci-wait.sh "$(git rev-parse HEAD)"`), i w tym czasie robi pracę niezależną od wyniku.
    Polecenie czeka, aż GitHub zarejestruje przebieg dokładnie tego SHA (kod 3: przebieg się nie pojawił, bo
    zdarzenie zaginęło albo PR ma konflikt z `main`: sprawdzić, rozwiązać konflikt albo wypchnąć ponownie),

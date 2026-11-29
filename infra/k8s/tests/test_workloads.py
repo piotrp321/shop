@@ -71,6 +71,8 @@ class WorkloadsTest(unittest.TestCase):
         found = by_logical("prod", "Deployment")
         self.assertEqual(STATELESS, set(found))
         for name, deployment in found.items():
+            if name == "worker-indexing":
+                continue  # its replicas are a value of the chart (tests/test_indexing.py)
             self.assertEqual(1, deployment["spec"]["replicas"], name)
 
     def test_keycloak_is_recreated_and_every_other_deployment_never_loses_capacity(self):

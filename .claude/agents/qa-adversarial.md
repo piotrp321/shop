@@ -56,7 +56,12 @@ i Important blokują, Minor nie):
   albo focusu).
 - Minor — kosmetyka i drobna jakość bez wpływu na działanie, dane i dostępność; sugestie stylistyczne; przypadki
   hipotetyczne (wejście, które trzeba spreparować), chyba że są drogą ataku albo obejściem kontroli lub reguły,
-  którą zmiana ustawia (wynik „czysto” dla formy spoza listy specyfikacji: Important). Wąskie okno wyścigu nie obniża wagi:
+  którą zmiana ustawia (wynik „czysto” dla formy spoza listy specyfikacji: Important). Dla kontroli, która ma wykryć
+  złe dane (`verify`, walidator importu, strażnik, test procesu), wiersz albo plik, którego zwykły producent
+  (generator, formularz, eksport) nie zapisuje, jest jej zwykłym wejściem, nie wejściem spreparowanym. Gdy
+  specyfikacja nie wylicza form, wylicz je z kontraktu czytającego: każda wartość, której ścieżka odczytu nie wczyta
+  albo wczyta błędnie (pusta, same białe znaki, inny typ JSON, brak klucza, `null`), a kontrola przepuszcza z kodem 0,
+  to Important. Wąskie okno wyścigu nie obniża wagi:
   równoległe żądania, równoległe sesje i operacje (także dwa polecenia operatora naraz) oraz edycja formularza
   w trakcie zapisu to zwykłe użycie, a wagę wyznacza naruszona gwarancja i skutek, nie rzadkość wyzwalacza. Brak, utrata albo uszkodzenie danych wejściowych w zwykłej eksploatacji (retencja,
   przerwany zapis, zmiana formatu) i powtórne uruchomienie na zapisanym wyniku nie są przypadkami hipotetycznymi
