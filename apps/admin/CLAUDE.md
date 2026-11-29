@@ -55,6 +55,9 @@ Klienta API generuje `make api-client` z katalogu głównego.
   każdym sukcesie formularz jest budowany z odpowiedzi. Odpowiedź żądania, które skończyło się po opuszczeniu formularza, jest ignorowana.
   `thumbnail.ts` buduje `src` i `srcset` z podpisanych adresów API. Opis: `docs/features/admin-design/spec.md` („Produkty”)
   i `docs/features/admin-features/spec.md` (sekcja 2); zapis, błędy 409/422 i role: `src/products/useProductForm.ts`.
+  Lista produktów czyta indeks wyszukiwania, który ma zapis chwilę po bazie: każdy udany zapis produktu (tworzenie, zapis,
+  publikacja, wycofanie) zapisuje id i wersję z odpowiedzi w `ownWrites`, a widok listy czeka na indeks
+  (`useIndexingConfirmation`, `docs/features/admin-queries/spec.md`, D12). Nowa akcja zmieniająca produkt robi to samo.
 - `src/orders/` – zamówienia (widoki `OrdersView` pod `/orders` i `OrderDetailView` pod `/orders/:orderId`, dwie trasy
   jednej ścieżki `orders`, więc pozycja menu zostaje aktywna na szczegółach). `useOrderDetail(orderId)`: szczegóły z `GET /api/v1/admin/orders/{id}`;
   przyciski to wyłącznie `allowedTransitions` (`actions`), `canCompleteRefund` i `canChangeTrackingNumber` z API, panel nie

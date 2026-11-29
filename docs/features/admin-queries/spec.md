@@ -157,8 +157,12 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
   klienta się nie zmienia (nazwa albo chwila zmiany i id), więc kursor działa na obu ścieżkach; kursor innego sortu
   to 400 jak dziś. Klucz `name_order` kursora liczy API z nazwy w kursorze.
 - Licznik pierwszej strony: `track_total_hits: 10001`, z semantyką `BoundedCount`.
-- Wiersze strony czyta `summaries(ids)` z PostgreSQL (zmierzone 22–26 ms na zimno), więc pokazane wartości zawsze
-  pochodzą ze źródła prawdy.
+- Wiersze strony czyta `summaries(ids)` z PostgreSQL (zmierzone 22–26 ms na zimno). Nazwa i chwila zmiany wiersza
+  pochodzą z dokumentu (`_source.name`, doc values `updated_at`), bo to pozycja wiersza w sortowaniu i z niej liczy się
+  kursor następnej strony (kursor z nazwy z bazy, nowszej niż dokument, przeskoczyłby strony); klasę VAT, której
+  dokument nie ma, czyta PostgreSQL po id strony.
+- Stan indeksu: przed zapytaniem API porównuje skrót definicji z `_meta.definition_hash` indeksu za aliasem (jedno
+  żądanie metadanych); indeks starszej definicji to przyczyna ścieżki awaryjnej (niżej), nie zapytanie o brakujące pola.
 - Port `BackofficeProductSource` się nie zmienia, więc Produkty, Ceny, Stany i wybór wariantów promocji zmieniają się
   razem.
 
@@ -177,20 +181,26 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
 **D12. Widoczność własnych zapisów bez blokowania.**
 - Zapis z panelu nie czeka na indeks: indeksowanie zostaje asynchroniczne (zdarzenie, outbox, worker), wersja dokumentu
   i odrzucanie starszego zapisu (`external_gte`) bez zmian.
-- Potwierdzenie indeksowania: `GET /api/v1/admin/catalog/products/{id}/search-status?updatedAt=…` odpowiada
-  `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `updated_at` nie mniejszym niż
-  podane (chwila zmiany z odpowiedzi zapisu). Każda zmiana produktu ustawia `updated_at` w tej samej transakcji, więc
-  porównanie jest dokładne i nie zależy od zegarów.
+- Potwierdzenie indeksowania: `GET /api/v1/admin/products/{id}/search-status?version=…` odpowiada
+  `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `product_version` nie mniejszą niż
+  podana (wersja z odpowiedzi zapisu: pole `version` odpowiedzi tworzenia, edycji, publikacji i wycofania produktu, czyli
+  `catalog_product.version` po zapisie). Wersja rośnie przy każdym zapisie (`updated_at` ma precyzję sekundy, więc dwa
+  szybkie zapisy mają ten sam), więc porównanie jest dokładne i nie zależy od zegarów. 404: produkt nie istnieje, 400:
+  `version` nie jest dodatnią liczbą całkowitą, 503 z `Retry-After`: Elasticsearch niedostępny.
 - Status czyta wyłącznie wyszukiwaniem (`_search` po `ids`), nigdy GET ani mget: te widzą dokument przed odświeżeniem
   indeksu, więc potwierdziłyby zmianę, której lista jeszcze nie pokazuje.
-- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (`updatedAt` ostatniej odpowiedzi),
-  wcześniejsze sprawdzanie przerywa. Dokument z `updated_at` nie mniejszym niż najnowszy zawiera wszystkie wcześniejsze
-  zapisy, bo handler zdarzenia czyta bieżący stan wiersza, a starszy odczyt przegrywa z nowszym (`external_gte`).
-- Panel po własnym zapisie pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany”, sprawdza status co
-  1 s i po potwierdzeniu raz odświeża listę. Po 30 s bez potwierdzenia albo przy 503 przestaje i pokazuje, że zmiana
-  pojawi się w liście później, z przyciskiem odświeżenia.
-- Wiersze listy zawsze pochodzą z PostgreSQL (`summaries`), więc pokazane wartości zapisanego produktu są aktualne od
-  razu; opóźnienie dotyczy tylko przynależności do wyników i pozycji w sortowaniu.
+- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (wersja ostatniej odpowiedzi),
+  wcześniejsze sprawdzanie przerywa. Dokument z `product_version` nie mniejszą niż najnowsza zawiera wszystkie
+  wcześniejsze zapisy, bo handler zdarzenia czyta bieżący stan wiersza, a starszy odczyt przegrywa z nowszym
+  (`external_gte`).
+- Panel: formularz produktu po udanym zapisie (tworzenie, zapis, publikacja, wycofanie) zapisuje id i wersję w pamięci
+  panelu (`ownWrites`), bo formularz i lista to różne widoki. Widok listy produktów, dopóki jest na ekranie, pokazuje
+  w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany.”, sprawdza status co 1 s i po potwierdzeniu wszystkich
+  zapisów raz odświeża listę. Po 30 s od zapisu albo przy błędzie (503 też) przestaje i pokazuje „Zmiana pojawi się na
+  liście za chwilę.” z przyciskiem „Odśwież listę”; opuszczenie widoku przerywa sprawdzanie, a zapis zostaje w pamięci,
+  więc lista otwarta później (w ciągu 30 s) dalej na niego czeka. Zapisy starsze niż 30 s są pomijane.
+- Ceny, Stany i wybór wariantów promocji nie czekają na własne zapisy produktu: pokazują zmianę po jej drodze
+  zdarzeń (W16).
 - Zmiany innych osób, cen i stanów są widoczne po ścieżce zdarzeń (W16).
 
 **D14. Ścieżka awaryjna do PostgreSQL.** Lista produktów panelu nie jest całkowicie niedostępna przy awarii
@@ -202,8 +212,13 @@ Elasticsearcha.
   i `statement_timeout` żądania HTTP z PERF-1 (3 s). Trasy list opartych na `BackofficeProductSource` (Produkty, Ceny,
   Stany) wypadają z `long_routes`, bo zwykła droga jest ograniczona indeksem wyszukiwania, a ścieżka awaryjna nie może
   trzymać bazy przez 90 s. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
-- Odpowiedź awaryjna ma `degraded: true`, a panel pokazuje komunikat w `aria-live`. Zdarzenie `search_unavailable`
-  idzie do logu.
+- Odpowiedź awaryjna ma `degraded: true` (listy Produkty, Ceny, Stany; wybór wariantów promocji czyta listę Cen), a
+  panel pokazuje komunikat „Wyszukiwarka jest chwilowo niedostępna…” w `aria-live` na czterech ekranach. Zdarzenie
+  `search_unavailable` (poziom `warning`, kontekst: `surface` `admin_products`, `cause`: `connection`, `timeout`,
+  `unavailable`, `rejected`, `outdated_index` albo `error`) idzie do logu raz na żądanie; po awarii indeksu w żądaniu
+  licznik idzie od razu do bazy, bez drugiego czekania na indeks.
+- Miejsca awaryjne: blokady doradcze sesji `pg_try_advisory_lock(0x5046, 1..2)`, zwalniane w `finally`, bez czekania.
+  Strony katalogu czytane przez polecenia (`app:backfill`, synchronizacja rekordów stanów) idą tą samą drogą co lista.
 - Ścieżka awaryjna korzysta z zapytań i indeksów `main` (`(name, id)`, `(updated_at, id)`, częściowe szkiców i bez
   zdjęć, GIN trygramów nazwy, `(primary_category_id)`); przypadki, które przekroczą `statement_timeout`, dają w trybie
   awaryjnym 503.
