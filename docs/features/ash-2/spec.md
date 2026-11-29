@@ -14,7 +14,7 @@ orkiestratora, ról ani obowiązkowego przebiegu.
 | Warstwa | Co zawiera | Kto wymusza |
 |---|---|---|
 | Zawsze | `CLAUDE.md` główny i plików aplikacji: zasady i fakty spoza kodu | instrukcja |
-| Na żądanie | sześć skilli z wiedzą „jak” | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
+| Na żądanie | skille z wiedzą „jak”: pięć od PR 1, szósty (`retro`) z PR sprzątającym | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
 | Niezależność | natywne `/code-review` i jedna definicja agenta `verifier` | instrukcja |
 | Twarde bramki | CI z rulesetami, bramka pochodzenia treści z GitHuba, merge i wdrożenie po stronie właściciela | platforma |
 | Stan pracy | git, specyfikacja albo plan funkcji, opis PR | — |
@@ -166,7 +166,7 @@ Nie przy zadaniach sekwencyjnych, małych ani dzielących pliki.
 
 | Praca | Model | Effort |
 |---|---|---|
-| implementacja o jasnym zakresie | Opus | medium (ustawienie domyślne) |
+| implementacja o jasnym zakresie | Opus | medium (ustawienia domyślne Claude Code; repo ich nie zmienia) |
 | projekt złożonej zmiany, QA, wydajność, poprawka trudnego błędu | Opus | high, włączany przez skill |
 | przegląd całej zmiany | model sesji | poziom środkowy `/code-review` |
 | szukanie w kodzie, logi, pobieranie stron | Haiku albo Sonnet | medium |
@@ -276,6 +276,9 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 3. **Dwie realne funkcje** w ASH 2.0: jedna prosta, jedna standardowa. Ocena na żądanie (sekcja 6).
 4. **PR 2, sprzątanie:** usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli w sekcji 8, skill `retro`
    w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo i w `agent-observability`.
+   W tym samym PR: pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla `integration` do `e2e/support`
+   (wskazuje go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki `verifier` i `qa` w miejsce
+   `/sweep`, `/retro` i `/integration`.
 5. **Osobno, bez pośpiechu:** budżety wydajności w wizji po zakończeniu PERF; porządkowanie `CLAUDE.md` aplikacji po
    jednym pliku.
 

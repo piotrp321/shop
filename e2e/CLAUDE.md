@@ -25,7 +25,7 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
 
   ```ts
   import { test, expect, snap, checkA11y } from "../../support/agent";
-  import { loginStaff } from "../../support/staff-login";
+  import { loginStaff, waitForBearerToken } from "../../support/staff-login";
   import { customers, staff } from "../../support/accounts";
   import { urls } from "../../support/urls";
   import { waitForEmail } from "../../support/mailpit";
@@ -48,8 +48,9 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   `results` na starcie każdego przebiegu: potrzebne wyniki skopiuj wcześniej.
 - Każdy test ma nowy kontekst przeglądarki, więc czysty stan to osobny test. Kontekstu z `browser.newContext()`
   fixture nie obserwuje.
-- Kod TOTP pracownika jest jednorazowy: jedno logowanie konta na test (`loginStaff` czeka na nowe okno 30 s między
-  testami), więc scenariusze jednego konta grupuj w jednym teście. Nieudanego logowania nie ponawiaj.
+- Kod TOTP pracownika jest jednorazowy w oknie 30 s: jedno logowanie konta na test, a scenariusze jednego konta
+  grupuj w jednym teście. `loginStaff` po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie; nieudanego
+  logowania sam nie ponawiaj. Token do żądań API panelu daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
 - Szum, który nie jest błędem: `requestfailed` z `net::ERR_ABORTED` (przerwana nawigacja), drugi wpis konsoli
   „Failed to load resource” do tego samego zasobu, pusty `role=alert` Next.js (route announcer; zawężaj lokatory do
   `main`).
@@ -70,7 +71,7 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   granica zostaje w środku pliku z co najmniej 8 testami. Podział sprawdza się bez stosu: suma testów części równa
   się liczbie testów całego zestawu
   (`docker compose --profile e2e run --rm --no-deps -e PWTEST_SHARD_WEIGHTS=<wagi> --entrypoint npx e2e playwright test --list --shard=<i>/4`).
-  Powód do wyrównania podaje kontrola czasu CI na końcu epiku (`metrics.py ci-time`, rozrzut części E2E). Jedną
+  Powodem do wyrównania jest rozrzut czasów części E2E w przebiegach CI na `main`. Jedną
   dodatnią wagę na każdą część macierzy sprawdza test `.claude/skills/integration/test_delta.py`.
 - Wymagany check `e2e` to osobny, lekki job, który jest zielony tylko wtedy, gdy zakończył się sukcesem job `scope`
   i wszystkie części (także po błędzie albo anulowaniu jednej z nich czerwony, nie pominięty). Części nie nazywają się `e2e`.

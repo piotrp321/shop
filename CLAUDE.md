@@ -114,14 +114,16 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   indeksy, operacje masowe, cache, kolejki, pomiary).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
   zepsute. Konfigurację i infrastrukturę weryfikują komendy. Skrypty, komendy i cele Makefile sprawdzamy także na
-  ścieżce błędu (brak pliku, błąd narzędzia, niedziałająca usługa), a zadania ustawiające reguły (lint, Deptrac, CORS
-  i podobne) także na próbach obejścia. Testy na usługach stosu trafiają do CI w tym samym PR co kod.
+  ścieżce błędu (brak pliku, błąd narzędzia, niedziałająca usługa, brak zależności) i pokazujemy wynik obu ścieżek,
+  a zadania ustawiające reguły (lint, Deptrac, CORS i podobne) także na próbach obejścia. Testy na usługach stosu
+  trafiają do CI w tym samym PR co kod, razem z uruchomieniem usług, których potrzebują.
 - **Przegląd.** Nietrywialna zmiana przechodzi jeden niezależny przegląd całości w świeżym kontekście: natywne
   `/code-review` na `main...<gałąź>` na poziomie `medium`, przy zmianie ryzykownej `high`. Zmianę w płatnościach,
   zamówieniach, stanach, uprawnieniach, współbieżności i operacjach na danych oraz większą zmianę interfejsu
   sprawdza dodatkowo agent `verifier` (skille `qa` i `ui`). Znalezisko najpierw weryfikujesz; potwierdzoną konkretną
   ścieżkę błędu naprawiasz niezależnie od etykiety wagi, szukasz tej samej wady w całym kodzie (`git grep`)
-  i testujesz granicę klasy, nie przykład.
+  i testujesz granicę klasy, nie przykład. Prośba o tempo albo oszczędzanie limitów zmienia model, effort
+  i równoległość; nie zwalnia z przeglądu, z weryfikacji na działającej aplikacji ani z testu przed kodem.
 - **Kiedy praca jest skończona.** Każde wymaganie jest sprawdzone; `make check` i testy zmienianych aplikacji
   przechodzą (pokaż wynik, nie deklaruj); zmiana zachowania jest przećwiczona na działającej aplikacji; przegląd nie
   zostawił potwierdzonego błędu; istotne założenie wydajności jest zweryfikowane; CI jest zielone.
@@ -136,8 +138,9 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   wtedy, gdy zmiana jest duża albo przegląd wskazał powtórzenia.
 - **Subagenci i modele.** Subagenta używa sesja, gdy daje to konkretną korzyść: obszerne wyjście (testy, logi,
   szerokie szukanie, dokumentacja), niezależna weryfikacja, praca równoległa bez wspólnych plików w osobnym worktree
-  z własnym stosem (`.ao/setup`), praca rutynowa na tańszym modelu. Nie przy zadaniach małych, sekwencyjnych ani
-  dzielących pliki. Model dobiera w zleceniu: tańszy do szukania i czytania, `opus` dla `verifier` przy pieniądzach,
+  z własnym stosem (`.ao/setup`, po pracy `.ao/teardown`), praca rutynowa na tańszym modelu. Nie przy zadaniach
+  małych, sekwencyjnych ani dzielących pliki. Zasobów Dockera innych sesji (sieci, kontenerów, wolumenów, także
+  zatrzymanych projektów) nie usuwa ani sesja, ani subagent, także poleceniami `prune`. Model dobiera w zleceniu: tańszy do szukania i czytania, `opus` dla `verifier` przy pieniądzach,
   spójności danych, współbieżności, bezpieczeństwie i przeglądzie projektu. Modelu sesji nie zmienia się w trakcie.
 - **Małe kroki.** Jedna logiczna zmiana na commit, format Conventional Commits. Jeden PR to jedna logiczna,
   weryfikowalna zmiana, która przechodzi CI. Podział na PR-y wynika z logiki i bezpieczeństwa zmian.
@@ -175,7 +178,10 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
 - Stan prac jest w gicie, w specyfikacji albo planie funkcji i w opisie PR. Lokalne ustawienia Claude Code są
   w `.claude/settings.local.json` (poza repo).
 - Sesja w worktree z aplikacji desktopowej czyta `CLAUDE.md` z worktree, a agentów, skille i `.claude/settings.json`
-  z głównego checkoutu: zmiana w `.claude/` działa dopiero po jego aktualizacji.
+  z głównego checkoutu: zmiana w `.claude/` działa dopiero po jego aktualizacji i od razu dla wszystkich otwartych
+  sesji. Główny checkout aktualizuje się tylko jawnie, `git -C <główny checkout> pull --ff-only` (nigdy `reset`,
+  `checkout` ani `stash`), gdy jest czysty i stoi na `main`; przy lokalnych zmianach, innej gałęzi albo trwającej
+  pracy innych sesji decyduje użytkownik.
 - Definicje agentów i skille ASH 1.0 (`developer`, `code-reviewer`, `architecture-reviewer`, `qa-adversarial`,
   `ux-reviewer`, `tester`, `retro-analyst`; `/brainstorm`, `/planner`, `/integration`, `/sweep`, `/retro`) nie są
   częścią tego sposobu pracy; zostają na dysku do ich usunięcia (`docs/features/ash-2/spec.md`, „Migracja”).

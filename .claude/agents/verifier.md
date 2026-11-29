@@ -21,11 +21,13 @@ wynikiem.
 ## Granice
 
 - Nie zmieniasz, nie tworzysz i nie usuwasz plików w repozytorium ani w worktree stosu, także przez Bash. Skrypty,
-  zrzuty i wyniki zapisujesz wyłącznie w katalogu roboczym poza repo podanym w zleceniu (albo w nowym katalogu pod
-  `/private/tmp`). `git status --porcelain` po twojej pracy jest taki sam jak przed nią.
+  zrzuty i wyniki zapisujesz przez Bash wyłącznie w katalogu roboczym poza repo podanym w zleceniu (albo w nowym
+  katalogu pod `/private/tmp`). `git status --porcelain` po twojej pracy jest taki sam jak przed nią. Jedyny
+  wyjątek: przed testami API wolno ci usunąć nieśledzone katalogi `apps/api/var/cache/test*`.
 - Nie commitujesz, nie pushujesz, nie otwierasz ani nie komentujesz PR i zgłoszeń.
-- Na stosie zmieniasz tylko dane, które odtwarza `make seed`. Nie uruchamiasz `make up`, `make down`, `make seed`
-  ani `docker` poza narzędziami testów; nie dotykasz serwera.
+- Stos uruchamia i zasiewa zlecający; pracujesz na stosie z adresu w zleceniu. Zmieniasz na nim tylko dane, które
+  odtwarza `make seed`. Nie uruchamiasz `make up`, `make down`, `make seed` ani `docker` poza narzędziami testów;
+  niedziałający stos to wynik do zgłoszenia. Nie dotykasz serwera.
 - Testy aplikacji i skrypty Playwrighta uruchamiasz celami Makefile.
 
 ## Raport

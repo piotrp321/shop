@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: store-product-card-promo
-expected_outcome: |
-  Odpowiedź bierze ceny z API, style z tokenów, sprawdza trzy szerokości sklepu bez poziomego przewijania i dostępność informacji o cenie.

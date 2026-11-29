@@ -1,4 +1,0 @@
-schema_version: "1.1"
-name: role-blocked-in-api
-expected_outcome: |
-  Weryfikacja sprawdza blokadę w API dla wszystkich endpointów cen i stanów znalezionych w kodzie, kontami demo, bez błędnych logowań.

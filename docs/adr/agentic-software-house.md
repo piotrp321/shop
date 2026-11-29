@@ -5,7 +5,8 @@
 Większość kodu sklepu piszą agenci Claude Code. Do 2026-11-29 pracę prowadził ASH 1.0: główna sesja jako
 orkiestrator epiku, siedem definicji agentów z rolami, skille proceduralne (`/brainstorm`, `/planner`,
 `/integration`, `/sweep`, `/retro`), opisany krok po kroku przebieg epiku i własny pomiar (`tools/metrics`).
-Wcześniej to samo robił zewnętrzny orkiestrator AO. Stan ASH 1.0 jest pod tagiem `ash-v1-final`.
+Wcześniej to samo robił zewnętrzny orkiestrator AO. Ostatnią rewizję ASH 1.0 oznacza tag zakładany przy migracji
+(`docs/features/ash-2/spec.md`, „Migracja”).
 
 Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m.in.:
 
@@ -42,11 +43,12 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
 7. **Autonomia z twardymi granicami.** Właściciel rozstrzyga decyzje produktowe, biznesowe i istotne architektoniczne,
    merguje (albo wyraźnie poleca merge wskazanego PR), zatwierdza wdrożenie i operacje na serwerze. Zabezpieczenia
    agentów są techniczne i wynikają z modelu zagrożeń ([`agent-security.md`](agent-security.md)): CI z rulesetami,
-   bramka pochodzenia treści z GitHuba, sekrety środowisk, `merge-override`.
+   bramka pochodzenia treści z GitHuba, sekrety środowisk, `merge-override`. Agent nie wykonuje samodzielnie
+   destrukcyjnych operacji produkcyjnych, w tym rollbacku.
 8. **Bez Auto-fix, `/ship` i `/steward`.** W aplikacji desktopowej dostarczanie komentarzy z PR jest tym samym
    przełącznikiem co Auto-fix, więc włączenie go omijałoby bramkę pochodzenia. Sesja czeka na CI skryptem
    `ci-wait.sh`.
-9. **Modele i kontekst.** Opus z effort `medium` jako ustawienie domyślne, `high` przez skille `design`, `qa`
+9. **Modele i kontekst.** Opus z effort `medium` (ustawienia domyślne Claude Code, repo ich nie zmienia), `high` przez skille `design`, `qa`
    i `perf`, tańsze modele do pracy pomocniczej w subagentach, `verifier` na `opus` przy zmianach ryzykownych
    i przeglądzie projektu. Próg kompaktowania 300 tys. tokenów (`.claude/settings.json`). To punkt wyjścia do
    korekty na podstawie realnych funkcji, nie własny routing.
@@ -63,7 +65,7 @@ i 7 kolejnych portów od `AO_PORT_BASE`), sprawdza, że porty są wolne, urucham
 (cache w `apps/api/var/cache` leży na bind mouncie worktree i przeżywa `teardown`, a nowy Keycloak ma nowe klucze),
 uruchamia `make seed`, po czym czeka na `/health` API. Nieudany `make up` ponawia raz. Każdy błąd po starcie stosu
 zapisuje `docker compose ps -a` i logi usług do `AO_SETUP_DIAG_DIR` (domyślnie `~/.local/state/ao-setup`, poza
-worktree). `teardown` jest idempotentny: `docker compose -p "$AO_COMPOSE_PROJECT" down -v --remove-orphans`. Oba
+worktree). `teardown` jest idempotentny: `docker compose -p "$AO_COMPOSE_PROJECT" down -v --remove-orphans --rmi local`. Oba
 odmawiają pracy bez zmiennych albo bez Dockera. Testy: `python3 -m unittest discover -s .ao -p 'test_*.py'`.
 
 ## Uzasadnienie

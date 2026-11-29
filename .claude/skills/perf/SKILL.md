@@ -34,6 +34,11 @@ Wybierz najniższy, który rozstrzyga założenie.
 - Profile generatora: `small`, `medium` (1 mln produktów, 1 mln zamówień), `server` i `full` (10 mln produktów).
   Lokalnie `make seed-scale PROFILE=<profil>`; cel kasuje dane modułów, a `make seed` przywraca dane testów E2E.
   Opis: `docs/features/demo-data/spec.md`.
+- Profil inny niż `small` generuje się godzinami, zajmuje dziesiątki do setek GB i pobiera zdjęcia z prywatnego
+  bucketu danymi z pliku właściciela (`DEMO_PHOTOS_ENV_FILE`), którego nie czytasz ani nie wypisujesz. Taki przebieg
+  uzgodnij z właścicielem; `make -C infra/k8s load` z `LOAD_DATA` innym niż `seed` wolno uruchomić tylko po jego
+  zgodzie w rozmowie (`infra/k8s/CLAUDE.md`, „Cele Makefile”). Najpierw sprawdź, czy dane w potrzebnym profilu już
+  gdzieś są.
 - `medium` nie rozstrzyga o 10 mln tam, gdzie koszt nie rośnie liniowo: agregacje i facety, głęboka paginacja,
   sortowanie bez indeksu, indeks większy niż pamięć, liczba shardów, współczynnik trafień cache, zaległość kolejki.
   Wtedy potrzebny jest szczebel 2 na 10 mln albo pomiar na serwerze, a nie ekstrapolacja.

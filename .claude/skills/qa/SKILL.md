@@ -15,6 +15,9 @@ znalezisk jest poprawnym wynikiem; znalezisko bez odtworzenia nim nie jest.
   albo obrazu produkcyjnego sklepu sprawdza się tylko na `STORE_MODE=production` (`e2e/CLAUDE.md`, „Tryb sklepu”).
 - API przez HTTP (`curl` na port API), baza i kolejki celami Makefile aplikacji, interfejs skryptami Playwright
   (`e2e/CLAUDE.md`, „Skrypty agenta”). Narzędzie bez stosu sprawdzasz jego komendami na danych tymczasowych.
+- Token pracownika do żądań `/api/v1/admin/...`: w skrypcie Playwrighta `waitForBearerToken` z
+  `e2e/support/staff-login.ts` (wołany przed `loginStaff`), do ręcznych żądań pomocnik wskazany w
+  `apps/api/CLAUDE.md` („API”). Tokenów nie wypisujesz do raportu ani opisu PR.
 - Po zmianie commita w worktree, w którym są już katalogi `apps/api/var/cache/test*`, usuń je przed testami API:
   inaczej testy biegną na skompilowanym kontenerze poprzedniego commita.
 - Zmieniasz tylko dane, które odtwarza `make seed`. Konta wyłącznie z `e2e/support/accounts.ts`; bez celowo
