@@ -18,6 +18,12 @@ use PHPUnit\Framework\TestCase;
  * Any change of a document (a field, a token, a derived value) fails here; it takes a new version and a new golden
  * file, so that a rebuild never activates an index written partly by another version of the code
  * (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu").
+ *
+ * What the golden file pins is what Elasticsearch stores as the _source (ProductDocumentGoldenTest reads it back and
+ * compares it with the same file): the document of source() without the fields of the mapping's `_source.excludes`
+ * (name_order, kept in the doc values only). The value of an excluded field is pinned by the test of its own
+ * (ProductIndexSourceTest, ProductIndexDefinitionTest: the sort by the doc values), and the list of excluded fields by
+ * the hash of the definition, so it is not repeated in the golden file.
  */
 final class ProductDocumentVersionTest extends TestCase
 {
@@ -27,6 +33,7 @@ final class ProductDocumentVersionTest extends TestCase
      */
     private const array RELEASED = [
         1 => '27336bbf58df276ec257b68b715da714cf666f008409437b27a31a1e2908be6e',
+        2 => '5e5e0426e4904a8b3a7cb14205c3dfed43c5e6ee1af63c5b2c5e0874b80f204d',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -59,7 +66,7 @@ final class ProductDocumentVersionTest extends TestCase
     }
 
     /**
-     * @return array<string, mixed> the _source of the reference product: two axes, a variant without a price, one that
+     * @return array<string, mixed> the stored _source of the reference product: two axes, a variant without a price, one that
      *                              cannot be bought, additional categories, an image
      */
     private static function source(): array
@@ -85,12 +92,25 @@ final class ProductDocumentVersionTest extends TestCase
                 ['id' => '10000000-0000-4000-8000-000000000003', 'values' => ['Białe', '42']],
             ],
             ProductStatus::Published,
+            // catalog_product.updated_at (2025-11-05 00:26:40 UTC) and catalog_product.version, as ProductDocumentGoldenTest stores them.
+            1_762_302_400_000_000,
+            1,
         );
         $facts = new ProductFacts(19_900, [
             '10000000-0000-4000-8000-000000000001' => new VariantFacts(19_900, true),
             '10000000-0000-4000-8000-000000000002' => new VariantFacts(24_900, false),
         ]);
 
-        return ProductIndexDefinition::source(new ProductDocumentBuilder()->build($snapshot, $facts, 1_762_400_000_123_456));
+        $source = ProductIndexDefinition::source(new ProductDocumentBuilder()->build($snapshot, $facts, 1_762_400_000_123_456));
+
+        // Elasticsearch drops the excluded fields from the stored _source: pin what it stores, not what is written.
+        $excluded = new ProductIndexDefinition(0)->body()['mappings']['_source']['excludes'] ?? [];
+        self::assertNotSame([], $excluded);
+        foreach ($excluded as $field) {
+            self::assertArrayHasKey($field, $source, 'A field excluded from the _source is not in the document.');
+            unset($source[$field]);
+        }
+
+        return $source;
     }
 }
