@@ -76,7 +76,7 @@ case "$read_out" in
   *) after_max="" ;;
 esac
 case "$now:$after_max" in
-  "" | *[!0-9:]* | :* | *:) echo "indexing-scale: $deployment was scaled to $replicas and is ready, but could not verify the replicas against shop/max-replicas on $host (read '$read_out': no number or no annotation)" >&2; exit 1 ;;
+  *[!0-9:]* | :* | *:) echo "indexing-scale: $deployment was scaled to $replicas and is ready, but could not verify the replicas against shop/max-replicas on $host (read '$read_out': no number or no annotation)" >&2; exit 1 ;;
 esac
 if [ "$now" -gt "$after_max" ]; then
   echo "indexing-scale: $deployment on $host has $now replica(s), above $after_max, the maximum now (workers.indexing.maxReplicas was $max when this run started: a deploy changed it, or the replicas were set again); nothing was set back, set them: make -C infra/k8s indexing-scale HOST=$host REPLICAS=$after_max (or fewer)" >&2
