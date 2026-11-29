@@ -21,6 +21,13 @@ use Elastic\Elasticsearch\Client;
  * started, so a write of an older read never replaces one of a newer read, and two handlings with the same time (the
  * same or newer data) both write.
  *
+ * Before the bulk the index of the rebuild alias is read: one created by another version of the code (another
+ * definition or document version: a deployment during the rebuild) gets no document of this version, and neither does the
+ * alias, whose write the new index would then miss. The write fails transiently and its message is retried until that
+ * rebuild ends (a batch or the finalization of this version fails it, or it finishes); spec "Wersja formatu dokumentu". The
+ * mapping of an index never changes, so a rebuild alias that moves between the read and the bulk only to the index of
+ * a run started meanwhile: its batches read later, with a higher version, and replace this document.
+ *
  * The item of the alias has the outcome. The item of the rebuild alias is skipped when that alias does not exist (404
  * index_not_found_exception: no rebuild runs) or the new index holds a newer version (409); any other failure of it
  * fails the write like a failure of the item of the alias: a transient one is retried (repeating both items is
@@ -39,6 +46,7 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
     public function index(ProductDocument $document): IndexOutcome
     {
         $rebuildAlias = ElasticsearchSearchIndexMaintenance::rebuildAliasOf($this->alias);
+        $this->refuseForeignRebuildIndex($rebuildAlias);
         $item = ['_id' => $document->id, 'version' => $document->version, 'version_type' => 'external_gte', 'require_alias' => true];
         $source = ProductIndexDefinition::source($document);
         $items = ElasticsearchErrorClassifier::request('index document', fn () => $this->client->bulk(['body' => [
@@ -75,6 +83,23 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
         $count = ElasticsearchErrorClassifier::request('count documents', fn () => $this->client->count(['index' => $this->alias]))->asArray()['count'] ?? null;
 
         return \is_int($count) ? $count : throw new SearchIndexError('Elasticsearch returned no document count.');
+    }
+
+    /**
+     * @throws SearchUnavailable when the rebuild alias points to an index created by another version of the code
+     */
+    private function refuseForeignRebuildIndex(string $rebuildAlias): void
+    {
+        $response = ElasticsearchErrorClassifier::request('read rebuild mapping', fn () => $this->client->indices()->getMapping(['index' => $rebuildAlias]), [self::NOT_FOUND]);
+        if (self::NOT_FOUND === $response->getStatusCode()) {
+            return;
+        }
+        foreach ($response->asArray() as $index => $mapping) {
+            $meta = \is_array($mapping) && \is_array($mapping['mappings'] ?? null) ? ($mapping['mappings']['_meta'] ?? null) : null;
+            if (!ProductIndexDefinition::isCurrent($meta)) {
+                throw new SearchUnavailable(\sprintf('The index "%s" of the rebuild alias was created from another index definition or document version: a rebuild by another version of the application runs. The write is retried until that rebuild ends.', $index));
+            }
+        }
     }
 
     /**

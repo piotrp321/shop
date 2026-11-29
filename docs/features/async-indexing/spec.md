@@ -234,9 +234,33 @@ w `DbalCatalogReset`) wykluczają się wzajemnie jedną regułą:
   blokadzie albo aktywnym przebiegu, gdy alias wskazuje dokładnie jeden indeks, kończy się sukcesem bez żadnej zmiany i bez
   sprawdzeń definicji (nie ma czego zakładać), więc wdrożenie w trakcie przebudowy przechodzi, a przebieg trwa dalej na
   nowych podach `worker-indexing`. Brak aliasu, alias na innej liczbie indeksów niż jeden i `--recreate` to odmowa.
-  Wdrożenie, które zmienia definicję indeksu albo budowę dokumentu, wymaga po nim nowej przebudowy (część dokumentów
-  zapisał stary kod); wdrożenie, które restartuje Elasticsearch, może wyczerpać ponowienia paczek i zakończyć przebieg
-  błędem (alias bez zmian, przebudowę się ponawia).
+  Wdrożenie zgodne (ta sama definicja i wersja formatu dokumentu) nie przerywa przebiegu. Wdrożenie, które zmienia
+  definicję indeksu albo format dokumentu, kończy trwający przebieg błędem, zanim aktywuje indeks z dokumentami dwóch
+  wersji kodu (niżej, „Wersja formatu dokumentu”), i wymaga po nim nowej przebudowy; wdrożenie, które restartuje
+  Elasticsearch, może wyczerpać ponowienia paczek i zakończyć przebieg błędem (alias bez zmian, przebudowę się ponawia).
+
+**Wersja formatu dokumentu.** `ProductIndexDefinition::DOCUMENT_VERSION` (inna rzecz niż pole `version` dokumentu, czas
+odczytu) to wersja treści dokumentu, której mapping nie pokazuje (pole, token, wartość pochodna z
+`ProductDocumentBuilder` i `ProductIndexDefinition::source()`). Każdą jej zmianę wymusza test wzorcowy
+`ProductDocumentVersionTest`: przypięty `_source` produktu wzorcowego w `golden/product-document-v<wersja>.json`
+i skróty plików wydanych wersji (pliku wydanej wersji się nie edytuje). Indeks niesie ją w `_meta.document_version` obok
+`_meta.definition_hash`; nie wchodzi do skrótu, a indeks bez tego pola (założony, zanim powstało) ma wersję 1, więc samo
+wprowadzenie wersji nie wymaga przebudowy, a przebieg trwający w czasie tego wdrożenia idzie dalej. Indeks jest bieżący,
+gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Sprawdzają to:
+- paczka, przed zapisem: indeks docelowy przebiegu innej wersji kończy przebieg `failed` (warunkowo, tylko z `producing`
+  albo `running`) i usuwa indeks, bez zapisu i bez rozliczenia;
+- zapis pojedynczy (produkt, cena, stan magazynowy, reindeks kategorii) przed żądaniem `_bulk` czyta mapping aliasu
+  przebudowy: indeks innej wersji nie dostaje dokumentu, alias też nie (nowy indeks by go pominął); zapis kończy się
+  błędem przejściowym i jego wiadomość jest ponawiana, aż przebieg tamtej wersji się skończy (przerywa go paczka albo
+  finalizacja tej wersji) albo zakończy; wiadomość, której ponowienia się wyczerpią, trafia do `failed`
+  (`app:messaging:failed-retry` po zakończeniu przebiegu);
+- finalizacja: `verify` odrzuca indeks innej wersji, przebieg `failed`, alias bez zmian; `setup` zgłasza aktywny indeks
+  innej wersji jako nieaktualny.
+Wyścigi: mapping indeksu się nie zmienia, więc sprawdzenie i zapis porównują dwie stałe; paczka sprawdza przed zapisem,
+a przebiegu w finalizacji nie przerywa (odrzuca go jej `verify`). Zapis pojedynczy, który sprawdził brak przebudowy, a
+trafił do indeksu przebiegu założonego w międzyczasie, ma wersję (czas odczytu) niższą niż paczki tego przebiegu, więc
+paczka go nadpisuje albo odrzuca. Sprawdzenia nie ma tylko kod sprzed tego mechanizmu: przy jego pierwszym
+wdrożeniu format dokumentu się nie zmienia (wersja 1), więc dokumenty starych podów są zgodne.
 
 **Rozliczenie paczki** (po udanym zapisie do ES, jedna krótka transakcja, bez operacji na ES w środku):
 
@@ -278,7 +302,7 @@ krótką transakcją, a każdy etap jest idempotentny, więc ponowienie wiadomo�
 
 | Status przy starcie | Co robi | Stan po awarii w tym miejscu |
 |---|---|---|
-| `finalizing` | porównuje `documents` z liczbą produktów katalogu (`SELECT count(*)`: w trakcie przebiegu blokada odmawia tworzenia produktów, a usuwania produktów nie ma), potem `verify(target, liczba produktów)` (przywraca `refresh_interval`, `refresh`, zdrowie, liczbę dokumentów, skrót definicji; idempotentne), potem status `verified` | powtórzony `verify`; niepowodzenie weryfikacji to `failed`, nowy indeks usunięty (nie wskazuje go alias), alias bez zmian |
+| `finalizing` | porównuje `documents` z liczbą produktów katalogu (`SELECT count(*)`: w trakcie przebiegu blokada odmawia tworzenia produktów, a usuwania produktów nie ma), potem `verify(target, liczba produktów)` (przywraca `refresh_interval`, `refresh`, zdrowie, liczbę dokumentów, skrót definicji i wersję formatu dokumentu; idempotentne), potem status `verified` | powtórzony `verify`; niepowodzenie weryfikacji to `failed`, nowy indeks usunięty (nie wskazuje go alias), alias bez zmian |
 | `verified` | status `activating` (zapis przed wysłaniem żądania) | bez zmiany aliasu |
 | `activating` | czyta `activeIndex()`. Równy `previous_index`: woła `activate(target, previous)` (jedno atomowe żądanie), potem czyta alias; nadal `previous_index` (przełączenie odrzucone albo niewysłane): błąd przejściowy, ponowienie etapu, nowy indeks zostaje. Równy `target_index`: alias już przełączony (żądanie zdążyło przed awarią albo zrobił to drugi handler). Inny: `failed`, oba indeksy zachowane, kod wyjścia 2. Nieczytelny: błąd przejściowy, ponowienie wiadomości od tego etapu | `activate` powtórzony nie przełączy dwa razy: oczekuje poprzedniego indeksu |
 | `activated` (alias na `target`) | `deleteIndex(previous)`, potem `succeeded`. Błąd usunięcia to ostrzeżenie (indeks osierocony), przebieg i tak `succeeded`, jak dziś | powtórzone usunięcie; brak indeksu (404) liczy się w `deleteIndex` jako usunięty |
@@ -452,6 +476,8 @@ odtworzona z przebiegiem w każdym etapie.
 8. `abort` nie usuwa indeksu aliasu, nie ściga się z finalizacją, odmawia po `finalizing`.
 9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu; wyjątek: `setup`
    w trakcie przebudowy przy aliasie na jednym indeksie kończy się sukcesem bez zmian (wdrożenie nie czeka na przebudowę).
+   Przebieg nie aktywuje indeksu, do którego pisał kod innej definicji albo wersji formatu dokumentu: paczka, zapis
+   pojedynczy i finalizacja odrzucają indeks docelowy innej wersji; indeks bez `_meta.document_version` ma wersję 1.
 10. `catalog:reindex` bez `--async` działa jak dziś; zdarzenia sklepu nie czekają na `indexing`.
 11. `make check` i testy API przechodzą; chart i compose mają `worker-indexing`; `generate-demo` kończy `--async --wait`.
 12. **Kryterium wydajnościowe** (zatwierdzone 2026-11-26 na podstawie

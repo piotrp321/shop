@@ -20,7 +20,9 @@ final class IndexMeta
     {
         $mapping = $client->indices()->getMapping(['index' => $index]);
         \assert($mapping instanceof Elasticsearch);
-        $meta = $mapping->asArray()[$index]['mappings']['_meta'] ?? null;
+        $ofIndex = $mapping->asArray()[$index] ?? null;
+        $mappings = \is_array($ofIndex) ? ($ofIndex['mappings'] ?? null) : null;
+        $meta = \is_array($mappings) ? ($mappings['_meta'] ?? null) : null;
         \assert(\is_array($meta) && \is_string($meta['definition_hash'] ?? null));
         $meta = ['definition_hash' => $meta['definition_hash']];
         if (null !== $documentVersion) {

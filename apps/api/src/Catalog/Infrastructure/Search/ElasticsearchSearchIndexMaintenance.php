@@ -86,7 +86,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         // only on one shard. It stays behind the alias; only catalog:reindex replaces it, with an index of one shard.
         return new SetupResult(
             $this->orphans($targets),
-            ProductIndexDefinition::SHARDS === $shards && $this->hasCurrentDefinition($targets[0]) ? null : $targets[0],
+            ProductIndexDefinition::SHARDS === $shards && $this->isCurrent($targets[0]) ? null : $targets[0],
         );
     }
 
@@ -422,17 +422,18 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         };
     }
 
-    private function hasCurrentDefinition(string $index): bool
+    public function isCurrent(string $index): bool
     {
-        $mapping = $this->request('read mapping', fn () => $this->client->indices()->getMapping(['index' => $index]))->asArray();
+        $response = $this->request('read mapping', fn () => $this->client->indices()->getMapping(['index' => $index]), [404]);
 
-        return self::at($mapping, $index, 'mappings', '_meta', 'definition_hash') === $this->definition->hash();
+        return 404 !== $response->getStatusCode()
+            && ProductIndexDefinition::isCurrent(self::at($response->asArray(), $index, 'mappings', '_meta'));
     }
 
     private function assertCurrentDefinition(string $index): void
     {
-        if (!$this->hasCurrentDefinition($index)) {
-            throw new SearchIndexError(\sprintf('The index "%s" was built from another index definition. Run catalog:reindex to rebuild it with the current one.', $index));
+        if (!$this->isCurrent($index)) {
+            throw new SearchIndexError(\sprintf('The index "%s" was built from another index definition or document version. Run catalog:reindex to rebuild it with the current one.', $index));
         }
     }
 

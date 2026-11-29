@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
  * ProductIndexDefinition::source() write for a reference product is pinned in golden/product-document-v<version>.json.
  * Any change of a document (a field, a token, a derived value) fails here; it takes a new version and a new golden
  * file, so that a rebuild never activates an index written partly by another version of the code
- * (docs/features/async-indexing/spec.md, "Wersja dokumentu").
+ * (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu").
  */
 final class ProductDocumentVersionTest extends TestCase
 {
@@ -26,7 +26,7 @@ final class ProductDocumentVersionTest extends TestCase
      * version are in the indexes already.
      */
     private const array RELEASED = [
-        1 => 'GOLDEN_V1_SHA',
+        1 => '27336bbf58df276ec257b68b715da714cf666f008409437b27a31a1e2908be6e',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void

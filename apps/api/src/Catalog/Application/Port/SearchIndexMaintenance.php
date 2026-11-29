@@ -72,8 +72,17 @@ interface SearchIndexMaintenance
     public function write(string $index, array $documents): BulkResult;
 
     /**
+     * Whether the index was created from the current definition for the documents of the current version (its _meta);
+     * false for an index that does not exist. A batch of a rebuild checks it before its write, so that a worker of
+     * another version never writes into the index of a rebuild (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu").
+     *
+     * @throws SearchUnavailable
+     */
+    public function isCurrent(string $index): bool;
+
+    /**
      * Sets the configured refresh interval of the index, refreshes it and checks that it exists, has healthy shards,
-     * the current definition and the expected number of documents.
+     * the current definition and document version and the expected number of documents.
      *
      * @throws SearchIndexError  when any check fails
      * @throws SearchUnavailable

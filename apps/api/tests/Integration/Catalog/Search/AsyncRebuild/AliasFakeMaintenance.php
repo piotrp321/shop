@@ -66,6 +66,11 @@ final class AliasFakeMaintenance implements SearchIndexMaintenance
         return new BulkResult(indexed: []);
     }
 
+    public function isCurrent(string $index): bool
+    {
+        return isset($this->indexes[$index]);
+    }
+
     public function verify(string $index, int $expectedDocuments): void
     {
         if (null !== $this->duringVerify) {
