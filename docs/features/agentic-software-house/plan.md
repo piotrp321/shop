@@ -16,9 +16,9 @@ Repozytorium nie ma skilli ani procedury uruchamiania AO, a epik ONCALL (krok 11
 związane z AO są wstrzymane (ADR, punkt 6 „Bez AO”).
 
 W toku: brak epiku. Blokery: brak.
-Ostatni zmergowany epik: ASYNC-INDEXING (`async-indexing`, końcowy PR #988, zmergowany 2026-11-28; epik natywny
-z danymi pomiaru; 6 interwencji właściciela, 5 oczekiwań, łącznie 155 min czekania). Ostatni zmergowany epik serii:
-DELIVERY etap 1 (#120, końcowy PR #819). Retro do zrobienia: brak (retro PRODUCT-DATA, `product-data`: ten PR).
+Ostatni zmergowany epik: PERF-1 (`perf-1`, końcowy PR #975, zmergowany 2026-11-29; epik natywny z danymi pomiaru;
+26 interwencji właściciela, 25 oczekiwań, łącznie 1173 min czekania). Ostatni zmergowany epik serii: DELIVERY etap 1
+(#120, końcowy PR #819). Retro do zrobienia: brak (retro PERF-1, `perf-1`: ten PR).
 Otwartych issues z etykietą `agent` jest 147, zamkniętych 111.
 
 Seria ASH v1.0 (specyfikacja `docs/features/ash-v1/spec.md`): trzy epiki prowadzone natywnie według „Przebiegu epiku”
