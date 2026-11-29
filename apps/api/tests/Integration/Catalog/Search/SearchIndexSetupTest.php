@@ -270,11 +270,33 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertStringContainsString('2 indexes', $tester->getDisplay());
     }
 
-    public function testCommandRefusesToWarnWhileTheRebuildLockIsHeldEvenForAnIndexFromAnotherDefinition(): void
+    public function testCommandSucceedsWithoutChangesWhileARebuildRunsAndTheAliasIsOnOneIndex(): void
     {
+        // The Job migrate of a deployment runs setup while make reindex rebuilds the index: with the alias in place there is
+        // nothing to set up, so the deployment goes on and the rebuild is left alone (no check of the definition either).
         $this->maintenance()->setup();
         [$index] = $this->aliasTargets();
         $this->markAsBuiltFromAnotherDefinition($index);
+        $before = $this->aliasTargets();
+        $holder = $this->independentConnection();
+        self::assertTrue($this->lock($holder)->tryAcquire());
+
+        try {
+            $tester = $this->commandTester();
+            self::assertSame(Command::SUCCESS, $tester->execute([]));
+            $display = $tester->getDisplay();
+            self::assertStringContainsString('rebuild of the search index is running', $display);
+            self::assertStringContainsString($index, $display);
+            self::assertStringNotContainsString('another index definition', $display);
+            self::assertSame($before, $this->aliasTargets());
+            self::assertSame($before, $this->aliasIndexes());
+        } finally {
+            $holder->close();
+        }
+    }
+
+    public function testCommandStillFailsWhileARebuildRunsAndTheAliasIsMissingOrOnTwoIndexes(): void
+    {
         $holder = $this->independentConnection();
         self::assertTrue($this->lock($holder)->tryAcquire());
 
@@ -282,6 +304,30 @@ final class SearchIndexSetupTest extends KernelTestCase
             $tester = $this->commandTester();
             self::assertSame(Command::FAILURE, $tester->execute([]));
             self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
+
+            // Both indexes get the alias.
+            $this->createIndexWithShards(1);
+            $this->createIndexWithShards(1);
+            $tester = $this->commandTester();
+            self::assertSame(Command::FAILURE, $tester->execute([]));
+            self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
+        } finally {
+            $holder->close();
+        }
+    }
+
+    public function testRecreateIsStillRefusedWhileARebuildRuns(): void
+    {
+        $this->maintenance()->setup();
+        $before = $this->aliasTargets();
+        $holder = $this->independentConnection();
+        self::assertTrue($this->lock($holder)->tryAcquire());
+
+        try {
+            $tester = $this->commandTester();
+            self::assertSame(Command::FAILURE, $tester->execute(['--recreate' => true]));
+            self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
+            self::assertSame($before, $this->aliasTargets());
         } finally {
             $holder->close();
         }
