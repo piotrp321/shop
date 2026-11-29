@@ -20,6 +20,8 @@ describe("DegradedNotice", () => {
     const region = wrapper.get("[data-testid=degraded-notice]");
     expect(region.text()).toBe(DEGRADED_MESSAGE);
     expect(DEGRADED_MESSAGE).toMatch(/Wyszukiwarka.*niedostępna/);
+    // A page read from the database holds every write (spec admin-queries, D12): the note never says it may be stale.
+    expect(DEGRADED_MESSAGE).not.toMatch(/zmian sprzed chwili/);
   });
 
   it("is the same element before and after, so that a screen reader announces the change", async () => {

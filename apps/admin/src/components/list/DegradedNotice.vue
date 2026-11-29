@@ -1,5 +1,5 @@
 <script lang="ts">
-export const DEGRADED_MESSAGE = "Wyszukiwarka jest chwilowo niedostępna. Lista jest czytana z bazy danych: może ładować się wolniej i nie pokazywać zmian sprzed chwili.";
+export const DEGRADED_MESSAGE = "Wyszukiwarka jest chwilowo niedostępna. Lista jest czytana z bazy danych i może ładować się wolniej.";
 </script>
 
 <script setup lang="ts">
