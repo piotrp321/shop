@@ -246,6 +246,15 @@ elif verb == "create":
                                    deadline=doc["spec"]["activeDeadlineSeconds"], owner=doc["metadata"]["ownerReferences"][0]["name"])
     event(f"create {kind} {name}")
     save()
+elif verb == "replace":
+    doc = json.loads(stdin)
+    kind, name = doc["kind"], doc["metadata"]["name"]
+    assert kind == "NetworkPolicy", kind
+    if state["netpol"] is None:
+        fail(f'Error from server (NotFound): networkpolicies "{name}" not found')
+    state["netpol"] = doc
+    event(f"replace {kind} {name}")
+    save()
 elif verb == "delete":
     # An event only for what was there (--ignore-not-found deletes nothing else).
     kind = rest[1]
@@ -593,11 +602,30 @@ class Run(Case):
         self.assertEqual("seed", cluster.state()["jobs"][JOB]["env"]["DEMO_DATA_CONFIRM"])
         self.assertNotIn("create Secret demo-photos", cluster.events())
 
-    def test_a_closed_shop_after_a_failure_is_closed_again_without_a_second_rule(self):
+    def test_a_closed_shop_after_a_failure_is_closed_again_with_the_current_rule(self):
+        """A rule left by an earlier run, here without the ingress of Alloy, is replaced by the one of this script, not kept and not
+        made a second time: no deployment writes it, so a rule of an older version would stay until the shop opens."""
+        fresh = self.cluster()
+        fresh.run()
+        (current,) = [c["stdin"] for c in fresh.calls() if c["args"][-3:] == ["create", "-f", "-"] and '"NetworkPolicy"' in c["stdin"]]
         cluster = self.cluster(netpol=CLOSED)
         result = cluster.run()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["delete pods"], without_stamps(cluster.events())[:1])
+        self.assertEqual(["replace NetworkPolicy shop-closed", "delete pods"], without_stamps(cluster.events())[:2])
+        (replaced,) = [c["stdin"] for c in cluster.calls() if c["args"][-3:] == ["replace", "-f", "-"]]
+        self.assertEqual(json.loads(current), json.loads(replaced))
+
+    def test_a_rule_that_cannot_be_replaced_stops_before_any_change_with_the_old_rule_left(self):
+        whole = self.cluster(netpol=CLOSED)
+        whole.run()
+        kubectl = [c for c in whole.calls() if c["image"] == "registry.k8s.io/kubectl"]
+        (call,) = [i + 1 for i, c in enumerate(kubectl) if c["args"][-3:] == ["replace", "-f", "-"]]
+        cluster = self.cluster(netpol=CLOSED, trigger={"call": call, "action": "fail"})
+        result = cluster.run()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the NetworkPolicy shop-closed could not be replaced", result.stderr)
+        self.assertEqual(CLOSED, cluster.state()["netpol"])
+        self.assertEqual([], cluster.events())
 
     def test_a_closing_that_the_probe_does_not_confirm_stops_with_the_shop_closed(self):
         for probes in ({API_URL: "auto", STORE_URL: "200"}, {API_URL: "000", STORE_URL: "auto"}, {API_URL: "auto", STORE_URL: "500"}):
