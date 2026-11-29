@@ -51,7 +51,7 @@ final class ProductIndexSettingsTest extends TestCase
         self::assertTrue(ProductIndexDefinition::isCurrent($definition->body()['mappings']['_meta']));
     }
 
-    public function testTheDocumentVersionIsNotPartOfTheHashSoAnIndexOfTheFirstVersionNeedsNoRebuild(): void
+    public function testTheDocumentVersionIsNotPartOfTheHash(): void
     {
         $definition = new ProductIndexDefinition(0);
         $body = $definition->body();
@@ -84,6 +84,8 @@ final class ProductIndexSettingsTest extends TestCase
         self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => $hash, 'document_version' => (string) $version]));
         self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => strtoupper($hash), 'document_version' => $version]));
         self::assertFalse(ProductIndexDefinition::isCurrent(['document_version' => $version]));
+        // No document_version is version 1 (documentVersionOf), so such an index is not current for the code of version 2.
+        self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => $hash]));
         self::assertFalse(ProductIndexDefinition::isCurrent(null));
         self::assertFalse(ProductIndexDefinition::isCurrent('x'));
     }

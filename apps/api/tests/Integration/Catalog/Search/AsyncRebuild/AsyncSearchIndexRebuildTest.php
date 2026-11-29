@@ -538,20 +538,27 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         self::assertTrue($this->indexExists($run->targetIndex));
     }
 
-    public function testARunStartedBeforeTheDocumentVersionExistedGoesOnAfterTheDeploymentAndSwitchesTheAlias(): void
+    public function testARunOnAnIndexWithoutADocumentVersionFailsAsAnIndexOfVersionOneAndTheAliasStays(): void
     {
-        // The first deployment of the document version during a run: its index has no document_version.
-        $ids = $this->createProducts(3);
+        // An index without _meta.document_version holds the documents of version 1; this code writes version 2, so the
+        // run ends like one on an index of another version, without a write into the index and without a switch.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
         $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
         $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
         self::assertNotNull($run);
         IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, null);
 
+        $es = new HookedMaintenance($this->maintenance);
+        $es->beforeWrite = static function (): void {
+            self::fail('A batch wrote into an index without a document version.');
+        };
+        $this->batchOf($es, $this->transport('indexing')->getSent()[0]);
         $this->work();
 
-        self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run->id)?->status);
-        self::assertSame($run->targetIndex, $this->maintenance->activeIndex());
-        self::assertSame($ids, $this->indexedIds());
+        self::assertSame(SearchRebuildStatus::Failed, $this->runs->get($run->id)?->status);
+        self::assertSame($previous, $this->maintenance->activeIndex());
+        self::assertTrue($this->indexExists($run->targetIndex));
     }
 
     public function testTheBatchSizeOutsideItsRangeIsRefused(): void
