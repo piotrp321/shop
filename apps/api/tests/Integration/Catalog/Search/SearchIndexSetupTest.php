@@ -13,6 +13,7 @@ use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Elastic\Elasticsearch\Response\Elasticsearch;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -74,6 +75,36 @@ final class SearchIndexSetupTest extends KernelTestCase
         $this->maintenance()->setup();
 
         self::assertSame([$index], $this->publishedAliasTargets());
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>|null}>
+     */
+    public static function wrongFiltersOfThePublishedAlias(): iterable
+    {
+        yield 'no filter' => [null];
+        yield 'the filter of the drafts' => [['term' => ['status' => 'draft']]];
+        yield 'a filter that matches everything' => [['match_all' => new \stdClass()]];
+    }
+
+    /**
+     * @param array<string, mixed>|null $filter
+     */
+    #[DataProvider('wrongFiltersOfThePublishedAlias')]
+    public function testSetupCorrectsAPublishedAliasWithoutTheFilterOfPublishedProducts(?array $filter): void
+    {
+        // The store reads through this alias: without the filter of the published products it would show drafts.
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+        self::esClient()->indices()->updateAliases(['body' => ['actions' => [
+            ['remove' => ['index' => $index, 'alias' => $this->alias().'-published']],
+            ['add' => ['index' => $index, 'alias' => $this->alias().'-published', ...(null === $filter ? [] : ['filter' => $filter])]],
+        ]]]);
+
+        $this->maintenance()->setup();
+
+        self::assertSame([$index], $this->publishedAliasTargets());
+        self::assertSame(['term' => ['status' => 'published']], $this->publishedAliasFilter($index));
     }
 
     public function testSetupThatCreatesTheIndexTakesAPublishedAliasLeftOnAnotherIndexOffIt(): void

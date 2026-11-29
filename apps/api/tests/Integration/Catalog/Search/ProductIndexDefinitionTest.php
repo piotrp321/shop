@@ -75,6 +75,8 @@ final class ProductIndexDefinitionTest extends TestCase
         self::assertSame(['type' => 'boolean'], self::at($properties, 'has_images'));
         // The version of the product: only its doc values are read (docvalue_fields), never searched.
         self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
+        // The sort reads the doc values, so the key is not kept in the _source that every hit of the store would carry.
+        self::assertSame(['name_order'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
         $ngram = self::at($properties, 'name', 'fields', 'ng');
         self::assertIsArray($ngram);
         self::assertSame('text', $ngram['type'] ?? null);
@@ -123,7 +125,7 @@ final class ProductIndexDefinitionTest extends TestCase
         \assert($stored instanceof Elasticsearch);
         $source = $stored['_source'];
         \assert(\is_array($source));
-        self::assertSame(ProductNameOrder::of('Żel'), $source['name_order']);
+        self::assertArrayNotHasKey('name_order', $source, 'The sort key is kept in the doc values only.');
         self::assertSame(1_764_417_296_123_456, $source['updated_at']);
         self::assertFalse($source['has_images']);
 
@@ -136,6 +138,46 @@ final class ProductIndexDefinitionTest extends TestCase
             1,
             $this->countMatching(['bool' => ['filter' => [['term' => ['has_images' => true]]]]]),
         );
+    }
+
+    public function testTheLongestNamesWithTheWidestKeysAreIndexedAndTheirKeysFitTheLimitOfADocValue(): void
+    {
+        $this->maintenance()->setup();
+        // The names of the maximal length (ProductName::MAX_LENGTH) of the characters that make the keys longest: U+FDFA
+        // expands to eighteen letters, a character of four bytes has the widest bytes of the name, and the Hangul syllable
+        // and the CJK extension have implicit weights.
+        $names = [
+            str_repeat("\u{FDFA}", 200),
+            str_repeat("\u{1F600}", 200),
+            str_repeat("\u{20000}", 200),
+            str_repeat("\u{AC00}", 200),
+            str_repeat('Ż', 200),
+        ];
+        foreach ($names as $position => $name) {
+            self::assertSame(200, mb_strlen($name));
+            $this->indexer()->index(self::document(name: $name, id: \sprintf('0198a1f0-0000-7000-8000-%012d', $position + 1)));
+        }
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
+            '_source' => false,
+            'docvalue_fields' => ['name_order'],
+            'sort' => [['name_order' => 'asc'], ['id' => 'asc']],
+        ]]);
+        \assert($response instanceof Elasticsearch);
+        $hits = self::at($response->asArray(), 'hits', 'hits');
+        \assert(\is_array($hits));
+        self::assertCount(\count($names), $hits);
+        $keys = array_map(static fn (mixed $hit): mixed => \is_array($hit) ? self::at($hit, 'fields', 'name_order', '0') : null, $hits);
+        foreach ($keys as $key) {
+            self::assertIsString($key);
+            // The limit of a term and of a value of the doc values of Lucene is 32766 bytes.
+            self::assertLessThan(32_766, \strlen($key));
+        }
+        $sorted = $keys;
+        sort($sorted, \SORT_STRING);
+        self::assertSame($sorted, $keys);
+        self::assertEqualsCanonicalizing(array_map(ProductNameOrder::of(...), $names), $keys);
     }
 
     public function testTheVersionOfTheProductIsReadFromTheDocValues(): void

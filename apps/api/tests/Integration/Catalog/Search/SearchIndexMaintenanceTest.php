@@ -210,6 +210,24 @@ final class SearchIndexMaintenanceTest extends TestCase
         self::assertSame([$this->current], $this->aliasTargets());
     }
 
+    public function testDeleteIndexRefusesAnIndexThatTheStoreReadsThroughThePublishedAlias(): void
+    {
+        // Whatever the state of the alias itself, an index behind the published alias is read by the store.
+        $orphan = $this->maintenance()->createIndex();
+        self::esClient()->indices()->updateAliases(['body' => ['actions' => [
+            ['add' => ['index' => $orphan, 'alias' => $this->alias().'-published', 'filter' => ['term' => ['status' => 'published']]]],
+        ]]]);
+
+        try {
+            $this->maintenance()->deleteIndex($orphan);
+            self::fail('An index of the published alias was deleted.');
+        } catch (SearchIndexError $e) {
+            self::assertStringContainsString('-published', $e->getMessage());
+        }
+
+        self::assertTrue($this->indexExists($orphan));
+    }
+
     public function testDeleteIndexRefusesAnIndexOfAnotherAlias(): void
     {
         $this->expectException(SearchIndexError::class);
