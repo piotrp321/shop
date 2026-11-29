@@ -174,6 +174,11 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
   `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `updated_at` nie mniejszym niż
   podane (chwila zmiany z odpowiedzi zapisu). Każda zmiana produktu ustawia `updated_at` w tej samej transakcji, więc
   porównanie jest dokładne i nie zależy od zegarów.
+- Status czyta wyłącznie wyszukiwaniem (`_search` po `ids`), nigdy GET ani mget: te widzą dokument przed odświeżeniem
+  indeksu, więc potwierdziłyby zmianę, której lista jeszcze nie pokazuje.
+- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (`updatedAt` ostatniej odpowiedzi),
+  wcześniejsze sprawdzanie przerywa. Dokument z `updated_at` nie mniejszym niż najnowszy zawiera wszystkie wcześniejsze
+  zapisy, bo handler zdarzenia czyta bieżący stan wiersza, a starszy odczyt przegrywa z nowszym (`external_gte`).
 - Panel po własnym zapisie pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany”, sprawdza status co
   1 s i po potwierdzeniu raz odświeża listę. Po 30 s bez potwierdzenia albo przy 503 przestaje i pokazuje, że zmiana
   pojawi się w liście później, z przyciskiem odświeżenia.
@@ -187,7 +192,9 @@ Elasticsearcha.
   (zapytanie o brakujące pole dałoby po cichu złe wyniki): lista idzie istniejącym kodem PostgreSQL
   (`DbalBackofficeProductSource`), z tym samym kursorem i semantyką.
 - Ochrona bazy: najwyżej 2 jednoczesne zapytania awaryjne na całe API (blokady doradcze PostgreSQL, bez nowej usługi)
-  i `statement_timeout` z PERF-1. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
+  i `statement_timeout` żądania HTTP z PERF-1 (3 s). Trasy list opartych na `BackofficeProductSource` (Produkty, Ceny,
+  Stany) wypadają z `long_routes`, bo zwykła droga jest ograniczona indeksem wyszukiwania, a ścieżka awaryjna nie może
+  trzymać bazy przez 90 s. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
 - Odpowiedź awaryjna ma `degraded: true`, a panel pokazuje komunikat w `aria-live`. Zdarzenie `search_unavailable`
   idzie do logu.
 - Po weryfikacji ścieżki awaryjnej optymalizacje PostgreSQL z PERF-7-2 i PERF-7-3 są usuwane (niżej). Ścieżka awaryjna
