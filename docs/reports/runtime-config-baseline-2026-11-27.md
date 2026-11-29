@@ -554,3 +554,60 @@ w Kubernetesie: większy z sumy kontenerów i największego init containera, tak
   co bierze konfiguracja (`shared_buffers` 1 GB + 4 × `maintenance_work_mem` 256 MB + 3 × `autovacuum_work_mem` 128 MB + ok. 250 MB
   procesów = 2,62 GiB) oraz `effective_cache_size` 3 GB ponad tym, co limit zostawia na cache. Pomija je dopiero D2.
 - Reguła nie modeluje startu wszystkich podów naraz po restarcie węzła (inity naraz).
+
+## 10. Pomiary na lokalnym profilu `server` (2026-11-29) [server lokalnie]
+
+Stos `perf-server` (10 000 191 produktów, model R: 1 shard, indeks ok. 9 GB, API w trybie prod), okno uzgodnione z PERF-7, po nim
+stan przywrócony (Elasticsearch 4 GiB / sterta 2g, Redis `maxmemory` 0). Na tym samym komputerze działały inne stosy, a ich
+obciążenie jest zapisane przy każdej fazie (`es-test/`, plik `host.txt` przebiegu). Laptop ma szybszy dysk (do 3,6 GB/s) i więcej
+rdzeni niż worf.pl, więc liczby bezwzględne nie przenoszą się na serwer.
+
+### 10.1 Pamięć Elasticsearcha (D3)
+
+Każdy przebieg: restart ES z nową pamięcią, `drop_caches`, czyszczenie cache ES, rozgrzanie innymi adresami (burst 30 × 16), potem te
+same zapisane adresy we wszystkich wariantach: zimny single (300 listingów wszystkich rodzajów), open 16/s przez 60 s (liście),
+burst 100 × 3. API bezpośrednio (bez Varnisha), klient ES w API ma limit 2 s (potem 503). Dwie czyste rundy w kolejności przemiennej
+(b, c); pierwsza runda (a) była zakłócona i nie jest podstawą wniosku. Surowe liczby: `runtime-config-baseline-2026-11-27/es-memory-test.txt`.
+
+| Wariant (limit / sterta) | cache plików | single p95 (strony głębokie i frazy) | burst: błędy na 300, p95 | odczyt z dysku w single | kolejka search w burst |
+|---|---|---|---|---|---|
+| 4 GiB / 2g | 1,36 GiB | 0,29–0,34 s | 7 i 22, 3,7–4,4 s | 1,7–2,0 GB/s | 47–54 |
+| 5 GiB / 2g | 2,3 GiB | 0,20 s | 0 i 0, 0,92 s | 335–414 MiB/s | 0 |
+| 6 GiB / 3g | 2,3 GiB | 0,21–0,22 s | 0 i 0, 0,90–1,04 s | 382–399 MiB/s | 0–35 |
+| 7 GiB / 3g | 3,3 GiB | 0,21–0,22 s | 0 i 0, 0,78–0,89 s | 43–61 MiB/s | 0 |
+
+- **Potwierdzone lokalnie:** błędy i ogon burstu (W8) zależą od cache plików, nie od sterty. Przejście 4 → 5 GiB przy tej samej
+  stercie usuwa błędy, a 6 GiB z większą stertą nie daje nic ponad 5 GiB. Sterta 2g po GC zostaje na 0,64–0,72 GiB, bez zadziałania
+  bezpiecznika i bez wpisów „trigger G1GC due to high heap usage”.
+- **Niepotwierdzone:** na worf.pl sterta stała na progu bezpiecznika (PERF-2B, 28.11) i przyczyna tej różnicy jest nieznana. W1 stron
+  głębokich i fraz lokalnie mieści się już przy 4 GiB (p95 ok. 0,3 s), a na worf.pl nie (0,7–1,1 s), więc test nie pokazuje, czy
+  pamięć poprawi W1 na serwerze. Wpływ cache na worf.pl, gdzie dysk jest wolniejszy, jest prawdopodobnie większy (hipoteza).
+
+### 10.2 API, imgproxy, Redis (kryterium 3)
+
+Stos ma konfigurację main (bez wartości zadania 4: wątki FrankenPHP i `IMGPROXY_WORKERS` domyślne, `VARNISH_SIZE` 100M, Redis bez
+`maxmemory`), więc liczby to zużycie przy tej konfiguracji. Skrypt `task4-limits-run.sh`, wyniki w katalogu roboczym sesji.
+
+- API, 16 równoległych najcięższych żądań (cięcia mapy strony, wszystkie 200): `anon` do 360 MiB, `memory.peak` 511 MiB, bez OOM.
+- imgproxy, 16 zimnych przetworzeń (wszystkie 200): `anon` do 146 MiB, `memory.peak` 250 MiB.
+- Redis, `MEMORY USAGE`: sesja sklepu 3,6 KB, stan logowania 270 B, licznik limitera logowania 44 B. 128 MB mieści więc rzędu 30 tys.
+  sesji naraz (szacunek bez narzutu struktur).
+- Redis zapełniony (`maxmemory` poniżej zajętej pamięci, `noeviction`), potwierdzone: żaden klucz nie znika (`evicted_keys` 0),
+  zapis kończy się błędem OOM, API przepuszcza żądanie bez limitu z ostrzeżeniem `LockAcquiringException` w logu, nowe logowanie
+  w sklepie dostaje 503, istniejąca sesja jest odczytywana (200, zalogowany użytkownik), `rate-limit:check` kończy się kodem 2.
+  Po przywróceniu `maxmemory` sprawdzenie przechodzi (kod 0).
+
+### 10.3 Zadania cykliczne, Joby wdrożenia, init
+
+`memory.peak` kontenera z obrazu API (`run --rm`, bez zmian w danych): `app:messaging:check` 27 MiB, `rate-limit:check` 23 MiB,
+`doctrine:migrations:up-to-date` 35 MiB, `doctrine:migrations:migrate --dry-run` 28 MiB; pętla `wait-for` (sh i nc) 6 MiB.
+`cart:purge-expired`, `ordering:expire-overdue` i `payment:close-abandoned` zmieniają dane, więc ich nie uruchamiano. W kodzie
+pracują partiami (jedna transakcja na partię), więc ich pamięć nie powinna rosnąć z liczbą danych (hipoteza z kodu, bez pomiaru).
+`keycloak-config`, `backfill`, `backup` i `catalog:search-index:setup` nie były mierzone.
+
+### 10.4 Generator i VACUUM
+
+- Generator na `server` (`memory.stat` co 5 s): pamięć nieodzyskiwalna do 402 MiB w generowaniu i do 321 MiB w weryfikacji. Fazy między
+  nimi (ok. 1 h, odtworzony kontener API) nie zmierzono.
+- PERF-7 (28.11): po generatorze `catalog_product` ma 1,66 mln martwych krotek, a autovacuum nie rusza przy domyślnym progu 20%, więc mapa
+  widoczności spada do 75%. Ścieżki index-only trwają wtedy 85–118 s zamiast 1,3 s po `VACUUM`, także po wypłukaniu cache.

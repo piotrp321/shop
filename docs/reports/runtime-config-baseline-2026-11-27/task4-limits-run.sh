@@ -99,6 +99,10 @@ used="$(R INFO memory | sed -n 's/^used_memory:\([0-9]*\).*/\1/p' | tr -d '\r')"
 { echo "original maxmemory=$original policy=$policy used=$used"; R CONFIG SET maxmemory "$((used + 3000000))"; R CONFIG SET maxmemory-policy noeviction; } > "$O/redis.txt" 2>&1
 payload="$(head -c 100000 /dev/zero | tr '\0' x)"
 i=0; while :; do out="$(R SET "filler:$i" "$payload" EX 3600)"; case "$out" in OK) i=$((i + 1)) ;; *) echo "filler $i: $out" >> "$O/redis.txt"; break ;; esac; [ "$i" -lt 200 ] || break; done
+# The failed filler leaves a few bytes free, so a small write would still pass: maxmemory just below the memory used makes every write fail,
+# as a Redis full of sessions would.
+now="$(R INFO memory | sed -n 's/^used_memory:\([0-9]*\).*/\1/p' | tr -d '\r')"
+{ echo "--- maxmemory below used_memory ($now)"; R CONFIG SET maxmemory "$((now - 500000))"; } >> "$O/redis.txt" 2>&1
 {
   echo "--- no key lost: evicted_keys, the fillers written ($i), keys of the store still there"
   R INFO stats | grep -E 'evicted_keys'; R --scan --pattern 'session:*' | wc -l
