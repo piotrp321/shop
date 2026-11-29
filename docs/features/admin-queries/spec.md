@@ -193,6 +193,9 @@ Elasticsearcha.
 - Ścieżka awaryjna korzysta z zapytań i indeksów `main` (`(name, id)`, `(updated_at, id)`, częściowe szkiców i bez
   zdjęć, GIN trygramów nazwy, `(primary_category_id)`); przypadki, które przekroczą `statement_timeout`, dają w trybie
   awaryjnym 503.
+- Uproszczony plan przyjął właściciel 2026-11-29: optymalizacje PostgreSQL (PERF-7-2, PERF-7-3) usunięte przed pomiarem,
+  a ścieżkę awaryjną na zapytaniach `main` weryfikuje pomiar PERF-7-7. Bezpieczeństwo: limit 2 jednoczesnych zapytań
+  awaryjnych i krótki limit czasu żądania z PERF-7-10.
 
 **Indeksowanie i przebudowa.**
 - Nowa kolejka, worker ani wiadomość nie powstają.
@@ -307,19 +310,18 @@ Podjęte przez właściciela:
 
 | ID | Decyzja |
 |---|---|
-| D1 | Model odczytu kategorii (K2, K3) tylko wtedy, gdy zadanie 1 pokaże, że K0 i K1 nie spełniają P2; porównanie obejmuje koszt zapisu, WAL, współbieżność i spójność. Wybrany wariant zatwierdza właściciel przed falą 2. |
 | D2 | Semantyka wyszukiwania zamówień i klientów bez zmian; wariant według kosztu (Z0, Z1). |
 | D3 | Histogram dopuszczalny wyłącznie jako optymalizacja; gwarancje G1–G3 obowiązują w każdym wariancie. |
 | D4 | Tempo mieszanki panelu do W7: 5 żądań na sekundę. |
-| D5 | Warianty po zadaniu 1: K1 z usuwaniem duplikatów gałęzi dodatkowej, F1 + F2, Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`), granice mapy strony M0 liczone poza żądaniem i publikowane atomowo (zmierzone na `server`: M1 wolniejszy od M0 przy zwykłym stanie tabeli; decyzja właściciela 2026-11-28). |
-| D6 | Bez wyjątków od W7 i bez ograniczania funkcjonalności, dokładności wyszukiwania, sortowania, paginacji ani liczników. Fraza częsta skorelowana z sortem: rosnący budżet przejścia (zadanie 2); dział + szkice i dział + bez zdjęć: częściowe btree po kategorii (zadanie 3); dział + fraza średnia: test kandydatów zawężonych do poddrzewa (zadanie 3). Kopia kategorii głównej w `catalog_product_category` (dział + fraza częsta) odroczona do pomiaru na `server`. |
+| D5 | Warianty po zadaniu 1: Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`), granice mapy strony M0 liczone poza żądaniem i publikowane atomowo (zmierzone na `server`: M1 wolniejszy od M0 przy zwykłym stanie tabeli; decyzja właściciela 2026-11-28). |
+| D6 | Bez wyjątków od W7 i bez ograniczania funkcjonalności, dokładności wyszukiwania, sortowania, paginacji ani liczników. |
 | D7 | Kryterium P4 z progiem szumu: największa z wartości 2 × rozrzut bez panelu, 10% mediany bez panelu, 5 ms (p50) albo 10 ms (p95, p99). |
 | D8 | Koszt zapisu (P8) zaakceptowany warunkowo: zadanie 7 mierzy wpływ nowych indeksów na W20, przepustowość zapisów produktów i zasoby (rozmiar, pamięć, WAL, odczyty dysku). |
 | D9 | Akceptacja na jednym wspólnym lokalnym profilu `server` dla wszystkich sesji programu PERF (bez osobnych zestawów 10 mln produktów); worf.pl tylko za osobną zgodą. |
 | D11 | Kolejność po nazwie: obecna semantyka (glibc), w indeksie klucz ICU `und-u-ka-shifted` (2026-11-29). |
 | D12 | PostgreSQL źródłem prawdy, indeksowanie asynchroniczne; widoczność własnych zapisów bez blokowania zapisu i bez nadpisania nowszych danych starszym zdarzeniem: potwierdzenie indeksowania i automatyczne odświeżenie listy w panelu (2026-11-29). |
 | D13 | Alias filtrowany jako dodatkowa warstwa ochrony szkiców; odczyt po id go omija, więc sklep go nie używa (2026-11-29). |
-| D14 | Bez całkowitej niedostępności listy produktów panelu przy awarii Elasticsearcha: ograniczona ścieżka awaryjna do PostgreSQL; ścieżka awaryjna na zapytaniach i indeksach `main` (2026-11-29). |
+| D14 | Bez całkowitej niedostępności listy produktów panelu przy awarii Elasticsearcha: ograniczona ścieżka awaryjna do PostgreSQL; ścieżka awaryjna na zapytaniach i indeksach `main`; właściciel przyjął 2026-11-29 uproszczony plan: optymalizacje usunięte przed pomiarem, ścieżkę awaryjną weryfikuje pomiar PERF-7-7 (bezpieczeństwo: limit 2 zapytań i krótki limit czasu żądania z PERF-7-10). |
 | D15 | Pole podciągu nazwy we wspólnym indeksie: n-gramy 2–3 znaki (eksperyment `results/d15/`, 2026-11-29). |
 
 Przypadki, których żaden wariant nie spełnia, wracają do właściciela z liczbami (decyzja D6: bez wyjątków W7).
@@ -336,10 +338,10 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
 
 | ID | Ryzyko | Sprawdzenie | Gdy się potwierdzi |
 |---|---|---|---|
-| R1 | Fraza częsta i skorelowana z sortem („termos” przy 10 mln: ok. 129 tys. trafień [SZACUNEK]) ma koszt liniowy w trafieniach; na `medium` zbiór 12,9 tys. trwał 117 ms (ALT4), liniowo ok. 1,2 s przy 10 mln | przypadek w macierzy na `server` | dalsza praca (D6: bez wyjątków W7); rosnący budżet przejścia w zadaniu 2 |
-| R2 | Rzadkie przecięcie filtrów (zasada 5) ma koszt liniowy w każdym wariancie | przypadki kombinacji w macierzy na `server` | dalsza praca (D6); częściowe btree po kategorii i test kandydatów zawężonych do poddrzewa w zadaniu 3, inaczej decyzja właściciela z liczbami |
+| R1 | Fraza częsta i skorelowana z sortem („termos” przy 10 mln: ok. 129 tys. trafień [SZACUNEK]) ma koszt liniowy w trafieniach | przypadek w macierzy na `server` | dalsza praca (D6: bez wyjątków W7) |
+| R2 | Rzadkie przecięcie filtrów (zasada 5) ma koszt liniowy w każdym wariancie | przypadki kombinacji w macierzy na `server` | dalsza praca (D6), decyzja właściciela z liczbami |
 | R3 | Licznik pierwszej strony przez GIN dla frazy częstej czyta całe listy pozycji (zasada 2) | licznik mierzony osobno w macierzy | licznik tą drogą, której koszt jest niższy w pomiarze; bez zmiany limitu 10 000 |
-| R4 | Koszt zapisu nowych indeksów (K1, F2, Z1) i rozmiar (ok. 2 GB na indeks GIN przy 10 mln [SZACUNEK]) wobec W6, W11, W20 i pamięci węzła | P8, rozmiary po `generate`, W20 i przepustowość zapisu produktów w zadaniu 7 (D8) | rezygnacja z wariantu albo decyzja właściciela z liczbami; pamięć w PERF-1 |
+| R4 | Koszt zapisu nowych indeksów (Z1) i rozmiar (ok. 2 GB na indeks GIN przy 10 mln [SZACUNEK]) wobec W6, W11, W20 i pamięci węzła | P8, rozmiary po `generate`, W20 i przepustowość zapisu produktów w zadaniu 7 (D8) | rezygnacja z wariantu albo decyzja właściciela z liczbami; pamięć w PERF-1 |
 | R5 | Brak środowiska `server` do pomiaru akceptacyjnego | przed zadaniem 7 | wymagania wydajnościowe zostają niepotwierdzone, PERF-7 nie jest oznaczony jako spełniony |
 
 ## Poza zakresem
@@ -357,8 +359,7 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
    także fragmenty `#!#`, `---`, `a.b`, `ab-cd`, `ąęś`, numer `R-…` i pełny e-mail, a fragment 2-znakowy dalej daje
    400 jak dziś.
 2. Testy planów w CI na ok. 100 tys. wierszy generowanych w teście, bez sterowania planistą: dla każdej zmienionej
-   drogi asercja, że liczba przeczytanych wierszy jest ograniczona zmienną jej klasy (strona, budżet B, liczba
-   trafień, rozmiar kategorii), a nie rozmiarem tabeli tam, gdzie zmienna jest mniejsza.
+   drogi asercja, że liczba przeczytanych wierszy jest ograniczona zmienną jej klasy (strona, liczba trafień, rozmiar kategorii), a nie rozmiarem tabeli tam, gdzie zmienna jest mniejsza.
 3. P3: tabela buforów i wierszy macierzy na `small`, `medium` i `server` w raporcie, ze zmienną kosztu każdego
    przypadku.
 4. P1, P2: wynik na `server` (worf.pl za osobną zgodą właściciela, tylko żądaniami GET, albo lokalny `server`);
@@ -371,9 +372,7 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
    wszystkich list używających `useCursorPager`.
 8. P8: WAL i czas zapisu przed i po dla każdego nowego indeksu albo struktury; W6 i W11 z nowymi indeksami, jeśli
    dotyczą zamówień.
-9. Jeśli wybrano K2 albo K3: test zgodności kopii z danymi źródłowymi po zapisie produktu, zmianie kategorii
-   dodatkowych, zmianie zdjęć, usunięciu produktu i po generatorze; test równoległych zapisów tego samego produktu.
-10. `make check` i testy `apps/api` i `apps/admin` przechodzą; dokumentacja opisuje stan po zmianie
+9. `make check` i testy `apps/api` i `apps/admin` przechodzą; dokumentacja opisuje stan po zmianie
     (`docs/features/seo/spec.md`, jeśli wybrano M2).
-11. Raport w `docs/reports/` z wynikami przed i po, poleceniami do powtórzenia i listą niespełnionych albo
+10. Raport w `docs/reports/` z wynikami przed i po, poleceniami do powtórzenia i listą niespełnionych albo
     niepotwierdzonych wymagań z przyczyną.
