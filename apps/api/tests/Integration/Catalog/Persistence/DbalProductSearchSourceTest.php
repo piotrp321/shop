@@ -572,9 +572,6 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         self::assertLessThan(2 * 1024 * 1024, memory_get_usage() - $startUsage);
     }
 
-    /**
-     * @return list<list<ProductSearchSnapshot>>
-     */
     private function versionInTheDatabase(string $id): int
     {
         $version = $this->connection->fetchOne('SELECT version FROM catalog_product WHERE id = ?', [$id]);
@@ -583,6 +580,9 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         return $version;
     }
 
+    /**
+     * @return list<list<ProductSearchSnapshot>>
+     */
     private function pages(int $limit, int $maxPages, ?string $after = null): array
     {
         $pages = [];

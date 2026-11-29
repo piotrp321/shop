@@ -125,7 +125,7 @@ nazwy na polu n-gramowym mieści się w 86 ms. Pomiary: `docs/reports/admin-quer
 opisują kod PostgreSQL na gałęzi; po przełączeniu zostaje z niego tylko ścieżka awaryjna (niżej).
 
 **Pola dokumentu.** `ProductDocumentBuilder` wypełnia je z tej samej migawki co dziś. `ProductSearchSource` czyta
-dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza.
+dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdjęć jest pusta, z tego samego wiersza.
 
 | Pole | Mapowanie | Wartość | Użycie |
 |---|---|---|---|
@@ -133,6 +133,7 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 | `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), potem szesnastkowo bajty UTF-8 nazwy | sort `name` i `-name`, kursor |
 | `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
 | `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
+| `product_version` | `long`, `index: false`, doc values | `catalog_product.version` (wersja agregatu, rośnie przy każdym zapisie produktu; nie jest `version` dokumentu z `external_gte`) | D12: odczyt przez `docvalue_fields`, bez wyszukiwania i sortu |
 
 - `status`, `category_ancestor_ids` (kategoria główna i dodatkowe z przodkami, czyli dzisiejszy warunek ścieżki) i `id`
   już są w dokumencie.
@@ -175,14 +176,17 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 **D12. Widoczność własnych zapisów bez blokowania.**
 - Zapis z panelu nie czeka na indeks: indeksowanie zostaje asynchroniczne (zdarzenie, outbox, worker), a wersja
   dokumentu i odrzucanie starszego zapisu (`external_gte`) się nie zmieniają.
-- Odpowiedź komendy panelu, która zmienia produkt, ma nagłówek `Search-Write-Token`: id produktu i chwila po
-  zatwierdzeniu transakcji w mikrosekundach. Token nie daje uprawnień: wskazuje tylko produkty do sprawdzenia
-  w PostgreSQL, więc nie jest podpisany. Panel trzyma tokeny swoich ostatnich
+- Odpowiedź komendy panelu, która zmienia produkt, ma nagłówek `Search-Write-Token`: id produktu i wersja produktu
+  (`catalog_product.version`) po zapisie, ta sama co w odpowiedzi zapisu. `updated_at` ma precyzję sekundy, więc dwa
+  szybkie zapisy mają ten sam `updated_at` i nie nadaje się do tego porównania; wersja rośnie przy każdym zapisie.
+  Token nie daje uprawnień: wskazuje tylko produkty do sprawdzenia w PostgreSQL, więc nie jest podpisany. Panel trzyma tokeny swoich ostatnich
   zapisów (najwyżej 20, przez 60 s) i dołącza je do żądań list produktów.
-- API pomija token nieczytelny albo starszy niż 60 s (bez błędu). Dla pozostałych produktów czyta
-  w jednym zapytaniu do Elasticsearcha wersję i to, czy pasują do filtrów listy (wyszukiwanie po `ids` z tymi samymi
-  filtrami, `version: true`). Wersja nie mniejsza niż chwila z tokenu znaczy, że wyszukiwanie widzi zapis: nic nie
-  robi.
+- API pomija token nieczytelny (bez błędu); tokeny starsze niż 60 s odrzuca panel, bo token niesie tylko id i wersję,
+  bez chwili. Dla pozostałych produktów czyta w jednym zapytaniu do Elasticsearcha
+  `product_version` i to, czy pasują do filtrów listy (wyszukiwanie po `ids` z tymi samymi filtrami,
+  `docvalue_fields: [product_version]`). Dokument, którego `product_version` jest nie mniejsza niż wersja z tokenu,
+  zawiera ten zapis i wszystkie wcześniejsze (wersja rośnie przy każdym zapisie, a dokument powstaje z odczytu produktu w jednej
+  migawce), więc wyszukiwanie widzi zapis: nic nie robi.
 - Dla produktów, których wyszukiwanie jeszcze nie widzi, API sprawdza w PostgreSQL po kluczu te same warunki co lista
   (fraza, kategoria, status, bez zdjęć) i liczy klucz sortu. Usuwa je ze strony z Elasticsearcha i wstawia z powrotem
   tylko te, które pasują i których klucz leży w zakresie strony (po kursorze i przed ostatnim wierszem strony albo
