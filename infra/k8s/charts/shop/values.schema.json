@@ -36,7 +36,9 @@
     "resources",
     "redis",
     "imgproxy",
-    "varnish"
+    "varnish",
+    "search",
+    "workers"
   ],
   "properties": {
     "global": {
@@ -788,6 +790,7 @@
         "api",
         "worker",
         "workerCommands",
+        "workerIndexing",
         "store",
         "admin",
         "imgproxy",
@@ -1121,6 +1124,24 @@
               "type": "object"
             }
           }
+        },
+        "workerIndexing": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
         }
       }
     },
@@ -1177,6 +1198,45 @@
           "type": "string",
           "pattern": "^[1-9][0-9]*[KMG]$",
           "description": "VARNISH_SIZE: the malloc storage of the cache (the image reads it)."
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "indexBatchSize"
+      ],
+      "properties": {
+        "indexBatchSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000,
+          "description": "SEARCH_INDEX_BATCH_SIZE: the products in one batch of the rebuild of the search index (1 to 5000)."
+        }
+      }
+    },
+    "workers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "indexing"
+      ],
+      "properties": {
+        "indexing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "description": "The replicas of the Deployment worker-indexing (the batches of the rebuild of the search index)."
+            }
+          }
         }
       }
     }
