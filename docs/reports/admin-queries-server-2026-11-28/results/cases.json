@@ -1,0 +1,773 @@
+{
+ "categories": {
+  "small": {
+   "id": "70134891-dc80-5215-9109-23f8f80ad40a",
+   "name": "Biwak",
+   "size": 20
+  },
+  "mid": {
+   "id": "4d4ea9f8-7e78-507d-ac8b-df49d14e1913",
+   "name": "Pompki do pontonów",
+   "size": 58268
+  },
+  "big-early": {
+   "id": "802a97c9-9558-5a47-aa2c-bd21da57e6cb",
+   "name": "Bagażniki rowerowe",
+   "size": 192467
+  },
+  "big-late": {
+   "id": "4b68d4ca-f126-562f-a142-65edd596cc0c",
+   "name": "Termosy i butelki",
+   "size": 238766
+  },
+  "department": {
+   "id": "d7c098d0-4bae-595e-a1e1-e4a923448956",
+   "name": "Turystyka",
+   "size": 2069962
+  },
+  "mostly-additional": {
+   "id": "8732b1af-0cf9-5c92-8388-043c6a2a6a95",
+   "name": "Kompasy",
+   "size": 66430
+  }
+ },
+ "cases": [
+  {
+   "id": "P-default.name",
+   "group": "lists",
+   "path": "/api/v1/admin/products?sort=name"
+  },
+  {
+   "id": "P-cat-small.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=70134891-dc80-5215-9109-23f8f80ad40a&sort=name",
+   "category": "Biwak",
+   "size": 20
+  },
+  {
+   "id": "P-cat-mid.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&sort=name",
+   "category": "Pompki do pontonów",
+   "size": 58268
+  },
+  {
+   "id": "P-cat-big-early.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=name",
+   "category": "Bagażniki rowerowe",
+   "size": 192467
+  },
+  {
+   "id": "P-cat-big-late.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=name",
+   "category": "Termosy i butelki",
+   "size": 238766
+  },
+  {
+   "id": "P-cat-department.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=name",
+   "category": "Turystyka",
+   "size": 2069962
+  },
+  {
+   "id": "P-cat-mostly-additional.name",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=name",
+   "category": "Kompasy",
+   "size": 66430
+  },
+  {
+   "id": "P-term-none.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zzqqxx&sort=name",
+   "phrase": "zzqqxx"
+  },
+  {
+   "id": "P-term-rare.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ravotar&sort=name",
+   "phrase": "ravotar"
+  },
+  {
+   "id": "P-term-termos.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=termos&sort=name",
+   "phrase": "termos"
+  },
+  {
+   "id": "P-term-very-common-a.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=pro&sort=name",
+   "phrase": "pro"
+  },
+  {
+   "id": "P-term-very-common-b.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ka&sort=name",
+   "phrase": "ka"
+  },
+  {
+   "id": "P-term-two-rare.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=qx&sort=name",
+   "phrase": "qx"
+  },
+  {
+   "id": "P-term-two-other.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zx&sort=name",
+   "phrase": "zx"
+  },
+  {
+   "id": "P-term-two-common.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=er&sort=name",
+   "phrase": "er"
+  },
+  {
+   "id": "P-term-punct-1.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=%23%21%23&sort=name",
+   "phrase": "#!#"
+  },
+  {
+   "id": "P-term-punct-2.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=---&sort=name",
+   "phrase": "---"
+  },
+  {
+   "id": "P-term-punct-3.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=a.b&sort=name",
+   "phrase": "a.b"
+  },
+  {
+   "id": "P-term-punct-4.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ab-cd&sort=name",
+   "phrase": "ab-cd"
+  },
+  {
+   "id": "P-term-type-early.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=name",
+   "phrase": "bagażnik"
+  },
+  {
+   "id": "P-term-type-late.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zupa&sort=name",
+   "phrase": "zupa"
+  },
+  {
+   "id": "P-term-brand-common.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=rowerowa&sort=name",
+   "phrase": "rowerowa"
+  },
+  {
+   "id": "P-term-brand-mid.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=treningowe&sort=name",
+   "phrase": "treningowe"
+  },
+  {
+   "id": "P-term-polish-lower.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ska%C5%82a&sort=name",
+   "phrase": "skała"
+  },
+  {
+   "id": "P-term-polish-upper.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=name",
+   "phrase": "SKAŁA"
+  },
+  {
+   "id": "P-term-polish-title.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=name",
+   "phrase": "Skała"
+  },
+  {
+   "id": "P-term-word-correlated.name",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=nurkowania&sort=name",
+   "phrase": "nurkowania"
+  },
+  {
+   "id": "P-combo-small-cat+common.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=70134891-dc80-5215-9109-23f8f80ad40a&q=pro"
+  },
+  {
+   "id": "P-combo-small-cat+drafts.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=70134891-dc80-5215-9109-23f8f80ad40a&status=draft"
+  },
+  {
+   "id": "P-combo-late-leaf+type.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa"
+  },
+  {
+   "id": "P-combo-mid-cat+brand.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&q=rowerowa"
+  },
+  {
+   "id": "P-combo-drafts.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&status=draft"
+  },
+  {
+   "id": "P-combo-published.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&status=published"
+  },
+  {
+   "id": "P-combo-no-images.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&images=none"
+  },
+  {
+   "id": "P-combo-no-images+brand.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&images=none&q=rowerowa"
+  },
+  {
+   "id": "P-combo-no-images+rare.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&images=none&q=ravotar"
+  },
+  {
+   "id": "P-combo-no-images+dept.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  },
+  {
+   "id": "P-combo-drafts+dept.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&status=draft&category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  },
+  {
+   "id": "P-combo-dept+brand-common.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=rowerowa"
+  },
+  {
+   "id": "P-combo-dept+word-correlated.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=nurkowania"
+  },
+  {
+   "id": "P-combo-dept+type-early.name",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=baga%C5%BCnik"
+  },
+  {
+   "id": "P-default.-updatedAt",
+   "group": "lists",
+   "path": "/api/v1/admin/products?sort=-updatedAt"
+  },
+  {
+   "id": "P-cat-small.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=70134891-dc80-5215-9109-23f8f80ad40a&sort=-updatedAt",
+   "category": "Biwak",
+   "size": 20
+  },
+  {
+   "id": "P-cat-mid.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&sort=-updatedAt",
+   "category": "Pompki do pontonów",
+   "size": 58268
+  },
+  {
+   "id": "P-cat-big-early.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=-updatedAt",
+   "category": "Bagażniki rowerowe",
+   "size": 192467
+  },
+  {
+   "id": "P-cat-big-late.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=-updatedAt",
+   "category": "Termosy i butelki",
+   "size": 238766
+  },
+  {
+   "id": "P-cat-department.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=-updatedAt",
+   "category": "Turystyka",
+   "size": 2069962
+  },
+  {
+   "id": "P-cat-mostly-additional.-updatedAt",
+   "group": "category",
+   "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=-updatedAt",
+   "category": "Kompasy",
+   "size": 66430
+  },
+  {
+   "id": "P-term-none.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zzqqxx&sort=-updatedAt",
+   "phrase": "zzqqxx"
+  },
+  {
+   "id": "P-term-rare.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ravotar&sort=-updatedAt",
+   "phrase": "ravotar"
+  },
+  {
+   "id": "P-term-termos.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=termos&sort=-updatedAt",
+   "phrase": "termos"
+  },
+  {
+   "id": "P-term-very-common-a.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=pro&sort=-updatedAt",
+   "phrase": "pro"
+  },
+  {
+   "id": "P-term-very-common-b.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ka&sort=-updatedAt",
+   "phrase": "ka"
+  },
+  {
+   "id": "P-term-two-rare.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=qx&sort=-updatedAt",
+   "phrase": "qx"
+  },
+  {
+   "id": "P-term-two-other.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zx&sort=-updatedAt",
+   "phrase": "zx"
+  },
+  {
+   "id": "P-term-two-common.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=er&sort=-updatedAt",
+   "phrase": "er"
+  },
+  {
+   "id": "P-term-punct-1.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=%23%21%23&sort=-updatedAt",
+   "phrase": "#!#"
+  },
+  {
+   "id": "P-term-punct-2.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=---&sort=-updatedAt",
+   "phrase": "---"
+  },
+  {
+   "id": "P-term-punct-3.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=a.b&sort=-updatedAt",
+   "phrase": "a.b"
+  },
+  {
+   "id": "P-term-punct-4.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ab-cd&sort=-updatedAt",
+   "phrase": "ab-cd"
+  },
+  {
+   "id": "P-term-type-early.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=-updatedAt",
+   "phrase": "bagażnik"
+  },
+  {
+   "id": "P-term-type-late.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=zupa&sort=-updatedAt",
+   "phrase": "zupa"
+  },
+  {
+   "id": "P-term-brand-common.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=rowerowa&sort=-updatedAt",
+   "phrase": "rowerowa"
+  },
+  {
+   "id": "P-term-brand-mid.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=treningowe&sort=-updatedAt",
+   "phrase": "treningowe"
+  },
+  {
+   "id": "P-term-polish-lower.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=ska%C5%82a&sort=-updatedAt",
+   "phrase": "skała"
+  },
+  {
+   "id": "P-term-polish-upper.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=-updatedAt",
+   "phrase": "SKAŁA"
+  },
+  {
+   "id": "P-term-polish-title.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=-updatedAt",
+   "phrase": "Skała"
+  },
+  {
+   "id": "P-term-word-correlated.-updatedAt",
+   "group": "phrase",
+   "path": "/api/v1/admin/products?q=nurkowania&sort=-updatedAt",
+   "phrase": "nurkowania"
+  },
+  {
+   "id": "P-combo-small-cat+common.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=70134891-dc80-5215-9109-23f8f80ad40a&q=pro"
+  },
+  {
+   "id": "P-combo-small-cat+drafts.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=70134891-dc80-5215-9109-23f8f80ad40a&status=draft"
+  },
+  {
+   "id": "P-combo-late-leaf+type.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa"
+  },
+  {
+   "id": "P-combo-mid-cat+brand.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&q=rowerowa"
+  },
+  {
+   "id": "P-combo-drafts.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&status=draft"
+  },
+  {
+   "id": "P-combo-published.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&status=published"
+  },
+  {
+   "id": "P-combo-no-images.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&images=none"
+  },
+  {
+   "id": "P-combo-no-images+brand.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&images=none&q=rowerowa"
+  },
+  {
+   "id": "P-combo-no-images+rare.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&images=none&q=ravotar"
+  },
+  {
+   "id": "P-combo-no-images+dept.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  },
+  {
+   "id": "P-combo-drafts+dept.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&status=draft&category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  },
+  {
+   "id": "P-combo-dept+brand-common.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=rowerowa"
+  },
+  {
+   "id": "P-combo-dept+word-correlated.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=nurkowania"
+  },
+  {
+   "id": "P-combo-dept+type-early.-updatedAt",
+   "group": "combination",
+   "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=baga%C5%BCnik"
+  },
+  {
+   "id": "O-default.-placedAt",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?sort=-placedAt"
+  },
+  {
+   "id": "O-default.placedAt",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?sort=placedAt"
+  },
+  {
+   "id": "O-default.-total",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?sort=-total"
+  },
+  {
+   "id": "O-default.total",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?sort=total"
+  },
+  {
+   "id": "O-status-paid",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?status=paid"
+  },
+  {
+   "id": "O-status-delivered",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?status=delivered"
+  },
+  {
+   "id": "O-frag-qqzzxx",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=qqzzxx",
+   "fragment": "qqzzxx"
+  },
+  {
+   "id": "O-frag-#!#",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=%23%21%23",
+   "fragment": "#!#"
+  },
+  {
+   "id": "O-frag----",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=---",
+   "fragment": "---"
+  },
+  {
+   "id": "O-frag-a.b",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=a.b",
+   "fragment": "a.b"
+  },
+  {
+   "id": "O-frag-ab-cd",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=ab-cd",
+   "fragment": "ab-cd"
+  },
+  {
+   "id": "O-frag-ąęś",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=%C4%85%C4%99%C5%9B",
+   "fragment": "ąęś"
+  },
+  {
+   "id": "O-frag-kowal",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=kowal",
+   "fragment": "kowal"
+  },
+  {
+   "id": "O-frag-ann",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=ann",
+   "fragment": "ann"
+  },
+  {
+   "id": "O-frag-example",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=example",
+   "fragment": "example"
+  },
+  {
+   "id": "O-frag-kaczmarek",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=kaczmarek",
+   "fragment": "kaczmarek"
+  },
+  {
+   "id": "O-frag-kopczyński",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=kopczy%C5%84ski",
+   "fragment": "kopczyński"
+  },
+  {
+   "id": "O-frag-909",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=909",
+   "fragment": "909"
+  },
+  {
+   "id": "O-frag-kaczmarek+delivered",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=kaczmarek&status=delivered"
+  },
+  {
+   "id": "O-number",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=R-5100000"
+  },
+  {
+   "id": "O-email",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?q=lucyna.grzybowska.2185%40example.net"
+  },
+  {
+   "id": "O-range-day+delivered",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?placedFrom=2026-11-17&placedTo=2026-11-17&status=delivered"
+  },
+  {
+   "id": "O-refund-pending",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?refund=pending"
+  },
+  {
+   "id": "O-refund-overdue",
+   "group": "orders",
+   "path": "/api/v1/admin/orders?refund=overdue"
+  },
+  {
+   "id": "C-default.-lastOrderAt",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?sort=-lastOrderAt"
+  },
+  {
+   "id": "C-default.name",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?sort=name"
+  },
+  {
+   "id": "C-default.-orderCount",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?sort=-orderCount"
+  },
+  {
+   "id": "C-default.-paidGross",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?sort=-paidGross"
+  },
+  {
+   "id": "C-frag-qqzzxx",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=qqzzxx",
+   "fragment": "qqzzxx"
+  },
+  {
+   "id": "C-frag-#!#",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=%23%21%23",
+   "fragment": "#!#"
+  },
+  {
+   "id": "C-frag----",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=---",
+   "fragment": "---"
+  },
+  {
+   "id": "C-frag-a.b",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=a.b",
+   "fragment": "a.b"
+  },
+  {
+   "id": "C-frag-ab-cd",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=ab-cd",
+   "fragment": "ab-cd"
+  },
+  {
+   "id": "C-frag-ąęś",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=%C4%85%C4%99%C5%9B",
+   "fragment": "ąęś"
+  },
+  {
+   "id": "C-frag-kowal",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=kowal",
+   "fragment": "kowal"
+  },
+  {
+   "id": "C-frag-ann",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=ann",
+   "fragment": "ann"
+  },
+  {
+   "id": "C-frag-example",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=example",
+   "fragment": "example"
+  },
+  {
+   "id": "C-frag-mazurek",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=mazurek",
+   "fragment": "mazurek"
+  },
+  {
+   "id": "C-frag-domagała",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=domaga%C5%82a",
+   "fragment": "domagała"
+  },
+  {
+   "id": "C-full-email",
+   "group": "customers",
+   "path": "/api/v1/admin/customers?q=lucyna.grzybowska.2185%40example.net"
+  },
+  {
+   "id": "X-discount-codes",
+   "group": "other",
+   "path": "/api/v1/admin/discount-codes"
+  },
+  {
+   "id": "X-discount-codes-active",
+   "group": "other",
+   "path": "/api/v1/admin/discount-codes?status=active"
+  },
+  {
+   "id": "X-category-counts",
+   "group": "other",
+   "path": "/api/v1/admin/categories?withCounts=true"
+  },
+  {
+   "id": "X-dashboard",
+   "group": "other",
+   "path": "/api/v1/admin/dashboard"
+  },
+  {
+   "id": "X-stock-low",
+   "group": "other",
+   "path": "/api/v1/admin/stock?level=low_stock"
+  },
+  {
+   "id": "X-stock-out",
+   "group": "other",
+   "path": "/api/v1/admin/stock?level=out_of_stock"
+  },
+  {
+   "id": "X-prices-dept",
+   "group": "other",
+   "path": "/api/v1/admin/prices?category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  },
+  {
+   "id": "X-stock-dept",
+   "group": "other",
+   "path": "/api/v1/admin/stock?category=d7c098d0-4bae-595e-a1e1-e4a923448956"
+  }
+ ]
+}

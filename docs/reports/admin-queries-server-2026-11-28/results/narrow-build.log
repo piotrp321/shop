@@ -1,0 +1,25 @@
+start 01:44
+Timing is on.
+CREATE SCHEMA
+Time: 1.259 ms
+NOTICE:  table "product_list" does not exist, skipping
+DROP TABLE
+Time: 0.115 ms
+SELECT 10000191
+Time: 11354.453 ms (00:11.354)
+ALTER TABLE
+Time: 3639.535 ms (00:03.640)
+CREATE INDEX
+Time: 29747.362 ms (00:29.747)
+CREATE INDEX
+Time: 149892.418 ms (02:29.892)
+CREATE INDEX
+Time: 25171.028 ms (00:25.171)
+CREATE INDEX
+Time: 2101.465 ms (00:02.101)
+VACUUM
+Time: 3495.892 ms (00:03.496)
+size 1212 MB, total 3568 MB
+Time: 0.538 ms
+rc=0
+end 01:48

@@ -1,0 +1,29 @@
+SET
+Limit  (cost=1.12..186.38 rows=2 width=125) (actual time=19323.840..19323.847 rows=0.00 loops=1)
+  Buffers: shared hit=1921514 read=411813
+  I/O Timings: shared read=15881.411
+  ->  Nested Loop  (cost=1.12..1871344.85 rows=20202 width=125) (actual time=19323.839..19323.839 rows=0.00 loops=1)
+        Buffers: shared hit=1921514 read=411813
+        I/O Timings: shared read=15881.411
+        ->  Subquery Scan on w  (cost=0.56..1709726.20 rows=20202 width=54) (actual time=19323.838..19323.838 rows=0.00 loops=1)
+              Filter: ((w.name)::text ~~* '%nurkowania%'::text)
+              Rows Removed by Filter: 2000000
+              Buffers: shared hit=1921514 read=411813
+              I/O Timings: shared read=15881.411
+              ->  Limit  (cost=0.56..1684726.20 rows=2000000 width=54) (actual time=0.198..17744.238 rows=2000000.00 loops=1)
+                    Buffers: shared hit=1921514 read=411813
+                    I/O Timings: shared read=15881.411
+                    ->  Index Only Scan using catalog_product_name_id_idx on catalog_product w0  (cost=0.56..8437272.50 rows=10016197 width=54) (actual time=0.198..17598.327 rows=2000000.00 loops=1)
+                          Heap Fetches: 398058
+                          Index Searches: 1
+                          Buffers: shared hit=1921514 read=411813
+                          I/O Timings: shared read=15881.411
+        ->  Index Scan using catalog_product_pkey on catalog_product p  (cost=0.56..8.00 rows=1 width=71) (never executed)
+              Index Cond: (id = w.id)
+              Index Searches: 0
+Planning:
+  Buffers: shared hit=462 read=89
+  I/O Timings: shared read=3.221
+Planning Time: 4.605 ms
+Execution Time: 19323.891 ms
+129826
