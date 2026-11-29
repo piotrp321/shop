@@ -76,6 +76,22 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame([$index], $this->publishedAliasTargets());
     }
 
+    public function testSetupThatCreatesTheIndexTakesAPublishedAliasLeftOnAnotherIndexOffIt(): void
+    {
+        // No alias, but a published alias on an index of a rebuild that crashed: the store must never read two indexes.
+        $left = $this->maintenance()->createIndex();
+        self::esClient()->indices()->updateAliases(['body' => ['actions' => [
+            ['add' => ['index' => $left, 'alias' => $this->alias().'-published', 'filter' => ['term' => ['status' => 'published']]]],
+        ]]]);
+
+        $this->maintenance()->setup();
+
+        $targets = $this->aliasTargets();
+        self::assertCount(1, $targets);
+        self::assertNotSame($left, $targets[0]);
+        self::assertSame($targets, $this->publishedAliasTargets());
+    }
+
     public function testPlainIndexNamedLikeTheAliasFailsWithoutChanges(): void
     {
         self::esClient()->indices()->create(['index' => $this->alias()]);

@@ -82,8 +82,13 @@ final class ProductIndexDefinitionTest extends TestCase
         $settings = self::esClient()->indices()->getSettings(['index' => $index]);
         \assert($settings instanceof Elasticsearch);
         $analysis = self::at($settings->asArray(), $index, 'settings', 'index', 'analysis');
-        self::assertSame(['type' => 'ngram', 'min_gram' => '2', 'max_gram' => '3'], array_diff_key(self::at($analysis, 'tokenizer', 'name_ngram') ?? [], ['token_chars' => 1]));
-        self::assertSame([], self::at($analysis, 'tokenizer', 'name_ngram', 'token_chars') ?? []);
+        $tokenizer = self::at($analysis, 'tokenizer', 'name_ngram');
+        self::assertIsArray($tokenizer);
+        self::assertSame('ngram', $tokenizer['type'] ?? null);
+        self::assertSame('2', $tokenizer['min_gram'] ?? null);
+        self::assertSame('3', $tokenizer['max_gram'] ?? null);
+        // Every character is a token character: the setting is empty or absent.
+        self::assertSame([], $tokenizer['token_chars'] ?? []);
         self::assertSame(['lowercase'], self::at($analysis, 'analyzer', 'name_ngram', 'filter'));
     }
 

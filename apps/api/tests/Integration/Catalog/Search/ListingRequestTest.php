@@ -37,7 +37,7 @@ final class ListingRequestTest extends TestCase
 
         $this->search($http)->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
 
-        self::assertSame(['POST /'.$this->alias().'/_msearch'], $http->paths());
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
         [$searches] = $http->multiSearches();
         [$page, $facets, $lowest, $highest] = $searches;
         self::assertCount(4, $searches);
@@ -60,7 +60,7 @@ final class ListingRequestTest extends TestCase
 
         $this->search($withAnAxis)->search(new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
 
-        self::assertSame(['POST /'.$this->alias().'/_msearch'], $withAnAxis->paths());
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $withAnAxis->paths());
         [$searches] = $withAnAxis->multiSearches();
         self::assertArrayNotHasKey('aggs', $searches[0]);
         foreach (\array_slice($searches, 1) as $facets) {
@@ -76,7 +76,7 @@ final class ListingRequestTest extends TestCase
 
         $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: EdgeCaseCatalog::PHRASE, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
 
-        self::assertSame(['POST /'.$this->alias().'/_msearch'], $http->paths());
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
         [$searches] = $http->multiSearches();
         self::assertCount(1, $searches);
         self::assertSame(4, $searches[0]['size']);
@@ -108,8 +108,8 @@ final class ListingRequestTest extends TestCase
         $expected = $this->search($exact)->search($criteria);
         $result = $this->search($overflowing, termsSize: 1)->search($criteria);
 
-        self::assertSame(['POST /'.$this->alias().'/_msearch'], $exact->paths());
-        self::assertSame(array_fill(0, 3, 'POST /'.$this->alias().'/_msearch'), $overflowing->paths());
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $exact->paths());
+        self::assertSame(array_fill(0, 3, 'POST /'.$this->alias().'-published/_msearch'), $overflowing->paths());
         self::assertEquals($expected, $result);
     }
 

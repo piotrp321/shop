@@ -89,9 +89,24 @@ trait UsesTemporarySearchAlias
     {
         $response = self::esClient()->indices()->getAlias(['index' => $index, 'name' => $this->alias().'-published']);
         \assert($response instanceof Elasticsearch);
-        $filter = $response->asArray()[$index]['aliases'][$this->alias().'-published']['filter'] ?? null;
+        $filter = self::esValue($response->asArray(), $index, 'aliases', $this->alias().'-published', 'filter');
 
         return \is_array($filter) ? $filter : null;
+    }
+
+    /**
+     * The value at the nested keys of a decoded response, null when any level is missing.
+     */
+    protected static function esValue(mixed $data, string|int ...$keys): mixed
+    {
+        foreach ($keys as $key) {
+            if (!\is_array($data) || !\array_key_exists($key, $data)) {
+                return null;
+            }
+            $data = $data[$key];
+        }
+
+        return $data;
     }
 
     /**

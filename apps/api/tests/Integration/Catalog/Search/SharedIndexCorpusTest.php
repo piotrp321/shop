@@ -17,6 +17,11 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
  * `match_phrase` on `name.ng` finds the products that `name ILIKE '%phrase%'` finds, for phrases of two characters and
  * longer. A change of the glibc of the database image, of the ICU of PHP or of the analysis of the index breaks this
  * test, not the list in production.
+ *
+ * The order is the same only for names without the characters of {@see DIVERGENT_CHARACTERS}: glibc ignores them at the
+ * first levels of the comparison (like a space), ICU `und-u-ka-shifted` counts them as letters or orders them among
+ * the punctuation marks differently. Both lists are pinned here, so a change of either library shows up as a failure of
+ * the test of the list that moved.
  */
 final class SharedIndexCorpusTest extends KernelTestCase
 {
@@ -25,8 +30,24 @@ final class SharedIndexCorpusTest extends KernelTestCase
     /** The phrases of one `_msearch`. */
     private const int PHRASES_PER_REQUEST = 100;
 
+    /** The characters whose names are ordered as in PostgreSQL (measured with the glibc and the ICU of the images). */
+    private const string SAFE_CHARACTERS = ' !"#$%&\'()*,-./:;?@[\\]_';
+
+    /**
+     * The characters that put a name elsewhere than PostgreSQL does: `+ < = > ^ ` { | } ~`, the signs and the typographic
+     * punctuation (degree, copyright, registered, section, pilcrow, bullet, dashes, ellipsis, guillemets, multiplication
+     * and division signs, the dot above), the zero width space, the no-break space, the emoji and the arrows and stars.
+     *
+     * @var list<string>
+     */
+    private const array DIVERGENT_CHARACTERS = [
+        '+', '<', '=', '>', '^', '`', '{', '|', '}', '~',
+        "\u{B0}", "\u{A9}", "\u{AE}", "\u{A7}", "\u{B6}", "\u{2022}", "\u{2013}", "\u{2014}", "\u{2026}", "\u{AB}", "\u{BB}", "\u{D7}", "\u{F7}", "\u{2D9}",
+        "\u{200B}", "\u{A0}", "\u{1F600}", "\u{2605}", "\u{2192}",
+    ];
+
     private Connection $connection;
-    /** @var array<string, string> the id of every name of the corpus */
+    /** @var array<string, string> the name of every id of the corpus */
     private array $ids = [];
 
     protected function setUp(): void
@@ -37,16 +58,57 @@ final class SharedIndexCorpusTest extends KernelTestCase
         // The same types and the same collation as the column catalog_product.name, without the rest of the product.
         $this->connection->executeStatement('DROP TABLE IF EXISTS pg_temp.corpus');
         $this->connection->executeStatement('CREATE TEMPORARY TABLE corpus AS SELECT id, name FROM catalog_product WITH NO DATA');
-
         $this->maintenance()->setup();
+    }
+
+    /**
+     * The names in the table and in the index, one product each.
+     *
+     * @param list<string> $names
+     *
+     * @return list<string> the ids, in the order of the names
+     */
+    private function load(array $names): array
+    {
         $indexer = new ElasticsearchProductIndexer(self::clientFactory()->create(10.0), $this->alias());
-        foreach (self::corpus() as $position => $name) {
-            $id = \sprintf('00000000-0000-4000-8000-%012x', $position + 1);
+        $ids = [];
+        foreach ($names as $position => $name) {
+            $id = \sprintf('00000000-0000-4000-8000-%012x', \count($this->ids) + 1);
             $this->ids[$id] = $name;
+            $ids[] = $id;
             $this->connection->executeStatement('INSERT INTO corpus (id, name) VALUES (?, ?)', [$id, $name]);
-            $indexer->index(new ProductDocument($id, 1, $name, 'slug-'.$position, '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published));
+            $indexer->index(new ProductDocument($id, 1, $name, 'slug-'.$id, '', 'c', 'c', ['c'], ['c'], null, [], [], null, ProductStatus::Published));
         }
         self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        return $ids;
+    }
+
+    /**
+     * The ids of the given products in the order of `name, id` of PostgreSQL and in the order of `name_order, id` of the index.
+     *
+     * @param list<string> $ids
+     * @param 'asc'|'desc' $direction
+     *
+     * @return array{list<string>, list<string>}
+     */
+    private function orders(array $ids, string $direction = 'asc'): array
+    {
+        $sql = 'SELECT id FROM corpus WHERE id = ANY(CAST(? AS uuid[])) ORDER BY name '.strtoupper($direction).', id '.strtoupper($direction);
+        $postgres = $this->connection->fetchFirstColumn($sql, ['{'.implode(',', $ids).'}']);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
+            'size' => 1000,
+            '_source' => false,
+            'query' => ['terms' => ['id' => $ids]],
+            'sort' => [['name_order' => $direction], ['id' => $direction]],
+        ]]);
+        \assert($response instanceof Elasticsearch);
+        $hits = self::esValue($response->asArray(), 'hits', 'hits');
+        \assert(\is_array($hits));
+        $index = array_values(array_map(static fn (mixed $hit): string => \is_array($hit) && \is_string($hit['_id'] ?? null) ? $hit['_id'] : '', $hits));
+
+        return [array_map(static fn (mixed $id): string => \is_string($id) ? $id : '', $postgres), $index];
     }
 
     protected function tearDown(): void
@@ -57,42 +119,60 @@ final class SharedIndexCorpusTest extends KernelTestCase
 
     public function testTheOrderOfTheSortKeyAndTheIdIsTheOrderOfTheNameAndTheIdInPostgreSql(): void
     {
-        $expected = $this->connection->fetchFirstColumn('SELECT id FROM corpus ORDER BY name, id');
+        $names = array_values(array_filter(self::corpus(), static fn (string $name): bool => !self::hasADivergentCharacter($name)));
+        self::assertGreaterThan(150, \count($names));
+        $ids = $this->load($names);
 
-        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
-            'size' => 1000,
-            '_source' => false,
-            'sort' => [['name_order' => 'asc'], ['id' => 'asc']],
-        ]]);
-        \assert($response instanceof Elasticsearch);
-        $hits = $response->asArray()['hits']['hits'] ?? null;
-        \assert(\is_array($hits));
-        $actual = array_map(static fn (mixed $hit): mixed => \is_array($hit) ? ($hit['_id'] ?? null) : null, $hits);
+        foreach (['asc', 'desc'] as $direction) {
+            [$postgres, $index] = $this->orders($ids, $direction);
 
-        self::assertCount(\count(self::corpus()), $actual);
-        self::assertSame($this->names($expected), $this->names($actual), 'The order of name_order, id differs from ORDER BY name, id.');
+            self::assertCount(\count($names), $index);
+            self::assertSame($this->names($postgres), $this->names($index), \sprintf('The order of name_order, id (%s) differs from ORDER BY name, id.', $direction));
+        }
+    }
 
-        // The same in the other direction: the keyset of a descending sort reads the same index.
-        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
-            'size' => 1000,
-            '_source' => false,
-            'sort' => [['name_order' => 'desc'], ['id' => 'desc']],
-        ]]);
-        \assert($response instanceof Elasticsearch);
-        $hits = $response->asArray()['hits']['hits'] ?? null;
-        \assert(\is_array($hits));
-        $descending = array_map(static fn (mixed $hit): mixed => \is_array($hit) ? ($hit['_id'] ?? null) : null, $hits);
-        self::assertSame($this->names($this->connection->fetchFirstColumn('SELECT id FROM corpus ORDER BY name DESC, id DESC')), $this->names($descending));
+    public function testTheOrderIsThatOfPostgreSqlForNamesWithEveryCharacterThatIsSafe(): void
+    {
+        $groups = [];
+        foreach (mb_str_split(self::SAFE_CHARACTERS) as $character) {
+            $groups[$character] = $this->load(self::groupOf($character));
+        }
+
+        foreach ($groups as $character => $ids) {
+            [$postgres, $index] = $this->orders($ids);
+            self::assertSame($this->names($postgres), $this->names($index), \sprintf('The order of the names with %s differs from PostgreSQL.', json_encode((string) $character, \JSON_UNESCAPED_UNICODE)));
+        }
+    }
+
+    public function testTheCharactersOfTheKnownDivergenceStillOrderTheNamesAsTheyDid(): void
+    {
+        // A pinned limit of D11, not a wish: when the glibc of the database image or the ICU of PHP changes and a
+        // character agrees with PostgreSQL now, this test fails and the list of the divergent characters is shortened.
+        $groups = [];
+        foreach (self::DIVERGENT_CHARACTERS as $character) {
+            $groups[$character] = $this->load(self::groupOf($character));
+        }
+
+        $agreeing = [];
+        foreach ($groups as $character => $ids) {
+            [$postgres, $index] = $this->orders($ids);
+            if ($postgres === $index) {
+                $agreeing[] = $character;
+            }
+        }
+
+        self::assertSame([], $agreeing, 'These characters now give the order of PostgreSQL: remove them from DIVERGENT_CHARACTERS.');
     }
 
     public function testTheLowerCaseOfElasticsearchIsTheLowerOfPostgreSql(): void
     {
+        $this->load(self::corpus());
         $differences = [];
         foreach ($this->connection->fetchAllKeyValue('SELECT name, lower(name) FROM corpus') as $name => $lower) {
             $name = (string) $name;
             $response = self::esClient()->indices()->analyze(['body' => ['tokenizer' => 'keyword', 'filter' => ['lowercase'], 'text' => $name]]);
             \assert($response instanceof Elasticsearch);
-            $token = $response->asArray()['tokens'][0]['token'] ?? null;
+            $token = self::esValue($response->asArray(), 'tokens', 0, 'token');
             if ($token !== $lower) {
                 $differences[] = [$name, $lower, $token];
             }
@@ -106,13 +186,15 @@ final class SharedIndexCorpusTest extends KernelTestCase
         // The grams of the field are cut from the name before the filter, so the phrase and the name must be lowered
         // character by character: a character that grows or shrinks when lowered would shift the grams.
         foreach (self::corpus() as $name) {
-            $lower = (string) $this->connection->fetchOne('SELECT lower(?::text)', [$name]);
+            $lower = $this->connection->fetchOne('SELECT lower(?::text)', [$name]);
+            self::assertIsString($lower);
             self::assertSame(mb_strlen($name), mb_strlen($lower), $name);
         }
     }
 
     public function testAPhraseOfTheNgramFieldFindsTheNamesThatILikeFinds(): void
     {
+        $this->load(self::corpus());
         $phrases = $this->phrases();
         self::assertGreaterThan(500, \count($phrases));
 
@@ -127,18 +209,21 @@ final class SharedIndexCorpusTest extends KernelTestCase
             \assert($response instanceof Elasticsearch);
             $responses = $response->asArray()['responses'] ?? null;
             \assert(\is_array($responses));
-            foreach (array_values($chunk) as $position => $phrase) {
+            foreach ($chunk as $position => $phrase) {
                 $part = $responses[$position];
                 \assert(\is_array($part));
                 self::assertArrayNotHasKey('error', $part, \sprintf('Phrase %s', json_encode($phrase, \JSON_UNESCAPED_UNICODE)));
-                $hits = $part['hits']['hits'];
+                $hits = self::esValue($part, 'hits', 'hits');
                 \assert(\is_array($hits));
                 $actual = array_map(static fn (mixed $hit): string => \is_array($hit) && \is_string($hit['_id']) ? $hit['_id'] : '', $hits);
                 sort($actual);
 
-                $expected = $this->connection->fetchFirstColumn(
-                    'SELECT id FROM corpus WHERE name ILIKE ? ORDER BY id',
-                    ['%'.strtr($phrase, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']).'%'],
+                $expected = array_map(
+                    static fn (mixed $id): string => \is_string($id) ? $id : '',
+                    $this->connection->fetchFirstColumn(
+                        'SELECT id FROM corpus WHERE name ILIKE ? ORDER BY id',
+                        ['%'.strtr($phrase, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']).'%'],
+                    ),
                 );
                 if ($expected !== $actual) {
                     $differences[] = [
@@ -183,6 +268,30 @@ final class SharedIndexCorpusTest extends KernelTestCase
         }
 
         return array_values(array_unique(array_filter($phrases, static fn (string $phrase): bool => mb_strlen($phrase) >= 2)));
+    }
+
+    private static function hasADivergentCharacter(string $name): bool
+    {
+        foreach (self::DIVERGENT_CHARACTERS as $character) {
+            if (str_contains($name, $character)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Names around one character: inside a word, in front of it, behind it, doubled, with spaces, hyphens and digits.
+     *
+     * @return list<string>
+     */
+    private static function groupOf(string $character): array
+    {
+        return [
+            'a'.$character.'b', 'ab', 'a b', 'a-b', 'a.b', 'a_b', 'A1', 'a1', 'a2', $character.'a', 'a'.$character, 'Ab'.$character,
+            'b'.$character.'a', $character.$character, 'Zeta', 'zeta'.$character, 'Å'.$character,
+        ];
     }
 
     /**

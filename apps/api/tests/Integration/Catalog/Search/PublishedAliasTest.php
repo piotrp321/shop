@@ -24,6 +24,9 @@ final class PublishedAliasTest extends TestCase
 
     private const array STATUS_CONDITION = ['term' => ['status' => 'published']];
 
+    /** @var array<string, true> the ids of the draft twins */
+    private array $drafts = [];
+
     protected function setUp(): void
     {
         $this->maintenance()->setup();
@@ -33,7 +36,9 @@ final class PublishedAliasTest extends TestCase
             $indexer->index($document);
             // A draft twin of every product: the same fields, so it matches every query the product matches.
             if (ProductStatus::Published === $document->status) {
-                $indexer->index(self::draftTwin($document));
+                $twin = self::draftTwin($document);
+                $indexer->index($twin);
+                $this->drafts[$twin->id] = true;
                 ++$drafts;
             }
         }
@@ -57,13 +62,17 @@ final class PublishedAliasTest extends TestCase
 
             foreach ($viaPublished as $position => $response) {
                 // The alias filter does what the condition of the query does: the same matches and the same facets.
-                self::assertSame($explicit[$position]['hits']['total'] ?? null, $response['hits']['total'] ?? null, $label);
-                self::assertSame($explicit[$position]['aggregations'] ?? null, $response['aggregations'] ?? null, $label);
-                foreach ($response['hits']['hits'] ?? [] as $hit) {
-                    self::assertSame('published', $hit['_source']['status'] ?? null, $label.': a draft came back');
+                self::assertSame(self::esValue($explicit[$position], 'hits', 'total'), self::esValue($response, 'hits', 'total'), $label);
+                self::assertSame(self::esValue($explicit[$position], 'aggregations'), self::esValue($response, 'aggregations'), $label);
+                $hits = self::esValue($response, 'hits', 'hits');
+                self::assertIsArray($hits);
+                foreach ($hits as $hit) {
+                    $id = self::esValue($hit, '_id');
+                    self::assertIsString($id);
+                    self::assertArrayNotHasKey($id, $this->drafts, $label.': a draft came back');
                 }
                 // The control: the same search without the alias filter does reach drafts.
-                $drafts += ($viaMain[$position]['hits']['total']['value'] ?? 0) - ($response['hits']['total']['value'] ?? 0);
+                $drafts += self::total($viaMain[$position]) - self::total($response);
             }
         }
 
@@ -102,6 +111,16 @@ final class PublishedAliasTest extends TestCase
         foreach ($result->items as $item) {
             self::assertSame(ProductStatus::Published, $item->status);
         }
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     */
+    private static function total(array $response): int
+    {
+        $total = self::esValue($response, 'hits', 'total', 'value');
+
+        return \is_int($total) ? $total : 0;
     }
 
     /**
@@ -154,7 +173,7 @@ final class PublishedAliasTest extends TestCase
         }
 
         /** @var list<array<string, mixed>> $responses */
-        return array_values($responses);
+        return $responses;
     }
 
     private static function draftTwin(ProductDocument $document): ProductDocument

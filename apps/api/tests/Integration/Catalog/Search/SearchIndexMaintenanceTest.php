@@ -28,7 +28,8 @@ final class SearchIndexMaintenanceTest extends TestCase
     {
         $response = self::esClient()->indices()->getAlias(['index' => $index]);
         \assert($response instanceof Elasticsearch);
-        $aliases = array_map(strval(...), array_keys($response->asArray()[$index]['aliases'] ?? []));
+        $aliasesOfTheIndex = self::esValue($response->asArray(), $index, 'aliases');
+        $aliases = array_map(strval(...), array_keys(\is_array($aliasesOfTheIndex) ? $aliasesOfTheIndex : []));
         sort($aliases);
 
         return $aliases;

@@ -553,7 +553,7 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $response = $this->client()->indices()->getAlias(['name' => $alias]);
         \assert($response instanceof Elasticsearch);
 
-        return array_values(array_map(strval(...), array_keys($response->asArray())));
+        return array_map(strval(...), array_keys($response->asArray()));
     }
 
     private function indexExists(string $index): bool
