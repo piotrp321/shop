@@ -95,7 +95,7 @@ final readonly class ProductRebuildBatch
      */
     private function failForeignTarget(SearchRebuildRun $run): void
     {
-        $failure = \sprintf('The index "%s" of the run was created from another index definition or document version than this worker writes: a deployment of another version ran during the rebuild. Nothing was written; run catalog:reindex again.', $run->targetIndex);
+        $failure = \sprintf('The index "%s" of the run is missing or was created from another index definition or document version than this worker writes: a deployment of another version ran during the rebuild. Nothing was written; run catalog:reindex again.', $run->targetIndex);
         if ($this->runs->move($run->id, [SearchRebuildStatus::Producing, SearchRebuildStatus::Running], SearchRebuildStatus::Failed, $this->clock->now(), $failure)) {
             foreach ($this->switch->discard($run->targetIndex, RebuildReport::failed($failure))->warnings as $warning) {
                 $this->logger->warning($warning, ['run' => $run->id]);

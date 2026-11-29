@@ -75,7 +75,8 @@ final readonly class SetupSearchIndexCommand
     }
 
     /**
-     * The lock is held by a rebuild or by another setup; which one is not known here, so the message names both. With the alias on exactly one index there is nothing to set up, so the
+     * The lock is held by a rebuild, another setup or the creation of a product; which one is not known here, so the
+     * message names them all. With the alias on exactly one index there is nothing to set up, so the
      * Job migrate of a deployment goes on and the rebuild is left alone; the checks of the definition wait for the next setup.
      * Without the alias, with the alias on other than one index, or with --recreate it is a refusal, as before.
      */
@@ -95,7 +96,7 @@ final readonly class SetupSearchIndexCommand
             return Command::FAILURE;
         }
         $io->success(\sprintf(
-            'Another operation on the search index (a rebuild or a setup) holds its lock; the alias is on the index "%s", so there is nothing to set up now. The checks of the index definition wait for the next setup.',
+            'Another operation on the search index (a rebuild, a setup or the creation of a product) holds its lock; the alias is on the index "%s", so there is nothing to set up now. The checks of the index definition wait for the next setup.',
             $index,
         ));
 

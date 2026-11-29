@@ -184,9 +184,11 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
 - Przebudowa tworzy nowy indeks razem z aliasem `<alias>-rebuild` (jedno żądanie, przed odczytem pierwszej paczki)
   i zdejmuje go w tym samym żądaniu `_aliases`, które przepina `<alias>`. Nieudana przebudowa usuwa nowy indeks razem
   z aliasem. Po awarii procesu alias zostaje na osieroconym indeksie (wypisuje go `setup`), więc zapisy trafiają tam
-  bez szkody; kolejna przebudowa najpierw zdejmuje `<alias>-rebuild` z każdego indeksu (najwyżej jedna przebudowa
-  naraz: blokada przebudowy).
-- `ProductIndexer` zapisuje dokument jednym `_bulk` z dwiema pozycjami `index` (`require_alias: true`, ta sama wersja
+  bez szkody; `setup` (pod blokadą, więc gdy żadna przebudowa nie trwa) i kolejna przebudowa najpierw zdejmują
+  `<alias>-rebuild` z każdego indeksu (najwyżej jedna przebudowa naraz: blokada przebudowy).
+- `ProductIndexer` najpierw czyta mapping `<alias>-rebuild` (404: nie trwa przebudowa): indeks innej definicji albo wersji
+  formatu dokumentu oznacza błąd przejściowy bez zapisu (`docs/features/async-indexing/spec.md`, „Wersja formatu
+  dokumentu”). Potem zapisuje dokument jednym `_bulk` z dwiema pozycjami `index` (`require_alias: true`, ta sama wersja
   `external_gte`): najpierw do `<alias>-rebuild`, potem do `<alias>`. Pozycja do `<alias>` ma dzisiejsze znaczenie (zapisany,
   przestarzały, błąd przejściowy albo trwały). Pozycja do `<alias>-rebuild`: 404 `index_not_found_exception` (aliasu
   nie ma, bo nie trwa przebudowa) i 409 (w nowym indeksie jest nowsza wersja) są pomijane; każdy inny błąd tej pozycji

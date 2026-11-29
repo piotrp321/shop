@@ -24,7 +24,8 @@ use Elastic\Elasticsearch\Client;
  * Before the bulk the index of the rebuild alias is read: one created by another version of the code (another
  * definition or document version: a deployment during the rebuild) gets no document of this version, and neither does the
  * alias, whose write the new index would then miss. The write fails transiently and its message is retried until that
- * rebuild ends (a batch or the finalization of this version fails it, or it finishes); spec "Wersja formatu dokumentu". The
+ * rebuild ends (a batch or the finalization of this version fails it, or it finishes) or setup takes a leftover rebuild
+ * alias off; spec "Wersja formatu dokumentu". The
  * mapping of an index never changes, so a rebuild alias that moves between the read and the bulk only to the index of
  * a run started meanwhile: its batches read later, with a higher version, and replace this document.
  *
@@ -97,7 +98,7 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
         foreach ($response->asArray() as $index => $mapping) {
             $meta = \is_array($mapping) && \is_array($mapping['mappings'] ?? null) ? ($mapping['mappings']['_meta'] ?? null) : null;
             if (!ProductIndexDefinition::isCurrent($meta)) {
-                throw new SearchUnavailable(\sprintf('The index "%s" of the rebuild alias was created from another index definition or document version: a rebuild by another version of the application runs. The write is retried until that rebuild ends.', $index));
+                throw new SearchUnavailable(\sprintf('The index "%s" of the rebuild alias was created from another index definition or document version: a rebuild by another version of the application runs, or one left its rebuild alias behind (catalog:search-index:setup takes it off). The write is retried until then.', $index));
             }
         }
     }

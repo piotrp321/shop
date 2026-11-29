@@ -18,8 +18,9 @@ interface SearchIndexMaintenance
 {
     /**
      * Creates the alias and its first index when neither exists; otherwise checks them and changes only the
-     * refresh interval of the active index, which it sets to the configured one when it differs. An index
-     * built from another definition is not an error: the result names it, so that the caller can tell to rebuild it.
+     * refresh interval of the active index, which it sets to the configured one when it differs, and takes the rebuild
+     * alias off any index (under the lock no rebuild runs, so it is a leftover that would hold the single writes back
+     * when its index is of another version). An index built from another definition is not an error: the result names it, so that the caller can tell to rebuild it.
      *
      * @return SetupResult the orphaned indexes of this alias (never deleted here) and the outdated active index
      *

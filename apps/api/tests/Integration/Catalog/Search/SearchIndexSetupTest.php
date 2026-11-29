@@ -324,8 +324,8 @@ final class SearchIndexSetupTest extends KernelTestCase
             self::assertSame(Command::SUCCESS, $tester->execute([]));
             // The block of SymfonyStyle wraps long lines.
             $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
-            // Neutral: the lock is held by a rebuild or by another setup, the command cannot tell which.
-            self::assertStringContainsString('Another operation on the search index (a rebuild or a setup) holds its lock', $display);
+            // Neutral: the command cannot tell which of the holders of the lock it is.
+            self::assertStringContainsString('Another operation on the search index (a rebuild, a setup or the creation of a product) holds its lock', $display);
             self::assertStringContainsString($index, $display);
             self::assertStringNotContainsString('another index definition', $display);
             self::assertSame($before, $this->aliasTargets());

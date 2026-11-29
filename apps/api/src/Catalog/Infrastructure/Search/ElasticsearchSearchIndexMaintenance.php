@@ -66,6 +66,8 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
     public function setup(): SetupResult
     {
+        // Under the lock no rebuild runs, so a rebuild alias is the leftover of one that ended without taking it off.
+        $this->removeRebuildAlias();
         $targets = $this->aliasTargets();
 
         if ([] === $targets) {
@@ -120,13 +122,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
     public function createIndex(): string
     {
-        $rebuildAlias = self::rebuildAliasOf($this->alias);
-        $orphaned = $this->targetsOf($rebuildAlias);
-        if ([] !== $orphaned) {
-            $this->request('remove rebuild alias', fn () => $this->client->indices()->updateAliases(['body' => [
-                'actions' => [['remove' => ['indices' => $orphaned, 'alias' => $rebuildAlias]]],
-            ]]));
-        }
+        $this->removeRebuildAlias();
 
         return $this->create(forRebuild: true);
     }
@@ -301,6 +297,20 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
         // A missing index counts as deleted, so a repeated deletion (a retried finalization) succeeds.
         $this->request('delete index', fn () => $this->longRequestClient->indices()->delete(['index' => $index]), [404]);
+    }
+
+    /**
+     * Takes the rebuild alias off every index (left by a rebuild that crashed or whose index could not be deleted).
+     */
+    private function removeRebuildAlias(): void
+    {
+        $rebuildAlias = self::rebuildAliasOf($this->alias);
+        $orphaned = $this->targetsOf($rebuildAlias);
+        if ([] !== $orphaned) {
+            $this->request('remove rebuild alias', fn () => $this->client->indices()->updateAliases(['body' => [
+                'actions' => [['remove' => ['indices' => $orphaned, 'alias' => $rebuildAlias]]],
+            ]]));
+        }
     }
 
     /**

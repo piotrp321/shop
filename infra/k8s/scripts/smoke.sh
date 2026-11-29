@@ -509,7 +509,8 @@ check_deploy_during_rebuild() {
   retag "$serving_revision" r5
   import_images r5
   install r5
-  # The chart sets the replicas of worker-indexing again; its new pods wait for the migrations, and are stopped here at once.
+  # The chart sets the replicas of worker-indexing again; they are stopped here at once (the same code, so its pods need no
+  # migration: one that starts first could only take a batch, and the run then ending before the Job migrate fails the check).
   kc scale deployment/worker-indexing --replicas=0 > /dev/null
   new_migrate="$(wait_new_job migrate "$old_migrate" 600)" || return 1
   expect_run_active "$rebuild_run" || return 1

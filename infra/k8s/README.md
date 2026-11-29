@@ -351,8 +351,9 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
   z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Cel trzyma do końca blokadę
   `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. Wdrożenie w trakcie przebudowy przechodzi
-  (`catalog:search-index:setup` Joba `migrate` nic wtedy nie zmienia), a przebieg trwa na nowych podach `worker-indexing`;
-  wdrożenie zmieniające definicję indeksu albo budowę dokumentu wymaga po nim nowej przebudowy, a restart Elasticsearcha
+  (`catalog:search-index:setup` Joba `migrate` nic wtedy nie zmienia), a przy tej samej definicji i wersji formatu dokumentu
+  przebieg trwa na nowych podach `worker-indexing`; wdrożenie zmieniające definicję indeksu albo format dokumentu kończy
+  przebieg błędem (alias bez zmian, Job `reindex` kończy się błędem) i wymaga po nim nowej przebudowy, a restart Elasticsearcha
   może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing changed”):
   aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check` i `order-expiry` nie
   są powodem odmowy), blokada `demo-data-lock` innego przebiegu albo nieczytelny indeks. Porażka (kod 1, „FAILED”):

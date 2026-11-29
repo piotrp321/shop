@@ -253,9 +253,12 @@ gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Sprawdzają to:
   albo `running`) i usuwa indeks, bez zapisu i bez rozliczenia;
 - zapis pojedynczy (produkt, cena, stan magazynowy, reindeks kategorii) przed żądaniem `_bulk` czyta mapping aliasu
   przebudowy: indeks innej wersji nie dostaje dokumentu, alias też nie (nowy indeks by go pominął); zapis kończy się
-  błędem przejściowym i jego wiadomość jest ponawiana, aż przebieg tamtej wersji się skończy (przerywa go paczka albo
-  finalizacja tej wersji) albo zakończy; wiadomość, której ponowienia się wyczerpią, trafia do `failed`
-  (`app:messaging:failed-retry` po zakończeniu przebiegu);
+  błędem przejściowym i jego wiadomość jest ponawiana, aż przebieg tamtej wersji się skończy (asynchroniczny przerywa
+  paczka albo finalizacja tej wersji; synchroniczny kończy się sam) albo `setup` zdejmie alias, który zostawił przebieg
+  zakończony bez jego zdjęcia (`setup` działa pod blokadą, więc gdy żadna przebudowa nie trwa, i zdejmuje alias przebudowy
+  z każdego indeksu); wiadomość, której ponowienia się wyczerpią (transport `jobs` reindeksu kategorii po ok. 2 min,
+  `events` później), trafia do `failed` (`app:messaging:failed-retry` po zakończeniu przebiegu); jedno dodatkowe żądanie
+  na zapis odczytuje stan klastra, bez shardów;
 - finalizacja: `verify` odrzuca indeks innej wersji, przebieg `failed`, alias bez zmian; `setup` zgłasza aktywny indeks
   innej wersji jako nieaktualny.
 Wyścigi: mapping indeksu się nie zmienia, więc sprawdzenie i zapis porównują dwie stałe; paczka sprawdza przed zapisem,
