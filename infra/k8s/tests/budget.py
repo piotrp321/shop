@@ -10,12 +10,14 @@ stays within its request is not the one the kubelet evicts. The limits are the c
 (overcommit): a pod needs a limit at least its request and at most the memory that the node gives the pods, and what the overcommit costs
 is watched in Grafana (restarts and OOM kills, container_memory_rss and container_memory_cache, the memory PSI of the node), not computed.
 
-A pod counts as Kubernetes counts it: the larger of the sum of its containers and of its largest init container (the init containers run
-one after another, before the containers), for every kind of workload. The scenarios are the sets of pods that can exist at the same time,
+A pod counts as Kubernetes counts it: the larger of the sum of its containers and sidecars (init containers with restartPolicy Always) and
+of its largest init container with the sidecars started before it (the init containers run one after another, before the containers), for
+every kind of workload. The scenarios are the sets of pods that can exist at the same time,
 each named in the message of an error with its components:
   ordinary    the Deployments and StatefulSets (replicas times the pods), the monitoring, and the CronJobs that are not suspended and can run
               at once: their schedules and activeDeadlineSeconds are laid over a day, a CronJob with concurrencyPolicy Forbid is one pod, and the
-              minute with the largest requests counts (a CronJob without a deadline runs all the time);
+              minute with the largest requests of memory counts for the memory, the minute with the largest requests of CPU for the CPU (a
+              CronJob without a deadline runs all the time);
   reindex     ordinary and the Job of the suspended CronJob reindex (`make reindex`: the shop is open);
   generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The shop is
               closed then (the NetworkPolicy shop-closed), but its pods run on. It does not run together with the reindex: both take the
@@ -126,13 +128,21 @@ def pod(doc, problems, who):
         return request, limit, quantity_cpu(cpu) if cpu is not None else 0
 
     main = [sizes(c) for c in spec["containers"]]
-    init = [sizes(c) for c in spec.get("initContainers", [])]
+    # An init container with restartPolicy Always is a sidecar: it runs on next to the containers, so Kubernetes adds it to their sum,
+    # and an ordinary init container after it runs next to the sidecars started before it.
+    sidecars, init = [], []
+    for container in spec.get("initContainers", []):
+        size = sizes(container)
+        if container.get("restartPolicy") == "Always":
+            sidecars.append(size)
+        else:
+            init.append(tuple(size[i] + sum(s[i] for s in sidecars) for i in range(3)))
     main_request, main_limit = sum(s[0] for s in main), sum(s[1] for s in main)
-    request = max(main_request, max((s[0] for s in init), default=0))
-    limit = max(main_limit, max((s[1] for s in init), default=0))
+    request = max(main_request + sum(s[0] for s in sidecars), max((s[0] for s in init), default=0))
+    limit = max(main_limit + sum(s[1] for s in sidecars), max((s[1] for s in init), default=0))
     if limit > POD_MEMORY:
         problems.append(f"{who}: the memory limit {gib(limit)} is above what the node gives the pods ({gib(POD_MEMORY)}), so it is no limit")
-    cpu = max(sum(s[2] for s in main), max((s[2] for s in init), default=0))
+    cpu = max(sum(s[2] for s in main + sidecars), max((s[2] for s in init), default=0))
     return {"request": request, "limit": limit, "cpu": cpu, "main_request": main_request, "main_limit": main_limit}
 
 
@@ -208,15 +218,23 @@ class Plan:
     def component(self, label_, sizes, count=1):
         return {"label": label_, "request": count * sizes["request"], "cpu": count * sizes["cpu"]}
 
-    def ordinary(self):
-        """The steady pods, the monitoring and the CronJobs of the minute of the day with the largest requests."""
-        parts = [self.component(s["label"], s["sizes"], s["replicas"]) for s in self.steady] + [self.monitoring]
+    def busiest(self, key):
+        """The CronJobs that run at once in the minute of the day with the largest sum of `key` of their pods, and that minute."""
         busiest, at = [], 0
         for minute in range(DAY):
             active = [c for c in self.crons if minute in c["minutes"]]
-            if sum(c["sizes"]["request"] for c in active) > sum(c["sizes"]["request"] for c in busiest):
+            if sum(c["sizes"][key] for c in active) > sum(c["sizes"][key] for c in busiest):
                 busiest, at = active, minute
-        crons = [self.component(c["label"], c["sizes"]) for c in busiest]
+        return busiest, at
+
+    def ordinary(self):
+        """The steady pods, the monitoring and the CronJobs of the minute of the day with the largest requests of memory; the CPU of the
+        CronJobs of the minute with the largest requests of CPU is kept apart (`cron_cpu`), since it may be another minute."""
+        parts = [self.component(s["label"], s["sizes"], s["replicas"]) for s in self.steady] + [self.monitoring]
+        busiest, at = self.busiest("request")
+        by_cpu, _ = self.busiest("cpu")
+        self.cron_cpu = sum(c["sizes"]["cpu"] for c in by_cpu)
+        crons = [dict(self.component(c["label"], c["sizes"]), cron=True) for c in busiest]
         return parts, crons, f"{at // 60:02d}:{at % 60:02d}"
 
     def scenarios(self):
@@ -265,7 +283,7 @@ def violations(docs, monitoring, scenario=None):
                 f"{where}: the requests of the memory {gib(memory)} (monitoring included) + system {gib(SYSTEM_MEMORY)} + reserve "
                 f"{gib(RESERVE_MEMORY)} = {gib(total)} exceed the memory of the node {gib(NODE_MEMORY)} by {gib(total - NODE_MEMORY)}; "
                 f"components: {parts}")
-        cpu = sum(c["cpu"] for c in components)
+        cpu = sum(c["cpu"] for c in components if not c.get("cron")) + plan.cron_cpu
         pods_cpu = sum(c["cpu"] for c in steady_cpu)
         if name_ in ("ordinary", "generator") and pods_cpu > CPU_STEADY:
             problems.append(

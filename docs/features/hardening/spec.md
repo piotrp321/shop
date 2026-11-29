@@ -195,7 +195,7 @@ niezweryfikowana próba ominięcia Cloudflare) i propozycje zgłoszeń.
   1 – inny błąd (nieudany przebieg k6, budowa obrazów) albo przebieg doprowadzony do końca, podczas którego komputer
   spał (wyniki są w `LOAD_OUT`, ale czasów nie wolno używać; szczegóły: `docs/features/demo-data/spec.md`, „k3d”),
   130 po INT i 143 po TERM (klaster usunięty w obu przypadkach). VM Dockera ma mieć co
-  najmniej 10 vCPU i 20 GiB RAM (`LOAD_MIN_CPUS`, `LOAD_MIN_MEM_GIB`; requesty podów `prod` to około 6,3 vCPU i 7,8 GiB, limity i budżet węzła: `docs/adr/runtime-resources.md`).
+  najmniej 10 vCPU i 20 GiB RAM (`LOAD_MIN_CPUS`, `LOAD_MIN_MEM_GIB`; requesty podów `prod` to około 5,3 vCPU i 11,1 GiB, limity i budżet węzła: `docs/adr/runtime-resources.md`).
 - Dane pomiaru wybiera `LOAD_DATA` (`docs/features/demo-data/spec.md`, „k3d”): `seed` (domyślnie) – dane demo Joba
   `initialize`; `medium`, `server`, `full` – po gotowości klastra jeden Job z zawieszonego CronJoba `demo-data`
   (`bin/generate-demo` z tym profilem, osobny limit czasu `LOAD_DATA_TIMEOUT`, domyślnie limit Joba z chartu i 10 minut),

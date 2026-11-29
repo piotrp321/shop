@@ -35,7 +35,7 @@ check:
 # a load CronJob that is not suspended, a reindex CronJob that is not suspended, make reindex going on without tak, a transport of
 # messenger.yaml that no worker consumes, worker-indexing without its queue, a k6 image of the chart with another digest than
 # load/k6.sh, the link of infra/postgres/postgresql.conf missing from the chart, a command of Postgres that reads another file
-# than the mounted one, a limit in prod that takes the node over its memory).
+# than the mounted one, a request in prod that takes the node over its memory).
 # Cases run in parallel (SELFTEST_JOBS=<n>, default the CPUs of the Docker daemon; SELFTEST_ONLY='<regex>' picks cases). On demand
 # only: CI does not run it (workflow k8s-selftest.yml, started by hand).
 selftest:

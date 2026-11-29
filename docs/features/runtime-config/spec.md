@@ -18,7 +18,8 @@ wątek”, W3, W5 i W6 przed i po; ADR z liczbami.
 
 Zakres: `infra/k8s/charts/shop`, `infra/k8s/environments`, `infra/k8s/tests`, `infra/k8s/argocd/apps/monitoring.yaml`,
 `infra/docker-compose.yml`, `infra/postgres`, `infra/scripts/init-env.sh`, `apps/api/docker/frankenphp`, `apps/api/config`,
-`apps/api/src/Shared/Infrastructure`, `apps/api/tests`, `docs/adr/runtime-resources.md`, `docs/reports/`.
+`apps/api/src/Shared/Infrastructure`, `apps/api/migrations` (autovacuum `catalog_product`), `apps/api/tests`,
+`docs/adr/runtime-resources.md`, `docs/reports/`.
 
 ## Granice z innymi epikami
 
@@ -31,7 +32,7 @@ Zakres: `infra/k8s/charts/shop`, `infra/k8s/environments`, `infra/k8s/tests`, `i
 | repliki sklepu i API | PERF-5 |
 | przetwarzanie wsadowe, równoległy reindeks (`worker-indexing`, `docs/features/async-indexing/`), usuwanie starego indeksu po zamianie aliasu | PERF-6 |
 | plany zapytań i nowe indeksy panelu i mapy strony (ich rozmiar wchodzi w gorące dane D2) | PERF-7 |
-| indeksy zapisu, autovacuum per tabela, retencja tabel kolejek i historii | PERF-8 |
+| indeksy zapisu, autovacuum innych tabel, retencja tabel kolejek i historii | PERF-8 |
 
 PERF-1 nie zmienia liczby wątków FrankenPHP (zapisuje ją jawnie, Z5) ani pul wątków Elasticsearcha. Repliki
 `worker-indexing` liczy w budżecie pamięci i połączeń z wartością z chartu. PERF-7 korzysta ze `statement_timeout`
@@ -349,7 +350,7 @@ najwyżej 7,85 z 8 vCPU w fali 1 wdrożenia. Limity podów stałych dają razem 
 |---|---|---|
 | OOM węzła | usługi naraz ponad swoimi requestami (overcommit limitów), pamięć jądra i system > pamięć węzła | Z1: requesty z systemem i rezerwą ≤ pamięć węzła (test), limit poda ≤ pamięć dla podów; restarty, OOM i PSI pamięci w metrykach; strojenie na worf.pl pod ruchem k6 |
 | OOM kontenera | sterta JVM, `work_mem` × połączenia, 16 × `memory_limit`, imgproxy 16 × 50 MP, fork RDB | requesty i limity z pomiaru szczytu, `maxmemory` z zapasem na copy-on-write, `IMGPROXY_WORKERS` |
-| eksmisja przez kubelet | udokumentowane: `working_set` z aktywnym cache liczy się jako zajęty; pod najbardziej ponad requestem idzie pierwszy | requesty ze zmierzonych szczytów, więc usługa w swoim zwykłym zużyciu nie jest ponad requestem; obserwacja eksmisji i PSI przy strojeniu; W14 w PERF-9 |
+| eksmisja przez kubelet | udokumentowane: `working_set` z aktywnym cache liczy się jako zajęty; pod najbardziej ponad requestem idzie pierwszy | requesty ze zmierzonych szczytów, więc usługa bez cache plików w swoim zwykłym zużyciu nie jest ponad requestem; Postgres i Elasticsearch z aktywnym cache są ponad nim i są pierwszymi kandydatami; obserwacja eksmisji i PSI przy strojeniu; W14 w PERF-9 |
 | W15 a cache plików | `working_set` obejmuje aktywny cache, więc pełny cache (cel Z1) wygląda jak przekroczenie | **D4** |
 | Redis pełny | odrzucone zapisy: limity API otwarte, logowania 503 | `maxmemory` z zapasem, `noeviction`, alert `RateLimitsOff` |
 | dane osobowe w logach | DETAIL, CONTEXT i STATEMENT Postgresa, wartość w głównym komunikacie błędu danych | `terse`, `log_min_error_statement = panic`, maskowanie Alloy |

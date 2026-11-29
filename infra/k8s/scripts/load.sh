@@ -79,7 +79,7 @@
 #   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60   the choice of the products of k6 (load/README.md)
 #   LOAD_BUILD=0          use the images shop-load-<cluster>/<app>:r1 that are already there
 #   LOAD_TIMEOUT=1200     seconds to wait for the cluster to settle
-#   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the requests of the pods of prod are about 6.3 vCPU and 7.8 GiB; the limits and the budget: docs/adr/runtime-resources.md);
+#   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the requests of the pods of prod are about 5.3 vCPU and 11.1 GiB; the limits and the budget: docs/adr/runtime-resources.md);
 #                         the memory counts with a tolerance of 5% (docker info reports a little less than is set)
 #   LOAD_CHECKOUT_VUS     virtual users of the checkout of the steady run; by default a quarter of the threads of
 #                         FrankenPHP in the API (below half of them, D18)
@@ -339,9 +339,9 @@ docker_mem="${docker_info#* }"
 case "$docker_cpus$docker_mem" in
   "" | *[!0-9]*) fail "cannot read the CPUs and the memory of the Docker VM (docker info answered '$docker_info')" ;;
 esac
-[ "$docker_cpus" -ge "$LOAD_MIN_CPUS" ] || fail "the Docker VM has $docker_cpus CPUs, the measurement needs at least $LOAD_MIN_CPUS (the requests of the pods of prod are about 6.3 vCPU; give Docker more CPUs, or lower LOAD_MIN_CPUS knowingly)"
+[ "$docker_cpus" -ge "$LOAD_MIN_CPUS" ] || fail "the Docker VM has $docker_cpus CPUs, the measurement needs at least $LOAD_MIN_CPUS (the requests of the pods of prod are about 5.3 vCPU; give Docker more CPUs, or lower LOAD_MIN_CPUS knowingly)"
 # MemTotal of the Docker VM is a little below what is set (Docker Desktop: 32 GiB gives 31.3 GiB), so 95% of the limit counts.
-[ "$docker_mem" -ge $(( LOAD_MIN_MEM_GIB * 1073741824 * 95 / 100 )) ] || fail "the Docker VM has $(( docker_mem / 1073741824 )) GiB of memory, the measurement needs at least $LOAD_MIN_MEM_GIB GiB (the requests of the pods of prod are about 7.8 GiB; give Docker more memory, or lower LOAD_MIN_MEM_GIB knowingly)"
+[ "$docker_mem" -ge $(( LOAD_MIN_MEM_GIB * 1073741824 * 95 / 100 )) ] || fail "the Docker VM has $(( docker_mem / 1073741824 )) GiB of memory, the measurement needs at least $LOAD_MIN_MEM_GIB GiB (the requests of the pods of prod are about 11.1 GiB; give Docker more memory, or lower LOAD_MIN_MEM_GIB knowingly)"
 
 # k6 writes its results to LOAD_OUT mounted into its container (k6_run); Docker Desktop mounts only the paths shared with it
 # (Settings > Resources > File Sharing). The same mount, with the same user, is tried now with a short container of an image

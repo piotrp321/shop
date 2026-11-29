@@ -492,8 +492,8 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   kryterium 2 to mierzy.
 - **Darmowy plan Grafana Cloud** (10 tys. serii, 50 GB logów, 14 dni retencji): domyślne metryki `k8s-monitoring` mogą
   go przekroczyć; lista dozwolonych i pomiar po wdrożeniu.
-- **Budżet węzła.** Limity `shop` w `prod` to ok. 17 GiB z 20; Alloy, operator, kube-state-metrics i node-exporter
-  dochodzą do tego; `check` liczy budżet łącznie.
+- **Budżet węzła.** Requesty `shop` w `prod` razem z Alloy, operatorem, kube-state-metrics i node-exporterem mieszczą się
+  w węźle, a limity mogą go przekroczyć; `check` liczy budżet łącznie (`docs/adr/runtime-resources.md`).
 - **Skala.** `pg_dump` i weryfikacja dumpu rosną z bazą; przy docelowej skali (`docs/vision.md`) potrzebne będą kopie
   fizyczne z WAL (PITR). Przy demo i pierwszych danych wystarcza dump.
 - **Spójność między bazami i obiektami.** Dumpy `shop` i `keycloak` oraz kopia obiektów powstają w różnych chwilach

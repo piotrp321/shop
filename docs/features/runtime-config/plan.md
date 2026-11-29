@@ -5,7 +5,7 @@ z jedną gałęzią epiku (poza `epic/*`) i szkicem PR do `main` od początku. Z
 mogą iść naraz. Plan jest dokumentem roboczym: po ukończeniu epiku usuń go.
 
 **Warunki startu.** Raport PERF-0 na `main` (linia bazowa `server`: pamięć, CPU i dysk usług z Grafany, wynik
-generatora i reindeksu). D1–D5 i D7 są przyjęte (D1, D2, D3: 2026-11-29); D6 idzie do osobnego zgłoszenia. Kolejność merge'ów chartu
+generatora i reindeksu). D1–D5 i D7 są przyjęte (D1, D2, D3: 2026-11-29); D6 jest otwarta (według zmierzonego szczytu dysku). Kolejność merge'ów chartu
 i compose z PERF-2 B i ASYNC-INDEXING sesja uzgadnia przed zadaniami 2 i 4. Wdrożenie na worf.pl i każda operacja na
 serwerze wyłącznie za osobną zgodą właściciela.
 

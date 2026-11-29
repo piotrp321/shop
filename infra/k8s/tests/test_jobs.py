@@ -164,6 +164,8 @@ class RateLimitCheckTest(unittest.TestCase):
             self.assertEqual(queue["resources"], container["resources"], case)
             self.assertNotEqual(purge["resources"], container["resources"], case)
             self.assertEqual(env_of(container), {k: v for k, v in env_of(api).items() if k in env_of(container)}, case)
+        # resources.check of prod (infra/k8s/environments/prod/values.yaml).
+        self.assertEqual({"requests": {"cpu": "20m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}}, containers(self.cron("prod"))[0]["resources"])
         self.assertTrue(containers(self.cron("prod"))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"))
 
     def test_the_schedule_is_a_value_of_the_chart(self):

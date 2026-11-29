@@ -495,10 +495,10 @@ reindex_without_confirmation() { replace infra/k8s/scripts/reindex.sh '[ "$answe
 load_k6_digest_differs() { replace infra/k8s/charts/shop/values.yaml '@sha256:2dd4756ec6e1' '@sha256:2dd4756ec6e0'; }
 deploy_workflow_missing() { rm "$tree/.github/workflows/deploy.yml"; }
 postgres_conf_link_missing() { rm "$tree/infra/k8s/charts/shop/files/postgresql.conf"; }
-# A limit of a service in prod that takes the node over its memory: the check names the service and the sums (tests/budget.py).
-prod_limits_over_the_node() {
-  replace "infra/k8s/environments/prod/values.yaml" "elasticsearch: { requests: { cpu: 2400m, memory: 3Gi }, limits: { memory: 4Gi } }" \
-    "elasticsearch: { requests: { cpu: 2400m, memory: 3Gi }, limits: { memory: 12Gi } }"
+# A request of a service in prod that takes the node over its memory: the check names the service and the sums (tests/budget.py).
+prod_requests_over_the_node() {
+  replace "infra/k8s/environments/prod/values.yaml" "elasticsearch: { requests: { cpu: 1500m, memory: 3Gi }, limits: { memory: 5Gi } }" \
+    "elasticsearch: { requests: { cpu: 1500m, memory: 16Gi }, limits: { memory: 16Gi } }"
 }
 postgres_command_reads_another_file() { replace infra/k8s/charts/shop/templates/postgres.yaml '  - config_file=/etc/postgresql/postgresql.conf' '  - config_file=/etc/postgresql/another.conf'; }
 # The alert rules (docs/features/deploy-ops/spec.md, O6): the render test sees the rule without its absent, promtool sees an
@@ -636,7 +636,7 @@ run_case "NodeDiskFull firing at exactly 85 percent (promtool)" "alertname: Node
 run_case "alert rule with a PromQL syntax error" "parse error" "alerts" alert_rule_with_a_syntax_error
 run_case "deploy.yml missing" "deploy.yml is missing" "actionlint" deploy_workflow_missing
 run_case "link of postgresql.conf missing from the chart" "postgres-config/postgresql.conf" "tests=test_files." postgres_conf_link_missing
-run_case "limit of a service in prod over the memory of the node" "elasticsearch 12.00 GiB" "tests=test_prod_fits_the_server" prod_limits_over_the_node
+run_case "request of a service in prod over the memory of the node" "elasticsearch 16.00 GiB" "tests=test_prod_fits_the_server" prod_requests_over_the_node
 run_case "command of Postgres that reads another file than the mounted one" "test_the_command_reads_the_file_and_takes_the_memory_from_the_values_of_the_environment" "tests" postgres_command_reads_another_file
 
 wait

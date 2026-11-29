@@ -438,6 +438,27 @@ class BudgetRuleTest(unittest.TestCase):
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "9Gi"}, "limits": {"memory": "9Gi"}}}]
         self.assertCaught(big_init, "store 9.00 GiB")
 
+    def test_a_native_sidecar_counts_with_the_containers(self):
+        """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
+        sum, so a sidecar of 10Gi next to a container of 10Gi is a pod of 20Gi."""
+        def change(copy):
+            store = budget.find(copy, "Deployment", "store")
+            budget.containers(store)[0]["resources"]["limits"]["memory"] = "10Gi"
+            budget.pod_spec(store)["initContainers"] = [{"name": "proxy", "image": "x", "restartPolicy": "Always",
+                                                         "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "10Gi"}}}]
+        self.assertCaught(change, "Deployment store: the memory limit 20.00 GiB is above what the node gives the pods")
+
+    def test_the_cpu_of_cronjobs_counts_in_its_own_busiest_minute(self):
+        """A CronJob at 12:03 with much CPU and little memory: the minute with the most memory of the CronJobs is 00:00, the CPU of 12:03
+        still counts."""
+        def change(copy):
+            noon = budget.copy.deepcopy(budget.find(copy, "CronJob", "queue-check"))
+            noon["metadata"]["name"] = noon["metadata"]["labels"]["app.kubernetes.io/name"] = "noon"
+            noon["spec"]["schedule"] = "3 12 * * *"
+            budget.containers(noon)[0]["resources"] = {"requests": {"cpu": "3", "memory": "1Mi"}, "limits": {"memory": "64Mi"}}
+            copy.append(noon)
+        self.assertCaught(change, "scenario ordinary (steady pods and monitoring, and the CronJobs of 00:00 that run at once): the requests of CPU")
+
     def test_an_init_container_counts_in_every_kind_of_pod(self):
         """The probes of the review: an init container of 9Gi in a Deployment (admin) and in a StatefulSet (redis)."""
         def init(kind, service):

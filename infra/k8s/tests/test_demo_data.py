@@ -188,8 +188,8 @@ class AccessTest(unittest.TestCase):
         self.assertEqual({"cpu": "100m", "memory": "777Mi"}, container("ci-demo-data-medium")["resources"]["requests"])
 
     def test_prod_gives_it_the_resources_of_the_values_of_the_server(self):
-        # The request is the peak of `medium` (304 MiB) with a quarter to spare and 250m of CPU (runtime-config report, 5.1 and 5.4); the limit
-        # of 4 GiB stays until a representative measurement.
+        # The request is the peak on the server profile (402 MiB) with a quarter to spare and 250m of CPU (runtime-config report, 10.4 and 5.4);
+        # the limit of 4 GiB is the room of a larger profile.
         self.assertEqual({"requests": {"cpu": "250m", "memory": "512Mi"}, "limits": {"memory": "4Gi"}}, container("prod")["resources"])
 
 
