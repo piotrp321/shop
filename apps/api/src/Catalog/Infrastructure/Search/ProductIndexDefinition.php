@@ -90,7 +90,7 @@ final readonly class ProductIndexDefinition
 
     /**
      * The _source of a document. The fields derived from the variants (the axes of a variant, the tokens, the prices to
-     * filter by) and the sort key of the name (name_order) and the presence of images (has_images) are written here and
+     * filter by) and the sort key of the name (name_order), the presence of images (has_images) and the version of the product are written here and
      * never read back by {@see document()}.
      *
      * @return array<string, mixed>
@@ -118,6 +118,7 @@ final readonly class ProductIndexDefinition
             'name_order' => ProductNameOrder::of($document->name),
             'updated_at' => $document->updatedAt,
             'has_images' => null !== $document->mainImage,
+            'product_version' => $document->productVersion,
             'variants' => array_map(static fn (VariantDocument $variant, array $axes): array => [
                 // No price: no field, so a price range never matches the variant.
                 ...(null === $variant->gross ? [] : ['gross' => $variant->gross]),
@@ -159,6 +160,7 @@ final readonly class ProductIndexDefinition
 
         // A document of an index built before the field existed has no update time; nothing of the store reads it.
         $updatedAt = $source['updated_at'] ?? 0;
+        $productVersion = $source['product_version'] ?? 0;
         $image = $source['main_image'] ?? null;
         $mainImage = \is_array($image) && \is_string($image['key'] ?? null) && \is_string($image['alt'] ?? null)
             ? ['key' => $image['key'], 'alt' => $image['alt']]
@@ -180,6 +182,7 @@ final readonly class ProductIndexDefinition
             $fromGross,
             $status,
             \is_int($updatedAt) ? $updatedAt : 0,
+            \is_int($productVersion) ? $productVersion : 0,
         );
     }
 
@@ -274,6 +277,9 @@ final readonly class ProductIndexDefinition
                 'updated_at' => ['type' => 'long'],
                 // The product has at least one image: the filter "without images" of the admin list.
                 'has_images' => ['type' => 'boolean'],
+                // catalog_product.version: read back only from the doc values (docvalue_fields), to tell whether the
+                // document holds a given write of the product (spec admin-queries, D12); never searched.
+                'product_version' => ['type' => 'long', 'index' => false],
                 'slug' => $keyword,
                 'short_description' => ['type' => 'text', 'analyzer' => self::POLISH_TEXT, 'fields' => $folded],
                 'main_category_id' => $keyword,

@@ -170,6 +170,27 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         self::assertSame($expected, $byId);
     }
 
+    public function testSnapshotCarriesTheVersionOfTheProductOfTheSameRowAndItRisesWithEveryWrite(): void
+    {
+        $main = $this->savedCategory();
+        $product = ProductFactory::createOne(['mainCategory' => $main, 'imageAlts' => []]);
+        $this->products->save($product, null, null, new \DateTimeImmutable('2026-11-29 12:00:00 UTC'));
+
+        $first = $this->source->find($product->id()->toString());
+        self::assertNotNull($first);
+        self::assertSame($this->versionInTheDatabase($product->id()->toString()), $first->productVersion);
+
+        // A write from a view always raises the version, also one that changes nothing.
+        $this->products->save($product, $first->productVersion, 'staff', new \DateTimeImmutable('2026-11-29 12:00:00 UTC'));
+        $second = $this->source->find($product->id()->toString());
+        self::assertNotNull($second);
+        self::assertSame($first->productVersion + 1, $second->productVersion);
+        self::assertSame($this->versionInTheDatabase($product->id()->toString()), $second->productVersion);
+
+        $page = $this->source->page(null, 10);
+        self::assertSame($second->productVersion, $page[0]->productVersion);
+    }
+
     public function testSnapshotCarriesTheVariantsWithTheirValuesAndTheCategoryNames(): void
     {
         $sport = $this->savedCategory(name: 'Sport');
@@ -549,6 +570,14 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         // The last pages cost no more than the first ones (small slack for allocator noise): nothing accumulates.
         self::assertLessThan(max(\array_slice($peaks, 0, 3)) + 1024 * 1024, max(\array_slice($peaks, -4)));
         self::assertLessThan(2 * 1024 * 1024, memory_get_usage() - $startUsage);
+    }
+
+    private function versionInTheDatabase(string $id): int
+    {
+        $version = $this->connection->fetchOne('SELECT version FROM catalog_product WHERE id = ?', [$id]);
+        self::assertIsInt($version);
+
+        return $version;
     }
 
     /**

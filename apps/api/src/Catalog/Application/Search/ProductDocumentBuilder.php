@@ -51,6 +51,7 @@ final readonly class ProductDocumentBuilder
             $facts?->fromGross,
             $snapshot->status,
             $snapshot->updatedAt,
+            $snapshot->productVersion,
         );
     }
 }

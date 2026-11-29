@@ -125,7 +125,7 @@ nazwy na polu n-gramowym mieści się w 86 ms. Pomiary: `docs/reports/admin-quer
 opisują kod PostgreSQL na gałęzi; po przełączeniu zostaje z niego tylko ścieżka awaryjna (niżej).
 
 **Pola dokumentu.** `ProductDocumentBuilder` wypełnia je z tej samej migawki co dziś. `ProductSearchSource` czyta
-dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza.
+dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdjęć jest pusta, z tego samego wiersza.
 
 | Pole | Mapowanie | Wartość | Użycie |
 |---|---|---|---|
@@ -133,6 +133,7 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 | `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), potem szesnastkowo bajty UTF-8 nazwy | sort `name` i `-name`, kursor |
 | `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
 | `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
+| `product_version` | `long`, `index: false`, doc values | `catalog_product.version` (wersja agregatu, rośnie przy każdym zapisie produktu; nie jest `version` dokumentu z `external_gte`) | D12: odczyt przez `docvalue_fields`, bez wyszukiwania i sortu |
 
 - `status`, `category_ancestor_ids` (kategoria główna i dodatkowe z przodkami, czyli dzisiejszy warunek ścieżki) i `id`
   już są w dokumencie.

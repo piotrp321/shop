@@ -23,6 +23,7 @@ final readonly class ProductSearchSnapshot
      * @param list<string>                                  $variantAxes           the names of the product's axes, in order (none for a default variant)
      * @param list<array{id: string, values: list<string>}> $variants              in position order; the values in the order of the axes
      * @param int                                           $updatedAt             catalog_product.updated_at in microseconds since the epoch
+     * @param int                                           $productVersion        catalog_product.version, read from the same row
      */
     public function __construct(
         public string $id,
@@ -38,6 +39,7 @@ final readonly class ProductSearchSnapshot
         public array $variants,
         public ProductStatus $status,
         public int $updatedAt = 0,
+        public int $productVersion = 0,
     ) {
     }
 }
