@@ -63,4 +63,5 @@ trafia do testów aplikacji albo E2E, jeśli da się go tam utrzymać.
 
 Jeden ekran po drobnej zmianie sprawdza sesja sama. Kilka ekranów, nowy ekran albo zmiana wspólnej powłoki idzie do
 agenta `verifier` (domyślny model wystarcza): zrzuty zostają poza kontekstem głównej sesji. W zleceniu: wymagania,
-lista zmienionych plików frontu, katalog i adresy stosu; bez oczekiwanych wyników.
+lista zmienionych plików frontu, katalog i adresy stosu; bez oczekiwanych wyników. Zlecaj na zacommitowanym
+stanie i po jego pracy sprawdź, że `git status --porcelain` jest pusty.

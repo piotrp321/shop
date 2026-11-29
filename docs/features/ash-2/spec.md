@@ -67,6 +67,15 @@ nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 tokenów. Na start `design`, `qa`, `perf` i `ui`. Nie są krokiem dostarczania ani warunkiem PR. Przypadki i wyniki
 EVALS 2.0 zostają jako materiał historyczny i źródło przypadków tam, gdzie pasują.
 
+Narzędzie: `claude plugin eval` z zainstalowanego Claude Code (sprawdzone w wersji 2.1.323) albo skill
+`skill-creator`, który czyta ten sam układ. Przypadek to katalog `evals/<nazwa>/` z `prompt.md`, `case.yaml`
+i `graders/*.md`; układ i pola zgadzają się z szablonem, który narzędzie samo generuje (`claude plugin eval init
+--bare`), i ze schematem `skill-creator`. Uruchomienie z katalogu skilla:
+`claude plugin eval . --runs 1 --no-publish`. Bez `--runs 1` narzędzie robi trzy przebiegi na przypadek, każdy ze
+skillem i bez niego; bez `--no-publish` wysyła raport na claude.ai. Pierwsze uruchomienie w katalogu wymaga
+potwierdzenia zaufania przez właściciela (w terminalu albo jego wyraźną zgodą na `--trust-plugin`). Wyniki trafiają do
+`evals/results/`, poza gitem.
+
 Ewaluacja `design` sprawdza rzeczy weryfikowalne: czy projekt wychwytuje pułapki znane z historii tego repo
 (założenie skali bez weryfikacji, brak budżetu, skutek poza transakcją, decyzja biznesowa ukryta w projekcie) i czy
 nie dokłada zbędnych mechanizmów. Ogólnej „jakości architektury” kilka przypadków nie zmierzy; tę ocenia przegląd
@@ -124,10 +133,20 @@ przeglądu projektu złożonej zmiany.
   zleceniu Opus przy przeglądzie projektu oraz przy QA pieniędzy i operacji finansowych, spójności danych,
   współbieżności, uprawnień i innych szczególnie trudnych zmian.
 - **Uprawnienia.** Narzędzia ograniczone natywnie w definicji do `Read`, `Grep`, `Glob`, `Bash` i `Skill`: bez `Edit`
-  i `Write`, więc kodu aplikacji nie zmieni narzędziami edycji, a testy i skrypty uruchamia. Claude Code nie ma
-  reguł uprawnień na agenta, a `Bash` technicznie może zapisać plik; twardą blokadę dałby tylko hook albo sandbox,
-  których nie wprowadzamy. Dlatego definicja zakazuje zapisu w repo (skrypty i wyniki poza repo), a sesja porównuje
-  `git status --porcelain` przed weryfikacją i po niej.
+  i `Write`, więc kodu aplikacji nie zmieni narzędziami edycji, a testy i skrypty uruchamia. To nie jest techniczna
+  gwarancja: `Bash` może zapisać plik. Natywne mechanizmy sprawdzone w dokumentacji 2026-11-29 jej nie dają:
+  - pole `tools` przyjmuje tylko nazwy narzędzi, a wpis ze wzorcem w `disallowedTools` usuwa cały `Bash`;
+  - `permissionMode: plan` jest ignorowany, gdy sesja działa w trybie auto, a poza nim każde polecenie spoza zbioru
+    tylko do odczytu (także `make`) czeka na zgodę;
+  - reguły `permissions.deny` obowiązują całą sesję, nie jednego agenta, i nie obejmują skryptów, które same
+    otwierają pliki;
+  - sandbox ustawia się dla sesji, nie dla agenta, i nie współpracuje z Dockerem, przez który idą wszystkie testy;
+  - `isolation: worktree` tworzy kopię z domyślnej gałęzi, czyli bez weryfikowanej zmiany, i nie blokuje zapisu
+    z powłoki po ścieżce bezwzględnej.
+
+  Twardą blokadę dałby hook, czyli własny mechanizm, którego nie budujemy. Zostaje wykrywanie natywnym gitem: sesja
+  zleca weryfikację na zacommitowanym stanie, więc `git status --porcelain` jest pusty przed nią i ma być pusty po
+  niej, a każda zmiana wprowadzona przez `verifier` jest widoczna i odwracalna przed commitem.
 
 **Kiedy subagent.** Decyduje główna sesja: obszerne wyjście (testy, logi, szerokie szukanie, dokumentacja),
 niezależna weryfikacja, zadania równoległe bez wspólnych plików w osobnym worktree, praca rutynowa na tańszym modelu.
@@ -287,7 +306,8 @@ Loki, Grafana i `tools/telemetry` nie korzystają z `tools/metrics` i działają
 istnieje: dashboard „ASH: epiki natywne” czyta rekordy epików z `~/.local/state/shop-metrics`, które zapisuje
 `metrics.py`. Rekordy są poza repo i zostają, więc dashboard dalej pokazuje historię ASH 1.0; nowych wierszy nie
 będzie, bo ASH 2.0 nie ma epików ani kroku pomiaru. Usunięcie `tools/metrics` z repo nie zmienia tego, co dashboard
-pokazuje.
+pokazuje. Właściciel przyjął to 2026-11-29 pod warunkiem zachowania pozostałej automatycznej
+telemetrii i dashboardów.
 
 **Zgodność z Claude Code** (sprawdzona 2026-11-29 w dokumentacji, wersja zainstalowana 2.1.323): klucz
 `autoCompactWindow` w projektowym `.claude/settings.json`; pola `model`, `effort`, `tools` w definicji agenta i

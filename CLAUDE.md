@@ -110,7 +110,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   planu albo opisu PR od razu, bo rozmowa nie przetrwa kompaktowania.
 - **Skille** niosą wiedzę o tym projekcie, której nie ma w kodzie; użyj ich, gdy praca wchodzi w ich zakres:
   `design` (projekt zmiany złożonej, ryzykownej albo zależnej od skali), `testing` (jakie testy pisać i na jakim
-  poziomie), `qa` (weryfikacja zachowania na działającym stosie), `ui` (ekrany sklepu i panelu), `perf` (zapytania,
+  poziomie), `qa` (weryfikacja zachowania na działającym stosie, proporcjonalnie do ryzyka), `ui` (ekrany sklepu i panelu), `perf` (zapytania,
   indeksy, operacje masowe, cache, kolejki, pomiary).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
   zepsute. Konfigurację i infrastrukturę weryfikują komendy. Skrypty, komendy i cele Makefile sprawdzamy także na
@@ -125,8 +125,8 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   i testujesz granicę klasy, nie przykład. Prośba o tempo albo oszczędzanie limitów zmienia model, effort
   i równoległość; nie zwalnia z przeglądu, z weryfikacji na działającej aplikacji ani z testu przed kodem.
 - **Kiedy praca jest skończona.** Każde wymaganie jest sprawdzone; `make check` i testy zmienianych aplikacji
-  przechodzą (pokaż wynik, nie deklaruj); zmiana zachowania jest przećwiczona na działającej aplikacji; przegląd nie
-  zostawił potwierdzonego błędu; istotne założenie wydajności jest zweryfikowane; CI jest zielone.
+  przechodzą (pokaż wynik, nie deklaruj); zmiana zachowania jest sprawdzona na działającej aplikacji w zakresie
+  proporcjonalnym do ryzyka (skill `qa`); przegląd nie zostawił potwierdzonego błędu; istotne założenie wydajności jest zweryfikowane; CI jest zielone.
 - **Bez samodzielnych odroczeń.** Sesja nie odracza sama potwierdzonego błędu ani nierozstrzygniętego istotnego
   ryzyka wydajności, także na prośbę o tempo. Uzasadniony powód, by czegoś nie naprawiać, podaje właścicielowi jednym
   zdaniem w opisie PR i w wiadomości.

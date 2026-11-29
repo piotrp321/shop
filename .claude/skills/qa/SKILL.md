@@ -1,6 +1,6 @@
 ---
 name: qa
-description: Weryfikacja zmiany na działającej aplikacji przed uznaniem pracy za skończoną. Użyj po każdej zmianie zachowania API, sklepu, panelu, workerów albo narzędzi operacyjnych, żeby sprawdzić każde wymaganie na stosie i poszukać ścieżek błędu, których testy autora nie obejmują (brak i uszkodzenie wejścia, powtórne uruchomienie, równoległe żądania, zasady przekrojowe, awarie integracji).
+description: Weryfikacja zmiany na działającej aplikacji, w zakresie proporcjonalnym do ryzyka. Użyj, gdy zmiana zachowania API, sklepu, panelu, workerów albo narzędzi operacyjnych jest większa niż drobna poprawka albo dotyka pieniędzy, zamówień, stanów, uprawnień, danych lub współbieżności, żeby sprawdzić wymagania na stosie i poszukać ścieżek błędu, których testy autora nie obejmują (brak i uszkodzenie wejścia, powtórne uruchomienie, równoległe żądania, zasady przekrojowe, awarie integracji).
 effort: high
 ---
 
@@ -8,6 +8,25 @@ effort: high
 
 Testy przechodzące w CI mówią, że kod robi to, co autor przewidział. Tu sprawdzasz to, czego nie przewidział. Brak
 znalezisk jest poprawnym wynikiem; znalezisko bez odtworzenia nim nie jest.
+
+## Zakres proporcjonalny do ryzyka
+
+Nie każda zmiana potrzebuje pełnego stosu i całej listy z tego pliku. Dobierz zakres do tego, co może się zepsuć
+i jak drogo:
+
+- **Bez weryfikacji na stosie:** zmiana bez zmiany zachowania (refaktoryzacja pod testami, dokumentacja, testy,
+  komentarze) i drobna poprawka w całości pokryta testem, który przed nią padał.
+- **Jedno celowane sprawdzenie:** drobna zmiana zachowania (tekst, walidacja jednego pola, poprawka jednego
+  endpointu albo ekranu). Jedno żądanie albo jeden skrypt na zmienione zachowanie, na stosie, który już działa; bez
+  przechodzenia listy ścieżek błędu.
+- **Wymagania i pasujące ścieżki błędu:** zwykła funkcja. Każde wymaganie na stosie i te pozycje listy, których
+  zmiana dotyczy.
+- **Pełna weryfikacja z niezależnym `verifier`:** pieniądze, zamówienia, ceny, stany magazynowe, uprawnienia,
+  współbieżność, masowe operacje na danych, migracje i narzędzia operacyjne.
+
+W razie wątpliwości o poziomie decyduje skutek błędu (utrata albo uszkodzenie danych, pieniądze, bezpieczeństwo
+podnoszą poziom), nie rozmiar diffu. Stosu nie uruchamiasz od zera dla sprawdzenia, które da ten sam dowód w teście
+funkcjonalnym.
 
 ## Stos
 
@@ -26,6 +45,8 @@ znalezisk jest poprawnym wynikiem; znalezisko bez odtworzenia nim nie jest.
   `tools/agent-security/github_trust.py`.
 
 ## Kolejność
+
+Dla zmiany od poziomu „wymagania i pasujące ścieżki błędu” wzwyż:
 
 1. Wypisz wymagania zmiany. Każde sprawdź na stosie i zanotuj, czym. Wymaganie, którego nie da się sprawdzić lokalnie
    (np. dopiero po wdrożeniu), oznacz jako niesprawdzone z powodem.
@@ -71,8 +92,11 @@ błędem, gdy zmiana opisuje sposób przejścia.
 
 Zmianę w płatnościach, zamówieniach, cenach, stanach magazynowych, uprawnieniach, współbieżności albo masowych
 operacjach na danych oddaj dodatkowo agentowi `verifier` z modelem `opus`. W zleceniu: wymagania, zakres diffu
-(`main...<gałąź>`), katalog i adresy stosu. Bez własnych założeń, uzasadnień i oczekiwanych wyników. Przed i po jego
-pracy porównaj `git status --porcelain`: weryfikacja nie zmienia repo.
+(`main...<gałąź>`), katalog i adresy stosu. Bez własnych założeń, uzasadnień i oczekiwanych wyników.
+
+`verifier` nie ma narzędzi edycji, ale ma Bash, a Claude Code nie daje technicznej blokady zapisu dla subagenta,
+który uruchamia Dockera. Dlatego zlecaj weryfikację na zacommitowanym stanie: `git status --porcelain` jest pusty
+przed jego pracą i ma być pusty po niej. Każdą różnicę obejrzyj i cofnij, zanim pójdziesz dalej.
 
 ## Wynik
 
