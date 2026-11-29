@@ -104,7 +104,9 @@ final class ProductDocumentVersionTest extends TestCase
         $source = ProductIndexDefinition::source(new ProductDocumentBuilder()->build($snapshot, $facts, 1_762_400_000_123_456));
 
         // Elasticsearch drops the excluded fields from the stored _source: pin what it stores, not what is written.
-        $excluded = new ProductIndexDefinition(0)->body()['mappings']['_source']['excludes'] ?? [];
+        $mapping = new ProductIndexDefinition(0)->body()['mappings']['_source'] ?? null;
+        $excluded = \is_array($mapping) ? ($mapping['excludes'] ?? null) : null;
+        self::assertIsArray($excluded);
         self::assertNotSame([], $excluded);
         foreach ($excluded as $field) {
             self::assertArrayHasKey($field, $source, 'A field excluded from the _source is not in the document.');
