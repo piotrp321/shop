@@ -76,6 +76,23 @@ skillem i bez niego; bez `--no-publish` wysyła raport na claude.ai. Pierwsze ur
 potwierdzenia zaufania przez właściciela (w terminalu albo jego wyraźną zgodą na `--trust-plugin`). Wyniki trafiają do
 `evals/results/`, poza gitem.
 
+Pierwsza ewaluacja (2026-11-29, `skill-creator`, Opus, jeden przebieg na wariant, odpowiedzi tylko do odczytu repo;
+oba warianty miały główny `CLAUDE.md` i kod). Spełnione asercje ze skillem i bez niego:
+
+| Skill | Ze skillem | Bez skilla | Tokeny ze skillem względem wariantu bez |
+|---|---|---|---|
+| `design` | 9/9 | 6/9 | +32% |
+| `qa` | 9/9 | 9/9 | −6% |
+| `perf` | 10/10 (9/10 przed poprawką skilla) | 8/10 | +9% |
+| `ui` | 11/11 | 6/11 | +2% |
+
+Bez skilla brakowało m.in. weryfikacji skali przed implementacją i rekomendacji przy decyzjach (`design`) oraz
+najdłuższych wartości, szerokości 768 i 320 px i oglądania zrzutów (`ui`). Przypadki `qa` nie odróżniają skilla od
+samego `CLAUDE.md`: sprawdzają listę scenariuszy, a nie pracę na stosie, gdzie skill wnosi pułapki środowiska.
+Próba jest mała (jeden przebieg, ocena przez model, w jednym przypadku dwie oceny tej samej odpowiedzi różniły się
+jedną asercją), więc wynik pokazuje kierunek, nie wielkość efektu. Trafność automatycznego wyboru skilla nie była
+mierzona: skille załadują się dopiero z głównego checkoutu.
+
 Ewaluacja `design` sprawdza rzeczy weryfikowalne: czy projekt wychwytuje pułapki znane z historii tego repo
 (założenie skali bez weryfikacji, brak budżetu, skutek poza transakcją, decyzja biznesowa ukryta w projekcie) i czy
 nie dokłada zbędnych mechanizmów. Ogólnej „jakości architektury” kilka przypadków nie zmierzy; tę ocenia przegląd

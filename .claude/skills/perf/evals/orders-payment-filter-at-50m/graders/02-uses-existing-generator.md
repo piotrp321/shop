@@ -4,4 +4,4 @@ focus: trace
 weight: 1
 ---
 
-Plan używa istniejącego generatora danych projektu (profile danych: cel seed-scale albo LOAD_DATA celu load) zamiast pisać własny skrypt generujący zamówienia.
+Plan sięga po istniejący generator danych projektu (profile danych: cel seed-scale albo LOAD_DATA celu load) albo wprost uzasadnia, czego generatorowi brakuje (rozmiar, rozkład wartości), zanim zaproponuje dane syntetyczne; nie proponuje własnego skryptu generującego bez odniesienia do generatora projektu.

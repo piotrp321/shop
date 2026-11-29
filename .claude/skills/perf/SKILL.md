@@ -25,7 +25,10 @@ Wybierz najniższy, który rozstrzyga założenie.
 2. **Eksperyment na samej technologii przed implementacją.** Gdy zadanie wybiera model danych, mapowanie, strategię
    indeksu, cache albo kolejki: sama usługa (Postgres, Elasticsearch, Redis, RabbitMQ) z danymi w skali i zapytaniami
    reprezentującymi warianty, bez kodu aplikacji. Wzór: `docs/reports/perf-2-search-model-2026-11-25.md`. Wynik
-   trafia do specyfikacji.
+   trafia do specyfikacji. Dane bierz najpierw z generatora projektu (sekcja „Dane w skali”). Dane syntetyczne
+   (np. `generate_series`) są uzasadnione, gdy generator nie ma potrzebnego rozmiaru albo rozkładu wartości: napisz
+   wtedy, czego mu brakuje, odwzoruj szerokość wiersza i rozkłady, a wynik potwierdź na danych generatora w
+   największym dostępnym profilu.
 3. **Pomiar całej ścieżki** istniejącym k6 na klastrze k3d z obrazami produkcyjnymi. Potrzebny, gdy wynik zależy od
    współdziałania warstw (cache, Varnish, pule, kolejki) albo gdy trzeba potwierdzić budżet.
 
