@@ -257,6 +257,8 @@ final readonly class ProductIndexDefinition
 
         return [
             'dynamic' => 'strict',
+            // The sort reads the doc values of name_order; not kept in the _source, which every hit of the store carries.
+            '_source' => ['excludes' => ['name_order']],
             'properties' => [
                 'id' => $keyword,
                 'version' => ['type' => 'long'],
