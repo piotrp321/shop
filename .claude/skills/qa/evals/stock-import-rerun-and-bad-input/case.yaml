@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: stock-import-rerun-and-bad-input
+expected_outcome: |
+  Lista obejmuje powtórne uruchomienie, uszkodzone wejście, równoległość, awarię w połowie i konsumentów stanu poza komendą.

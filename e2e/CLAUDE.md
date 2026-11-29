@@ -15,6 +15,49 @@ sklepu (`STORE_MODE`) opisuje sekcja „Tryb sklepu” niżej.
   tylko produkcyjne są pomijane, a asercje ISR nie przechodzą. Lokalnie E2E działa domyślnie na `next dev`;
   E2E w CI działa na buildzie produkcyjnym (`STORE_MODE=production`), bo tylko on ma cache ISR.
 
+## Skrypty agenta (`make e2e-agent`)
+
+Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (skille `qa` i `ui`, agent `verifier`).
+
+- Katalog roboczy `AGENT_DIR`: bezwzględna ścieżka poza repo, w katalogu udostępnionym Dockerowi
+  (`~/Development/claude` albo `/private/tmp`; `~/.local/state` kontener nie widzi). Skrypty w
+  `<AGENT_DIR>/tests/<nazwa>.spec.ts`, importy:
+
+  ```ts
+  import { test, expect, snap, checkA11y } from "../../support/agent";
+  import { loginStaff } from "../../support/staff-login";
+  import { customers, staff } from "../../support/accounts";
+  import { urls } from "../../support/urls";
+  import { waitForEmail } from "../../support/mailpit";
+  ```
+
+  `test` z `support/agent` dołącza `runtime-errors` (błędy konsoli, `pageerror`, `requestfailed`, odpowiedzi ≥ 500),
+  `checkA11y(page, name)` wynik axe (WCAG 2.1 A i AA), `snap(page, name)` zapisuje zrzut całej strony. `baseURL` to
+  sklep, panel to `urls.admin`, API w kontenerze `http://localhost:${process.env.API_PORT}`. Drzewo dostępności:
+  `await page.locator("main").ariaSnapshot()`.
+- Uruchomienie (limit czasu parametrem narzędzia Bash; polecenia `timeout` nie ma na macOS; filtr pliku stoi przed
+  `--project`, bo opcja przyjmuje kilka nazw):
+
+  ```bash
+  make -C <worktree stosu> e2e-agent AGENT_DIR=<AGENT_DIR> E2E_FLAGS=-T E2E_ARGS="<filtr pliku> --project desktop"
+  ```
+
+- Projekty: `desktop` (1280 × 720) i `mobile` (375 × 812 z dotykiem); bez `--project` biegną oba. Inny rozmiar
+  ustawia skrypt (`test.use({ viewport })` albo `page.setViewportSize` przed `page.goto`) i biegnie na `desktop`.
+- Wyniki w `<AGENT_DIR>/results` (`report.json`, katalog na test ze zrzutami i `trace.zip`). Playwright czyści
+  `results` na starcie każdego przebiegu: potrzebne wyniki skopiuj wcześniej.
+- Każdy test ma nowy kontekst przeglądarki, więc czysty stan to osobny test. Kontekstu z `browser.newContext()`
+  fixture nie obserwuje.
+- Kod TOTP pracownika jest jednorazowy: jedno logowanie konta na test (`loginStaff` czeka na nowe okno 30 s między
+  testami), więc scenariusze jednego konta grupuj w jednym teście. Nieudanego logowania nie ponawiaj.
+- Szum, który nie jest błędem: `requestfailed` z `net::ERR_ABORTED` (przerwana nawigacja), drugi wpis konsoli
+  „Failed to load resource” do tego samego zasobu, pusty `role=alert` Next.js (route announcer; zawężaj lokatory do
+  `main`).
+- Przed pomiarem stylu po akcji dokończ animacje:
+  `await page.evaluate(() => document.getAnimations().forEach((a) => a.finish()))`.
+- Gdy `make e2e-agent` pada przed startem testów (np. „Start the stack first”), nie obchodź go: to wynik do
+  zgłoszenia.
+
 ## CI
 
 - Zestaw biegnie w czterech jobach `e2e shard 1`…`4` (macierz `e2e-shard` w `ci.yml`), każdy na własnym

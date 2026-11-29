@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: facet-counters-at-scale
+expected_outcome: |
+  Projekt traktuje koszt liczników przy 10 mln produktów jako założenie do zweryfikowania przed implementacją, podaje budżet i zbiera decyzje produktowe jako pytania z rekomendacją.
