@@ -198,6 +198,23 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame('-1', $this->refreshInterval($rebuilt));
     }
 
+    public function testSetupTakesTheRebuildAliasOffTheIndexOfARebuildThatEndedWithoutIt(): void
+    {
+        // A rebuild that crashed, or whose index could not be deleted, leaves the rebuild alias behind. setup runs only under
+        // the lock, which no running rebuild lets it take, so the alias is an orphan: single writes must not keep waiting
+        // for it when the index is of another document version (a deployment after the crash).
+        $this->maintenance()->setup();
+        $left = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $left, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+        self::assertSame([$left], $this->rebuildAliasTargets());
+
+        $result = $this->maintenance()->setup();
+
+        self::assertSame([], $this->rebuildAliasTargets());
+        self::assertTrue($this->indexExists($left), 'the index stays, reported as an orphan');
+        self::assertSame([$left], $result->orphans);
+    }
+
     public function testOrphanedIndexIsReportedNotDeleted(): void
     {
         $this->maintenance()->setup();
