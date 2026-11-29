@@ -173,21 +173,22 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 - Panel czyta `products` przez osobny adapter, używany tylko przez zapytanie panelu.
 
 **D12. Widoczność własnych zapisów bez blokowania.**
-- Zapis z panelu nie czeka na indeks: indeksowanie zostaje asynchroniczne (zdarzenie, outbox, worker), a wersja
-  dokumentu i odrzucanie starszego zapisu (`external_gte`) się nie zmieniają.
-- Odpowiedź komendy panelu, która zmienia produkt, ma nagłówek `Search-Write-Token`: id produktu i chwila po
-  zatwierdzeniu transakcji w mikrosekundach. Token nie daje uprawnień: wskazuje tylko produkty do sprawdzenia
-  w PostgreSQL, więc nie jest podpisany. Panel trzyma tokeny swoich ostatnich
-  zapisów (najwyżej 20, przez 60 s) i dołącza je do żądań list produktów.
-- API pomija token nieczytelny albo starszy niż 60 s (bez błędu). Dla pozostałych produktów czyta
-  w jednym zapytaniu do Elasticsearcha wersję i to, czy pasują do filtrów listy (wyszukiwanie po `ids` z tymi samymi
-  filtrami, `version: true`). Wersja nie mniejsza niż chwila z tokenu znaczy, że wyszukiwanie widzi zapis: nic nie
-  robi.
-- Dla produktów, których wyszukiwanie jeszcze nie widzi, API sprawdza w PostgreSQL po kluczu te same warunki co lista
-  (fraza, kategoria, status, bez zdjęć) i liczy klucz sortu. Usuwa je ze strony z Elasticsearcha i wstawia z powrotem
-  tylko te, które pasują i których klucz leży w zakresie strony (po kursorze i przed ostatnim wierszem strony albo
-  dowolnie dalej na ostatniej stronie). Kursor następnej strony i licznik (±1 według zmiany przynależności) liczy po
-  scaleniu. Scalanie robi API, panel tylko przekazuje tokeny.
+- Zapis z panelu nie czeka na indeks: indeksowanie zostaje asynchroniczne (zdarzenie, outbox, worker), wersja dokumentu
+  i odrzucanie starszego zapisu (`external_gte`) bez zmian.
+- Potwierdzenie indeksowania: `GET /api/v1/admin/catalog/products/{id}/search-status?updatedAt=…` odpowiada
+  `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `updated_at` nie mniejszym niż
+  podane (chwila zmiany z odpowiedzi zapisu). Każda zmiana produktu ustawia `updated_at` w tej samej transakcji, więc
+  porównanie jest dokładne i nie zależy od zegarów.
+- Status czyta wyłącznie wyszukiwaniem (`_search` po `ids`), nigdy GET ani mget: te widzą dokument przed odświeżeniem
+  indeksu, więc potwierdziłyby zmianę, której lista jeszcze nie pokazuje.
+- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (`updatedAt` ostatniej odpowiedzi),
+  wcześniejsze sprawdzanie przerywa. Dokument z `updated_at` nie mniejszym niż najnowszy zawiera wszystkie wcześniejsze
+  zapisy, bo handler zdarzenia czyta bieżący stan wiersza, a starszy odczyt przegrywa z nowszym (`external_gte`).
+- Panel po własnym zapisie pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany”, sprawdza status co
+  1 s i po potwierdzeniu raz odświeża listę. Po 30 s bez potwierdzenia albo przy 503 przestaje i pokazuje, że zmiana
+  pojawi się w liście później, z przyciskiem odświeżenia.
+- Wiersze listy zawsze pochodzą z PostgreSQL (`summaries`), więc pokazane wartości zapisanego produktu są aktualne od
+  razu; opóźnienie dotyczy tylko przynależności do wyników i pozycji w sortowaniu.
 - Zmiany innych osób, cen i stanów są widoczne po ścieżce zdarzeń (W16).
 
 **D14. Ścieżka awaryjna do PostgreSQL.** Lista produktów panelu nie jest całkowicie niedostępna przy awarii
@@ -196,7 +197,9 @@ Elasticsearcha.
   (zapytanie o brakujące pole dałoby po cichu złe wyniki): lista idzie istniejącym kodem PostgreSQL
   (`DbalBackofficeProductSource`), z tym samym kursorem i semantyką.
 - Ochrona bazy: najwyżej 2 jednoczesne zapytania awaryjne na całe API (blokady doradcze PostgreSQL, bez nowej usługi)
-  i `statement_timeout` z PERF-1. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
+  i `statement_timeout` żądania HTTP z PERF-1 (3 s). Trasy list opartych na `BackofficeProductSource` (Produkty, Ceny,
+  Stany) wypadają z `long_routes`, bo zwykła droga jest ograniczona indeksem wyszukiwania, a ścieżka awaryjna nie może
+  trzymać bazy przez 90 s. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
 - Odpowiedź awaryjna ma `degraded: true`, a panel pokazuje komunikat w `aria-live`. Zdarzenie `search_unavailable`
   idzie do logu.
 - Po weryfikacji ścieżki awaryjnej optymalizacje PostgreSQL z PERF-7-2 i PERF-7-3 są usuwane (niżej). Ścieżka awaryjna
@@ -383,7 +386,7 @@ Podjęte przez właściciela:
 | D10 | Wyjątek planisty, zaakceptowany warunkowo: tylko dwa zapytania kandydatów frazy (strona i licznik) czytają GIN wyłącznie skanami bitmapowymi (`enable_seqscan`, `enable_indexscan`, `enable_indexonlyscan` wyłączone lokalnie w transakcji albo savepoincie zakończonym wycofaniem). Powód: CTE kandydatów jest planowane bez wiedzy o limicie kandydatów, a przy fałszywym szacunku gęstości frazy pełny skan czyta tabelę do końca; inne postaci zapytania i wybór drogi po szacunku zależą od tego samego błędnego szacunku. Warunki: ustawienia nie wpływają na inne zapytania ani transakcje (także po wyjątku i w transakcji wywołującego), najmniej dodatkowych podróży do bazy, testy sprawdzają zachowanie kodu produkcyjnego; bez zmiany globalnej konfiguracji planisty i limitów czasu. Ostateczna akceptacja: W7 i P4 na profilu `server`. |
 | D9 | Akceptacja na jednym wspólnym lokalnym profilu `server` dla wszystkich sesji programu PERF (bez osobnych zestawów 10 mln produktów); worf.pl tylko za osobną zgodą. |
 | D11 | Kolejność po nazwie: obecna semantyka (glibc), w indeksie klucz ICU `und-u-ka-shifted` (2026-11-29). |
-| D12 | PostgreSQL źródłem prawdy, indeksowanie asynchroniczne; widoczność własnych zapisów bez blokowania zapisu i bez nadpisania nowszych danych starszym zdarzeniem: tokeny zapisu scalane przez API (2026-11-29). |
+| D12 | PostgreSQL źródłem prawdy, indeksowanie asynchroniczne; widoczność własnych zapisów bez blokowania zapisu i bez nadpisania nowszych danych starszym zdarzeniem: potwierdzenie indeksowania i automatyczne odświeżenie listy w panelu (2026-11-29). |
 | D13 | Alias filtrowany jako dodatkowa warstwa ochrony szkiców; odczyt po id go omija, więc sklep go nie używa (2026-11-29). |
 | D14 | Bez całkowitej niedostępności listy produktów panelu przy awarii Elasticsearcha: ograniczona ścieżka awaryjna do PostgreSQL; zbędne optymalizacje PostgreSQL usuwane po jej weryfikacji (2026-11-29). |
 | D15 | Pole podciągu nazwy we wspólnym indeksie: n-gramy 2–3 znaki (eksperyment `results/d15/`, 2026-11-29). |
