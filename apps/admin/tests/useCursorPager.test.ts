@@ -738,6 +738,50 @@ describe("useCursorPager", () => {
     });
   });
 
+  describe("degraded (the API read the page from the database because the search index could not answer)", () => {
+    it("is false until a page says otherwise, and follows the page that is shown", async () => {
+      const fetchPage = serve({
+        "": { items: rows("A"), next: "c1", degraded: true },
+        c1: { items: rows("B"), next: null },
+      });
+      const { pager } = await start(fetchPage);
+
+      expect(pager.degraded.value).toBe(true);
+      await pager.goNext();
+      expect(pager.degraded.value).toBe(false);
+      await pager.goPrevious();
+      expect(pager.degraded.value).toBe(true);
+    });
+
+    it("is false for a page without the field", async () => {
+      const { pager } = await start(serve({ "": { items: rows("A"), next: null } }));
+
+      expect(pager.degraded.value).toBe(false);
+    });
+
+    it("stays while a failed change of the page keeps the page that is shown", async () => {
+      const fetchPage = serve({ "": { items: rows("A"), next: "c1", degraded: true }, c1: { error: "Nie udało się." } });
+      const { pager } = await start(fetchPage);
+
+      await pager.goNext();
+
+      expect(names(pager)).toEqual(["A"]);
+      expect(pager.degraded.value).toBe(true);
+    });
+
+    it("is gone with the rows when the new query fails", async () => {
+      const fetchPage = vi.fn(async ({ query }: PageRequest<Query>): Promise<PageResult<Row>> => (query.q === "x" ? { error: "Nie udało się." } : { items: rows("A"), next: null, degraded: true }));
+      const { pager, query } = await start(fetchPage);
+      expect(pager.degraded.value).toBe(true);
+
+      query.value = { q: "x", perPage: 25 };
+      await flushPromises();
+
+      expect(pager.items.value).toEqual([]);
+      expect(pager.degraded.value).toBe(false);
+    });
+  });
+
   it("ignores a response that arrives after the pager is gone", async () => {
     let finish!: (value: PageResult<Row>) => void;
     const fetchPage = vi.fn(() => new Promise<PageResult<Row>>((resolve) => (finish = resolve)));

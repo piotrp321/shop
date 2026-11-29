@@ -16,10 +16,11 @@ export type ListTotal = components["schemas"]["BoundedCountResponse"];
 
 /**
  * The answer of the page source: the rows, the cursor of the next page (null on the last page) and the `total` the API
- * gives with the first page only (null on the others), or the message of a failure. A failure with `forbidden` (a 403)
+ * gives with the first page only (null on the others), `degraded` (the API read the page from the database because the search
+ * index could not answer), or the message of a failure. A failure with `forbidden` (a 403)
  * is not worth a retry. The list composable owns the requests and the messages; the pager only paces them.
  */
-export type PageResult<Row> = { items: Row[]; next: string | null; total?: ListTotal | null } | { error: string; forbidden?: boolean };
+export type PageResult<Row> = { items: Row[]; next: string | null; total?: ListTotal | null; degraded?: boolean } | { error: string; forbidden?: boolean };
 
 export interface CursorPagerOptions {
   /** The pager asks for nothing while this is false (e.g. until an address parameter is confirmed); true when omitted. */
@@ -69,6 +70,8 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
   const shown = ref<{ page: number; perPage: number } | null>(null);
   // The total of the query, from its first page.
   const total = ref<ListTotal | null>(null);
+  // The page on the screen was read from the database, not from the search index: the view says so.
+  const degraded = ref(false);
 
   let attempted: { stack: (string | null)[]; kind: Kind } = { stack: [null], kind: "query" };
   let latest = 0;
@@ -127,10 +130,12 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
         items.value = [];
         loaded.value = false;
         shown.value = null;
+        degraded.value = false;
       }
       return;
     }
     items.value = result.items;
+    degraded.value = result.degraded === true;
     next.value = result.next;
     if (result.total) {
       total.value = result.total;
@@ -177,5 +182,5 @@ export function useCursorPager<Row, Q extends { perPage: number }>(
     inFlight = null;
   });
 
-  return { items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total, goNext, goPrevious, retry, refresh };
+  return { items, loading, loaded, error, forbidden, degraded, hasPrevious, hasNext, pageNumber, range, total, goNext, goPrevious, retry, refresh };
 }

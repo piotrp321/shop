@@ -6,6 +6,7 @@ namespace App\Shared\Infrastructure\Http;
 
 use App\Shared\Domain\Exception\ExtendedProblem;
 use App\Shared\Domain\Exception\ProblemException;
+use App\Shared\Domain\Exception\TryAgainLater;
 use App\Shared\Domain\Exception\TypedProblem;
 use App\Shared\Domain\Exception\Unavailable;
 use Symfony\Component\EventDispatcher\EventSubscriberInterface;
@@ -39,6 +40,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *   HandlerFailedException. Inside a firewall the security ExceptionListener handles them before this subscriber
  *   (and follows their `previous` chain, that is Symfony's rule): ProblemAuthenticationEntryPoint gives the 401,
  *   an AccessDeniedHttpException the 403,
+ * - {@see TryAgainLater}: a 503 with its message as `detail` (written for clients, in Polish) and `Retry-After`,
  * - a statement that the time limit of the database cancelled: a 503 with a Polish `detail` (a fixed text, not the message
  *   of the database) and `Retry-After`,
  * - anything else: a 500 without `detail`, so messages, classes and paths never leak, also in debug mode.
@@ -149,6 +151,12 @@ final class ProblemDetailsSubscriber implements EventSubscriberInterface
     {
         $type = $exception instanceof TypedProblem ? $exception->problemType() : 'about:blank';
         $problem = ['type' => $type, 'title' => Response::$statusTexts[$status] ?? 'Error', 'status' => $status];
+        if ($exception instanceof TryAgainLater) {
+            // The one 5xx with a `detail`: it says why the client is asked to wait, and the message is written for it.
+            $problem['detail'] = $exception->getMessage();
+
+            return self::problemResponse($problem, $status, ['Retry-After' => (string) $exception->retryAfterSeconds()]);
+        }
         if ($status < 500 && '' !== $exception->getMessage()) {
             $problem['detail'] = $exception->getMessage();
         }

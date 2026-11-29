@@ -23,6 +23,8 @@ final class ElasticsearchClientUsersTest extends TestCase
     {
         return [
             'Catalog/Infrastructure/Search/ElasticsearchClientFactory.php' => 'creates the client',
+            'Catalog/Infrastructure/Search/ElasticsearchBackofficeProductSource.php' => 'the product list of the panel: it must see the drafts (the alias products), and only through searches (docs/features/admin-queries/spec.md, D12)',
+            'Catalog/Infrastructure/Search/ElasticsearchProductIndexStatus.php' => 'whether the search sees a write of the panel: the alias products (drafts too), a search by ids with the doc values of the version, never a read by id that sees a document before the refresh (D12)',
             'Catalog/Infrastructure/Search/ElasticsearchErrorClassifier.php' => 'the exceptions and the response of the client, no client',
             'Catalog/Infrastructure/Search/ElasticsearchProductSearch.php' => 'the searches of the store: the published alias only',
             'Catalog/Infrastructure/Search/ElasticsearchProductIndexer.php' => 'single writes and the count of the documents: the alias products (drafts too)',

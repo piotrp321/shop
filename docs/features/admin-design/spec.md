@@ -344,6 +344,15 @@ do adresu trafia dopiero zastosowana fraza.
   Fokus po nieudanym ponowieniu zostaje na „Spróbuj ponownie”; gdy ten znika (403), przechodzi na komunikat błędu
   (`tabindex="-1"`), tabelę albo pusty stan, nigdy na `body` (#337). Lista produktów w razie 403 mówi „Nie masz dostępu
   do produktów.” i nie ma ponowienia.
+- **Lista czytana z bazy** (Produkty, Ceny, Stany, wybór wariantów promocji): gdy API odpowiada `degraded: true`
+  (indeks wyszukiwania nie mógł odpowiedzieć, lista idzie z bazy), nad tabelą jest komunikat „Wyszukiwarka jest chwilowo
+  niedostępna…” w regionie `role="status"` `aria-live="polite"`, który jest w stronie zawsze, a zmienia się tylko jego
+  tekst (`DegradedNotice`). Lista działa, więc to nie błąd.
+- **Własne zapisy produktu na liście Produkty**: lista czyta indeks, który ma zapis chwilę po bazie, więc po zapisie
+  produktu widok listy pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany.”, sprawdza co 1 s
+  (`search-status`) i raz odświeża listę po potwierdzeniu; po 30 s albo przy błędzie pokazuje „Zmiana pojawi się na
+  liście za chwilę.” z przyciskiem „Odśwież listę” (po jego użyciu fokus trafia w pole wyszukiwania). Szczegóły:
+  `docs/features/admin-queries/spec.md`, D12.
 - **Ładowanie**: szkielet wierszy przy pierwszym wczytaniu; przy kolejnych żądaniach tabela zostaje z `aria-busy`.
 - **Akcje wiersza**: kwadratowe przyciski z ikoną, nazwą dostępną zawierającą nazwę obiektu („Edytuj: Buty trailowe
   Norvane Grań 300”; zewnętrzny adres dopisuje „ (otwiera się w nowej karcie)”) i podpowiedzią (tooltip) z tą samą

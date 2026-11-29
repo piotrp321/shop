@@ -466,6 +466,12 @@ publicznej, wejścia albo limitów.
   Wyszukiwanie zamówień i klientów ma dodatkowo indeksy GIN bigramów na własnej funkcji IMMUTABLE
   `ordering_text_bigrams(text)` z migracji (jej treść nie zmienia się po zbudowaniu indeksu). Rozszerzenie musi być
   dostępne w bazie, każda baza przechodzi przez migracje.
+- Lista produktów panelu (port `BackofficeProductSource`: Produkty, Ceny, Stany, wybór wariantów promocji) czyta indeks
+  wyszukiwania (`IndexFirstBackofficeProductSource`), a przy jego awarii bazę przez najwyżej 2 miejsca awaryjne na całe API
+  (`docs/features/admin-queries/spec.md`, D12 i D14). Środowisko `test` wiąże port z bazą (`SwitchableBackofficeProductSource`),
+  bo testy funkcjonalne tworzą produkty tylko w PostgreSQL: test indeksu albo ścieżki awaryjnej kieruje aplikację na
+  prawdziwe źródło przez `App\Tests\Support\ProductListFallback`. Nowy czytelnik indeksu z klientem Elasticsearcha
+  dopisuje się do `ElasticsearchClientUsersTest` z uzasadnieniem.
 - Profilowanie: SPX (php-spx) jest tylko w obrazie deweloperskim (target `dev` w Dockerfile), nigdy w obrazie produkcyjnym.
   Przy problemie z wydajnością najpierw zmierz w SPX, potem optymalizuj.
 - Obraz Docker (`apps/api/Dockerfile`): etap `prod` bez Composera, gita, SPX, pakietów dev i entrypointu instalującego

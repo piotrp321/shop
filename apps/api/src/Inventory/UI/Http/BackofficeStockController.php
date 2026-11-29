@@ -41,6 +41,7 @@ final class BackofficeStockController
             .'each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. '
             .'The category filter includes the subcategories and the products that have the category as an additional one; '
             .'an unknown category gives 404. The search term is a literal part of the name, case-insensitive. '
+            .'Without `level` the products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true. '
             .'With `level` the page is of the products at that stock level and the first page has the `total` of them.',
         tags: ['Inventory'],
         parameters: [
@@ -75,7 +76,7 @@ final class BackofficeStockController
             ),
             new OA\Response(
                 response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query).', schema: new OA\Schema(type: 'integer', minimum: 1))],
+                description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).', schema: new OA\Schema(type: 'integer', minimum: 1))],
                 content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
             ),
         ],

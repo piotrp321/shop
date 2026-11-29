@@ -17,6 +17,7 @@ final class CatalogCases
 {
     private const string PRODUCTS = 'GET /api/v1/products';
     private const string BACKOFFICE_PRODUCTS = 'GET /api/v1/admin/products';
+    private const string SEARCH_STATUS = 'GET /api/v1/admin/products/{id}/search-status';
     private const string BAD_PRICE = 'Cena musi być liczbą całkowitą groszy, 0 albo więcej.';
     private const string BAD_OPTION_LENGTH = 'Oś opcji ma od 1 do 30 znaków, a wartość od 1 do 40.';
 
@@ -137,6 +138,11 @@ final class CatalogCases
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'status', 'unknown status', 'status=published', 'status=archived', [['status', 'Status produktu musi być jednym z: draft, published.']]);
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'after', 'after=abc', 'after='.self::productCursor(), 'after=abc', [['after', 'Kursor stronicowania jest nieprawidłowy.']]);
         yield InputCase::query(self::BACKOFFICE_PRODUCTS, $staff, 'product', 'q', 'q=ab%00', 'q=namiot', 'q=ab%00', [['q', 'Szukana fraza zawiera niedozwolone znaki.']]);
+
+        // The version a write answered with (spec admin-queries, D12): a positive integer, whatever else the query string carries.
+        foreach (['version=abc', 'version[]=1', 'version=0', 'version=-3', 'version=1.5', 'version=', 'version=1e3', 'version=99999999999999999999'] as $invalid) {
+            yield InputCase::query(self::SEARCH_STATUS, $staff, 'productById', 'version', $invalid, 'version=1', $invalid, [['version', 'Wersja produktu musi być dodatnią liczbą całkowitą.']]);
+        }
 
         yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'sort', 'sort=-name', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
         yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'images', 'images=none', 'Filtr zdjęć może mieć tylko wartość none.');

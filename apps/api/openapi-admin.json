@@ -643,7 +643,7 @@
                     "Catalog"
                 ],
                 "summary": "Product list",
-                "description": "A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.",
+                "description": "A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.",
                 "operationId": "listBackofficeProducts",
                 "parameters": [
                     {
@@ -774,10 +774,10 @@
                         }
                     },
                     "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "headers": {
                             "Retry-After": {
-                                "description": "Seconds to wait before the next attempt (only with a cancelled query).",
+                                "description": "Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).",
                                 "schema": {
                                     "type": "integer",
                                     "minimum": 1
@@ -1137,6 +1137,106 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/products/{id}/search-status": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Whether the product list shows a change of the product",
+                "description": "Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Every staff member may read it.",
+                "operationId": "getProductSearchStatus",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Product id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    },
+                    {
+                        "name": "version",
+                        "in": "query",
+                        "description": "The version of the product (a positive integer) to look for in the index.",
+                        "required": true,
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1
+                        },
+                        "example": 3
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Whether the index holds the product at that version or a later one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ProductSearchStatusResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The `version` is missing or is not a positive integer (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such product, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The search index cannot be reached (`Retry-After` tells the seconds to wait), or the keys of the token issuer cannot be fetched (problem details without detail).",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only when the index cannot be reached).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1874,7 +1974,7 @@
                     "Inventory"
                 ],
                 "summary": "Stock list",
-                "description": "A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. With `level` the page is of the products at that stock level and the first page has the `total` of them.",
+                "description": "A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. Without `level` the products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true. With `level` the page is of the products at that stock level and the first page has the `total` of them.",
                 "operationId": "listStock",
                 "parameters": [
                     {
@@ -2003,10 +2103,10 @@
                         }
                     },
                     "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "headers": {
                             "Retry-After": {
-                                "description": "Seconds to wait before the next attempt (only with a cancelled query).",
+                                "description": "Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).",
                                 "schema": {
                                     "type": "integer",
                                     "minimum": 1
@@ -3281,7 +3381,7 @@
                     "Pricing"
                 ],
                 "summary": "Price list",
-                "description": "A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.",
+                "description": "A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. The products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true.",
                 "operationId": "listPrices",
                 "parameters": [
                     {
@@ -3397,10 +3497,10 @@
                         }
                     },
                     "503": {
-                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "headers": {
                             "Retry-After": {
-                                "description": "Seconds to wait before the next attempt (only with a cancelled query).",
+                                "description": "Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).",
                                 "schema": {
                                     "type": "integer",
                                     "minimum": 1
@@ -6131,6 +6231,19 @@
                 },
                 "type": "object"
             },
+            "ProductSearchStatusQuery": {
+                "properties": {
+                    "version": {
+                        "title": "The version the validation has accepted.",
+                        "type": "integer",
+                        "example": 3,
+                        "nullable": true,
+                        "default": null,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
             "PublicationRequest": {
                 "description": "The version of the product the action is based on.",
                 "required": [
@@ -7553,7 +7666,8 @@
                 "required": [
                     "items",
                     "next",
-                    "total"
+                    "total",
+                    "degraded"
                 ],
                 "properties": {
                     "items": {
@@ -7576,6 +7690,10 @@
                                 "$ref": "#/components/schemas/BoundedCountResponse"
                             }
                         ]
+                    },
+                    "degraded": {
+                        "description": "The list was read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -7795,6 +7913,19 @@
                         "description": "Polish name for the form.",
                         "type": "string",
                         "example": "Ksi\u0105\u017cki drukowane"
+                    }
+                },
+                "type": "object"
+            },
+            "ProductSearchStatusResponse": {
+                "description": "Whether the search index, which the product list of the panel reads, holds the product at the given version.",
+                "required": [
+                    "indexed"
+                ],
+                "properties": {
+                    "indexed": {
+                        "description": "The index holds the product at the given version or a later one, so a search sees that change and the list shows it. False until then.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -8052,7 +8183,8 @@
                 "required": [
                     "items",
                     "next",
-                    "total"
+                    "total",
+                    "degraded"
                 ],
                 "properties": {
                     "items": {
@@ -8075,6 +8207,10 @@
                                 "$ref": "#/components/schemas/BoundedCountResponse"
                             }
                         ]
+                    },
+                    "degraded": {
+                        "description": "The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -8593,7 +8729,8 @@
                 "required": [
                     "items",
                     "next",
-                    "total"
+                    "total",
+                    "degraded"
                 ],
                 "properties": {
                     "items": {
@@ -8616,6 +8753,10 @@
                                 "$ref": "#/components/schemas/BoundedCountResponse"
                             }
                         ]
+                    },
+                    "degraded": {
+                        "description": "The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"

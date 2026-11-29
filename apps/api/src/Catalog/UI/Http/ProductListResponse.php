@@ -9,7 +9,7 @@ use App\Shared\UI\Http\BoundedCountResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'A page of the product list of the panel.', required: ['items', 'next', 'total'])]
+#[OA\Schema(description: 'A page of the product list of the panel.', required: ['items', 'next', 'total', 'degraded'])]
 final readonly class ProductListResponse
 {
     /**
@@ -26,11 +26,13 @@ final readonly class ProductListResponse
             allOf: [new OA\Schema(ref: new Model(type: BoundedCountResponse::class))],
         )]
         public ?BoundedCountResponse $total,
+        #[OA\Property(description: 'The list was read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet.')]
+        public bool $degraded,
     ) {
     }
 
     public static function of(BackofficeProductList $list): self
     {
-        return new self(array_map(ProductListItemResponse::of(...), $list->items), $list->next, BoundedCountResponse::ofNullable($list->total));
+        return new self(array_map(ProductListItemResponse::of(...), $list->items), $list->next, BoundedCountResponse::ofNullable($list->total), $list->degraded);
     }
 }

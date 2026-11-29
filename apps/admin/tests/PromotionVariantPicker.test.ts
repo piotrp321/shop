@@ -1,6 +1,7 @@
 import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { components } from "@/api/schema";
+import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import PromotionVariantPicker from "@/promotions/PromotionVariantPicker.vue";
 import { requestSignal } from "./listPage";
 
@@ -51,6 +52,20 @@ describe("PromotionVariantPicker focus", () => {
     await wrapper.get(`[data-testid=${testid}]`).trigger("click");
     await flushPromises();
   }
+
+  it("says in a live region that the list comes from the database when the API says it degraded, and says nothing otherwise", async () => {
+    servePages();
+    await open();
+    expect(wrapper.get("[data-testid=degraded-notice]").text()).toBe("");
+    wrapper.unmount();
+
+    mocks.get.mockImplementation(async () => ({ data: { items: [tent], next: null, degraded: true }, response: { status: 200 } }));
+    await open();
+
+    const notice = wrapper.get("[data-testid=degraded-notice]");
+    expect(notice.text()).toBe(DEGRADED_MESSAGE);
+    expect(notice.attributes("aria-live")).toBe("polite");
+  });
 
   it("moves the focus to „Poprzednia” when „Następna” brings the last page and goes off", async () => {
     servePages();
