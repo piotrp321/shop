@@ -313,7 +313,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
 | Próby rulesetów (1.5) | użytkownik | zgodnie z tabelą |
 | `make -C infra/k8s status HOST=…` | agent | wszystko `Synced`, `Healthy`, Joby `Complete` |
-| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | jedenaście reguł zarządzanych przez Grafanę w folderze `agent/shop/…` (siedem przy wyłączonych kopiach), alert z reguły dochodzi e-mailem; `BackupMissing` i `BackupVerifyMissing` odpalają do pierwszej kopii i weryfikacji (oczekiwane) |
+| Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | dwanaście reguł zarządzanych przez Grafanę w folderze `agent/shop/…` (osiem przy wyłączonych kopiach), alert z reguły dochodzi e-mailem; `BackupMissing` i `BackupVerifyMissing` odpalają do pierwszej kopii i weryfikacji (oczekiwane) |
 | Grafana Cloud (9.) | agent | metryki klastra i logi `namespace="shop"` są, logów `mailpit` nie ma, przegląd próbki logów bez sekretów i danych klientów |
 | Sentry (10.): po wpisaniu DSN-ów i wdrożeniu | użytkownik | zdarzenia i trace'y w projektach `api`, `store` i `admin` z wersją (rewizja obrazu) i środowiskiem `demo`; przegląd próbki zdarzeń bez danych osobowych |
 | AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `reinitialize` i `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); oba cele kończą się sukcesem, a pody nie restartują się przez sondy |
@@ -476,7 +476,15 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 - **Pozostałe alerty**: `NodeDiskFull` (system plików węzła zajęty w ponad 85% przez 10 minut: miejsce zwalnia albo dysk powiększa
   **użytkownik**), `ClusterSilent` (brak metryk klastra przez 15 minut: serwer, k3s albo Alloy; `status` i panel OVH),
   `WorkloadNotReady` (Deployment albo StatefulSet w `shop`, w tym Redis, ma mniej gotowych replik niż oczekiwane albo go nie ma
-  przez 10 minut; etykieta `deployment` albo `statefulset` mówi który: `status`, zdarzenia i log poda).
+  przez 10 minut; etykieta `deployment` albo `statefulset` mówi który: `status`, zdarzenia i log poda),
+  `IndexingReplicasAboveMaximum` (`warning`; `worker-indexing` ma więcej replik niż `workers.indexing.maxReplicas` przez 10 minut,
+  bo wdrożenie obniżyło maksimum albo budżet, a Argo CD nie dotyka replik: **zgoda użytkownika**, `make -C infra/k8s indexing-scale
+  HOST=<user>@<adres> REPLICAS=<najwyżej maksimum>`; `make status` pokazuje `worker-indexing: <repliki>/<maksimum>`).
+- **Liczba replik `worker-indexing` przed wdrożeniem, które obniża maksimum albo zasoby**: gdy wdrożenie obniża `workers.indexing.maxReplicas`
+  albo zasoby czy budżet workera (`resources.workerIndexing`, `tests/budget.py`), najpierw zmniejsz repliki (**zgoda użytkownika**,
+  `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej nowe maksimum>`), dopiero potem wdrażaj; nie po wdrożeniu.
+  Argo CD nie przywraca liczby replik, więc repliki ponad nowe maksimum zostają w klastrze, a ich zasoby mogą przekroczyć budżet węzła
+  (alert `IndexingReplicasAboveMaximum`, `indexing-scale` po przebiegu sprawdza maksimum jeszcze raz i odmawia sukcesu przy replikach ponad nim).
 - **Restart serwera**: k3s i usługi wstają same, dane na wolumenach zostają.
 - **Poprawka nie wchodzi, bo synchronizacja wisi** (**użytkownik**, po wskazaniu przez agenta; agent nie uruchamia `kubectl` na
   serwerze). Argo CD nie zaczyna nowej synchronizacji aplikacji, dopóki trwa poprzednia, a ta czeka bez końca na zdrowie
@@ -569,8 +577,8 @@ uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po s
 Alerty to `PrometheusRule` `shop-alerts` chartu `shop` (`alerts.enabled: true` w `prod`; `docs/features/deploy-ops/spec.md`, O6):
 `BackupFailed`, `BackupMissing`, `BackupVerifyFailed`, `BackupVerifyMissing`, `RateLimitsOff` (brak udanego sprawdzenia Redisa
 limiterów od 17 minut), `MessagingUnhealthy` (nieudany Job `queue-check`: wiadomość w `failed` albo kolejka stoi),
-`OrderExpiryFailed` (nieudany Job `order-expiry`), `OrderExpiryMissing` (brak udanego `order-expiry` od 30 minut), `NodeDiskFull` (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut) i `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy albo
-usunięty przez 10 minut). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`, cel `grafana-alerting`) jako
+`OrderExpiryFailed` (nieudany Job `order-expiry`), `OrderExpiryMissing` (brak udanego `order-expiry` od 30 minut), `NodeDiskFull` (ponad 85% przez 10 minut), `ClusterSilent` (brak metryk klastra przez 15 minut), `WorkloadNotReady` (Deployment albo StatefulSet w `shop` niegotowy albo
+usunięty przez 10 minut) i `IndexingReplicasAboveMaximum` (repliki `worker-indexing` ponad `workers.indexing.maxReplicas` przez 10 minut). Alloy synchronizuje je przez API importu Grafany stosu (`/api/convert`, cel `grafana-alerting`) jako
 reguły zarządzane przez Grafanę; ewaluuje je Grafana Cloud poza serwerem, więc alert przychodzi także wtedy, gdy serwer albo Alloy
 nie żyje, a powiadomienia idą przez Alertmanager Grafany. Ruler metryk stosu nie ma Alertmanagera (nowe stosy Grafana Cloud go nie
 dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. ostrzeżenia kanału `cache` przy awarii Redisa) nie istnieją.
@@ -601,10 +609,10 @@ dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. os
 6. **agent** – po wdrożeniu sprawdza w Grafana Cloud liczbę aktywnych serii (darmowy plan: 10 tys.); przy przekroczeniu Grafana Cloud
    odrzuca nadmiar, a agent zawęża listę metryk w manifeście.
 7. **użytkownik** – w Grafana Cloud (Alerting → Contact points) dodaje punkt kontaktowy e-mail i ustawia go jako domyślny w drzewie
-   powiadomień Alertmanagera Grafany. Alerty `NodeDiskFull`, `RateLimitsOff` i `MessagingUnhealthy` mają `severity: warning`, reszta `critical`; że alerty reguł trafiają
+   powiadomień Alertmanagera Grafany. Alerty `NodeDiskFull`, `RateLimitsOff`, `MessagingUnhealthy` i `IndexingReplicasAboveMaximum` mają `severity: warning`, reszta `critical`; że alerty reguł trafiają
    do tego punktu kontaktowego, potwierdza dopiero krok 8.
-8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać jedenaście reguł grup `shop-backup`, `shop-rate-limits`, `shop-messaging` i `shop-cluster`
-   (przy kopiach wyłączonych w `prod`, 3.: siedem reguł grup `shop-rate-limits`, `shop-messaging` i `shop-cluster`)
+8. **agent** – po wdrożeniu w Grafana Cloud (Alerting → Alert rules) widać dwanaście reguł grup `shop-backup`, `shop-rate-limits`, `shop-messaging` i `shop-cluster`
+   (przy kopiach wyłączonych w `prod`, 3.: osiem reguł grup `shop-rate-limits`, `shop-messaging` i `shop-cluster`)
    w folderze `agent/shop/shop-alerts/…`, oznaczonych jako provisioned (źródło: `PrometheusRule` `shop-alerts` w przestrzeni
    `shop`, synchronizowany przez Alloy przez API importu Grafany; zmiana reguły to zmiana chartu, nie edycja w UI). Brak reguł
    po 10 minutach od wdrożenia: log Alloy (`mimir.rules.kubernetes`, np. 401 przy złym tokenie konta serwisowego). **`BackupMissing` i

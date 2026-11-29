@@ -10,11 +10,15 @@
 # Steps, each a failure with a message and exit code 1 when it does not hold:
 #   1. reads the annotation shop/max-replicas of the Deployment (workers.indexing.maxReplicas: the most replicas the budget of the
 #      node fits, tests/test_workloads.py) and its replicas; REPLICAS above the annotation is refused without changes;
-#   2. kubectl scale, then kubectl rollout status (at most INDEXING_SCALE_TIMEOUT seconds, 300): every replica is ready.
+#   2. kubectl scale, then kubectl rollout status (at most INDEXING_SCALE_TIMEOUT seconds, 300): every replica is ready;
+#   3. reads the annotation and the replicas again: a deploy during the rollout can have lowered workers.indexing.maxReplicas (Argo CD
+#      neither heals nor scales the replicas, so they would stay above it); replicas above the annotation now are an error that says
+#      what to do, and the script sets nothing back.
 #
 # Usage: indexing-scale.sh <user@address> <replicas>      Environment: SSH_OPTS, INDEXING_SCALE_TIMEOUT
 # Exit codes: 0 set and ready; 1 the server or the Deployment cannot be read, no or a wrong annotation, REPLICAS above it (nothing
-# changed), the scale failed or the replicas did not become ready in time; 2 wrong arguments (no HOST, a HOST that is not
+# changed), the scale failed or the replicas did not become ready in time, or after the rollout the replicas are above the annotation
+# (or it cannot be read again: the result is unverified); 2 wrong arguments (no HOST, a HOST that is not
 # <user>@<address>, no REPLICAS, REPLICAS that is not a positive integer).
 set -eu
 
@@ -61,4 +65,21 @@ kube rollout status deployment "$deployment" "--timeout=${timeout}s" > /dev/null
   echo "indexing-scale: $deployment was scaled to $replicas, but not every replica became ready in ${timeout} s (kubectl -n shop get pods -l app.kubernetes.io/name=$deployment)" >&2
   exit 1
 }
-echo "indexing-scale: $deployment on $host: $current -> $replicas replica(s), all ready (at most $max)"
+# The state after the rollout, read again: a deploy in the meantime may have changed the maximum.
+read_out="$(kube get deployment "$deployment" -o "'jsonpath={.spec.replicas} {.metadata.annotations.shop/max-replicas}'")" || {
+  echo "indexing-scale: $deployment was scaled to $replicas and is ready, but could not verify the replicas against shop/max-replicas on $host (the server or kubectl failed)" >&2
+  exit 1
+}
+now="${read_out%% *}"
+case "$read_out" in
+  *" "*) after_max="${read_out#* }" ;;
+  *) after_max="" ;;
+esac
+case "$now:$after_max" in
+  "" | *[!0-9:]* | :* | *:) echo "indexing-scale: $deployment was scaled to $replicas and is ready, but could not verify the replicas against shop/max-replicas on $host (read '$read_out': no number or no annotation)" >&2; exit 1 ;;
+esac
+if [ "$now" -gt "$after_max" ]; then
+  echo "indexing-scale: $deployment on $host has $now replica(s), above $after_max, the maximum now (workers.indexing.maxReplicas was $max when this run started: a deploy changed it, or the replicas were set again); nothing was set back, set them: make -C infra/k8s indexing-scale HOST=$host REPLICAS=$after_max (or fewer)" >&2
+  exit 1
+fi
+echo "indexing-scale: $deployment on $host: $current -> $replicas replica(s), all ready (at most $after_max)"

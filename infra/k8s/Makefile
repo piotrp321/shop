@@ -207,7 +207,7 @@ kubeconfig:
 	@sh scripts/ao-guard.sh kubeconfig
 	sh scripts/kubeconfig.sh "$(HOST)"
 
-# The applications of Argo CD, the pods and the jobs of the shop, the logs of the failed jobs and the state of the demo data (whether
+# The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the lock demo-data-lock and its holder, the Job demo-data-run and its state, the active Jobs, whether the Secret
 # of the photo pool is left, the last log line of the newest job initialize), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
@@ -244,7 +244,7 @@ search-cache-clear:
 # (docs/features/async-indexing/spec.md): make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=<n>. Argo CD leaves these
 # replicas to the cluster (argocd/apps/shop.yaml) and sets workers.indexing.replicas only when it creates the Deployment. Refuses
 # without changes above the annotation shop/max-replicas (workers.indexing.maxReplicas, what the budget of the node fits), then
-# scales and waits until every replica is ready (INDEXING_SCALE_TIMEOUT seconds, 300). Changes the server: only after the consent of
+# scales, waits until every replica is ready (INDEXING_SCALE_TIMEOUT seconds, 300) and reads the annotation again (an error when a deploy lowered it below the replicas; nothing is set back). Changes the server: only after the consent of
 # the user (no tak: it is set back the same way). Exit 0 set and ready; 1 the Deployment cannot be read, no annotation, above it, the
 # scale failed or a replica is not ready in time; 2 no HOST, a wrong HOST, no REPLICAS or REPLICAS that is not a positive integer.
 indexing-scale:

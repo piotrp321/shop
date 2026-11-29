@@ -46,7 +46,10 @@ serwera” i „Smoke test i check”).
   `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
   na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
   i `RespectIgnoreDifferences` aplikacji `shop`, jedyny taki wyjątek), a `workers.indexing.replicas` działa tylko przy
-  zakładaniu Deploymentu. Każde inne pole i każdy inny Deployment Argo CD przywraca z gita.
+  zakładaniu Deploymentu. Każde inne pole i każdy inny Deployment Argo CD przywraca z gita. Wdrożenie, które obniża
+  `workers.indexing.maxReplicas` albo zasoby czy budżet workera, poprzedza zmniejszenie replik (`indexing-scale REPLICAS=<najwyżej
+  nowe maksimum>`, po zgodzie): po wdrożeniu repliki ponad maksimum zostają w klastrze (pilnuje tego alert
+  `IndexingReplicasAboveMaximum`, ostrzega `status`).
 - Nocne kopie zapasowe (CronJob `backup`: restic do Cloudflare R2) to funkcja tylko środowiska wdrożeniowego: compose się
   nie zmienia, a obrazy `restic/restic` i `rclone/rclone` w `images.*` chartu nie mają w nim odpowiednika (digest jak
   wyżej). Sekret `shop-backup` tworzy raz `make -C infra/k8s seal-secrets WHAT=backup`; hasło restic użytkownik trzyma
