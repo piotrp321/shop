@@ -558,7 +558,7 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
   - **Rekomendacja: promocje.**
 - **D7. Limit 1000 wariantów promocji zostaje.** Operacje zbiorcze cen to nowa funkcja, poza programem.
 - **D8. Kompletność przebudowy bez odmowy tworzenia (F1): dziennik utworzeń i krótkie okno przełączenia.**
-  - Zastępuje odmowę tworzenia (#982). Dzisiejsze sprawdzenie dokładnej liczby dokumentów zostaje i staje się
+  - Zastępuje odmowę tworzenia w trakcie przebudowy (#982). W trakcie `setup` i `reset` odmowa zostaje. Dzisiejsze sprawdzenie dokładnej liczby dokumentów zostaje i staje się
     poprawne przy dozwolonym tworzeniu.
   - Sprawdzone warianty:
     - (a) **Równość liczby bez zmian w tworzeniu.** Produkt, którego zdarzenie jeszcze nie dotarło do indeksu, daje
@@ -602,7 +602,8 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     zegar hosta może się cofnąć, a dwa połączenia mogą dostać tę samą mikrosekundę.
   - Sekwencja (`nextval`, `CACHE 1`) jest ściśle rosnąca w kolejności wywołań.
   - Restore, cofnięcie wersji i przejście korzystają z istniejących mechanizmów: przebudowy w Jobie `restore`,
-    procedury „Cofnięcie wersji” z runbooka i strategii `Recreate` helpera chartu. Nowej infrastruktury nie ma.
+    procedury „Cofnięcie wersji” z runbooka i jednorazowego zatrzymania zapisów do indeksu przy wdrożeniu migracji.
+    Nowej infrastruktury nie ma.
   - **Rekomendacja: sekwencja.**
 - **D11. `SEARCH_REFRESH_INTERVAL` w `prod`** (dziś 5 s) wybiera właściciel po pomiarze W16 i W1 przy 1 s i 5 s.
   Budżet opóźnienia W16 („Budżet W16”) pokazuje, że przy 5 s p95 ≤ 10 s nie ma zapasu.
@@ -763,21 +764,35 @@ liczbę replik `worker-refresh` ustala pomiar.
     dopuszczalna różnica zegarów, a worf.pl ma jeden węzeł.
   - Wersje dzisiejszych dokumentów (mikrosekundy z zegara PHP) są więc niższe od każdej nowej. Pierwsza nowa zmiana
     zawsze wygrywa.
-  - **Stary i nowy kod nie piszą naraz.** Stary worker przetwarzający zmianę po zapisie nowego kodu dałby wersję
-    niższą i zgubiłby zmianę. Deploymenty workerów, które piszą do indeksu (`worker`, `worker-commands`,
-    `worker-indexing`, później `worker-refresh`), mają strategię `Recreate` (istniejący parametr `recreate` helpera
-    `shop.deployment`). Stary pod kończy się przed startem nowego.
-  - Koszt to kilkusekundowa przerwa workerów przy każdym wdrożeniu (etap demo). Wiadomości czekają w kolejkach.
-    Test chartu sprawdza strategię.
+  - **Stary i nowy kod nie piszą naraz.** Stary proces przetwarzający zmianę po zapisie nowego kodu dałby wersję
+    niższą i zgubiłby zmianę. Strategia `Recreate` tego nie zapewnia, bo działa w obrębie jednego Deploymentu.
+  - Dlatego wdrożenie z migracją wersjonowania jest jednorazowo wdrożeniem z zatrzymaniem zapisów do indeksu (krok
+    runbooka „zgoda użytkownika”, dodany w PERF-6-3):
+    1. przed synchronizacją zatrzymane są wszystkie procesy, które piszą do indeksu: Deploymenty `worker`,
+       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex`, `generate`, `open` ani `restore`;
+    2. migracja tworzy sekwencję;
+    3. procesy startują już w nowej wersji.
+  - Mechanizm kroku ustala PERF-6-3 w istniejących celach `infra/k8s` i runbooku. Ten sam przestój obsługuje
+    przejście kolejek z D14 („Przejście”).
+  - Strategia wdrożeń zostaje bez zmian. Po przejściu stary i nowy kod używają tej samej sekwencji, więc kolejne
+    wdrożenia zatrzymania nie potrzebują.
   - Lokalnie `make up` odtwarza kontenery, więc nakładania nie ma.
   - Test sprawdza, że start migracji jest wyższy niż wersja z zegara sprzed migracji.
 
 ### Kompletność przy tworzeniu w trakcie przebudowy (D8)
 
 - **Dziennik utworzeń.** Tabela `catalog_search_rebuild_created (product_id uuid PRIMARY KEY)`.
+  - **`setup` i `reset` nadal odmawiają tworzenia.** Zniesienie odmowy dotyczy tylko przebudowy indeksu, a nie
+    destrukcyjnych operacji na katalogu. `setup` i `reset` trzymają przez całą pracę, obok K, blokadę wyłączną
+    trzeciego klucza tej samej blokady (K3). `CreateProductHandler` najpierw próbuje współdzielonej K3
+    (`pg_try_advisory_xact_lock_shared`):
+    - jej brak daje 409 jak dziś;
+    - współdzielona K3 trwa do zatwierdzenia, więc `setup` i `reset` nie wystartują w trakcie tworzenia (próba K3
+      odmawia, jak dziś próba K).
+
+    Przebudowy K3 nie biorą.
   - `CreateProductHandler` sprawdza dziś `tryShareInTransaction()` blokady przebudowy (klucz K). Wynik fałszywy
-    oznacza przebudowę synchroniczną, aktywny przebieg asynchroniczny albo chwilowy `setup`/`reset`. Zamiast odmowy
-    tworzenie:
+    oznacza przebudowę synchroniczną albo aktywny przebieg asynchroniczny. Zamiast odmowy tworzenie:
     1. bierze współdzieloną blokadę transakcji drugiego klucza tej samej blokady (K2, `pg_advisory_xact_lock_shared`,
        czekającą);
     2. wstawia identyfikator do dziennika (`ON CONFLICT DO NOTHING`) w swojej transakcji.
@@ -836,9 +851,10 @@ liczbę replik `worker-refresh` ustala pomiar.
   mierzy okno na `medium`, a PERF-6-10 na `server`. Raport podaje czas oczekiwania tworzenia. Nowego parametru ani
   limitu czasu nie ma.
 - **Usunięcie odmowy (#982).**
-  - `CreateProductHandler` nie rzuca `SearchIndexRebuildRunning`.
-  - Typ `search-rebuild-running` znika z kontraktu panelu (eksport OpenAPI i klient TS w tym samym zadaniu, wołający
-    według `git grep`).
+  - `CreateProductHandler` odmawia (`SearchIndexRebuildRunning`, 409 `search-rebuild-running`) tylko w trakcie
+    `setup` i `reset`, nie w trakcie przebudowy.
+  - Typ zostaje w kontrakcie panelu, a opis odpowiedzi 409 mówi o `setup` i `reset` (eksport OpenAPI i klient TS w tym
+    samym zadaniu, wołający według `git grep`).
   - Blokada K zostaje dla wzajemnego wykluczania przebudów, `setup` i `reset`.
 
 ### Reindeks kategorii (W18, D15)
@@ -963,8 +979,8 @@ z limitem długości.
 
 - Wdrożenie odbywa się z przestojem zdarzeń. Przed nim kolejki `outbox` i `events` muszą być puste.
 - Stary exchange i kolejkę usuwa krok runbooka.
-- Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. Workery
-  piszące do indeksu mają strategię `Recreate`, więc stary i nowy kod nie piszą naraz.
+- Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. W czasie tego
+  wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy kod nie piszą naraz.
 - Cofnięcie wersji przez PERF-6 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem kopii albo
   `reinitialize` (D10).
 - Nie zapewniamy zgodności ze starą wersją wiadomości.
@@ -983,7 +999,8 @@ z limitem długości.
 1. **F1.** Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej, z identyfikatorem przed i za
    kursorem producenta, ze zdarzeniem tworzenia wstrzymanym do po przełączeniu, jest w nowym indeksie w chwili
    przełączenia, a przebudowa kończy się powodzeniem. Tworzenie w oknie przełączenia czeka i się udaje (test wstrzymuje
-   okno). `CreateProduct` nie odpowiada 409 z powodu przebudowy.
+   okno). `CreateProduct` nie odpowiada 409 z powodu przebudowy, a w trakcie `setup` i `reset` nadal
+   odpowiada 409.
 2. Okno przełączenia wykrywa brakujący dokument (`_count` mniejsze) i dokument bez produktu, także o identyfikatorze
    powyżej ostatniego identyfikatora Postgresa (`_count` większe): `failed`, alias bez zmian. Wynik nie zależy od
    zaległości zdarzeń ani od odświeżenia indeksu. Proces zabity w oknie: ponowienie kończy się poprawnie.
@@ -993,7 +1010,7 @@ z limitem długości.
    - spóźniony odczyt z niższą wersją nie nadpisuje dokumentu;
    - odtworzenie kopii z niższą sekwencją i przebudowa: zmiana po odtworzeniu jest w indeksie;
    - migracja startuje powyżej wersji z zegara;
-   - workery piszące do indeksu mają strategię `Recreate` (test chartu).
+   - runbook ma krok jednorazowego zatrzymania procesów piszących do indeksu przy wdrożeniu migracji.
 4. Wsad daje:
    - jeden odczyt migawek i jedno wywołanie ofert;
    - dwa `_bulk` (alias przebudowy, potem alias z `wait_for`);
@@ -1028,8 +1045,8 @@ z limitem długości.
 - `docs/features/catalog-admin/spec.md`: usunięcie odmowy 409.
 - `docs/features/async-reliability/spec.md`: workery, kolejki, alert RabbitMQ.
 - Ta specyfikacja: przeniesienie części PERF-6 do stanu obecnego po implementacji.
-- `apps/api/CLAUDE.md`, `infra/k8s/CLAUDE.md` i runbook: workery, repliki, strategia `Recreate`, przejście, cofnięcie
-  wersji przez D10.
+- `apps/api/CLAUDE.md`, `infra/k8s/CLAUDE.md` i runbook: workery, repliki, jednorazowe zatrzymanie zapisów do
+  indeksu przy przejściu, cofnięcie wersji przez D10.
 
 ### Ryzyka PERF-6
 
