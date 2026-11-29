@@ -51,7 +51,10 @@ selftest:
 # phases run on the restored cluster. The last phase runs scripts/generate.sh PROFILE=small (make generate with tak, then make open; no
 # photo pool, no Argo CD) under traffic through the ingress (200 before, none while closed, 200 after) and checks the Jobs demo-data-run
 # and load, the numbers and that the rule shop-closed is gone. Between the upgrades it runs make reindex (without tak no Job; with it the
-# Job of the CronJob reindex rebuilds the search index). SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
+# Job of the CronJob reindex rebuilds the search index), then a rebuild started with worker-indexing at zero replicas that waits in the
+# queue while the chart is upgraded to a new revision (its Job migrate must complete, the run goes on with two replicas and succeeds) and
+# a rebuild into an index of another document version (_meta.document_version 2) that must fail and leave the alias where it was.
+# SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
 smoke:
 	sh scripts/smoke.sh
 

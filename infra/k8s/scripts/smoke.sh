@@ -38,7 +38,12 @@
 # the users and their passwords stay); upgrade with an image whose migration fails (the previous api and the three workers keep
 # serving); upgrade with a good image on a database that has orders and no products (initialize fails and changes
 # nothing); between the upgrades, on the revision r2, make reindex (without the word tak nothing is created; with it a Job of the
-# CronJob reindex rebuilds the search index and the API lists as many products as before). The last phase runs the demo data
+# CronJob reindex rebuilds the search index and the API lists as many products as before); then, with worker-indexing scaled to zero, a
+# run of catalog:reindex --async --batch-size 1 waits in the queue while the chart is upgraded to the revision r5 (the Job migrate with
+# catalog:search-index:setup completes, the run is still active), two replicas take the batches, and the run succeeds with the alias on
+# the new index and a document per product; and a run whose index gets _meta.document_version 2 (an index of another version of the
+# code) fails with the alias on the previous index and its index deleted (docs/features/async-indexing/spec.md). The upgrades r3 and r4
+# go on from the revision the cluster serves then. The last phase runs the demo data
 # generator through make generate PROFILE=small (docs/features/demo-scale/spec.md): it
 # waits until every StatefulSet and Deployment is rolled out and no Job runs (the upgrade before it ends on a failed job, with
 # Elasticsearch still on its way to the new image), and runs scripts/generate.sh (it prints the free space of the node) with the word tak
@@ -156,7 +161,7 @@ cleanup() {
   fi
   echo "smoke: deleting the cluster $cluster"
   k3d cluster delete "$cluster" >/dev/null 2>&1 || echo "smoke: could not delete the cluster $cluster" >&2
-  for tag in r1 r2 r3 r4; do
+  for tag in r1 r2 r3 r4 r5; do
     for app in $apps; do docker rmi -f "$registry/$app:$tag" >/dev/null 2>&1 || true; done
   done
   rm -rf "$KUBE_DIR"
@@ -390,6 +395,162 @@ check_reindex() {
   [ "$listed_after" = "$listed_before" ] ||
     { echo "smoke: the API lists $listed_after products after the rebuild, $listed_before before it" >&2; return 1; }
   echo "ok: the API lists $listed_after products from the rebuilt index"
+}
+# ---------------------------------------------------------------------------------------------------------------
+# The rebuild of the search index that goes on while a revision is deployed (docs/features/async-indexing/spec.md): a deployment does
+# not wait for it, and an index of another version of the documents never reaches the alias.
+# ---------------------------------------------------------------------------------------------------------------
+# es <method> <path> [json]: the request to Elasticsearch from the pod smoke-tools; the status on the first line, the body after it.
+es() {
+  kc exec smoke-tools -- python -I -c "
+import sys, urllib.error, urllib.request
+method, path = sys.argv[1], sys.argv[2]
+body = sys.argv[3].encode() if len(sys.argv) > 3 else None
+request = urllib.request.Request('http://elasticsearch:9200' + path, data=body, method=method, headers={'Content-Type': 'application/json'})
+try:
+    response = urllib.request.urlopen(request, timeout=30)
+except urllib.error.HTTPError as error:
+    response = error
+print(response.status)
+print(response.read().decode())" "$@"
+}
+# es_set_document_version <index> <version>: _meta.document_version of the index, the rest of its _meta kept (an index made by another
+# version of the code: PUT <index>/_mapping with the whole _meta). Fails when Elasticsearch does not answer 200 to the requests.
+es_set_document_version() {
+  kc exec smoke-tools -- python -I -c "
+import json, sys, urllib.request
+index, version = sys.argv[1], int(sys.argv[2])
+def ask(method, path, body=None):
+    request = urllib.request.Request('http://elasticsearch:9200' + path, data=body, method=method, headers={'Content-Type': 'application/json'})
+    return json.load(urllib.request.urlopen(request, timeout=30))
+meta = ask('GET', '/' + index + '/_mapping')[index]['mappings']['_meta']
+meta['document_version'] = version
+print(json.dumps(ask('PUT', '/' + index + '/_mapping', json.dumps({'_meta': meta}).encode())))" "$1" "$2"
+}
+# alias_indices: the indices the alias products is on, one per line.
+alias_indices() { es GET /_alias/products | sed 1d | grep -o '"[^"]*":{"aliases"' | sed 's/^"\(.*\)":{"aliases"$/\1/'; }
+# run_field <run id> <column>: a column of the run of catalog:reindex --async (catalog_search_rebuild_run), without white space.
+run_field() { sql "SELECT $2 FROM catalog_search_rebuild_run WHERE id = '$1'"; }
+# run_failure <run id>: the reason the run saved, with its spaces.
+run_failure() { kc exec statefulset/postgres -- psql -U shop -d shop -v ON_ERROR_STOP=1 -tAc "SELECT failure FROM catalog_search_rebuild_run WHERE id = '$1'"; }
+
+# expect_run_active <run id>: the run takes batches and has more to do (producing or running, fewer batches done than there are).
+expect_run_active() {
+  active_status="$(run_field "$1" status)"
+  case "$active_status" in
+    producing | running) ;;
+    *) echo "smoke: the run $1 is '$active_status', not active ($(run_failure "$1"))" >&2; return 1 ;;
+  esac
+  [ "$(run_field "$1" done_batches)" -lt "$(run_field "$1" total_batches)" ] || { echo "smoke: the run $1 has all its batches done but is $active_status" >&2; return 1; }
+}
+# start_rebuild: worker-indexing at zero replicas (its pods gone), then catalog:reindex --async --batch-size 1 in the pod of the api, which
+# sends one batch per product and ends: the batches wait in the queue, so the run lasts until the replicas are scaled up. Prints the id of
+# the run, after checking that it is active, has one batch per product and none done.
+start_rebuild() {
+  kc scale deployment/worker-indexing --replicas=0 > /dev/null
+  wait_no_pods app.kubernetes.io/name=worker-indexing 120 || return 1
+  started_output="$(kc exec deployment/api -- bin/console catalog:reindex --async --batch-size 1 2>&1)" || {
+    echo "smoke: catalog:reindex --async failed:" >&2; echo "$started_output" >&2; return 1
+  }
+  started_run="$(printf '%s\n' "$started_output" | sed -n 's/^ *Run \([0-9a-f-]\{36\}\):.*/\1/p' | head -n 1)"
+  [ -n "$started_run" ] || { echo "smoke: catalog:reindex --async did not name the run:" >&2; echo "$started_output" >&2; return 1; }
+  started_products="$(count catalog_product)"
+  [ "$(run_field "$started_run" total_batches)" = "$started_products" ] && [ "$(run_field "$started_run" done_batches)" = 0 ] || {
+    echo "smoke: the run $started_run does not wait with $started_products batches in the queue: $(run_field "$started_run" total_batches) batches, $(run_field "$started_run" done_batches) done" >&2
+    return 1
+  }
+  expect_run_active "$started_run" || return 1
+  echo "$started_run"
+}
+# wait_run_final <run id> <limit>: waits until the run is succeeded, failed or aborted; prints that status.
+wait_run_final() {
+  deadline=$(( $(date +%s) + $2 ))
+  while :; do
+    final_status="$(run_field "$1" status)"
+    case "$final_status" in
+      succeeded | failed | aborted) echo "$final_status"; return 0 ;;
+      '') echo "smoke: the run $1 is not in catalog_search_rebuild_run" >&2; return 1 ;;
+    esac
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "smoke: the run $1 is still $final_status (batches $(run_field "$1" done_batches) of $(run_field "$1" total_batches)) after $2 s" >&2
+      dump_state
+      return 1
+    fi
+    sleep "${SMOKE_POLL:-5}"
+  done
+}
+# wait_new_job <logical name> <old name> <limit>: waits until a Job of that name other than <old name> has completed; prints its name.
+wait_new_job() {
+  deadline=$(( $(date +%s) + $3 ))
+  while :; do
+    check_failures || return 1
+    new_job="$(kc get jobs -l "app.kubernetes.io/name=$1" -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.succeeded}{"\n"}{end}' |
+      awk -v old="$2" '$1 != old && $2 == 1 { print $1; exit }')"
+    [ -z "$new_job" ] || { echo "$new_job"; return 0; }
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "smoke: no new Job $1 (other than $2) completed in $3 s" >&2
+      dump_state
+      return 1
+    fi
+    sleep "${SMOKE_POLL:-5}"
+  done
+}
+# A deployment while a rebuild runs (A): the run waits in the queue (no replica of worker-indexing), the chart is upgraded to a new revision
+# (the same code) and its Job migrate, which runs catalog:search-index:setup, completes; the run is still active after it; then two
+# replicas take the batches and the run ends succeeded: the alias is on the new index, which has a document per product, and the API
+# lists what it listed before. Leaves the cluster settled on the new revision (serving_revision) with the one replica of the chart.
+check_deploy_during_rebuild() {
+  listed_before="$(listed_products)"
+  index_before="$(alias_indices)"
+  [ "$(printf '%s\n' "$index_before" | grep -c .)" = 1 ] || { echo "smoke: the alias products is not on one index: '$index_before'" >&2; return 1; }
+  rebuild_run="$(start_rebuild)" || return 1
+  echo "ok: the run $rebuild_run waits in the queue for the replicas of worker-indexing, the alias products is on $index_before"
+  old_migrate="$(job_name migrate)"
+  retag "$serving_revision" r5
+  import_images r5
+  install r5
+  # The chart sets the replicas of worker-indexing again; its new pods wait for the migrations, and are stopped here at once.
+  kc scale deployment/worker-indexing --replicas=0 > /dev/null
+  new_migrate="$(wait_new_job migrate "$old_migrate" 600)" || return 1
+  expect_run_active "$rebuild_run" || return 1
+  echo "ok: the Job $new_migrate (catalog:search-index:setup) completed while the run $rebuild_run was active"
+  kc scale deployment/worker-indexing --replicas=2 > /dev/null
+  kc rollout status deployment/worker-indexing --timeout=300s > /dev/null
+  rebuild_status="$(wait_run_final "$rebuild_run" "${SMOKE_REBUILD_WAIT:-900}")" || return 1
+  [ "$rebuild_status" = succeeded ] || { echo "smoke: the run $rebuild_run is $rebuild_status: $(run_failure "$rebuild_run")" >&2; return 1; }
+  rebuild_target="$(run_field "$rebuild_run" target_index)"
+  index_after="$(alias_indices)"
+  [ "$index_after" = "$rebuild_target" ] && [ "$index_after" != "$index_before" ] ||
+    { echo "smoke: the alias products is on '$index_after' after the run, not on its new index $rebuild_target (before: $index_before)" >&2; return 1; }
+  [ "$(run_field "$rebuild_run" documents)" = "$(count catalog_product)" ] ||
+    { echo "smoke: the run indexed $(run_field "$rebuild_run" documents) documents, the database has $(count catalog_product) products" >&2; return 1; }
+  listed_after="$(listed_products)"
+  [ "$listed_after" = "$listed_before" ] || { echo "smoke: the API lists $listed_after products after the run, $listed_before before it" >&2; return 1; }
+  echo "ok: the run $rebuild_run succeeded on 2 replicas, the alias products is on $index_after with $(run_field "$rebuild_run" documents) documents, the API lists $listed_after products"
+  kc scale deployment/worker-indexing --replicas=1 > /dev/null
+  wait_ready "upgrade r5 during a rebuild"
+  serving_revision=r5
+}
+# An index of another version of the documents (B): the run is started as in A, the index it builds gets _meta.document_version 2 (as if
+# another version of the code had created it), and one replica takes the batches: the run must end failed, the alias must stay on the
+# index it was on, and the index of the run must be deleted.
+check_rebuild_of_another_document_version() {
+  index_before="$(alias_indices)"
+  [ "$(printf '%s\n' "$index_before" | grep -c .)" = 1 ] || { echo "smoke: the alias products is not on one index: '$index_before'" >&2; return 1; }
+  rebuild_run="$(start_rebuild)" || return 1
+  rebuild_target="$(run_field "$rebuild_run" target_index)"
+  [ -n "$rebuild_target" ] && [ "$rebuild_target" != "$index_before" ] || { echo "smoke: the run $rebuild_run has the index '$rebuild_target' (the alias is on $index_before)" >&2; return 1; }
+  es_set_document_version "$rebuild_target" 2 > /dev/null || { echo "smoke: _meta.document_version of $rebuild_target could not be set to 2" >&2; return 1; }
+  echo "ok: the index $rebuild_target of the run $rebuild_run has the document version 2, the alias products is on $index_before"
+  kc scale deployment/worker-indexing --replicas=1 > /dev/null
+  kc rollout status deployment/worker-indexing --timeout=300s > /dev/null
+  rebuild_status="$(wait_run_final "$rebuild_run" "${SMOKE_REBUILD_WAIT:-900}")" || return 1
+  [ "$rebuild_status" = failed ] || { echo "smoke: the run $rebuild_run is $rebuild_status, not failed, on an index of another document version" >&2; return 1; }
+  index_after="$(alias_indices)"
+  [ "$index_after" = "$index_before" ] || { echo "smoke: the alias products is on '$index_after' after the failed run, not on $index_before" >&2; return 1; }
+  index_answer="$(es GET "/$rebuild_target" | head -n 1)"
+  [ "$index_answer" = 404 ] || { echo "smoke: the index $rebuild_target of the failed run still exists (Elasticsearch answers '$index_answer')" >&2; return 1; }
+  echo "ok: the run $rebuild_run failed ($(run_failure "$rebuild_run")), the alias products stays on $index_after and $rebuild_target is deleted"
 }
 job_log() { kc logs "job/$1" --all-containers 2>&1 || true; }
 count() { kc exec statefulset/postgres -- psql -U shop -d shop -tAc "SELECT count(*) FROM $1" | tr -d '[:space:]'; }
@@ -1465,8 +1626,17 @@ echo "smoke: rerun of $new_keycloak_config completed"
 log "make reindex: the rebuild of the search index on the running shop"
 check_reindex
 
+# The revision the cluster serves now: the later upgrades are made from its images and must leave its pods serving.
+serving_revision=r2
+
+log "upgrade r5 while the search index is rebuilt"
+check_deploy_during_rebuild
+
+log "a rebuild into an index of another document version"
+check_rebuild_of_another_document_version
+
 log "upgrade r3: a migration that fails"
-retag r2 r3
+retag "$serving_revision" r3
 break_migration r3
 import_images r3
 install r3
@@ -1475,7 +1645,7 @@ echo "smoke: the job $failed_migrate failed, as it must"
 job_log "$failed_migrate" | grep -q 'broken on purpose' || { echo "smoke: the migration failed for another reason:" >&2; job_log "$failed_migrate" >&2; exit 1; }
 for app in api worker worker-commands worker-indexing; do
   serving="$(kc get pods -l "app.kubernetes.io/name=$app" -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.spec.containers[0].image}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}')"
-  echo "$serving" | grep -q "$registry/api:r2 True" || { echo "smoke: the previous $app pod does not serve:" >&2; echo "$serving" >&2; exit 1; }
+  echo "$serving" | grep -q "$registry/api:$serving_revision True" || { echo "smoke: the previous $app pod does not serve:" >&2; echo "$serving" >&2; exit 1; }
   if echo "$serving" | grep -q "$registry/api:r3 True"; then echo "smoke: the new $app pod became ready on the failed migration" >&2; exit 1; fi
 done
 status="$(kc exec smoke-tools -- python -I -c "
@@ -1486,7 +1656,7 @@ echo "$status" | grep -q '"status":"ok"' || { echo "smoke: the previous api does
 echo "smoke: the previous api and the three workers keep serving, the new ones are not ready"
 
 log "upgrade r4: a good revision on a database with orders and without products"
-retag r2 r4
+retag "$serving_revision" r4
 import_images r4
 kc exec statefulset/postgres -- psql -U shop -d shop -v ON_ERROR_STOP=1 -qc 'TRUNCATE catalog_product CASCADE' >/dev/null
 install r4
