@@ -9,8 +9,11 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
 /**
- * A session-level PostgreSQL advisory lock: held until released or until the connection ends, so a process that
- * dies releases it. One key for the cut of the sitemap, whatever the chunk size.
+ * A transaction-level PostgreSQL advisory lock (`pg_try_advisory_xact_lock`): held until the end of the transaction that took
+ * it, a commit or a rollback, so a process that dies or fails releases it, and a failed statement cannot leave it on a
+ * connection that lives on (a session-level lock could not be released in an aborted transaction). One key for the cut of
+ * the sitemap, whatever the chunk size. The lock, the work and the write of the version are one transaction; inside the
+ * transaction of the message bus it is a savepoint, and the lock goes with the outer transaction.
  */
 final readonly class PostgresSitemapCutLock implements SitemapCutLock
 {
@@ -20,13 +23,15 @@ final readonly class PostgresSitemapCutLock implements SitemapCutLock
     {
     }
 
-    public function tryAcquire(): bool
+    public function runExclusively(\Closure $work): bool
     {
-        return true === $this->connection->fetchOne('SELECT pg_try_advisory_lock(:key)', ['key' => crc32(self::KEY)], ['key' => ParameterType::INTEGER]);
-    }
+        return $this->connection->transactional(function () use ($work): bool {
+            if (true !== $this->connection->fetchOne('SELECT pg_try_advisory_xact_lock(:key)', ['key' => crc32(self::KEY)], ['key' => ParameterType::INTEGER])) {
+                return false;
+            }
+            $work();
 
-    public function release(): void
-    {
-        $this->connection->fetchOne('SELECT pg_advisory_unlock(:key)', ['key' => crc32(self::KEY)], ['key' => ParameterType::INTEGER]);
+            return true;
+        });
     }
 }

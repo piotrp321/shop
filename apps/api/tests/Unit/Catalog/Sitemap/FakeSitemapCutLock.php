@@ -10,24 +10,25 @@ final class FakeSitemapCutLock implements SitemapCutLock
 {
     /** The lock is taken by another process. */
     public bool $heldByAnother = false;
+    /** The work runs under the lock. */
     public bool $held = false;
     public int $acquisitions = 0;
     public int $releases = 0;
 
-    public function tryAcquire(): bool
+    public function runExclusively(\Closure $work): bool
     {
         if ($this->heldByAnother) {
             return false;
         }
         $this->held = true;
         ++$this->acquisitions;
+        try {
+            $work();
+        } finally {
+            $this->held = false;
+            ++$this->releases;
+        }
 
         return true;
-    }
-
-    public function release(): void
-    {
-        $this->held = false;
-        ++$this->releases;
     }
 }

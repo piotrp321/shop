@@ -26,7 +26,9 @@ use Zenstruck\Foundry\Test\Factories;
 
 /**
  * `catalog:sitemap:cut` and the message of the worker on the real database (shop_test, rolled back after each test): both
- * run the same cut under the same advisory lock. The test configuration cuts chunks of 3 products.
+ * run the same cut under the same advisory lock. The lock is a transaction lock, so inside the DAMA transaction of a test a
+ * cut that succeeded keeps it until the test ends (PostgresSitemapCutLockTest proves the release on connections of their own);
+ * a cut that failed is rolled back to its savepoint and gives it back, which the tests of the failed write check. The test configuration cuts chunks of 3 products.
  */
 final class CutSitemapIntegrationTest extends KernelTestCase
 {
@@ -77,24 +79,18 @@ final class CutSitemapIntegrationTest extends KernelTestCase
 
     public function testWhenAnotherSessionHoldsTheLockTheCommandEndsWithCodeZeroWithoutCutting(): void
     {
-        $holder = new PostgresSitemapCutLock($this->otherSession());
-        self::assertTrue($holder->tryAcquire());
         $tester = $this->command();
 
-        $exit = $tester->execute([]);
+        $exit = $this->whileAnotherSessionHoldsTheLock(static fn (): int => $tester->execute([]));
 
         self::assertSame(0, $exit);
         self::assertStringContainsString('another cut is running', $tester->getDisplay());
         self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
-        $holder->release();
     }
 
     public function testTheCommandCutsAgainOnceTheLockIsFree(): void
     {
-        $holder = new PostgresSitemapCutLock($this->otherSession());
-        $holder->tryAcquire();
-        $this->command()->execute([]);
-        $holder->release();
+        $this->whileAnotherSessionHoldsTheLock(fn (): int => $this->command()->execute([]));
 
         $exit = $this->command()->execute([]);
 
@@ -102,22 +98,12 @@ final class CutSitemapIntegrationTest extends KernelTestCase
         self::assertSame(1, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'));
     }
 
-    public function testTheLockOfTheCommandIsReleasedWhenItEnds(): void
-    {
-        $this->command()->execute([]);
-
-        $other = new PostgresSitemapCutLock($this->otherSession());
-        self::assertTrue($other->tryAcquire(), 'The command must not leave its advisory lock on the connection.');
-        $other->release();
-    }
-
     public function testTheMessageOfTheWorkerCutsUnderTheSameLock(): void
     {
-        $holder = new PostgresSitemapCutLock($this->otherSession());
-        $holder->tryAcquire();
-        $this->handle(new CutSitemap(new \DateTimeImmutable()));
-        self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'), 'A held lock: no cut.');
-        $holder->release();
+        $this->whileAnotherSessionHoldsTheLock(function (): void {
+            $this->handle(new CutSitemap(new \DateTimeImmutable()));
+            self::assertSame(0, $this->connection->fetchOne('SELECT count(*) FROM catalog_sitemap_cut'), 'A held lock: no cut.');
+        });
 
         $this->handle(new CutSitemap(new \DateTimeImmutable()));
 
@@ -199,6 +185,22 @@ final class CutSitemapIntegrationTest extends KernelTestCase
         $bus = self::getContainer()->get('command.bus');
         self::assertInstanceOf(MessageBusInterface::class, $bus);
         $bus->dispatch(new Envelope($message, [new ReceivedStamp('jobs')]));
+    }
+
+    /**
+     * Another session (a process of its own) holds the lock of the cut while the closure runs.
+     *
+     * @param \Closure(): mixed $inside
+     */
+    private function whileAnotherSessionHoldsTheLock(\Closure $inside): mixed
+    {
+        $result = null;
+        $held = new PostgresSitemapCutLock($this->otherSession())->runExclusively(static function () use ($inside, &$result): void {
+            $result = $inside();
+        });
+        self::assertTrue($held, 'The other session has to get the lock.');
+
+        return $result;
     }
 
     private function otherSession(): Connection

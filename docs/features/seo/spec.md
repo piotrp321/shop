@@ -70,8 +70,9 @@ Rozmiar porcji N (10 000) i limit wierszy (50 000) to parametry kontenera `app.s
 `app.sitemap.row_limit` w `apps/api/config/services.yaml` (testy ustawiają 3 i 10). Zapytanie granic to skan klucza
 głównego (bez tabeli, bez statystyk) z licznikiem produktów w tym samym zapytaniu; porcja ma w chwili cięcia dokładnie N
 produktów, a N powyżej limitu wierszy jest obniżane do limitu. Cięcie wykonuje `SitemapCutter` (komenda
-`catalog:sitemap:cut` i handler wiadomości `CutSitemap` wołają tę samą usługę) pod blokadą doradczą PostgreSQL: druga
-instancja kończy bez obliczenia, a błąd obliczenia albo zapisu zostawia poprzednią wersję. Wersja to jeden wiersz na
+`catalog:sitemap:cut` i handler wiadomości `CutSitemap` wołają tę samą usługę) pod transakcyjną blokadą doradczą PostgreSQL
+(`pg_try_advisory_xact_lock`: blokada, obliczenie i zapis wersji to jedna transakcja, a zwalnia ją jej koniec, także po błędzie
+bazy w workerze, który trzyma połączenie): druga instancja kończy bez obliczenia, a błąd obliczenia albo zapisu zostawia poprzednią wersję. Wersja to jeden wiersz na
 rozmiar porcji, zapisywany jednym `INSERT … ON CONFLICT DO UPDATE`. `make seed` i generator danych demo kończą się
 cięciem (reset katalogu czyści tabelę), a nieaktualne granice dają i tak poprawne porcje (otwarte końce), najwyżej
 o nierównych rozmiarach do następnego cięcia. Porcja opublikowanej wersji (jej `f` i `t` to kolejne granice tej wersji
