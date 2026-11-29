@@ -13,7 +13,6 @@ use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Application\Search\ProductSearchSnapshot;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchIndexError;
-use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
@@ -305,25 +304,20 @@ final class RebuildAliasWritesTest extends TestCase
         self::assertGreaterThan(0, $writesDuringRebuilds, 'No write fell into a rebuild.');
     }
 
-    public function testASingleWriteWhileTheRebuildAliasIsOnAnIndexOfAnotherDocumentVersionWritesNothingAndIsRetried(): void
+    public function testASingleWriteReachesTheRebuildIndexWithoutReadingItsVersionAndNeverWaitsForIt(): void
     {
-        // A rebuild started by another version of the application (a deployment during the rebuild): its index must not
-        // get a document of this version, nor the alias one that the new index would then miss.
+        // A single write makes no request besides its bulk: it neither reads the index of the rebuild alias nor waits
+        // for a rebuild. An incompatible deployment never runs beside a rebuild (setup in the Job migrate refuses it), and
+        // a batch or the finalization ends a run on an index of another version, so this write only goes into an index
+        // that is never activated.
         $previous = $this->maintenance()->activeIndex();
         $new = $this->maintenance()->createIndex();
         IndexMeta::setDocumentVersion(self::esClient(), $new, ProductIndexDefinition::DOCUMENT_VERSION + 1);
-        $this->clock->advance('+1 second');
-        $this->names[self::IDS[0]] = 'Written by another version';
 
-        try {
-            $this->indexing(new InMemoryProductOfferFacts())->reindex(self::IDS[0]);
-            self::fail('Expected the write to wait until the rebuild of another version ends.');
-        } catch (SearchUnavailable $e) {
-            self::assertStringContainsString($new, $e->getMessage());
-        }
+        $this->change(self::IDS[0], 'Written beside a rebuild of another version');
 
-        self::assertNull($this->nameIn($new, self::IDS[0]));
-        self::assertNull($this->nameIn($previous, self::IDS[0]));
+        self::assertSame('Written beside a rebuild of another version', $this->nameIn($previous, self::IDS[0]));
+        self::assertSame('Written beside a rebuild of another version', $this->nameIn($new, self::IDS[0]));
     }
 
     public function testASingleWriteReachesTheIndexOfARebuildStartedBeforeTheDocumentVersionExisted(): void

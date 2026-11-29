@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Search;
 
+use App\Catalog\Application\Port\SearchRebuildRuns;
+use App\Catalog\Application\Search\AsyncProductSearchIndexRebuild;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SetupResult;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock;
@@ -13,6 +15,7 @@ use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Elastic\Elasticsearch\Response\Elasticsearch;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -308,28 +311,87 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertStringContainsString('2 indexes', $tester->getDisplay());
     }
 
-    public function testCommandSucceedsWithoutChangesWhileARebuildRunsAndTheAliasIsOnOneIndex(): void
+    public function testCommandSucceedsWithoutChangesWhileARunWritesAnIndexOfThisVersionAndTheAliasIsOnOneIndex(): void
     {
-        // The Job migrate of a deployment runs setup while make reindex rebuilds the index: with the alias in place there is
-        // nothing to set up, so the deployment goes on and the rebuild is left alone (no check of the definition either).
+        // The Job migrate of a compatible deployment runs setup while make reindex rebuilds the index: the index of the run
+        // has the definition and the document version of this code and the alias is in place, so the deployment goes on
+        // and the rebuild is left alone (no check of the definition of the active index either).
         $this->maintenance()->setup();
         [$index] = $this->aliasTargets();
         $this->markAsBuiltFromAnotherDefinition($index);
+        $run = $this->startRun($index);
+        $before = $this->aliasTargets();
+        $indexes = $this->aliasIndexes();
+
+        $tester = $this->commandTester();
+        self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
+
+        // The block of SymfonyStyle wraps long lines.
+        $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringContainsString(\sprintf('The rebuild run %s writes the index "%s" of this version', $run['id'], $run['target']), $display);
+        self::assertStringContainsString($index, $display);
+        self::assertSame($before, $this->aliasTargets());
+        self::assertSame($indexes, $this->aliasIndexes());
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(string): void}>
+     */
+    public static function incompatibleRunIndexes(): iterable
+    {
+        yield 'another document version' => [static fn (string $index) => IndexMeta::setDocumentVersion(self::esClient(), $index, ProductIndexDefinition::DOCUMENT_VERSION + 1)];
+        yield 'another definition' => [static fn (string $index) => self::esClient()->indices()->putMapping(['index' => $index, 'body' => ['_meta' => ['definition_hash' => 'another']]])];
+        yield 'no longer there' => [static fn (string $index) => self::esClient()->indices()->delete(['index' => $index])];
+    }
+
+    /**
+     * @param \Closure(string): void $makeIncompatible
+     */
+    #[DataProvider('incompatibleRunIndexes')]
+    public function testCommandRefusesAnIncompatibleDeploymentWhileARunWritesAnIndexItCannotConfirm(\Closure $makeIncompatible): void
+    {
+        // An incompatible deployment during a rebuild: the run writes an index of another definition or document version
+        // (or one that is gone), which this version must neither fill nor activate. The Job migrate fails, so Argo CD
+        // starts no pod of this version; the old version and its rebuild go on unchanged.
+        $this->maintenance()->setup();
+        $run = $this->startRun($this->aliasTargets()[0]);
+        $makeIncompatible($run['target']);
+        $before = $this->aliasTargets();
+        $indexes = $this->aliasIndexes();
+        $rebuild = $this->rebuildAliasTargets();
+
+        $tester = $this->commandTester();
+        self::assertSame(Command::FAILURE, $tester->execute([]));
+
+        $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
+        self::assertStringContainsString(\sprintf('The rebuild run %s writes the index "%s"', $run['id'], $run['target']), $display);
+        self::assertStringContainsString('catalog:reindex:abort', $display);
+        self::assertSame($before, $this->aliasTargets());
+        self::assertSame($indexes, $this->aliasIndexes());
+        self::assertSame($rebuild, $this->rebuildAliasTargets());
+    }
+
+    public function testCommandRefusesWhileTheLockIsHeldWithoutARunEvenWithTheAliasOnOneIndex(): void
+    {
+        // The lock without an active run: a rebuild that is starting (before its run is saved, possibly before its index and
+        // the rebuild alias exist), a synchronous rebuild, another setup or the creation of a product. Nothing tells which
+        // index a rebuild will write, so a missing rebuild alias confirms nothing: the Job migrate fails and is retried.
+        $this->maintenance()->setup();
         $before = $this->aliasTargets();
         $holder = $this->independentConnection();
         self::assertTrue($this->lock($holder)->tryAcquire());
 
         try {
+            self::assertSame([], $this->rebuildAliasTargets());
             $tester = $this->commandTester();
-            self::assertSame(Command::SUCCESS, $tester->execute([]));
-            // The block of SymfonyStyle wraps long lines.
-            $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
-            // Neutral: the command cannot tell which of the holders of the lock it is.
-            self::assertStringContainsString('Another operation on the search index (a rebuild, a setup or the creation of a product) holds its lock', $display);
-            self::assertStringContainsString($index, $display);
-            self::assertStringNotContainsString('another index definition', $display);
+            self::assertSame(Command::FAILURE, $tester->execute([]));
+            self::assertStringContainsString('rebuild or setup', $tester->getDisplay());
+
+            // A rebuild alias on an index of this version confirms nothing either.
+            $this->maintenance()->createIndex();
+            $tester = $this->commandTester();
+            self::assertSame(Command::FAILURE, $tester->execute([]));
             self::assertSame($before, $this->aliasTargets());
-            self::assertSame($before, $this->aliasIndexes());
         } finally {
             $holder->close();
         }
@@ -451,9 +513,31 @@ final class SearchIndexSetupTest extends KernelTestCase
     private function commandTester(string $environment = 'test'): CommandTester
     {
         $application = new Application();
-        $application->addCommand(new SetupSearchIndexCommand($this->maintenance(), $this->lock($this->connection()), $environment));
+        $application->addCommand(new SetupSearchIndexCommand($this->maintenance(), $this->lock($this->connection()), $environment, $this->runs()));
 
         return new CommandTester($application->find('catalog:search-index:setup'));
+    }
+
+    /**
+     * An active run of the asynchronous rebuild in the database (rolled back after the test) with a new index of this
+     * version, as catalog:reindex --async leaves it while it takes batches.
+     *
+     * @return array{id: string, target: string}
+     */
+    private function startRun(string $previous): array
+    {
+        $target = $this->maintenance()->createIndex();
+        $id = $this->runs()->start(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE, $target, $previous, 100, new \DateTimeImmutable());
+
+        return ['id' => $id, 'target' => $target];
+    }
+
+    private function runs(): SearchRebuildRuns
+    {
+        $runs = self::getContainer()->get(SearchRebuildRuns::class);
+        self::assertInstanceOf(SearchRebuildRuns::class, $runs);
+
+        return $runs;
     }
 
     private function lock(Connection $connection): PostgresSearchIndexRebuildLock
