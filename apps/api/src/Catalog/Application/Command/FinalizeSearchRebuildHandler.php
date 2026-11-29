@@ -91,11 +91,21 @@ final readonly class FinalizeSearchRebuildHandler
      * The alias is read first: on the previous index it is switched (one atomic request that expects the previous
      * index), on the target it was switched already (by a request that reached Elasticsearch before a crash, or by
      * another handler). Anywhere else the run fails with both indexes kept.
+     *
+     * Before the switch the new index is read again: the finalization may resume in verified or activating on another
+     * version of the code than the one that verified it (a deployment between the stages), which must not activate an
+     * index of another definition or document version. Once the alias is on the new index the run goes on whatever its
+     * version: the active index is never failed or deleted.
      */
     private function activate(SearchRebuildRun $run): void
     {
         $active = $this->maintenance->activeIndex();
         if ($active === $run->previousIndex) {
+            if (!$this->maintenance->isCurrent($run->targetIndex)) {
+                $this->failBeforeTheSwitch($run);
+
+                return;
+            }
             $this->maintenance->activate($run->targetIndex, $run->previousIndex);
             // Whatever the answer said, the alias as it is now decides (another handler may have switched it).
             $active = $this->maintenance->activeIndex();
@@ -116,6 +126,22 @@ final readonly class FinalizeSearchRebuildHandler
             $run->previousIndex,
             $run->targetIndex,
         ));
+    }
+
+    /**
+     * Both indexes are kept: a handler of the version of the index may be switching the alias right now (its move to
+     * activated then loses to this one), so the new index may already be the active one. Setup reports the index the alias
+     * does not point to and takes the rebuild alias off.
+     */
+    private function failBeforeTheSwitch(SearchRebuildRun $run): void
+    {
+        $failure = \sprintf(
+            'The index "%s" of the run is missing or was created from another index definition or document version than this worker writes: a deployment of another version ran during the finalization. The alias was not switched; both indexes are kept. Run catalog:reindex again.',
+            $run->targetIndex,
+        );
+        if ($this->move($run, SearchRebuildStatus::Failed, $failure)) {
+            $this->logger->warning($failure, ['run' => $run->id]);
+        }
     }
 
     private function deletePrevious(SearchRebuildRun $run): void

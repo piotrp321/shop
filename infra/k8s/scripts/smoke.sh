@@ -533,8 +533,9 @@ check_deploy_during_rebuild() {
   serving_revision=r5
 }
 # An index of another version of the documents (B): the run is started as in A, the index it builds gets _meta.document_version 2 (as if
-# another version of the code had created it), and one replica takes the batches: the run must end failed, the alias must stay on the
-# index it was on, and the index of the run must be deleted.
+# another version of the code had created it); while the run still waits in the queue, setup (the command of the Job migrate) must refuse
+# the deployment as incompatible; then one replica takes the batches: the run must end failed, the alias must stay on the index it was on,
+# and the index of the run must be deleted.
 check_rebuild_of_another_document_version() {
   index_before="$(alias_indices)"
   [ "$(printf '%s\n' "$index_before" | grep -c .)" = 1 ] || { echo "smoke: the alias products is not on one index: '$index_before'" >&2; return 1; }
@@ -543,6 +544,16 @@ check_rebuild_of_another_document_version() {
   [ -n "$rebuild_target" ] && [ "$rebuild_target" != "$index_before" ] || { echo "smoke: the run $rebuild_run has the index '$rebuild_target' (the alias is on $index_before)" >&2; return 1; }
   es_set_document_version "$rebuild_target" 2 > /dev/null || { echo "smoke: _meta.document_version of $rebuild_target could not be set to 2" >&2; return 1; }
   echo "ok: the index $rebuild_target of the run $rebuild_run has the document version 2, the alias products is on $index_before"
+  # The run waits in the queue (no replica), so setup, the command of the Job migrate, meets it for sure: a deployment of a version
+  # that cannot confirm the index of the run is refused, so Argo CD would start none of its pods.
+  if setup_output="$(kc exec deployment/api -- bin/console catalog:search-index:setup 2>&1)"; then
+    echo "smoke: catalog:search-index:setup succeeded beside the run on an index of another document version:" >&2; echo "$setup_output" >&2; return 1
+  fi
+  printf '%s\n' "$setup_output" | tr -s '[:space:]' ' ' | grep -q 'this deployment is incompatible with the rebuild' || {
+    echo "smoke: catalog:search-index:setup failed, but not as an incompatible deployment:" >&2; echo "$setup_output" >&2; return 1
+  }
+  expect_run_active "$rebuild_run" || return 1
+  echo "ok: catalog:search-index:setup (the Job migrate) refuses a deployment beside the run $rebuild_run on an index of another document version"
   kc scale deployment/worker-indexing --replicas=1 > /dev/null
   kc rollout status deployment/worker-indexing --timeout=300s > /dev/null
   rebuild_status="$(wait_run_final "$rebuild_run" "${SMOKE_REBUILD_WAIT:-900}")" || return 1

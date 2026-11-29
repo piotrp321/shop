@@ -4,8 +4,9 @@
   - A: worker-indexing at zero replicas, catalog:reindex --async --batch-size 1 (one batch per product waits in the queue), the chart
     upgraded to a new revision, its Job migrate completes while the run is active, two replicas take the batches and the run succeeds with
     the alias on the new index and a document per product;
-  - B: the index of the run gets _meta.document_version 2, one replica takes the batches: the run fails, the alias stays on the previous
-    index and the index of the run is deleted.
+  - B: the index of the run gets _meta.document_version 2; while the run still waits in the queue, catalog:search-index:setup (the command of
+    the Job migrate) refuses the deployment as incompatible; then one replica takes the batches: the run fails, the alias stays on the
+    previous index and the index of the run is deleted.
 
 The functions of the phases are cut out of smoke.sh (the script itself needs Docker and a cluster) and run against a stub of kubectl that
 answers by the command and logs every call. The run is the state of the stub: it is `running` while worker-indexing has no replica and
@@ -29,7 +30,8 @@ RUN = "0b8e63b4-3a5c-4a39-a3a8-2f4d1d9b7c11"
 # worker-indexing exists: succeeded or failed), STUB_NO_RUN_ID (the command prints no run), STUB_BATCHES (the batches of the run, default
 # the products), STUB_DIES_AT_INSTALL (the run fails as soon as the chart is upgraded), STUB_ALIAS_MOVES (the alias is on the new index
 # whatever the run ended as), STUB_INDEX_STAYS (Elasticsearch still has the index of the run), STUB_DOCUMENTS (the documents the run
-# counted, default the products), STUB_LISTED_AFTER (what the API lists after the run, default 12), STUB_SET_VERSION_FAILS.
+# counted, default the products), STUB_LISTED_AFTER (what the API lists after the run, default 12), STUB_SET_VERSION_FAILS, STUB_SETUP
+# (what catalog:search-index:setup does: refuses, the default, passes, or fails for another reason).
 KUBECTL = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$STUB_LOG"
 d="$STUB_DIR"
@@ -48,6 +50,12 @@ case "$*" in
     if [ -n "${STUB_NO_RUN_ID:-}" ]; then echo "All batches sent."; exit 0; fi
     touch "$d/started"
     echo " Run 0b8e63b4-3a5c-4a39-a3a8-2f4d1d9b7c11: all batches sent (1 products per batch)." ;;
+  *"catalog:search-index:setup"*)
+    case "${STUB_SETUP:-refuses}" in
+      passes) echo " [OK] The rebuild run 0b8e63b4 writes the index of this version"; exit 0 ;;
+      other) echo " [ERROR] No alive nodes. All the 1 nodes seem to be down."; exit 1 ;;
+      *) printf ' [ERROR] The rebuild run 0b8e63b4 writes the index "products-new", which this version cannot confirm (another index\n         definition or document version, or no longer there): this deployment is incompatible\n         with the rebuild and is refused, nothing changed.\n'; exit 1 ;;
+    esac ;;
   *"get jobs -l app.kubernetes.io/name=migrate"*) printf 'migrate-old 1\n'; [ ! -e "$d/installed" ] || printf 'migrate-new 1\n' ;;
   *"SELECT count(*) FROM catalog_product"*) echo "$products" ;;
   *"SELECT status FROM catalog_search_rebuild_run"*) run_status ;;
@@ -216,10 +224,25 @@ class Phase(unittest.TestCase):
         stopped = self.index("scale deployment/worker-indexing --replicas=0")
         started = self.index("catalog:reindex --async --batch-size 1", stopped)
         changed = self.index("es_set_document_version products-new 2", started)
-        one = self.index("scale deployment/worker-indexing --replicas=1", changed)
+        refused = self.index("exec deployment/api -- bin/console catalog:search-index:setup", changed)
+        one = self.index("scale deployment/worker-indexing --replicas=1", refused)
         self.assertGreater(self.index("SELECT status FROM catalog_search_rebuild_run", one), one)
         self.assertEqual(0, self.count("install "), "no deployment in this phase")
         self.assertIn("the alias products stays on products-old and products-new is deleted", result.stdout)
+        self.assertIn("catalog:search-index:setup (the Job migrate) refuses a deployment beside the run", result.stdout)
+
+    def test_a_setup_that_passes_beside_the_run_on_an_index_of_another_version_fails_the_phase_before_the_replica(self):
+        result = self.other_version(STUB_FINAL="failed", STUB_SETUP="passes")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("catalog:search-index:setup succeeded beside the run on an index of another document version", result.stderr)
+        self.assertEqual(0, self.count("--replicas=1"))
+
+    def test_a_setup_that_fails_for_another_reason_fails_the_phase_before_the_replica(self):
+        result = self.other_version(STUB_FINAL="failed", STUB_SETUP="other")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("catalog:search-index:setup failed, but not as an incompatible deployment", result.stderr)
+        self.assertIn("No alive nodes", result.stderr)
+        self.assertEqual(0, self.count("--replicas=1"))
 
     def test_a_run_that_succeeds_on_an_index_of_another_version_fails_the_phase(self):
         result = self.other_version(STUB_FINAL="succeeded")

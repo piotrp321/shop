@@ -203,9 +203,9 @@ final class SearchIndexSetupTest extends KernelTestCase
 
     public function testSetupTakesTheRebuildAliasOffTheIndexOfARebuildThatEndedWithoutIt(): void
     {
-        // A rebuild that crashed, or whose index could not be deleted, leaves the rebuild alias behind. setup runs only under
-        // the lock, which no running rebuild lets it take, so the alias is an orphan: single writes must not keep waiting
-        // for it when the index is of another document version (a deployment after the crash).
+        // A rebuild that crashed, or failed before the switch with both indexes kept, leaves the rebuild alias behind. setup
+        // runs only under the lock, which no running rebuild lets it take, so the alias is an orphan: single writes must not
+        // keep going into its index, which is never activated (here one of another document version).
         $this->maintenance()->setup();
         $left = $this->maintenance()->createIndex();
         IndexMeta::setDocumentVersion(self::esClient(), $left, ProductIndexDefinition::DOCUMENT_VERSION + 1);
@@ -340,8 +340,12 @@ final class SearchIndexSetupTest extends KernelTestCase
     public static function incompatibleRunIndexes(): iterable
     {
         yield 'another document version' => [static fn (string $index) => IndexMeta::setDocumentVersion(self::esClient(), $index, ProductIndexDefinition::DOCUMENT_VERSION + 1)];
-        yield 'another definition' => [static fn (string $index) => self::esClient()->indices()->putMapping(['index' => $index, 'body' => ['_meta' => ['definition_hash' => 'another']]])];
-        yield 'no longer there' => [static fn (string $index) => self::esClient()->indices()->delete(['index' => $index])];
+        yield 'another definition' => [static function (string $index): void {
+            self::esClient()->indices()->putMapping(['index' => $index, 'body' => ['_meta' => ['definition_hash' => 'another']]]);
+        }];
+        yield 'no longer there' => [static function (string $index): void {
+            self::esClient()->indices()->delete(['index' => $index]);
+        }];
     }
 
     /**

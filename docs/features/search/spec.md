@@ -57,7 +57,7 @@ Poza zakresem:
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
 | M6 | Fasety korzystają z natywnego request cache Elasticsearcha (żądania `size: 0`, unieważniane przy odświeżeniu); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
-| M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy zajętej blokadzie przebudowy i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
+| M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy aktywnym przebiegu przebudowy, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian, a przy indeksie przebiegu innej wersji (wdrożenie niezgodne w trakcie przebudowy) odmawia (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
 | M8 | Wymagania W8 i W9 bez zmian. Etap B nie buduje materializowanych faset; gdy pomiar na worf.pl pokaże, że model ich nie spełnia, etap kończy się raportem z wariantami i decyzją właściciela. |
 
 ## Przepływ danych
@@ -186,9 +186,7 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   z aliasem. Po awarii procesu alias zostaje na osieroconym indeksie (wypisuje go `setup`), więc zapisy trafiają tam
   bez szkody; `setup` (pod blokadą, więc gdy żadna przebudowa nie trwa) i kolejna przebudowa najpierw zdejmują
   `<alias>-rebuild` z każdego indeksu (najwyżej jedna przebudowa naraz: blokada przebudowy).
-- `ProductIndexer` najpierw czyta mapping `<alias>-rebuild` (404: nie trwa przebudowa): indeks innej definicji albo wersji
-  formatu dokumentu oznacza błąd przejściowy bez zapisu (`docs/features/async-indexing/spec.md`, „Wersja formatu
-  dokumentu”). Potem zapisuje dokument jednym `_bulk` z dwiema pozycjami `index` (`require_alias: true`, ta sama wersja
+- `ProductIndexer` zapisuje dokument jednym `_bulk` z dwiema pozycjami `index` (`require_alias: true`, ta sama wersja
   `external_gte`): najpierw do `<alias>-rebuild`, potem do `<alias>`. Pozycja do `<alias>` ma dzisiejsze znaczenie (zapisany,
   przestarzały, błąd przejściowy albo trwały). Pozycja do `<alias>-rebuild`: 404 `index_not_found_exception` (aliasu
   nie ma, bo nie trwa przebudowa) i 409 (w nowym indeksie jest nowsza wersja) są pomijane; każdy inny błąd tej pozycji
@@ -530,9 +528,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
   czeka na niego i sprawdza, że alias wskazuje nowy indeks o jednym shardzie. Sklep działa w trakcie
-  na starym indeksie; nieudany przebieg zostawia alias bez zmian. Wdrożenie w trakcie przebudowy przechodzi: Job `migrate`
-  (`catalog:search-index:setup`) przy trwającej przebudowie i aliasie na jednym indeksie kończy się sukcesem bez zmian
-  (`docs/features/async-indexing/spec.md`, kryterium 9). Zmiany zapisane w trakcie przebudowy trafiają do nowego indeksu („Zapisy
+  na starym indeksie; nieudany przebieg zostawia alias bez zmian. Wdrożenie zgodne w trakcie przebudowy przechodzi: Job `migrate`
+  (`catalog:search-index:setup`) przy przebiegu na indeksie tej samej definicji i wersji formatu i aliasie na jednym indeksie
+  kończy się sukcesem bez zmian; wdrożenie niezgodne odmawia (`docs/features/async-indexing/spec.md`, kryterium 9). Zmiany zapisane w trakcie przebudowy trafiają do nowego indeksu („Zapisy
   w trakcie przebudowy”), więc przebudowa pod normalnym ruchem jest dopuszczalna; dodawanie produktów w panelu jest
   w jej trakcie wstrzymane (409 `search-rebuild-running`). Nieudaną przebudowę ponawia się
   kolejnym uruchomieniem celu (zaczyna od początku, alias do tego czasu na starym indeksie).

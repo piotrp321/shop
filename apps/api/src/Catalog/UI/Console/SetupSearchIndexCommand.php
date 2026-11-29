@@ -6,6 +6,8 @@ namespace App\Catalog\UI\Console;
 
 use App\Catalog\Application\Port\SearchIndexMaintenance;
 use App\Catalog\Application\Port\SearchIndexRebuildLock;
+use App\Catalog\Application\Port\SearchRebuildRuns;
+use App\Catalog\Application\Search\AsyncProductSearchIndexRebuild;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -22,6 +24,7 @@ final readonly class SetupSearchIndexCommand
         private SearchIndexRebuildLock $lock,
         #[Autowire('%kernel.environment%')]
         private string $environment,
+        private SearchRebuildRuns $runs,
     ) {
     }
 
@@ -75,10 +78,16 @@ final readonly class SetupSearchIndexCommand
     }
 
     /**
-     * The lock is held by a rebuild, another setup or the creation of a product; which one is not known here, so the
-     * message names them all. With the alias on exactly one index there is nothing to set up, so the
-     * Job migrate of a deployment goes on and the rebuild is left alone; the checks of the definition wait for the next setup.
-     * Without the alias, with the alias on other than one index, or with --recreate it is a refusal, as before.
+     * The lock is refused. With an active run of the asynchronous rebuild, the index of that run decides: one of the
+     * definition and document version of this code (a compatible deployment) leaves the run alone and, with the alias on
+     * exactly one index, there is nothing to set up, so the Job migrate goes on; the checks of the definition of the
+     * active index wait for the next setup. An index of another definition or document version, or one that is gone, is
+     * a refusal: Argo CD then starts no pod of this version, and the run goes on with the version that started it.
+     *
+     * Without an active run the holder is a rebuild that is starting (before its run is saved, perhaps before its index and
+     * the rebuild alias exist), a synchronous rebuild, another setup or the creation of a product: nothing confirms which
+     * index a rebuild will write, so it is a refusal too, as with --recreate, without the alias or with it on other than
+     * one index; the Job retries its pod.
      */
     private function whileARebuildRuns(SymfonyStyle $io, bool $recreate): int
     {
@@ -89,6 +98,21 @@ final readonly class SetupSearchIndexCommand
             return Command::FAILURE;
         }
         try {
+            $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
+            if (null === $run) {
+                $io->error($refusal);
+
+                return Command::FAILURE;
+            }
+            if (!$this->maintenance->isCurrent($run->targetIndex)) {
+                $io->error(\sprintf(
+                    'The rebuild run %s writes the index "%s", which this version cannot confirm (another index definition or document version, or no longer there): this deployment is incompatible with the rebuild and is refused, nothing changed. Let the run end (catalog:reindex) or abort it (catalog:reindex:abort), then run this Job again.',
+                    $run->id,
+                    $run->targetIndex,
+                ));
+
+                return Command::FAILURE;
+            }
             $index = $this->maintenance->activeIndex();
         } catch (SearchIndexError|SearchUnavailable) {
             $io->error($refusal);
@@ -96,7 +120,9 @@ final readonly class SetupSearchIndexCommand
             return Command::FAILURE;
         }
         $io->success(\sprintf(
-            'Another operation on the search index (a rebuild, a setup or the creation of a product) holds its lock; the alias is on the index "%s", so there is nothing to set up now. The checks of the index definition wait for the next setup.',
+            'The rebuild run %s writes the index "%s" of this version; the alias is on the index "%s", so there is nothing to set up now. The checks of the index definition wait for the next setup.',
+            $run->id,
+            $run->targetIndex,
             $index,
         ));
 

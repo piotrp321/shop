@@ -350,10 +350,18 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
   z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Cel trzyma do końca blokadę
-  `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. Wdrożenie w trakcie przebudowy przechodzi
-  (`catalog:search-index:setup` Joba `migrate` nic wtedy nie zmienia), a przy tej samej definicji i wersji formatu dokumentu
-  przebieg trwa na nowych podach `worker-indexing`; wdrożenie zmieniające definicję indeksu albo format dokumentu kończy
-  przebieg błędem (alias bez zmian, Job `reindex` kończy się błędem) i wymaga po nim nowej przebudowy, a restart Elasticsearcha
+  `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. Wdrożenie zgodne (ta sama definicja
+  indeksu i wersja formatu dokumentu) w trakcie przebudowy przechodzi (`catalog:search-index:setup` Joba `migrate` nic wtedy
+  nie zmienia), a przebieg trwa na nowych podach `worker-indexing`. Wdrożenie zmieniające definicję indeksu albo format
+  dokumentu w trakcie przebudowy odmawia: Job `migrate` kończy się błędem („this deployment is incompatible with the
+  rebuild”), żaden pod nowej rewizji nie startuje, a stara wersja i przebieg działają dalej. Takie wdrożenie wymaga
+  najpierw końca przebiegu albo jego przerwania (`catalog:reindex:abort`, **zgoda użytkownika**), potem
+  `make -C infra/k8s rerun JOB=migrate-<hash>` i po wdrożeniu nowej przebudowy. Job `migrate` uruchamia migracje Doctrine przed
+  `setup`, więc przy tej odmowie schemat nowej wersji jest już w bazie, a stara wersja działa na nim do ponowienia Joba:
+  wdrożenie w trakcie przebudowy może mieć tylko migracje, które stara wersja aplikacji obsłuży (nowa tabela, kolumna
+  z wartością domyślną albo dopuszczająca `NULL`); migracja, która usuwa albo zmienia kolumnę, czeka na koniec przebiegu.
+  **Nie uruchamiaj `reindex` w trakcie wdrożenia** (od startu Joba `migrate` do gotowości wszystkich podów nowej rewizji):
+  przebieg założony w tym czasie mógłby napisać stary kod; nic tego nie blokuje poza tą zasadą. Restart Elasticsearcha
   może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing changed”):
   aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check` i `order-expiry` nie
   są powodem odmowy), blokada `demo-data-lock` innego przebiegu albo nieczytelny indeks. Porażka (kod 1, „FAILED”):
