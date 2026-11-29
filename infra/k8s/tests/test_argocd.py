@@ -98,6 +98,20 @@ class Shop(unittest.TestCase):
         self.assertEqual({"prune": True, "selfHeal": True}, policy["automated"])
         self.assertIn("CreateNamespace=true", policy["syncOptions"])
 
+    def test_only_the_replicas_of_worker_indexing_may_differ_and_only_until_the_next_synchronization(self):
+        # The owner scales worker-indexing by hand for a while; every other field, and every other workload, stays healed
+        # from git. RespectIgnoreDifferences would keep a hand-made value through deployments, so it must not be set.
+        self.assertEqual(
+            [{"group": "apps", "kind": "Deployment", "name": "worker-indexing", "namespace": "shop", "jsonPointers": ["/spec/replicas"]}],
+            self.shop["spec"]["ignoreDifferences"],
+        )
+        options = self.shop["spec"]["syncPolicy"]["syncOptions"]
+        self.assertFalse([o for o in options if o.startswith("RespectIgnoreDifferences")], options)
+        self.assertFalse([o for o in options if o.startswith("ApplyOutOfSyncOnly")], options)
+        for application in (root, *apps.values()):
+            if application is not self.shop:
+                self.assertNotIn("ignoreDifferences", application["spec"], application["metadata"]["name"])
+
 
 class Secrets(unittest.TestCase):
     def test_the_sealed_secrets_of_prod_in_the_namespace_shop(self):

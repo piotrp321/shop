@@ -43,8 +43,11 @@ serwera” i „Smoke test i check”).
   jedyny worker, którego liczbę replik ustawia chart (`workers.indexing.replicas`, domyślnie 1; paczki pełnej przebudowy
   idą równolegle na wszystkich replikach). Pozostałe workery mają jedną replikę. Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
-  `test_prod_fits_the_server` pilnuje, że także cztery repliki mieszczą się w budżecie węzła `prod`. Zmiana
-  liczby replik na serwerze to zmiana wartości i wdrożenie, nie `kubectl scale` (Argo CD ją cofnie).
+  `test_prod_fits_the_server` pilnuje, że także cztery repliki mieszczą się w budżecie węzła `prod`. Stała zmiana
+  liczby replik na serwerze to zmiana wartości i wdrożenie. Chwilową zmianę (Argo CD UI albo `kubectl scale`) robi tylko
+  użytkownik: aplikacja `shop` pomija w porównaniu wyłącznie `/spec/replicas` tego Deploymentu (`ignoreDifferences` bez
+  `RespectIgnoreDifferences`, test w `tests/test_argocd.py`), więc `selfHeal` jej nie cofa, a następne wdrożenie przywraca
+  wartość z profilu. Liczba ponad tę z profilu nie jest objęta budżetem węzła.
 - Nocne kopie zapasowe (CronJob `backup`: restic do Cloudflare R2) to funkcja tylko środowiska wdrożeniowego: compose się
   nie zmienia, a obrazy `restic/restic` i `rclone/rclone` w `images.*` chartu nie mają w nim odpowiednika (digest jak
   wyżej). Sekret `shop-backup` tworzy raz `make -C infra/k8s seal-secrets WHAT=backup`; hasło restic użytkownik trzyma

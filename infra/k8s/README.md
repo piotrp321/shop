@@ -346,7 +346,11 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   sprawdza, że Deployment `worker-indexing` ma gotową replikę (bez niej paczki czekałyby w kolejce: odmowa bez zmian), pyta o `tak`,
   uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`: Job startuje przebieg i czeka
   na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`, ich liczbę ustawia `workers.indexing.replicas`)
-  i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
+  i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Chwilowo zmienia ją
+  **użytkownik** w Argo CD UI (aplikacja `shop`, Deployment `worker-indexing`, Scale albo Edit `spec.replicas`; także w trakcie
+  przebudowy, nowe repliki biorą kolejne paczki): Argo CD tej zmiany nie cofa, a następne wdrożenie przywraca
+  `workers.indexing.replicas` z profilu. Repliki ponad profil nie są objęte budżetem węzła, więc pamięć węzła trzeba wtedy
+  obserwować w Grafana Cloud; zero replik zatrzymuje przebudowę i blokuje `reindex` do wdrożenia albo ponownego skalowania. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
   z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Cel trzyma do końca blokadę
   `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. **Nie wdrażaj nowej wersji w trakcie przebudowy**:
