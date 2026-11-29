@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 
 ES = "http://elasticsearch:9200"
+INDEX = "products"
+VARIANT = "proxy"
 
 
 def call(method, path, body=None):
@@ -46,11 +48,23 @@ def escape(text):
     return "".join("\\" + c if c in "*?\\" else c for c in text)
 
 
+def phrase_query(phrase):
+    # D15 variants on the temporary indexes: name.lc (keyword, lowercase normalizer, applied to the pattern too), name_lower
+    # (native wildcard field of the lowercased name), name.ng (2-3-grams, phrase by positions); proxy: name.sort of the public index.
+    if VARIANT == "keyword":
+        return {"wildcard": {"name.lc": {"value": f"*{escape(phrase)}*"}}}
+    if VARIANT == "wildcard":
+        return {"wildcard": {"name_lower": {"value": f"*{escape(phrase.lower())}*"}}}
+    if VARIANT == "ngram":
+        return {"match_phrase": {"name.ng": phrase}}
+    return {"wildcard": {"name.sort": {"value": f"*{escape(fold(phrase))}*"}}}
+
+
 def case_query(path):
     params = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(path).query))
     filters = []
     if "q" in params:
-        filters.append({"wildcard": {"name.sort": {"value": f"*{escape(fold(params['q']))}*"}}})
+        filters.append(phrase_query(params["q"]))
     if "category" in params:
         filters.append({"term": {"category_ancestor_ids": params["category"]}})
     if "status" in params:
@@ -70,7 +84,7 @@ def search(base, after=None):
     else:
         body["search_after"] = after
         body["track_total_hits"] = False
-    result = call("POST", "/products/_search?request_cache=false", body)
+    result = call("POST", f"/{INDEX}/_search?request_cache=false", body)
     hits = result["hits"]["hits"]
     total = result["hits"].get("total")
     return result["took"], total, hits[-1]["sort"] if len(hits) == 26 else None
@@ -86,19 +100,19 @@ def probe(args):
     lines = []
     for case in product_cases(args.cases):
         base = case_query(case["path"])
-        call("POST", "/products/_cache/clear")
+        call("POST", f"/{INDEX}/_cache/clear")
         first, total, after = search(base)
         repeats = [search(base)[0] for _ in range(19)]
         page2 = None
         if after is not None:
-            call("POST", "/products/_cache/clear")
+            call("POST", f"/{INDEX}/_cache/clear")
             page2 = [search(base, after)[0] for _ in range(20)]
         shown = f"{total['value']}{'+' if total['relation'] == 'gte' else ''}"
         line = (f"{case['id']:42} p1 cold {first:5} ms max {max([first] + repeats):5} ms med {statistics.median(repeats):6.1f} ms"
                 f" | p2 {'-' if page2 is None else f'max {max(page2):5} ms med {statistics.median(page2):6.1f} ms'} | total {shown}")
         print(line, flush=True)
         lines.append(line)
-    with open(f"{args.out}/es-shared-probe.txt", "w") as handle:
+    with open(f"{args.out}/es-shared-probe-{VARIANT}.txt", "w") as handle:
         handle.write("\n".join(lines) + "\n")
 
 
@@ -144,7 +158,7 @@ def load(args):
             q = statistics.quantiles(values, n=100)
             summary[kind] = {"n": len(values), "p50": statistics.median(values), "p95": q[94], "max": max(values)}
     print(json.dumps(summary), flush=True)
-    with open(f"{args.out}/es-shared-load.json", "w") as handle:
+    with open(f"{args.out}/es-shared-load-{VARIANT}.json", "w") as handle:
         json.dump(summary, handle)
 
 
@@ -156,7 +170,11 @@ def main():
     parser.add_argument("--seconds", type=int, default=180)
     parser.add_argument("--rate", type=float, default=5)
     parser.add_argument("--worst", type=int, default=8)
+    parser.add_argument("--index", default="products")
+    parser.add_argument("--variant", choices=["proxy", "keyword", "wildcard", "ngram"], default="proxy")
     args = parser.parse_args()
+    global INDEX, VARIANT
+    INDEX, VARIANT = args.index, args.variant
     probe(args) if args.mode == "probe" else load(args)
 
 
