@@ -15,14 +15,17 @@ use App\Catalog\Application\Search\ProductBatchIndexer;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductRebuildBatch;
 use App\Catalog\Application\Search\SearchIndexError;
+use App\Catalog\Application\Search\SearchRebuildRun;
 use App\Catalog\Application\Search\SearchRebuildStatus;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Shared\Infrastructure\Indexing\IndexDocuments;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
+use App\Tests\Integration\Catalog\Search\IndexMeta;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -419,6 +422,138 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         self::assertSame($previous, $this->maintenance->activeIndex());
     }
 
+    public function testABatchOnANewIndexOfAnotherDocumentVersionFailsTheRunWithoutAWriteAndTheAliasStays(): void
+    {
+        // A deployment of another version while the run takes batches: the worker of this version writes nothing into
+        // the index the other version created, and the run ends instead of activating mixed documents.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
+        $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
+        $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
+        self::assertNotNull($run);
+        IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $es = new HookedMaintenance($this->maintenance);
+        $es->beforeWrite = static function (): void {
+            self::fail('A batch wrote into the index of another document version.');
+        };
+        $this->batchOf($es, $this->transport('indexing')->getSent()[0]);
+        $this->work();
+
+        $ended = $this->runs->get($run->id);
+        self::assertSame(SearchRebuildStatus::Failed, $ended?->status);
+        self::assertStringContainsString('document version', (string) $ended->failure);
+        self::assertSame(0, $ended->doneBatches);
+        self::assertFalse($this->indexExists($run->targetIndex));
+        self::assertSame($previous, $this->maintenance->activeIndex());
+    }
+
+    public function testTheFinalizationOfAnIndexOfAnotherDocumentVersionFailsTheRunAndTheAliasStays(): void
+    {
+        // Every batch was written by the version of the index; the finalization runs on another version.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
+        $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
+        $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
+        self::assertNotNull($run);
+        while ([] !== ($envelopes = $this->drain('indexing'))) {
+            foreach ($envelopes as $envelope) {
+                $this->handle($envelope);
+            }
+        }
+        self::assertSame(SearchRebuildStatus::Finalizing, $this->runs->get($run->id)?->status);
+        IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $this->work();
+
+        self::assertSame(SearchRebuildStatus::Failed, $this->runs->get($run->id)?->status);
+        self::assertFalse($this->indexExists($run->targetIndex));
+        self::assertSame($previous, $this->maintenance->activeIndex());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function stagesBeforeTheSwitch(): iterable
+    {
+        yield 'verified' => ['verified'];
+        yield 'activating' => ['activating'];
+    }
+
+    #[DataProvider('stagesBeforeTheSwitch')]
+    public function testAFinalizationResumedBeforeTheSwitchOnAnIndexOfAnotherDocumentVersionFailsTheRunAndKeepsBothIndexes(string $status): void
+    {
+        // The index was verified by another version (the version of the index); this version resumes the finalization
+        // before the switch. It does not activate the index, and it deletes neither index: a handler of another version may
+        // be switching the alias right now, so the new index may already be the active one.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
+        $run = $this->runAtStage($status);
+        IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $this->handle(new Envelope(new FinalizeSearchRebuild($run->id)));
+
+        $ended = $this->runs->get($run->id);
+        self::assertSame(SearchRebuildStatus::Failed, $ended?->status);
+        self::assertStringContainsString('document version', (string) $ended->failure);
+        self::assertSame($previous, $this->maintenance->activeIndex());
+        self::assertTrue($this->indexExists($run->targetIndex));
+        self::assertTrue($this->indexExists($previous));
+
+        // A redelivery changes nothing.
+        $this->handle(new Envelope(new FinalizeSearchRebuild($run->id)));
+        self::assertSame(SearchRebuildStatus::Failed, $this->runs->get($run->id)?->status);
+        self::assertTrue($this->indexExists($run->targetIndex));
+    }
+
+    #[DataProvider('stagesBeforeTheSwitch')]
+    public function testAFinalizationResumedBeforeTheSwitchOnAnIndexOfThisVersionSwitchesTheAlias(string $status): void
+    {
+        $ids = $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
+        $run = $this->runAtStage($status);
+
+        $this->handle(new Envelope(new FinalizeSearchRebuild($run->id)));
+
+        self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run->id)?->status);
+        self::assertSame($run->targetIndex, $this->maintenance->activeIndex());
+        self::assertFalse($this->indexExists($previous));
+        self::assertSame($ids, $this->indexedIds());
+    }
+
+    public function testAFinalizationResumedInActivatingAfterAnotherHandlerSwitchedTheAliasFinishesTheRunAndKeepsTheActiveIndex(): void
+    {
+        // Two handlers of the finalization: the other one (of the version of the index) switched the alias and stopped
+        // before it saved activated. The index the alias points to is never failed or deleted, whatever its version.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
+        $run = $this->runAtStage('activating');
+        $this->maintenance->activate($run->targetIndex, $previous);
+        IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $this->handle(new Envelope(new FinalizeSearchRebuild($run->id)));
+
+        self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run->id)?->status);
+        self::assertSame($run->targetIndex, $this->maintenance->activeIndex());
+        self::assertTrue($this->indexExists($run->targetIndex));
+    }
+
+    public function testARunStartedBeforeTheDocumentVersionExistedGoesOnAfterTheDeploymentAndSwitchesTheAlias(): void
+    {
+        // The first deployment of the document version during a run: its index has no document_version.
+        $ids = $this->createProducts(3);
+        $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
+        $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
+        self::assertNotNull($run);
+        IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, null);
+
+        $this->work();
+
+        self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run->id)?->status);
+        self::assertSame($run->targetIndex, $this->maintenance->activeIndex());
+        self::assertSame($ids, $this->indexedIds());
+    }
+
     public function testTheBatchSizeOutsideItsRangeIsRefused(): void
     {
         foreach ([['--async' => true, '--batch-size' => '0'], ['--async' => true, '--batch-size' => '5001'], ['--batch-size' => '-1'], ['--wait' => true]] as $input) {
@@ -431,6 +566,26 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
     /**
      * Handles what waits in the transports as worker-indexing does, the finalization first, until both are empty.
      */
+    /**
+     * A run whose batches were all written and verified, saved at the given stage of its finalization, as a handler that
+     * died after saving it leaves it; its lost finalization message is dropped.
+     */
+    private function runAtStage(string $status): SearchRebuildRun
+    {
+        $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
+        $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
+        self::assertNotNull($run);
+        while ([] !== ($envelopes = $this->drain('indexing'))) {
+            foreach ($envelopes as $envelope) {
+                $this->handle($envelope);
+            }
+        }
+        $this->drain('indexing_finalize');
+        $this->connection()->executeStatement('UPDATE catalog_search_rebuild_run SET status = ? WHERE id = ?', [$status, $run->id]);
+
+        return $run;
+    }
+
     private function work(): void
     {
         for ($round = 0; $round < 100; ++$round) {

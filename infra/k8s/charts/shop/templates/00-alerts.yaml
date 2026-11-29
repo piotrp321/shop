@@ -212,4 +212,17 @@ spec:
           annotations:
             summary: "Workload sklepu jest niegotowy albo go brakuje"
             description: "Deployment albo StatefulSet w przestrzeni shop ma mniej gotowych replik niż oczekiwane albo go nie ma od 10 minut. Sprawdź make -C infra/k8s status. Przy świadomym restore i pracach wycisz alert (runbook)."
+        # The replicas of worker-indexing are set on the cluster (make indexing-scale; Argo CD ignores them), so a deploy that lowers
+        # workers.indexing.maxReplicas or the budget leaves them above the new maximum. kube-state-metrics does not export the annotation
+        # shop/max-replicas, so the rule takes the maximum from the same values as the annotation (the same render).
+        - alert: IndexingReplicasAboveMaximum
+          expr: |-
+            max by (namespace, deployment) (kube_deployment_spec_replicas{namespace="{{ $ns }}", deployment="worker-indexing"})
+            > {{ int .Values.workers.indexing.maxReplicas }}
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: "worker-indexing ma więcej replik niż dopuszcza chart"
+            description: "Deployment worker-indexing ma więcej replik niż workers.indexing.maxReplicas ({{ int .Values.workers.indexing.maxReplicas }}), więc budżet zasobów węzła może być przekroczony. Zmniejsz repliki: make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<najwyżej {{ int .Values.workers.indexing.maxReplicas }}> (runbook: Eksploatacja). Wdrożenie, które obniża maksimum albo zasoby workera, zawsze poprzedza zmniejszenie replik."
 {{- end }}

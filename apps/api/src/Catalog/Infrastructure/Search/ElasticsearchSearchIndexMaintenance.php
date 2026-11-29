@@ -81,6 +81,8 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
     public function setup(): SetupResult
     {
+        // Under the lock no rebuild runs, so a rebuild alias is the leftover of one that ended without taking it off.
+        $this->removeRebuildAlias();
         $targets = $this->aliasTargets();
 
         if ([] === $targets) {
@@ -106,7 +108,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         // only on one shard. It stays behind the alias; only catalog:reindex replaces it, with an index of one shard.
         return new SetupResult(
             $this->orphans($targets),
-            ProductIndexDefinition::SHARDS === $shards && $this->hasCurrentDefinition($targets[0]) ? null : $targets[0],
+            ProductIndexDefinition::SHARDS === $shards && $this->isCurrent($targets[0]) ? null : $targets[0],
         );
     }
 
@@ -144,13 +146,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
     public function createIndex(): string
     {
-        $rebuildAlias = self::rebuildAliasOf($this->alias);
-        $orphaned = $this->targetsOf($rebuildAlias);
-        if ([] !== $orphaned) {
-            $this->request('remove rebuild alias', fn () => $this->client->indices()->updateAliases(['body' => [
-                'actions' => [['remove' => ['indices' => $orphaned, 'alias' => $rebuildAlias]]],
-            ]]));
-        }
+        $this->removeRebuildAlias();
 
         return $this->create(forRebuild: true);
     }
@@ -336,6 +332,20 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
     }
 
     /**
+     * Takes the rebuild alias off every index (left by a rebuild that crashed or whose index could not be deleted).
+     */
+    private function removeRebuildAlias(): void
+    {
+        $rebuildAlias = self::rebuildAliasOf($this->alias);
+        $orphaned = $this->targetsOf($rebuildAlias);
+        if ([] !== $orphaned) {
+            $this->request('remove rebuild alias', fn () => $this->client->indices()->updateAliases(['body' => [
+                'actions' => [['remove' => ['indices' => $orphaned, 'alias' => $rebuildAlias]]],
+            ]]));
+        }
+    }
+
+    /**
      * @param bool $forRebuild true: the index of a rebuild, with the rebuild alias and the refresh disabled;
      *                         false: the index of the alias
      */
@@ -499,17 +509,18 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         };
     }
 
-    private function hasCurrentDefinition(string $index): bool
+    public function isCurrent(string $index): bool
     {
-        $mapping = $this->request('read mapping', fn () => $this->client->indices()->getMapping(['index' => $index]))->asArray();
+        $response = $this->request('read mapping', fn () => $this->client->indices()->getMapping(['index' => $index]), [404]);
 
-        return self::at($mapping, $index, 'mappings', '_meta', 'definition_hash') === $this->definition->hash();
+        return 404 !== $response->getStatusCode()
+            && ProductIndexDefinition::isCurrent(self::at($response->asArray(), $index, 'mappings', '_meta'));
     }
 
     private function assertCurrentDefinition(string $index): void
     {
-        if (!$this->hasCurrentDefinition($index)) {
-            throw new SearchIndexError(\sprintf('The index "%s" was built from another index definition. Run catalog:reindex to rebuild it with the current one.', $index));
+        if (!$this->isCurrent($index)) {
+            throw new SearchIndexError(\sprintf('The index "%s" was built from another index definition or document version. Run catalog:reindex to rebuild it with the current one.', $index));
         }
     }
 

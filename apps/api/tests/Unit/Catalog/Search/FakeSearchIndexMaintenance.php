@@ -81,6 +81,11 @@ final class FakeSearchIndexMaintenance implements SearchIndexMaintenance
         return $this->writeResult ?? new BulkResult(indexed: array_map(static fn (ProductDocument $d): string => $d->id, $documents));
     }
 
+    public function isCurrent(string $index): bool
+    {
+        return true;
+    }
+
     public function verify(string $index, int $expectedDocuments): void
     {
         $this->calls[] = 'verify';

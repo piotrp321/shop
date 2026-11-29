@@ -11,8 +11,9 @@ use App\Catalog\Domain\Product\ProductStatus;
 
 /**
  * Settings and mapping of a physical product index. The hash of the definition (mapping, analysis and the sorting of
- * the index, without replicas and the refresh interval) is stored in the index's _meta.definition_hash, so an
- * index built from another definition is detected at setup and before switching the alias. The sorting is a static
+ * the index, without replicas and the refresh interval) is stored in the index's _meta.definition_hash and the version
+ * of its documents in _meta.document_version, so an index built from another definition or by code that writes other
+ * documents is detected at setup, before a write of a rebuild and before switching the alias ({@see isCurrent()}). The sorting is a static
  * setting of an index, so changing it takes a rebuild; the refresh interval is dynamic, setup applies it to the index
  * that exists.
  */
@@ -24,6 +25,16 @@ final readonly class ProductIndexDefinition
      * shards on one node cost more CPU (docs/features/search/spec.md, M3).
      */
     public const int SHARDS = 1;
+
+    /**
+     * The version of the format of the documents that {@see source()} and ProductDocumentBuilder write (not the `version`
+     * of a document, the time of its read). Raised with every change of a document that the mapping does not show (a
+     * field, a token, a derived value), so that a rebuild never activates an index written partly by another version of
+     * the code (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu"); ProductDocumentVersionTest pins the
+     * _source of each version. It is not part of the hash: an index without _meta.document_version was created before
+     * the field existed and holds the documents of version 1, so adding the field rebuilds nothing.
+     */
+    public const int DOCUMENT_VERSION = 1;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
@@ -58,7 +69,30 @@ final readonly class ProductIndexDefinition
 
     public function hash(): string
     {
-        return hash('sha256', json_encode([self::analysis(), self::mappings(), self::sorting()], \JSON_THROW_ON_ERROR));
+        return self::definitionHash();
+    }
+
+    /**
+     * Whether the _meta of an index says it was created from this definition for the documents of this version.
+     */
+    public static function isCurrent(mixed $meta): bool
+    {
+        return \is_array($meta) && ($meta['definition_hash'] ?? null) === self::definitionHash()
+            && self::DOCUMENT_VERSION === self::documentVersionOf($meta);
+    }
+
+    /**
+     * @return int|null the version of the documents of an index from its _meta: 1 without the field (an index created
+     *                  before it existed), null when the field is not a whole number
+     */
+    public static function documentVersionOf(mixed $meta): ?int
+    {
+        if (!\is_array($meta)) {
+            return null;
+        }
+        $version = $meta['document_version'] ?? 1;
+
+        return \is_int($version) ? $version : null;
     }
 
     /**
@@ -84,7 +118,7 @@ final readonly class ProductIndexDefinition
                 'analysis' => self::analysis(),
                 ...self::sorting(),
             ],
-            'mappings' => ['_meta' => ['definition_hash' => $this->hash()], ...self::mappings()],
+            'mappings' => ['_meta' => ['definition_hash' => $this->hash(), 'document_version' => self::DOCUMENT_VERSION], ...self::mappings()],
         ];
     }
 
@@ -208,6 +242,11 @@ final readonly class ProductIndexDefinition
     private static function isStringList(mixed $value): bool
     {
         return \is_array($value) && array_is_list($value) && array_all($value, static fn (mixed $item): bool => \is_string($item));
+    }
+
+    private static function definitionHash(): string
+    {
+        return hash('sha256', json_encode([self::analysis(), self::mappings(), self::sorting()], \JSON_THROW_ON_ERROR));
     }
 
     /**

@@ -249,7 +249,8 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertIn("products-rebuild", result.stdout)
         self.assertIn("the admin panel cannot create products until the build ends", result.stdout)
         self.assertNotIn("may be missing from the new index", result.stdout)
-        self.assertIn("no deployment until the Job ends", result.stdout)
+        self.assertIn("a deployment may run meanwhile", result.stdout)
+        self.assertIn("needs a new rebuild after it", result.stdout)
 
     def test_a_job_of_a_short_check_is_no_reason_to_refuse(self):
         result = self.run_script()

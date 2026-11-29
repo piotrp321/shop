@@ -178,7 +178,12 @@ IndexDocuments {
   potem `failed`. Błąd trwały (`SearchIndexError`, w tym nie zapisany dokument z bulka, nieznany typ, zła wiadomość) idzie od
   razu do `failed`. Routing: `IndexDocuments: indexing` (nie `DomainEvent`, więc poza outboxem).
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
-  --memory-limit=...`; liczba replik to ustawienie chartu (`workers.indexing.replicas`), `prefetch_count` 1. Worker nie
+  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu to `workers.indexing.replicas` chartu;
+  na serwerze zmienia ją w każdej chwili, także w trakcie przebudowy, `make -C infra/k8s indexing-scale REPLICAS=<n>` do
+  `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle, ile mieści budżet węzła), a Argo CD tych replik nie
+  przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
+  workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
+  `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
   obsługuje `outbox`, `events` ani transportów Postgresa, więc długa kolejka przebudowy nie opóźnia zdarzeń sklepu
   (webhooków, wygaszania zamówień). Każdy transport poza `failed` ma konsumenta (test chartu); nowy transport i worker trafiają
   do compose i chartu w tym samym PR co definicja transportu w `messenger.yaml` (`infra/k8s/CLAUDE.md`): transporty
@@ -226,8 +231,60 @@ w `DbalCatalogReset`) wykluczają się wzajemnie jedną regułą:
   operacja synchroniczna widzi albo wiersz (odmawia), albo, przy zajętej blokadzie, odmowa blokady; start asynchroniczny przy
   trwającej operacji synchronicznej nie dostaje blokady (odmowa), a po jej końcu widzi stan indeksu po niej. Nie ma kolejności,
   w której obie ruszają.
-- `setup`, `reset` i przebudowa synchroniczna odmawiają również podczas finalizacji (status `finalizing`…`activated` jest
-  aktywny), więc nie ścigają się z `activate` ani `deleteIndex`.
+- `reset` i przebudowa synchroniczna odmawiają również podczas finalizacji (status `finalizing`…`activated` jest
+  aktywny), więc nie ścigają się z `activate` ani `deleteIndex`. `setup` (Job `migrate` każdego wdrożenia) przy zajętej
+  blokadzie rozstrzyga po aktywnym przebiegu, nie po aliasie przebudowy:
+  - aktywny przebieg, którego indeks docelowy ma definicję i wersję formatu dokumentu tego kodu (`isCurrent`), i alias na
+    dokładnie jednym indeksie: sukces bez żadnej zmiany i bez sprawdzeń definicji aktywnego indeksu. Wdrożenie zgodne
+    przechodzi, a przebieg trwa dalej na nowych podach `worker-indexing`;
+  - aktywny przebieg, którego indeksu docelowego ten kod nie potwierdza (inna definicja, inna wersja formatu albo indeksu
+    już nie ma): odmowa (kod 1, bez zmian). Job `migrate` jest w fali 0, więc Argo CD nie uruchamia żadnego poda nowej
+    wersji, a przebieg kończy stara wersja. Wdrożenie niezgodne wymaga wcześniejszego końca przebiegu albo jego przerwania
+    (`catalog:reindex:abort`), potem ponowienia Joba (`make -C infra/k8s rerun JOB=migrate-…`);
+  - blokada bez aktywnego przebiegu (przebudowa, która właśnie startuje, zanim zapisze przebieg, a może zanim założy indeks
+    i alias przebudowy; przebudowa synchroniczna; inny `setup`; tworzenie produktu): nic nie potwierdza, jaki indeks
+    zapisze przebudowa, więc to odmowa, a Job ponawia pod (`backoffLimit`);
+  - brak aliasu, alias na innej liczbie indeksów niż jeden i `--recreate`: odmowa.
+  Wdrożenie, które restartuje Elasticsearch, może wyczerpać ponowienia paczek i zakończyć przebieg błędem (alias bez zmian,
+  przebudowę się ponawia).
+- Ograniczenie kolejności: Job `migrate` uruchamia migracje Doctrine przed `setup`, a odwrotna kolejność nie działa na
+  pustej bazie (blokada czyta tabelę przebiegów). Przy odmowie wdrożenia niezgodnego schemat nowej wersji jest już w bazie,
+  a stara wersja działa na nim do ponowienia Joba. Migracja wdrażana w trakcie przebudowy musi więc działać ze starą
+  wersją aplikacji (tylko dodaje: nowa tabela, kolumna z wartością domyślną albo dopuszczająca `NULL`). Migracja, której
+  stara wersja nie obsłuży (usunięcie albo zmiana nazwy kolumny, nowa kolumna `NOT NULL` bez wartości domyślnej), czeka na
+  koniec przebiegu.
+- Nowej przebudowy nie uruchamia się w trakcie wdrożenia (od startu Joba `migrate` do gotowości wszystkich podów nowej
+  rewizji): przebieg założony między `setup` a podmianą podów mógłby napisać stary kod. Zasadę egzekwuje runbook, nie
+  kod; gdyby przebieg mimo to powstał, paczka i finalizacja innej wersji kończą go błędem.
+
+**Wersja formatu dokumentu.** `ProductIndexDefinition::DOCUMENT_VERSION` (inna rzecz niż pole `version` dokumentu, czas
+odczytu) to wersja treści dokumentu, której mapping nie pokazuje (pole, token, wartość pochodna z
+`ProductDocumentBuilder` i `ProductIndexDefinition::source()`). Każdą jej zmianę wymusza test wzorcowy
+`ProductDocumentVersionTest`: przypięty `_source` produktu wzorcowego w `golden/product-document-v<wersja>.json`
+i skróty plików wydanych wersji (pliku wydanej wersji się nie edytuje). Indeks niesie ją w `_meta.document_version` obok
+`_meta.definition_hash`; nie wchodzi do skrótu, a indeks bez tego pola (założony, zanim powstało) ma wersję 1, więc samo
+wprowadzenie wersji nie wymaga przebudowy, a przebieg trwający w czasie tego wdrożenia idzie dalej. Indeks jest bieżący,
+gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Sprawdzają to:
+- `setup` przy aktywnym przebiegu (wyżej): wdrożenie, które nie potwierdza indeksu przebiegu, odmawia, więc kod innej
+  wersji nie pracuje obok przebiegu;
+- paczka, przed zapisem: indeks docelowy przebiegu innej wersji kończy przebieg `failed` (warunkowo, tylko z `producing`
+  albo `running`) i usuwa indeks, bez zapisu i bez rozliczenia;
+- finalizacja w `finalizing`: `verify` odrzuca indeks innej wersji, przebieg `failed`, indeks usunięty, alias bez zmian;
+- finalizacja wznowiona w `verified` albo `activating` (wdrożenie między etapami): przed przełączeniem aliasu indeks
+  docelowy jest czytany ponownie; inna wersja kończy przebieg `failed` (warunkowo, z etapu odczytanego), alias bez zmian
+  i oba indeksy zostają: równoległy handler wersji indeksu mógł właśnie przełączyć alias, więc indeksu docelowego się nie
+  usuwa (`setup` wypisuje go jako osierocony i zdejmuje z niego alias przebudowy). Gdy alias jest już na indeksie
+  docelowym, przebieg idzie dalej do `succeeded` bez względu na wersję: indeksu, na który przełączono alias, nic nie
+  oznacza jako nieudanego ani nie usuwa;
+- `setup` pod blokadą zgłasza aktywny indeks innej wersji jako nieaktualny.
+Zapis pojedynczy (produkt, cena, stan magazynowy, reindeks kategorii) nie sprawdza wersji i nie robi żadnego żądania poza
+`_bulk`: obok przebiegu pracuje tylko kod zgodny (odmowa `setup`), a dokument zapisany przez alias przebudowy do indeksu
+innej wersji trafia do indeksu, którego przebieg nigdy nie aktywuje. Zapisy nie czekają na przebudowę i z tego powodu nie
+trafiają do `failed`. Osierocony alias przebudowy (przebieg zakończony bez jego zdjęcia) zdejmuje `setup` pod blokadą.
+Wyścigi: mapping indeksu się nie zmienia, więc sprawdzenie i zapis porównują dwie stałe; paczka sprawdza przed zapisem,
+a finalizacja przed przełączeniem aliasu, które oczekuje poprzedniego indeksu. Sprawdzenia nie ma tylko kod sprzed tego
+mechanizmu: przy jego pierwszym wdrożeniu format dokumentu się nie zmienia (wersja 1), więc dokumenty starych podów są
+zgodne.
 
 **Rozliczenie paczki** (po udanym zapisie do ES, jedna krótka transakcja, bez operacji na ES w środku):
 
@@ -269,7 +326,7 @@ krótką transakcją, a każdy etap jest idempotentny, więc ponowienie wiadomo�
 
 | Status przy starcie | Co robi | Stan po awarii w tym miejscu |
 |---|---|---|
-| `finalizing` | porównuje `documents` z liczbą produktów katalogu (`SELECT count(*)`: w trakcie przebiegu blokada odmawia tworzenia produktów, a usuwania produktów nie ma), potem `verify(target, liczba produktów)` (przywraca `refresh_interval`, `refresh`, zdrowie, liczbę dokumentów, skrót definicji; idempotentne), potem status `verified` | powtórzony `verify`; niepowodzenie weryfikacji to `failed`, nowy indeks usunięty (nie wskazuje go alias), alias bez zmian |
+| `finalizing` | porównuje `documents` z liczbą produktów katalogu (`SELECT count(*)`: w trakcie przebiegu blokada odmawia tworzenia produktów, a usuwania produktów nie ma), potem `verify(target, liczba produktów)` (przywraca `refresh_interval`, `refresh`, zdrowie, liczbę dokumentów, skrót definicji i wersję formatu dokumentu; idempotentne), potem status `verified` | powtórzony `verify`; niepowodzenie weryfikacji to `failed`, nowy indeks usunięty (nie wskazuje go alias), alias bez zmian |
 | `verified` | status `activating` (zapis przed wysłaniem żądania) | bez zmiany aliasu |
 | `activating` | czyta `activeIndex()`. Równy `previous_index`: woła `activate(target, previous)` (jedno atomowe żądanie), potem czyta alias; nadal `previous_index` (przełączenie odrzucone albo niewysłane): błąd przejściowy, ponowienie etapu, nowy indeks zostaje. Równy `target_index`: alias już przełączony (żądanie zdążyło przed awarią albo zrobił to drugi handler). Inny: `failed`, oba indeksy zachowane, kod wyjścia 2. Nieczytelny: błąd przejściowy, ponowienie wiadomości od tego etapu | `activate` powtórzony nie przełączy dwa razy: oczekuje poprzedniego indeksu |
 | `activated` (alias na `target`) | `deleteIndex(previous)`, potem `succeeded`. Błąd usunięcia to ostrzeżenie (indeks osierocony), przebieg i tak `succeeded`, jak dziś | powtórzone usunięcie; brak indeksu (404) liczy się w `deleteIndex` jako usunięty |
@@ -408,7 +465,7 @@ odtworzona z przebiegiem w każdym etapie.
 | Producent zabity w trakcie rozsyłania | Przebieg `producing` bez heartbeatu; martwy po limicie; `abort` usuwa indeks; wysłane paczki kończą się bez zapisu |
 | RabbitMQ niedostępny przy produkcji | Przebieg `failed`, nowy indeks usunięty, alias bez zmian |
 | Wiadomości paczek utracone w brokerze | Przebieg nie dochodzi do kompletu; martwy po limicie heartbeatu; `abort` i powtórzenie od początku |
-| Jednoczesne `catalog:reindex` (sync/async), `setup`, `reset` | Wzajemnie wykluczone blokadą i wierszem przebiegu (wyżej); druga odmawia z przyczyną |
+| Jednoczesne `catalog:reindex` (sync/async), `setup`, `reset` | Wzajemnie wykluczone blokadą i wierszem przebiegu (wyżej); druga odmawia z przyczyną, poza `setup` przy aliasie na jednym indeksie (sukces bez zmian) |
 | Restart całego stosu w trakcie | Kolejka trwała, rejestr i finalizacja w Postgresie; przebieg kończy się, gdy workery wrócą |
 | Produkt zmieniony w trakcie przebiegu | Jak dziś (`docs/features/search/spec.md`, „Zapisy w trakcie przebudowy”): zapis pojedynczy idzie do aliasu i do aliasu przebudowy, więc trafia też do nowego indeksu; tworzenie produktu w trakcie przebiegu jest odrzucane (409 `search-rebuild-running`; tworzenie bez odmowy: #979) |
 
@@ -441,7 +498,12 @@ odtworzona z przebiegiem w każdym etapie.
    kończą przebieg poprawnie; alias zmienia się najwyżej raz, a `succeeded` nie jest nadpisany.
    Finalizacja nie opóźnia wiadomości `worker-commands`. Wersja dokumentu jest czasem sprzed odczytu migawek także w paczce.
 8. `abort` nie usuwa indeksu aliasu, nie ściga się z finalizacją, odmawia po `finalizing`.
-9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu.
+9. Przebudowa synchroniczna, asynchroniczna, `setup` i `reset` wykluczają się w obu kolejnościach startu; wyjątek: `setup`
+   przy aktywnym przebiegu, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie kończy się
+   sukcesem bez zmian (wdrożenie zgodne nie czeka na przebudowę). Wdrożenie niezgodne w trakcie przebiegu odmawia
+   w `setup`, także gdy blokada jest zajęta bez aktywnego przebiegu. Przebieg nie aktywuje indeksu, do którego pisał kod
+   innej definicji albo wersji formatu dokumentu: paczka i finalizacja (także wznowiona w `verified` albo `activating`)
+   odrzucają indeks docelowy innej wersji; indeks bez `_meta.document_version` ma wersję 1.
 10. `catalog:reindex` bez `--async` działa jak dziś; zdarzenia sklepu nie czekają na `indexing`.
 11. `make check` i testy API przechodzą; chart i compose mają `worker-indexing`; `generate-demo` kończy `--async --wait`.
 12. **Kryterium wydajnościowe** (zatwierdzone 2026-11-26 na podstawie

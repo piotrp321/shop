@@ -1,4 +1,4 @@
-"""The alert rules in the render (docs/features/deploy-ops/spec.md, O6): one PrometheusRule with eleven alerts where `alerts.enabled`,
+"""The alert rules in the render (docs/features/deploy-ops/spec.md, O6): one PrometheusRule with twelve alerts where `alerts.enabled`,
 and the rule WorkloadNotReady that looks for every Deployment and StatefulSet that the chart renders. What the expressions do is
 tested by promtool on the rules of this render (tests/alerts/alerts.test.yml, step alerts of scripts/check.sh)."""
 
@@ -8,7 +8,7 @@ import unittest
 from support import REPO, docs, name, of_kind
 
 ALERTS = ["BackupFailed", "BackupMissing", "BackupVerifyFailed", "BackupVerifyMissing", "RateLimitsOff", "MessagingUnhealthy", "OrderExpiryFailed", "OrderExpiryMissing",
-          "NodeDiskFull", "ClusterSilent", "WorkloadNotReady"]
+          "NodeDiskFull", "ClusterSilent", "WorkloadNotReady", "IndexingReplicasAboveMaximum"]
 BACKUP_ALERTS = ALERTS[:4]
 ORDER_EXPIRY_MISSING = "30 * 60"  # seconds: six periods of the schedule of order-expiry (docs/features/async-reliability/spec.md, W9)
 RATE_LIMITS_OFF = "17 * 60"  # seconds: three periods of the schedule of rate-limit-check and two minutes (docs/features/abuse-limits/spec.md, L12)
@@ -37,7 +37,7 @@ def absent_of(expr):
 
 
 class RenderTest(unittest.TestCase):
-    def test_prod_has_one_prometheus_rule_with_the_eleven_alerts(self):
+    def test_prod_has_one_prometheus_rule_with_the_twelve_alerts(self):
         found = of_kind("prod-backup", "PrometheusRule")
         self.assertEqual(1, len(found))
         self.assertEqual("monitoring.coreos.com/v1", found[0]["apiVersion"])
@@ -138,6 +138,21 @@ class RenderTest(unittest.TestCase):
         # The thresholds of the others stay as they were.
         self.assertIn("26 * 3600", rules()["BackupMissing"]["expr"])
         self.assertIn(f"> {RATE_LIMITS_OFF}", rules()["RateLimitsOff"]["expr"])
+
+    def test_the_replicas_of_worker_indexing_above_the_maximum_are_an_alert_with_the_maximum_of_the_render(self):
+        # The replicas are set on the cluster (make indexing-scale), Argo CD does not restore them, so a deploy that lowers
+        # workers.indexing.maxReplicas leaves them above it: the rule compares them with the maximum of the same render as the annotation
+        # shop/max-replicas of the Deployment (kube-state-metrics does not export annotations).
+        for case in ("prod-backup", "prod-nobackup", "ci-alerts"):
+            deployment = [d for d in of_kind(case, "Deployment") if name(d) == "worker-indexing"][0]
+            maximum = deployment["metadata"]["annotations"]["shop/max-replicas"]
+            rule = rules(case)["IndexingReplicasAboveMaximum"]
+            self.assertRegex(rule["expr"], r'^max by \(namespace, deployment\) \(kube_deployment_spec_replicas\{namespace="shop", deployment="worker-indexing"\}\)\s*>\s*' + maximum + "$", case)
+            self.assertEqual("warning", rule["labels"]["severity"], case)
+            self.assertEqual("10m", rule["for"], case)
+            self.assertIn("make -C infra/k8s indexing-scale", rule["annotations"]["description"], case)
+            self.assertIn(f"({maximum})", rule["annotations"]["description"], case)
+        self.assertEqual("8", [d for d in of_kind("prod-backup", "Deployment") if name(d) == "worker-indexing"][0]["metadata"]["annotations"]["shop/max-replicas"])
 
     def test_the_disk_alert_leaves_out_the_temporary_file_systems(self):
         expr = rules()["NodeDiskFull"]["expr"]

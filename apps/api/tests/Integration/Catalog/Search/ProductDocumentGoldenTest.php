@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Integration\Catalog\Search;
+
+use App\Cart\Infrastructure\Catalog\QueryBusProductOfferFacts;
+use App\Catalog\Application\Port\ProductSearchSource;
+use App\Catalog\Application\Search\ProductDocumentBuilder;
+use App\Catalog\Application\Search\ProductIndexing;
+use App\Catalog\Application\Search\ReindexOutcome;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Tests\Factory\CategoryFactory;
+use App\Tests\Factory\ProductFactory;
+use App\Tests\Factory\VariantPriceRecordFactory;
+use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\InMemory\FixedCatalogClock;
+use Doctrine\ORM\EntityManagerInterface;
+use Elastic\Elasticsearch\Response\Elasticsearch;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Zenstruck\Foundry\Test\Factories;
+
+/**
+ * The _source that Elasticsearch stores for the reference product, read back after a single write through the real
+ * source of Catalog (its SQL), the real offer of Cart and the real indexer, is the golden document of the current
+ * DOCUMENT_VERSION (tests/Unit/Catalog/Search/golden, ProductDocumentVersionTest): a change of the document anywhere on
+ * that path, not only in ProductDocumentBuilder or ProductIndexDefinition::source(), takes a new version.
+ */
+final class ProductDocumentGoldenTest extends KernelTestCase
+{
+    use Factories;
+    use UsesTemporarySearchAlias;
+
+    private const string ROOT = '00000000-0000-4000-8000-000000000001';
+    private const string CHILD = '00000000-0000-4000-8000-000000000002';
+    private const string LEAF = '00000000-0000-4000-8000-000000000003';
+    private const string SIBLING = '00000000-0000-4000-8000-000000000004';
+    private const string OTHER_ROOT = '00000000-0000-4000-8000-000000000005';
+    private const string PRODUCT = '0198a1f0-0000-7000-8000-000000000001';
+    private const string BLACK_42 = '10000000-0000-4000-8000-000000000001';
+    private const string BLACK_43 = '10000000-0000-4000-8000-000000000002';
+    private const string WHITE_42 = '10000000-0000-4000-8000-000000000003';
+
+    protected function setUp(): void
+    {
+        $this->maintenance()->setup();
+    }
+
+    public function testTheSourceStoredForTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
+    {
+        $this->createReferenceProduct();
+
+        self::assertSame(ReindexOutcome::Indexed, $this->indexing()->reindex(self::PRODUCT));
+
+        $golden = json_decode((string) file_get_contents(\sprintf('%s/../../../Unit/Catalog/Search/golden/product-document-v%d.json', __DIR__, ProductIndexDefinition::DOCUMENT_VERSION)), true, flags: \JSON_THROW_ON_ERROR);
+        $stored = self::esClient()->get(['index' => $this->alias(), 'id' => self::PRODUCT]);
+        \assert($stored instanceof Elasticsearch);
+        self::assertSame($golden, $stored->asArray()['_source'] ?? null, 'The _source of a search document changed: raise ProductIndexDefinition::DOCUMENT_VERSION (ProductDocumentVersionTest says how).');
+    }
+
+    private function createReferenceProduct(): void
+    {
+        $entityManager = $this->entityManager();
+        $categories = new DoctrineCategoryRepository($entityManager);
+        $root = CategoryFactory::createOne(['id' => self::ROOT, 'name' => 'Kosmetyki']);
+        $categories->save($root);
+        $child = CategoryFactory::createOne(['id' => self::CHILD, 'name' => 'Do ciała', 'parent' => $root]);
+        $categories->save($child);
+        $leaf = CategoryFactory::createOne(['id' => self::LEAF, 'name' => 'Żele', 'parent' => $child]);
+        $categories->save($leaf);
+        $sibling = CategoryFactory::createOne(['id' => self::SIBLING, 'name' => 'Pielęgnacja', 'parent' => $root]);
+        $categories->save($sibling);
+        $other = CategoryFactory::createOne(['id' => self::OTHER_ROOT, 'name' => 'Promocje']);
+        $categories->save($other);
+
+        $product = ProductFactory::createOne([
+            'id' => self::PRODUCT,
+            'name' => 'Żel do mycia',
+            'slug' => 'zel-do-mycia',
+            'shortDescription' => 'Delikatny żel',
+            'mainCategory' => $leaf,
+            'additionalCategories' => [$sibling, $other],
+            'variantAxes' => ['Kolor', 'Rozmiar'],
+            'variants' => [
+                ['id' => self::BLACK_42, 'values' => ['czarne', '42']],
+                ['id' => self::BLACK_43, 'values' => ['czarne', '43']],
+                ['id' => self::WHITE_42, 'values' => ['Białe', '42']],
+            ],
+        ]);
+        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
+        $entityManager->getConnection()->executeStatement(
+            'UPDATE catalog_product SET images = ?::jsonb WHERE id = ?',
+            [json_encode([['key' => 'originals/abc.jpg', 'alt' => 'Przód']], \JSON_THROW_ON_ERROR), self::PRODUCT],
+        );
+        // Bought: priced and in stock; priced but sold out; the third variant has no price.
+        VariantPriceRecordFactory::store($entityManager, ['variantId' => self::BLACK_42, 'gross' => 19_900]);
+        StockFixture::stock($entityManager->getConnection(), 3, variantId: self::BLACK_42);
+        VariantPriceRecordFactory::store($entityManager, ['variantId' => self::BLACK_43, 'gross' => 24_900]);
+        StockFixture::stock($entityManager->getConnection(), 0, variantId: self::BLACK_43);
+    }
+
+    private function indexing(): ProductIndexing
+    {
+        $container = self::getContainer();
+        $source = $container->get(ProductSearchSource::class);
+        self::assertInstanceOf(ProductSearchSource::class, $source);
+        $queryBus = $container->get('query.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $queryBus);
+
+        return new ProductIndexing(
+            $source,
+            new QueryBusProductOfferFacts($queryBus),
+            new ElasticsearchProductIndexer(self::clientFactory()->create(2.0), $this->alias()),
+            new ProductDocumentBuilder(),
+            // The version of the golden document: 1_762_400_000_123_456 microseconds.
+            new FixedCatalogClock(new \DateTimeImmutable('@1762400000.123456')),
+        );
+    }
+
+    private function entityManager(): EntityManagerInterface
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+
+        return $entityManager;
+    }
+}

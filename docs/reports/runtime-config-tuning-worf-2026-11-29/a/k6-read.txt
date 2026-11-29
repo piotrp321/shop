@@ -1,0 +1,24 @@
+time="2026-11-29T13:09:06Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 196 purchasable variants, 85 options, 3 price windows" source=console
+
+Ramp: by step
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+step 0 (5/s)          299       4.98     150.5    492.4    995.3    0%       0      0
+step 1 (10/s)         598       9.97     46.9     355.4    663.9    0%       0      0
+step 2 (15/s)         897       14.95    39.4     316.7    509.9    0%       0      0
+step 3 (20/s)         1198      19.97    39.4     295      494.4    0%       0      0
+
+Ramp: reads and carts
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+read                  2992      12.47    43.1     343.1    576.4    0%       0      0
+cart                  0         0        0        0        0        0%       0      0
+home                  325       1.35     43.8     87       125.7    0%       0      0
+category              666       2.77     84.1     247.5    317.9    0%       0      0
+product               1116      4.65     5.6      62.2     103.9    0%       0      0
+search                445       1.85     172.5    401.4    696.8    0%       0      0
+search_filtered       440       1.83     273.1    552.7    844.6    0%       0      0
+cart_add              0         0        0        0        0        0%       0      0
+cart_read             0         0        0        0        0        0%       0      0
+cart_page             0         0        0        0        0        0%       0      0
+
+saturated: no, the ramp ended first; max sustained 19.97 iterations/s; steady rate 13; dropped iterations 0
+##K6 read exit=0

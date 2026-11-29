@@ -43,8 +43,13 @@ serwera” i „Smoke test i check”).
   jedyny worker, którego liczbę replik ustawia chart (`workers.indexing.replicas`, domyślnie 1; paczki pełnej przebudowy
   idą równolegle na wszystkich replikach). Pozostałe workery mają jedną replikę. Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
-  `test_prod_fits_the_server` pilnuje, że także cztery repliki mieszczą się w budżecie węzła `prod`. Zmiana
-  liczby replik na serwerze to zmiana wartości i wdrożenie, nie `kubectl scale` (Argo CD ją cofnie).
+  `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
+  na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
+  i `RespectIgnoreDifferences` aplikacji `shop`, jedyny taki wyjątek), a `workers.indexing.replicas` działa tylko przy
+  zakładaniu Deploymentu. Każde inne pole i każdy inny Deployment Argo CD przywraca z gita. Wdrożenie, które obniża
+  `workers.indexing.maxReplicas` albo zasoby czy budżet workera, poprzedza zmniejszenie replik (`indexing-scale REPLICAS=<najwyżej
+  nowe maksimum>`, po zgodzie): po wdrożeniu repliki ponad maksimum zostają w klastrze (pilnuje tego alert
+  `IndexingReplicasAboveMaximum`, ostrzega `status`).
 - Nocne kopie zapasowe (CronJob `backup`: restic do Cloudflare R2) to funkcja tylko środowiska wdrożeniowego: compose się
   nie zmienia, a obrazy `restic/restic` i `rclone/rclone` w `images.*` chartu nie mają w nim odpowiednika (digest jak
   wyżej). Sekret `shop-backup` tworzy raz `make -C infra/k8s seal-secrets WHAT=backup`; hasło restic użytkownik trzyma
@@ -98,7 +103,8 @@ serwera” i „Smoke test i check”).
   Skrypty `reinitialize`, `restore`, `create-admin`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
-    zmienia, bez gwarancji „dokładnie raz”), `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
+    zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
+    `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
     webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
@@ -111,8 +117,9 @@ serwera” i „Smoke test i check”).
     wyszukiwarki przy otwartym sklepie i przepina na niego alias; Job woła `catalog:reindex --async --wait`, a paczki zapisują
     repliki `worker-indexing`, więc cel odmawia bez gotowej repliki; zmiany zapisane w trakcie budowy trafiają też do nowego
     indeksu, więc przebudowa pod ruchem jest dozwolona, a dodawanie produktów w panelu jest w jej trakcie wstrzymane
-    (409 `search-rebuild-running`); w trakcie przebudowy nie uruchamia się
-    wdrożenia, bo jego Job `migrate` kończy się błędem; zgoda nazywa operację i host).
+    (409 `search-rebuild-running`); wdrożenie zgodne w trakcie przebudowy przechodzi (`setup` Joba `migrate` nic nie
+    zmienia), niezgodne (inna definicja indeksu albo format dokumentu) odmawia w `setup`; agent nie uruchamia `reindex`
+    w trakcie wdrożenia (runbook), a liczbę konsumentów zmienia `indexing-scale`; zgoda nazywa operację i host).
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`) i `backups` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
@@ -133,7 +140,7 @@ serwera” i „Smoke test i check”).
   woła je `smoke.sh` (test dymny działa też w trakcie przebiegu AO). `kubeconfig`
   dopisuje bezwzględną ścieżkę `KUBE_DIR` do rejestru `~/.local/state/shop-ops/kube-dirs`.
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
-  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` (tylko po zgodzie, `HOST`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
+  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
   zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex` i `measure`;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda

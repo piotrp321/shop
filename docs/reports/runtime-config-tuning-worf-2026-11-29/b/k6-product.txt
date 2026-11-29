@@ -1,0 +1,28 @@
+time="2026-11-29T13:17:22Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 165 purchasable variants, 44 options, 3 price windows" source=console
+
+Ramp: by step
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+step 0 (10/s)         299       9.97     5.8      77.3     86       0%       0      0
+step 1 (20/s)         595       19.83    4.8      7        8.4      0%       0      0
+step 2 (30/s)         895       29.83    4.7      7.2      8.6      0%       0      0
+step 3 (40/s)         1195      39.83    4.3      6.3      7.1      0%       0      0
+step 4 (50/s)         1495      49.83    4.3      6.8      8.2      0%       0      0
+step 5 (60/s)         1795      59.83    4.6      7.2      8.8      0%       0      0
+step 6 (70/s)         2095      69.83    4.4      6.6      8.1      0%       0      0
+step 7 (80/s)         2395      79.83    4.1      6.3      7.4      0%       0      0
+
+Ramp: reads and carts
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+read                  10764     44.85    4.4      6.9      9.4      0%       0      0
+cart                  0         0        0        0        0        0%       0      0
+home                  0         0        0        0        0        0%       0      0
+category              0         0        0        0        0        0%       0      0
+product               10764     44.85    4.4      6.9      9.4      0%       0      0
+search                0         0        0        0        0        0%       0      0
+search_filtered       0         0        0        0        0        0%       0      0
+cart_add              0         0        0        0        0        0%       0      0
+cart_read             0         0        0        0        0        0%       0      0
+cart_page             0         0        0        0        0        0%       0      0
+
+saturated: no, the ramp ended first; max sustained 79.83 iterations/s; steady rate 55; dropped iterations 0
+##K6 product exit=0

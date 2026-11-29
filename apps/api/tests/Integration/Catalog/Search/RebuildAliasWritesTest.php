@@ -15,6 +15,7 @@ use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
+use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\FixedCatalogClock;
@@ -301,6 +302,35 @@ final class RebuildAliasWritesTest extends TestCase
 
         self::assertSame([], $outcome['failures'], 'The writer had failures (a message in failed).');
         self::assertGreaterThan(0, $writesDuringRebuilds, 'No write fell into a rebuild.');
+    }
+
+    public function testASingleWriteReachesTheRebuildIndexWithoutReadingItsVersionAndNeverWaitsForIt(): void
+    {
+        // A single write makes no request besides its bulk: it neither reads the index of the rebuild alias nor waits
+        // for a rebuild. An incompatible deployment never runs beside a rebuild (setup in the Job migrate refuses it), and
+        // a batch or the finalization ends a run on an index of another version, so this write only goes into an index
+        // that is never activated.
+        $previous = $this->maintenance()->activeIndex();
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $this->change(self::IDS[0], 'Written beside a rebuild of another version');
+
+        self::assertSame('Written beside a rebuild of another version', $this->nameIn($previous, self::IDS[0]));
+        self::assertSame('Written beside a rebuild of another version', $this->nameIn($new, self::IDS[0]));
+    }
+
+    public function testASingleWriteReachesTheIndexOfARebuildStartedBeforeTheDocumentVersionExisted(): void
+    {
+        // The first deployment of the document version: the index of a rebuild that runs has no document_version.
+        $previous = $this->maintenance()->activeIndex();
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, null);
+
+        $this->change(self::IDS[0], 'Written during an older rebuild');
+
+        self::assertSame('Written during an older rebuild', $this->nameIn($new, self::IDS[0]));
+        self::assertSame('Written during an older rebuild', $this->nameIn($previous, self::IDS[0]));
     }
 
     private function change(string $id, string $name): void

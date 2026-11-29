@@ -29,7 +29,7 @@ KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0
 # the NetworkPolicy shop-closed answers with STUB_CLOSED, the lock demo-data-lock with STUB_LOCK, the Jobs initialize with STUB_INIT_JOBS (one name per line, the newest last) and their log with STUB_INIT_LOG
 # (nothing with STUB_INIT_NO_PODS), the Jobs with the types of their true conditions with STUB_JOB_STATES ("<name> <types>" lines),
 # the Secret of the photo pool that the CronJob demo-data reads with STUB_PHOTO_SECRET (demo-photos) and that Secret with
-# STUB_SECRET.
+# STUB_SECRET; the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
 SSH = r"""#!/bin/sh
 printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 n="$(wc -l < "$STUB_LOG" | tr -d ' ')"
@@ -41,6 +41,7 @@ case "$*" in
   *kubectl*)
     case "$*" in *"${STUB_FAIL_MATCH:-@@never@@}"*) echo "stub: failing" >&2; exit 1 ;; esac
     case "$*" in
+      *"get deployment worker-indexing"*) printf '%s' "${STUB_INDEXING-4 8}" ;;
       *"get networkpolicy shop-closed"*) printf '%s' "${STUB_CLOSED:-}" ;;
       *"get configmap demo-data-lock"*) printf '%s' "${STUB_LOCK:-}" ;;
       *"get jobs -l app.kubernetes.io/name=initialize"*) printf '%s' "${STUB_INIT_JOBS-initialize-3fa9c1d2e4
@@ -310,8 +311,8 @@ class KubeDirRegistry(ServerScripts):
 class Status(ServerScripts):
     # The reads of the state of the demo data that follow the logs of the failed jobs: the rule, the lock, the states of the Jobs, the
     # Secret of the photo pool (its name in the CronJob, then the Secret), the Jobs initialize and the log of the newest one
-    # (tests/test_demo_data_state.py has their results).
-    DEMO_READS = 7
+    # (tests/test_demo_data_state.py has their results), and the read of the replicas of worker-indexing.
+    DEMO_READS = 8
 
     FAILED_JOBS = "backup-29000000 True\nbackup-verify-29000001 \nbackup-verify-29000002 True\n"
 
@@ -390,6 +391,33 @@ class Status(ServerScripts):
         self.assertIn("could not read log of the failed job backup-29000000", result.stderr)
         self.assertIn("could not read log of the failed job backup-verify-29000002", result.stderr)
         self.assertEqual(2, len([call for call in self.calls() if "--all-containers" in call]))
+
+    def test_it_prints_the_replicas_of_worker_indexing_against_the_maximum(self):
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING="4 8")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("worker-indexing: 4/8\n", result.stdout)
+        self.assertNotIn("WARNING", result.stdout)
+        self.assertIn("-n shop get deployment worker-indexing -o", "".join(self.calls()))
+
+    def test_replicas_above_the_maximum_are_a_warning_that_says_what_to_do(self):
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING="8 4")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("worker-indexing: 8/4", result.stdout)
+        self.assertIn("WARNING", result.stdout)
+        self.assertIn("indexing-scale", result.stdout)
+
+    def test_a_deployment_without_the_annotation_is_a_readable_line_not_a_failure(self):
+        for read in ("4", "4 ", "4 eight"):
+            with self.subTest(read=read):
+                result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING=read)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertIn("worker-indexing: 4/? (no annotation shop/max-replicas", result.stdout)
+
+    def test_a_failing_read_of_worker_indexing_is_reported_and_the_others_still_run(self):
+        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_FAIL_MATCH="get deployment worker-indexing")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("could not read the replicas of worker-indexing", result.stderr)
+        self.assertIn("no failed jobs", result.stdout)
 
     def test_bad_hosts_are_refused(self):
         for host in self.BAD_HOSTS:
