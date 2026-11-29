@@ -41,7 +41,7 @@
 # CronJob reindex rebuilds the search index and the API lists as many products as before); then, with worker-indexing scaled to zero, a
 # run of catalog:reindex --async --batch-size 1 waits in the queue while the chart is upgraded to the revision r5 (the Job migrate with
 # catalog:search-index:setup completes, the run is still active), two replicas take the batches, and the run succeeds with the alias on
-# the new index and a document per product; and a run whose index gets _meta.document_version 2 (an index of another version of the
+# the new index and a document per product; and a run whose index gets _meta.document_version 99 (an index of another version of the
 # code) fails with the alias on the previous index and its index deleted (docs/features/async-indexing/spec.md). The upgrades r3 and r4
 # go on from the revision the cluster serves then. The last phase runs the demo data
 # generator through make generate PROFILE=small (docs/features/demo-scale/spec.md): it
@@ -532,8 +532,8 @@ check_deploy_during_rebuild() {
   wait_ready "upgrade r5 during a rebuild"
   serving_revision=r5
 }
-# An index of another version of the documents (B): the run is started as in A, the index it builds gets _meta.document_version 2 (as if
-# another version of the code had created it); while the run still waits in the queue, setup (the command of the Job migrate) must refuse
+# An index of another version of the documents (B): the run is started as in A, the index it builds gets _meta.document_version 99 (as if
+# another version of the code had created it; 99 is a version no code writes, so the check holds whatever DOCUMENT_VERSION is); while the run still waits in the queue, setup (the command of the Job migrate) must refuse
 # the deployment as incompatible; then one replica takes the batches: the run must end failed, the alias must stay on the index it was on,
 # and the index of the run must be deleted.
 check_rebuild_of_another_document_version() {
@@ -542,8 +542,8 @@ check_rebuild_of_another_document_version() {
   rebuild_run="$(start_rebuild)" || return 1
   rebuild_target="$(run_field "$rebuild_run" target_index)"
   [ -n "$rebuild_target" ] && [ "$rebuild_target" != "$index_before" ] || { echo "smoke: the run $rebuild_run has the index '$rebuild_target' (the alias is on $index_before)" >&2; return 1; }
-  es_set_document_version "$rebuild_target" 2 > /dev/null || { echo "smoke: _meta.document_version of $rebuild_target could not be set to 2" >&2; return 1; }
-  echo "ok: the index $rebuild_target of the run $rebuild_run has the document version 2, the alias products is on $index_before"
+  es_set_document_version "$rebuild_target" 99 > /dev/null || { echo "smoke: _meta.document_version of $rebuild_target could not be set to 99" >&2; return 1; }
+  echo "ok: the index $rebuild_target of the run $rebuild_run has the document version 99, the alias products is on $index_before"
   # The run waits in the queue (no replica), so setup, the command of the Job migrate, meets it for sure: a deployment of a version
   # that cannot confirm the index of the run is refused, so Argo CD would start none of its pods.
   if setup_output="$(kc exec deployment/api -- bin/console catalog:search-index:setup 2>&1)"; then

@@ -28,7 +28,9 @@ use Zenstruck\Foundry\Test\Factories;
  * The _source that Elasticsearch stores for the reference product, read back after a single write through the real
  * source of Catalog (its SQL), the real offer of Cart and the real indexer, is the golden document of the current
  * DOCUMENT_VERSION (tests/Unit/Catalog/Search/golden, ProductDocumentVersionTest): a change of the document anywhere on
- * that path, not only in ProductDocumentBuilder or ProductIndexDefinition::source(), takes a new version.
+ * that path, not only in ProductDocumentBuilder or ProductIndexDefinition::source(), takes a new version. Like the golden
+ * file, it holds what Elasticsearch stores: name_order is not in it (the mapping excludes it from the _source), a test
+ * of its own reads it from the doc values (ProductIndexDefinitionTest).
  */
 final class ProductDocumentGoldenTest extends KernelTestCase
 {
@@ -91,7 +93,8 @@ final class ProductDocumentGoldenTest extends KernelTestCase
                 ['id' => self::WHITE_42, 'values' => ['Białe', '42']],
             ],
         ]);
-        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
+        new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable('@1762302400'));
+        // updated_at of the golden document: 1_762_302_400_000_000 microseconds, the time of the save above; product_version is 1.
         $entityManager->getConnection()->executeStatement(
             'UPDATE catalog_product SET images = ?::jsonb WHERE id = ?',
             [json_encode([['key' => 'originals/abc.jpg', 'alt' => 'Przód']], \JSON_THROW_ON_ERROR), self::PRODUCT],

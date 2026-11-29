@@ -262,9 +262,12 @@ odczytu) to wersja treści dokumentu, której mapping nie pokazuje (pole, token,
 `ProductDocumentBuilder` i `ProductIndexDefinition::source()`). Każdą jej zmianę wymusza test wzorcowy
 `ProductDocumentVersionTest`: przypięty `_source` produktu wzorcowego w `golden/product-document-v<wersja>.json`
 i skróty plików wydanych wersji (pliku wydanej wersji się nie edytuje). Indeks niesie ją w `_meta.document_version` obok
-`_meta.definition_hash`; nie wchodzi do skrótu, a indeks bez tego pola (założony, zanim powstało) ma wersję 1, więc samo
-wprowadzenie wersji nie wymaga przebudowy, a przebieg trwający w czasie tego wdrożenia idzie dalej. Indeks jest bieżący,
-gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Sprawdzają to:
+`_meta.definition_hash`; nie wchodzi do skrótu, a indeks bez tego pola (założony, zanim powstało) ma wersję 1, więc dla
+kodu w wersji 2 nie jest bieżący: `setup` zgłasza go jako nieaktualny, a przebieg na nim kończy się jak na indeksie innej
+wersji. Indeks jest bieżący, gdy skrót i wersja są równe wartościom kodu (`isCurrent`). Wersja 2 to pola listy
+produktów panelu (`name_order`, `updated_at`, `has_images`, `product_version`). Wzorzec przypina to, co Elasticsearch
+przechowuje w `_source`, czyli dokument z `source()` bez pól z `_source.excludes` mapowania (`name_order` jest tylko
+w doc values i ma własne testy). Sprawdzają to:
 - `setup` przy aktywnym przebiegu (wyżej): wdrożenie, które nie potwierdza indeksu przebiegu, odmawia, więc kod innej
   wersji nie pracuje obok przebiegu;
 - paczka, przed zapisem: indeks docelowy przebiegu innej wersji kończy przebieg `failed` (warunkowo, tylko z `producing`
@@ -283,8 +286,8 @@ innej wersji trafia do indeksu, którego przebieg nigdy nie aktywuje. Zapisy nie
 trafiają do `failed`. Osierocony alias przebudowy (przebieg zakończony bez jego zdjęcia) zdejmuje `setup` pod blokadą.
 Wyścigi: mapping indeksu się nie zmienia, więc sprawdzenie i zapis porównują dwie stałe; paczka sprawdza przed zapisem,
 a finalizacja przed przełączeniem aliasu, które oczekuje poprzedniego indeksu. Sprawdzenia nie ma tylko kod sprzed tego
-mechanizmu: przy jego pierwszym wdrożeniu format dokumentu się nie zmienia (wersja 1), więc dokumenty starych podów są
-zgodne.
+mechanizmu, więc wdrożenie, które go wprowadza razem z wersją 2, nie jest przed przebiegiem trwającym w jego czasie
+chronione: nowej przebudowy w czasie wdrożenia się nie uruchamia (wyżej).
 
 **Rozliczenie paczki** (po udanym zapisie do ES, jedna krótka transakcja, bez operacji na ES w środku):
 

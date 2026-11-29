@@ -175,13 +175,17 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame([$index], $this->aliasTargets());
     }
 
-    public function testIndexCreatedBeforeTheDocumentVersionExistedIsCurrentSoTheVersionForcesNoRebuild(): void
+    public function testIndexCreatedBeforeTheDocumentVersionExistedHoldsVersionOneSoItIsReportedAsOutdatedAndLeftAlone(): void
     {
+        // Without _meta.document_version the index holds the documents of version 1; this code writes version 2.
         $this->maintenance()->setup();
         [$index] = $this->aliasTargets();
         IndexMeta::setDocumentVersion(self::esClient(), $index, null);
 
-        self::assertNull($this->maintenance()->setup()->outdatedIndex);
+        $result = $this->maintenance()->setup();
+
+        self::assertSame($index, $result->outdatedIndex);
+        self::assertSame([$index], $this->aliasTargets());
     }
 
     public function testIndexWithMoreThanOneShardIsReportedAsOutdatedAndLeftAlone(): void

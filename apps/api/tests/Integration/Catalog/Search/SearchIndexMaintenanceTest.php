@@ -287,13 +287,16 @@ final class SearchIndexMaintenanceTest extends TestCase
         $this->maintenance()->verify($new, 0);
     }
 
-    public function testVerifyAcceptsAnIndexCreatedBeforeTheDocumentVersionExisted(): void
+    public function testVerifyRejectsAnIndexCreatedBeforeTheDocumentVersionExistedAsVersionOne(): void
     {
+        // An index without _meta.document_version holds the documents of version 1, not those of this code (version 2).
         $new = $this->maintenance()->createIndex();
         IndexMeta::setDocumentVersion(self::esClient(), $new, null);
 
+        $this->expectException(SearchIndexError::class);
+        $this->expectExceptionMessage('document version');
+
         $this->maintenance()->verify($new, 0);
-        $this->addToAssertionCount(1);
     }
 
     public function testVerifyRejectsAMissingIndex(): void
