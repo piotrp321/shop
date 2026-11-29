@@ -18,8 +18,9 @@ fali z listą `parallel_with` mogą iść naraz. Plan jest dokumentem roboczym: 
 | 4 | PERF-6-4 (tylko po decyzji w bramie A; bez niej oznaczone jako pominięte) | |
 | 5 | PERF-6-6 | |
 | 6 | PERF-6-7 | |
-| 7 | PERF-6-8, PERF-6-9 | |
-| 8 | PERF-6-10 | |
+| 7 | PERF-6-8 | |
+| 8 | PERF-6-9 | |
+| 9 | PERF-6-10 | |
 
 Kolumnę „Status” (zmergowane do gałęzi epiku, commit) uzupełnia sesja orkiestrująca po merge'u gałęzi zadania.
 
@@ -35,6 +36,8 @@ właściciel w bramie A.
   finalizacja) i `docs/features/search/spec.md`.
 - PERF-6-6, PERF-6-7, PERF-6-8: `apps/api/config/packages/messenger.yaml`, `infra/docker-compose.yml`, chart
   (`values.yaml`, workery) oraz `apps/api/CLAUDE.md`.
+- PERF-6-8 przed PERF-6-9: oba zmieniają konfigurację kolejek bazy w `apps/api/config/services.yaml` (`redeliver_timeouts`
+  i próg wieku `indexing_category`).
 - PERF-6-3 i PERF-6-4 przed PERF-6-6: wsad zdarzeń używa wersji z sekwencji i tych samych plików Catalog
   (`ProductIndexing`, źródło migawek).
 
@@ -97,15 +100,16 @@ specyfikacji:
     },
     {
       "id": "PERF-6-2",
-      "title": "Tworzenie produktu w trakcie przebudowy: uzgodnienie zbioru zamiast odmowy (F1, D8)",
-      "scope": "Spec: „Uzgodnienie zbioru (D8)”, F1, kryteria 1 i 2. apps/api Catalog: uzgodnienie porcjami w verify przebudowy asynchronicznej (etap finalizing) i synchronicznej zamiast dokładnej liczby; dopisywanie braków przez ProductBatchIndexer; dokument bez produktu = failed; limit czasu app.search.reconcile_timeout; log wyniku. CreateProductHandler bez blokady przebudowy i bez SearchIndexRebuildRunning; typ search-rebuild-running usunięty z kontraktu panelu (make -C apps/api openapi, make api-client) i od wołających (git grep: e2e/, load/, infra/k8s/smoke/, komunikat celu reindex). Przeniesienie do specyfikacji ustaleń z „Część zrealizowana: stan kodu wobec specyfikacji”. Pomiar kosztu uzgodnienia na lokalnym medium.",
+      "title": "Tworzenie produktu w trakcie przebudowy: dziennik utworzeń i okno przełączenia zamiast odmowy (F1, D8)",
+      "scope": "Spec: „Kompletność przy tworzeniu w trakcie przebudowy (D8)”, F1, kryteria 1 i 2. apps/api Catalog: tabela catalog_search_rebuild_created (migracja); CreateProductHandler przy fałszywym tryShareInTransaction() bierze współdzieloną blokadę transakcji drugiego klucza (K2) i dopisuje identyfikator do dziennika zamiast SearchIndexRebuildRunning; okno przełączenia pod wyłączną K2 (dziennik, _mget i zapis braków przez ProductBatchIndexer, _refresh, _count wobec count(*), activate, czyszczenie dziennika) w etapie activating przebudowy asynchronicznej i przed activate synchronicznej; verify w etapie finalizing bez sprawdzenia liczby, bez porównania documents z count(*). Typ search-rebuild-running usunięty z kontraktu panelu (make -C apps/api openapi, make api-client) i od wołających (git grep: e2e/, load/, infra/k8s/smoke/, komunikat celu reindex). Przeniesienie do specyfikacji ustaleń z „Część zrealizowana: stan kodu wobec specyfikacji”. Pomiar czasu okna i oczekiwania tworzenia na lokalnym medium.",
       "acceptance_criteria": [
-        "TDD: testy uzgodnienia przed implementacją nie przechodzą, po niej przechodzą (komendy i wyniki obu uruchomień w raporcie)",
-        "Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej (identyfikator przed i za kursorem producenta, w trakcie uzgadniania własnej porcji, po uzgodnieniu, zdarzenie tworzenia wstrzymane do po finalizacji) jest w nowym indeksie i przebudowa kończy się succeeded (prawdziwy ES)",
-        "Zgubiony zapis paczki jest dopisany; dokument bez produktu kończy przebieg failed, nowy indeks usunięty, alias bez zmian; zakres z liczbą trafień ponad size jest dzielony; identyfikator wielkimi literami na wejściu daje ten sam wynik",
-        "Uzgodnienie przekraczające limit czasu kończy przebieg failed z komunikatem; ponowienie finalizacji po przerwaniu w trakcie uzgadniania kończy się poprawnie",
+        "TDD: testy okna i dziennika przed implementacją nie przechodzą, po niej przechodzą (komendy i wyniki obu uruchomień w raporcie)",
+        "Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej (identyfikator przed i za kursorem producenta, zdarzenie tworzenia wstrzymane do po przełączeniu) jest w nowym indeksie w chwili przełączenia i przebudowa kończy się succeeded (prawdziwy ES)",
+        "Tworzenie w trakcie okna (test wstrzymuje okno) czeka i się udaje; po przełączeniu jego zdarzenie pisze do nowego indeksu",
+        "Brakujący dokument (_count mniejsze) i dokument bez produktu, także o identyfikatorze powyżej ostatniego identyfikatora Postgresa (_count większe), kończą przebieg failed, nowy indeks usunięty, alias bez zmian; dokument zapisany bez odświeżenia jest widziany przez _mget i liczony po _refresh",
+        "Proces zabity w oknie: blokada K2 zwolniona, ponowienie etapu activating kończy się poprawnie; dwa handlery finalizacji naraz przełączają alias raz",
         "CreateProduct nie odpowiada 409 w trakcie przebudowy (test endpointu); setup, reset i przebudowy nadal wykluczają się w obu kolejnościach",
-        "Raport podaje zmierzony koszt uzgodnienia na medium i ekstrapolację do 10 mln oznaczoną jako hipoteza",
+        "Raport podaje zmierzony czas okna i oczekiwania tworzenia na medium oraz ekstrapolację do 10 mln oznaczoną jako hipoteza",
         "make check, testy API i admin przechodzą; OpenAPI panelu i klient TS wygenerowane w tym samym zadaniu"
       ],
       "risk": "CRITICAL",
@@ -132,13 +136,15 @@ specyfikacji:
     {
       "id": "PERF-6-3",
       "title": "Wersja dokumentu z sekwencji Postgresa (D10)",
-      "scope": "Spec: „Wersja dokumentu (D10)”, kryterium 3. Migracja: sekwencja catalog_search_document_version z CACHE 1 i startem = czas bazy w µs + 1 h. ProductIndexing::version przez port z adapterem DBAL (nextval na połączeniu Catalog) przed odczytem w reindex, stronie przebudowy synchronicznej, paczce i porcji uzgodnienia; usunięcie wersji z zegara procesu.",
+      "scope": "Spec: „Wersja dokumentu (D10)”, kryterium 3. Migracja: sekwencja catalog_search_document_version z CACHE 1 i startem = czas bazy w µs + 1 h. ProductIndexing::version przez port z adapterem DBAL (nextval na połączeniu Catalog) przed odczytem w reindex, stronie przebudowy synchronicznej, paczce i oknie przełączenia; usunięcie wersji z zegara procesu. Chart: Deploymenty worker, worker-commands i worker-indexing ze strategią Recreate (istniejący parametr recreate helpera shop.deployment) i test chartu. Runbook infra/k8s/README.md, „Cofnięcie wersji”: cofnięcie przez tę zmianę tylko z odtworzeniem kopii albo reinitialize.",
       "acceptance_criteria": [
         "TDD: testy przed implementacją nie przechodzą, po niej przechodzą (komendy i wyniki obu uruchomień)",
         "Przeplot dwóch procesów (wstrzymany odczyt starszej wersji, zatwierdzona zmiana, nowszy odczyt): w indeksie zostaje dokument z nowszego odczytu, starszy dostaje 409 (prawdziwy ES i Postgres)",
+        "Odczyt wykonany później niż pobranie wyższej wersji przez inny proces: po własnym odświeżeniu zmiany dokument ją zawiera (prawdziwy ES i Postgres)",
         "Wersja jest pobierana przed odczytem we wszystkich czterech ścieżkach (test kolejności wywołań) i poza transakcją bazy (isTransactionActive fałsz)",
-        "Test schematu: sekwencja ma CACHE 1; start migracji jest większy niż wersja z zegara sprzed migracji",
-        "make check i testy API przechodzą"
+        "Odtworzenie kopii z niższą wartością sekwencji i przebudowa: zmiana po odtworzeniu trafia do indeksu",
+        "Test schematu: sekwencja ma CACHE 1; start migracji jest większy niż wersja z zegara sprzed migracji; test chartu: workery piszące do indeksu mają strategię Recreate",
+        "make check, testy API i make -C infra/k8s check przechodzą"
       ],
       "risk": "CRITICAL",
       "depends_on": [
@@ -148,6 +154,7 @@ specyfikacji:
         "apps/api/src/Catalog/",
         "apps/api/migrations/",
         "apps/api/tests/",
+        "infra/k8s/",
         "docs/features/search/spec.md"
       ],
       "parallel_with": [
@@ -160,7 +167,7 @@ specyfikacji:
       "scope": "Spec: D13. Tylko gdy właściciel w bramie A wybrał wariant na podstawie PERF-6-1 i eksperymentu pomiarowego (niecommitowany skrypt na lokalnym server, wynik w raporcie). Implementuje wyłącznie wybrany wariant; bez drugiej ścieżki produkcyjnej. Zakres i kryteria doprecyzowuje sesja orkiestrująca w planie przed startem zadania, po decyzji właściciela. Bez decyzji zadanie jest pomijane i wpisywane w Status.",
       "acceptance_criteria": [
         "Eksperyment ma raport w docs/reports/ z metodą, komendą i wynikiem każdego kandydata; decyzja właściciela jest wpisana w Status planu przed implementacją",
-        "W kodzie jest jeden wariant odczytu; zbiór dokumentów po przebudowie jest taki sam jak przed zmianą (uzgodnienie zgodne, test na prawdziwym ES)",
+        "W kodzie jest jeden wariant odczytu; zbiór dokumentów po przebudowie jest taki sam jak przed zmianą (okno przełączenia zgodne, test na prawdziwym ES)",
         "TDD dla logiki odczytu (wyniki obu uruchomień); make check i testy API przechodzą"
       ],
       "risk": "CRITICAL",
@@ -204,7 +211,7 @@ specyfikacji:
     {
       "id": "PERF-6-6",
       "title": "Wsadowe odświeżanie produktów, worker-refresh i unieważnienie po widoczności (D9, D14)",
-      "scope": "Spec: „Wsadowe odświeżanie produktów”, „Budżet W16”, „Zapis wsadu (D9)”, kryteria 4, 5 i 7. Wiadomość RefreshProducts i transport AMQP product_refresh; tłumacze zdarzeń w Pricing, Inventory i Catalog zamiast par reindeks + unieważnienie; RefreshProductsHandler (BatchHandlerInterface, rozmiar i batch_max_wait z parametrów); ProductIndexing::reindexMany, ProductIndexer::indexMany (dwa _bulk, wait_for), StorefrontCache::invalidateProducts (po 100 tagów), ścieżka ofert bez limitu 48; usługa worker-refresh w compose i Deployment w chartcie (repliki, zasoby, --sleep), test konsumentów transportów.",
+      "scope": "Spec: „Wsadowe odświeżanie produktów”, „Budżet W16”, „Zapis wsadu (D9)”, kryteria 4, 5 i 7. Wiadomość RefreshProducts i transport AMQP product_refresh; tłumacze zdarzeń w Pricing, Inventory i Catalog zamiast par reindeks + unieważnienie; RefreshProductsHandler (BatchHandlerInterface, rozmiar i batch_max_wait z parametrów); ProductIndexing::reindexMany, ProductIndexer::indexMany (dwa _bulk, wait_for), StorefrontCache::invalidateProducts (po 100 tagów), ścieżka ofert bez limitu 48; usługa worker-refresh w compose i Deployment w chartcie (repliki, zasoby, --sleep, strategia Recreate jak pozostałe workery piszące do indeksu, D10), test konsumentów transportów.",
       "acceptance_criteria": [
         "TDD dla handlera, reindexMany, indexMany i invalidateProducts (wyniki obu uruchomień)",
         "Wsad: jeden odczyt migawek, jedno wywołanie ofert, dwa _bulk w kolejności alias przebudowy, potem alias z wait_for; unieważnienie po odpowiedzi drugiego; duplikaty raz; wynik każdej wiadomości osobno (zapisany, przestarzały, przejściowy, trwały, brak produktu)",
@@ -259,10 +266,10 @@ specyfikacji:
     },
     {
       "id": "PERF-6-8",
-      "title": "Reindeks kategorii paczkami na indexing_category (W18, D15)",
-      "scope": "Spec: „Reindeks kategorii (W18, D15)”, kryterium 8. Łańcuch na jobs publikuje paczki identyfikatorów na nowy transport indexing_category; handler paczki kategorii na indexing.bus (reindexMany, unieważnienie produktów paczki, rozliczenie w rejestrze przebiegu kategorii raz, komplet: jedno invalidateCatalog()); worker-indexing konsumuje indexing_finalize indexing_category indexing (compose i chart).",
+      "title": "Reindeks kategorii paczkami na transporcie Doctrine indexing_category (W18, D15)",
+      "scope": "Spec: „Reindeks kategorii (W18, D15)”, kryterium 8. Krok łańcucha na jobs w swojej transakcji wstawia wiersz catalog_category_reindex_batch, wysyła paczkę na transport Doctrine indexing_category (redeliver_timeout 300 s, wpis w app.messaging.redeliver_timeouts), przesuwa kursor i wysyła następny krok; pusta strona ustawia total_batches. Handler paczki na indexing.bus (reindexMany, unieważnienie produktów paczki, rozliczenie done_at IS NULL z odciskiem pod blokadą wiersza przebiegu, komplet: koniec przebiegu i jedno invalidateCatalog()). Migracja: total_batches i done_batches przebiegu kategorii, tabela paczek. worker-indexing konsumuje indexing_finalize indexing_category indexing (compose i chart).",
       "acceptance_criteria": [
-        "TDD (wyniki obu uruchomień): rozliczenie raz przy powtórce, komplet wywołuje invalidateCatalog() raz, dwie zmiany drzewa naraz kończą się obie",
+        "TDD (wyniki obu uruchomień): wycofany krok producenta nie zostawia paczki ani wiersza; kopia kroku i kopia paczki liczą się raz; obca paczka trafia do failed; komplet wywołuje invalidateCatalog() raz w obu kolejnościach (ostatnia paczka przed i po końcu produkcji); poddrzewo bez produktów kończy się od razu; dwie zmiany drzewa naraz kończą się obie",
         "Paczka kategorii jest obsługiwana przed oczekującymi paczkami indexing (test kolejności obsługi na stosie test_messaging); krok łańcucha nie wykonuje zapisu do ES",
         "make check, testy API i make -C infra/k8s check przechodzą"
       ],
@@ -278,37 +285,34 @@ specyfikacji:
         "infra/k8s/",
         "apps/api/CLAUDE.md"
       ],
-      "parallel_with": [
-        "PERF-6-9"
-      ]
+      "parallel_with": []
     },
     {
       "id": "PERF-6-9",
       "title": "Alert zaległości kolejek RabbitMQ",
-      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events, product_refresh i notifications ponad 10 min, brak konsumenta niepustej indexing i indexing_category, zamknięta lista kolejek; dokumentacja async-reliability.",
+      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events, product_refresh i notifications ponad 10 min, brak konsumenta niepustej indexing, zamknięta lista kolejek; własny próg wieku 3600 s kolejki bazy indexing_category (pozostałe kolejki bazy 600 s); dokumentacja async-reliability.",
       "acceptance_criteria": [
-        "TDD (wyniki obu uruchomień): wiek ponad próg, brak konsumenta, niedostępne API zarządzania (błąd, nie zdrowe), kolejka z listy nieobecna (błąd), kolejka spoza listy (ostrzeżenie)",
+        "TDD (wyniki obu uruchomień): wiek ponad próg, brak konsumenta, niedostępne API zarządzania (błąd, nie zdrowe), kolejka z listy nieobecna (błąd), kolejka spoza listy (ostrzeżenie), indexing_category starsza niż 600 s, a młodsza niż 3600 s zdrowa, starsza niezdrowa",
         "Test na prawdziwym RabbitMQ: wiadomość z timestamp starszym niż próg daje stan niezdrowy",
         "make check i testy API przechodzą; docs/features/async-reliability/spec.md opisuje kolejki RabbitMQ w alercie"
       ],
       "risk": "STANDARD",
       "depends_on": [
-        "PERF-6-7"
+        "PERF-6-8"
       ],
       "paths": [
         "apps/api/src/Backoffice/",
         "apps/api/src/Shared/Infrastructure/Messaging/Check/",
+        "apps/api/config/services.yaml",
         "apps/api/tests/Integration/Backoffice/",
         "docs/features/async-reliability/spec.md"
       ],
-      "parallel_with": [
-        "PERF-6-8"
-      ]
+      "parallel_with": []
     },
     {
       "id": "PERF-6-10",
       "title": "Pomiar po zmianie i akceptacja lokalna (W13, W16–W19, W19a, F1)",
-      "scope": "Spec: „Pomiar i akceptacja PERF-6” (po zmianie), D11, kryterium 11. Na lokalnym server: przebudowa --async przy 4 replikach z tworzeniem i zmianą produktów w trakcie (W19, W19a, F1, koszt uzgodnienia), W16 przy refresh_interval 1 s i 5 s, W17, W18 (także w trakcie przebudowy), W13 po każdym; trzy przebiegi. Raport w docs/reports/ z rekomendacją wartości domyślnych (repliki, rozmiary wsadów, --fetch-size, refresh_interval) do decyzji właściciela; ustawienie wartości to osobny PR po decyzji. Przeniesienie części PERF-6 specyfikacji do stanu obecnego.",
+      "scope": "Spec: „Pomiar i akceptacja PERF-6” (po zmianie), D11, kryterium 11. Na lokalnym server: przebudowa --async przy 4 replikach z tworzeniem i zmianą produktów w trakcie (W19, W19a, F1, czas okna przełączenia i oczekiwania tworzenia), W16 przy refresh_interval 1 s i 5 s, W17, W18 (także w trakcie przebudowy), W13 po każdym; trzy przebiegi. Raport w docs/reports/ z rekomendacją wartości domyślnych (repliki, rozmiary wsadów, --fetch-size, refresh_interval) do decyzji właściciela; ustawienie wartości to osobny PR po decyzji. Przeniesienie części PERF-6 specyfikacji do stanu obecnego.",
       "acceptance_criteria": [
         "Raport podaje dla W13, W16–W19, W19a i F1 wartość zmierzoną, rozrzut trzech przebiegów, komendę i spełnienie wprost; niespełnione wymaganie ma warianty do decyzji właściciela",
         "Raport porównuje z PERF-6-1 i PERF-6-5 na tej samej rewizji danych i nie twierdzi niczego o worf.pl",
