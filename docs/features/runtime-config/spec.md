@@ -136,8 +136,8 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `wal_compression` | off | `lz4` | mniej zapisu WAL z pełnymi obrazami stron przy generatorze i reindeksie, mniej I/O na wspólnym dysku | teraz |
 | `max_wal_size` | 1 GB | 8 GB (start) | rzadsze checkpointy wymuszone rozmiarem przy generatorze (4 procesy COPY; `medium`: 81 wymuszonych wobec 8 czasowych, raport zadania 1); miara: `pg_stat_checkpointer.num_requested` wobec `num_timed`. Limit miękki: przy ciężkim zapisie WAL rośnie ponad niego, dopóki checkpoint nie nadąży; budżet dysku liczy zmierzony szczyt `pg_wal` (D6) | wartość startowa; potwierdza ją pomiar na `server` |
 | `checkpoint_timeout` | 5 min | 15 min (start) | razem z `max_wal_size`; dłuższe odtwarzanie po awarii jest dopuszczalne na etapie demo | wartość startowa; potwierdza ją pomiar na `server` |
-| `shared_buffers` | 128 MB | `prod` i `load`: 1 GB przy limicie 4 GiB (D2), `ci` i compose: 128 MB | gorące indeksy sklepu `server` to ok. 9,5 GB; bufory są `shmem` (nieodzyskiwalne), więc wchodzą w request; reszta gorących danych w cache plików; wariant zmierzony na `medium` (raport zadania 1, sekcja 8) | teraz; korekta po strojeniu na worf.pl |
-| `effective_cache_size` | 4 GB | `prod` i `load`: 3 GB (`shared_buffers` + cache plików w limicie) | tylko informacja dla planera, musi odpowiadać Z1 | razem z D2 |
+| `shared_buffers` | 128 MB | `prod` i `load`: 1 GB przy limicie 5 GiB (D2), `ci` i compose: 128 MB | gorące indeksy sklepu `server` to ok. 9,5 GB; bufory są `shmem` (nieodzyskiwalne), więc wchodzą w request; reszta gorących danych w cache plików; wariant zmierzony na `medium` (raport zadania 1, sekcja 8) | teraz; korekta po strojeniu na worf.pl |
+| `effective_cache_size` | 4 GB | `prod` i `load`: 4 GB (`shared_buffers` + cache plików w limicie) | tylko informacja dla planera, musi odpowiadać Z1 | razem z D2 |
 | autovacuum `catalog_product` | 20% wierszy (`*_scale_factor` 0,2, insert 0,2, analyze 0,1) | 1% wierszy dla vacuum, wstawień i analyze (parametry tabeli, migracja) | na `server` po generatorze tabela nie doszła do progu 20%, mapa widoczności spadła do 75%, a ścieżki index-only panelu czytały stertę: 85–118 s zamiast 1,3 s po VACUUM (PERF-7, raport, sekcja 10.4) | teraz |
 | `work_mem` | 4 MB | bez zmiany, chyba że `pg_stat_statements.temp_blks_written` pokaże sortowania na dysku w ścieżkach W3–W6 | ścieżki sklepu sortują setki wierszy; `work_mem` × połączenia × węzły planu to ryzyko OOM | [PERF-0] |
 | `maintenance_work_mem` | 64 MB | 256 MB | budowa indeksów i VACUUM na tabelach 10 mln wierszy; używane przez 1–4 procesy naraz; 512 MB × 4 procesy generatora zajęłoby sam request Postgresa | teraz (wchodzi w request) |
@@ -240,7 +240,7 @@ dostarcza Elasticsearch). Żaden transport nie dostaje 0. Pomiar czasu najdłuż
 | Ustawienie | Dziś | Proponowane | Kiedy |
 |---|---|---|---|
 | sterta | 2 GiB (`-Xms2g -Xmx2g`) | 2 GiB (D3): lokalnie na profilu `server` sterta 3 GiB nie zmieniła wyniku W8, a po GC zajmowała 0,6–0,7 z 2 GiB bez wyłączników (raport, sekcja 10.1) | teraz; korekta po strojeniu na worf.pl |
-| limit pamięci | 4 GiB | 5 GiB, request 3 GiB: reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1) | teraz; W8 na worf.pl w strojeniu i PERF-9 |
+| limit pamięci | 4 GiB | 8 GiB, request 4 GiB (sterta i pamięć poza nią, szczyt 2,9 GiB na `server`): reszta limitu to cache plików indeksu; lokalnie cache 2,3 zamiast 1,4 GiB usunął błędy burstu W8 (raport, sekcja 10.1), a przy limicie 4 GiB sam sklep w tempie nominalnym W1 zakończył się OOM (PERF-7) | teraz; W8 na worf.pl w strojeniu i PERF-9 |
 | request CPU | 1 | 1,5 (Z2: typowe zużycie; szczyt 2,2 rdzenia pod obciążeniem PERF-2B) | teraz |
 | `node.processors`, pule wątków | domyślne | bez zmiany (brak limitu CPU; pule to PERF-3) | – |
 | `bootstrap.memory_lock` | – | bez zmiany (węzeł bez swapu) | – |
@@ -341,8 +341,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, systemem i rezerwą (test `infra/k8s/tests/budget.py`,
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
-wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 16,7–18,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
-vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 21,5 GiB (overcommit).
+wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 17,7–19,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
+vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 25,5 GiB (overcommit).
 
 ## Ryzyka
 
@@ -387,8 +387,8 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | ID | Decyzja | Rekomendacja | Wymaga |
 |---|---|---|---|
 | D1 | Reguła węzła dla Z1 | przyjęta 2026-11-29: requesty pamięci i CPU w zasobach węzła, limity z kontrolowanym overcommitem i obserwacją restartów, OOM i PSI (zastępuje sumę limitów w węźle) | – |
-| D2 | Pamięć Postgresa | przyjęta 2026-11-29: limit 4 GiB, `shared_buffers` 1 GB, `effective_cache_size` 3 GB, autovacuum `catalog_product` po 1% wierszy | korekta po strojeniu na worf.pl |
-| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29: sterta 2 GiB, limit 5 GiB | korekta po strojeniu na worf.pl |
+| D2 | Pamięć Postgresa | przyjęta 2026-11-29: limit 5 GiB, `shared_buffers` 1 GB, `effective_cache_size` 4 GB, autovacuum `catalog_product` po 1% wierszy | korekta po strojeniu na worf.pl |
+| D3 | Sterta i limit Elasticsearcha | przyjęta 2026-11-29: sterta 2 GiB, limit 8 GiB | korekta po strojeniu na worf.pl |
 | D4 | Pamięć w W15 mierzona osobno: pamięć nieodzyskiwalna kontenera ≤ request; cache plików bez progu. Kontrole zostają: 0 OOM, eksmisji i restartów, minimum dostępnej pamięci węzła ≥ rezerwa, PSI pamięci `full` nie wyżej niż w linii bazowej, iowait ≤ 5% | przyjęta 2026-11-26; zmienia się tylko miara pamięci w W15, wymagania wydajnościowe W1–W14 zostają; gdy nie da się ich spełnić w budżecie, decyzja właściciela (program, zasada 7) | zmiana definicji wymagania (program, zasada 10) |
 | D5 | Redis: `noeviction` z `maxmemory`, RDB z limitem poda ≥ 2 × `maxmemory` + narzut | przyjęta 2026-11-26; `maxmemory` 512 MB z rozmiaru kluczy i 60 tys. aktywnych użytkowników (sekcja „Redis”); alternatywa bez RDB usuwa ryzyko copy-on-write, ale restart wylogowuje wszystkich i zeruje limity | – |
 | D6 | Dysk, jeśli zmierzony szczyt reindeksu `server` (z `pg_wal` ponad `max_wal_size`) przekroczy 80%: mniejszy `max_wal_size`, reindeks bez równoległego generatora, albo usunięcie starego indeksu tuż po zamianie aliasu (PERF-6) | otwarta: według zmierzonego szczytu | [server] |

@@ -497,7 +497,7 @@ deploy_workflow_missing() { rm "$tree/.github/workflows/deploy.yml"; }
 postgres_conf_link_missing() { rm "$tree/infra/k8s/charts/shop/files/postgresql.conf"; }
 # A request of a service in prod that takes the node over its memory: the check names the service and the sums (tests/budget.py).
 prod_requests_over_the_node() {
-  replace "infra/k8s/environments/prod/values.yaml" "elasticsearch: { requests: { cpu: 1500m, memory: 3Gi }, limits: { memory: 5Gi } }" \
+  replace "infra/k8s/environments/prod/values.yaml" "elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }" \
     "elasticsearch: { requests: { cpu: 1500m, memory: 16Gi }, limits: { memory: 16Gi } }"
 }
 postgres_command_reads_another_file() { replace infra/k8s/charts/shop/templates/postgres.yaml '  - config_file=/etc/postgresql/postgresql.conf' '  - config_file=/etc/postgresql/another.conf'; }

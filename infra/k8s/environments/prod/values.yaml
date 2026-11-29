@@ -110,18 +110,20 @@ alerts:
   enabled: true
 
 elasticsearch:
-  # 2 GiB of heap and a limit of 5 GiB (D3): the rest of the limit is the cache of the files of the index. On the local server profile a
-  # cache of 2.3 GiB instead of 1.4 GiB removed the errors of the burst W8, and a larger heap changed nothing (the report, 10.1).
+  # 2 GiB of heap and a limit of 8 GiB (D3): the rest of the limit is the cache of the files of the index. On the local server profile a
+  # cache of 2.3 GiB instead of 1.4 GiB removed the errors of the burst W8 and a larger heap changed nothing (the report, 10.1); at a
+  # limit of 4 GiB the shop alone at the nominal rate of W1 got it killed for memory (PERF-7). The request of 4 GiB holds the heap and
+  # the memory outside it (2.9 GiB at its peak on the server).
   javaOpts: -Xms2g -Xmx2g
   # 5 s is a conditional decision: it stands only if the measurement W16 together with PERF-6 confirms it
   # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
   refreshInterval: 5s
 
-# The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2): shared_buffers 1 GB in a limit of
-# 4 GiB, and effective_cache_size 3 GB, what the limit leaves for the cache of the files (the start variant of the report, 8).
+# The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2): shared_buffers 1 GB (the variant
+# measured in the report, 8) in a limit of 5 GiB, and effective_cache_size 4 GB, the buffers and the cache of the files that the limit leaves.
 postgres:
   sharedBuffers: 1GB
-  effectiveCacheSize: 3GB
+  effectiveCacheSize: 4GB
 
 # The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four;
 # docs/features/async-indexing/spec.md, criterion 12). Their requests count in every scenario of the budget.
@@ -138,10 +140,10 @@ keycloak:
 # are the usual use, not the peak (Elasticsearch took up to 2.2 cores under the load of PERF-2 B): a weight, so that the steady pods, the
 # CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU.
 resources:
-  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 4Gi } }
+  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 5Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
-  elasticsearch: { requests: { cpu: 1500m, memory: 3Gi }, limits: { memory: 5Gi } }
+  elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.

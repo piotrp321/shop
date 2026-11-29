@@ -27,14 +27,14 @@ keycloak:
 # The memory settings of Postgres of prod (the pod has the limit of prod).
 postgres:
   sharedBuffers: 1GB
-  effectiveCacheSize: 3GB
+  effectiveCacheSize: 4GB
 
 # The resources of prod (requests and limits), copied: a profile cannot include another one (tests/test_load_profile.py compares them).
 resources:
-  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 4Gi } }
+  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 5Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
-  elasticsearch: { requests: { cpu: 1500m, memory: 3Gi }, limits: { memory: 5Gi } }
+  elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.

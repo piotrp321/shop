@@ -36,7 +36,7 @@ SETTINGS = {
 NOT_IN_THE_FILE = ("jit", "work_mem", "random_page_cost", "max_connections", "shared_buffers", "effective_cache_size",
                    "log_min_duration_statement", "log_parameter_max_length_on_error")
 # The values per environment: prod and load for the 3.75 GiB pod of the starting configuration, ci and compose for a pod without a limit.
-MEMORY = {"prod": ("1GB", "3GB"), "load": ("1GB", "3GB"), "ci": ("128MB", "512MB")}
+MEMORY = {"prod": ("1GB", "4GB"), "load": ("1GB", "4GB"), "ci": ("128MB", "512MB")}
 
 
 def parse(text):
