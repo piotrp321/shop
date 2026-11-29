@@ -1,6 +1,6 @@
 ---
 name: integration
-description: "Globalna integracja epika po zmergowaniu zadań do gałęzi epika: Architecture Review, adversarial QA, przegląd UX (gdy diff dotyka frontów) i bramki jakości całego diffu, raport i wynik JSON dla AO."
+description: Globalna integracja epika po zmergowaniu zadań do gałęzi epika: Architecture Review, adversarial QA, przegląd UX (gdy diff dotyka frontów) i bramki jakości całego diffu, raport i wynik JSON dla AO.
 argument-hint: "Epik <id>: specyfikacja `<ścieżka>`, plan `<ścieżka>`, gałąź `<gałąź>`, HEAD `<sha>`, tryb FULL|DELTA, raport `<ścieżka>`."
 model: opus
 effort: high
