@@ -126,21 +126,27 @@ nazwy na polu n-gramowym mieści się w 86 ms. Pomiary: `docs/reports/admin-quer
 PostgreSQL czyta lista tylko w ścieżce awaryjnej (niżej).
 
 **Pola dokumentu.** `ProductDocumentBuilder` wypełnia je z tej samej migawki co dziś. `ProductSearchSource` czyta
-dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza.
+dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdjęć jest pusta, z tego samego wiersza.
 
 | Pole | Mapowanie | Wartość | Użycie |
 |---|---|---|---|
 | `name.ng` | multi-field `text`, tokenizer `ngram` 2–3 znaki z `token_chars: []` (każdy znak), filtr `lowercase`, `norms: false` | nazwa | fraza: `match_phrase`, czyli `name ILIKE '%fraza%'` |
-| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), potem szesnastkowo bajty UTF-8 nazwy | sort `name` i `-name`, kursor |
+| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), `00` (terminator, który PHP ucina; bez niego klucz jednej nazwy bywa prefiksem klucza drugiej), potem szesnastkowo bajty UTF-8 nazwy; pole jest wykluczone z `_source` (`_source.excludes`) | sort `name` i `-name`, kursor |
 | `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
 | `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
+| `product_version` | `long`, `index: false`, doc values | `catalog_product.version` (wersja agregatu, rośnie przy każdym zapisie produktu; nie jest `version` dokumentu z `external_gte`) | D12: odczyt przez `docvalue_fields`, bez wyszukiwania i sortu |
 
 - `status`, `category_ancestor_ids` (kategoria główna i dodatkowe z przodkami, czyli dzisiejszy warunek ścieżki) i `id`
   już są w dokumencie.
 - **D11.** Kolejność `name_order, id` jest identyczna z `ORDER BY name, id` PostgreSQL (glibc): na 10 000 191 nazwach
   i 65 trudnych napisach nie ma ani jednego odwrócenia. `lowercase` Elasticsearcha równa się `lower()` PostgreSQL dla
   wszystkich znaków z nazw. Test korpusu porównuje oba porządki i wielkość liter, więc zmiana glibc albo ICU w obrazach
-  łamie go od razu.
+  łamie go od razu. Granica pomiaru: porządek jest identyczny dla nazw z literami, cyframi, spacją i znakami ASCII
+  ``! " # $ % & ' ( ) * , - . / : ; ? @ [ \ ] _``. Nazwy ze znakami ``+ < = > ^ ` { | } ~``, ze znakami ``° © ® § ¶ • – — … « » × ÷ ˙``,
+  z niewidoczną spacją (U+200B), z twardą spacją i z emoji albo strzałkami w środku tekstu glibc porządkuje inaczej niż
+  ICU `und-u-ka-shifted` (glibc pomija je na pierwszych poziomach jak spację, ICU traktuje część jako litery);
+  `SharedIndexCorpusTest` przypina obie listy. Skutek: kolejność listy z indeksu różni się od kolejności z PostgreSQL
+  tylko dla takich nazw, a kursor kontynuuje się według porządku ścieżki, która go czyta.
 - **D15.** N-gramy, natywny `wildcard` i `keyword` dają na całym katalogu te same liczby i zbiory co `ILIKE`. N-gramy
   są najszybsze (maks. 86 ms wobec 641 ms `wildcard` i 530 ms `keyword`) i nie potrzebują nazwy małymi literami
   w `_source`. Koszt: 822 MiB pola przy 10 mln. Kolejne n-gramy frazy na kolejnych pozycjach odtwarzają podciąg, więc
@@ -171,14 +177,15 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 **D12. Widoczność własnych zapisów bez blokowania.**
 - Zapis z panelu nie czeka na indeks: indeksowanie zostaje asynchroniczne (zdarzenie, outbox, worker), wersja dokumentu
   i odrzucanie starszego zapisu (`external_gte`) bez zmian.
-- Potwierdzenie indeksowania: `GET /api/v1/admin/catalog/products/{id}/search-status?updatedAt=…` odpowiada
-  `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `updated_at` nie mniejszym niż
-  podane (chwila zmiany z odpowiedzi zapisu). Każda zmiana produktu ustawia `updated_at` w tej samej transakcji, więc
-  porównanie jest dokładne i nie zależy od zegarów.
-- Status czyta wyłącznie wyszukiwaniem (`_search` po `ids`), nigdy GET ani mget: te widzą dokument przed odświeżeniem
-  indeksu, więc potwierdziłyby zmianę, której lista jeszcze nie pokazuje.
-- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (`updatedAt` ostatniej odpowiedzi),
-  wcześniejsze sprawdzanie przerywa. Dokument z `updated_at` nie mniejszym niż najnowszy zawiera wszystkie wcześniejsze
+- Potwierdzenie indeksowania: `GET /api/v1/admin/catalog/products/{id}/search-status?version=…` odpowiada
+  `{ indexed: true }`, gdy wyszukiwanie na `products` widzi dokument tego produktu z `product_version` nie mniejszą niż
+  podana (wersja produktu `catalog_product.version` z odpowiedzi zapisu). Wersja rośnie przy każdym zapisie produktu,
+  a dokument powstaje z jednej migawki wiersza, więc porównanie jest dokładne i nie zależy od zegarów. `updated_at` ma
+  precyzję sekundy i do tego się nie nadaje.
+- Status czyta wyłącznie wyszukiwaniem (`_search` po `ids`, `docvalue_fields: [product_version]`), nigdy GET ani mget:
+  te widzą dokument przed odświeżeniem indeksu, więc potwierdziłyby zmianę, której lista jeszcze nie pokazuje.
+- Kilka szybkich zapisów tego samego produktu: panel sprawdza tylko najnowszy (wersja ostatniej odpowiedzi),
+  wcześniejsze sprawdzanie przerywa. Dokument z wersją nie mniejszą niż najnowsza zawiera wszystkie wcześniejsze
   zapisy, bo handler zdarzenia czyta bieżący stan wiersza, a starszy odczyt przegrywa z nowszym (`external_gte`).
 - Panel po własnym zapisie pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany”, sprawdza status co
   1 s i po potwierdzeniu raz odświeża listę. Po 30 s bez potwierdzenia albo przy 503 przestaje i pokazuje, że zmiana

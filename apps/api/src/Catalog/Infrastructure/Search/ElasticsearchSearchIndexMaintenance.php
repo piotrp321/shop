@@ -11,6 +11,7 @@ use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Application\Search\SetupResult;
+use App\Catalog\Domain\Product\ProductStatus;
 use Elastic\Elasticsearch\Client;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use Psr\Log\LoggerInterface;
@@ -32,6 +33,11 @@ use Psr\Log\NullLogger;
  * of {@see ElasticsearchProductIndexer} reach it; at most one index has it. {@see createIndex()} takes it off every other
  * index (one left by a rebuild that crashed) before it creates the new index with it, {@see activate()} takes it off in the
  * request that switches the alias, and deleting the index removes it with the index.
+ *
+ * The same index has the published alias (<alias>-published) with the filter `status: published`, through which the store
+ * reads (docs/features/admin-queries/spec.md, D13): a search of that alias never sees a draft. A new index of the alias has
+ * it from the start, and {@see activate()} moves it together with the alias in one request, so no reader sees the two
+ * aliases on different indexes. {@see setup()} adds it to an index that has the alias but not the published alias.
  */
 final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexMaintenance
 {
@@ -39,6 +45,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
     private const string ALIAS_SWITCH_ACK_TIMEOUT = '1s';
     private const int WRITE_ATTEMPTS = 5;
     private const string REBUILD_ALIAS_SUFFIX = '-rebuild';
+    private const string PUBLISHED_ALIAS_SUFFIX = '-published';
 
     /**
      * @param (\Closure(int): void)|null $sleeper          waits the given number of milliseconds between the attempts of a
@@ -64,6 +71,14 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         return $alias.self::REBUILD_ALIAS_SUFFIX;
     }
 
+    /**
+     * The alias of the same index with the filter of the published products, the only one the store reads.
+     */
+    public static function publishedAliasOf(string $alias): string
+    {
+        return $alias.self::PUBLISHED_ALIAS_SUFFIX;
+    }
+
     public function setup(): SetupResult
     {
         $targets = $this->aliasTargets();
@@ -73,7 +88,11 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
                 throw new SearchIndexError(\sprintf('A plain index named "%s" exists where the alias should be. It is not managed by the application: delete it, then run catalog:search-index:setup again.', $this->alias));
             }
 
-            return new SetupResult($this->orphans([$this->create(forRebuild: false)]));
+            $created = $this->create(forRebuild: false);
+            // The new index brought the published alias, so one left on another index would make the store read two.
+            $this->ensurePublishedAlias($created);
+
+            return new SetupResult($this->orphans([$created]));
         }
 
         if (1 !== \count($targets)) {
@@ -81,6 +100,7 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         }
 
         $shards = $this->applyRefreshInterval($targets[0]);
+        $this->ensurePublishedAlias($targets[0]);
 
         // An index of several shards is as outdated as one of another definition: the facets of the search model are exact
         // only on one shard. It stays behind the alias; only catalog:reindex replaces it, with an index of one shard.
@@ -92,11 +112,15 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
 
     public function recreate(): void
     {
-        $targets = $this->aliasTargets();
-        if ([] !== $targets) {
-            $this->request('remove alias', fn () => $this->client->indices()->updateAliases(['body' => [
-                'actions' => [['remove' => ['indices' => $targets, 'alias' => $this->alias]]],
-            ]]));
+        $actions = [];
+        foreach ([$this->alias, self::publishedAliasOf($this->alias)] as $alias) {
+            $targets = $this->targetsOf($alias);
+            if ([] !== $targets) {
+                $actions[] = ['remove' => ['indices' => $targets, 'alias' => $alias]];
+            }
+        }
+        if ([] !== $actions) {
+            $this->request('remove alias', fn () => $this->client->indices()->updateAliases(['body' => ['actions' => $actions]]));
         }
 
         $indexes = $this->orphans([]);
@@ -267,6 +291,10 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
                 'body' => ['actions' => [
                     ['remove' => ['index' => $expectedCurrent, 'alias' => $this->alias, 'must_exist' => true]],
                     ['add' => ['index' => $index, 'alias' => $this->alias]],
+                    // The published alias moves with the alias, in the same request. Without must_exist: an index
+                    // that never had it (one built before the alias existed) does not stop the switch.
+                    ['remove' => ['index' => $expectedCurrent, 'alias' => self::publishedAliasOf($this->alias)]],
+                    ['add' => ['index' => $index, 'alias' => self::publishedAliasOf($this->alias), 'filter' => self::publishedFilter()]],
                     // Without must_exist: a missing rebuild alias does not stop the switch.
                     ['remove' => ['index' => $index, 'alias' => self::rebuildAliasOf($this->alias)]],
                 ]],
@@ -298,6 +326,10 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
         if (\in_array($index, $this->aliasTargets(), true)) {
             throw new SearchIndexError(\sprintf('Refusing to delete "%s": the alias "%s" points to it.', $index, $this->alias));
         }
+        // The store reads through the published alias, so an index behind it is not deleted whatever the alias says.
+        if (\in_array($index, $this->targetsOf(self::publishedAliasOf($this->alias)), true)) {
+            throw new SearchIndexError(\sprintf('Refusing to delete "%s": the alias "%s" points to it.', $index, self::publishedAliasOf($this->alias)));
+        }
 
         // A missing index counts as deleted, so a repeated deletion (a retried finalization) succeeds.
         $this->request('delete index', fn () => $this->longRequestClient->indices()->delete(['index' => $index]), [404]);
@@ -316,18 +348,63 @@ final readonly class ElasticsearchSearchIndexMaintenance implements SearchIndexM
             bin2hex(random_bytes(3)),
         );
         $body = $this->definition->body();
-        // The index and its alias appear together, in one request.
+        // The index and its aliases appear together, in one request. The index of a rebuild gets the alias and the
+        // published alias only when activate() switches them.
         if ($forRebuild) {
             $body['aliases'] = [self::rebuildAliasOf($this->alias) => new \stdClass()];
             // A rebuild fills the index in one go; verify() sets the interval of the configuration.
             $body['settings']['refresh_interval'] = '-1';
         } else {
-            $body['aliases'] = [$this->alias => new \stdClass()];
+            $body['aliases'] = [
+                $this->alias => new \stdClass(),
+                self::publishedAliasOf($this->alias) => ['filter' => self::publishedFilter()],
+            ];
         }
 
         $this->request('create index', fn () => $this->longRequestClient->indices()->create(['index' => $index, 'body' => $body]));
 
         return $index;
+    }
+
+    /**
+     * @return array{term: array{status: string}}
+     */
+    private static function publishedFilter(): array
+    {
+        return ['term' => ['status' => ProductStatus::Published->value]];
+    }
+
+    /**
+     * The published alias on the index of the alias and on no other, with the filter of the published products: an index
+     * built before the alias existed gets it, so the store keeps reading until the next rebuild, and an alias without the
+     * filter or with another one (it would show drafts) is corrected. One request, so no reader sees it on two indexes or none.
+     */
+    private function ensurePublishedAlias(string $index): void
+    {
+        $published = self::publishedAliasOf($this->alias);
+        $response = $this->request('read published alias', fn () => $this->client->indices()->getAlias(['name' => $published]), [404]);
+        $targets = [];
+        $filterIsRight = false;
+        if (404 !== $response->getStatusCode()) {
+            $state = $response->asArray();
+            $targets = array_map(strval(...), array_keys($state));
+            sort($targets);
+            // The filter as it was given to Elasticsearch: it returns it as it is.
+            $filterIsRight = self::publishedFilter() === self::at($state, $index, 'aliases', $published, 'filter');
+        }
+        if ([$index] === $targets && $filterIsRight) {
+            return;
+        }
+
+        $actions = [];
+        $others = array_values(array_diff($targets, [$index]));
+        if ([] !== $others) {
+            $actions[] = ['remove' => ['indices' => $others, 'alias' => $published]];
+        }
+        // Replaced as a whole: an add of an alias that exists keeps no part of the old filter.
+        $actions[] = ['remove' => ['index' => $index, 'alias' => $published]];
+        $actions[] = ['add' => ['index' => $index, 'alias' => $published, 'filter' => self::publishedFilter()]];
+        $this->request('add published alias', fn () => $this->client->indices()->updateAliases(['body' => ['actions' => $actions]]));
     }
 
     private function setRefreshInterval(string $index): void

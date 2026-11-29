@@ -50,6 +50,8 @@ final readonly class ProductDocumentBuilder
             $variants,
             $facts?->fromGross,
             $snapshot->status,
+            $snapshot->updatedAt,
+            $snapshot->productVersion,
         );
     }
 }

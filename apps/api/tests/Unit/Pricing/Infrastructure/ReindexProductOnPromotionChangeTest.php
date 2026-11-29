@@ -114,7 +114,7 @@ final class ReindexProductOnPromotionChangeTest extends TestCase
     private function consumer(): ReindexProductOnPromotionChange
     {
         $source = new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published),
+            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
         return new ReindexProductOnPromotionChange(

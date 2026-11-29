@@ -99,6 +99,8 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $target = $this->maintenance->activeIndex();
         self::assertNotSame($previous, $target);
         self::assertFalse($this->indexExists($previous), 'The previous index was deleted.');
+        self::assertSame([$target], $this->aliasTargetsOf('test_products-published'), 'The finalization moved the published alias with the alias.');
+        self::assertSame([$target], $this->aliasTargetsOf('test_products'));
         self::assertSame($ids, $this->indexedIds());
     }
 
@@ -541,6 +543,17 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         }
 
         return $ids;
+    }
+
+    /**
+     * @return list<string> the indexes the alias points to
+     */
+    private function aliasTargetsOf(string $alias): array
+    {
+        $response = $this->client()->indices()->getAlias(['name' => $alias]);
+        \assert($response instanceof Elasticsearch);
+
+        return array_map(strval(...), array_keys($response->asArray()));
     }
 
     private function indexExists(string $index): bool

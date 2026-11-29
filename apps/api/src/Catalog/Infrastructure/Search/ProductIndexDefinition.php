@@ -28,6 +28,8 @@ final readonly class ProductIndexDefinition
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
     private const string FOLDED_TEXT = 'folded_text';
+    // The substring of a name (docs/features/admin-queries/spec.md, D15): every character is a gram of its own.
+    private const string NAME_NGRAM = 'name_ngram';
     // Documents of one category lie next to each other in the segments (spec M3).
     private const string SORT_FIELD = 'sort_path';
     // A whole number with ms or s; \z, not $, which also matches before a final newline.
@@ -88,7 +90,8 @@ final readonly class ProductIndexDefinition
 
     /**
      * The _source of a document. The fields derived from the variants (the axes of a variant, the tokens, the prices to
-     * filter by) are written here and never read back by {@see document()}.
+     * filter by) and the sort key of the name (name_order), the presence of images (has_images) and the version of the product are written here and
+     * never read back by {@see document()}.
      *
      * @return array<string, mixed>
      *
@@ -111,6 +114,11 @@ final readonly class ProductIndexDefinition
             'category_ancestor_ids' => $document->categoryAncestorIds,
             'main_image' => $document->mainImage,
             'category_names' => $document->categoryNames,
+            // The fields of the admin list (spec admin-queries, "Lista produktów z indeksu wyszukiwania").
+            'name_order' => ProductNameOrder::of($document->name),
+            'updated_at' => $document->updatedAt,
+            'has_images' => null !== $document->mainImage,
+            'product_version' => $document->productVersion,
             'variants' => array_map(static fn (VariantDocument $variant, array $axes): array => [
                 // No price: no field, so a price range never matches the variant.
                 ...(null === $variant->gross ? [] : ['gross' => $variant->gross]),
@@ -150,6 +158,9 @@ final readonly class ProductIndexDefinition
             throw new SearchIndexError('A search document does not match the index definition.');
         }
 
+        // A document of an index built before the field existed has no update time; nothing of the store reads it.
+        $updatedAt = $source['updated_at'] ?? 0;
+        $productVersion = $source['product_version'] ?? 0;
         $image = $source['main_image'] ?? null;
         $mainImage = \is_array($image) && \is_string($image['key'] ?? null) && \is_string($image['alt'] ?? null)
             ? ['key' => $image['key'], 'alt' => $image['alt']]
@@ -170,6 +181,8 @@ final readonly class ProductIndexDefinition
             array_map(self::variant(...), $source['variants']),
             $fromGross,
             $status,
+            \is_int($updatedAt) ? $updatedAt : 0,
+            \is_int($productVersion) ? $productVersion : 0,
         );
     }
 
@@ -214,11 +227,18 @@ final readonly class ProductIndexDefinition
     {
         return [
             'analyzer' => [
+                // The grams of a name, in lower case like lower() of PostgreSQL: `match_phrase` on them is name ILIKE '%phrase%'.
+                self::NAME_NGRAM => ['type' => 'custom', 'tokenizer' => self::NAME_NGRAM, 'filter' => ['lowercase']],
                 // Polish inflection: "kurtki" and "kurtka" give the same token (polish_stem of analysis-stempel).
                 self::POLISH_TEXT => ['type' => 'custom', 'tokenizer' => 'standard', 'filter' => ['lowercase', 'polish_stem', 'asciifolding']],
                 // Without the stemmer: a phrase typed without Polish characters ("spiwor"), and forms the stemmer
                 // does not reduce.
                 self::FOLDED_TEXT => ['type' => 'custom', 'tokenizer' => 'standard', 'filter' => ['lowercase', 'asciifolding']],
+            ],
+            'tokenizer' => [
+                // Every character of the name is a gram of 2 and of 3 characters (token_chars [] keeps letters, digits,
+                // spaces and punctuation alike), so a phrase of two characters or more is found as a substring.
+                self::NAME_NGRAM => ['type' => 'ngram', 'min_gram' => 2, 'max_gram' => 3, 'token_chars' => []],
             ],
             'normalizer' => [
                 // "Żel", "buty", "Ajax" sort as "Ajax", "buty", "Żel".
@@ -237,14 +257,31 @@ final readonly class ProductIndexDefinition
 
         return [
             'dynamic' => 'strict',
+            // The sort reads the doc values of name_order; not kept in the _source, which every hit of the store carries.
+            '_source' => ['excludes' => ['name_order']],
             'properties' => [
                 'id' => $keyword,
                 'version' => ['type' => 'long'],
                 'name' => [
                     'type' => 'text',
                     'analyzer' => self::POLISH_TEXT,
-                    'fields' => ['sort' => ['type' => 'keyword', 'normalizer' => self::SORT_NORMALIZER], ...$folded],
+                    'fields' => [
+                        'sort' => ['type' => 'keyword', 'normalizer' => self::SORT_NORMALIZER],
+                        // Positions are needed by the phrase, the lengths of the names are not.
+                        'ng' => ['type' => 'text', 'analyzer' => self::NAME_NGRAM, 'norms' => false],
+                        ...$folded,
+                    ],
                 ],
+                // The hex of the ICU sort key of the name and of its bytes (see ProductNameOrder): the sort `name` of the admin
+                // list, read from the doc values, never searched.
+                'name_order' => ['type' => 'keyword', 'index' => false],
+                // catalog_product.updated_at in microseconds: the sort `updatedAt` of the admin list.
+                'updated_at' => ['type' => 'long'],
+                // The product has at least one image: the filter "without images" of the admin list.
+                'has_images' => ['type' => 'boolean'],
+                // catalog_product.version: read back only from the doc values (docvalue_fields), to tell whether the
+                // document holds a given write of the product (spec admin-queries, D12); never searched.
+                'product_version' => ['type' => 'long', 'index' => false],
                 'slug' => $keyword,
                 'short_description' => ['type' => 'text', 'analyzer' => self::POLISH_TEXT, 'fields' => $folded],
                 'main_category_id' => $keyword,
