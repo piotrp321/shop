@@ -292,7 +292,7 @@ class WorkloadsTest(unittest.TestCase):
             self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
 
     def violations_of(self, scenario):
-        """prod and prod-indexing (prod with the four replicas of worker-indexing that the criterion of the search rebuild measures,
+        """prod and prod-indexing (prod with eight replicas of worker-indexing, the most a rebuild scales them to,
         docs/features/async-indexing/spec.md, criterion 12), each fault with its case."""
         return [f"{case}: {v}" for case in ("prod", "prod-indexing") for v in budget.violations(docs(case), monitoring_budget(), scenario)]
 

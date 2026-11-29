@@ -22,8 +22,9 @@ each named in the message of an error with its components:
   generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The shop is
               closed then (the NetworkPolicy shop-closed), but its pods run on. It does not run together with the reindex: both take the
               lock of scripts/shop-closed.sh;
-  deployment  ordinary, the Jobs of a version of one sync wave (migrate, ... run in parallel) and the extra pod of every Deployment of that wave
-              (rollingUpdate maxSurge), one scenario for every wave that has any.
+  deployment  ordinary, the Job of make reindex (a deployment may run during a rebuild), the Jobs of a version of one sync wave (migrate, ...
+              run in parallel) and the extra pod of every Deployment of that wave (rollingUpdate maxSurge), one scenario for every wave that has
+              any.
 The CronJobs restore and load are started by hand and are in no scenario.
 """
 
@@ -258,11 +259,13 @@ class Plan:
         jobs = {}
         for j in self.version_jobs:
             jobs.setdefault(j["wave"], []).append(self.component(j["label"], j["sizes"]))
+        # A deployment may run while make reindex rebuilds the index (docs/features/async-indexing/spec.md), so its waves count with it.
+        rebuild = [self.component("reindex", self.manual["reindex"])] if "reindex" in self.manual else []
         for number in sorted(set(surging) | set(jobs)):
-            extra = jobs.get(number, []) + surging.get(number, [])
+            extra = rebuild + jobs.get(number, []) + surging.get(number, [])
             result.append((f"deployment wave {number}",
-                           f"ordinary, the version Jobs of the wave in parallel and the Deployments of the wave that roll at once (maxSurge): "
-                           f"{', '.join(c['label'] for c in extra)}", ordinary + extra, base))
+                           f"ordinary, the Job of make reindex, the version Jobs of the wave in parallel and the Deployments of the wave "
+                           f"that roll at once (maxSurge): {', '.join(c['label'] for c in extra)}", ordinary + extra, base))
         return result
 
 

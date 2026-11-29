@@ -34,22 +34,25 @@ worf.pl, jest oznaczone jako otwarte.
 ### Budżet requestów
 
 Wartości z `infra/k8s/environments/prod/values.yaml`, scenariusze z `infra/k8s/tests/budget.py`: `ordinary` (pody stałe,
-monitoring i CronJoby, które mogą biec naraz według harmonogramów), `reindex`, `generator` i `deployment wave N` (Joby
-wersji fali i `maxSurge` jej Deploymentów). Pod liczy się jak w Kubernetesie (większy z sumy kontenerów i największego init
+monitoring i CronJoby, które mogą biec naraz według harmonogramów), `reindex`, `generator` i `deployment wave N` (Job
+`make reindex`, Joby wersji fali i `maxSurge` jej Deploymentów). Pod liczy się jak w Kubernetesie (większy z sumy kontenerów i największego init
 containera).
+
+Liczby dla ośmiu replik `worker-indexing` (najwięcej, ile skaluje się przebudowa):
 
 | Scenariusz | Pamięć z systemem i rezerwą (z 22,9 GiB) | CPU (z 8 vCPU) |
 |---|---|---|
-| `ordinary` | 16,18 | 5,90 (pody stałe 5,66 z 7) |
-| `reindex` | 16,43 | 6,00 |
-| `generator` | 16,68 | 6,15 (z generatorem 5,91 z 7) |
-| `deployment wave -1`, `0`, `1`, `2`, `3` | 16,21; 16,93; 17,93; 16,43; 16,68 | 5,95; 6,20; 7,85; 6,00; 6,10 |
+| `ordinary` | 16,68 | 5,90 (pody stałe 5,66 z 7) |
+| `reindex` | 16,93 | 6,00 |
+| `generator` | 17,18 | 6,15 (z generatorem 5,91 z 7) |
+| `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 16,96; 17,68; 18,61; 17,18; 17,43 | 6,05; 6,30; 7,90; 6,10; 6,20 |
 
 Główne requesty pamięci: Elasticsearch 3 GiB (sterta 2 GiB), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
-3 × 128 MB i procesy), Keycloak 1,75 GiB, cztery repliki `worker-indexing` 1 GiB, API, sklep, RabbitMQ i Redis po 0,5 GiB.
+3 × 128 MB i procesy), Keycloak 1,75 GiB, osiem replik `worker-indexing` 1,5 GiB (po 192 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
 Limity: Elasticsearch 5 GiB, Postgres 4 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
-dają razem 20 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
-sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,1 (poza przebudową bezczynne), pozostałe 0,02–0,1.
+dają razem 21,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
+sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
+pozostałe 0,02–0,1.
 
 ### Budżet połączeń Postgresa
 

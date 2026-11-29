@@ -341,8 +341,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
 Requesty wszystkich podów, które mogą istnieć naraz, z monitoringiem, systemem i rezerwą (test `infra/k8s/tests/budget.py`,
 liczby w `docs/adr/runtime-resources.md`). Scenariusze: `ordinary` (pody stałe, monitoring, CronJoby, które mogą biec naraz
 według harmonogramów), `reindex` (Job `make reindex`), `generator` (Job generatora; sklep zamknięty, pody działają) i `deployment
-wave N` (Joby wersji fali i pody `maxSurge` jej Deploymentów). Pamięć: 16,2–17,9 z 22,9 GiB; CPU: pody stałe 5,66 z 7 vCPU,
-najwyżej 7,85 z 8 vCPU w fali 1 wdrożenia. Limity podów stałych dają razem 20 GiB (overcommit).
+wave N` (Job `make reindex`, bo wdrożenie może biec w trakcie przebudowy, Joby wersji fali i pody `maxSurge` jej Deploymentów). Przy ośmiu replikach `worker-indexing` pamięć: 16,7–18,6 z 22,9 GiB; CPU: pody stałe 5,66 z 7
+vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity podów stałych dają razem 21,5 GiB (overcommit).
 
 ## Ryzyka
 
