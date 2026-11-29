@@ -76,6 +76,44 @@ final class OrderSearchEndpointTest extends WebTestCase
     }
 
     /**
+     * @return iterable<string, array{string, list<string>}> the term, the numbers of the orders it finds, newest first
+     */
+    public static function fragmentsWithoutAWord(): iterable
+    {
+        yield 'punctuation only' => ['#!#', ['R-100202']];
+        yield 'dashes' => ['---', ['R-100203']];
+        yield 'a dot between letters, not the pair apart' => ['a.b', ['R-100204']];
+        yield 'a dot between letters in capitals' => ['A.B', ['R-100204']];
+        yield 'two short words with a dash' => ['ab-cd', ['R-100205']];
+        yield 'polish letters' => ['ąęś', ['R-100206']];
+        yield 'polish capitals' => ['ĄĘŚ', ['R-100206']];
+        yield 'no order holds it' => ['q#q', []];
+    }
+
+    /**
+     * @param list<string> $numbers
+     */
+    #[DataProvider('fragmentsWithoutAWord')]
+    public function testAFragmentWithoutAWordOfThreeCharactersFindsExactlyTheOrdersThatHoldIt(string $q, array $numbers): void
+    {
+        $this->order('R-100201', '-6 days', 'jan@example.com', 'Jan Kowalski');
+        $this->order('R-100202', '-5 days', 'hash@example.com', 'Ola #!# Test');
+        $this->order('R-100203', '-4 days', 'dash@example.com', 'Ola --- Test');
+        // The two bigrams of `a.b` are in this one (`a.` of the email, `.b` of the name), but not next to each other.
+        $this->order('R-100207', '-3 days', 'a.x@y.pl', 'Zed y.b');
+        $this->order('R-100204', '-2 days', 'a.b@example.com', 'Adam Bar');
+        $this->order('R-100205', '-2 days', 'cd@example.com', 'Ab-Cd Nowak');
+        $this->order('R-100206', '-1 day', 'zaneta@example.com', 'Żaneta Ąęśćźż');
+
+        $list = $this->list('q='.rawurlencode($q));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertMatchesSchema('BackofficeOrderList', $list);
+        self::assertSame($numbers, $this->numbers($list));
+        self::assertSame(['value' => \count($numbers), 'capped' => false], $list['total']);
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function patterns(): iterable
