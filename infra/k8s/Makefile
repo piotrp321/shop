@@ -1,4 +1,4 @@
-.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear reinitialize cloudflare-ips
+.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -51,7 +51,10 @@ selftest:
 # phases run on the restored cluster. The last phase runs scripts/generate.sh PROFILE=small (make generate with tak, then make open; no
 # photo pool, no Argo CD) under traffic through the ingress (200 before, none while closed, 200 after) and checks the Jobs demo-data-run
 # and load, the numbers and that the rule shop-closed is gone. Between the upgrades it runs make reindex (without tak no Job; with it the
-# Job of the CronJob reindex rebuilds the search index). SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
+# Job of the CronJob reindex rebuilds the search index), then a rebuild started with worker-indexing at zero replicas that waits in the
+# queue while the chart is upgraded to a new revision (its Job migrate must complete, the run goes on with two replicas and succeeds) and
+# a rebuild into an index of another document version (_meta.document_version 2) that must fail and leave the alias where it was.
+# SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
 smoke:
 	sh scripts/smoke.sh
 
@@ -169,7 +172,7 @@ measure:
 # and asks for the word tak; then takes the lock (make generate and make open refuse meanwhile), reads the Jobs again, runs a Job of the
 # suspended CronJob reindex (catalog:reindex) and checks the index the alias is on after it. The shop stays open; a change written
 # during the build reaches the new index too (alias products-rebuild), the admin panel cannot create products until it ends (409
-# search-rebuild-running), and no deployment may start until the Job ends (its Job migrate would fail). Exit 1 when it refused (nothing changed) or failed (the message says where the alias is), 2
+# search-rebuild-running); a deployment may run meanwhile (the setup of its Job migrate changes nothing while the index is rebuilt). Exit 1 when it refused (nothing changed) or failed (the message says where the alias is), 2
 # without KUBE_DIR. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 reindex:
 	@sh scripts/ao-guard.sh reindex
@@ -204,7 +207,7 @@ kubeconfig:
 	@sh scripts/ao-guard.sh kubeconfig
 	sh scripts/kubeconfig.sh "$(HOST)"
 
-# The applications of Argo CD, the pods and the jobs of the shop, the logs of the failed jobs and the state of the demo data (whether
+# The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the lock demo-data-lock and its holder, the Job demo-data-run and its state, the active Jobs, whether the Secret
 # of the photo pool is left, the last log line of the newest job initialize), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
@@ -236,6 +239,16 @@ failed-remove:
 # <user>@<address>.
 search-cache-clear:
 	@sh scripts/search-cache-clear.sh "$$HOST"
+
+# Sets the replicas of worker-indexing on the cluster over SSH, also while a rebuild of the search index runs
+# (docs/features/async-indexing/spec.md): make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=<n>. Argo CD leaves these
+# replicas to the cluster (argocd/apps/shop.yaml) and sets workers.indexing.replicas only when it creates the Deployment. Refuses
+# without changes above the annotation shop/max-replicas (workers.indexing.maxReplicas, what the budget of the node fits), then
+# scales, waits until every replica is ready (INDEXING_SCALE_TIMEOUT seconds, 300) and reads the annotation again (an error when a deploy lowered it below the replicas; nothing is set back). Changes the server: only after the consent of
+# the user (no tak: it is set back the same way). Exit 0 set and ready; 1 the Deployment cannot be read, no annotation, above it, the
+# scale failed or a replica is not ready in time; 2 no HOST, a wrong HOST, no REPLICAS or REPLICAS that is not a positive integer.
+indexing-scale:
+	@sh scripts/indexing-scale.sh "$$HOST" "$$REPLICAS"
 
 # Loads the demo data again and WIPES the current data: says what it will do and asks for the word tak. Refuses with exit 1 before the
 # question while the shop is closed (the NetworkPolicy shop-closed of make generate; make generate PROFILE=seed goes back to the seed).

@@ -62,6 +62,11 @@ final class HookedMaintenance implements SearchIndexMaintenance
         return $result;
     }
 
+    public function isCurrent(string $index): bool
+    {
+        return $this->inner->isCurrent($index);
+    }
+
     public function verify(string $index, int $expectedDocuments): void
     {
         $this->inner->verify($index, $expectedDocuments);

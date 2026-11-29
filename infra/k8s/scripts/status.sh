@@ -1,6 +1,7 @@
 #!/bin/sh
 # The state of the environment, read over SSH: `make -C infra/k8s status HOST=<user>@<address>`. Prints the applications of
-# Argo CD, the pods and the jobs of the namespace shop, and the logs of every job of the namespace that failed (the Failed
+# Argo CD, the pods and the jobs of the namespace shop, the replicas of worker-indexing against the maximum of the chart
+# (`worker-indexing: <replicas>/<maximum>`, a WARNING above it, `?` without the annotation), and the logs of every job of the namespace that failed (the Failed
 # condition; the reaction to the alerts BackupFailed and BackupVerifyFailed): of all the pods of the job, so of every attempt
 # (backoffLimit), while they exist; the containers whose log cannot be read (the ones after a failed init container never
 # started) are skipped, the log of the others is printed. Last, the state of the demo data (docs/features/demo-scale/spec.md):
@@ -30,6 +31,32 @@ section() {
 section "applications of Argo CD (sync and health)" -n argocd get applications.argoproj.io
 section "pods of the namespace shop" -n shop get pods -o wide
 section "jobs of the namespace shop" -n shop get jobs
+
+# The replicas of worker-indexing against the most the chart allows (the annotation shop/max-replicas, workers.indexing.maxReplicas):
+# make indexing-scale sets them on the cluster and Argo CD does not restore them, so a deploy that lowers the maximum leaves them above it.
+printf '\n== replicas of worker-indexing (set by make indexing-scale) against the maximum of the chart\n'
+if indexing="$(remote_root k3s kubectl -n shop get deployment worker-indexing -o "'jsonpath={.spec.replicas} {.metadata.annotations.shop/max-replicas}'")"; then
+  replicas="${indexing%% *}"
+  case "$indexing" in
+    *" "*) max="${indexing#* }" ;;
+    *) max="" ;;
+  esac
+  case "$replicas" in
+    "" | *[!0-9]*) echo "status: skipped the replicas of worker-indexing with an unexpected value" >&2; failed=1 ;;
+    *)
+      case "$max" in
+        "" | *[!0-9]*) echo "worker-indexing: $replicas/? (no annotation shop/max-replicas with a number: deploy a revision with it; make indexing-scale refuses without it)" ;;
+        *)
+          echo "worker-indexing: $replicas/$max"
+          if [ "$replicas" -gt "$max" ]; then
+            echo "WARNING: worker-indexing has more replicas than the maximum of the chart, so the budget of the node may be exceeded: make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=$max (or fewer)"
+          fi ;;
+      esac ;;
+  esac
+else
+  echo "status: could not read the replicas of worker-indexing" >&2
+  failed=1
+fi
 
 # The jobs with the Failed condition, then the logs of each (every pod of the job by its label, all containers, the last lines of
 # each; --ignore-errors skips a container that has no log, instead of ending kubectl before the log of the init container that

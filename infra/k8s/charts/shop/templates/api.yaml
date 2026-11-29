@@ -178,7 +178,13 @@ batches of background jobs. It does not wait for RabbitMQ and does not need it. 
 ---
 {{- /* The batches of the rebuild of the search index and its finalization (docs/features/async-indexing/spec.md): the finalization
 (Postgres) goes first, so that it never waits behind the batches (RabbitMQ). A worker of its own, so that the events of the shop
-(worker) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas. Needs the broker. */}}
+(worker) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas when the Deployment is created, and
+make -C infra/k8s indexing-scale changes them on the cluster (Argo CD ignores them: argocd/apps/shop.yaml) up to the annotation
+shop/max-replicas, workers.indexing.maxReplicas. Needs the broker. */}}
+{{- if gt (int .Values.workers.indexing.replicas) (int .Values.workers.indexing.maxReplicas) }}
+{{- fail (printf "workers.indexing.replicas %v is above workers.indexing.maxReplicas %v" .Values.workers.indexing.replicas .Values.workers.indexing.maxReplicas) }}
+{{- end }}
 {{ include "shop.deployment" (dict "root" . "name" "worker-indexing" "resources" "workerIndexing" "replicas" .Values.workers.indexing.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+  "annotations" (dict "shop/max-replicas" (toString .Values.workers.indexing.maxReplicas))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "indexing_finalize" "indexing")))) }}

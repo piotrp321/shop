@@ -2,7 +2,7 @@
 replicas and resources from the values, and the size of the batch (SEARCH_INDEX_BATCH_SIZE) of every container with the code of
 the API. What transports it consumes and that every transport of messenger.yaml has a consumer: tests/test_workloads.py.
 
-The cases: prod, prod-indexing (prod with workers.indexing.replicas=8; that the node fits them: tests/test_workloads.py, `test_prod_fits_the_server`),
+The cases: prod, prod-indexing (prod with workers.indexing.replicas=8, its maxReplicas; that the node fits them: tests/test_workloads.py, `test_prod_fits_the_server`),
 ci, load and ci-indexing (ci with workers.indexing.replicas=4 and search.indexBatchSize=1000)."""
 
 import re
@@ -23,6 +23,14 @@ class WorkerIndexingTest(unittest.TestCase):
     def test_the_replicas_are_the_value_of_the_values(self):
         for case in CASES:
             self.assertEqual(REPLICAS[case], indexing(case)["spec"]["replicas"], case)
+
+    def test_the_most_replicas_of_make_indexing_scale_are_an_annotation_and_the_budget_is_checked_with_them(self):
+        # scripts/indexing-scale.sh reads shop/max-replicas; test_prod_fits_the_server renders prod-indexing at that number.
+        for case in CASES:
+            self.assertGreaterEqual(int(indexing(case)["metadata"]["annotations"]["shop/max-replicas"]), REPLICAS[case], case)
+        prod_max = int(indexing("prod")["metadata"]["annotations"]["shop/max-replicas"])
+        self.assertEqual(8, prod_max)
+        self.assertEqual(prod_max, indexing("prod-indexing")["spec"]["replicas"])
 
     def test_the_other_workers_stay_single_replica(self):
         for case in CASES:

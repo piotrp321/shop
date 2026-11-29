@@ -21,6 +21,10 @@ use Elastic\Elasticsearch\Client;
  * started, so a write of an older read never replaces one of a newer read, and two handlings with the same time (the
  * same or newer data) both write.
  *
+ * The single write makes no other request: it neither reads the index of the rebuild alias nor waits for a rebuild. An
+ * incompatible deployment never runs beside a rebuild (catalog:search-index:setup in the Job migrate refuses it), and a
+ * batch or the finalization ends a run on an index of another version; spec "Wersja formatu dokumentu".
+ *
  * The item of the alias has the outcome. The item of the rebuild alias is skipped when that alias does not exist (404
  * index_not_found_exception: no rebuild runs) or the new index holds a newer version (409); any other failure of it
  * fails the write like a failure of the item of the alias: a transient one is retried (repeating both items is

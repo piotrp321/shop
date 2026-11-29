@@ -276,6 +276,26 @@ final class SearchIndexMaintenanceTest extends TestCase
         $this->maintenance()->verify($new, 0);
     }
 
+    public function testVerifyRejectsAnotherDocumentVersion(): void
+    {
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, ProductIndexDefinition::DOCUMENT_VERSION + 1);
+
+        $this->expectException(SearchIndexError::class);
+        $this->expectExceptionMessage('document version');
+
+        $this->maintenance()->verify($new, 0);
+    }
+
+    public function testVerifyAcceptsAnIndexCreatedBeforeTheDocumentVersionExisted(): void
+    {
+        $new = $this->maintenance()->createIndex();
+        IndexMeta::setDocumentVersion(self::esClient(), $new, null);
+
+        $this->maintenance()->verify($new, 0);
+        $this->addToAssertionCount(1);
+    }
+
     public function testVerifyRejectsAMissingIndex(): void
     {
         $this->expectException(SearchIndexError::class);

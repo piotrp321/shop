@@ -15,6 +15,8 @@ use Psr\Log\NullLogger;
  * One batch of an asynchronous rebuild run (docs/features/async-indexing/spec.md, "Paczki a stan przebiegu"), always in
  * this order: (1) the run is read without a lock and a run that no longer takes batches ends here, without a write, and
  * so does a batch the producer did not register with these ids (refused, {@see ForeignRebuildBatch});
+ * (1a) a target index created by another version of the code (another definition or document version: a deployment
+ * during the run) fails the run and is deleted, without a write, so the run never activates mixed documents;
  * (2) the version is taken, the products are read and the batch is written to the target index of the run by
  * {@see ProductBatchIndexer}, outside any transaction; (3) the batch is counted once, conditionally on the status and
  * only as the producer registered it (its number and its ids), so a batch whose run was aborted, failed or is finalizing
@@ -30,7 +32,7 @@ final readonly class ProductRebuildBatch
         private SearchRebuildRuns $runs,
         private ProductSearchSource $source,
         private ProductBatchIndexer $batches,
-        SearchIndexMaintenance $maintenance,
+        private SearchIndexMaintenance $maintenance,
         private Clock $clock,
         private LoggerInterface $logger = new NullLogger(),
     ) {
@@ -56,6 +58,11 @@ final readonly class ProductRebuildBatch
         if (!$this->runs->isRegisteredBatch($runId, $batch, $ids)) {
             throw new ForeignRebuildBatch(\sprintf('The run %s did not send batch %d with these ids; nothing is written.', $runId, $batch));
         }
+        if (!$this->maintenance->isCurrent($run->targetIndex)) {
+            $this->failForeignTarget($run);
+
+            return;
+        }
         $version = ProductIndexing::version($this->clock->now());
         $snapshots = $this->source->findMany($ids);
         $written = $this->batches->write($run->targetIndex, $snapshots, $version);
@@ -80,5 +87,19 @@ final readonly class ProductRebuildBatch
             'documents' => $counted->documents,
             'documents_per_second' => $elapsed > 0 ? round($counted->documents / $elapsed, 1) : null,
         ]);
+    }
+
+    /**
+     * Conditional on the run still taking batches: a run that moved on meanwhile (aborted, failed, finalizing) is left to
+     * whoever moved it. A finalizing run is never failed here; its verification refuses the index the same way.
+     */
+    private function failForeignTarget(SearchRebuildRun $run): void
+    {
+        $failure = \sprintf('The index "%s" of the run is missing or was created from another index definition or document version than this worker writes: a deployment of another version ran during the rebuild. Nothing was written; run catalog:reindex again.', $run->targetIndex);
+        if ($this->runs->move($run->id, [SearchRebuildStatus::Producing, SearchRebuildStatus::Running], SearchRebuildStatus::Failed, $this->clock->now(), $failure)) {
+            foreach ($this->switch->discard($run->targetIndex, RebuildReport::failed($failure))->warnings as $warning) {
+                $this->logger->warning($warning, ['run' => $run->id]);
+            }
+        }
     }
 }
