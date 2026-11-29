@@ -95,6 +95,8 @@ framework:
             # before the ack is retaken after redeliver_timeout; a batch takes seconds. Retried like `scheduled` (1, 3, 9,
             # 27, 81 s), then `failed` with the error in the log (the run stays unfinished; catalog:reindex repairs the
             # index).
+            # The cut of the sitemap chunks (CutSitemap) is here too: the endpoints of the sitemap send it when no cut is published or
+            # a chunk of the published one has outgrown the row limit, and SitemapCutter takes an advisory lock, so one cut runs at a time.
             jobs:
                 dsn: 'doctrine://default?queue_name=jobs&auto_setup=false&redeliver_timeout=300'
                 options:
@@ -123,3 +125,4 @@ framework:
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions
             App\Pricing\Application\Command\RefreshPromotionProducts: promotions
             App\Catalog\Application\Command\ReindexCategoryBatch: jobs
+            App\Catalog\Application\Command\CutSitemap: jobs

@@ -44,8 +44,8 @@ parameters:
     app.search.request_timeout: 2.0
     # Bulk writes, index creation and refresh.
     app.search.long_request_timeout: 30.0
-    # Sitemap of the products (spec: docs/features/seo/spec.md): products per chunk, and the most rows that reading one
-    # chunk takes from the database (drafts count).
+    # Sitemap of the products (specs: docs/features/seo/spec.md, docs/features/admin-queries/spec.md): products per chunk,
+    # and the most rows that reading one chunk takes from the database (drafts count).
     app.sitemap.chunk_size: 10000
     app.sitemap.row_limit: 50000
     # Products per batch of the chain that reindexes a category subtree (ReindexCategoryBatchHandler).
@@ -206,9 +206,12 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
-    App\Catalog\Infrastructure\Persistence\Doctrine\CachingSitemapProductSource:
+    App\Catalog\Application\Query\ListSitemapProductsHandler:
         arguments:
-            $inner: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'
+            $chunkSize: '%app.sitemap.chunk_size%'
+
+    App\Catalog\Application\Command\SitemapCutter:
+        arguments:
             $chunkSize: '%app.sitemap.chunk_size%'
 
     # The logs of a token that cannot be verified (an error each, from the caller's input) go to the `security` channel,
@@ -312,7 +315,10 @@ services:
     App\Catalog\Application\Port\ProductEditSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductEditSource'
     App\Catalog\Application\Port\VariantSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalVariantSource'
     App\Catalog\Application\Port\ProductDetailsSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductDetailsSource'
-    App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\CachingSitemapProductSource'
+    App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'
+    App\Catalog\Application\Port\SitemapCuts: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapCuts'
+    App\Catalog\Application\Port\SitemapCutLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSitemapCutLock'
+    App\Catalog\Application\Port\SitemapCutRequests: '@App\Catalog\Infrastructure\Messaging\MessengerSitemapCutRequests'
     App\Catalog\Application\Port\CategoryReindexRuns: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalCategoryReindexRuns'
     App\Catalog\Application\Port\CategoryReindexBatches: '@App\Catalog\Infrastructure\Messaging\MessengerCategoryReindexBatches'
     App\Catalog\Application\Port\SubtreeProductIds: '@App\Catalog\Infrastructure\Search\ElasticsearchSubtreeProductIds'

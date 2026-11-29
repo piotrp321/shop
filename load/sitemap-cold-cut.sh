@@ -1,6 +1,6 @@
 #!/bin/sh
-# Time of the cold cut of the sitemap chunk boundaries (PERF-7, G2, budget 2000 ms): runs
-# DbalSitemapProductSource::boundaries() on the database of the stack, outside HTTP and without the cache, RUNS times
+# Time of the cut of the sitemap chunk boundaries (PERF-7, G2): runs DbalSitemapProductSource::boundaries() (one statement) on
+# the database of the stack, outside HTTP and without publishing the version (catalog:sitemap:cut does that), RUNS times
 # (default 5), and prints one line per run plus a summary with the hash of the ids, so the result before and after a change
 # of the cut can be compared (the ids must be equal) from the same data.
 # Usage (from the repository root, stack up with `make up`; the Compose project comes from .env or COMPOSE_PROJECT_NAME):
@@ -30,11 +30,11 @@ $times = [];
 $hash = '';
 for ($run = 1; $run <= (int) getenv('RUNS'); ++$run) {
     $start = hrtime(true);
-    $boundaries = $source->boundaries($chunk);
+    $cut = $source->boundaries($chunk);
     $ms = (hrtime(true) - $start) / 1e6;
     $times[] = $ms;
-    $hash = sha1(implode(',', $boundaries));
-    printf("run %d: %.1f ms, %d boundaries\n", $run, $ms, count($boundaries));
+    $hash = sha1(implode(',', $cut->ids));
+    printf("run %d: %.1f ms, %d boundaries\n", $run, $ms, count($cut->ids));
 }
 sort($times);
 printf("products %d, chunk %d: median %.1f ms, min %.1f ms, max %.1f ms, ids sha1 %s\n", $products, $chunk, $times[intdiv(count($times), 2)], $times[0], $times[count($times) - 1], $hash);

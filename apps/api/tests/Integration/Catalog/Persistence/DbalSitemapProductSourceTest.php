@@ -38,21 +38,8 @@ final class DbalSitemapProductSourceTest extends KernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->connection = $entityManager->getConnection();
         $this->products = new DoctrineProductRepository($entityManager);
-        // The DAMA transaction of the test is opened below DBAL, so the connection does not count it: the cut would try to
-        // open a transaction of its own and set its isolation level inside the DAMA one, which PostgreSQL refuses. A
-        // transaction of the caller makes the cut run as the keyset in it, the very statements of the production cut.
-        // The cut in a transaction of its own is DbalSitemapProductSourceCutTest.
-        $this->connection->beginTransaction();
         $this->category = CategoryFactory::createOne();
         new DoctrineCategoryRepository($entityManager)->save($this->category);
-    }
-
-    protected function tearDown(): void
-    {
-        if ($this->connection->isTransactionActive()) {
-            $this->connection->rollBack();
-        }
-        parent::tearDown();
     }
 
     public function testARangeOverTheLimitReadsAtMostOneRowMoreAndWritesAWarning(): void
@@ -119,11 +106,11 @@ final class DbalSitemapProductSourceTest extends KernelTestCase
     {
         $this->createProducts(7, [4]);
 
-        self::assertSame([self::id(4), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(3));
-        self::assertSame([self::id(3), self::id(5), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(2));
+        self::assertSame([self::id(4), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(3)->ids);
+        self::assertSame([self::id(3), self::id(5), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(2)->ids);
         // A chunk size above the row limit is lowered to it (DbalSitemapProductSourceCutTest), so this chunk size needs a higher limit.
-        self::assertSame([], new DbalSitemapProductSource($this->connection, 10, new SpyLogger())->boundaries(7));
-        self::assertSame([self::id(2), self::id(3), self::id(4), self::id(5), self::id(6), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(1));
+        self::assertSame([], new DbalSitemapProductSource($this->connection, 10, new SpyLogger())->boundaries(7)->ids);
+        self::assertSame([self::id(2), self::id(3), self::id(4), self::id(5), self::id(6), self::id(7)], $this->source(new SpyLogger(), $this->connection)->boundaries(1)->ids);
     }
 
     private function source(SpyLogger $logger, Connection $connection): DbalSitemapProductSource

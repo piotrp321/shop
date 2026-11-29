@@ -321,7 +321,7 @@ export interface paths {
         };
         /**
          * Chunks of the product sitemap
-         * @description The chunks that the product sitemap is cut into, in the order of the product id. Every product, published or not, belongs to exactly one chunk; the first chunk reaches back to the lowest id and the last to the highest, so a product created after the chunks were cut is in one of them. The key of a chunk is opaque: pass it unchanged to `getSitemapProducts`. An empty catalogue has one chunk. The chunks are cut from the ids of all the products and the cut is kept for an hour, or for less when a chunk grows past the row limit, so a new product can move the cut only after that. The response is public, kept for 60 s by a browser and for an hour by a shared cache, and tagged for purging.
+         * @description The chunks that the product sitemap is cut into, in the order of the product id. Every product, published or not, belongs to exactly one chunk; the first chunk reaches back to the lowest id and the last to the highest, so a product created after the chunks were cut is in one of them. The key of a chunk is opaque: pass it unchanged to `getSitemapProducts`. An empty catalogue has one chunk. The chunks are read from the published cut of the ids of all the products (the command `catalog:sitemap:cut`, at every deployment and every hour, and the worker when a chunk grows past the row limit), so a new product reaches the cut only with the next one. Until the first cut is published the endpoint answers 503. The response is public, kept for 60 s by a browser and for an hour by a shared cache, and tagged for purging.
          */
         get: operations["listSitemapProductChunks"];
         put?: never;
@@ -2814,9 +2814,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
+            /** @description No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (set when no cut is published yet). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

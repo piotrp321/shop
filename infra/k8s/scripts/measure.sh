@@ -31,7 +31,7 @@
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
-# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check and order-expiry is active in the
+# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
 # namespace (the generator, a reindex), or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). Exit code: 0 the measurement is complete, 1 it failed, was refused or is incomplete (a Job that failed

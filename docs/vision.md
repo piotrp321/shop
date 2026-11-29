@@ -130,7 +130,7 @@ Trzy warstwy cache, każda z jasną rolą:
   tagów obiektów ani nie przechodzą przez cache Varnisha: 10 000 tagów nie mieści się w nagłówku, a odpowiedzi
   przy dowolnych kluczach wypychałyby z Varnisha katalog. Świeżość daje krótki `max-age` (5 min), a koszt odczytu jest
   ograniczony (limit wierszy zakresu). Lista porcji (`/api/v1/sitemap/product-chunks`) ma tag `catalog` i jest
-  cache'owana jak reszta katalogu; granice porcji liczy API najwyżej raz na godzinę na instancję (pula cache API).
+  cache'owana jak reszta katalogu; granice porcji liczy poza żądaniem komenda `catalog:sitemap:cut` (przy wdrożeniu, co godzinę i po przepełnieniu porcji), a endpoint czyta opublikowaną wersję.
 
 ## Kontrakt API między aplikacjami
 

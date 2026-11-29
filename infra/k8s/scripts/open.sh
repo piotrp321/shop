@@ -81,14 +81,6 @@ run_state="$(printf '%s' "$run" | job_state)"
 [ "${run_state%% *}" = Complete ] ||
   refuse "the Job $job is ${run_state%% *}, not Complete (make status): make -C infra/k8s generate PROFILE=<profile> again, or PROFILE=seed"
 
-# The pool cache.sitemap (a file, one per pod of the api), so that the checks read the new catalog.
-api_pods="$(kc get pods -l app.kubernetes.io/name=api --field-selector=status.phase=Running -o 'jsonpath={.items[*].metadata.name}')" ||
-  fail "the pods of the api cannot be read"
-[ -n "$api_pods" ] || fail "no pod of the api runs"
-for api_pod in $api_pods; do
-  kc exec "$api_pod" -- bin/console cache:pool:clear cache.sitemap > /dev/null 2>&1 || fail "the pool cache.sitemap of the pod $api_pod could not be cleared"
-done
-
 # The indexes of Postgres, then the alias of the search: on exactly one index with documents, the cluster not red, no index without it.
 invalid="$(kc exec statefulset/postgres -- psql -U shop -d shop -v ON_ERROR_STOP=1 -tA -c \
   "SELECT c.relname FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid WHERE NOT i.indisvalid OR NOT i.indisready ORDER BY 1")" ||

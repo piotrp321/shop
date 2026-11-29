@@ -52,12 +52,12 @@ final class SeedDemoScriptTest extends TestCase
         rmdir($this->dir);
     }
 
-    public function testRunsTheSeedsThenTheReindexAndThePurgeInTheOrderOfMakeSeed(): void
+    public function testRunsTheSeedsThenTheReindexTheSitemapCutAndThePurgeInTheOrderOfMakeSeed(): void
     {
         [$code] = $this->runScript(['APP_ENV' => 'dev']);
 
         self::assertSame(0, $code);
-        self::assertSame([...self::SEEDS, 'catalog:reindex', 'storefront:cache:purge-all', 'app:backfill --force'], $this->calls());
+        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all', 'app:backfill --force'], $this->calls());
     }
 
     public function testPassesForceResetToTheSeedsOnlyInProd(): void
@@ -69,6 +69,7 @@ final class SeedDemoScriptTest extends TestCase
             [
                 ...array_map(static fn (string $seed): string => $seed.' --force-reset', self::SEEDS),
                 'catalog:reindex',
+                'catalog:sitemap:cut',
                 'storefront:cache:purge-all',
                 'app:backfill --force',
             ],
@@ -107,7 +108,7 @@ final class SeedDemoScriptTest extends TestCase
         [$code] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'storefront:cache:purge-all']);
 
         self::assertSame(3, $code);
-        self::assertSame([...self::SEEDS, 'catalog:reindex', 'storefront:cache:purge-all'], $this->calls());
+        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'], $this->calls());
     }
 
     public function testAFailingBackfillFailsTheScript(): void
@@ -118,12 +119,21 @@ final class SeedDemoScriptTest extends TestCase
         self::assertStringContainsString('boom in app:backfill', $stderr);
     }
 
-    public function testAFailingReindexStopsTheScriptBeforeThePurge(): void
+    public function testAFailingReindexStopsTheScriptBeforeTheCut(): void
     {
         [$code] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:reindex']);
 
         self::assertSame(3, $code);
         self::assertSame([...self::SEEDS, 'catalog:reindex'], $this->calls());
+    }
+
+    public function testAFailingSitemapCutStopsTheScriptBeforeThePurge(): void
+    {
+        [$code, $stderr] = $this->runScript(['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'catalog:sitemap:cut']);
+
+        self::assertSame(3, $code);
+        self::assertStringContainsString('boom in catalog:sitemap:cut', $stderr);
+        self::assertSame([...self::SEEDS, 'catalog:reindex', 'catalog:sitemap:cut'], $this->calls());
     }
 
     /**

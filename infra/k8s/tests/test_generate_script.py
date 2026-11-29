@@ -82,18 +82,23 @@ def option(name):
     return None
 
 
+def named(text, wanted):
+    """The event is the one wanted: exactly, or a Job of that name with its time stamp (`create Job load` for `create Job load-2026...`)."""
+    return text == wanted or (wanted.startswith("create Job ") and text.startswith(wanted + "-"))
+
+
 def event(text):
     state["events"].append(text)
     # A Job demo-data-run is made right after this event; another make generate would take the lock before any change.
     inject = state.get("inject_job_after")
-    if inject and inject["event"] == text:
+    if inject and named(text, inject["event"]):
         if inject.get("by") == "generate" and state.get("lock") is not None:
             state["inject_refused"] = True
         else:
             state["jobs"][JOB] = inject["job"]
         state["inject_job_after"] = None
     inject = state.get("inject_after")
-    if inject and inject["event"] == text:
+    if inject and named(text, inject["event"]):
         state.update(inject["changes"])
         state["inject_after"] = None
 
@@ -196,11 +201,8 @@ elif verb == "get":
         print(f'{lock["metadata"]["name"]}/{data.get("token", "")}/{data.get("holder", "")}', end="")
     elif kind == "pods":
         selector = option("-l")
-        if selector == "app.kubernetes.io/name=api":
-            print(" ".join(state["api_pods"]), end="")
-        else:
-            job = state["jobs"].get(selector.split("=", 1)[1])
-            print(job.get("message", "") if job and job_state(job) != "Running" else "", end="")
+        job = state["jobs"].get(selector.split("=", 1)[1])
+        print(job.get("message", "") if job and job_state(job) != "Running" else "", end="")
     else:
         fail("unknown kind " + kind)
 elif verb == "create" and rest[1] == "job":
@@ -287,11 +289,7 @@ elif verb == "exec":
         else:
             print(json.dumps([{"index": i, "docs.count": str(n)} for i, n in state["es"]["indices"].items()]))
     else:
-        assert command == ["bin/console", "cache:pool:clear", "cache.sitemap"], command
-        if target in state.get("cache_clear_fails", []):
-            fail("command terminated with exit code 1")
-        event("clear " + target)
-        save()
+        fail("unknown kubectl exec " + " ".join(rest))
 elif verb == "logs":
     print("stub log of " + rest[1])
 else:
@@ -334,7 +332,6 @@ def initial_state(**changes):
         "netpol": None, "netpol_made_at": 0, "traefik_restarts": 0,
         "secrets": {},
         "probes": {API_URL: "auto", STORE_URL: "auto"},
-        "api_pods": ["api-7c9f-a", "api-7c9f-b"],
         "pg": {"invalid": "", "counts": "1000191|1000001"},
         "es": {"health": "green", "alias": ["products_1"], "indices": {"products_1": 1000191}},
         "events": [], "kubectl_calls": 0,
@@ -440,7 +437,7 @@ class Case(unittest.TestCase):
 
 CLOSING = ["create NetworkPolicy shop-closed", "delete pods"]
 GENERATION = ["create Secret demo-photos", f"create Job {JOB}"]
-OPENING = ["clear api-7c9f-a", "clear api-7c9f-b", "create Job load", "delete networkpolicy shop-closed"]
+OPENING = ["create Job load", "delete networkpolicy shop-closed"]
 # The Secret of the photo pool is deleted when the target ends; after a Job that completed make open (run by make generate) deletes it.
 SECRET_GONE = ["delete secret demo-photos"]
 
@@ -713,8 +710,7 @@ class Open(Case):
                                ({"es": {"health": "green", "alias": ["products_1", "products_2"], "indices": {"products_1": 5, "products_2": 5}}}, "2 indexes"),
                                ({"es": {"health": "green", "alias": ["products_1"], "indices": {"products_1": 0}}}, "no documents"),
                                ({"es": {"health": "green", "alias": ["products_1"], "indices": {"products_1": 5, "products_0": 3}}}, "products_0"),
-                               ({"outcomes": {"load-": {"outcome": "Failed", "duration": 30, "message": ""}}}, "load/smoke.js"),
-                               ({"api_pods": []}, "no pod of the api")):
+                               ({"outcomes": {"load-": {"outcome": "Failed", "duration": 30, "message": ""}}}, "load/smoke.js")):
             with self.subTest(words=words):
                 cluster = self.opened(**changes)
                 result = cluster.open()
@@ -746,15 +742,6 @@ class Open(Case):
         # A Job that runs may still need it.
         cluster = self.opened(jobs={**initial_state()["jobs"], JOB: finished_job("Running")}, secrets={"demo-photos": secret})
         self.assert_unchanged(cluster, cluster.open())
-
-    def test_a_cache_of_the_sitemap_that_cannot_be_cleared_leaves_the_shop_closed(self):
-        cluster = self.opened(cache_clear_fails=["api-7c9f-b"])
-        result = cluster.open()
-        self.assertEqual(1, result.returncode, result.stderr)
-        self.assertIn("api-7c9f-b", result.stderr)
-        self.assertIn("CLOSED", result.stderr)
-        self.assertIsNotNone(cluster.state()["netpol"])
-        self.assertEqual(["clear api-7c9f-a"], cluster.events())
 
     def test_a_probe_that_does_not_say_open_is_exit_1(self):
         cluster = self.opened(probes={API_URL: "auto", STORE_URL: "000"})
@@ -963,11 +950,11 @@ class Lock(Case):
         return asked.state()["kubectl_calls"] + 1
 
     def test_make_open_keeps_the_rule_while_another_make_generate_would_replace_the_job(self):
-        """A make generate started while make open runs (it clears the caches and runs the Job load for minutes) must not get to
+        """A make generate started while make open runs (it runs the Job load for minutes) must not get to
         replace the Job demo-data-run that make open checked, or make open would open the shop on data being replaced: it refuses on
         the lock of make open, and make open ends as it would alone."""
         other = dict(finished_job("Running"), other=True)
-        cluster = self.opened(inject_job_after={"event": "clear api-7c9f-a", "job": other, "by": "generate"})
+        cluster = self.opened(inject_job_after={"event": "create Job load", "job": other, "by": "generate"})
         result = cluster.open()
         state = cluster.state()
         if state["jobs"][JOB].get("other"):
@@ -1056,7 +1043,7 @@ class Lock(Case):
                                 ({"probes": {API_URL: "auto", STORE_URL: "200"}}, GENERATE),
                                 ({"jobs": {**initial_state()["jobs"], "cart-purge-expired-1": finished_job("Running", "cart-purge-expired")}}, OPEN),
                                 ({"jobs": initial_state()["jobs"], "netpol": CLOSED}, OPEN),
-                                ({"api_pods": [], "jobs": {**initial_state()["jobs"], JOB: finished_job()}}, OPEN)):
+                                ({"pg": {"invalid": "catalog_product_pkey", "counts": "1|1"}, "jobs": {**initial_state()["jobs"], JOB: finished_job()}}, OPEN)):
             def run(changes=changes, script=script):
                 cluster = self.cluster(**changes)
                 return changes, script, cluster.run(script, GENERATE_CLOSE_WAIT="60"), cluster.state()
@@ -1151,7 +1138,7 @@ class Lock(Case):
             return cluster.run(), cluster.state()
 
         def open_():
-            cluster = self.opened(inject_after={"event": "clear api-7c9f-a", "changes": {"lock": held()}})
+            cluster = self.opened(inject_after={"event": "create Job load", "changes": {"lock": held()}})
             return cluster.open(), cluster.state()
 
         (result, state), (_, opened) = run_all([generate, open_])
@@ -1198,11 +1185,11 @@ class Secret(Case):
 
 class CheckCronJobs(Case):
     """The Jobs of the CronJobs of the short checks rate-limit-check, queue-check and order-expiry (every 5 minutes, at most 60, 120
-    and 600 s) run all the time: they block neither target in any of the three readings of the active Jobs (make generate before tak,
+    and 600 s) and of the cut of the sitemap sitemap-cut (every hour, it writes only catalog_sitemap_cut) run all the time: they block neither target in any of the three readings of the active Jobs (make generate before tak,
     make generate again right before the Job demo-data-run, make open). The owner decides, not the name: a Job without an owner, a Job
     of another CronJob and a Job whose owner is not a CronJob block like any other."""
 
-    CHECKS = ("rate-limit-check", "queue-check", "order-expiry")
+    CHECKS = ("rate-limit-check", "queue-check", "order-expiry", "sitemap-cut")
     # (name, owner, kind of the owner): Jobs that look like those of the checks and block.
     LOOKALIKES = (("queue-check-123", None, None), ("order-expiry-29925735", "backup", "CronJob"),
                   ("queue-check-29925735", "demo-data", "CronJob"), ("queue-check-29925740", "queue-check", "Job"),
