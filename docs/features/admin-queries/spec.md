@@ -130,7 +130,7 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
 | Pole | Mapowanie | Wartość | Użycie |
 |---|---|---|---|
 | `name.ng` | multi-field `text`, tokenizer `ngram` 2–3 znaki z `token_chars: []` (każdy znak), filtr `lowercase`, `norms: false` | nazwa | fraza: `match_phrase`, czyli `name ILIKE '%fraza%'` |
-| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), potem szesnastkowo bajty UTF-8 nazwy | sort `name` i `-name`, kursor |
+| `name_order` | `keyword`, `index: false`, doc values | szesnastkowo klucz ICU `und-u-ka-shifted` (PHP intl), `00` (terminator, który PHP ucina; bez niego klucz jednej nazwy bywa prefiksem klucza drugiej), potem szesnastkowo bajty UTF-8 nazwy; pole jest wykluczone z `_source` (`_source.excludes`) | sort `name` i `-name`, kursor |
 | `updated_at` | `long`, mikrosekundy | `catalog_product.updated_at` | sort `updatedAt` i `-updatedAt`, kursor |
 | `has_images` | `boolean` | lista zdjęć niepusta | filtr bez zdjęć |
 | `product_version` | `long`, `index: false`, doc values | `catalog_product.version` (wersja agregatu, rośnie przy każdym zapisie produktu; nie jest `version` dokumentu z `external_gte`) | D12: odczyt przez `docvalue_fields`, bez wyszukiwania i sortu |
@@ -141,7 +141,7 @@ dodatkowo `updated_at`, `version` (jako `product_version`) i to, czy lista zdję
   i 65 trudnych napisach nie ma ani jednego odwrócenia. `lowercase` Elasticsearcha równa się `lower()` PostgreSQL dla
   wszystkich znaków z nazw. Test korpusu porównuje oba porządki i wielkość liter, więc zmiana glibc albo ICU w obrazach
   łamie go od razu. Granica pomiaru: porządek jest identyczny dla nazw z literami, cyframi, spacją i znakami ASCII
-  ``! " # $ % & ' ( ) * , - . / : ; ? @ [ \ ] _``. Nazwy ze znakami ``+ < = > ^ ` { | } ~``, ze znakami ``° © ® § ¶ • – — … « » × ÷``,
+  ``! " # $ % & ' ( ) * , - . / : ; ? @ [ \ ] _``. Nazwy ze znakami ``+ < = > ^ ` { | } ~``, ze znakami ``° © ® § ¶ • – — … « » × ÷ ˙``,
   z niewidoczną spacją (U+200B), z twardą spacją i z emoji albo strzałkami w środku tekstu glibc porządkuje inaczej niż
   ICU `und-u-ka-shifted` (glibc pomija je na pierwszych poziomach jak spację, ICU traktuje część jako litery);
   `SharedIndexCorpusTest` przypina obie listy. Skutek: kolejność listy z indeksu różni się od kolejności z PostgreSQL

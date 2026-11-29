@@ -219,7 +219,7 @@ final class ProductDocumentBuilderTest extends TestCase
         array $variantAxes = [],
         array $variants = [['id' => self::BLACK_42, 'values' => []]],
         int $updatedAt = 0,
-        int $productVersion = 0,
+        int $productVersion = 1,
     ): ProductSearchSnapshot {
         return new ProductSearchSnapshot(
             '0198a1f0-0000-7000-8000-000000000001',

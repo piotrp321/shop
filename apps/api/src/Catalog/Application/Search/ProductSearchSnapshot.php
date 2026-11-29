@@ -38,8 +38,8 @@ final readonly class ProductSearchSnapshot
         public array $variantAxes,
         public array $variants,
         public ProductStatus $status,
-        public int $updatedAt = 0,
-        public int $productVersion = 0,
+        public int $updatedAt,
+        public int $productVersion,
     ) {
     }
 }

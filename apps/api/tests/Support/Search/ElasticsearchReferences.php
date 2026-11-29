@@ -26,7 +26,7 @@ final class ElasticsearchReferences
         $namespace = '';
         /** @var array<string, string> $imports alias (lower case) => the full name */
         $imports = [];
-        $tokens = \PhpToken::tokenize($php);
+        $tokens = array_values(\PhpToken::tokenize($php));
         $count = \count($tokens);
         $depth = 0;
         $namespaceDepth = 0;

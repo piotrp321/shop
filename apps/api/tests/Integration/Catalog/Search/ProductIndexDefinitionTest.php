@@ -174,9 +174,10 @@ final class ProductIndexDefinitionTest extends TestCase
             // The limit of a term and of a value of the doc values of Lucene is 32766 bytes.
             self::assertLessThan(32_766, \strlen($key));
         }
-        $sorted = $keys;
-        sort($sorted, \SORT_STRING);
-        self::assertSame($sorted, $keys);
+        $sorted = array_map(static fn (mixed $key): string => \is_string($key) ? $key : '', $keys);
+        $inOrder = $sorted;
+        sort($inOrder, \SORT_STRING);
+        self::assertSame($inOrder, $sorted);
         self::assertEqualsCanonicalizing(array_map(ProductNameOrder::of(...), $names), $keys);
     }
 
