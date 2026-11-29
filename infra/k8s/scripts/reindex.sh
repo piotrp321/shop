@@ -9,7 +9,7 @@
 # Steps:
 #   1. checks without changes: the CronJob reindex is there; nobody holds the lock demo-data-lock
 #      (make generate and make open: scripts/shop-closed.sh); no Job of the namespace is active, except one of the CronJobs
-#      rate-limit-check, queue-check and order-expiry (short checks that run every five minutes and do not touch the index; active_jobs
+#      rate-limit-check, queue-check, order-expiry and sitemap-cut (short checks that do not touch the index; active_jobs
 #      of scripts/shop-closed.sh); the index of the alias products can
 #      be read from Elasticsearch;
 #   2. says which index the alias is on (its shards, which may be several in an index built before the model with one), that the new

@@ -1185,11 +1185,11 @@ class Secret(Case):
 
 class CheckCronJobs(Case):
     """The Jobs of the CronJobs of the short checks rate-limit-check, queue-check and order-expiry (every 5 minutes, at most 60, 120
-    and 600 s) run all the time: they block neither target in any of the three readings of the active Jobs (make generate before tak,
+    and 600 s) and of the cut of the sitemap sitemap-cut (every hour, it writes only catalog_sitemap_cut) run all the time: they block neither target in any of the three readings of the active Jobs (make generate before tak,
     make generate again right before the Job demo-data-run, make open). The owner decides, not the name: a Job without an owner, a Job
     of another CronJob and a Job whose owner is not a CronJob block like any other."""
 
-    CHECKS = ("rate-limit-check", "queue-check", "order-expiry")
+    CHECKS = ("rate-limit-check", "queue-check", "order-expiry", "sitemap-cut")
     # (name, owner, kind of the owner): Jobs that look like those of the checks and block.
     LOOKALIKES = (("queue-check-123", None, None), ("order-expiry-29925735", "backup", "CronJob"),
                   ("queue-check-29925735", "demo-data", "CronJob"), ("queue-check-29925740", "queue-check", "Job"),
