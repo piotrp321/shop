@@ -131,6 +131,12 @@ postgres:
   sharedBuffers: 1GB
   effectiveCacheSize: 3GB
 
+# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four, the most the
+# budget of the node fits: test_prod_fits_the_server; docs/features/async-indexing/spec.md, criterion 12).
+workers:
+  indexing:
+    replicas: 4
+
 keycloak:
   javaHeap: -Xms512m -Xmx1g
   # E-mail verification, password reset and create-admin go out through Brevo.
