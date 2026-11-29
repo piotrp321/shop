@@ -213,7 +213,8 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 - **API, integracyjne** (Postgres): granice na danych powyżej progu (małe N), rozłączność i pokrycie, otwarte końce,
   pomijanie szkiców, kolejność `id`, `updatedAt`, pusty katalog, limit wierszy porcji (mały limit z konfiguracji)
   z ostrzeżeniem w logu, przyrost ostatniej porcji po cięciu; cięcie jednym zapytaniem, bez własnej transakcji, na
-  zatwierdzonych wierszach ze zmianami przed i po cięciu (G1, G2); publikacja jednym zapytaniem, błąd zapisu zostawia
+  zatwierdzonych wierszach ze zmianami przed i po cięciu (G1, G2) oraz cięcie w osobnym procesie przy ciągłych wstawieniach i usunięciach
+  w innym (nakładanie wymuszone i sprawdzone licznikiem zapisów, 100 tys. produktów); publikacja jednym zapytaniem, błąd zapisu zostawia
   poprzednią wersję, czytający nie widzi wersji przed zatwierdzeniem; blokada doradcza dwiema sesjami; komenda przy
   wziętej blokadzie (kod 0, bez cięcia); przepełnienie porcji wysyła wiadomość, a po jej obsłudze mapa jest pełna (G3).
 - **API, funkcjonalne**: oba endpointy (200 bez tokena, 400 z brakiem i złym kluczem, pusty wynik, nagłówki cache

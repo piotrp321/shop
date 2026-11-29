@@ -314,9 +314,8 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
    `medium` przed i po jako porównanie. Bez pomiaru na `server` wymagania są niepotwierdzone (R5).
 5. P4: tabela z sekcji „Wpływ na sklep” na `server`, trzy przebiegi każdego wariantu tła, z rozrzutem.
 6. P5: testy G1–G3 (porcja do `row_limit` także przy błędnych statystykach, każdy produkt w dokładnie jednej
-   porcji, także przy zmianach danych przed i po cięciu, błąd obliczenia albo zapisu zostawia poprzednią wersję, druga
-   komenda przy wziętej blokadzie nie liczy, przepełnienie po cięciu wysyła wiadomość o cięciu i po jej przetworzeniu
-   mapa jest pełna, `product-chunks` bez wersji to 503 z `Retry-After`); czas cięcia granic na `server`.
+   porcji, także przy równoległych wstawieniach i usunięciach w trakcie cięcia, przepełnienie po cięciu unieważnia
+   granice i następna mapa jest pełna); czas zimnego obliczenia granic na `server`.
 7. P6: test pagera (przerwanie poprzedniego żądania, brak błędu po przerwaniu, przerwanie przy odmontowaniu) dla
    wszystkich list używających `useCursorPager`.
 8. P8: WAL i czas zapisu przed i po dla każdego nowego indeksu albo struktury; W6 i W11 z nowymi indeksami, jeśli
