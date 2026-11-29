@@ -1,0 +1,26 @@
+time="2026-11-29T13:15:14Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 139 purchasable variants, 89 options, 3 price windows" source=console
+
+Ramp: by step
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+step 0 (10/s)         299       9.97     76       317.3    400.4    0%       0      0
+step 1 (20/s)         595       19.83    43.4     369      643.2    0%       0      0
+step 2 (30/s)         895       29.83    67.5     453.6    653.9    0%       0      0
+step 3 (40/s)         1162      38.73    1002     2101.6   2547.6   0%       0      0
+step 4 (50/s)         19        0.63     101.1    247.9    270.3    0%       0      0
+
+Ramp: reads and carts
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+read                  2970      19.8     91       1748.7   2327.8   0%       0      0
+cart                  0         0        0        0        0        0%       0      0
+home                  317       2.11     111.2    1893.9   2128.3   0%       0      0
+category              642       4.28     161.4    1942.6   2488.5   0%       0      0
+product               1192      7.95     16.2     104.9    163.6    0%       0      0
+search                377       2.51     339      1823.5   2248.5   0%       0      0
+search_filtered       442       2.95     414.5    2012.7   2695.5   0%       0      0
+cart_add              0         0        0        0        0        0%       0      0
+cart_read             0         0        0        0        0        0%       0      0
+cart_page             0         0        0        0        0        0%       0      0
+
+saturated: step 3 (p95); max sustained 29.83 iterations/s; steady rate 20; dropped iterations 11
+time="2026-11-29T13:17:16Z" level=error msg="thresholds on metrics 'http_req_duration{step:3}' were crossed; at least one has abortOnFail enabled, stopping test prematurely"
+##K6 read exit=99

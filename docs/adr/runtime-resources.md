@@ -6,8 +6,9 @@ Cały sklep działa na jednym węźle (8 vCPU, 22,9 GiB RAM, bez swapu, 207 GB d
 ustawienia Postgresa, Redisa i imgproxy, a także limity bez zasady, nie chronią węzła przed OOM i eksmisją, a baza
 (63 GB, ok. 9,5 GB gorących indeksów) pracuje na buforach z domyślnych 128 MB. Specyfikacja i decyzje D1–D7:
 `docs/features/runtime-config/spec.md`. Liczby i źródła: [raport pomiaru](../reports/runtime-config-baseline-2026-11-27.md)
-(dalej „raport”): `medium` na stosie lokalnym z zasobami `prod` i dane `server` z Grafany; to, co zamyka pomiar na
-worf.pl, jest oznaczone jako otwarte.
+(dalej „raport”): `medium` na stosie lokalnym z zasobami `prod` i dane `server` z Grafany. Strojenie na worf.pl pod
+ruchem k6: [raport strojenia](../reports/runtime-config-tuning-worf-2026-11-29.md); to, co zamyka pomiar akceptacyjny
+PERF-9, jest oznaczone jako otwarte.
 
 ## Decyzja
 
@@ -53,6 +54,21 @@ Limity: Elasticsearch 8 GiB, Postgres 5 GiB, API 2 GiB, Redis 1152 MiB (2 × `ma
 dają razem 25,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
 sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
 pozostałe 0,02–0,1.
+
+### Wartości po strojeniu na worf.pl
+
+Strojenie na `server` (10 mln produktów, rewizja `77d84840`) nie zmieniło żadnej wartości; właściciel przyjął je 2026-11-29.
+Przy nasyceniu mieszanki odczytu k6 (ok. 35 iteracji/s) zapas był w każdej usłudze:
+
+| Usługa | Szczyt pod ruchem | Request i limit |
+|---|---|---|
+| Elasticsearch | working set 5,9 GiB; sterta do 66% z 2 GiB, tylko młode GC, 0 zadziałań wyłączników | 4 GiB, 8 GiB |
+| Postgres | working set 1,2 GiB; 12 ze 100 połączeń, bez plików tymczasowych | 2,75 GiB, 5 GiB |
+| Węzeł | dostępne co najmniej 13,7 GiB, PSI pamięci ≤ 0,07%, 0 OOM i restartów, CPU do 60% | – |
+
+p95 mieszanki odczytu rośnie od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła; przyczyna nie należy
+do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-program/plan.md`, „Ryzyka do rozstrzygnięcia
+pomiarem”).
 
 ### Budżet połączeń Postgresa
 
@@ -108,8 +124,7 @@ bez limitu (alert `RateLimitsOff`), a sklep odpowiada 503 na nowe logowanie.
 - Zmiana zasobów usługi, liczby replik, wątków albo puli połączeń zmienia ten ADR i przechodzi test `budget.py` w tym samym PR.
 - Zmiana `postgresql.conf` restartuje Postgresa; wdrożenie za zgodą właściciela.
 - Przy overcommicie pod ponad swoim requestem może dostać OOM albo eksmisję, gdy węzłowi zabraknie pamięci; widać to
-  w restartach, OOM i PSI pamięci. Wartości są konfiguracją startową: koryguje je strojenie na worf.pl pod ruchem k6
-  i pomiar akceptacyjny PERF-9.
-- Niepotwierdzone na `server`: W8 (lokalny wynik nie zamyka kryterium produkcyjnego), W15 w definicji D4, szczyt dysku,
-  W14 i W3, W5, W6 po zmianie. Strony głębokie i frazy (W1) nie zależą lokalnie od pamięci: należą do optymalizacji
-  wyszukiwarki.
+  w restartach, OOM i PSI pamięci. Korektę wartości daje pomiar akceptacyjny PERF-9 albo pomiar epiku, który zmienia
+  obciążenie.
+- Otwarte do PERF-9 na `server`: W8, W15 w definicji D4, szczyt dysku (D6), W14 i W3, W5, W6 po zmianie. Strony
+  głębokie i frazy (W1) nie zależą lokalnie od pamięci: należą do optymalizacji wyszukiwarki.

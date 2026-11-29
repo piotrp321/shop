@@ -193,7 +193,8 @@ Przebieg:
 2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, wolne miejsce
    węzłów, że sklep będzie niedostępny do udanego `make open`, i czeka na `tak` (bez `tak` odmowa, nic bez zmian).
    Po `tak` zakłada blokadę; gdy w międzyczasie założył ją inny przebieg, odmawia kodem 1 bez zmian.
-3. **Zamknięcie.** Zakłada regułę `shop-closed` (jeśli jej nie ma), usuwa pody Traefika (`kube-system`) i czeka, aż
+3. **Zamknięcie.** Zakłada regułę `shop-closed`, a regułę pozostawioną przez wcześniejszy przebieg zastępuje bieżącą
+   (wdrożenie jej nie aktualizuje, więc reguła starszej wersji skryptu zostałaby do otwarcia), usuwa pody Traefika (`kube-system`) i czeka, aż
    sonda poda „zamknięty” (`GENERATE_CLOSE_WAIT` sekund, 120). Bez potwierdzenia: kod 1, dane bez zmian, sklep
    zamknięty, Job poprzedniego przebiegu bez zmian (`make open` otwiera sklep na nim, jeśli jest `Complete`).
 4. **Generowanie.** Dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych odczytu (przez

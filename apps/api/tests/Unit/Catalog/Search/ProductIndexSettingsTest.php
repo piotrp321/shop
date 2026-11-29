@@ -40,6 +40,54 @@ final class ProductIndexSettingsTest extends TestCase
         self::assertSame('5s', new ProductIndexDefinition(0, '5s')->refreshInterval());
     }
 
+    public function testTheMetaOfTheBodyHasTheDefinitionHashAndTheDocumentVersion(): void
+    {
+        $definition = new ProductIndexDefinition(0);
+
+        self::assertSame(
+            ['definition_hash' => $definition->hash(), 'document_version' => ProductIndexDefinition::DOCUMENT_VERSION],
+            $definition->body()['mappings']['_meta'],
+        );
+        self::assertTrue(ProductIndexDefinition::isCurrent($definition->body()['mappings']['_meta']));
+    }
+
+    public function testTheDocumentVersionIsNotPartOfTheHashSoAnIndexOfTheFirstVersionNeedsNoRebuild(): void
+    {
+        $definition = new ProductIndexDefinition(0);
+        $body = $definition->body();
+        $mappings = $body['mappings'];
+        unset($mappings['_meta']);
+
+        self::assertSame(
+            hash('sha256', json_encode([$body['settings']['analysis'], $mappings, ['sort.field' => $body['settings']['sort.field'], 'sort.order' => $body['settings']['sort.order']]], \JSON_THROW_ON_ERROR)),
+            $definition->hash(),
+        );
+    }
+
+    public function testAnIndexWithoutADocumentVersionHoldsDocumentsOfTheFirstVersion(): void
+    {
+        $hash = new ProductIndexDefinition(0)->hash();
+
+        self::assertSame(1, ProductIndexDefinition::documentVersionOf(['definition_hash' => $hash]));
+        self::assertSame(2, ProductIndexDefinition::documentVersionOf(['definition_hash' => $hash, 'document_version' => 2]));
+        self::assertNull(ProductIndexDefinition::documentVersionOf(['definition_hash' => $hash, 'document_version' => '1']));
+        self::assertNull(ProductIndexDefinition::documentVersionOf(null));
+    }
+
+    public function testAnIndexOfAnotherDocumentVersionOrDefinitionIsNotCurrent(): void
+    {
+        $hash = new ProductIndexDefinition(0)->hash();
+        $version = ProductIndexDefinition::DOCUMENT_VERSION;
+
+        self::assertTrue(ProductIndexDefinition::isCurrent(['definition_hash' => $hash, 'document_version' => $version]));
+        self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => $hash, 'document_version' => $version + 1]));
+        self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => $hash, 'document_version' => (string) $version]));
+        self::assertFalse(ProductIndexDefinition::isCurrent(['definition_hash' => strtoupper($hash), 'document_version' => $version]));
+        self::assertFalse(ProductIndexDefinition::isCurrent(['document_version' => $version]));
+        self::assertFalse(ProductIndexDefinition::isCurrent(null));
+        self::assertFalse(ProductIndexDefinition::isCurrent('x'));
+    }
+
     public function testTheHashIgnoresReplicasAndTheRefreshIntervalButCoversTheSorting(): void
     {
         $hash = new ProductIndexDefinition(0)->hash();

@@ -1,0 +1,14 @@
+started=2026-11-29T13:15:02Z
+job=perf-measure-20261129131458 namespace=shop
+revision=dbbc7521fa1c3ff8470b397e11975127ee9415f5
+dirty_tools=0 (files of load/ or infra/k8s/scripts changed against the revision)
+sha1 load/baseline.py=c680cbc8e5912cb16c0c274af246eb723d23b7b5
+sha1 load/saturate.js=70f5d64252b9fb4a1bbc6d79544e608e678ab517
+sha1 load/lib/config.js=2eda0b33b10c3b804e1d3e0fa823c348c6f17b84
+sha1 infra/k8s/scripts/measure.sh=d2f45564313015c7c562154520349b4087d966bf
+sha1 infra/k8s/scripts/measure-lib.sh=bfde63e6e9a8f0eaeae2ed9fbf79ce8a4a3bbae0
+python_image=python:3.13-alpine
+stages=k6 seed=1795958098
+rates=2 5 10 20 40 listing_rates=1 2 4 8 16 step_seconds=60 burst=100 listings=300 products=150 timeout=7200
+k6_runs=read:home:10,category:20,product:35,search:25 product:product:100 k6_steps=8 k6_start=10 k6_rate_step=10 k6_step_seconds=30 k6_max_vus=300
+k6_image=grafana/k6:2.3.0@sha256:2dd4756ec6e14e62778916e1eb850108e4b499304c02df56760fa0bdb0fba0b8

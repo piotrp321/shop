@@ -15,7 +15,7 @@ i specyfikacjach funkcji.
 | PERF-0 | zakończony: linia bazowa `server` na worf.pl, raport [`server-profile-baseline-worf-2026-11-26.md`](../../reports/server-profile-baseline-worf-2026-11-26.md) |
 | PERF-2 etap A | zakończony: raport [`perf-2-search-model-2026-11-25.md`](../../reports/perf-2-search-model-2026-11-25.md); właściciel zaakceptował model R 2026-11-26 (decyzje w opisie PERF-2) |
 | PERF-2 etap B | na `main` (#974); zgodność odpowiedzi zweryfikowana lokalnie na `medium` (raport [`perf-2b-medium-2026-11-27.md`](../../reports/perf-2b-medium-2026-11-27.md)); czeka na wdrożenie, przebudowę indeksu i pomiar na worf.pl (kryteria 1–3 i 5 etapu B), każdy krok za zgodą właściciela; wynik rozstrzyga decyzje architektoniczne dalszych epików |
-| PERF-1 | w toku (#975, status w `docs/features/runtime-config/plan.md`) |
+| PERF-1 | zakończony: konfiguracja i zasoby na `main` (#975) i na worf.pl; strojenie pod ruchem k6 bez zmian wartości, raport [`runtime-config-tuning-worf-2026-11-29.md`](../../reports/runtime-config-tuning-worf-2026-11-29.md); D6 (dysk) i W8, W14, W15 zamyka PERF-9 |
 | PERF-7 | w toku (#973, status w `docs/features/admin-queries/plan.md`) |
 | PERF-3 | specyfikacja w przygotowaniu, bez implementacji |
 | PERF-6 | kierunek i decyzje D6, D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 poprawione, czekają na ostateczną akceptację; bez przyspieszenia i bez implementacji; pierwszy krok po wznowieniu: pomiar istniejącej przebudowy asynchronicznej po PERF-1 przy 1, 2 i 4 replikach `worker-indexing` (prod ma 4, #996) na lokalnym `server` |
@@ -310,6 +310,13 @@ zmieniający usługę. Wdrożenia, `reindex` i `generate` na worf.pl wyłącznie
 - Zapytania z filtrem wariantu na całym katalogu 10 mln: w obu modelach z audytu szacunkowo 9–13 s na serwerze.
 - Pamięć: gorące dane `server` audyt szacuje na ok. 16 GiB przy 22,9 GiB węzła i sumie limitów 20 GB. Czy mieszczą
   się bez zmian zasad, pokaże linia bazowa.
+- p95 mieszanki odczytu k6 na `server` (strony główna, kategorii i wyszukiwania; strona produktu z Varnisha nie) rośnie
+  od 30 iteracji/s (454–925 ms) i przekracza 2 s przy 40/s, bez błędów 5xx i 429, przy zapasie pamięci w każdej usłudze
+  i CPU węzła 56–60% (raport strojenia PERF-1, `runtime-config-tuning-worf-2026-11-29.md`). Przyczyna nie jest ustalona:
+  wąskiego gardła (proces sklepu, Elasticsearch, API, kolejkowanie) nie potwierdził pomiar. Rozstrzygają ją pomiary
+  epików, które zmieniają te ścieżki: PERF-3 (izolacja ścieżek i limity współbieżności), PERF-4 (tryb uruchomienia API)
+  i PERF-5 (renderowanie i skalowanie sklepu), każdy na tym samym ruchu k6 przed zmianą i po niej; wynik końcowy W1,
+  W9 i W10 daje PERF-9.
 - 60 tys. jednocześnie aktywnych użytkowników (`docs/vision.md`) przekracza możliwości jednego węzła 8 vCPU; program
   mierzy przepustowość węzła i usuwa przeszkody w skalowaniu poziomym.
 

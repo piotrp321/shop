@@ -1,0 +1,272 @@
+13:08:52
+admin-65644b88c7-8jxqj             1m     10Mi     
+api-7b69f8b446-5v4tl               2m     46Mi     
+elasticsearch-0                    12m    2507Mi   
+garage-0                           5m     5Mi      
+imgproxy-566696d9cc-rbpp6          17m    41Mi     
+keycloak-948bb9b65-x5nxf           9m     822Mi    
+mailpit-5577f5c87d-n87tn           4m     8Mi      
+postgres-0                         26m    592Mi    
+rabbitmq-0                         315m   131Mi    
+redis-0                            6m     12Mi     
+store-65fc65fbfc-rg5vq             2m     68Mi     
+varnish-6f65c7f867-7cnb8           4m     62Mi     
+worker-697979d895-rzpvp            4m     27Mi     
+worker-commands-fd55d64-vqzjw      5m     22Mi     
+worker-indexing-64d44db66d-96cjg   4m     27Mi     
+worker-indexing-64d44db66d-9rrg7   5m     28Mi     
+worker-indexing-64d44db66d-cjphq   4m     27Mi     
+worker-indexing-64d44db66d-mvqn2   4m     27Mi     
+vps-3585bd22   953m   11%   10357Mi   44%   
+13:09:14
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   50m    64Mi     
+elasticsearch-0                        12m    2507Mi   
+garage-0                               5m     5Mi      
+imgproxy-566696d9cc-rbpp6              16m    40Mi     
+keycloak-948bb9b65-x5nxf               37m    824Mi    
+mailpit-5577f5c87d-n87tn               6m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   32m    64Mi     
+postgres-0                             496m   1223Mi   
+rabbitmq-0                             318m   131Mi    
+redis-0                                6m     12Mi     
+store-65fc65fbfc-rg5vq                 2m     68Mi     
+varnish-6f65c7f867-7cnb8               5m     63Mi     
+worker-697979d895-rzpvp                5m     27Mi     
+worker-commands-fd55d64-vqzjw          5m     23Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       4m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       4m     27Mi     
+vps-3585bd22   1351m   16%   10825Mi   46%   
+13:09:34
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   218m   78Mi     
+elasticsearch-0                        692m   4349Mi   
+garage-0                               5m     5Mi      
+imgproxy-566696d9cc-rbpp6              17m    40Mi     
+keycloak-948bb9b65-x5nxf               7m     824Mi    
+mailpit-5577f5c87d-n87tn               6m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   32m    64Mi     
+postgres-0                             192m   1227Mi   
+rabbitmq-0                             290m   130Mi    
+redis-0                                5m     11Mi     
+store-65fc65fbfc-rg5vq                 326m   139Mi    
+varnish-6f65c7f867-7cnb8               10m    75Mi     
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          6m     22Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       5m     27Mi     
+worker-indexing-64d44db66d-cjphq       5m     27Mi     
+worker-indexing-64d44db66d-mvqn2       5m     27Mi     
+vps-3585bd22   3092m   38%   13635Mi   58%   
+13:09:55
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   149m   83Mi     
+elasticsearch-0                        716m   5610Mi   
+garage-0                               5m     5Mi      
+imgproxy-566696d9cc-rbpp6              17m    40Mi     
+keycloak-948bb9b65-x5nxf               10m    823Mi    
+mailpit-5577f5c87d-n87tn               5m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   20m    56Mi     
+postgres-0                             135m   1226Mi   
+rabbitmq-0                             349m   200Mi    
+redis-0                                5m     12Mi     
+store-65fc65fbfc-rg5vq                 284m   158Mi    
+varnish-6f65c7f867-7cnb8               11m    77Mi     
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          5m     22Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       4m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       5m     27Mi     
+vps-3585bd22   1993m   24%   13999Mi   59%   
+13:10:15
+admin-65644b88c7-8jxqj                 1m      10Mi     
+api-7b69f8b446-5v4tl                   157m    85Mi     
+elasticsearch-0                        1112m   5702Mi   
+garage-0                               5m      5Mi      
+imgproxy-566696d9cc-rbpp6              18m     40Mi     
+keycloak-948bb9b65-x5nxf               9m      823Mi    
+mailpit-5577f5c87d-n87tn               6m      8Mi      
+perf-measure-20261129130835-k6-p5sdr   25m     60Mi     
+postgres-0                             123m    1228Mi   
+rabbitmq-0                             263m    155Mi    
+redis-0                                6m      12Mi     
+store-65fc65fbfc-rg5vq                 284m    158Mi    
+varnish-6f65c7f867-7cnb8               13m     79Mi     
+worker-697979d895-rzpvp                5m      27Mi     
+worker-commands-fd55d64-vqzjw          5m      22Mi     
+worker-indexing-64d44db66d-96cjg       5m      27Mi     
+worker-indexing-64d44db66d-9rrg7       5m      27Mi     
+worker-indexing-64d44db66d-cjphq       4m      27Mi     
+worker-indexing-64d44db66d-mvqn2       4m      27Mi     
+vps-3585bd22   2922m   36%   14102Mi   60%   
+13:10:36
+admin-65644b88c7-8jxqj                 1m      10Mi     
+api-7b69f8b446-5v4tl                   214m    85Mi     
+elasticsearch-0                        1014m   5768Mi   
+garage-0                               5m      5Mi      
+imgproxy-566696d9cc-rbpp6              18m     40Mi     
+keycloak-948bb9b65-x5nxf               10m     823Mi    
+mailpit-5577f5c87d-n87tn               5m      8Mi      
+perf-measure-20261129130835-k6-p5sdr   25m     60Mi     
+postgres-0                             176m    1226Mi   
+rabbitmq-0                             327m    111Mi    
+redis-0                                6m      12Mi     
+store-65fc65fbfc-rg5vq                 324m    168Mi    
+varnish-6f65c7f867-7cnb8               15m     81Mi     
+worker-697979d895-rzpvp                4m      27Mi     
+worker-commands-fd55d64-vqzjw          5m      22Mi     
+worker-indexing-64d44db66d-96cjg       5m      27Mi     
+worker-indexing-64d44db66d-9rrg7       4m      27Mi     
+worker-indexing-64d44db66d-cjphq       4m      27Mi     
+worker-indexing-64d44db66d-mvqn2       5m      27Mi     
+vps-3585bd22   2678m   33%   14135Mi   60%   
+13:11:00
+admin-65644b88c7-8jxqj                 1m      10Mi     
+api-7b69f8b446-5v4tl                   180m    90Mi     
+elasticsearch-0                        1250m   5810Mi   
+garage-0                               4m      5Mi      
+imgproxy-566696d9cc-rbpp6              18m     40Mi     
+keycloak-948bb9b65-x5nxf               9m      823Mi    
+mailpit-5577f5c87d-n87tn               5m      8Mi      
+perf-measure-20261129130835-k6-p5sdr   31m     64Mi     
+postgres-0                             151m    1226Mi   
+rabbitmq-0                             282m    181Mi    
+redis-0                                6m      12Mi     
+store-65fc65fbfc-rg5vq                 407m    173Mi    
+varnish-6f65c7f867-7cnb8               15m     83Mi     
+worker-697979d895-rzpvp                5m      27Mi     
+worker-commands-fd55d64-vqzjw          4m      22Mi     
+worker-indexing-64d44db66d-96cjg       4m      27Mi     
+worker-indexing-64d44db66d-9rrg7       4m      27Mi     
+worker-indexing-64d44db66d-cjphq       5m      27Mi     
+worker-indexing-64d44db66d-mvqn2       5m      27Mi     
+vps-3585bd22   2651m   33%   14204Mi   60%   
+13:11:27
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   224m   92Mi     
+elasticsearch-0                        854m   5825Mi   
+garage-0                               4m     5Mi      
+imgproxy-566696d9cc-rbpp6              19m    53Mi     
+keycloak-948bb9b65-x5nxf               8m     823Mi    
+mailpit-5577f5c87d-n87tn               5m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   34m    64Mi     
+postgres-0                             164m   1227Mi   
+rabbitmq-0                             285m   111Mi    
+redis-0                                6m     11Mi     
+store-65fc65fbfc-rg5vq                 553m   182Mi    
+varnish-6f65c7f867-7cnb8               19m    94Mi     
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          6m     22Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       5m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       5m     27Mi     
+vps-3585bd22   2618m   32%   14267Mi   60%   
+13:11:54
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   209m   92Mi     
+elasticsearch-0                        858m   5854Mi   
+garage-0                               4m     5Mi      
+imgproxy-566696d9cc-rbpp6              19m    40Mi     
+keycloak-948bb9b65-x5nxf               113m   824Mi    
+mailpit-5577f5c87d-n87tn               5m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   37m    64Mi     
+postgres-0                             146m   1229Mi   
+rabbitmq-0                             280m   183Mi    
+redis-0                                6m     12Mi     
+store-65fc65fbfc-rg5vq                 589m   190Mi    
+varnish-6f65c7f867-7cnb8               17m    103Mi    
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          5m     23Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       4m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       4m     27Mi     
+vps-3585bd22   2919m   36%   14300Mi   60%   
+13:12:21
+admin-65644b88c7-8jxqj                 1m     10Mi     
+api-7b69f8b446-5v4tl                   244m   94Mi     
+elasticsearch-0                        840m   5877Mi   
+garage-0                               4m     5Mi      
+imgproxy-566696d9cc-rbpp6              15m    40Mi     
+keycloak-948bb9b65-x5nxf               10m    824Mi    
+mailpit-5577f5c87d-n87tn               6m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   38m    64Mi     
+postgres-0                             152m   1226Mi   
+rabbitmq-0                             308m   111Mi    
+redis-0                                6m     11Mi     
+store-65fc65fbfc-rg5vq                 523m   189Mi    
+varnish-6f65c7f867-7cnb8               19m    33Mi     
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          6m     23Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       5m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       5m     27Mi     
+vps-3585bd22   2842m   35%   14214Mi   60%   
+13:12:43
+admin-65644b88c7-8jxqj                 1m      10Mi     
+api-7b69f8b446-5v4tl                   190m    95Mi     
+elasticsearch-0                        1038m   5888Mi   
+garage-0                               5m      5Mi      
+imgproxy-566696d9cc-rbpp6              12m     40Mi     
+keycloak-948bb9b65-x5nxf               18m     824Mi    
+mailpit-5577f5c87d-n87tn               5m      8Mi      
+perf-measure-20261129130835-k6-p5sdr   47m     65Mi     
+postgres-0                             114m    1224Mi   
+rabbitmq-0                             358m    111Mi    
+redis-0                                6m      12Mi     
+store-65fc65fbfc-rg5vq                 699m    189Mi    
+varnish-6f65c7f867-7cnb8               19m     35Mi     
+worker-697979d895-rzpvp                4m      27Mi     
+worker-commands-fd55d64-vqzjw          5m      23Mi     
+worker-indexing-64d44db66d-96cjg       4m      31Mi     
+worker-indexing-64d44db66d-9rrg7       4m      27Mi     
+worker-indexing-64d44db66d-cjphq       5m      27Mi     
+worker-indexing-64d44db66d-mvqn2       4m      27Mi     
+vps-3585bd22   2886m   36%   14205Mi   60%   
+13:13:06
+admin-65644b88c7-8jxqj                 1m      11Mi     
+api-7b69f8b446-5v4tl                   265m    96Mi     
+elasticsearch-0                        1180m   5889Mi   
+garage-0                               5m      5Mi      
+imgproxy-566696d9cc-rbpp6              19m     40Mi     
+keycloak-948bb9b65-x5nxf               14m     825Mi    
+mailpit-5577f5c87d-n87tn               5m      9Mi      
+perf-measure-20261129130835-k6-p5sdr   48m     65Mi     
+postgres-0                             114m    1224Mi   
+rabbitmq-0                             269m    111Mi    
+redis-0                                5m      12Mi     
+store-65fc65fbfc-rg5vq                 699m    189Mi    
+varnish-6f65c7f867-7cnb8               22m     45Mi     
+worker-697979d895-rzpvp                4m      27Mi     
+worker-commands-fd55d64-vqzjw          4m      22Mi     
+worker-indexing-64d44db66d-96cjg       4m      27Mi     
+worker-indexing-64d44db66d-9rrg7       4m      27Mi     
+worker-indexing-64d44db66d-cjphq       4m      27Mi     
+worker-indexing-64d44db66d-mvqn2       3m      27Mi     
+vps-3585bd22   3166m   39%   14230Mi   60%   
+13:13:31
+admin-65644b88c7-8jxqj                 1m     11Mi     
+api-7b69f8b446-5v4tl                   270m   97Mi     
+elasticsearch-0                        796m   5889Mi   
+garage-0                               6m     5Mi      
+imgproxy-566696d9cc-rbpp6              12m    41Mi     
+keycloak-948bb9b65-x5nxf               9m     825Mi    
+mailpit-5577f5c87d-n87tn               5m     8Mi      
+perf-measure-20261129130835-k6-p5sdr   11m    2Mi      
+postgres-0                             69m    1222Mi   
+rabbitmq-0                             291m   111Mi    
+redis-0                                5m     12Mi     
+store-65fc65fbfc-rg5vq                 367m   195Mi    
+varnish-6f65c7f867-7cnb8               6m     45Mi     
+worker-697979d895-rzpvp                4m     27Mi     
+worker-commands-fd55d64-vqzjw          6m     23Mi     
+worker-indexing-64d44db66d-96cjg       4m     27Mi     
+worker-indexing-64d44db66d-9rrg7       4m     27Mi     
+worker-indexing-64d44db66d-cjphq       4m     27Mi     
+worker-indexing-64d44db66d-mvqn2       3m     27Mi     
+vps-3585bd22   1119m   13%   14149Mi   60%   

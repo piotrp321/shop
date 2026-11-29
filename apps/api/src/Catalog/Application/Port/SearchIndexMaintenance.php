@@ -18,8 +18,9 @@ interface SearchIndexMaintenance
 {
     /**
      * Creates the alias and its first index when neither exists; otherwise checks them and changes only the
-     * refresh interval of the active index, which it sets to the configured one when it differs. An index
-     * built from another definition is not an error: the result names it, so that the caller can tell to rebuild it.
+     * refresh interval of the active index, which it sets to the configured one when it differs, and takes the rebuild
+     * alias off any index (under the lock no rebuild runs, so it is a leftover, through which every single write would
+     * also go into an index that is never activated). An index built from another definition is not an error: the result names it, so that the caller can tell to rebuild it.
      *
      * @return SetupResult the orphaned indexes of this alias (never deleted here) and the outdated active index
      *
@@ -72,8 +73,17 @@ interface SearchIndexMaintenance
     public function write(string $index, array $documents): BulkResult;
 
     /**
+     * Whether the index was created from the current definition for the documents of the current version (its _meta);
+     * false for an index that does not exist. A batch of a rebuild checks it before its write, so that a worker of
+     * another version never writes into the index of a rebuild (docs/features/async-indexing/spec.md, "Wersja formatu dokumentu").
+     *
+     * @throws SearchUnavailable
+     */
+    public function isCurrent(string $index): bool;
+
+    /**
      * Sets the configured refresh interval of the index, refreshes it and checks that it exists, has healthy shards,
-     * the current definition and the expected number of documents.
+     * the current definition and document version and the expected number of documents.
      *
      * @throws SearchIndexError  when any check fails
      * @throws SearchUnavailable

@@ -119,9 +119,9 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   Ruler metryk stosu odpada: nowe stosy Grafana Cloud nie mają Alertmanagera dla reguł źródła danych, więc jego alerty nie
   trafiały do nikogo. Import wymaga osobnego tokenu konta serwisowego Grafany (`shop-alloy-rules`, tylko reguły, foldery
   i odczyt źródeł danych), bo token access policy Grafana Cloud nie działa w API Grafany.
-  Jedenaście reguł (siedem w `prod` przy wyłączonych kopiach): `BackupFailed`, `BackupMissing`, `BackupVerifyFailed`,
+  Dwanaście reguł (osiem w `prod` przy wyłączonych kopiach): `BackupFailed`, `BackupMissing`, `BackupVerifyFailed`,
   `BackupVerifyMissing`, `RateLimitsOff`, `MessagingUnhealthy`, `OrderExpiryFailed`, `OrderExpiryMissing`, `NodeDiskFull`,
-  `ClusterSilent`, `WorkloadNotReady`. `RateLimitsOff` liczy udane przebiegi CronJoba `rate-limit-check` (co 5 minut: komenda API
+  `ClusterSilent`, `WorkloadNotReady`, `IndexingReplicasAboveMaximum`. `RateLimitsOff` liczy udane przebiegi CronJoba `rate-limit-check` (co 5 minut: komenda API
   zapisuje, odczytuje i usuwa klucz kontrolny w Redisie limiterów; próg 17 minut, brak metryki przez 30 minut), bo limitery tras
   przepuszczają ruch przy nieużywalnym Redisie, którego ani sonda `ping`, ani `/health` nie widzą; `restore` wstrzymuje ten CronJob.
   Grupa `shop-messaging` (docs/features/async-reliability/spec.md, W9, D4) widzi to, czego nie widzą metryki klastra: CronJob

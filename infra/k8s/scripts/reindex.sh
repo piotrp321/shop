@@ -7,8 +7,9 @@
 # alias is on the new index, 1 it is where it was, 2 its state is unknown). The shop
 # stays open: the run builds a new index, checks it and only then moves the alias products, and a run that failed leaves the alias where it was. A change
 # of a product, a price or a stock level written while the index is built reaches the new index too, through the alias products-rebuild
-# (docs/features/search/spec.md, "Zapisy w trakcie przebudowy"). A deployment started while the Job runs fails at its Job migrate (catalog:search-index:setup refuses
-# while a rebuild holds the lock of the index): it is run again after the rebuild (make rerun).
+# (docs/features/search/spec.md, "Zapisy w trakcie przebudowy"). A deployment started while the Job runs goes on: catalog:search-index:setup of its Job migrate
+# changes nothing while the alias is on one index, and the batches go on on the new pods of worker-indexing (make indexing-scale sets
+# how many). A deployment that changes the index definition or the documents needs a new rebuild after it.
 # Steps:
 #   1. checks without changes: the CronJob reindex is there; the Deployment worker-indexing has a ready replica (without one the
 #      batches would wait in the queue until the Job gives up for lack of progress); nobody holds the lock demo-data-lock
@@ -138,8 +139,8 @@ reindex: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - the shop stays open and is served by the index $before_index until then; a run that fails leaves the alias on it.
   - a change of a product, a price or a stock level written during the build reaches the new index too (the alias
     $alias_name-rebuild); the admin panel cannot create products until the build ends (409 search-rebuild-running);
-  - no deployment until the Job ends: the Job migrate of a new revision fails while the index is rebuilt (its
-    catalog:search-index:setup refuses), and has to be run again after it (make -C infra/k8s rerun JOB=<migrate job>).
+  - a deployment may run meanwhile (the setup of its Job migrate changes nothing during the build), but one that changes
+    the index definition or the documents needs a new rebuild after it; make -C infra/k8s indexing-scale sets the replicas.
 EOF
 printf 'reindex: type tak to go on: '
 answer=""
