@@ -449,7 +449,7 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertCaught(change, "Deployment store: the memory limit 20.00 GiB is above what the node gives the pods")
 
     def test_the_cpu_of_cronjobs_counts_in_its_own_busiest_minute(self):
-        """A CronJob at 12:03 with much CPU and little memory: the minute with the most memory of the CronJobs is 00:00, the CPU of 12:03
+        """A CronJob at 12:03 with much CPU and little memory: the minute with the most memory of the CronJobs is 00:20 (sitemap-cut with the CronJobs of every five minutes), the CPU of 12:03
         still counts."""
         def change(copy):
             noon = budget.copy.deepcopy(budget.find(copy, "CronJob", "queue-check"))
@@ -457,7 +457,7 @@ class BudgetRuleTest(unittest.TestCase):
             noon["spec"]["schedule"] = "3 12 * * *"
             budget.containers(noon)[0]["resources"] = {"requests": {"cpu": "3", "memory": "1Mi"}, "limits": {"memory": "64Mi"}}
             copy.append(noon)
-        self.assertCaught(change, "scenario ordinary (steady pods and monitoring, and the CronJobs of 00:00 that run at once): the requests of CPU")
+        self.assertCaught(change, "scenario ordinary (steady pods and monitoring, and the CronJobs of 00:20 that run at once): the requests of CPU")
 
     def test_an_init_container_counts_in_every_kind_of_pod(self):
         """The probes of the review: an init container of 9Gi in a Deployment (admin) and in a StatefulSet (redis)."""
