@@ -1,6 +1,6 @@
 ---
 name: security
-description: Wiedza o bezpieczeństwie aplikacji tego sklepu: dwa realmy Keycloaka, votery i role, granice zaufania BFF i API, klasy dziur z audytów, przepływ sekretów i danych osobowych, limity nadużyć. Użyj przed projektem i przed oddaniem zmiany uwierzytelniania, uprawnień, nowej trasy publicznej, wejścia, danych osobowych, sekretów, uploadu, nagłówków, CORS, ciasteczek, rate limitów, płatności albo webhooków.
+description: "Wiedza o bezpieczeństwie aplikacji tego sklepu: dwa realmy Keycloaka, votery i role, granice zaufania BFF i API, klasy dziur z audytów, przepływ sekretów i danych osobowych, limity nadużyć. Użyj przed projektem i przed oddaniem zmiany uwierzytelniania, uprawnień, nowej trasy publicznej, wejścia, danych osobowych, sekretów, uploadu, nagłówków, CORS, ciasteczek, rate limitów, płatności albo webhooków."
 ---
 
 # Bezpieczeństwo aplikacji

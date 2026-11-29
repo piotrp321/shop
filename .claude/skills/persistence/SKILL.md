@@ -1,6 +1,6 @@
 ---
 name: persistence
-description: Doctrine i PostgreSQL w API, wykonanie: migracje na dużych tabelach bez blokady zapisów (indeks CONCURRENTLY odporny na ponowienie, CHECK NOT VALID z osobnym VALIDATE, krok app:backfill), lock_timeout a CONCURRENTLY, mapowanie indeksów równe schematowi, testy planów zapytań list panelu i statystyki planera w testach generatora. Użyj przed napisaniem migracji, dodaniem indeksu albo klucza sortu, zmianą mapowania rekordu albo testem planu zapytania w apps/api.
+description: "Doctrine i PostgreSQL w API, wykonanie: migracje na dużych tabelach bez blokady zapisów (indeks CONCURRENTLY odporny na ponowienie, CHECK NOT VALID z osobnym VALIDATE, krok app:backfill), lock_timeout a CONCURRENTLY, mapowanie indeksów równe schematowi, testy planów zapytań list panelu i statystyki planera w testach generatora. Użyj przed napisaniem migracji, dodaniem indeksu albo klucza sortu, zmianą mapowania rekordu albo testem planu zapytania w apps/api."
 ---
 
 # Persystencja: Doctrine i PostgreSQL
@@ -33,6 +33,8 @@ Kiedy stosować trzy wzorce ciągłości działania (są nieobowiązkowe na etap
   tabeli pod blokadą `ACCESS EXCLUSIVE` migracji; nowe i zmieniane wiersze są sprawdzane od razu), a osobna, późniejsza migracja robi `VALIDATE CONSTRAINT`
   (skan pod `SHARE UPDATE EXCLUSIVE`, odczyty i zapisy trwają). Wzór: `Version20261121100000AddOrderDelivery`
   i `Version20261121100100ValidateOrderDeliveryChecks`, test: `OrderDeliveryMigrationTest`.
+- Migracja wdrażana w trakcie przebudowy indeksu wyszukiwania musi działać ze starą wersją aplikacji, czyli tylko
+  dodawać (zasada i powód: `docs/features/async-indexing/spec.md`, wdrożenie w trakcie przebudowy).
 - Mapowanie równe schematowi: indeks częściowy ma w `#[ORM\Index]` warunek zapisany tak, jak zwraca go PostgreSQL;
   indeksy na wyrażeniach (mapowanie ich nie zna) narzędzia schematu pomijają.
 

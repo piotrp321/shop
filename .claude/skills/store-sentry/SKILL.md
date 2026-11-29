@@ -1,6 +1,6 @@
 ---
 name: store-sentry
-description: Sentry w sklepie (Next.js): inicjalizacja serwera, powody ustawień trace'ów (`ignoreTransactions`, `traceLifecycle`, cele propagacji, odcinanie przychodzących nagłówków), przebieg wysyłki map źródeł w buildzie obrazu `prod`, testy bez konta Sentry. Użyj przy zmianie `src/observability/`, `instrumentation.ts`, `next.config.ts` (Sentry, mapy źródeł), etapu `build` w `apps/store/Dockerfile` i testów Sentry.
+description: "Sentry w sklepie (Next.js): inicjalizacja serwera, powody ustawień trace'ów (`ignoreTransactions`, `traceLifecycle`, cele propagacji, odcinanie przychodzących nagłówków), przebieg wysyłki map źródeł w buildzie obrazu `prod`, testy bez konta Sentry. Użyj przy zmianie `src/observability/`, `instrumentation.ts`, `next.config.ts` (Sentry, mapy źródeł), etapu `build` w `apps/store/Dockerfile` i testów Sentry."
 ---
 
 # Sentry w sklepie

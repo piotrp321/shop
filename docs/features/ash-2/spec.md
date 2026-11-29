@@ -336,29 +336,39 @@ w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w `e2e/CLAUDE.md`, próg
 czternastu skilli i raporty z ich wyników. Niczego nie usuwa: definicje agentów, skille i narzędzia ASH 1.0 zostają
 na dysku.
 
-Kolejność:
+Kolejność (migracja nie czeka na koniec PERF-7; decyzja właściciela z 2026-11-29):
 
-1. **Koniec aktywnych epików PERF prowadzonych według ASH 1.0.** Izolacji trwających sesji nie da się zapewnić: sesja
-   desktopowa w worktree czyta skille, agentów i `.claude/settings.json` z głównego checkoutu, a gałąź epiku, która
-   zsynchronizuje się z `main`, dostałaby nowy `CLAUDE.md` w połowie pracy. Stan z 2026-11-29: w toku jest PERF-7
-   (PR #973). Retrospektywy ostatnich epików ASH 1.0 dotychczasowym `/retro` robi się przed merge'em albo wcale.
+1. **Wstrzymanie PERF-7** (PR #973), jedynego epiku w toku według ASH 1.0, w bezpiecznym punkcie: zlecone zadania
+   zmergowane do gałęzi epiku albo zostawione na gałęziach zadań z zapisanym stanem, gałąź wypchnięta, stan
+   w „Statusie” planu (także stan stosu `perf-server` i jego danych), pomiar wstrzymany (`metrics.py pause`). Jego
+   sesja nie merguje `main` i kończy pracę nad epikiem. Kolejnych epików według ASH 1.0 nie zaczynamy; pozostałe
+   zadania PERF idą według ASH 2.0.
 2. **Aktualizacja PR względem `main`.** Konflikty, zwłaszcza w plikach `CLAUDE.md` i `docs/vision.md`, rozwiązuje się
    tak, żeby każda zasada dodana przez PERF została: w pliku `CLAUDE.md`, jeśli ma obowiązywać zawsze, a nie w skillu.
 3. **Końcowy przegląd zmian po aktualizacji** w świeżym kontekście (zasady dodane przez PERF obecne i nieosłabione,
-   brak powtórzeń między plikami i skillami, wskaźniki aktualne) i zielone CI.
+   fakty w skillach zgodne z nowym `main`, brak powtórzeń, wskaźniki aktualne) i zielone CI.
 4. **Tag `ash-v1-final`** na ostatnim commicie `main` sprzed migracji, utworzony i wypchnięty bezpośrednio przed
    merge'em.
 5. **Merge PR wprowadzającego na polecenie właściciela**, potem aktualizacja głównego checkoutu
-   (`git pull --ff-only`) i zdanie o czasie polskim w `~/.claude/CLAUDE.md`.
+   (`git pull --ff-only`) i zdanie o czasie polskim w `~/.claude/CLAUDE.md`. Od aktualizacji checkoutu nowe skille,
+   agent i próg kompaktowania widzi każda sesja desktopowa tego repozytorium, także już otwarte.
 6. **Sprawdzenie po merge'u** w nowej sesji: skille widoczne i ładowane, agent `verifier` dostępny, próg
    kompaktowania aktywny, lokalna telemetria Claude Code i Grafana zbierają dane jak przed migracją.
-7. **Dwie rzeczywiste funkcje w ASH 2.0** (jedna prosta, jedna standardowa; ocena na żądanie, sekcja 6), a po nich
-   **PR sprzątający**: usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli w sekcji 8, skill `retro`
-   w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo i w `agent-observability`. W tym
-   samym PR pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla `integration` do `e2e/support` (wskazuje
-   go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki `verifier` i `qa` w miejsce `/sweep`,
-   `/retro` i `/integration`. Historyczne raporty, wyniki ewaluacji, pomiary i wartościowe przypadki testowe zostają.
-8. **Tag `ash-v2.0`** po zmergowaniu PR sprzątającego.
+7. **Wznowienie PERF-7 według ASH 2.0** w nowej sesji w jego worktree. Pierwszy krok to `git merge origin/main` do
+   gałęzi epiku (konflikty w `apps/api/CLAUDE.md`, `docs/vision.md` i dwóch specyfikacjach; zasady dodane przez
+   PERF-7 zostają w plikach `CLAUDE.md`, wiedza „jak” w skillach), dopiero potem dalsza praca, żeby sesja czytała
+   wyłącznie instrukcje ASH 2.0. Specyfikacja, plan, wykonane zmiany, raporty i dane `perf-server` zostają;
+   pozostałe zadania planu sesja realizuje według „Sposobu pracy”. Mieszanki obu wersji nie ma: po merge'u ADR
+   i główny `CLAUDE.md` nie mają sekcji starego procesu, więc epiku nie da się kontynuować według ASH 1.0. O rekordzie
+   pomiaru PERF-7 decyduje właściciel przy jego merge'u (`tools/metrics` zostaje do PR sprzątającego).
+8. **Dwie rzeczywiste funkcje w ASH 2.0** (jedna prosta, jedna standardowa; ocena na żądanie, sekcja 6), a po nich
+   i po zmergowaniu PERF-7 **PR sprzątający**: usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli
+   w sekcji 8, skill `retro` w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo
+   i w `agent-observability`. W tym samym PR pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla
+   `integration` do `e2e/support` (wskazuje go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki
+   `verifier` i `qa` w miejsce `/sweep`, `/retro` i `/integration`. Historyczne raporty, wyniki ewaluacji, pomiary
+   i wartościowe przypadki testowe zostają.
+9. **Tag `ash-v2.0`** po zmergowaniu PR sprzątającego.
 
 Osobno, poza migracją: budżety wydajności w wizji po zakończeniu programu PERF.
 

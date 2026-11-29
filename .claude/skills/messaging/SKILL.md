@@ -1,6 +1,6 @@
 ---
 name: messaging
-description: Kolejki i zdarzenia w API: szyny Symfony Messenger, outbox i relay do RabbitMQ, transporty Doctrine i AMQP, przydział do workerów, ponowienia, kolejka failed i jej ponawianie, idempotentni konsumenci, wzorzec łańcucha partii (jobs) i testy na kernelu test_messaging. Użyj przed dodaniem albo zmianą wiadomości, zdarzenia, handlera, transportu, workera, strategii ponowień albo testu kolejki w apps/api.
+description: "Kolejki i zdarzenia w API: szyny Symfony Messenger, outbox i relay do RabbitMQ, transporty Doctrine i AMQP, przydział do workerów, ponowienia, kolejka failed i jej ponawianie, idempotentni konsumenci, wzorzec łańcucha partii (jobs) i testy na kernelu test_messaging. Użyj przed dodaniem albo zmianą wiadomości, zdarzenia, handlera, transportu, workera, strategii ponowień albo testu kolejki w apps/api."
 ---
 
 # Kolejki i zdarzenia

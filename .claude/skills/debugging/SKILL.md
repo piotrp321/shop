@@ -1,6 +1,6 @@
 ---
 name: debugging
-description: Diagnoza problemu w tym stosie: gdzie szukać i które objawy tego środowiska mylą. Użyj, gdy test pada bez widocznego powodu, żądanie API daje nieoczekiwany błąd (401, 5xx), wiadomość Messengera nie jest obsłużona albo leży w `failed`, sklep pokazuje stare dane, stos nie wstaje, CI jest czerwone albo coś nie działa na serwerze demo (logi, Sentry, Grafana Cloud).
+description: "Diagnoza problemu w tym stosie: gdzie szukać i które objawy tego środowiska mylą. Użyj, gdy test pada bez widocznego powodu, żądanie API daje nieoczekiwany błąd (401, 5xx), wiadomość Messengera nie jest obsłużona albo leży w `failed`, sklep pokazuje stare dane, stos nie wstaje, CI jest czerwone albo coś nie działa na serwerze demo (logi, Sentry, Grafana Cloud)."
 ---
 
 # Diagnoza w tym stosie

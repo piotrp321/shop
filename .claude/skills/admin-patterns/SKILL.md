@@ -1,6 +1,6 @@
 ---
 name: admin-patterns
-description: Wzorce i pułapki ekranów panelu administracyjnego (Vue, Reka UI): menu i trasy szczegółów, ConfirmDialog, PageHeader i okruszki, fokus po akcji, region tabeli i RowActions, perPage list cen i stanów, kwoty i czas Europe/Warsaw, dodawanie komponentu shadcn-vue, testy okien, menu i comboboxów w jsdom. Użyj przy nowym albo zmienianym ekranie, liście, formularzu lub oknie w apps/admin/src i przy ich testach Vitest.
+description: "Wzorce i pułapki ekranów panelu administracyjnego (Vue, Reka UI): menu i trasy szczegółów, ConfirmDialog, PageHeader i okruszki, fokus po akcji, region tabeli i RowActions, perPage list cen i stanów, kwoty i czas Europe/Warsaw, dodawanie komponentu shadcn-vue, testy okien, menu i comboboxów w jsdom. Użyj przy nowym albo zmienianym ekranie, liście, formularzu lub oknie w apps/admin/src i przy ich testach Vitest."
 ---
 
 # Panel: wzorce ekranów, okien i list

@@ -1,6 +1,6 @@
 ---
 name: store-caching
-description: Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, data cache i tagi Next, rewalidacja `POST /api/revalidate`, Varnish przed API, `React.cache` i liczba żądań na wejście, menu z drzewa kategorii na stronach statycznych. Użyj przy zmianie odczytów katalogu, `isr-tags.ts`, `load-product.ts`, layoutu, tras dynamicznych, mapy strony i przy objawach „stara strona”, „strona bez menu”, „za dużo żądań do API”.
+description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, data cache i tagi Next, rewalidacja `POST /api/revalidate`, Varnish przed API, `React.cache` i liczba żądań na wejście, menu z drzewa kategorii na stronach statycznych. Użyj przy zmianie odczytów katalogu, `isr-tags.ts`, `load-product.ts`, layoutu, tras dynamicznych, mapy strony i przy objawach „stara strona”, „strona bez menu”, „za dużo żądań do API”."
 ---
 
 # Renderowanie i cache sklepu

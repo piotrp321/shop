@@ -1,6 +1,6 @@
 ---
 name: admin-runtime
-description: Konfiguracja uruchomieniowa, obraz produkcyjny i Sentry panelu administracyjnego: readUrl i window.__ADMIN_CONFIG__, /config.js i docker/40-admin-config.sh, etapy Dockerfile, nginx.conf, nagłówki bezpieczeństwa i CSP, opcje SDK, trace'y, mapy źródeł, testy Sentry na transporcie testowym. Użyj przy zmianie apps/admin/src/config, src/observability, Dockerfile, docker/, vite.config.ts, index.html albo nowej zmiennej VITE_* lub SENTRY_*.
+description: "Konfiguracja uruchomieniowa, obraz produkcyjny i Sentry panelu administracyjnego: readUrl i window.__ADMIN_CONFIG__, /config.js i docker/40-admin-config.sh, etapy Dockerfile, nginx.conf, nagłówki bezpieczeństwa i CSP, opcje SDK, trace'y, mapy źródeł, testy Sentry na transporcie testowym. Użyj przy zmianie apps/admin/src/config, src/observability, Dockerfile, docker/, vite.config.ts, index.html albo nowej zmiennej VITE_* lub SENTRY_*."
 ---
 
 # Panel: konfiguracja, obraz produkcyjny i Sentry

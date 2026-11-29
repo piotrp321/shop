@@ -1,6 +1,6 @@
 ---
 name: store-bff
-description: BFF sklepu (route handlery Next.js): koszyk, kasa, rozpoczęcie płatności, logowanie OIDC i sesja, historia zamówień konta. Wzorce `withCartDeps`/`withAuthDeps`, dublery testowe i fałszywe zegary, kolejka zapisów koszyka z Web Locks, `placeOrder`, znacznik kupującego, limit logowania. Użyj przy zmianie `app/api/*`, `app/auth/*`, `src/cart`, `src/checkout`, `src/auth`, `src/account` i ich testów.
+description: "BFF sklepu (route handlery Next.js): koszyk, kasa, rozpoczęcie płatności, logowanie OIDC i sesja, historia zamówień konta. Wzorce `withCartDeps`/`withAuthDeps`, dublery testowe i fałszywe zegary, kolejka zapisów koszyka z Web Locks, `placeOrder`, znacznik kupującego, limit logowania. Użyj przy zmianie `app/api/*`, `app/auth/*`, `src/cart`, `src/checkout`, `src/auth`, `src/account` i ich testów."
 ---
 
 # BFF sklepu: koszyk, kasa, logowanie, konto
