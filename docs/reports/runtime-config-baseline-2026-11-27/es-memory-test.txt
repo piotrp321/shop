@@ -1,0 +1,428 @@
+# ES memory test on the local server profile (perf-server, 10 000 191 products, model R), 2026-11-29 00:30-01:25 CET
+# runs a = first round (host noise not logged), b/c = clean rounds; API direct (no Varnish), 2 s ES client timeout -> 503
+run    | single ALL p95/p99 | deep+phrase p95 | open16 p95/p99 f | burst fail p50/p95 | single: rd MiB/s fileGiB | burst: GCms q heapmin | host top
+v4g2a  | 0.98/1.60 f0   | 1.19 | 0.48/0.70 f0   | 188 4.11/7.16 |  652 1.35 |  109  80 0.67 | 
+v4g2b  | 0.27/0.35 f0   | 0.29 | 0.11/0.13 f0   |   7 2.02/3.74 | 1970 1.36 |   61  54 0.64 | ps-rabbitmq-1:85.63% async-idx-m1-r:81.85% perf7-t8-api-1:71.31% perf7
+v4g2c  | 0.32/0.37 f0   | 0.34 | 0.10/0.12 f0   |  22 2.02/4.44 | 1725 1.36 |  140  47 0.66 | ps-elasticsear:3.38% perf7-t8-elast:2.94% ps-postgres-1:2.42% ps-garag
+v5g2a  | 0.28/0.32 f0   | 0.29 | 0.17/0.21 f0   |  19 2.22/4.19 |  282 2.35 |  437  41 0.64 | 
+v5g2b  | 0.20/0.24 f0   | 0.20 | 0.05/0.08 f0   |   0 0.54/0.92 |  335 2.34 |   87   0 0.72 | async-idx-m1-a:5.19% async-idx-m1-g:2.06% perf7-garage-1:1.73% sp-epic
+v5g2c  | 0.19/0.23 f0   | 0.20 | 0.05/0.06 f0   |   0 0.53/0.93 |  414 2.30 |   23   0 0.65 | agent-observab:17.14% agent-observab:0.79% ps-elasticsear:0.77% async-
+v6g3a  | 0.68/0.92 f0   | 0.75 | 0.24/0.31 f0   |  24 2.80/4.64 |  122 2.34 |  142  73 0.85 | 
+v6g3b  | 0.21/0.27 f0   | 0.22 | 0.05/0.06 f0   |   0 0.62/1.04 |  382 2.33 |   24  35 1.09 | perf7-t8-postg:72.45% perf7-t8-api-1:27.92% perf7-t8-elast:1.31% perf7
+v6g3c  | 0.20/0.26 f0   | 0.21 | 0.05/0.06 f0   |   0 0.61/0.90 |  399 2.31 |   27   0 1.00 | ps-elasticsear:3.18% sp-epic-redis-:1.69% ps-redis-1:1.63% perf7-elast
+v7g3b  | 0.21/0.27 f0   | 0.22 | 0.11/0.16 f0   |   0 0.51/0.89 |   43 3.34 |   21   0 1.04 | objective_visv:217.72% perf7-t8-api-1:97.03% perf7-t8-postg:55.86% ps-
+v7g3c  | 0.20/0.26 f0   | 0.21 | 0.03/0.05 f0   |   0 0.47/0.78 |   61 3.32 |   27   0 1.48 | loving_mccarth:110.21% perf7-t8-rabbi:77.30% ps-rabbitmq-1:72.13% asyn
+
+
+######## v4g2b  variant mem=4294967296 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.685  1.689  1.758
+    department          4    0  0.540  0.716  0.739
+    department_deep   116    0  0.666  1.686  1.737
+    home                1    0  0.433  0.433  0.433
+    home_deep          73    0  0.771  1.743  1.782
+    leaf               61    0  0.592  1.692  1.695
+    leaf_filter       121    0  0.570  1.006  1.696
+    phrase              5    0  0.847  1.287  1.365
+    phrase_deep        21    0  0.944  1.591  2.007
+    phrase_filter      78    0  0.906  1.411  1.944
+    ES: disk read avg 1953 MiB/s max 2756; read ops 17245/s; CPU avg 2.36 max 3.53 cores
+        heap max 1.70 min 0.15 GiB, old max 0.57; GC 5 runs 59 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.61, file max 1.42 (active 1.19); search active max 15/25 queue max 1 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.111  0.275  0.352
+    department          7    0  0.059  0.069  0.069
+    department_deep    53    0  0.132  0.215  0.249
+    home                1    0  0.077  0.077  0.077
+    home_deep          50    0  0.221  0.292  0.317
+    leaf               43    0  0.067  0.104  0.116
+    leaf_filter        53    0  0.075  0.125  0.186
+    phrase             13    0  0.166  0.311  0.336
+    phrase_deep        31    0  0.166  0.332  0.396
+    phrase_filter      49    0  0.141  0.303  0.355
+    ES: disk read avg 1970 MiB/s max 2666; read ops 17187/s; CPU avg 1.44 max 1.60 cores
+        heap max 1.63 min 0.62 GiB, old max 0.55; GC 7 runs 18 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.61, file max 1.36 (active 1.21); search active max 4/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.051  0.114  0.131
+    leaf              122    0  0.064  0.122  0.128
+    leaf_filter       838    0  0.045  0.112  0.132
+    ES: disk read avg 2769 MiB/s max 3512; read ops 18807/s; CPU avg 1.60 max 3.22 cores
+        heap max 1.75 min 0.43 GiB, old max 1.61; GC 27 runs 87 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.62, file max 1.35 (active 1.31); search active max 25/25 queue max 54 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    7  2.024  3.740  3.913
+    department          7    0  0.987  2.117  2.448
+    department_deep    53    1  2.296  3.783  3.890
+    home                1    0  0.979  0.979  0.979
+    home_deep          48    1  2.323  3.454  3.876
+    leaf               49    0  1.599  2.987  3.575
+    leaf_filter        52    0  1.737  3.028  3.105
+    phrase             13    1  2.977  3.810  3.810
+    phrase_deep        30    2  2.471  3.609  3.863
+    phrase_filter      47    2  1.977  3.762  4.022
+    ES: disk read avg 620 MiB/s max 5688; read ops 5811/s; CPU avg 0.74 max 6.62 cores
+        heap max 1.75 min 0.64 GiB, old max 1.61; GC 17 runs 61 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.62, file max 1.35 (active 0.91); search active max 25/25 queue max 54 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v5g2b  variant mem=5368709120 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.321  1.142  1.332
+    department          4    0  0.316  0.364  0.366
+    department_deep   116    0  0.348  1.140  1.152
+    home                1    0  0.375  0.375  0.375
+    home_deep          73    0  0.360  1.332  1.343
+    leaf               61    0  0.271  1.145  1.149
+    leaf_filter       121    0  0.268  0.439  1.153
+    phrase              5    0  0.302  0.709  0.764
+    phrase_deep        21    0  0.330  0.871  1.097
+    phrase_filter      78    0  0.326  0.583  0.847
+    ES: disk read avg 558 MiB/s max 934; read ops 6841/s; CPU avg 1.17 max 2.55 cores
+        heap max 1.54 min 0.15 GiB, old max 0.45; GC 6 runs 67 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.63, file max 2.37 (active 2.24); search active max 25/25 queue max 33 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.053  0.195  0.244
+    department          7    0  0.045  0.055  0.057
+    department_deep    53    0  0.089  0.148  0.156
+    home                1    0  0.078  0.078  0.078
+    home_deep          50    0  0.175  0.203  0.229
+    leaf               43    0  0.028  0.040  0.044
+    leaf_filter        53    0  0.035  0.053  0.063
+    phrase             13    0  0.056  0.168  0.238
+    phrase_deep        31    0  0.057  0.181  0.263
+    phrase_filter      49    0  0.045  0.111  0.196
+    ES: disk read avg 335 MiB/s max 554; read ops 4495/s; CPU avg 1.03 max 1.21 cores
+        heap max 1.75 min 0.35 GiB, old max 0.57; GC 6 runs 16 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.64, file max 2.34 (active 1.30); search active max 2/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.027  0.055  0.081
+    leaf              122    0  0.030  0.049  0.070
+    leaf_filter       838    0  0.027  0.055  0.082
+    ES: disk read avg 507 MiB/s max 965; read ops 8147/s; CPU avg 0.60 max 1.99 cores
+        heap max 1.51 min 0.61 GiB, old max 1.19; GC 31 runs 105 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.65, file max 2.32 (active 1.36); search active max 6/25 queue max 0 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.540  0.920  1.011
+    department          7    0  0.497  0.615  0.630
+    department_deep    53    0  0.712  0.921  0.988
+    home                1    0  0.657  0.657  0.657
+    home_deep          48    0  0.788  0.987  1.059
+    leaf               49    0  0.475  0.828  0.874
+    leaf_filter        52    0  0.408  0.848  0.869
+    phrase             13    0  0.574  0.838  0.863
+    phrase_deep        30    0  0.653  0.913  0.941
+    phrase_filter      47    0  0.492  0.846  1.033
+    ES: disk read avg 102 MiB/s max 965; read ops 1180/s; CPU avg 0.23 max 1.99 cores
+        heap max 1.44 min 0.72 GiB, old max 1.19; GC 14 runs 87 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.66, file max 2.32 (active 1.01); search active max 0/25 queue max 0 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v6g3b  variant mem=6442450944 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.301  1.597  1.632
+    department          4    0  0.213  0.242  0.243
+    department_deep   116    0  0.322  1.593  1.606
+    home                1    0  0.263  0.263  0.263
+    home_deep          73    0  0.365  1.632  1.656
+    leaf               61    0  0.271  1.609  1.619
+    leaf_filter       121    0  0.246  0.390  1.611
+    phrase              5    0  0.350  0.813  0.894
+    phrase_deep        21    0  0.416  0.715  1.439
+    phrase_filter      78    0  0.307  0.542  1.307
+    ES: disk read avg 566 MiB/s max 839; read ops 6393/s; CPU avg 1.25 max 2.74 cores
+        heap max 2.14 min 0.18 GiB, old max 0.59; GC 4 runs 64 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.63, file max 2.38 (active 2.27); search active max 4/25 queue max 0 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.055  0.209  0.266
+    department          7    0  0.042  0.051  0.053
+    department_deep    53    0  0.092  0.161  0.166
+    home                1    0  0.065  0.065  0.065
+    home_deep          50    0  0.189  0.223  0.226
+    leaf               43    0  0.028  0.045  0.054
+    leaf_filter        53    0  0.032  0.063  0.068
+    phrase             13    0  0.058  0.189  0.274
+    phrase_deep        31    0  0.055  0.203  0.289
+    phrase_filter      49    0  0.048  0.118  0.204
+    ES: disk read avg 382 MiB/s max 606; read ops 5334/s; CPU avg 1.12 max 1.24 cores
+        heap max 2.35 min 0.36 GiB, old max 0.68; GC 4 runs 20 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.64, file max 2.33 (active 1.78); search active max 5/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.026  0.050  0.059
+    leaf              122    0  0.029  0.045  0.057
+    leaf_filter       838    0  0.025  0.050  0.059
+    ES: disk read avg 491 MiB/s max 751; read ops 9053/s; CPU avg 0.51 max 1.17 cores
+        heap max 2.10 min 0.56 GiB, old max 0.85; GC 8 runs 34 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.65, file max 2.33 (active 1.75); search active max 25/25 queue max 35 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.623  1.039  1.109
+    department          7    0  0.627  0.983  1.024
+    department_deep    53    0  0.724  1.030  1.091
+    home                1    0  0.429  0.429  0.429
+    home_deep          48    0  0.772  1.066  1.126
+    leaf               49    0  0.490  0.932  1.022
+    leaf_filter        52    0  0.565  1.029  1.061
+    phrase             13    0  0.623  0.982  1.030
+    phrase_deep        30    0  0.610  0.999  1.101
+    phrase_filter      47    0  0.545  1.017  1.075
+    ES: disk read avg 79 MiB/s max 821; read ops 1121/s; CPU avg 0.19 max 1.99 cores
+        heap max 1.96 min 1.09 GiB, old max 0.85; GC 3 runs 24 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.65, file max 2.32 (active 1.81); search active max 25/25 queue max 35 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v7g3b  variant mem=7516192768 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.353  1.422  1.528
+    department          4    0  0.316  0.375  0.377
+    department_deep   116    0  0.396  1.423  1.440
+    home                1    0  0.399  0.399  0.399
+    home_deep          73    0  0.491  1.525  1.542
+    leaf               61    0  0.324  1.429  1.438
+    leaf_filter       121    0  0.282  0.445  1.443
+    phrase              5    0  0.421  0.940  1.022
+    phrase_deep        21    0  0.396  0.769  1.459
+    phrase_filter      78    0  0.345  0.582  1.124
+    ES: disk read avg 125 MiB/s max 602; read ops 883/s; CPU avg 0.96 max 2.11 cores
+        heap max 1.70 min 0.15 GiB, old max 0.49; GC 4 runs 106 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.62, file max 3.37 (active 3.24); search active max 19/25 queue max 0 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.049  0.206  0.267
+    department          7    0  0.038  0.093  0.109
+    department_deep    53    0  0.088  0.160  0.198
+    home                1    0  0.123  0.123  0.123
+    home_deep          50    0  0.188  0.250  0.325
+    leaf               43    0  0.026  0.053  0.117
+    leaf_filter        53    0  0.026  0.062  0.109
+    phrase             13    0  0.050  0.205  0.269
+    phrase_deep        31    0  0.057  0.200  0.264
+    phrase_filter      49    0  0.038  0.110  0.203
+    ES: disk read avg 43 MiB/s max 104; read ops 684/s; CPU avg 0.91 max 1.09 cores
+        heap max 2.44 min 0.53 GiB, old max 0.66; GC 4 runs 31 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.64, file max 3.34 (active 3.19); search active max 3/25 queue max 2 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.027  0.109  0.161
+    leaf              122    0  0.027  0.108  0.141
+    leaf_filter       838    0  0.027  0.108  0.161
+    ES: disk read avg 102 MiB/s max 368; read ops 2200/s; CPU avg 0.44 max 1.63 cores
+        heap max 2.50 min 0.55 GiB, old max 0.73; GC 9 runs 107 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.64, file max 3.33 (active 2.98); search active max 6/25 queue max 2 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.513  0.889  0.979
+    department          7    0  0.281  0.581  0.594
+    department_deep    53    0  0.660  0.867  0.908
+    home                1    0  0.643  0.643  0.643
+    home_deep          48    0  0.681  0.982  0.998
+    leaf               49    0  0.380  0.770  0.896
+    leaf_filter        52    0  0.378  0.818  0.833
+    phrase             13    0  0.501  0.646  0.733
+    phrase_deep        30    0  0.571  0.846  0.878
+    phrase_filter      47    0  0.455  0.818  0.849
+    ES: disk read avg 8 MiB/s max 129; read ops 262/s; CPU avg 0.12 max 1.58 cores
+        heap max 1.29 min 1.04 GiB, old max 0.72; GC 2 runs 21 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.65, file max 3.32 (active 2.72); search active max 0/25 queue max 0 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v4g2c  variant mem=4294967296 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    1  0.749  2.042  2.058
+    department          4    0  0.520  0.710  0.730
+    department_deep   116    0  0.737  2.041  2.060
+    home                1    0  0.636  0.636  0.636
+    home_deep          73    0  0.836  2.052  2.112
+    leaf               61    0  0.658  2.045  2.053
+    leaf_filter       121    0  0.620  0.962  2.053
+    phrase              5    0  0.837  1.450  1.520
+    phrase_deep        21    1  0.979  1.633  1.649
+    phrase_filter      78    0  0.884  1.518  1.834
+    ES: disk read avg 1908 MiB/s max 2564; read ops 17110/s; CPU avg 2.48 max 4.05 cores
+        heap max 1.71 min 0.27 GiB, old max 0.58; GC 8 runs 97 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.61, file max 1.41 (active 1.23); search active max 25/25 queue max 71 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.110  0.316  0.368
+    department          7    0  0.062  0.089  0.096
+    department_deep    53    0  0.146  0.247  0.261
+    home                1    0  0.069  0.069  0.069
+    home_deep          50    0  0.250  0.358  0.382
+    leaf               43    0  0.065  0.095  0.103
+    leaf_filter        53    0  0.069  0.126  0.158
+    phrase             13    0  0.162  0.299  0.353
+    phrase_deep        31    0  0.157  0.310  0.367
+    phrase_filter      49    0  0.129  0.285  0.355
+    ES: disk read avg 1725 MiB/s max 2295; read ops 15784/s; CPU avg 1.34 max 1.61 cores
+        heap max 1.60 min 0.57 GiB, old max 0.53; GC 7 runs 24 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.62, file max 1.36 (active 1.22); search active max 5/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.047  0.103  0.122
+    leaf              122    0  0.059  0.100  0.111
+    leaf_filter       838    0  0.043  0.104  0.122
+    ES: disk read avg 2540 MiB/s max 3249; read ops 19240/s; CPU avg 1.33 max 1.74 cores
+        heap max 1.76 min 0.62 GiB, old max 0.66; GC 26 runs 76 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.62, file max 1.35 (active 1.23); search active max 7/25 queue max 0 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300   22  2.017  4.439  4.728
+    department          7    0  3.120  3.999  4.000
+    department_deep    53    6  2.136  4.608  4.696
+    home                1    0  1.406  1.406  1.406
+    home_deep          48    5  2.131  4.594  4.716
+    leaf               49    1  1.460  3.988  4.388
+    leaf_filter        52    1  1.471  3.991  4.128
+    phrase             13    2  1.494  4.249  4.396
+    phrase_deep        30    3  2.367  4.443  4.728
+    phrase_filter      47    4  1.995  4.339  4.621
+    ES: disk read avg 551 MiB/s max 4289; read ops 5557/s; CPU avg 0.79 max 5.30 cores
+        heap max 1.87 min 0.66 GiB, old max 1.08; GC 20 runs 140 ms; breakers tripped +0
+        cgroup cur max 4.00 GiB, anon max 2.62, file max 1.35 (active 1.07); search active max 25/25 queue max 47 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v5g2c  variant mem=5368709120 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.293  0.499  0.734
+    department          4    0  0.271  0.382  0.391
+    department_deep   116    0  0.303  0.488  0.520
+    home                1    0  0.253  0.253  0.253
+    home_deep          73    0  0.340  0.735  0.748
+    leaf               61    0  0.268  0.484  0.493
+    leaf_filter       121    0  0.247  0.471  0.489
+    phrase              5    0  0.350  0.660  0.720
+    phrase_deep        21    0  0.316  0.617  0.709
+    phrase_filter      78    0  0.305  0.543  0.648
+    ES: disk read avg 585 MiB/s max 1129; read ops 6704/s; CPU avg 1.00 max 1.65 cores
+        heap max 1.86 min 0.55 GiB, old max 1.42; GC 20 runs 123 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.67, file max 2.31 (active 2.10); search active max 25/25 queue max 49 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.051  0.189  0.232
+    department          7    0  0.039  0.047  0.048
+    department_deep    53    0  0.082  0.141  0.156
+    home                1    0  0.057  0.057  0.057
+    home_deep          50    0  0.164  0.202  0.226
+    leaf               43    0  0.025  0.045  0.052
+    leaf_filter        53    0  0.030  0.061  0.075
+    phrase             13    0  0.052  0.155  0.224
+    phrase_deep        31    0  0.052  0.191  0.263
+    phrase_filter      49    0  0.046  0.099  0.192
+    ES: disk read avg 414 MiB/s max 648; read ops 4854/s; CPU avg 1.04 max 1.21 cores
+        heap max 1.80 min 0.48 GiB, old max 1.09; GC 16 runs 45 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.67, file max 2.30 (active 1.30); search active max 5/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.025  0.047  0.058
+    leaf              122    0  0.028  0.044  0.048
+    leaf_filter       838    0  0.024  0.047  0.059
+    ES: disk read avg 541 MiB/s max 899; read ops 7236/s; CPU avg 0.56 max 1.66 cores
+        heap max 1.76 min 0.50 GiB, old max 1.09; GC 34 runs 96 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.67, file max 2.30 (active 1.86); search active max 4/25 queue max 0 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.533  0.929  0.978
+    department          7    0  0.516  0.751  0.752
+    department_deep    53    0  0.556  0.954  0.978
+    home                1    0  0.435  0.435  0.435
+    home_deep          48    0  0.788  0.963  0.989
+    leaf               49    0  0.507  0.846  0.913
+    leaf_filter        52    0  0.379  0.803  0.910
+    phrase             13    0  0.527  0.795  0.865
+    phrase_deep        30    0  0.537  0.915  0.955
+    phrase_filter      47    0  0.676  0.932  0.953
+    ES: disk read avg 61 MiB/s max 821; read ops 689/s; CPU avg 0.14 max 1.81 cores
+        heap max 1.63 min 0.65 GiB, old max 1.48; GC 5 runs 23 ms; breakers tripped +0
+        cgroup cur max 5.00 GiB, anon max 2.67, file max 2.30 (active 1.22); search active max 0/25 queue max 0 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v6g3c  variant mem=6442450944 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.313  1.023  1.082
+    department          4    0  0.228  0.303  0.311
+    department_deep   116    0  0.330  1.023  1.037
+    home                1    0  0.231  0.231  0.231
+    home_deep          73    0  0.352  1.083  1.104
+    leaf               61    0  0.274  1.035  1.039
+    leaf_filter       121    0  0.231  0.510  1.024
+    phrase              5    0  0.373  0.504  0.505
+    phrase_deep        21    0  0.351  0.769  0.972
+    phrase_filter      78    0  0.343  0.577  0.865
+    ES: disk read avg 629 MiB/s max 902; read ops 5879/s; CPU avg 1.32 max 2.41 cores
+        heap max 2.08 min 0.18 GiB, old max 0.58; GC 4 runs 61 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.66, file max 2.36 (active 2.29); search active max 25/25 queue max 43 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.053  0.201  0.255
+    department          7    0  0.039  0.046  0.046
+    department_deep    53    0  0.090  0.156  0.167
+    home                1    0  0.056  0.056  0.056
+    home_deep          50    0  0.176  0.224  0.243
+    leaf               43    0  0.027  0.040  0.053
+    leaf_filter        53    0  0.032  0.053  0.065
+    phrase             13    0  0.050  0.169  0.242
+    phrase_deep        31    0  0.059  0.204  0.286
+    phrase_filter      49    0  0.051  0.102  0.201
+    ES: disk read avg 399 MiB/s max 543; read ops 4577/s; CPU avg 1.06 max 1.27 cores
+        heap max 1.96 min 0.72 GiB, old max 0.54; GC 4 runs 20 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.67, file max 2.31 (active 1.77); search active max 3/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.025  0.045  0.056
+    leaf              122    0  0.028  0.043  0.047
+    leaf_filter       838    0  0.024  0.046  0.057
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.608  0.896  0.981
+    department          7    0  0.502  0.807  0.824
+    department_deep    53    0  0.667  0.889  0.925
+    home                1    0  0.466  0.466  0.466
+    home_deep          48    0  0.667  0.982  1.020
+    leaf               49    0  0.568  0.837  0.862
+    leaf_filter        52    0  0.414  0.785  0.809
+    phrase             13    0  0.487  0.820  0.827
+    phrase_deep        30    0  0.634  0.890  0.905
+    phrase_filter      47    0  0.584  0.863  0.901
+    ES: disk read avg 95 MiB/s max 989; read ops 1021/s; CPU avg 0.23 max 2.02 cores
+        heap max 1.18 min 1.00 GiB, old max 0.72; GC 3 runs 27 ms; breakers tripped +0
+        cgroup cur max 6.00 GiB, anon max 3.68, file max 2.29 (active 1.41); search active max 0/25 queue max 0 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x
+
+######## v7g3c  variant mem=7516192768 heap={"nodes":{"-2nTlhGdR2KLGcQKyu_53
+  [warmup] kind: n fail p50 p95 p99 (s)
+    ALL               480    0  0.373  1.423  1.433
+    department          4    0  0.360  0.400  0.401
+    department_deep   116    0  0.443  1.418  1.432
+    home                1    0  0.529  0.529  0.529
+    home_deep          73    0  0.512  1.428  1.433
+    leaf               61    0  0.346  1.429  1.431
+    leaf_filter       121    0  0.326  0.712  1.429
+    phrase              5    0  0.414  0.749  0.797
+    phrase_deep        21    0  0.307  0.865  1.321
+    phrase_filter      78    0  0.335  1.014  1.294
+    ES: disk read avg 130 MiB/s max 601; read ops 1242/s; CPU avg 1.09 max 2.52 cores
+        heap max 2.42 min 0.17 GiB, old max 0.67; GC 4 runs 226 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.65, file max 3.35 (active 3.24); search active max 20/25 queue max 1 rejected +0
+  [single] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.043  0.200  0.255
+    department          7    0  0.036  0.041  0.042
+    department_deep    53    0  0.077  0.141  0.151
+    home                1    0  0.061  0.061  0.061
+    home_deep          50    0  0.174  0.211  0.216
+    leaf               43    0  0.024  0.028  0.031
+    leaf_filter        53    0  0.025  0.038  0.057
+    phrase             13    0  0.050  0.162  0.237
+    phrase_deep        31    0  0.049  0.178  0.267
+    phrase_filter      49    0  0.037  0.089  0.188
+    ES: disk read avg 61 MiB/s max 116; read ops 1246/s; CPU avg 0.99 max 1.16 cores
+        heap max 1.88 min 0.45 GiB, old max 0.57; GC 4 runs 24 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.65, file max 3.32 (active 3.31); search active max 2/25 queue max 0 rejected +0
+  [open16] kind: n fail p50 p95 p99 (s)
+    ALL               960    0  0.022  0.035  0.045
+    leaf              122    0  0.024  0.030  0.033
+    leaf_filter       838    0  0.021  0.035  0.046
+    ES: disk read avg 114 MiB/s max 362; read ops 2784/s; CPU avg 0.42 max 1.68 cores
+        heap max 2.20 min 0.59 GiB, old max 0.77; GC 9 runs 44 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.66, file max 3.31 (active 2.94); search active max 6/25 queue max 3 rejected +0
+  [burst] kind: n fail p50 p95 p99 (s)
+    ALL               300    0  0.466  0.776  0.864
+    department          7    0  0.340  0.685  0.700
+    department_deep    53    0  0.479  0.822  0.882
+    home                1    0  0.647  0.647  0.647
+    home_deep          48    0  0.625  0.838  0.906
+    leaf               49    0  0.463  0.692  0.747
+    leaf_filter        52    0  0.412  0.738  0.763
+    phrase             13    0  0.466  0.670  0.688
+    phrase_deep        30    0  0.433  0.747  0.790
+    phrase_filter      47    0  0.363  0.739  0.749
+    ES: disk read avg 8 MiB/s max 102; read ops 172/s; CPU avg 0.12 max 1.53 cores
+        heap max 1.94 min 1.48 GiB, old max 0.87; GC 2 runs 27 ms; breakers tripped +0
+        cgroup cur max 7.00 GiB, anon max 3.66, file max 3.30 (active 2.65); search active max 0/25 queue max 0 rejected +0
+  ES log: 'trigger G1GC due to high heap usage' 0x

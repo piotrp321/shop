@@ -1,4 +1,6 @@
 {{- define "shop.redis.container" -}}
+# maxmemory with noeviction: a full Redis refuses writes and answers reads; no key disappears (values.yaml, redis).
+args: ["redis-server", "--maxmemory", {{ .Values.redis.maxmemory | quote }}, "--maxmemory-policy", "noeviction"]
 ports:
   - name: redis
     containerPort: 6379

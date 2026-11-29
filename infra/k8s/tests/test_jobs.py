@@ -159,8 +159,13 @@ class RateLimitCheckTest(unittest.TestCase):
             self.assertEqual(api["image"], container["image"], case)
             self.assertEqual(purge["env"], container["env"], case)
             self.assertEqual(purge["envFrom"], container["envFrom"], case)
-            self.assertEqual(purge["resources"], container["resources"], case)
+            # A check (resources.check), smaller than a Job that changes data (resources.job, cart-purge-expired).
+            queue = containers(by_logical(case, "CronJob")["queue-check"])[0]
+            self.assertEqual(queue["resources"], container["resources"], case)
+            self.assertNotEqual(purge["resources"], container["resources"], case)
             self.assertEqual(env_of(container), {k: v for k, v in env_of(api).items() if k in env_of(container)}, case)
+        # resources.check of prod (infra/k8s/environments/prod/values.yaml).
+        self.assertEqual({"requests": {"cpu": "20m", "memory": "64Mi"}, "limits": {"memory": "256Mi"}}, containers(self.cron("prod"))[0]["resources"])
         self.assertTrue(containers(self.cron("prod"))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"))
 
     def test_the_schedule_is_a_value_of_the_chart(self):
@@ -229,7 +234,9 @@ class MessagingCronJobsTest(unittest.TestCase):
                 self.assertEqual(api["image"], container["image"], f"{case} {name}")
                 self.assertEqual(purge["env"], container["env"], f"{case} {name}")
                 self.assertEqual(purge["envFrom"], container["envFrom"], f"{case} {name}")
-                self.assertEqual(purge["resources"], container["resources"], f"{case} {name}")
+                # queue-check only checks (resources.check, as rate-limit-check), the others change data (resources.job).
+                expected = containers(by_logical(case, "CronJob")["rate-limit-check"])[0] if name == "queue-check" else purge
+                self.assertEqual(expected["resources"], container["resources"], f"{case} {name}")
                 self.assertEqual(name, container["name"], case)
         for name in self.SPECS:
             self.assertTrue(containers(self.cron("prod", name))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"), name)
