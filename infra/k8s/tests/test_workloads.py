@@ -287,7 +287,7 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_prod_fits_the_server(self):
         """8 vCore and 24 GB: CPU requests up to 7 vCPU, memory limits up to 20 GB (steady state), the shop and the application
-        monitoring (Alloy, its operator, kube-state-metrics, node-exporter) together; also with the four replicas of worker-indexing
+        monitoring (Alloy, its operator, kube-state-metrics, node-exporter) together; also with worker-indexing at workers.indexing.maxReplicas
         that the criterion of the search rebuild measures (docs/features/async-indexing/spec.md, criterion 12)."""
         for case in ("prod", "prod-indexing"):
             cpu = memory = 0

@@ -242,6 +242,9 @@ metadata:
     {{- include "shop.labels" . | nindent 4 }}
   annotations:
     {{- include "shop.wave" .wave | nindent 4 }}
+    {{- with .annotations }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
 spec:
   replicas: {{ default 1 .replicas }}
   revisionHistoryLimit: 2

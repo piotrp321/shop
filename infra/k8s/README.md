@@ -341,7 +341,8 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   stosuje ją `catalog:search-index:setup` w Jobie `migrate` wdrożenia. Cel wypisuje indeks aliasu `products` (z jego shardami) i jeden shard nowego,
   sprawdza, że Deployment `worker-indexing` ma gotową replikę (bez niej paczki czekałyby w kolejce: odmowa bez zmian), pyta o `tak`,
   uruchamia Job `reindex-<czas UTC>` z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait`: Job startuje przebieg i czeka
-  na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`, ich liczbę ustawia `workers.indexing.replicas`)
+  na jego koniec, a paczki zapisują równolegle repliki `worker-indexing`; ich liczbę zmienia w trakcie, za zgodą użytkownika,
+  `make -C infra/k8s indexing-scale HOST=<user>@<adres> REPLICAS=<n>`, najwyżej do `workers.indexing.maxReplicas`)
   i sprawdza indeks po nim. Sklep działa w trakcie na starym indeksie. Czas zależy od liczby replik. Pomiary na serwerze
   pochodzą sprzed przebudowy asynchronicznej (jedna pętla w jednym procesie): milion produktów ok. 17 minut, 10 mln ok. 7,3 h; tempa
   z replikami jeszcze nie zmierzono (kryterium i pomiar: `docs/features/async-indexing/spec.md`, 12). Limit Joba to 12 h. Cel trzyma do końca blokadę

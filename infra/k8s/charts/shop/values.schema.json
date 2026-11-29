@@ -1160,14 +1160,21 @@
           "type": "object",
           "additionalProperties": false,
           "required": [
-            "replicas"
+            "replicas",
+            "maxReplicas"
           ],
           "properties": {
             "replicas": {
               "type": "integer",
               "minimum": 1,
               "maximum": 16,
-              "description": "The replicas of the Deployment worker-indexing (the batches of the rebuild of the search index)."
+              "description": "The replicas of the Deployment worker-indexing when it is created (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+            },
+            "maxReplicas": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 16,
+              "description": "The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas): what the budget of the node fits."
             }
           }
         }

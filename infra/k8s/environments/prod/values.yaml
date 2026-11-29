@@ -105,11 +105,13 @@ elasticsearch:
   # (docs/features/search/spec.md, M4); until then it is the value of the plan, and a change needs a deployment only.
   refreshInterval: 5s
 
-# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel (four, the most the
-# budget of the node fits: test_prod_fits_the_server; docs/features/async-indexing/spec.md, criterion 12).
+# The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel. replicas is the number
+# when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, the most the budget
+# of the node fits with resources.workerIndexing (test_prod_fits_the_server renders prod with maxReplicas).
 workers:
   indexing:
     replicas: 4
+    maxReplicas: 8
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
@@ -128,9 +130,10 @@ resources:
   # Together as much as the one worker before: 500m, 512Mi of requests, 1Gi of limits.
   worker: { requests: { cpu: 300m, memory: 320Mi }, limits: { memory: 640Mi } }
   workerCommands: { requests: { cpu: 200m, memory: 192Mi }, limits: { memory: 384Mi } }
-  # One replica of the batches of the search rebuild; the limit is that of worker-commands (the PHP process ends at 192 MB after a message),
-  # so that four replicas, the most the criterion of the rebuild measures, still fit the node (test_prod_fits_the_server).
-  workerIndexing: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 384Mi } }
+  # One replica of the batches of the search rebuild: the PHP process ends at 192 MB after a message, so the request is 192Mi and the
+  # limit leaves room above it; one replica used 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products of 2026-11-29 (four
+  # replicas). Small, so that workers.indexing.maxReplicas of them fit the node (test_prod_fits_the_server).
+  workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 256Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (small-fixes spec, D4).
   store: { requests: { cpu: 500m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1536Mi, ephemeral-storage: 2Gi } }

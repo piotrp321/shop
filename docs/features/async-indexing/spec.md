@@ -178,7 +178,10 @@ IndexDocuments {
   potem `failed`. Błąd trwały (`SearchIndexError`, w tym nie zapisany dokument z bulka, nieznany typ, zła wiadomość) idzie od
   razu do `failed`. Routing: `IndexDocuments: indexing` (nie `DomainEvent`, więc poza outboxem).
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
-  --memory-limit=...`; liczba replik to ustawienie chartu (`workers.indexing.replicas`), `prefetch_count` 1. Worker nie
+  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu to `workers.indexing.replicas` chartu;
+  na serwerze zmienia ją w każdej chwili, także w trakcie przebudowy, `make -C infra/k8s indexing-scale REPLICAS=<n>` do
+  `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle, ile mieści budżet węzła), a Argo CD tych replik nie
+  przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Worker nie
   obsługuje `outbox`, `events` ani transportów Postgresa, więc długa kolejka przebudowy nie opóźnia zdarzeń sklepu
   (webhooków, wygaszania zamówień). Każdy transport poza `failed` ma konsumenta (test chartu); nowy transport i worker trafiają
   do compose i chartu w tym samym PR co definicja transportu w `messenger.yaml` (`infra/k8s/CLAUDE.md`): transporty

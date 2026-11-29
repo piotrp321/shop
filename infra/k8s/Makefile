@@ -1,4 +1,4 @@
-.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear reinitialize cloudflare-ips
+.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -233,6 +233,16 @@ failed-remove:
 # <user>@<address>.
 search-cache-clear:
 	@sh scripts/search-cache-clear.sh "$$HOST"
+
+# Sets the replicas of worker-indexing on the cluster over SSH, also while a rebuild of the search index runs
+# (docs/features/async-indexing/spec.md): make -C infra/k8s indexing-scale HOST=<user>@<address> REPLICAS=<n>. Argo CD leaves these
+# replicas to the cluster (argocd/apps/shop.yaml) and sets workers.indexing.replicas only when it creates the Deployment. Refuses
+# without changes above the annotation shop/max-replicas (workers.indexing.maxReplicas, what the budget of the node fits), then
+# scales and waits until every replica is ready (INDEXING_SCALE_TIMEOUT seconds, 300). Changes the server: only after the consent of
+# the user (no tak: it is set back the same way). Exit 0 set and ready; 1 the Deployment cannot be read, no annotation, above it, the
+# scale failed or a replica is not ready in time; 2 no HOST, a wrong HOST, no REPLICAS or REPLICAS that is not a positive integer.
+indexing-scale:
+	@sh scripts/indexing-scale.sh "$$HOST" "$$REPLICAS"
 
 # Loads the demo data again and WIPES the current data: says what it will do and asks for the word tak. Refuses with exit 1 before the
 # question while the shop is closed (the NetworkPolicy shop-closed of make generate; make generate PROFILE=seed goes back to the seed).
