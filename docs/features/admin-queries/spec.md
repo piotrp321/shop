@@ -28,7 +28,7 @@ powtarza tych pomiarów, tylko je wskazuje. Liczby oznaczone [SZACUNEK] to ekstr
 | front panelu (A3) | `useCursorPager` ignoruje spóźnione odpowiedzi, ale ich nie przerywa | – | brak `AbortController` w panelu |
 
 Indeksy `catalog_product` dziś: `(name, id)`, `(updated_at, id)`, te same dwa częściowe dla szkiców, częściowy
-`(id) WHERE images = '[]'`, `(primary_category_id)` (po K1 usunięty: prefiks `(primary_category_id, name, id)`), GIN trygramów na `name`. Zamówienia: GIN trygramów na
+`(id) WHERE images = '[]'`, `(primary_category_id)`, GIN trygramów na `name`. Zamówienia: GIN trygramów na
 `lower(number || email || full_name)`; klienci: GIN trygramów na `lower(email)` i `lower(full_name)`. PostgreSQL 18.
 
 Cztery ekrany (Produkty, Ceny, Stany, wybór wariantów promocji) korzystają z jednego zapytania
@@ -121,8 +121,8 @@ Decyzja właściciela (2026-11-29, D11–D15): jeden wspólny indeks produktów 
 dokumentu, kolejki i mechanizmu indeksowania. PostgreSQL zostaje źródłem prawdy, a indeksowanie zostaje asynchroniczne.
 Powód: na `server` lista produktów z PostgreSQL przekracza W7 także przy PG 5 GiB (21 z 215 pomiarów P2), a podciąg
 nazwy na polu n-gramowym mieści się w 86 ms. Pomiary: `docs/reports/admin-queries-server-2026-11-28/results/`
-(`shared-index-2026-11-29.md`, `d15/`, `p2-es8-pg5/`). Sekcje „Filtr kategorii” i „Fraza w liście produktów” niżej
-opisują kod PostgreSQL na gałęzi; po przełączeniu zostaje z niego tylko ścieżka awaryjna (niżej).
+(`shared-index-2026-11-29.md`, `d15/`, `p2-es8-pg5/`). Po przełączeniu
+PostgreSQL czyta lista tylko w ścieżce awaryjnej (niżej).
 
 **Pola dokumentu.** `ProductDocumentBuilder` wypełnia je z tej samej migawki co dziś. `ProductSearchSource` czyta
 dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza.
@@ -190,8 +190,9 @@ Elasticsearcha.
   i `statement_timeout` z PERF-1. Brak wolnego miejsca albo przerwane zapytanie: 503 z `Retry-After`.
 - Odpowiedź awaryjna ma `degraded: true`, a panel pokazuje komunikat w `aria-live`. Zdarzenie `search_unavailable`
   idzie do logu.
-- Po weryfikacji ścieżki awaryjnej optymalizacje PostgreSQL z PERF-7-2 i PERF-7-3 są usuwane (niżej). Ścieżka awaryjna
-  korzysta wtedy z indeksów `main`; przypadki, które przekroczą `statement_timeout`, dają w trybie awaryjnym 503.
+- Ścieżka awaryjna korzysta z zapytań i indeksów `main` (`(name, id)`, `(updated_at, id)`, częściowe szkiców i bez
+  zdjęć, GIN trygramów nazwy, `(primary_category_id)`); przypadki, które przekroczą `statement_timeout`, dają w trybie
+  awaryjnym 503.
 
 **Indeksowanie i przebudowa.**
 - Nowa kolejka, worker ani wiadomość nie powstają.
@@ -204,69 +205,12 @@ Elasticsearcha.
 **Zostaje w PostgreSQL.** Zamówienia i klienci (PERF-7-5, Z1: Z0 nie spełnia P2, fragmenty z samą interpunkcją do
 5,9 s przy PG 5 GiB), mapa strony (PERF-7-8) i przerywanie żądań (PERF-7-6).
 
-**Do usunięcia po weryfikacji ścieżki awaryjnej** (P8 maleje):
-- kod: `PhraseSearch`, `PhraseRoute`, `CategoryList` i reszta `BackofficeProductList`; `DbalBackofficeProductSource`
-  wraca do zapytań `main`;
-- wyjątek planisty D10 i jego zasady w `apps/api/CLAUDE.md`;
-- indeksy PERF-7: GIN bigramów z funkcją `catalog_name_bigrams`, indeksy po kategorii z PERF-7-3 (z przywróceniem
-  `(primary_category_id)`). Indeksy `main` (`(name, id)`, `(updated_at, id)`, częściowe szkiców i bez zdjęć, GIN
-  trygramów nazwy) zostają dla ścieżki awaryjnej. Każdy usuwamy nową migracją, tylko jeśli `git grep` i testy nie
-  pokażą innego odczytu.
-
 ## Warianty
 
 Dla każdego obszaru warianty są ułożone od najprostszego. Zadanie 1 mierzy je po kolei na prototypach i wybiera
 pierwszy, który spełnia P2 i P8 dla przypadków swojego obszaru (na `medium` z ekstrapolacją po zmiennej kosztu,
 potwierdzenie na `server`). Porównanie obszaru kończy się na tym wariancie: bardziej złożonych nie prototypujemy.
 Wybór idzie do właściciela przed falą 2 (plan, bramka po zadaniu 1).
-
-### Filtr kategorii w liście produktów
-
-| Wariant | Zmiana | Koszt odczytu | Koszt zapisu i spójność |
-|---|---|---|---|
-| K0 | przepisanie warunku `IN … OR EXISTS` na dwie gałęzie (kategoria główna przez `catalog_product_primary_category_id_idx`, dodatkowe przez `catalog_product_category`) połączone `UNION`, sort i `LIMIT` | liniowy w liczbie produktów poddrzewa (wszystkie czytane i sortowane); niezależny od pozycji typu w alfabecie i od rozmiaru katalogu | bez zmian schematu |
-| K1 | K0 + btree `(primary_category_id, name, id)` i `(primary_category_id, updated_at, id)`; gałąź kategorii głównej osobno dla każdej kategorii poddrzewa z `ORDER BY … LIMIT` (scalenie przez `Merge Append`) | kategoria główna: kategorie poddrzewa × strona przy gęstych pozostałych filtrach (zasada 1); kategorie dodatkowe: liniowy w liczbie członkostw dodatkowych poddrzewa; gałąź dodatkowa usuwa duplikaty produktu z kilkoma kategoriami dodatkowymi w poddrzewie (`DISTINCT`) i pomija produkty, których kategoria główna jest w poddrzewie | dwa indeksy na `catalog_product` (indeks `(primary_category_id)` jest wtedy prefiksem pierwszego i zostaje usunięty, żeby zapis nie utrzymywał obu); zapis produktu zmienia `updated_at`, który jest indeksowany, więc każda aktualizacja jest już nie-HOT i dopisze wpis do obu nowych indeksów (WAL, P8); spójność zapewnia PostgreSQL |
-| K2 | K1 + kopia kluczy sortowania i filtrów (`name`, `updated_at`, `status`, znacznik zdjęć) w `catalog_product_category` z indeksami `(category_id, klucz, product_id)` | także kategorie dodatkowe: kategorie poddrzewa × strona przy gęstych filtrach | każdy zapis produktu aktualizuje jego wiersze członkostw (do 10, bo zmienia się `updated_at`): więcej wierszy, wpisów indeksów i WAL na zapis; zmiana mapowania asocjacji agregatu (dziś `ManyToMany` Doctrine); wymagania spójności niżej |
-| K3 | osobna tabela członkostwa `(category_id, product_id)` z kluczami sortowania i filtrami, także dla kategorii głównej, zamiast indeksów K1 | jak K2 | jak K2, bez zmiany mapowania asocjacji, ale z nową tabelą do utrzymania; wymagania spójności niżej |
-
-We wszystkich wariantach przypadek „duży dział + rzadki filtr” (fraza rzadka w dziale, bez zdjęć w dziale) ma koszt
-liniowy (zasada 5); zadanie 1 mierzy go osobno. Przy K1 (decyzje D5, D6): dział + szkice i dział + bez zdjęć
-obsługują częściowe btree po kategorii `(primary_category_id, name, id)` i `(primary_category_id, updated_at, id)`
-z predykatem szkicu albo braku zdjęć (wpis tylko dla takich produktów); dział + fraza średnia: zadanie 3 zaczyna od
-testu planu kandydatów frazy z GIN zawężonych do poddrzewa (wybór drogi po porównaniu rozmiaru poddrzewa z liczbą
-trafień); jeśli nie spełnia P2, decyzja właściciela z liczbami.
-
-Wymagania spójności dla K2 i K3 (gdyby pomiar je wybrał): kopia jest zapisywana w tej samej transakcji co wiersz
-produktu i po jego aktualizacji, więc blokada wiersza produktu porządkuje równoległe zapisy tego samego produktu;
-każde miejsce, które zmienia `catalog_product` albo `catalog_product_category` z pominięciem repozytorium
-(generator `DemoData` przez `COPY`, `DemoData/Photo/ProductPhotos.php`, migracje), utrzymuje kopię w tym samym kroku
-(wyszukane przez `git grep` nazw obu tabel); test zgodności kopii z danymi źródłowymi po każdym rodzaju zapisu;
-pomiar W18 (przeniesienie działu) i zapisu masowego bez zakleszczeń. Zmiana nazwy albo przeniesienie kategorii nie
-zmienia kopii (wiersze trzymają identyfikator, poddrzewo liczymy ze ścieżek przy zapytaniu).
-
-Odrzucone: Elasticsearch dla listy panelu (indeks nie ma szkiców, odświeża się asynchronicznie, a kod wyszukiwarki
-zmienia w tym czasie PERF-2).
-
-### Fraza w liście produktów
-
-| Wariant | Zmiana | Koszt odczytu | Koszt zapisu |
-|---|---|---|---|
-| F0 | dziś: planista wybiera GIN trygramów albo przejście indeksu sortowania z filtrem | błędny wybór przy korelacji z sortem i przy frazie bez trygramu (stan obecny) | – |
-| F1 | najpierw przejście indeksu sortowania z budżetem B wierszy (zasada 1); gdy strona się nie zapełni, kandydaci z GIN trygramów, sort, `LIMIT` | fraza gęsta w prefiksie porządku: najwyżej B; w przeciwnym razie B + listy pozycji frazy + sprawdzenie i sort kandydatów: liniowy w liczbie trafień („termos” przy 10 mln ok. 129 tys. [SZACUNEK]) | bez nowych indeksów |
-| F2 | F1 + GIN bigramów na wyrażeniu `catalog_name_bigrams(name)` dla fraz bez trygramu zawężającego wyszukiwanie (2 znaki, sama interpunkcja; regułę wyboru drogi ustala test planu, bo dla części takich wzorców pg_trgm wyciąga trygram nieselektywny); `name ILIKE` zostaje warunkiem dokładnym | rzadka fraza 2-znakowa: listy pozycji jej bigramów; częsta: budżet B z F1 | nowy GIN: wpis przy każdej nie-HOT aktualizacji produktu (czyli każdym zapisie), rozmiar ok. 2 GB przy 10 mln [SZACUNEK, jak trygramy: 214 MB na 1 mln] |
-
-Licznik pierwszej strony liczy ta sama droga co strona (zasada 4), więc jego koszt jest kosztem tej drogi do
-10 001 trafień; zadanie 1 mierzy go osobno, bo na `medium` licznik bywał droższy od strony (#10–#12). Fraza
-1-znakowa zostaje niedozwolona, jak dziś. F2 tylko wtedy, gdy F1 nie spełnia P2 dla fraz bez trygramu. Budżet B
-przejścia indeksu sortowania rośnie geometrycznie, zanim droga przejdzie na kandydatów z GIN, gdy licznik GIN pokazuje
-wiele trafień (fraza częsta skorelowana z sortem); koszt zależy od miejsca 26. trafienia w porządku, nie od wolumenu.
-
-Szkice mają częściowy btree w porządku sortowania (koszt ograniczony konstrukcją). Bez zdjęć ma dziś częściowy
-indeks `(id)`, bez porządku sortowania; zadanie 1 sprawdza, czy wystarcza (filtr rzadki: kandydaci, sort), zanim
-pojawi się propozycja częściowego `(name, id)` i `(updated_at, id)` z predykatem bez zdjęć.
-
-Kursor: format bez zmian dla klienta (nieprzezroczysty). Wybór drogi na dalszych stronach jest powtarzany albo
-zapisany w kursorze; decyduje implementacja po pomiarze.
 
 ### Wyszukiwanie zamówień i klientów
 
@@ -371,12 +315,11 @@ Podjęte przez właściciela:
 | D6 | Bez wyjątków od W7 i bez ograniczania funkcjonalności, dokładności wyszukiwania, sortowania, paginacji ani liczników. Fraza częsta skorelowana z sortem: rosnący budżet przejścia (zadanie 2); dział + szkice i dział + bez zdjęć: częściowe btree po kategorii (zadanie 3); dział + fraza średnia: test kandydatów zawężonych do poddrzewa (zadanie 3). Kopia kategorii głównej w `catalog_product_category` (dział + fraza częsta) odroczona do pomiaru na `server`. |
 | D7 | Kryterium P4 z progiem szumu: największa z wartości 2 × rozrzut bez panelu, 10% mediany bez panelu, 5 ms (p50) albo 10 ms (p95, p99). |
 | D8 | Koszt zapisu (P8) zaakceptowany warunkowo: zadanie 7 mierzy wpływ nowych indeksów na W20, przepustowość zapisów produktów i zasoby (rozmiar, pamięć, WAL, odczyty dysku). |
-| D10 | Wyjątek planisty, zaakceptowany warunkowo: tylko dwa zapytania kandydatów frazy (strona i licznik) czytają GIN wyłącznie skanami bitmapowymi (`enable_seqscan`, `enable_indexscan`, `enable_indexonlyscan` wyłączone lokalnie w transakcji albo savepoincie zakończonym wycofaniem). Powód: CTE kandydatów jest planowane bez wiedzy o limicie kandydatów, a przy fałszywym szacunku gęstości frazy pełny skan czyta tabelę do końca; inne postaci zapytania i wybór drogi po szacunku zależą od tego samego błędnego szacunku. Warunki: ustawienia nie wpływają na inne zapytania ani transakcje (także po wyjątku i w transakcji wywołującego), najmniej dodatkowych podróży do bazy, testy sprawdzają zachowanie kodu produkcyjnego; bez zmiany globalnej konfiguracji planisty i limitów czasu. Ostateczna akceptacja: W7 i P4 na profilu `server`. |
 | D9 | Akceptacja na jednym wspólnym lokalnym profilu `server` dla wszystkich sesji programu PERF (bez osobnych zestawów 10 mln produktów); worf.pl tylko za osobną zgodą. |
 | D11 | Kolejność po nazwie: obecna semantyka (glibc), w indeksie klucz ICU `und-u-ka-shifted` (2026-11-29). |
 | D12 | PostgreSQL źródłem prawdy, indeksowanie asynchroniczne; widoczność własnych zapisów bez blokowania zapisu i bez nadpisania nowszych danych starszym zdarzeniem: potwierdzenie indeksowania i automatyczne odświeżenie listy w panelu (2026-11-29). |
 | D13 | Alias filtrowany jako dodatkowa warstwa ochrony szkiców; odczyt po id go omija, więc sklep go nie używa (2026-11-29). |
-| D14 | Bez całkowitej niedostępności listy produktów panelu przy awarii Elasticsearcha: ograniczona ścieżka awaryjna do PostgreSQL; zbędne optymalizacje PostgreSQL usuwane po jej weryfikacji (2026-11-29). |
+| D14 | Bez całkowitej niedostępności listy produktów panelu przy awarii Elasticsearcha: ograniczona ścieżka awaryjna do PostgreSQL; ścieżka awaryjna na zapytaniach i indeksach `main` (2026-11-29). |
 | D15 | Pole podciągu nazwy we wspólnym indeksie: n-gramy 2–3 znaki (eksperyment `results/d15/`, 2026-11-29). |
 
 Przypadki, których żaden wariant nie spełnia, wracają do właściciela z liczbami (decyzja D6: bez wyjątków W7).
@@ -413,8 +356,7 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
    danych testowych z kategoriami dodatkowymi, polskimi znakami i powtarzającymi się nazwami; dla zamówień i klientów
    także fragmenty `#!#`, `---`, `a.b`, `ab-cd`, `ąęś`, numer `R-…` i pełny e-mail, a fragment 2-znakowy dalej daje
    400 jak dziś.
-2. Testy planów w CI na ok. 100 tys. wierszy generowanych w teście, bez sterowania planistą poza wyjątkiem D10 (test
-   odtwarza ustawienia, które kod produkcyjny faktycznie wysłał, nie własne): dla każdej zmienionej
+2. Testy planów w CI na ok. 100 tys. wierszy generowanych w teście, bez sterowania planistą: dla każdej zmienionej
    drogi asercja, że liczba przeczytanych wierszy jest ograniczona zmienną jej klasy (strona, budżet B, liczba
    trafień, rozmiar kategorii), a nie rozmiarem tabeli tam, gdzie zmienna jest mniejsza.
 3. P3: tabela buforów i wierszy macierzy na `small`, `medium` i `server` w raporcie, ze zmienną kosztu każdego
