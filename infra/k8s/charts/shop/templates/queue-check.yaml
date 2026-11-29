@@ -43,4 +43,4 @@ spec:
                 {{- include "shop.apiEnv" . | nindent 16 }}
               {{- include "shop.envFromSecret" . | nindent 14 }}
               resources:
-                {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}
+                {{- include "shop.resources" (dict "root" . "resources" "check") | nindent 18 }}

@@ -85,7 +85,7 @@ ready); optional: secret (true: the container reads the secret). Every connectio
   {{- include "shop.envFromSecret" .root | nindent 2 }}
   {{- end }}
   resources:
-    {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 4 }}
+    {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
 {{- end }}
 
 {{/*
@@ -103,7 +103,7 @@ Parameters: root, name (the Deployment).
       mountPath: /var/run/secrets/kubernetes.io/serviceaccount
       readOnly: true
   resources:
-    {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 4 }}
+    {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
 {{- end }}
 
 {{/* The volume of the token for the containers of shop.waitRollout: the pods do not get a token automatically. */}}

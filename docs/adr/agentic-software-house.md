@@ -97,7 +97,12 @@ nowa sesja, a `/retro` po epiku biegnie w osobnej, nowej sesji.
    podaje worktree zadania jako katalog przeglądu, `head_sha` i `base_sha` (`git merge-base task/<ID> <gałąź epiku>`)
    oraz ścieżkę transkryptu wykonawcy jako zapis uruchomień testów
    (`~/.claude/projects/*/<sesja>/subagents/agent-<id>.jsonl`).
-   Poprawki robi `developer`, po nich przegląd różnicy (DELTA). Zlecenie poprawek przekazuje ustalenia reviewera;
+   Poprawki robi `developer`, po nich przegląd różnicy (DELTA). Poprawkę uwagi przeglądu, która zmienia wyłącznie
+   dokumentację albo opis PR (bez kodu, testów, konfiguracji i treści kryteriów akceptacji), sesja robi i sprawdza
+   sama jak zadanie `FAST` i wpisuje ją z commitem do „Decyzji bez pytania”; to samo dotyczy poprawek po przeglądzie
+   epiku (krok 6) i po zewnętrznym review (krok 7). Każda poprawka kodu, testu albo konfiguracji idzie przez
+   `developer` i DELTA, także gdy sesja ocenia ją jako bezpieczną (fail-closed, jedna linia). Zlecenie poprawek
+   przekazuje ustalenia reviewera;
    to, co sesja dodaje od siebie (własna reguła, zawężenie albo rozszerzenie poprawki), oznacza jako decyzję sesji
    w zleceniu poprawek i w zleceniu przeglądu. Dla każdego ustalenia zlecenie podaje jego dowód (reprodukcję albo
    ścieżkę w kodzie; sondę albo skrypt reviewera, jeśli jest) i gwarancję, którą poprawka ma przywrócić

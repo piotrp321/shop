@@ -5,9 +5,7 @@ z jedną gałęzią epiku (poza `epic/*`) i szkicem PR do `main` od początku. Z
 mogą iść naraz. Plan jest dokumentem roboczym: po ukończeniu epiku usuń go.
 
 **Warunki startu.** Raport PERF-0 na `main` (linia bazowa `server`: pamięć, CPU i dysk usług z Grafany, wynik
-generatora i reindeksu). D1 (wariant A), D4, D5 i D7 są przyjęte; wartości
-liczbowe, D2, D3 i D6 właściciel rozstrzyga na podstawie raportu zadania 1 i pomiaru Elasticsearcha z etapu B PERF-2
-(kryterium 2). Zadania 2–5 ruszają po tych decyzjach; zadanie 4 nie jest zamknięte bez D2 i D3. Kolejność merge'ów chartu
+generatora i reindeksu). D1–D5 i D7 są przyjęte (D1, D2, D3: 2026-11-29); D6 jest otwarta (według zmierzonego szczytu dysku). Kolejność merge'ów chartu
 i compose z PERF-2 B i ASYNC-INDEXING sesja uzgadnia przed zadaniami 2 i 4. Wdrożenie na worf.pl i każda operacja na
 serwerze wyłącznie za osobną zgodą właściciela.
 
@@ -15,19 +13,23 @@ serwerze wyłącznie za osobną zgodą właściciela.
 
 | Fala | Zadania | Status |
 |---|---|---|
-| 1 | RUNTIME-CONFIG-1 | |
-| – | wartości oraz decyzje D2, D3, D6 | |
-| 2 | RUNTIME-CONFIG-2, RUNTIME-CONFIG-3 | |
-| 3 | RUNTIME-CONFIG-4, RUNTIME-CONFIG-5 | |
-| 4 | RUNTIME-CONFIG-6 | |
+| – | linia bazowa | właściciel 2026-11-27: zadanie 1 startuje na częściowej linii bazowej, czyli raporcie PR #972 (`server-profile-baseline-worf-2026-11-26.md`) bez czekania na jego merge; brakuje W5–W7, trzech powtórzeń, k6, zasobów usług z Grafany (uzupełnia je raport zadania 1, sekcja 1), odsetka trafień bufora, `pg_stat_checkpointer` i szczytu `pg_wal` na `server` (brak metryk: zadanie 5 i #976) |
+| – | kolejność | właściciel 2026-11-27: PERF-2B (#974) merguje pierwszy, PERF-1 robi rebase zadań 2 i 4; na worf.pl: model R i przebudowa → odczyt modelu R i W8 przy obecnych limitach → D2/D3 i wdrożenie → pomiar akceptacyjny PERF-2B; każdy krok na worf.pl za osobną zgodą |
+| 1 | RUNTIME-CONFIG-1 | pomiar zrobiony 2026-11-27: raport `runtime-config-baseline-2026-11-27.md` (PR #975), dane `server` z Grafany i Lokiego, `medium` na stosie `perf1` (dane zachowane, stos zatrzymany; kopia dla PERF-2B w `perf2b-8`); weryfikator: #980 |
+| – | wartości oraz decyzje D2, D3, D6 | właściciel 2026-11-27: ustawienia Postgresa z raportu zadania 1, sekcja 5.3, jako konfiguracja startowa, nie ostateczna; `maintenance_work_mem` 256 MB przyjęte; `statement_timeout` API 3 s pod warunkiem sprawdzenia wszystkich objętych ścieżek: nie przerywa poprawnych operacji panelu, eksportów, generatora, indeksowania ani zadań asynchronicznych, a zmierzony endpoint dłuższy dostaje własny wyjątek (3 s wszędzie, wyjątki); wariant startowy Postgres 3,75 GiB z `shared_buffers` 1 GiB do zmierzenia na `medium` (wynik 6 GiB go nie potwierdza); limity pozostałych usług z sekcji 5.1 to kandydaci do zadania 4; limit Joba generatora zostaje 4 GiB do reprezentatywnego pomiaru; zadanie 4 liczy budżet w dwóch wariantach (sklep bez generatora i z generatorem na pełnym limicie), z replikami, równoległymi Jobami, workerami, autovacuum, chwilowymi alokacjami i zapasem, bez stałego zmniejszania Postgresa i Elasticsearcha z powodu generatora i bez ograniczania funkcji ani współbieżności; ostateczne D2/D3 po PERF-2B i zadaniu 4; lokalny profil `server` nie powstaje, pomiary na `medium`; #980 z wysokim priorytetem, przed kolejnym pełnym generowaniem i weryfikacją `server` |
+| 2 | RUNTIME-CONFIG-2, RUNTIME-CONFIG-3 | zrobione 2026-11-28, scalone do gałęzi epiku po przeglądzie (2: PASS; 3: CHANGES_REQUIRED → poprawka `CONCURRENTLY` bez `lock_timeout` → PASS); `make check`, `make -C apps/api test`, `postgres-config-test` i smoke `ci` na k3d przechodzą; otwarte: `pg_stat_statements` na k3d `load` (niezweryfikowane), E2E z limitem w CI; `prod` ma bufory 1 GB przy limicie 2Gi do zadania 4, gałęzi nie wdrażamy bez niego |
+| 3 | RUNTIME-CONFIG-4, RUNTIME-CONFIG-5 | 5: zrobione 2026-11-28, scalone po przeglądzie (CHANGES_REQUIRED: liczba sesji, maskowanie klasy 22, Alloy przy `shop-closed` → poprawione → DELTA: selftest poprawiony przez sesję); osobny sekret `shop-exporter`, bo Alloy nie czyta `shop-secrets`; 139 nowych serii; niezweryfikowane: `monitoring-smoke` na k3d, eksportery i PSI na worf.pl po wdrożeniu; 4: czeka na merge #974 i pomiar PERF-2B na worf.pl (D2, D3), potem budżet w dwóch wariantach (bez generatora i z generatorem 4 GiB) |
+| – | uproszczenie | właściciel 2026-11-29: koniec lokalnych eksperymentów doboru pamięci; konfiguracja startowa z dotychczasowych pomiarów: Elasticsearch 5 GiB ze stertą 2 GiB, Postgres 4 GiB z `shared_buffers` 1 GB, autovacuum `catalog_product`, pozostałe usługi z zapasem; reguła budżetu na requestach z kontrolowanym overcommitem limitów (D1); W1 i W8 na `server` do optymalizacji wyszukiwarki i PERF-9; po merge'u i wdrożeniu strojenie na worf.pl pod ruchem k6 (zadanie 6); pełna akceptacja w PERF-9 |
+| 3 | RUNTIME-CONFIG-4 | zrobione 2026-11-29 w PR #975 (wartości, reguła budżetu, migracja autovacuum); pomiary na lokalnym profilu `server`: raport, sekcja 10 |
+| 4 | RUNTIME-CONFIG-6 | czeka na merge PR #975 i zgodę na wdrożenie na worf.pl |
 
 ## TDD i pomiar w zadaniach
 
 TDD obowiązuje zadanie 3 (mapowanie przerwanego zapytania na 503, zakres limitu na procesy): RED i GREEN w raporcie.
 Zadania konfiguracji (2, 4, 5) weryfikują się testami renderu chartu w `infra/k8s/tests`, `make -C infra/k8s check`
-i komendami z kryteriów, także na ścieżce błędu, bez sztucznej fazy RED. Pomiary lokalne (zadania 1 i 6) nie biegną
-równolegle z benchmarkami PERF-2 na tej samej maszynie, nie powtarzają pomiarów PERF-0 i nie zamykają kryteriów
-bezpieczeństwa zasobów `server` (spec, „Pomiar”).
+i komendami z kryteriów, także na ścieżce błędu, bez sztucznej fazy RED; migracja parametrów autovacuum (zadanie 4) też:
+jej SQL sprawdza zapytanie `pg_class.reloptions` przed i po, a test integracyjny biegnie w CI. Pomiary lokalne (zadanie 1)
+nie zamykają kryteriów bezpieczeństwa zasobów `server`; zadanie 6 to strojenie na worf.pl (spec, „Pomiar”).
 
 ## Zadania
 
@@ -50,7 +52,9 @@ bezpieczeństwa zasobów `server` (spec, „Pomiar”).
       ],
       "risk": "FAST",
       "depends_on": [],
-      "paths": ["docs/reports/"],
+      "paths": [
+        "docs/reports/"
+      ],
       "parallel_with": []
     },
     {
@@ -66,9 +70,23 @@ bezpieczeństwa zasobów `server` (spec, „Pomiar”).
         "`make check` i `make -C apps/api test` przechodzą."
       ],
       "risk": "STANDARD",
-      "depends_on": ["RUNTIME-CONFIG-1"],
-      "paths": ["infra/postgres/", "infra/scripts/init-env.sh", "infra/docker-compose.yml", "infra/k8s/charts/shop/", "infra/k8s/environments/", "infra/k8s/tests/test_workloads.py", "infra/k8s/tests/test_secrets.py", "infra/k8s/tests/test_files.py", "infra/k8s/tests/log-corpus/postgres.log"],
-      "parallel_with": ["RUNTIME-CONFIG-3"]
+      "depends_on": [
+        "RUNTIME-CONFIG-1"
+      ],
+      "paths": [
+        "infra/postgres/",
+        "infra/scripts/init-env.sh",
+        "infra/docker-compose.yml",
+        "infra/k8s/charts/shop/",
+        "infra/k8s/environments/",
+        "infra/k8s/tests/test_workloads.py",
+        "infra/k8s/tests/test_secrets.py",
+        "infra/k8s/tests/test_files.py",
+        "infra/k8s/tests/log-corpus/postgres.log"
+      ],
+      "parallel_with": [
+        "RUNTIME-CONFIG-3"
+      ]
     },
     {
       "id": "RUNTIME-CONFIG-3",
@@ -82,26 +100,51 @@ bezpieczeństwa zasobów `server` (spec, „Pomiar”).
         "`make -C apps/api check` i `make -C apps/api test` przechodzą; E2E w CI przechodzi z limitem włączonym."
       ],
       "risk": "STANDARD",
-      "depends_on": ["RUNTIME-CONFIG-1"],
-      "paths": ["apps/api/config/", "apps/api/src/Shared/Infrastructure/", "apps/api/tests/", "apps/api/CLAUDE.md"],
-      "parallel_with": ["RUNTIME-CONFIG-2"]
+      "depends_on": [
+        "RUNTIME-CONFIG-1"
+      ],
+      "paths": [
+        "apps/api/config/",
+        "apps/api/src/Shared/Infrastructure/",
+        "apps/api/tests/",
+        "apps/api/CLAUDE.md"
+      ],
+      "parallel_with": [
+        "RUNTIME-CONFIG-2"
+      ]
     },
     {
       "id": "RUNTIME-CONFIG-4",
       "title": "Zasoby usług według Z1 i Z2 oraz jawne ustawienia usług",
-      "scope": "Requesty i limity pamięci oraz requesty CPU w `prod` (i `load`, które je odzwierciedla) według D1 (wariant A), D2, D3 i raportu zadania 1; test `test_prod_fits_the_server` według reguły węzła z D1 (wariant A: suma limitów + zmierzony system + rezerwa ≤ pamięć węzła), suma requestów CPU ≤ 7 vCPU, limit pamięci ≥ request, cache plików tylko w limitach Postgresa i Elasticsearcha; sterta i limit Elasticsearcha oraz `shared_buffers` i `effective_cache_size` według D2 i D3 z wyniku PERF-2B; `num_threads` 16 w `Caddyfile`; `IMGPROXY_WORKERS`, `VARNISH_SIZE`, `maxmemory` i `maxmemory-policy noeviction` Redisa (D5, limit poda ≥ 2 × `maxmemory` + narzut) w chartcie i compose; rozmiary PVC `prod` z pomiaru `server`; zmienna `-c` `effective_cache_size` spójna z limitem. Dokumentacja: komentarz nagłówka `environments/prod/values.yaml` (nowa reguła budżetu).",
+      "scope": "Requesty i limity pamięci oraz requesty CPU w `prod` (i `load`, które je odzwierciedla) według D1, D2, D3 i pomiarów raportu zadania 1 (sekcje 5, 9 i 10); test `test_prod_fits_the_server*` według reguły węzła z D1: requesty pamięci każdego scenariusza z monitoringiem, systemem i rezerwą ≤ pamięć węzła, requesty CPU ≤ 7 vCPU dla podów stałych i ≤ 8 vCPU ze scenariuszem, limit poda między requestem a pamięcią dla podów (overcommit limitów dozwolony); Elasticsearch sterta 2 GiB i limit 5 GiB, Postgres limit 4 GiB, `shared_buffers` 1 GB, `effective_cache_size` 3 GB, autovacuum `catalog_product` (migracja); zasoby `check` dla CronJobów sprawdzających i `init` dla kontenerów startowych; `num_threads` 16 w `Caddyfile`; `IMGPROXY_WORKERS`, `VARNISH_SIZE`, `maxmemory` 512 MB i `maxmemory-policy noeviction` Redisa (D5) w chartcie i compose. Dokumentacja: komentarz nagłówka `environments/prod/values.yaml`, ADR `docs/adr/runtime-resources.md`.",
       "acceptance_criteria": [
-        "Kryterium 3 i 4 specyfikacji: test renderu `prod` sprawdza regułę budżetu z D1, w tym przypadki obejścia (limit poniżej requestu, cache przyznany usłudze innej niż Postgres i Elasticsearch, suma limitów ponad pamięć węzła, pominięty pod albo kontener pomocniczy), i jawne wartości usług.",
+        "Kryterium 3 i 4 specyfikacji: test renderu `prod` sprawdza regułę budżetu z D1, w tym przypadki obejścia (limit poniżej requestu, limit ponad pamięć dla podów, requesty ponad pamięć węzła, repliki, pominięty pod albo kontener pomocniczy, init container, CronJob, Job wersji, `maxSurge`, reindeks, generator), dopuszczony overcommit limitów i jawne wartości usług.",
         "Ścieżka błędu: wartość `values.yaml` łamiąca budżet daje czytelny błąd `make -C infra/k8s check` z nazwą usługi i sumą.",
-        "Lokalnie na `medium` z zasobami `prod`: 16 równoległych najcięższych żądań API i 16 zimnych przetworzeń imgproxy bez OOM. Redis z małym `maxmemory` (test): żaden klucz nie znika, zapis daje błąd, API przepuszcza żądanie bez limitu z ostrzeżeniem, sklep daje 503 przy logowaniu i czyta istniejącą sesję, `rate-limit-check` kończy się błędem.",
+        "Lokalnie z zasobami `prod`: 16 równoległych najcięższych żądań API i 16 zimnych przetworzeń imgproxy bez OOM. Redis z małym `maxmemory` (test): żaden klucz nie znika, zapis daje błąd, API przepuszcza żądanie bez limitu z ostrzeżeniem, sklep daje 503 przy logowaniu i czyta istniejącą sesję, `rate-limit-check` kończy się błędem.",
         "Compose i chart mają te same jawne wartości usług (`num_threads`, `IMGPROXY_WORKERS`, `VARNISH_SIZE`, Redis).",
-        "Zadanie nie jest zamknięte bez decyzji D2 i D3 na podstawie wyniku PERF-2B i raportu zadania 1: sterta i limit Elasticsearcha oraz podział cache w `prod` są według nich, a raport zadania podaje źródło każdej z tych wartości. Wartość tymczasowa albo przeniesiona z chartu nie zamyka zadania.",
+        "`catalog_product` ma parametry autovacuum z migracji (test integracyjny).",
         "`make check` i testy dotkniętych aplikacji przechodzą."
       ],
       "risk": "STANDARD",
-      "depends_on": ["RUNTIME-CONFIG-2", "RUNTIME-CONFIG-3"],
-      "paths": ["infra/k8s/environments/", "infra/k8s/charts/shop/", "infra/k8s/tests/test_workloads.py", "infra/docker-compose.yml", "apps/api/docker/frankenphp/Caddyfile"],
-      "parallel_with": ["RUNTIME-CONFIG-5"]
+      "depends_on": [
+        "RUNTIME-CONFIG-2",
+        "RUNTIME-CONFIG-3"
+      ],
+      "paths": [
+        "apps/api/docker/frankenphp/Caddyfile",
+        "apps/api/migrations/",
+        "apps/api/tests/Integration/Catalog/",
+        "docs/adr/runtime-resources.md",
+        "infra/docker-compose.yml",
+        "infra/k8s/charts/shop/",
+        "infra/k8s/environments/",
+        "infra/k8s/tests/budget.py",
+        "infra/k8s/tests/support.py",
+        "infra/k8s/tests/test_workloads.py"
+      ],
+      "parallel_with": [
+        "RUNTIME-CONFIG-5"
+      ]
     },
     {
       "id": "RUNTIME-CONFIG-5",
@@ -115,22 +158,44 @@ bezpieczeństwa zasobów `server` (spec, „Pomiar”).
         "`make check` przechodzi."
       ],
       "risk": "STANDARD",
-      "depends_on": ["RUNTIME-CONFIG-2"],
-      "paths": ["infra/k8s/argocd/apps/monitoring.yaml", "infra/k8s/tests/test_monitoring.py", "infra/k8s/tests/test_log_masking.py", "infra/k8s/tests/log-corpus/", "infra/k8s/tests/test_argocd.py", "docs/adr/backups-observability.md", "docs/features/deploy-ops/spec.md"],
-      "parallel_with": ["RUNTIME-CONFIG-4"]
+      "depends_on": [
+        "RUNTIME-CONFIG-2"
+      ],
+      "paths": [
+        "infra/k8s/argocd/apps/monitoring.yaml",
+        "infra/k8s/tests/test_monitoring.py",
+        "infra/k8s/tests/test_log_masking.py",
+        "infra/k8s/tests/log-corpus/",
+        "infra/k8s/tests/test_argocd.py",
+        "docs/adr/backups-observability.md",
+        "docs/features/deploy-ops/spec.md"
+      ],
+      "parallel_with": [
+        "RUNTIME-CONFIG-4"
+      ]
     },
     {
       "id": "RUNTIME-CONFIG-6",
-      "title": "Pomiar po zmianie, ADR i raport",
-      "scope": "Ten sam pomiar co w zadaniu 1 na gałęzi epiku lokalnie i W3, W5, W6 poleceniami PERF-0; po wdrożeniu za zgodą właściciela W3, W15 i szczyt dysku na worf.pl (GET i Grafana), W14 na worf.pl za osobną zgodą. Kryteria bezpieczeństwa zasobów `server` zamyka tylko pomiar na worf.pl. ADR `docs/adr/runtime-resources.md`: budżet pamięci, CPU, połączeń i dysku z liczbami, zasady Z1–Z6, każde ustawienie inne niż domyślne z powodem i pomiarem. Aktualizacja `docs/features/performance-program/plan.md` („Status”) i W15 w `docs/vision.md`, jeśli właściciel przyjął D4.",
+      "title": "Strojenie na worf.pl pod ruchem k6 i ostateczna konfiguracja",
+      "scope": "Po merge'u PR #975 i wdrożeniu za zgodą właściciela: istniejący ruch k6 (`make -C infra/k8s measure`, zgoda nazywa operację i host) na pełnym profilu `server`, obserwacja podów w Kubernetesie i Grafanie (pamięć, CPU, I/O, restarty, OOM, PSI), propozycja korekt zasobów, wdrożenie po zgodzie, krótkie powtórzenie ruchu, zapis ostatecznych wartości w `environments/prod/values.yaml` (Argo CD) i w ADR. Bez nowych narzędzi pomiarowych, rozbudowanych raportów i lokalnych pomiarów doboru pamięci; bez ograniczania funkcji i liczby workerów. Pełna akceptacja W1–W20 w PERF-9.",
       "acceptance_criteria": [
-        "Kryteria 7 i 8 specyfikacji: raport przed i po z W3, W5, W6, odsetkiem trafień bufora, iowait i pamięcią nieodzyskiwalną usług; różnice podane wobec rozrzutu przebiegów.",
-        "Kryterium 6 specyfikacji: W15 w definicji z D4, szczyt dysku i W14 na `server` na worf.pl albo wpis „niepotwierdzone” z powodem (brak zgody na wdrożenie albo bieg W14, profil niewygenerowany); wynik z `medium` nie jest podany jako ich spełnienie.",
-        "ADR nie zawiera historii zmian i odwołuje się do raportu pomiaru."
+        "Kryterium 6 specyfikacji: wartości po strojeniu są w repo, a krótkie powtórzenie ruchu k6 po korekcie nie ma OOM ani restartów.",
+        "Kryterium 7 specyfikacji: ADR z budżetem requestów i wartościami po strojeniu.",
+        "`make check` przechodzi."
       ],
       "risk": "FAST",
-      "depends_on": ["RUNTIME-CONFIG-2", "RUNTIME-CONFIG-3", "RUNTIME-CONFIG-4", "RUNTIME-CONFIG-5"],
-      "paths": ["docs/adr/runtime-resources.md", "docs/reports/", "docs/features/performance-program/plan.md", "docs/vision.md"],
+      "depends_on": [
+        "RUNTIME-CONFIG-2",
+        "RUNTIME-CONFIG-3",
+        "RUNTIME-CONFIG-4",
+        "RUNTIME-CONFIG-5"
+      ],
+      "paths": [
+        "infra/k8s/environments/prod/values.yaml",
+        "infra/k8s/environments/load/values.yaml",
+        "docs/adr/runtime-resources.md",
+        "docs/features/performance-program/plan.md"
+      ],
       "parallel_with": []
     }
   ]

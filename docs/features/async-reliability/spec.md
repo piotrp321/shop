@@ -382,7 +382,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 ### W9. CronJoby i alerty
 
 - CronJob `queue-check` (`app:messaging:check`): co 5 minut, `concurrencyPolicy: Forbid`, `startingDeadlineSeconds: 240`,
-  `backoffLimit: 0`, `activeDeadlineSeconds: 120`, historia 1 udany i 3 nieudane, zasoby `job`, środowisko `shop.apiEnv`.
+  `backoffLimit: 0`, `activeDeadlineSeconds: 120`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`.
 - CronJob `order-expiry`: co 5 minut (przesunięty względem `queue-check`), `Forbid`, `startingDeadlineSeconds: 240`,
   `backoffLimit: 1`, `activeDeadlineSeconds: 600`; kontener uruchamia `ordering:expire-overdue`, potem
   `payment:close-abandoned`, zawsze obie, i kończy się błędem, gdy którakolwiek się nie udała.
