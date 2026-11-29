@@ -786,6 +786,15 @@ class LoadScript(unittest.TestCase):
         self.assertEqual(1, result.returncode, result.stderr)
         self.assertIn("the steady run failed (k6 exit 1; above)", result.stderr)
 
+    def test_a_steady_run_with_dropped_iterations_is_not_a_measurement(self):
+        """steady.js crosses its threshold (exit 99) when the generator did not send every iteration at the rate (#978)."""
+        steady = (REPO / "load/steady.js").read_text()
+        self.assertIn("thresholds['dropped_iterations{scenario:read_steady}'] = ['count==0'];", steady)
+        self.assertNotIn("thresholds['dropped_iterations{scenario:read_steady}'] = [];", steady)
+        result = self.run_data("seed", STUB_K6_FAIL="steady.js:99")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the steady run is not a measurement at the rate: the generator dropped iterations (k6 exit 99; above)", result.stderr)
+
     def test_seed_raises_every_stock_and_runs_no_generator(self):
         for env in ({}, {"LOAD_DATA": "seed"}, {"LOAD_DATA": ""}):
             with self.subTest(env=env):
