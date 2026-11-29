@@ -108,10 +108,18 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   w `docs/features/<funkcja>/` ze sprawdzalnymi wymaganiami. Zmiana złożona albo ryzykowna zaczyna się od skilla
   `design`; plan powstaje, gdy praca rozkłada się na kilka PR-ów. Decyzja podjęta w rozmowie trafia do specyfikacji,
   planu albo opisu PR od razu, bo rozmowa nie przetrwa kompaktowania.
-- **Skille** niosą wiedzę o tym projekcie, której nie ma w kodzie; użyj ich, gdy praca wchodzi w ich zakres:
-  `design` (projekt zmiany złożonej, ryzykownej albo zależnej od skali), `testing` (jakie testy pisać i na jakim
-  poziomie), `qa` (weryfikacja zachowania na działającym stosie, proporcjonalnie do ryzyka), `ui` (ekrany sklepu i panelu), `perf` (zapytania,
-  indeksy, operacje masowe, cache, kolejki, pomiary).
+- **Skille** niosą wiedzę o tym projekcie, której nie ma w kodzie ani w plikach `CLAUDE.md`; wczytaj właściwy,
+  zanim zaczniesz pracę w jego zakresie.
+  - Przekrojowe: `design` (projekt zmiany złożonej, ryzykownej albo zależnej od skali), `testing` (jakie testy pisać
+    i na jakim poziomie), `qa` (weryfikacja zachowania na działającym stosie, proporcjonalnie do ryzyka), `ui` (ekrany
+    sklepu i panelu), `perf` (zapytania, indeksy, operacje masowe, cache, kolejki, pomiary), `security`
+    (uwierzytelnianie, uprawnienia, wejście, dane osobowe, sekrety, limity nadużyć), `debugging` (test pada bez
+    powodu, nieoczekiwany błąd, nieobsłużona wiadomość, stare dane, stos nie wstaje, czerwone CI).
+  - API: `persistence` (Doctrine, PostgreSQL, migracje, blokady, plany zapytań), `messaging` (kolejki, zdarzenia,
+    workery, ponowienia), `search` (Elasticsearch: indeks, zapytania, przebudowa).
+  - Sklep: `store-caching` (ISR, tagi, rewalidacja, liczba żądań), `store-bff` (koszyk, kasa, logowanie, konto),
+    `store-sentry`. Panel: `admin-patterns` (listy, formularze, okna i ich testy), `admin-runtime` (konfiguracja,
+    obraz produkcyjny, Sentry).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
   zepsute. Konfigurację i infrastrukturę weryfikują komendy. Skrypty, komendy i cele Makefile sprawdzamy także na
   ścieżce błędu (brak pliku, błąd narzędzia, niedziałająca usługa, brak zależności) i pokazujemy wynik obu ścieżek,

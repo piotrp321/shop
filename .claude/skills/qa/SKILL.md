@@ -79,7 +79,7 @@ Dla zmiany od poziomu „wymagania i pasujące ścieżki błędu” wzwyż:
 - **Błąd wejścia.** Złe dane dają 4xx z polem naruszenia i komunikatem po polsku, nigdy 500; duplikat różniący się
   wielkością liter; wartości z `apps/api/tests/Support/InputConformance/InputValues.php` pasujące do typu pola.
 - **Uprawnienia.** Rola bez dostępu jest zablokowana w API (status odpowiedzi `/api/v1/admin/...`), nie tylko przez
-  ukrycie przycisku.
+  ukrycie przycisku. Model ról, granice zaufania i klasy dziur z audytów: skill `security`.
 - **Awaria usługi.** Niedostępny Redis, Elasticsearch, RabbitMQ albo dostawca płatności w trakcie operacji: co widzi
   użytkownik i co zostaje zapisane.
 - **Zmiana reguły porównania albo normalizacji:** przypadki wynikają z różnicy starej i nowej reguły (główny

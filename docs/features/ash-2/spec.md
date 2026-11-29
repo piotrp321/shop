@@ -14,7 +14,7 @@ orkiestratora, ról ani obowiązkowego przebiegu.
 | Warstwa | Co zawiera | Kto wymusza |
 |---|---|---|
 | Zawsze | `CLAUDE.md` główny i plików aplikacji: zasady i fakty spoza kodu | instrukcja |
-| Na żądanie | skille z wiedzą „jak”: pięć od PR 1, szósty (`retro`) z PR sprzątającym | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
+| Na żądanie | skille z wiedzą „jak”: siedem przekrojowych i osiem podsystemów od PR 1, `retro` z PR sprzątającym | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
 | Niezależność | natywne `/code-review` i jedna definicja agenta `verifier` | instrukcja |
 | Twarde bramki | CI z rulesetami, bramka pochodzenia treści z GitHuba, merge i wdrożenie po stronie właściciela | platforma |
 | Stan pracy | git, specyfikacja albo plan funkcji, opis PR | — |
@@ -33,6 +33,11 @@ infra/k8s/CLAUDE.md                    bez zmian
 .claude/skills/perf/                   wydajność i skala
 .claude/skills/ui/                     projektowanie, implementacja i weryfikacja interfejsu
 .claude/skills/testing/                strategia i jakość testów
+.claude/skills/security/               bezpieczeństwo aplikacji: tożsamość, wejście, dane osobowe, nadużycia
+.claude/skills/debugging/              diagnoza w tym stosie i objawy, które mylą
+.claude/skills/{persistence,messaging,search}/        podsystemy API
+.claude/skills/{store-caching,store-bff,store-sentry}/  podsystemy sklepu
+.claude/skills/{admin-patterns,admin-runtime}/        podsystemy panelu
 .claude/skills/retro/                  analiza na żądanie, tylko odczyt (wchodzi z PR sprzątającym, w miejsce `/retro` ASH 1.0)
 .claude/skills/<skill>/evals/          kilka przypadków ewaluacji dla najważniejszych skilli
 docs/vision.md                         + budżety wydajności gorących ścieżek (z wyników PERF)
@@ -48,7 +53,7 @@ tools/agent-security, tools/rulesets   bez zmian
 ## 2. Skille
 
 Skill zawiera wyłącznie to, czego model nie wie o tym projekcie: narzędzia, środowiska, pułapki, klasy błędów, które
-tu uciekały, i opinie właściciela. Nie zawiera bramek, szablonów raportów ani wag. Liczba sześć nie jest limitem;
+tu uciekały, i opinie właściciela. Nie zawiera bramek, szablonów raportów ani wag. Liczba skilli nie jest limitem;
 nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 
 | Skill | Kiedy | Co wnosi | Źródło wiedzy w ASH 1.0 |
@@ -59,12 +64,17 @@ nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 | `ui` | projektowanie, implementacja i weryfikacja interfejsu | system projektowy, tokeny i istniejące komponenty; rozmiary ekranów, klawiatura, fokus, dostępność, stany błędów i ładowania, najdłuższe wartości, żądanie w toku; `make e2e-agent` i jego pułapki | `ux-reviewer` |
 | `testing` | projektowanie testów nietrywialnej zmiany, poprawka błędu | jakość ponad liczbę; bez nadmiernego mockowania, testów szczegółów implementacji i powielania scenariusza na kilku poziomach; przypadki z kontraktu, nie tylko z tabeli wymagań; test pada, gdy zachowanie jest zepsute; wskaźniki do wzorców w `CLAUDE.md` aplikacji i zestawu nietypowych wartości wejścia | `developer`, `code-reviewer`, `CLAUDE.md` aplikacji |
 | `retro` | na żądanie właściciela | gdzie są transkrypty, telemetria i dane PR; techniki analizy przyczyn, kontekstu, czasu i tokenów; wynik: przyczyny i propozycje, w pierwszej kolejności test albo kontrola w CI; tylko odczyt, wiele analiz naraz, żadnych zmian procesu | `retro-analyst`, metoda researchu z 2026-11-29 |
+| `security` | zmiana uwierzytelniania, uprawnień, trasy publicznej, wejścia, danych osobowych, sekretów, limitów | dwa realmy i role, granice zaufania BFF i API, klasy dziur i nadużyć z audytów, przepływ sekretów i danych osobowych, istniejące mechanizmy do użycia, sprawdzenie na stosie; przegląd robi natywne `/security-review` | audyty bezpieczeństwa, specyfikacje `hardening` i `abuse-limits` |
+| `debugging` | test pada bez powodu, nieoczekiwany błąd, nieobsłużona wiadomość, stare dane, stos nie wstaje, czerwone CI | mapa od objawu do pierwszego miejsca i komendy, śledzenie po identyfikatorze korelacji, objawy tego środowiska, które mylą | wizja, runbook, pliki `CLAUDE.md`, Makefile |
+| `persistence`, `messaging`, `search` | praca w podsystemie API | wykonanie migracji na dużych tabelach i testy planów; droga zdarzenia, transporty, ponowienia, łańcuch partii i testy kolejek; model indeksu, zapytania, zapis z wersją, przebudowa | `apps/api/CLAUDE.md` |
+| `store-caching`, `store-bff`, `store-sentry` | praca w podsystemie sklepu | ISR, tagi, rewalidacja, liczba żądań, menu na stronach statycznych; szkielet route handlerów, dublery, kolejka zapisów koszyka, kasa; mechanizmy Sentry i map źródeł | `apps/store/CLAUDE.md` |
+| `admin-patterns`, `admin-runtime` | praca w podsystemie panelu | budowa istniejących elementów ekranów, okien i list oraz testy komponentów; konfiguracja uruchomieniowa, obraz produkcyjny, mechanizmy Sentry | `apps/admin/CLAUDE.md` |
 
 `design`, `qa` i `perf` podnoszą effort do `high` na czas swojej tury (pole `effort` w nagłówku skilla).
 
 **Ewaluacje skilli.** Przy tworzeniu i istotnej zmianie skilla, natywnym narzędziem Anthropic do testowania skilli
 (`skill-creator`): kilka przypadków na skill, wynik ze skillem i bez niego, trafność automatycznego wyboru, koszt
-tokenów. Na start `design`, `qa`, `perf` i `ui`. Nie są krokiem dostarczania ani warunkiem PR. Przypadki i wyniki
+tokenów. Przypadki mają wszystkie skille poza `testing` i `retro`. Nie są krokiem dostarczania ani warunkiem PR. Przypadki i wyniki
 EVALS 2.0 zostają jako materiał historyczny i źródło przypadków tam, gdzie pasują.
 
 Narzędzie: `claude plugin eval` z zainstalowanego Claude Code (sprawdzone w wersji 2.1.323) albo skill
@@ -95,6 +105,14 @@ sprawdzenia, więc skill nie wymusza pełnej weryfikacji na stosie.
 Próba jest mała (jeden przebieg, ocena przez model, w jednym przypadku dwie oceny tej samej odpowiedzi różniły się
 jedną asercją), więc wynik pokazuje kierunek, nie wielkość efektu. Trafność automatycznego wyboru skilla nie była
 mierzona: skille załadują się dopiero z głównego checkoutu.
+
+Ewaluacja dziesięciu skilli dodanych w drugim kroku (ta sama metoda, 17 przypadków; raport:
+`docs/reports/ash-2-skill-evals-subsystems-2026-11-29.md`): ze skillem 68 z 73 asercji, bez skilla 62 z 73. Wyraźną
+różnicę jakości dał `debugging` (8/8 wobec 5/8), niewielką `persistence`, `search` i `admin-runtime` (po jednej
+asercji), żadnej `security`, `messaging` i pozostałe skille sklepu i panelu. Wariant bez skilla znajdował wiedzę
+wydzieloną z `CLAUDE.md` w kodzie, konfiguracji i specyfikacjach, więc niezaładowanie takiego skilla kosztuje mało
+jakości. Ze skillem odpowiedź powstawała za to taniej i szybciej we wszystkich dziesięciu skillach: łącznie 13% mniej
+tokenów i 30% krócej. Zastrzeżenia te same: jeden przebieg na wariant, ocena przez model, zadania typu plan.
 
 Ewaluacja `design` sprawdza rzeczy weryfikowalne: czy projekt wychwytuje pułapki znane z historii tego repo
 (założenie skali bez weryfikacji, brak budżetu, skutek poza transakcją, decyzja biznesowa ukryta w projekcie) i czy
@@ -138,8 +156,14 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
 Znika: obowiązkowa akceptacja planu, dowód fazy RED, przebieg epiku, kroki pomiaru, stałe sekcje opisu PR, budżet
 rund przeglądu, wagi i reguły odroczeń, przekazanie do retro.
 
-Pliki `CLAUDE.md` aplikacji porządkujemy osobno i ostrożnie, po przejściu na ASH 2.0: opis działania kodu wychodzi,
-zasady i pułapki zostają.
+**Pliki `CLAUDE.md` obszarów.** Zasada podziału: w pliku zostaje wszystko, co musi obowiązywać zawsze (reguły,
+ograniczenia, gwarancje i ich granice, własności bezpieczeństwa i prywatności, warunki budowania, decyzje
+niewidoczne w kodzie), w oryginalnym brzmieniu; do skilla przechodzi wiedza „jak”, wzorce i pułapki jednego
+podsystemu; nic nie istnieje w dwóch miejscach, a plik ma w miejscu przeniesienia wskaźnik do skilla. Wynik: API
+560 → 535 linii, sklep 522 → 471, panel 269 → 228; `infra/k8s/CLAUDE.md` bez zmian, bo to prawie same zasady zgód,
+a część zdań przypinają testy. Pliki skróciły się mało, bo ich treść to w większości zasady: w pliku API zostały
+m.in. pułapki Doctrine i lista jawnych wyjątków od persystencji przez rekordy ORM, które pierwsza wersja podziału
+przeniosła, a niezależne sprawdzenie zakwalifikowało jako reguły spójności danych.
 
 ## 4. Agenci i natywne możliwości Claude Code
 
@@ -303,9 +327,9 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 
 ## 9. Migracja
 
-1. **PR 1, wprowadzenie** (przygotowany, niezmergowany): skille `design`, `qa`, `perf`, `ui`, `testing`, agent
-   `verifier`, nowy „Sposób pracy” i „Compact Instructions” w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w
-   `e2e/CLAUDE.md`, próg kompaktowania, przypadki ewaluacji czterech skilli. Niczego nie usuwa: definicje agentów,
+1. **PR 1, wprowadzenie** (przygotowany, niezmergowany): piętnaście skilli z sekcji 2 (bez `retro`), podział plików
+   `CLAUDE.md` API, sklepu i panelu, agent `verifier`, nowy „Sposób pracy” i „Compact Instructions” w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w
+   `e2e/CLAUDE.md`, próg kompaktowania, przypadki ewaluacji czternastu skilli i raporty z ich wyników. Niczego nie usuwa: definicje agentów,
    skille i narzędzia ASH 1.0 zostają na dysku.
 2. **Merge PR 1 dopiero po zakończeniu aktywnych epików PERF.** Izolacji trwających sesji nie da się zapewnić: sesja
    desktopowa w worktree czyta skille, agentów i `.claude/settings.json` z głównego checkoutu, a gałąź epiku, która
@@ -318,8 +342,7 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
    W tym samym PR: pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla `integration` do `e2e/support`
    (wskazuje go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki `verifier` i `qa` w miejsce
    `/sweep`, `/retro` i `/integration`.
-5. **Osobno, bez pośpiechu:** budżety wydajności w wizji po zakończeniu PERF; porządkowanie `CLAUDE.md` aplikacji po
-   jednym pliku.
+5. **Osobno, bez pośpiechu:** budżety wydajności w wizji po zakończeniu PERF.
 
 **Zależności monitoringu od `tools/metrics`** (sprawdzone 2026-11-29). Telemetria Claude Code, kolektor, Prometheus,
 Loki, Grafana i `tools/telemetry` nie korzystają z `tools/metrics` i działają dalej bez zmian. Jedna zależność

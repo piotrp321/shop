@@ -22,6 +22,9 @@ description: Projektowanie, implementacja i weryfikacja interfejsu sklepu (Next.
 - Formularz, który po odpowiedzi żądania nadpisuje pola albo nawiguje, na czas żądania blokuje pola albo zachowuje
   zmiany wpisane w tym czasie. Dotyczy zapisu i odczytu („Odśwież”, ponowne wczytanie po błędzie).
 
+Wzorce ekranów panelu (menu, trasy szczegółów, okna potwierdzenia, fokus po akcji, pasek zapisu, testy komponentów
+Reka UI): skill `admin-patterns`.
+
 ## Weryfikacja na działającej aplikacji
 
 Narzędzie i jego pułapki: `e2e/CLAUDE.md`, „Skrypty agenta”. Sprawdzasz ekrany i stany, które zmiana dotyka, także

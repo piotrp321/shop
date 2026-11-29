@@ -66,7 +66,11 @@ Zanim napiszesz skrypt pomiarowy, sprawdź te (w programie PERF wielokrotnie pow
 - `make load-smoke` (czy skrypty działają), `make -C infra/k8s load` i `make -C infra/k8s measure` (pomiar; opis przy
   celach i w `infra/k8s/CLAUDE.md`);
 - Sentry Performance i Grafana Cloud dla serwera demo (tylko odczyt), lokalna Grafana dla telemetrii agentów;
-- wcześniejsze raporty w `docs/reports/` jako linia bazowa i wzór metody.
+- wcześniejsze raporty w `docs/reports/` jako linia bazowa i wzór metody;
+- runbook `infra/k8s/README.md`, sekcja 11 (pomiar na k3d i dane w skali).
+
+Wiedza podsystemów: testy planów zapytań i migracje na dużych tabelach w skillu `persistence`, model indeksu
+i przebudowa w `search`, cache stron sklepu w `store-caching`, kolejki i workery w `messaging`.
 
 Brakujący scenariusz dopisz do istniejącego narzędzia.
 

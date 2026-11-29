@@ -33,8 +33,8 @@ ponad dwa razy więcej linii testów niż kodu, a błędy i tak wychodziły w pr
 - Scenariusz ma jeden test na najniższym poziomie, który go wiarygodnie sprawdza. Nie powtarzaj tego samego
   przypadku jako testu jednostkowego, funkcjonalnego i E2E.
 - Wzorce każdej aplikacji są w sekcji „Testy” jej `CLAUDE.md` (API: adaptery in-memory dla logiki, prawdziwe usługi
-  dla infrastruktury, fabryki Foundry, wzorce testów współbieżności i przeplotu; sklep i panel: Vitest, fałszywe
-  zegary, atrapy jsdom). Przeczytaj ją przed pierwszym testem w aplikacji.
+  dla infrastruktury, fabryki Foundry, wzorce testów współbieżności i przeplotu; sklep i panel: Vitest, podział
+  na testy bez usług i na usługach stosu). Przeczytaj ją przed pierwszym testem w aplikacji.
 - E2E tylko dla krytycznych ścieżek użytkownika z `docs/vision.md` i zachowań widocznych dopiero na pełnym stosie.
   Test nie zależy od stanu zostawionego przez inny plik; wag części E2E zadanie nie zmienia (`e2e/CLAUDE.md`).
 - Test na usługach stosu trafia do CI w tym samym PR co kod.
@@ -61,6 +61,13 @@ ponad dwa razy więcej linii testów niż kodu, a błędy i tak wychodziły w pr
 
 Test osłabiony, pominięty albo usunięty bez podstawy w zmienionym wymaganiu jest błędem, także przy naprawianiu
 czerwonego CI. Niestabilny test naprawia się u przyczyny; ponowienie przebiegu nie jest naprawą.
+
+## Wiedza podsystemów
+
+Testy kolejek i zdarzeń (kernel `test_messaging`, ponowienia): skill `messaging`. Testy planów zapytań, migracji
+i generatora danych: skill `persistence`. Testy indeksu wyszukiwania: skill `search`. Testy BFF sklepu i dublery:
+skill `store-bff`. Testy okien, menu i comboboxów panelu w jsdom: skill `admin-patterns`. Testy Sentry bez konta:
+skille `store-sentry` i `admin-runtime`. Test, który pada albo przechodzi bez widocznego powodu: skill `debugging`.
 
 ## Uruchamianie
 

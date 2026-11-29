@@ -1,0 +1,50 @@
+---
+name: persistence
+description: Doctrine i PostgreSQL w API, wykonanie: migracje na dużych tabelach bez blokady zapisów (indeks CONCURRENTLY odporny na ponowienie, CHECK NOT VALID z osobnym VALIDATE, krok app:backfill), lock_timeout a CONCURRENTLY, mapowanie indeksów równe schematowi, testy planów zapytań list panelu i statystyki planera w testach generatora. Użyj przed napisaniem migracji, dodaniem indeksu albo klucza sortu, zmianą mapowania rekordu albo testem planu zapytania w apps/api.
+---
+
+# Persystencja: Doctrine i PostgreSQL
+
+Zasady, które obowiązują zawsze (domena bez Doctrine, rekordy w `<Context>/Infrastructure/Persistence/Doctrine`,
+`reconstitute()`, pułapki Doctrine i lista jawnych wyjątków od persystencji przez rekordy ORM z ich blokadami,
+transakcje między contextami, migracje, limity czasu bazy), są w `apps/api/CLAUDE.md` („Architektura”, „Reguły
+modelu”, „Infrastruktura”). Tu jest wykonanie wzorców migracji na dużych tabelach, zapis mapowania i testy planów.
+Wzorce testów współbieżności (`ConcurrentCommands`, `ParallelProcesses`): `apps/api/CLAUDE.md`, „Testy”.
+
+## Migracje i backfill
+
+Kiedy stosować trzy wzorce ciągłości działania (są nieobowiązkowe na etapie demo): `apps/api/CLAUDE.md`,
+„Infrastruktura”, punkt o migracjach.
+
+- Krok `app:backfill` (`Shared\Infrastructure\Backfill\BackfillStep` w warstwie Infrastructure modułu) rejestruje tag
+  z interfejsu, a kolejność kroków wyznacza `#[AsTaggedItem(priority: …)]` malejąco.
+- Indeks na dużej tabeli tworzony bez blokady zapisów powstaje w osobnej migracji
+  nietransakcyjnej (`isTransactional(): false`, bo `CONCURRENTLY` nie działa w transakcji; `all_or_nothing` jest
+  wyłączone): `up()` sprawdza w `pg_index.indisvalid`, czy indeks o tej nazwie jest `INVALID` (zostawia go nieudane albo
+  przerwane `CREATE INDEX CONCURRENTLY`), i tylko wtedy dodaje `DROP INDEX CONCURRENTLY IF EXISTS`, potem zawsze
+  `CREATE INDEX CONCURRENTLY IF NOT EXISTS`. Poprawny indeks zostaje, więc ponowiony Job `migrate` przechodzi. Pozostałe
+  zmiany schematu idą w zwykłej, transakcyjnej migracji obok. Wzór: `Version20261115120100IndexStockLevels`, test:
+  `StockLevelIndexMigrationTest`.
+- Instrukcja `CONCURRENTLY` (indeks w migracji nietransakcyjnej) idzie bez `lock_timeout`, bo czeka na starsze
+  transakcje i nikogo nie blokuje: rozpoznaje ją middleware DBAL `Shared\Infrastructure\Persistence\Timeout` po tekście
+  SQL, więc migracja nie ustawia nic sama, a test przegląda każdą migrację; nowa migracja z `CONCURRENTLY` zapisuje
+  instrukcję w `addSql('CREATE INDEX CONCURRENTLY …')`.
+- Ograniczenie CHECK na dużej tabeli dodawane bez długiej blokady migracja zapisuje jako `NOT VALID` (bez skanu
+  tabeli pod blokadą `ACCESS EXCLUSIVE` migracji; nowe i zmieniane wiersze są sprawdzane od razu), a osobna, późniejsza migracja robi `VALIDATE CONSTRAINT`
+  (skan pod `SHARE UPDATE EXCLUSIVE`, odczyty i zapisy trwają). Wzór: `Version20261121100000AddOrderDelivery`
+  i `Version20261121100100ValidateOrderDeliveryChecks`, test: `OrderDeliveryMigrationTest`.
+- Mapowanie równe schematowi: indeks częściowy ma w `#[ORM\Index]` warunek zapisany tak, jak zwraca go PostgreSQL;
+  indeksy na wyrażeniach (mapowanie ich nie zna) narzędzia schematu pomijają.
+
+## Plany zapytań i statystyki planera
+
+- Test planu pierwszej strony listy panelu (nowy klucz sortu) idzie na `RecordingConnection`
+  (`tests/Support`): połączenie do tej samej bazy i tej samej transakcji DAMA, które zapamiętuje zapytania czytnika
+  z wartościami, więc test pyta bazę o plan dokładnie tego zapytania. Planuje z wyłączonymi `enable_seqscan`
+  i `enable_sort` (oczekiwany plan: `apps/api/CLAUDE.md`, „Infrastruktura”).
+- Testy generatora danych demo: test, który po krokach czyta załadowane wiersze, kończy kroki `demo-data:analyze`
+  w swojej transakcji (`RunsDemoDataSteps::analyze()`, już w `catalogSteps()`): autovacuum innej sesji nie liczy
+  niezatwierdzonych wierszy testu, planer oczekuje wtedy pustych tabel i odczyty trwają minuty
+  (`StepsPlannerStatisticsTest`).
+- Tabele generatora i testów planów czyści przed każdą suitą `make test` (`TEST_TABLES`; powód w komentarzu przy liście
+  w `apps/api/Makefile`, zasada dopisywania tabel: `apps/api/CLAUDE.md`, „Testy”).

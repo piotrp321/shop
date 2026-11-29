@@ -25,7 +25,9 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
 1. **ASH to konfiguracja Claude Code, nie framework.** Główna sesja projektuje, implementuje i weryfikuje. Nie ma
    orkiestratora, ról, obowiązkowego przebiegu, akceptacji planu, wag znalezisk ani własnego pomiaru jako kroku
    pracy. Zasady są w głównym `CLAUDE.md` („Sposób pracy”), opis całości w `docs/features/ash-2/spec.md`.
-2. **Wiedza o projekcie w skillach ładowanych na żądanie**: `design`, `qa`, `perf`, `ui`, `testing`. Skill zawiera
+2. **Wiedza o projekcie w skillach ładowanych na żądanie**: przekrojowe (`design`, `testing`, `qa`, `ui`, `perf`,
+   `security`, `debugging`) i podsystemów API, sklepu i panelu. Zasady, które muszą obowiązywać zawsze, zostają
+   w plikach `CLAUDE.md`; do skilla przechodzi wiedza „jak”, wzorce i pułapki. Skill zawiera
    to, czego model nie wie o tym projekcie (narzędzia, środowiska, pułapki, klasy błędów, które tu uciekały), bez
    bramek, szablonów raportów i wag. Nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 3. **Niezależność w dwóch miejscach.** Natywne `/code-review` całej zmiany w świeżym kontekście oraz jedna definicja
