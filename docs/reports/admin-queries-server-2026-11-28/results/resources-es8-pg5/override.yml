@@ -1,0 +1,47 @@
+# Local shared PERF `server` profile (outside the repository, gitignored). 2026-11-29, PERF-7 by the owner's decision: the
+# resources of #975 (infra/k8s/environments/prod/values.yaml of claude/perf-1-implementation-f73b31) with Elasticsearch 8 GiB
+# (heap 2 GiB) and Postgres 5 GiB (shared_buffers and effective_cache_size of #975 scaled to the limit: 25% and 75%), the whole
+# stack on 8 vCPU (cpuset 0-7, shared by all containers, not per container). No swap above the limit. The earlier file:
+# var-perf/override-before-resources-2026-11-29.yml.
+x-cpu: &cpu { cpuset: "0-7" }
+services:
+  postgres:
+    <<: *cpu
+    mem_limit: 5g
+    memswap_limit: 5g
+    shm_size: 1gb
+    command: ["postgres", "-c", "config_file=/etc/postgresql/postgresql.conf", "-c", "shared_buffers=1280MB", "-c", "effective_cache_size=3840MB"]
+    volumes:
+      - ./var-perf/postgresql-975.conf:/etc/postgresql/postgresql.conf:ro
+  elasticsearch:
+    <<: *cpu
+    mem_limit: 8g
+    memswap_limit: 8g
+    environment: { ES_JAVA_OPTS: -Xms2g -Xmx2g }
+  keycloak:
+    <<: *cpu
+    mem_limit: 1792m
+    memswap_limit: 1792m
+    environment: { JAVA_OPTS_KC_HEAP: -Xms512m -Xmx1g, KC_DB_POOL_MAX_SIZE: "20" }
+  # The measurements: the prod kernel (the dev one adds ~0.4 s to a request) and the client address header of the cluster behind
+  # Cloudflare (without it every cart of P4 comes from one address and gets 429).
+  api:
+    <<: *cpu
+    mem_limit: 2g
+    memswap_limit: 2g
+    environment: { APP_ENV: prod, APP_DEBUG: "0", CLIENT_IP_HEADER: CF-Connecting-IP }
+  redis:
+    <<: *cpu
+    mem_limit: 1152m
+    memswap_limit: 1152m
+    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+  rabbitmq: { <<: *cpu, mem_limit: 768m, memswap_limit: 768m }
+  garage: { <<: *cpu, mem_limit: 512m, memswap_limit: 512m }
+  imgproxy: { <<: *cpu, mem_limit: 512m, memswap_limit: 512m, environment: { IMGPROXY_WORKERS: "4" } }
+  varnish: { <<: *cpu, mem_limit: 512m, memswap_limit: 512m, environment: { VARNISH_SIZE: 256M } }
+  worker: { <<: *cpu, mem_limit: 640m, memswap_limit: 640m }
+  worker-commands: { <<: *cpu, mem_limit: 384m, memswap_limit: 384m }
+  store: { <<: *cpu, mem_limit: 1g, memswap_limit: 1g }
+  mailpit: { <<: *cpu, mem_limit: 256m, memswap_limit: 256m }
+  # The admin of the local stack is the Vite dev server, not the static files of the chart (128 MiB): no limit, only the CPU set.
+  admin: { <<: *cpu }

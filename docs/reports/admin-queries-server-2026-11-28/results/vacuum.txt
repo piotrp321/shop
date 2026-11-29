@@ -1,0 +1,28 @@
+start 23:21:42
+index "catalog_product_category_updated_at_id_idx": pages: 124883 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+index "catalog_product_category_draft_name_id_idx": pages: 3348 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+index "catalog_product_category_draft_updated_at_id_idx": pages: 2071 in total, 0 newly deleted, 0 currently deleted, 0 reusable
+index "catalog_product_category_without_images_name_id_idx": pages: 155592 in total, 42218 newly deleted, 42223 currently deleted, 5 reusable
+index "catalog_product_category_without_images_updated_at_id_idx": pages: 96135 in total, 2859 newly deleted, 12167 currently deleted, 9308 reusable
+avg read rate: 204.489 MB/s, avg write rate: 109.035 MB/s
+buffer usage: 1035213 hits, 2790379 reads, 1487845 dirtied
+WAL usage: 1743957 records, 1409014 full page images, 5541090795 bytes, 0 buffers full
+system usage: CPU: user: 14.10 s, system: 13.40 s, elapsed: 106.60 s
+INFO:  vacuuming "shop.pg_toast.pg_toast_18696"
+INFO:  finished vacuuming "shop.pg_toast.pg_toast_18696": index scans: 0
+pages: 0 removed, 0 remain, 0 scanned (100.00% of total), 0 eagerly scanned
+tuples: 0 removed, 0 remain, 0 are dead but not yet removable
+removable cutoff: 116937, which was 0 XIDs old when operation ended
+new relfrozenxid: 116937, which is 115631 XIDs ahead of previous value
+new relminmxid: 42175, which is 42174 MXIDs ahead of previous value
+frozen: 0 pages from table (100.00% of total) had 0 tuples frozen
+visibility map: 0 pages set all-visible, 0 pages set all-frozen (0 were all-visible)
+index scan not needed: 0 pages from table (100.00% of total) had 0 dead item identifiers removed
+avg read rate: 14.309 MB/s, avg write rate: 0.000 MB/s
+buffer usage: 32 hits, 1 reads, 0 dirtied
+WAL usage: 1 records, 0 full page images, 258 bytes, 0 buffers full
+system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+VACUUM
+Time: 106609.616 ms (01:46.610)
+end 23:23:28
+visibility 2306073/2306073

@@ -685,13 +685,11 @@ run_generator() {
 }
 
 # The keys of the chunks of the sitemap whose stocks are raised and that k6 reads: those of DISCOVER_CHUNKS, or
-# DISCOVER_CHUNK_COUNT (3) chosen at random from the API of the cluster. The cut of the chunks is kept in the cache of the
-# api for an hour, so it is cleared first: a cut taken before the generator would name the chunks of the seed.
+# DISCOVER_CHUNK_COUNT (3) chosen at random from the API of the cluster. The chunks are the published cut
+# (catalog_sitemap_cut), which the generator makes at its end, so they name the chunks of the data it generated.
 choose_chunks() {
   chunks="$(printf '%s' "${DISCOVER_CHUNKS:-}" | tr ',' '\n' | awk 'NF && !seen[$0]++ { printf "%s%s", (n++ ? "," : ""), $0 }')"
   [ -z "$chunks" ] || return 0
-  kc exec deployment/api -- bin/console cache:pool:clear cache.sitemap >/dev/null 2>&1 \
-    || echo "load: the cache of the chunks of the sitemap could not be cleared (bin/console cache:pool:clear cache.sitemap); the chunks may be an hour old" >&2
   chunks_answer="$(docker run --rm --network "$KUBE_NETWORK" "$CURL_IMAGE" -fsS --max-time 600 -H 'Host: api.localhost' \
     "http://$node:$traefik_port/api/v1/sitemap/product-chunks")" || fail "the chunks of the sitemap could not be read (GET /api/v1/sitemap/product-chunks failed; above)"
   chunk_keys="$(printf '%s' "$chunks_answer" | grep -o '"key": *"[A-Za-z0-9_-]*"' | sed 's/.*"\([A-Za-z0-9_-]*\)"$/\1/' || true)"

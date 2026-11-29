@@ -1,0 +1,41 @@
+== before VACUUM 23:18:44
+visibility 1742820/2306073
+dead 1661064
+run 1: 117921.6 ms, 1000 boundaries
+products 10000191, chunk 10000: median 117921.6 ms, min 117921.6 ms, max 117921.6 ms, ids sha1 7d51ae5ba9be8770e2816a853102f67a5aa4a301
+M1 blocks: heap read 4097675 hit 9483010, index read 59705 hit 3777
+M0   Buffers: shared hit=10312 read=2295764, temp read=48940 written=48997
+M0   I/O Timings: shared read=2648.907, temp read=87.643 write=139.100
+M0         Buffers: shared hit=10312 read=2295764, temp read=48940 written=48997
+walk   Buffers: shared hit=1921549 read=411778
+walk   I/O Timings: shared read=14453.111
+walk         Buffers: shared hit=1921549 read=411778
+walk         I/O Timings: shared read=14453.111
+== after VACUUM, cache warmed by it 23:23:38
+visibility 2306073/2306073
+dead 0
+run 1: 1314.6 ms, 1000 boundaries
+products 10000191, chunk 10000: median 1314.6 ms, min 1314.6 ms, max 1314.6 ms, ids sha1 7d51ae5ba9be8770e2816a853102f67a5aa4a301
+M1 blocks: heap read 0 hit 19641334, index read 119041 hit 3792
+M0   Buffers: shared hit=9820618 read=59349
+M0   I/O Timings: shared read=170.694
+M0               Heap Fetches: 0
+M0 Execution Time: 3144.868 ms
+walk   Buffers: shared hit=1964087 read=26528
+walk   I/O Timings: shared read=1294.564
+walk                           Heap Fetches: 0
+walk Execution Time: 3081.515 ms
+== after VACUUM, cache flushed by reading pricing_price_history and inventory_stock_movement (9.3 GB) 23:24:04
+visibility 2306073/2306073
+dead 0
+run 1: 1267.8 ms, 1000 boundaries
+products 10000191, chunk 10000: median 1267.8 ms, min 1267.8 ms, max 1267.8 ms, ids sha1 7d51ae5ba9be8770e2816a853102f67a5aa4a301
+M1 blocks: heap read 0 hit 19641349, index read 119056 hit 3777
+M0   Buffers: shared hit=9820618 read=59349
+M0   I/O Timings: shared read=171.139
+M0               Heap Fetches: 0
+M0 Execution Time: 3151.322 ms
+walk   Buffers: shared hit=1964087 read=26528
+walk   I/O Timings: shared read=1367.889
+walk                           Heap Fetches: 0
+walk Execution Time: 3190.592 ms

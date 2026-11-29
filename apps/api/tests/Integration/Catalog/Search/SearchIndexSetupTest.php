@@ -37,6 +37,61 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame($targets, $this->aliasIndexes());
     }
 
+    public function testSetupGivesTheIndexThePublishedAliasWithTheFilterOfPublishedProducts(): void
+    {
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+
+        self::assertSame([$index], $this->publishedAliasTargets());
+        self::assertSame(['term' => ['status' => 'published']], $this->publishedAliasFilter($index));
+    }
+
+    public function testSetupAddsThePublishedAliasToAnIndexOfTheAliasThatHasNone(): void
+    {
+        // An index created before the published alias existed: the store keeps reading until the next rebuild.
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+        self::esClient()->indices()->deleteAlias(['index' => $index, 'name' => $this->alias().'-published']);
+        self::assertSame([], $this->publishedAliasTargets());
+
+        $this->maintenance()->setup();
+
+        self::assertSame([$index], $this->publishedAliasTargets());
+        self::assertSame(['term' => ['status' => 'published']], $this->publishedAliasFilter($index));
+        self::assertSame([$index], $this->aliasTargets());
+    }
+
+    public function testSetupMovesAPublishedAliasThatLeftTheIndexOfTheAliasBack(): void
+    {
+        $this->maintenance()->setup();
+        [$index] = $this->aliasTargets();
+        $other = $this->maintenance()->createIndex();
+        self::esClient()->indices()->updateAliases(['body' => ['actions' => [
+            ['remove' => ['index' => $index, 'alias' => $this->alias().'-published']],
+            ['add' => ['index' => $other, 'alias' => $this->alias().'-published', 'filter' => ['term' => ['status' => 'published']]]],
+        ]]]);
+
+        $this->maintenance()->setup();
+
+        self::assertSame([$index], $this->publishedAliasTargets());
+    }
+
+    public function testSetupThatCreatesTheIndexTakesAPublishedAliasLeftOnAnotherIndexOffIt(): void
+    {
+        // No alias, but a published alias on an index of a rebuild that crashed: the store must never read two indexes.
+        $left = $this->maintenance()->createIndex();
+        self::esClient()->indices()->updateAliases(['body' => ['actions' => [
+            ['add' => ['index' => $left, 'alias' => $this->alias().'-published', 'filter' => ['term' => ['status' => 'published']]]],
+        ]]]);
+
+        $this->maintenance()->setup();
+
+        $targets = $this->aliasTargets();
+        self::assertCount(1, $targets);
+        self::assertNotSame($left, $targets[0]);
+        self::assertSame($targets, $this->publishedAliasTargets());
+    }
+
     public function testPlainIndexNamedLikeTheAliasFailsWithoutChanges(): void
     {
         self::esClient()->indices()->create(['index' => $this->alias()]);
@@ -203,6 +258,7 @@ final class SearchIndexSetupTest extends KernelTestCase
         self::assertSame($targets, $this->aliasIndexes(), 'The previous index and the orphan are gone.');
         self::assertFalse($this->indexExists($orphan));
         self::assertSame(0, $this->documentCount($targets[0]));
+        self::assertSame($targets, $this->publishedAliasTargets(), 'The published alias points to the new index and to nothing else.');
     }
 
     public function testCommandCreatesTheIndexAndWarnsAboutOrphans(): void

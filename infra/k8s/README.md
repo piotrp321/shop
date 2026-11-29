@@ -338,6 +338,14 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   na `main`, uruchamia wdrożenie (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`), a po opublikowaniu
   nowego snapshotu włącza automatyczną synchronizację `root` (z `prune` i `selfHeal`, jak w
   `argocd/root.yaml`): `root` przywraca z gita automatyczną synchronizację `shop`, która wdraża nowy snapshot.
+- **Granice mapy strony** (`/api/v1/sitemap/product-chunks`): endpoint czyta wersję granic z tabeli `catalog_sitemap_cut`, nigdy ich nie liczy.
+  Wersję tnie komenda `catalog:sitemap:cut` (jedno zapytanie po kluczu głównym produktów, ok. 10 s przy 10 mln): na końcu Joba `migrate`
+  wdrożenia (przed startem nowego API), co godzinę CronJob `sitemap-cut` (minuta 20), na końcu `bin/seed-demo` i `bin/generate-demo` oraz
+  worker `worker-commands`, gdy porcja wersji przekroczy limit wierszy albo wersji brak. Druga instancja cięcia przy wziętej blokadzie
+  kończy z kodem 0 bez obliczenia; nieudany Job (log przez `make -C infra/k8s status`) zostawia poprzednią wersję, która
+  jest dalej poprawna (granice to zakresy `id`), więc alertu nie ma. Bez wersji (wyczyszczona tabela) endpoint odpowiada 503 z `Retry-After`
+  i prosi worker o cięcie. Cięcie na żądanie robi **użytkownik** (agent na serwerze używa tylko celów `infra/k8s/Makefile`, a takiego
+  celu nie ma): `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job sitemap-cut-reczne --from=cronjob/sitemap-cut'`.
 - **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex
   KUBE_DIR=<katalog z kubeconfigiem>`. Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma
   więcej niż jeden shard (np. zbudowany przed modelem z jednym shardem; `setup` w Jobie `migrate` ostrzega o nim) i gdy indeks
@@ -352,7 +360,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   `demo-data-lock`, więc `generate` i `open` w tym czasie odmawiają. **Nie wdrażaj nowej wersji w trakcie przebudowy**:
   Job `migrate` wdrożenia kończy się wtedy błędem (`catalog:search-index:setup` odmawia przy trwającej przebudowie),
   a po jej końcu trzeba go ponowić (`make -C infra/k8s rerun JOB=<migrate-…>`). Odmowa (kod 1, „nothing changed”):
-  aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check` i `order-expiry` nie
+  aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut` nie
   są powodem odmowy), blokada `demo-data-lock` innego przebiegu albo nieczytelny indeks. Porażka (kod 1, „FAILED”):
   komunikat mówi, na którym indeksie jest alias (nieudany Job zostawia go na starym), log Joba jest w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie (nie `rerun`). Liczba
   dokumentów w wyjściu celu to dokumenty Lucene (razem z zagnieżdżonymi wariantami), więcej niż produktów w logu Joba.
@@ -521,10 +529,10 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   make -C infra/k8s restore SNAPSHOT=<identyfikator świeżego snapshotu nightly tego serwera> KUBE_DIR=<katalog>
   ```
 
-  `restore` sprawdza (bez zmian) brak aktywnych Jobów (poza Jobami CronJobów `rate-limit-check`, `queue-check` i `order-expiry`, które trwają najwyżej 60, 120 i 600 s i nie są powodem odmowy), brak trwającej synchronizacji `shop` w Argo CD i zgodność migracji
+  `restore` sprawdza (bez zmian) brak aktywnych Jobów (poza Jobami CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut`, które trwają najwyżej 60, 120, 600 i 1800 s i nie są powodem odmowy), brak trwającej synchronizacji `shop` w Argo CD i zgodność migracji
   snapshotu z wdrożonym kodem, wypisuje snapshot i skutki i czeka na słowo `tak` (wpisuje je agent dopiero po zgodzie). Potem:
   kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
-  wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
+  wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-cut`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
   na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker`,
   `worker-commands`, `worker-indexing`, `store` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
   włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
@@ -538,7 +546,7 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   odtworzonych danych), przy Argo CD synchronizacja `root` i `shop` zostaje wyłączona; komunikat podaje krok, log Joba i
   snapshot `pre-restore`. Agent czyta przyczynę (komunikat, `status`), po usunięciu jej (np. poprawka w repo, dostęp do R2) i
   po **zgodzie użytkownika** uruchamia `restore` ponownie z tym samym `SNAPSHOT` i `PRE_RESTORE=skip` (kopia stanu sprzed
-  pierwszej próby już jest; aplikacje na zerze wracają z jedną repliką, a wstrzymane `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check` i `order-expiry` z `suspend: false`) albo wraca do stanu sprzed odtworzenia:
+  pierwszej próby już jest; aplikacje na zerze wracają z jedną repliką, a wstrzymane `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut` z `suspend: false`) albo wraca do stanu sprzed odtworzenia:
   `restore SNAPSHOT=<pre-restore>`. Ponowne uruchomienie przy wyłączonej synchronizacji `root` jej nie włącza: włącza ją
   **użytkownik** w Argo CD (z `prune` i `selfHeal`, jak w `argocd/root.yaml`).
 - **Utrata serwera** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap` z kopią
@@ -773,8 +781,8 @@ czeka na L9. `open` zmienia serwer (otwiera sklep), więc też wymaga zgody, kt�
 3. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: sklep otwarty, bez blokady `demo-data-lock`, Job
    `demo-data-run` (poprzedniego przebiegu), aktywne Joby, aplikacje `Synced` i `Healthy`, wszystkie Deploymenty
    i StatefulSety gotowe (generator potrzebuje Elasticsearcha, Postgresa, Keycloaka, `worker`, `worker-indexing`, Varnisha i sklepu), żaden
-   Job nie jest aktywny poza Jobami CronJobów `rate-limit-check`, `queue-check` i `order-expiry` (co 5 minut, najwyżej
-   60, 120 i 600 s; `generate` i `open` je pomijają, bo generator nie zapisuje niczego, co zmieniają).
+   Job nie jest aktywny poza Jobami CronJobów `rate-limit-check`, `queue-check`, `order-expiry` (co 5 minut, najwyżej
+   60, 120 i 600 s) i `sitemap-cut` (co godzinę; zapisuje tylko `catalog_sitemap_cut`, które generator tnie na końcu); `generate` i `open` je pomijają, bo generator nie zapisuje niczego, co zmieniają.
 4. **agent** – wolne miejsce: `medium` wymaga co najmniej 32 GB (`demoData.minFreeGb`; 1,25 × `diskPeakGb` `medium`, czyli
    28,75 GB, jest mniejsze), `server` co najmniej 142,5 GB (1,25 × `diskPeakGb` 114 GB; to szacunek, nie pomiar:
    `docs/features/demo-data/spec.md`, „Rozmiar i czas pól treści produktów”). Odczytem miejsca jest kubelet; `generate` sam odmawia bez zapasu. Strażnik w Jobie zatrzymuje generator, gdy
@@ -823,7 +831,7 @@ make -C infra/k8s generate PROFILE=medium \
   połączenia przy zwalnianiu): ręczne usunięcie w „Po błędzie albo przerwaniu”.
 - Przebieg `generate`: sprawdzenia bez zmian, pytanie, blokada, reguła `shop-closed`, restart podów Traefika, sonda
   „zamknięty”, sekret puli zdjęć, usunięcie Joba `demo-data-run` poprzedniego przebiegu, generowanie (nowy Job
-  `demo-data-run`; skrypt tylko czeka), `open`. `open`: wyczyszczona pula `cache.sitemap`, indeksy Postgresa, alias wyszukiwarki, Job `load` ze ścieżkami
+  `demo-data-run`; skrypt tylko czeka), `open`. `open`: indeksy Postgresa, alias wyszukiwarki, Job `load` ze ścieżkami
   sklepu (strona główna, listing, produkt, wyszukiwarka, koszyk i checkout gościa), liczby produktów i zamówień
   (obejmują zamówienie checkoutu gościa `load-<n>@example.com`, które wygasa jak każde nieopłacone) i rozmiary, usunięcie
   reguły, sonda „otwarty”. `status` w tym czasie pokazuje zamknięcie i stan Joba.
@@ -834,7 +842,7 @@ make -C infra/k8s generate PROFILE=medium \
   ```
 
   `open` odmawia przy blokadzie innego przebiegu, przy aktywnym Jobie (poza Jobami CronJobów `rate-limit-check`,
-  `queue-check` i `order-expiry`, tak jak `generate`), bez Joba `demo-data-run` i z Jobem innym niż
+  `queue-check`, `order-expiry` i `sitemap-cut`, tak jak `generate`), bez Joba `demo-data-run` i z Jobem innym niż
   `Complete`; `generate` usuwa Job poprzedniego przebiegu tuż przed nowym (po zamknięciu), więc sukces poprzedniego
   przebiegu nie otworzy sklepu po przerwanym nowym. Gdy `generate` skończył się przed tym usunięciem (np. sonda nie
   potwierdziła zamknięcia), dane są nietknięte, a `open` otwiera sklep na Jobie poprzedniego przebiegu, jeśli jest

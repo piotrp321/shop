@@ -10,6 +10,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Tests\Support\Search\ResponseDroppingHttpClient;
+use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
 
 final class SearchIndexMaintenanceTest extends TestCase
@@ -17,6 +18,22 @@ final class SearchIndexMaintenanceTest extends TestCase
     use UsesTemporarySearchAlias;
 
     private string $current;
+
+    /**
+     * Every alias of an index, sorted.
+     *
+     * @return list<string>
+     */
+    private function aliasesOf(string $index): array
+    {
+        $response = self::esClient()->indices()->getAlias(['index' => $index]);
+        \assert($response instanceof Elasticsearch);
+        $aliasesOfTheIndex = self::esValue($response->asArray(), $index, 'aliases');
+        $aliases = array_map(strval(...), array_keys(\is_array($aliasesOfTheIndex) ? $aliasesOfTheIndex : []));
+        sort($aliases);
+
+        return $aliases;
+    }
 
     protected function setUp(): void
     {
@@ -32,6 +49,46 @@ final class SearchIndexMaintenanceTest extends TestCase
 
         self::assertSame([$new], $this->aliasTargets());
         self::assertTrue($this->indexExists($this->current));
+    }
+
+    public function testActivateSwitchesTheAliasAndThePublishedAliasInOneRequest(): void
+    {
+        $new = $this->maintenance()->createIndex();
+        $http = new RecordingHttpClient(self::clientFactory()->httpClient(2.0));
+
+        self::assertSame(ActivationResult::Activated, $this->maintenance($http)->activate($new, $this->current));
+
+        // One request, so one cluster state: no reader sees the alias on the new index and the published alias on the old one.
+        $switches = $http->aliasRequests();
+        self::assertCount(1, $switches);
+        $actions = $switches[0]['actions'] ?? null;
+        self::assertIsArray($actions);
+        self::assertContains(['remove' => ['index' => $this->current, 'alias' => $this->alias().'-published']], $actions);
+        self::assertContains(['add' => ['index' => $new, 'alias' => $this->alias().'-published', 'filter' => ['term' => ['status' => 'published']]]], $actions);
+        self::assertSame([$new], $this->aliasTargets());
+        self::assertSame([$new], $this->publishedAliasTargets());
+        self::assertSame(['term' => ['status' => 'published']], $this->publishedAliasFilter($new));
+        self::assertSame([], $this->aliasesOf($this->current), 'The previous index has no alias left.');
+        self::assertSame([$this->alias(), $this->alias().'-published'], $this->aliasesOf($new));
+    }
+
+    public function testAnIndexCreatedForARebuildHasOnlyTheRebuildAliasUntilItIsActivated(): void
+    {
+        $new = $this->maintenance()->createIndex();
+
+        self::assertSame([$this->alias().'-rebuild'], $this->aliasesOf($new));
+        self::assertSame([$this->current], $this->publishedAliasTargets());
+    }
+
+    public function testANotActivatedSwitchChangesNeitherAlias(): void
+    {
+        $other = $this->maintenance()->createIndex();
+        $new = $this->maintenance()->createIndex();
+
+        self::assertSame(ActivationResult::NotActivated, $this->maintenance()->activate($new, $other));
+
+        self::assertSame([$this->current], $this->aliasTargets());
+        self::assertSame([$this->current], $this->publishedAliasTargets());
     }
 
     public function testActivateWhenTheAliasPointsElsewhereIsNotActivatedAndChangesNothing(): void

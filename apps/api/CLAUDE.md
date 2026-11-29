@@ -16,8 +16,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   argumenty PHPUnit w `PHPUNIT_ARGS`, np. `make -C apps/api test-unit PHPUNIT_ARGS='--filter CartTest'`.
   CI uruchamia suity `unit`, `integration`, `demo-data`, `demo-data-orders` i `functional` z `phpunit.dist.xml` po
   nazwie, w osobnych częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi
-- `init` – migracje bazy deweloperskiej i `catalog:search-index:setup` (alias `products` i indeks, jeśli ich nie ma);
-  idempotentny, wywołuje go `make up` po starcie usług
+- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
+  i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
   kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
   rośnie z liczbą produktów (pomiar: `docs/reports/perf-2b-medium-2026-11-27.md`, sekcja 8); w `prod` jej nie ma
@@ -371,7 +371,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   trasy i unieważnianie po zmianie danych (zdarzenie i konsument wołający `StorefrontCache`). Bez tego zmiana danych
   nie będzie widoczna w sklepie przed końcem `max-age`/`s-maxage`.
 - Indeks wyszukiwania (Elasticsearch, alias `products`) należy do Catalog (`docs/features/search/spec.md`). Szkic
-  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Zapis dokumentu robi
+  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Sklep czyta wyłącznie
+  wyszukiwaniem (`_msearch`, `_search`, `_count`) przez alias `products-published` z filtrem na status (odczyt po
+  identyfikatorze go omija); klasa z klientem Elasticsearcha jest na liście `ElasticsearchClientUsersTest`, a czytelnik,
+  który musi widzieć szkice, zostaje na `products` (`docs/features/search/spec.md`, M9). Zapis dokumentu robi
   tylko `ProductIndexing::reindex` z wersją zewnętrzną (`external_gte`, znacznik czasu pobrany przed odczytem), więc
   zapis starszego odczytu po nowszym nic nie zmienia. Catalog nie importuje Cart, Pricing ani Inventory.
 - Pliki (zdjęcia produktów) przez Flysystem na Garage, prywatny bucket. Nigdy na lokalny dysk kontenera.
@@ -459,7 +462,8 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
     (mapowanie równe schematowi) i test planu pierwszej strony na `RecordingConnection` (`tests/Support`; wyłączone
     `enable_seqscan` i `enable_sort`, plan ma używać indeksu bez węzła `Sort`); id rozstrzyga remisy w kierunku sortu,
     więc oba kierunki czytają ten sam indeks;
-  - licznik wyników to `BoundedCounter` (`Shared\Infrastructure\Persistence`, najwyżej 10 001 wierszy): nowa lista
+  - licznik wyników to `BoundedCounter` (`Shared\Infrastructure\Persistence`, najwyżej 10 001 wierszy; wyjątek: licznik
+    frazy w nazwie produktu liczy `PhraseSearch::count` do tego samego limitu, tą drogą co strona): nowa lista
     dopisuje metodę `count(...)` do portu odczytu, składa warunki jednym helperem dla strony i licznika (jak `filter()`
     w `DbalBackofficeProductSource`), woła licznik tylko na pierwszej stronie (`after === null`), która ma następną;
     strona bez następnej daje `BoundedCount(count(items), false)` bez drugiego skanu. Liczniki nie zależą od sortu;
@@ -478,8 +482,13 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   (indeks w migracji nietransakcyjnej) idzie bez `lock_timeout`, bo czeka na starsze transakcje i nikogo nie blokuje:
   rozpoznaje ją middleware po tekście SQL, więc migracja nie ustawia nic sama, a test przegląda każdą migrację; nowa
   migracja z `CONCURRENTLY` zapisuje instrukcję w `addSql('CREATE INDEX CONCURRENTLY …')`.
-- Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją).
-  Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
+- Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją)
+  i indeksu GIN bigramów na `catalog_name_bigrams(name)` (funkcja IMMUTABLE z migracji; jej treść nie zmienia się po
+  zbudowaniu indeksu). Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
+- Sterowanie planistą w kodzie produkcyjnym (`set_config` albo `SET LOCAL` na `enable_*`) tylko według D10 w
+  `docs/features/admin-queries/spec.md`: dwa zapytania kandydatów w `PhraseSearch`, lokalnie (transakcja albo savepoint
+  wycofany zawsze, także po wyjątku), bez zmiany konfiguracji serwera i limitów czasu. Każde inne miejsce wymaga
+  decyzji właściciela. Test planu odtwarza ustawienia, które kod faktycznie wysłał (`RecordingConnection`), nie własne.
 - Profilowanie: SPX (php-spx) jest tylko w obrazie deweloperskim (target `dev` w Dockerfile), nigdy w obrazie produkcyjnym.
   Przy problemie z wydajnością najpierw zmierz w SPX, potem optymalizuj.
 - Obraz Docker (`apps/api/Dockerfile`): etap `prod` bez Composera, gita, SPX, pakietów dev i entrypointu instalującego

@@ -21,7 +21,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
     // "IS NULL OR" form would not, and paging a large catalog would scan from the start on every page.
     private const string PAGE_SQL = <<<'SQL'
         WITH page AS (
-            SELECT id, name, slug, short_description, primary_category_id, images, variant_axes, status
+            SELECT id, name, slug, short_description, primary_category_id, images, variant_axes, status, updated_at
             FROM catalog_product
             {cursor}
             ORDER BY id
@@ -29,7 +29,9 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         )
         SELECT p.id, p.name, p.slug, p.short_description, p.primary_category_id, p.images->0 AS main_image,
                main.path AS main_path, COALESCE(extra.ids, '[]') AS additional_ids, COALESCE(extra.paths, '[]') AS additional_paths,
-               p.variant_axes, COALESCE(variants.list, '[]') AS variants, COALESCE(names.list, '[]') AS category_names, p.status
+               p.variant_axes, COALESCE(variants.list, '[]') AS variants, COALESCE(names.list, '[]') AS category_names, p.status,
+               -- Microseconds since the epoch, exact (extract returns a numeric): the sort key of the admin list.
+               CAST(extract(epoch FROM p.updated_at) * 1000000 AS bigint) AS updated_at_micros
         FROM page p
         JOIN catalog_category main ON main.id = p.primary_category_id
         LEFT JOIN LATERAL (
@@ -171,7 +173,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
         \assert(\is_string($row['primary_category_id']) && \is_string($row['main_path']));
         \assert(\is_string($row['additional_ids']) && \is_string($row['additional_paths']));
         \assert(\is_string($row['variant_axes']) && \is_string($row['variants']) && \is_string($row['category_names']));
-        \assert(\is_string($row['status']));
+        \assert(\is_string($row['status']) && \is_int($row['updated_at_micros']));
 
         /** @var list<string> $additionalIds */
         $additionalIds = json_decode($row['additional_ids'], true, flags: \JSON_THROW_ON_ERROR);
@@ -202,6 +204,7 @@ final readonly class DbalProductSearchSource implements ProductSearchSource
             $variantAxes,
             $variants,
             ProductStatus::from($row['status']),
+            $row['updated_at_micros'],
         );
     }
 

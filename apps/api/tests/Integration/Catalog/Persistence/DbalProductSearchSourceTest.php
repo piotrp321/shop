@@ -141,6 +141,35 @@ final class DbalProductSearchSourceTest extends KernelTestCase
         self::assertSame(['key' => $firstImage->key()->toString(), 'alt' => 'front'], $snapshot->mainImage);
     }
 
+    public function testSnapshotCarriesTheUpdateTimeInMicrosecondsAndThePresenceOfImagesOfTheSameRow(): void
+    {
+        $main = $this->savedCategory();
+        $withImages = ProductFactory::createOne(['mainCategory' => $main, 'imageAlts' => ['front']]);
+        $without = ProductFactory::createOne(['mainCategory' => $main, 'imageAlts' => []]);
+        $this->products->save($withImages, null, null, new \DateTimeImmutable('2026-11-29 12:34:56 UTC'));
+        $this->products->save($without, null, null, new \DateTimeImmutable('2026-01-02 03:04:05 UTC'));
+
+        $first = $this->source->find($withImages->id()->toString());
+        $second = $this->source->find($without->id()->toString());
+
+        self::assertNotNull($first);
+        self::assertNotNull($second);
+        // The microseconds since the epoch, exact; the column catalog_product.updated_at has the precision of a second.
+        self::assertSame(1_795_955_696_000_000, $first->updatedAt);
+        self::assertSame(1_767_323_045_000_000, $second->updatedAt);
+        self::assertNotNull($first->mainImage);
+        self::assertNull($second->mainImage);
+        $page = $this->source->page(null, 10);
+        $byId = [];
+        foreach ($page as $snapshot) {
+            $byId[$snapshot->id] = $snapshot->updatedAt;
+        }
+        $expected = [$withImages->id()->toString() => 1_795_955_696_000_000, $without->id()->toString() => 1_767_323_045_000_000];
+        ksort($byId);
+        ksort($expected);
+        self::assertSame($expected, $byId);
+    }
+
     public function testSnapshotCarriesTheVariantsWithTheirValuesAndTheCategoryNames(): void
     {
         $sport = $this->savedCategory(name: 'Sport');

@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Catalog\Query;
 
+use App\Catalog\Application\Command\CutSitemap;
+use App\Catalog\Application\Command\SitemapCutStatus;
+use App\Catalog\Application\Command\SitemapCutter;
 use App\Catalog\Application\Query\InvalidSitemapChunk;
 use App\Catalog\Application\Query\ListSitemapProductChunks;
 use App\Catalog\Application\Query\ListSitemapProducts;
@@ -21,9 +24,12 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
+use Symfony\Component\Messenger\Stamp\ReceivedStamp;
+use Symfony\Component\Messenger\Transport\InMemory\InMemoryTransport;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -179,17 +185,62 @@ final class SitemapProductQueriesTest extends KernelTestCase
         );
     }
 
-    public function testTheBoundariesAreNotReadAgainWithinTheirTimeToLive(): void
+    public function testAChunkThatOutgrewTheRowLimitAfterTheCutSendsAMessageAndOnceItIsHandledTheMapIsCompleteAgain(): void
+    {
+        $this->createProducts(7);
+        self::assertCount(3, $this->chunkKeys());
+        // 12 products arrive in the last chunk (open end): 13 products, the test limit is 10.
+        for ($number = 8; $number <= 19; ++$number) {
+            $this->createProduct($number);
+        }
+        // The published version is read as it is until a new one is published.
+        $keys = $this->listChunkKeys();
+        self::assertCount(3, $keys);
+        self::assertSame([], $this->sentCutMessages());
+
+        self::assertCount(10, $this->items($keys[2])->items);
+
+        $messages = $this->sentCutMessages();
+        self::assertCount(1, $messages);
+        self::assertSame(3, \count($this->listChunkKeys()), 'The message alone changes nothing.');
+        $this->handle($messages[0]);
+        $slugs = [];
+        $keys = $this->listChunkKeys();
+        self::assertCount(7, $keys);
+        foreach ($keys as $key) {
+            foreach ($this->items($key)->items as $item) {
+                $slugs[] = $item->slug;
+            }
+        }
+        self::assertSame(array_map(static fn (int $n): string => 'product-'.$n, range(1, 19)), $slugs);
+        self::assertCount(1, $this->sentCutMessages(), 'No chunk of the new version is over the limit, so no new message.');
+    }
+
+    public function testAKeyMadeByHandThatReadsPastTheRowLimitSendsNoMessage(): void
+    {
+        $this->createProducts(19);
+        $this->chunkKeys();
+
+        // The whole range is 19 rows, past the test limit of 10, but it is not a chunk of the published version.
+        self::assertCount(10, $this->items(SitemapChunkKey::between(null, null))->items);
+
+        self::assertSame([], $this->sentCutMessages());
+    }
+
+    public function testTheListOfChunksReadsTheVersionAndNeverCuts(): void
     {
         $this->createProducts(7);
         $counter = self::getContainer()->get(StatementCounter::class);
         self::assertInstanceOf(StatementCounter::class, $counter);
         $this->chunkKeys();
+        $this->createProduct(8);
+        $this->createProduct(9);
 
         $before = $counter->count();
-        $this->chunkKeys();
+        $keys = $this->listChunkKeys();
 
-        self::assertSame(0, $counter->count() - $before);
+        self::assertSame(1, $counter->count() - $before, 'One read of the published version.');
+        self::assertCount(3, $keys, 'The new products are in the chunks of the version, not in a new cut.');
     }
 
     public function testAKeyThatWasNeverIssuedIsRejected(): void
@@ -203,15 +254,55 @@ final class SitemapProductQueriesTest extends KernelTestCase
     }
 
     /**
+     * Cuts the chunks, as the command does, and lists them.
+     *
      * @return list<SitemapChunkKey>
      */
     private function chunkKeys(): array
+    {
+        $cutter = self::getContainer()->get(SitemapCutter::class);
+        self::assertInstanceOf(SitemapCutter::class, $cutter);
+        self::assertSame(SitemapCutStatus::Published, $cutter->cut()->status);
+
+        return $this->listChunkKeys();
+    }
+
+    /**
+     * The chunks of the published version, without a cut.
+     *
+     * @return list<SitemapChunkKey>
+     */
+    private function listChunkKeys(): array
     {
         $envelope = $this->queryBus->dispatch(new ListSitemapProductChunks());
         $list = $envelope->last(HandledStamp::class)?->getResult();
         self::assertInstanceOf(SitemapChunkList::class, $list);
 
         return array_map(static fn (SitemapChunk $chunk): SitemapChunkKey => SitemapChunkKey::decode($chunk->key), $list->chunks);
+    }
+
+    /**
+     * @return list<CutSitemap>
+     */
+    private function sentCutMessages(): array
+    {
+        $transport = self::getContainer()->get('messenger.transport.jobs');
+        self::assertInstanceOf(InMemoryTransport::class, $transport);
+
+        return array_values(array_map(
+            static fn (Envelope $envelope): CutSitemap => $envelope->getMessage() instanceof CutSitemap ? $envelope->getMessage() : throw new \LogicException('Not a cut.'),
+            array_filter($transport->getSent(), static fn (Envelope $envelope): bool => $envelope->getMessage() instanceof CutSitemap),
+        ));
+    }
+
+    /**
+     * The worker takes the message from `jobs`: it is handled with the stamp of the transport it was received from.
+     */
+    private function handle(CutSitemap $message): void
+    {
+        $bus = self::getContainer()->get('command.bus');
+        self::assertInstanceOf(MessageBusInterface::class, $bus);
+        $bus->dispatch(new Envelope($message, [new ReceivedStamp('jobs')]));
     }
 
     private function items(SitemapChunkKey $key): SitemapProductList

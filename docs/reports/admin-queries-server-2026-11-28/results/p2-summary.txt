@@ -1,0 +1,188 @@
+187 measurements; 32 over 2000 ms or not 200; 6 between 500 and 2000 ms
+P-default.name                           p1 first     33.4 med     16.8 max     33.4 n=20 200 total=10000+ 
+P-default.name                           p2 first     26.2 med     13.8 max     26.2 n=20 200 total=None 
+P-cat-small.name                         p1 first    119.5 med     85.2 max    119.5 n=20 200 total=20 
+P-cat-mid.name                           p1 first    110.5 med    118.0 max    130.6 n=20 200 total=10000+ 
+P-cat-mid.name                           p2 first    216.6 med     23.0 max    216.6 n=20 200 total=None 
+P-cat-big-early.name                     p1 first    130.1 med    138.4 max    146.5 n=20 200 total=10000+ 
+P-cat-big-early.name                     p2 first     32.2 med     15.0 max     32.2 n=20 200 total=None 
+P-cat-big-late.name                      p1 first    134.8 med    142.7 max    165.2 n=20 200 total=10000+ 
+P-cat-big-late.name                      p2 first    420.0 med    138.0 max    420.0 n=20 200 total=None 
+P-cat-department.name                    p1 first    112.9 med    107.3 max    113.1 n=20 200 total=10000+ 
+P-cat-department.name                    p2 first     19.9 med     17.7 max     21.1 n=20 200 total=None 
+P-cat-mostly-additional.name             p1 first     65.1 med     33.6 max     65.1 n=20 200 total=10000+ 
+P-cat-mostly-additional.name             p2 first    679.6 med    147.5 max    679.6 n=20 200 total=None >500
+P-term-none.name                         p1 first     24.9 med     22.9 max     24.9 n=20 200 total=0 
+P-term-rare.name                         p1 first    317.0 med    312.6 max    366.1 n=20 200 total=10000+ 
+P-term-rare.name                         p2 first     28.4 med     15.9 max     28.4 n=20 200 total=None 
+P-term-termos.name                       p1 first   7147.2 med   7328.8 max   7378.6 n= 3 200 total=10000+ FAIL
+P-term-termos.name                       p2 first     41.5 med     15.1 max     41.5 n=20 200 total=None 
+P-term-very-common-a.name                p1 first     81.3 med     70.8 max     81.3 n=20 200 total=10000+ 
+P-term-very-common-a.name                p2 first     23.1 med     13.4 max     23.1 n=20 200 total=None 
+P-term-very-common-b.name                p1 first     89.9 med     90.5 max     95.1 n=20 200 total=10000+ 
+P-term-very-common-b.name                p2 first     21.7 med     12.9 max     21.7 n=20 200 total=None 
+P-term-two-rare.name                     p1 first     23.6 med     24.2 max     43.9 n=20 200 total=0 
+P-term-two-other.name                    p1 first     23.5 med     23.6 max     27.8 n=20 200 total=0 
+P-term-two-common.name                   p1 first     52.7 med     51.5 max     57.3 n=20 200 total=10000+ 
+P-term-two-common.name                   p2 first     23.9 med     15.6 max     23.9 n=20 200 total=None 
+P-term-punct-1.name                      p1 first     21.4 med     21.4 max     30.2 n=20 200 total=0 
+P-term-punct-2.name                      p1 first     25.3 med     25.5 max     36.3 n=20 200 total=0 
+P-term-punct-3.name                      p1 first     23.6 med     24.4 max     26.9 n=20 200 total=0 
+P-term-punct-4.name                      p1 first     23.1 med     25.1 max     28.3 n=20 200 total=0 
+P-term-type-early.name                   p1 first    445.1 med    157.0 max    445.1 n=20 200 total=10000+ 
+P-term-type-early.name                   p2 first     22.6 med     12.8 max     22.6 n=20 200 total=None 
+P-term-type-late.name                    p1 first   1984.3 med   1861.8 max   2203.6 n=20 200 total=10000+ FAIL
+P-term-type-late.name                    p2 first     28.4 med     14.0 max     28.4 n=20 200 total=None 
+P-term-brand-common.name                 p1 first  15271.6 med  14890.8 max  15271.6 n= 3 200 total=10000+ FAIL
+P-term-brand-common.name                 p2 first     32.4 med     16.2 max     32.4 n=20 200 total=None 
+P-term-brand-mid.name                    p1 first  10650.9 med  10605.4 max  10650.9 n= 3 200 total=10000+ FAIL
+P-term-brand-mid.name                    p2 first     25.9 med     18.0 max     25.9 n=20 200 total=None 
+P-term-polish-lower.name                 p1 first    299.4 med     86.5 max    299.4 n=20 200 total=10000+ 
+P-term-polish-lower.name                 p2 first     23.7 med     14.5 max     31.5 n=20 200 total=None 
+P-term-polish-upper.name                 p1 first     91.7 med     84.3 max     92.8 n=20 200 total=10000+ 
+P-term-polish-upper.name                 p2 first     16.2 med     14.9 max     17.0 n=20 200 total=None 
+P-term-polish-title.name                 p1 first     85.7 med     89.0 max    100.3 n=20 200 total=10000+ 
+P-term-polish-title.name                 p2 first     16.6 med     14.4 max     16.6 n=20 200 total=None 
+P-term-word-correlated.name              p1 first   7849.8 med   7526.9 max   7849.8 n= 3 200 total=10000+ FAIL
+P-term-word-correlated.name              p2 first     30.4 med     13.1 max     30.4 n=20 200 total=None 
+P-combo-small-cat+common.name            p1 first   8760.9 med   8826.8 max   9004.2 n= 3 200 total=0 FAIL
+P-combo-small-cat+drafts.name            p1 first     78.1 med     72.7 max     80.3 n=20 200 total=0 
+P-combo-late-leaf+type.name              p1 first   3350.5 med   3350.5 max   3367.8 n= 3 200 total=1061 FAIL
+P-combo-late-leaf+type.name              p2 first    278.2 med     30.0 max    278.2 n=20 200 total=None 
+P-combo-mid-cat+brand.name               p1 first   8519.9 med   8379.2 max   8519.9 n= 3 200 total=0 FAIL
+P-combo-drafts.name                      p1 first     25.6 med     14.7 max     25.6 n=20 200 total=10000+ 
+P-combo-drafts.name                      p2 first     22.8 med     12.8 max     22.8 n=20 200 total=None 
+P-combo-published.name                   p1 first     20.9 med     21.2 max     25.4 n=20 200 total=10000+ 
+P-combo-published.name                   p2 first     22.6 med     15.2 max     22.6 n=20 200 total=None 
+P-combo-no-images.name                   p1 first    158.6 med     18.6 max    158.6 n=20 200 total=10000+ 
+P-combo-no-images.name                   p2 first     25.4 med     16.9 max     25.4 n=20 200 total=None 
+P-combo-no-images+brand.name             p1 first  86032.0 med  86522.4 max  87052.4 n= 3 500 total=None FAIL
+P-combo-no-images+rare.name              p1 first    262.8 med    230.4 max    298.5 n=20 200 total=689 
+P-combo-no-images+rare.name              p2 first    134.0 med    125.3 max    172.5 n=20 200 total=None 
+P-combo-no-images+dept.name              p1 first   6407.1 med   6483.4 max   6552.5 n= 3 200 total=10000+ FAIL
+P-combo-no-images+dept.name              p2 first   6002.5 med   6171.9 max   6182.7 n= 3 200 total=None FAIL
+P-combo-drafts+dept.name                 p1 first   4194.4 med   4311.7 max   4500.0 n= 3 200 total=10000+ FAIL
+P-combo-drafts+dept.name                 p2 first   4097.9 med   4097.9 max   4271.6 n= 3 200 total=None FAIL
+P-combo-dept+brand-common.name           p1 first  11113.2 med  10540.5 max  11113.2 n= 3 200 total=0 FAIL
+P-combo-dept+word-correlated.name        p1 first   3315.6 med   3219.7 max   3315.6 n= 3 200 total=0 FAIL
+P-combo-dept+type-early.name             p1 first   2320.9 med   2320.9 max   2524.7 n= 3 200 total=0 FAIL
+P-default.-updatedAt                     p1 first     29.8 med     17.2 max     29.8 n=20 200 total=10000+ 
+P-default.-updatedAt                     p2 first     25.9 med     16.2 max     25.9 n=20 200 total=None 
+P-cat-small.-updatedAt                   p1 first    344.2 med     92.3 max    344.2 n=20 200 total=20 
+P-cat-mid.-updatedAt                     p1 first    121.2 med    127.4 max    132.3 n=20 200 total=10000+ 
+P-cat-mid.-updatedAt                     p2 first    295.6 med    127.7 max    295.6 n=20 200 total=None 
+P-cat-big-early.-updatedAt               p1 first     46.7 med     24.7 max     46.7 n=20 200 total=10000+ 
+P-cat-big-early.-updatedAt               p2 first    139.9 med     28.1 max    139.9 n=20 200 total=None 
+P-cat-big-late.-updatedAt                p1 first     34.1 med     23.1 max     34.1 n=20 200 total=10000+ 
+P-cat-big-late.-updatedAt                p2 first     38.2 med     24.0 max     38.2 n=20 200 total=None 
+P-cat-department.-updatedAt              p1 first    127.9 med    108.7 max    127.9 n=20 200 total=10000+ 
+P-cat-department.-updatedAt              p2 first     25.3 med     15.8 max     25.3 n=20 200 total=None 
+P-cat-mostly-additional.-updatedAt       p1 first    137.7 med    143.7 max    161.3 n=20 200 total=10000+ 
+P-cat-mostly-additional.-updatedAt       p2 first    317.8 med    154.9 max    317.8 n=20 200 total=None 
+P-term-none.-updatedAt                   p1 first    233.3 med     38.0 max    233.3 n=20 200 total=0 
+P-term-rare.-updatedAt                   p1 first     86.6 med     97.0 max    109.5 n=20 200 total=10000+ 
+P-term-rare.-updatedAt                   p2 first     47.1 med     21.1 max     47.1 n=20 200 total=None 
+P-term-termos.-updatedAt                 p1 first    317.9 med     90.5 max    317.9 n=20 200 total=10000+ 
+P-term-termos.-updatedAt                 p2 first     34.1 med     19.2 max     34.1 n=20 200 total=None 
+P-term-very-common-a.-updatedAt          p1 first     89.8 med     74.0 max     89.8 n=20 200 total=10000+ 
+P-term-very-common-a.-updatedAt          p2 first     25.5 med     17.6 max     25.5 n=20 200 total=None 
+P-term-very-common-b.-updatedAt          p1 first     95.7 med     94.6 max    108.2 n=20 200 total=10000+ 
+P-term-very-common-b.-updatedAt          p2 first     21.9 med     15.1 max     21.9 n=20 200 total=None 
+P-term-two-rare.-updatedAt               p1 first     63.7 med     38.5 max     63.7 n=20 200 total=0 
+P-term-two-other.-updatedAt              p1 first     38.2 med     40.5 max     44.2 n=20 200 total=0 
+P-term-two-common.-updatedAt             p1 first     52.2 med     48.8 max     58.5 n=20 200 total=10000+ 
+P-term-two-common.-updatedAt             p2 first     26.2 med     18.7 max     26.2 n=20 200 total=None 
+P-term-punct-1.-updatedAt                p1 first     39.0 med     40.5 max     43.8 n=20 200 total=0 
+P-term-punct-2.-updatedAt                p1 first     41.4 med     42.8 max     61.5 n=20 200 total=0 
+P-term-punct-3.-updatedAt                p1 first     41.8 med     40.6 max     44.5 n=20 200 total=0 
+P-term-punct-4.-updatedAt                p1 first     39.7 med     39.7 max     43.3 n=20 200 total=0 
+P-term-type-early.-updatedAt             p1 first    372.4 med     91.8 max    372.4 n=20 200 total=10000+ 
+P-term-type-early.-updatedAt             p2 first     45.5 med     24.4 max     45.5 n=20 200 total=None 
+P-term-type-late.-updatedAt              p1 first    289.7 med     74.5 max    289.7 n=20 200 total=10000+ 
+P-term-type-late.-updatedAt              p2 first     37.6 med     22.0 max     37.6 n=20 200 total=None 
+P-term-brand-common.-updatedAt           p1 first    672.7 med    328.4 max    672.7 n=20 200 total=10000+ >500
+P-term-brand-common.-updatedAt           p2 first     33.3 med     16.2 max     33.3 n=20 200 total=None 
+P-term-brand-mid.-updatedAt              p1 first    724.5 med    597.2 max    844.5 n=20 200 total=10000+ >500
+P-term-brand-mid.-updatedAt              p2 first     34.5 med     23.3 max     35.0 n=20 200 total=None 
+P-term-polish-lower.-updatedAt           p1 first    321.0 med     94.6 max    321.0 n=20 200 total=10000+ 
+P-term-polish-lower.-updatedAt           p2 first     37.1 med     18.0 max     37.1 n=20 200 total=None 
+P-term-polish-upper.-updatedAt           p1 first    107.3 med     96.3 max    111.9 n=20 200 total=10000+ 
+P-term-polish-upper.-updatedAt           p2 first     26.8 med     22.3 max     30.4 n=20 200 total=None 
+P-term-polish-title.-updatedAt           p1 first    103.3 med     95.5 max    121.6 n=20 200 total=10000+ 
+P-term-polish-title.-updatedAt           p2 first     25.2 med     22.9 max     31.3 n=20 200 total=None 
+P-term-word-correlated.-updatedAt        p1 first    432.0 med    428.2 max    524.3 n=20 200 total=10000+ >500
+P-term-word-correlated.-updatedAt        p2 first     35.6 med     16.5 max     35.6 n=20 200 total=None 
+P-combo-small-cat+common.-updatedAt      p1 first   8898.3 med   9585.8 max  12107.0 n= 3 200 total=0 FAIL
+P-combo-small-cat+drafts.-updatedAt      p1 first    100.3 med     86.5 max    100.3 n=20 200 total=0 
+P-combo-late-leaf+type.-updatedAt        p1 first   5735.8 med   5722.6 max   5735.8 n= 3 200 total=1061 FAIL
+P-combo-late-leaf+type.-updatedAt        p2 first   2837.9 med   2889.0 max   3012.7 n= 3 200 total=None FAIL
+P-combo-mid-cat+brand.-updatedAt         p1 first  12821.7 med  12805.1 max  12821.7 n= 3 200 total=0 FAIL
+P-combo-drafts.-updatedAt                p1 first     65.4 med     18.9 max     65.4 n=20 200 total=10000+ 
+P-combo-drafts.-updatedAt                p2 first     25.5 med     16.9 max     25.5 n=20 200 total=None 
+P-combo-published.-updatedAt             p1 first     37.8 med     28.0 max     37.8 n=20 200 total=10000+ 
+P-combo-published.-updatedAt             p2 first     21.2 med     16.6 max     25.9 n=20 200 total=None 
+P-combo-no-images.-updatedAt             p1 first    182.1 med     24.4 max    182.1 n=20 200 total=10000+ 
+P-combo-no-images.-updatedAt             p2 first     33.1 med     19.3 max     33.1 n=20 200 total=None 
+P-combo-no-images+brand.-updatedAt       p1 first   4360.4 med   4536.4 max   4702.9 n= 3 200 total=10000+ FAIL
+P-combo-no-images+brand.-updatedAt       p2 first    330.9 med     39.0 max    330.9 n=20 200 total=None 
+P-combo-no-images+rare.-updatedAt        p1 first    312.8 med    232.9 max    318.1 n=20 200 total=689 
+P-combo-no-images+rare.-updatedAt        p2 first    204.8 med    214.3 max    300.8 n=20 200 total=None 
+P-combo-no-images+dept.-updatedAt        p1 first   7571.5 med   6957.5 max   7571.5 n= 3 200 total=10000+ FAIL
+P-combo-no-images+dept.-updatedAt        p2 first   6491.2 med   6491.2 max   6811.1 n= 3 200 total=None FAIL
+P-combo-drafts+dept.-updatedAt           p1 first   4018.6 med   4062.7 max   4190.3 n= 3 200 total=10000+ FAIL
+P-combo-drafts+dept.-updatedAt           p2 first   4160.3 med   9331.9 max  13001.3 n= 3 200 total=None FAIL
+P-combo-dept+brand-common.-updatedAt     p1 first  22088.6 med  14366.1 max  22088.6 n= 3 200 total=0 FAIL
+P-combo-dept+word-correlated.-updatedAt  p1 first   3984.7 med   3984.7 max   4288.8 n= 3 200 total=0 FAIL
+P-combo-dept+type-early.-updatedAt       p1 first   2719.1 med   2822.1 max   2857.1 n= 3 200 total=0 FAIL
+O-default.-placedAt                      p1 first     42.2 med     14.9 max     42.2 n=20 200 total=10000+ 
+O-default.placedAt                       p1 first     14.2 med     12.6 max     14.2 n=20 200 total=10000+ 
+O-default.-total                         p1 first     42.5 med     14.9 max     42.5 n=20 200 total=10000+ 
+O-default.total                          p1 first     42.4 med     17.0 max     42.4 n=20 200 total=10000+ 
+O-status-paid                            p1 first     31.3 med     12.9 max     31.3 n=20 200 total=10000+ 
+O-status-delivered                       p1 first    119.8 med     15.8 max    119.8 n=20 200 total=10000+ 
+O-frag-qqzzxx                            p1 first     16.6 med     12.7 max     16.6 n=20 200 total=0 
+O-frag-#!#                               p1 first  13315.4 med   5936.2 max  13315.4 n= 3 200 total=0 FAIL
+O-frag----                               p1 first   6198.3 med   6039.6 max   6198.3 n= 3 200 total=0 FAIL
+O-frag-a.b                               p1 first    173.1 med    117.9 max    173.1 n=20 200 total=10000+ 
+O-frag-ab-cd                             p1 first     15.3 med     12.4 max     15.9 n=20 200 total=0 
+O-frag-ąęś                               p1 first     13.3 med     11.4 max     13.3 n=20 200 total=0 
+O-frag-kowal                             p1 first    176.9 med     65.0 max    176.9 n=20 200 total=10000+ 
+O-frag-ann                               p1 first    139.7 med    144.1 max    158.5 n=20 200 total=10000+ 
+O-frag-example                           p1 first     22.6 med     21.2 max     26.0 n=20 200 total=10000+ 
+O-frag-kaczmarek                         p1 first    649.8 med    495.1 max    649.8 n=20 200 total=10000+ >500
+O-frag-kopczyński                        p1 first    185.9 med     32.8 max    185.9 n=20 200 total=1499 
+O-frag-909                               p1 first    344.4 med     59.2 max    344.4 n=20 200 total=10000+ 
+O-frag-kaczmarek+delivered               p1 first    675.3 med    476.1 max    675.3 n=20 200 total=10000+ >500
+O-number                                 p1 first     17.5 med     11.6 max     17.5 n=20 200 total=1 
+O-email                                  p1 first     32.9 med     12.2 max     32.9 n=20 200 total=180 
+O-range-day+delivered                    p1 first     35.1 med     12.7 max     35.1 n=20 200 total=8933 
+O-refund-pending                         p1 first     28.2 med     13.2 max     28.2 n=20 200 total=8919 
+O-refund-overdue                         p1 first     12.7 med     12.2 max     13.7 n=20 200 total=1118 
+C-default.-lastOrderAt                   p1 first     57.5 med     13.7 max     57.5 n=20 200 total=10000+ 
+C-default.name                           p1 first     20.7 med     14.1 max     20.7 n=20 200 total=10000+ 
+C-default.-orderCount                    p1 first     19.3 med     13.6 max     25.4 n=20 200 total=10000+ 
+C-default.-paidGross                     p1 first     13.5 med     12.8 max     14.8 n=20 200 total=10000+ 
+C-frag-qqzzxx                            p1 first     17.1 med     11.3 max     17.1 n=20 200 total=0 
+C-frag-#!#                               p1 first   2541.7 med   2541.7 max   2602.1 n= 3 200 total=0 FAIL
+C-frag----                               p1 first   2150.4 med   2150.4 max   2189.5 n= 3 200 total=0 FAIL
+C-frag-a.b                               p1 first     81.4 med     44.9 max     81.4 n=20 200 total=10000+ 
+C-frag-ab-cd                             p1 first     14.8 med     11.2 max     18.6 n=20 200 total=0 
+C-frag-ąęś                               p1 first     18.0 med     12.9 max     18.0 n=20 200 total=0 
+C-frag-kowal                             p1 first     60.1 med     31.1 max     60.1 n=20 200 total=10000+ 
+C-frag-ann                               p1 first     34.7 med     30.8 max     38.7 n=20 200 total=10000+ 
+C-frag-example                           p1 first     18.3 med     17.7 max     22.1 n=20 200 total=10000+ 
+C-frag-mazurek                           p1 first     42.1 med     20.1 max     42.1 n=20 200 total=2007 
+C-frag-domagała                          p1 first     27.5 med     19.6 max     27.5 n=20 200 total=1210 
+C-full-email                             p1 first    315.9 med     32.6 max    315.9 n=20 200 total=1 
+X-discount-codes                         p1 first     49.1 med     21.9 max     49.1 n=20 200 total=17 
+X-discount-codes-active                  p1 first     20.3 med     10.8 max     20.3 n=20 200 total=2 
+X-category-counts                        p1 first     59.2 med     22.5 max     59.2 n=20 200 total=None 
+X-dashboard                              p1 first    128.8 med     24.4 max    128.8 n=20 200 total=None 
+X-stock-low                              p1 first     87.4 med     15.9 max     87.4 n=20 200 total=10000+ 
+X-stock-low                              p2 first     70.8 med     14.4 max     70.8 n=20 200 total=None 
+X-stock-out                              p1 first     60.0 med     16.7 max     60.0 n=20 200 total=10000+ 
+X-stock-out                              p2 first     45.9 med     14.4 max     45.9 n=20 200 total=None 
+X-prices-dept                            p1 first    131.7 med    107.5 max    131.7 n=20 200 total=10000+ 
+X-prices-dept                            p2 first     42.7 med     17.1 max     42.7 n=20 200 total=None 
+X-stock-dept                             p1 first    123.4 med    110.4 max    132.8 n=20 200 total=10000+ 
+X-stock-dept                             p2 first     26.4 med     14.2 max     26.4 n=20 200 total=None 
