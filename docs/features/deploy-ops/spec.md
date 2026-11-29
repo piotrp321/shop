@@ -271,6 +271,9 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     renderuje chart (lista z tego samego renderu, więc nowy workload dostaje regułę sam), przy obecnych metrykach
     klastra (`kube_node_info`), żeby cisza całego klastra była tylko `ClusterSilent`. Workload świadomie zeskalowany do
     zera (`restore`) nie odpala części o replikach.
+  - `IndexingReplicasAboveMaximum` (`warning`): przez 10 min `worker-indexing` ma więcej replik (`kube_deployment_spec_replicas`)
+    niż `workers.indexing.maxReplicas` tego samego renderu chartu (repliki zmienione w locie przez `indexing-scale`, a potem
+    wdrożenie obniżyło maksimum; Argo CD tych replik nie przywraca).
 
   Powiadomienia: punkt kontaktowy e-mail w Alertmanagerze Grafany, domyślny w drzewie powiadomień (krok runbooka
   „użytkownik”). Świadomy `restore` i planowane

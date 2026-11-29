@@ -181,7 +181,9 @@ IndexDocuments {
   --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu to `workers.indexing.replicas` chartu;
   na serwerze zmienia ją w każdej chwili, także w trakcie przebudowy, `make -C infra/k8s indexing-scale REPLICAS=<n>` do
   `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle, ile mieści budżet węzła), a Argo CD tych replik nie
-  przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Worker nie
+  przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
+  workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
+  `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
   obsługuje `outbox`, `events` ani transportów Postgresa, więc długa kolejka przebudowy nie opóźnia zdarzeń sklepu
   (webhooków, wygaszania zamówień). Każdy transport poza `failed` ma konsumenta (test chartu); nowy transport i worker trafiają
   do compose i chartu w tym samym PR co definicja transportu w `messenger.yaml` (`infra/k8s/CLAUDE.md`): transporty
