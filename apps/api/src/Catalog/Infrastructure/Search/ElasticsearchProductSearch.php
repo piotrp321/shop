@@ -19,12 +19,16 @@ use Elastic\Elasticsearch\Client;
  * A listing is one `_msearch` ({@see ProductSearchQuery}); a group of facets with more tokens than the size of terms
  * takes two more. An error of any part is the error of the whole listing (503 for a transient one, 500 otherwise),
  * never a listing with some facets missing.
+ *
+ * Reads only through the published alias of the alias, only with searches: its filter (`status: published`) is applied by
+ * Elasticsearch to every search, while a read by id (GET, mget) would bypass it (docs/features/admin-queries/spec.md, D13).
  */
 final readonly class ElasticsearchProductSearch implements ProductSearch
 {
     /**
-     * @param int $maxResultWindow the index.max_result_window of the index (Elasticsearch's default is 10 000)
-     * @param int $termsSize       the size of a terms aggregation over the tokens ({@see ProductSearchQuery::TERMS_SIZE})
+     * @param string $alias           the alias of the product index; the searches go to its published alias
+     * @param int    $maxResultWindow the index.max_result_window of the index (Elasticsearch's default is 10 000)
+     * @param int    $termsSize       the size of a terms aggregation over the tokens ({@see ProductSearchQuery::TERMS_SIZE})
      */
     public function __construct(
         private Client $client,
@@ -134,7 +138,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             $body[] = new \stdClass();
             $body[] = $search;
         }
-        $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => $this->alias, 'body' => $body]))->asArray();
+        $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();
         $parts = $response['responses'] ?? null;
         if (!\is_array($parts) || !array_is_list($parts) || \count($parts) !== \count($searches)) {
             throw new SearchIndexError('Elasticsearch returned a multi search response without a response for every search.');

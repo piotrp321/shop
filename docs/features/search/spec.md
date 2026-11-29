@@ -59,6 +59,7 @@ Poza zakresem:
 | M6 | Fasety korzystają z natywnego request cache Elasticsearcha (żądania `size: 0`, unieważniane przy odświeżeniu); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
 | M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash` albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian, w tym przy zajętej blokadzie przebudowy. Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
 | M8 | Wymagania W8 i W9 bez zmian. Etap B nie buduje materializowanych faset; gdy pomiar na worf.pl pokaże, że model ich nie spełnia, etap kończy się raportem z wariantami i decyzją właściciela. |
+| M9 | Sklep czyta wyłącznie przez alias `<alias>-published` (filtr `term` `status: published`, ten sam indeks co `<alias>`) i tylko wyszukiwaniem (`_msearch`, `_search`, `_count`): Elasticsearch nakłada filtr aliasu na każde wyszukiwanie, a odczyt po identyfikatorze (GET, `mget`) by go ominął. Nowy indeks aliasu ma oba aliasy od początku, `setup` dodaje brakujący alias opublikowany do indeksu aliasu, a przebudowa (synchroniczna i `--async`) przepina oba w jednym żądaniu `_aliases`. Czytelnicy, którzy muszą widzieć szkice (przebudowa poddrzewa kategorii, liczba dokumentów, zapisy), zostają na `<alias>`. Warunek `status: published` w zapytaniu zostaje. Test `ElasticsearchClientUsersTest` wymienia klasy z klientem Elasticsearcha (`docs/features/admin-queries/spec.md`, D13). |
 
 ## Przepływ danych
 
@@ -100,7 +101,7 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 
 | Pole | Typ | Treść |
 |---|---|---|
-| `name` | `text` z analizatorem `polish_text`, podpola `name.sort` (`keyword` z normalizerem: małe litery, `asciifolding`) i `name.folded` | nazwa |
+| `name` | `text` z analizatorem `polish_text`, podpola `name.sort` (`keyword` z normalizerem: małe litery, `asciifolding`), `name.folded` i `name.ng` (`text`, `norms: false`, analizator `name_ngram`: tokenizer `ngram` 2–3 znaki z `token_chars: []`, filtr `lowercase`; fraza listy panelu jako `match_phrase`, `docs/features/admin-queries/spec.md`, D15) | nazwa |
 | `category_names` | `text` z `polish_text`, podpole `folded` | nazwy kategorii produktu i ich przodków |
 | `short_description` | `text` z `polish_text`, podpole `folded` | krótki opis |
 | `variants` | `nested` (jeden poziom) | jeden obiekt na wariant: `gross` (`long`, brak przy braku ceny), `purchasable` (`boolean`), `options` (`keyword`, pary `<oś>␟<wartość>`, separator U+001F), `axes` (`keyword`, `index: false`, osie wariantu). Czytane tylko przez warunki i agregacje, w których cena musi należeć do tego samego wariantu co opcja, i przez fasetę osi z kilkoma wartościami jednej osi |
@@ -113,6 +114,7 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `max_gross` | `long` | najwyższa cena wariantów możliwych do kupienia; brak jak wyżej |
 | `sort_path` | `keyword`, nieindeksowane (`index: false`) | identyfikatory ścieżki głównej kategorii od korzenia połączone `/`; klucz sortowania indeksu (M3) |
 | `status` | `keyword` | `published` albo `draft`; każde zapytanie sklepu dopasowuje tylko `published` |
+| `name_order`, `updated_at`, `has_images` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean` | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`), chwila zmiany, lista zdjęć niepusta (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
 Pozostałe pola (`id`, `version`, `slug`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
 kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
@@ -181,7 +183,7 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
 #### Zapisy w trakcie przebudowy (W19a, M5)
 
 - Przebudowa tworzy nowy indeks razem z aliasem `<alias>-rebuild` (jedno żądanie, przed odczytem pierwszej paczki)
-  i zdejmuje go w tym samym żądaniu `_aliases`, które przepina `<alias>`. Nieudana przebudowa usuwa nowy indeks razem
+  i zdejmuje go w tym samym żądaniu `_aliases`, które przepina `<alias>` i `<alias>-published` (M9). Nieudana przebudowa usuwa nowy indeks razem
   z aliasem. Po awarii procesu alias zostaje na osieroconym indeksie (wypisuje go `setup`), więc zapisy trafiają tam
   bez szkody; kolejna przebudowa najpierw zdejmuje `<alias>-rebuild` z każdego indeksu (najwyżej jedna przebudowa
   naraz: blokada przebudowy).
@@ -759,7 +761,7 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   przy dużym ruchu rezerwacji (CHECKOUT) to obciążenie workera. Bez kolejkowania i łączenia zmian.
 - Przynależność do filtrów ceny i dostępności jest ewentualnie spójna (reindeksacja + do 60 s TTL Varnisha).
 - Dokumenty szkiców zostają w indeksie (tombstone): indeks rośnie o szkice, a każde nowe zapytanie sklepu musi mieć
-  filtr `published` (bez niego pokazałoby szkice; pilnują tego testy listy i faset).
+  filtr `published` (bez niego pokazałoby szkice; pilnują tego testy listy i faset oraz filtr aliasu `<alias>-published`, M9).
 - Wersja dokumentu z zegara: przy kilku workerach na różnych hostach przesunięcie zegarów może przepuścić starszy
   odczyt; skutek naprawia następna zmiana albo przebudowa.
 - Indeks ma jeden shard (M3) i jest to niezmiennik, który pilnuje kod (stała w definicji), nie konfiguracja. Pierwszy przebieg

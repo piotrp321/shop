@@ -16,7 +16,7 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   argumenty PHPUnit w `PHPUNIT_ARGS`, np. `make -C apps/api test-unit PHPUNIT_ARGS='--filter CartTest'`.
   CI uruchamia suity `unit`, `integration`, `demo-data`, `demo-data-orders` i `functional` z `phpunit.dist.xml` po
   nazwie, w osobnych częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi
-- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (alias `products` i indeks, jeśli ich nie ma)
+- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
   i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
   kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
@@ -371,7 +371,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   trasy i unieważnianie po zmianie danych (zdarzenie i konsument wołający `StorefrontCache`). Bez tego zmiana danych
   nie będzie widoczna w sklepie przed końcem `max-age`/`s-maxage`.
 - Indeks wyszukiwania (Elasticsearch, alias `products`) należy do Catalog (`docs/features/search/spec.md`). Szkic
-  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Zapis dokumentu robi
+  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Sklep czyta wyłącznie
+  wyszukiwaniem (`_msearch`, `_search`, `_count`) przez alias `products-published` z filtrem na status (odczyt po
+  identyfikatorze go omija); klasa z klientem Elasticsearcha jest na liście `ElasticsearchClientUsersTest`, a czytelnik,
+  który musi widzieć szkice, zostaje na `products` (`docs/features/search/spec.md`, M9). Zapis dokumentu robi
   tylko `ProductIndexing::reindex` z wersją zewnętrzną (`external_gte`, znacznik czasu pobrany przed odczytem), więc
   zapis starszego odczytu po nowszym nic nie zmienia. Catalog nie importuje Cart, Pricing ani Inventory.
 - Pliki (zdjęcia produktów) przez Flysystem na Garage, prywatny bucket. Nigdy na lokalny dysk kontenera.

@@ -139,7 +139,12 @@ dodatkowo `updated_at` i to, czy lista zdjęć jest pusta, z tego samego wiersza
 - **D11.** Kolejność `name_order, id` jest identyczna z `ORDER BY name, id` PostgreSQL (glibc): na 10 000 191 nazwach
   i 65 trudnych napisach nie ma ani jednego odwrócenia. `lowercase` Elasticsearcha równa się `lower()` PostgreSQL dla
   wszystkich znaków z nazw. Test korpusu porównuje oba porządki i wielkość liter, więc zmiana glibc albo ICU w obrazach
-  łamie go od razu.
+  łamie go od razu. Granica pomiaru: porządek jest identyczny dla nazw z literami, cyframi, spacją i znakami ASCII
+  ``! " # $ % & ' ( ) * , - . / : ; ? @ [ \ ] _``. Nazwy ze znakami ``+ < = > ^ ` { | } ~``, ze znakami ``° © ® § ¶ • – — … « » × ÷``,
+  z niewidoczną spacją (U+200B), z twardą spacją i z emoji albo strzałkami w środku tekstu glibc porządkuje inaczej niż
+  ICU `und-u-ka-shifted` (glibc pomija je na pierwszych poziomach jak spację, ICU traktuje część jako litery);
+  `SharedIndexCorpusTest` przypina obie listy. Skutek: kolejność listy z indeksu różni się od kolejności z PostgreSQL
+  tylko dla takich nazw, a kursor kontynuuje się według porządku ścieżki, która go czyta.
 - **D15.** N-gramy, natywny `wildcard` i `keyword` dają na całym katalogu te same liczby i zbiory co `ILIKE`. N-gramy
   są najszybsze (maks. 86 ms wobec 641 ms `wildcard` i 530 ms `keyword`) i nie potrzebują nazwy małymi literami
   w `_source`. Koszt: 822 MiB pola przy 10 mln. Kolejne n-gramy frazy na kolejnych pozycjach odtwarzają podciąg, więc
