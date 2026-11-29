@@ -1,0 +1,33 @@
+P4: 3 runs without and 3 with the panel; shop 15 listings/s and 5 carts/s
+                                   requests  failed  dropped   p50 ms   p95 ms   p99 ms   max ms
+without shop listings run 1            2701       0        0     33.5    198.8    335.5    749.8
+without shop listings run 2            2701       0        0     31.8    206.4    360.2      588
+without shop listings run 3            2701       0        0     31.6    196.7    369.9    584.4
+without shop carts run 1               3604       0        0     22.2     32.8     51.9    179.6
+without shop carts run 2               3604       0        0       21     29.9     43.6     89.8
+without shop carts run 3               3604       0        0       21     29.6     43.7     96.4
+with shop listings run 1               2700       0        0     77.3    377.8    692.8   1786.6
+with shop listings run 2               2700       0        0     77.4    368.9    667.6   1247.8
+with shop listings run 3               2701       0        0     77.1    385.8    716.5   1983.9
+with shop carts run 1                  3604       0        0     41.2     86.8    149.2    478.6
+with shop carts run 2                  3604       0        0     41.4     86.1    150.1    253.8
+with shop carts run 3                  3604       0        0     41.3     84.8    155.9    381.8
+
+The median of the runs; the spread without the panel is the highest minus the lowest run (the criterion: the difference of the medians is not above it)
+  shop listings p50_ms   without 31.8 ms (spread 1.9), with 77.3 ms, difference +45.5 ms: ABOVE the spread; D7 limit 5.0 ms: ABOVE
+  shop listings p95_ms   without 198.8 ms (spread 9.7), with 377.8 ms, difference +179 ms: ABOVE the spread; D7 limit 19.9 ms: ABOVE
+  shop listings p99_ms   without 360.2 ms (spread 34.4), with 692.8 ms, difference +332.6 ms: ABOVE the spread; D7 limit 68.8 ms: ABOVE
+  shop carts    p50_ms   without 21 ms (spread 1.2), with 41.3 ms, difference +20.3 ms: ABOVE the spread; D7 limit 5.0 ms: ABOVE
+  shop carts    p95_ms   without 29.9 ms (spread 3.2), with 86.1 ms, difference +56.2 ms: ABOVE the spread; D7 limit 10.0 ms: ABOVE
+  shop carts    p99_ms   without 43.7 ms (spread 8.3), with 150.1 ms, difference +106.4 ms: ABOVE the spread; D7 limit 16.6 ms: ABOVE
+P4 (difference of the medians within the spread without the panel) not met: shop listings p50_ms, shop listings p95_ms, shop listings p99_ms, shop carts p50_ms, shop carts p95_ms, shop carts p99_ms
+P4 (D7: difference within the largest of 2 x the spread, 10% of the median, 5 ms for p50 and 10 ms for p95 and p99) not met: shop listings p50_ms, shop listings p95_ms, shop listings p99_ms, shop carts p50_ms, shop carts p95_ms, shop carts p99_ms
+P4 (the shop has no failed request, 5xx or 409 or 429 or other 4xx, and no dropped request, in both variants) met
+
+Load of PostgreSQL and of the containers per run (counters over the run; sessions and CPU sampled every 5 s)
+  without run 1: {"active_sessions_avg": 1.08, "active_sessions_max": 2, "blks_hit": 6188923, "blks_read": 21677, "cpu_percent_avg": {"api": 46.5, "elasticsearch": 100.2, "postgres": 21.6}, "io_read_bytes": 174325760, "io_reads": 21280, "temp_bytes": 0, "wal_bytes": 3309162, "xact_commit": 37424}
+  without run 2: {"active_sessions_avg": 1.19, "active_sessions_max": 2, "blks_hit": 6189029, "blks_read": 32009, "cpu_percent_avg": {"api": 44.5, "elasticsearch": 107.2, "postgres": 20.5}, "io_read_bytes": 259686400, "io_reads": 31700, "temp_bytes": 0, "wal_bytes": 1345609, "xact_commit": 37412}
+  without run 3: {"active_sessions_avg": 1.12, "active_sessions_max": 2, "blks_hit": 6190038, "blks_read": 32940, "cpu_percent_avg": {"api": 42.5, "elasticsearch": 96.6, "postgres": 20.1}, "io_read_bytes": 260931584, "io_reads": 31851, "temp_bytes": 0, "wal_bytes": 5441402, "xact_commit": 37395}
+  with run 1: {"active_sessions_avg": 3.42, "active_sessions_max": 5, "blks_hit": 88081513, "blks_read": 6802786, "cpu_percent_avg": {"api": 231.6, "elasticsearch": 234.4, "postgres": 247.3}, "io_read_bytes": 55233167360, "io_reads": 1514235, "temp_bytes": 0, "wal_bytes": 2623439, "xact_commit": 120574}
+  with run 2: {"active_sessions_avg": 3.35, "active_sessions_max": 6, "blks_hit": 88510542, "blks_read": 6693619, "cpu_percent_avg": {"api": 224.2, "elasticsearch": 227.4, "postgres": 239.4}, "io_read_bytes": 54371917824, "io_reads": 1546715, "temp_bytes": 0, "wal_bytes": 1590318, "xact_commit": 122428}
+  with run 3: {"active_sessions_avg": 3.5, "active_sessions_max": 6, "blks_hit": 87762967, "blks_read": 6821743, "cpu_percent_avg": {"api": 227.9, "elasticsearch": 218.9, "postgres": 259.3}, "io_read_bytes": 55452581888, "io_reads": 1476391, "temp_bytes": 0, "wal_bytes": 2818046, "xact_commit": 122284}

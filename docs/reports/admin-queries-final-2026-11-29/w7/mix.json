@@ -1,0 +1,386 @@
+{
+ "schema": 1,
+ "api": "http://localhost:28302",
+ "seed": 7,
+ "generated_at": "2026-11-29T10:25:37Z",
+ "seconds": 215.6,
+ "api_calls": 784,
+ "weights": {
+  "products_default": 8,
+  "products_deep": 4,
+  "products_phrase_none": 2,
+  "products_phrase_type": 4,
+  "products_phrase_brand": 3,
+  "products_phrase_common": 3,
+  "products_phrase_twochar": 3,
+  "products_phrase_punct": 1,
+  "products_phrase_polish": 2,
+  "products_category_small": 4,
+  "products_category_medium": 4,
+  "products_category_big": 3,
+  "products_category_department": 2,
+  "products_combo": 6,
+  "products_drafts": 2,
+  "products_no_images": 2,
+  "prices": 4,
+  "stock": 4,
+  "orders_default": 6,
+  "orders_status": 3,
+  "orders_deep": 2,
+  "orders_fragment": 4,
+  "orders_punct": 1,
+  "orders_number_email": 2,
+  "orders_range": 2,
+  "orders_refunds": 1,
+  "customers_default": 3,
+  "customers_deep": 1,
+  "customers_fragment": 3,
+  "customers_punct": 1,
+  "discount_codes": 2,
+  "promotions": 1,
+  "dashboard": 3,
+  "categories_counts": 1
+ },
+ "worst": [
+  "products_category_small",
+  "products_phrase_type",
+  "products_phrase_twochar",
+  "products_phrase_punct",
+  "orders_punct",
+  "customers_punct",
+  "products_combo"
+ ],
+ "notes": {
+  "names_sampled": 120,
+  "pools": {
+   "types": 59,
+   "brands": 47,
+   "models": 178
+  },
+  "phrase_classes": {
+   "none": 0,
+   "rare": 0,
+   "medium": 0,
+   "common": 40
+  },
+  "category_classes": {
+   "empty": 0,
+   "small": 36,
+   "medium": 1,
+   "big": 136,
+   "department": 7
+  },
+  "empty_classes": [
+   "products_phrase_rare",
+   "products_category_empty"
+  ]
+ },
+ "classes": {
+  "products_default": [
+   "/api/v1/admin/products?sort=name",
+   "/api/v1/admin/products?sort=name&perPage=100",
+   "/api/v1/admin/products?sort=-name",
+   "/api/v1/admin/products?sort=-name&perPage=100",
+   "/api/v1/admin/products?sort=-updatedAt",
+   "/api/v1/admin/products?sort=-updatedAt&perPage=100",
+   "/api/v1/admin/products?sort=updatedAt",
+   "/api/v1/admin/products?sort=updatedAt&perPage=100"
+  ],
+  "products_deep": [
+   "/api/v1/admin/products?sort=name&perPage=100&after=eyJzIjoibmFtZSIsInYiOiJBdGxhcyBzemxha8OzdyBCYWx2aXNlbiBaYXRva2EgMzAwIiwiaSI6ImZlNzM1YjU4LTgxMmQtNTRkNy04YjIyLTc3NWY3YjliZTkzMSJ9",
+   "/api/v1/admin/products?sort=name&perPage=100&after=eyJzIjoibmFtZSIsInYiOiJBdGxhcyBzemxha8OzdyBDYWx2YXZvbiBXeWRyYSA0NTAgUHJvIiwiaSI6IjY4MjJiN2U4LTQxZWItNWQwNy1hNGJmLTRmY2MwZTM1OTQ5NyJ9",
+   "/api/v1/admin/products?sort=-updatedAt&perPage=100&after=eyJzIjoiLXVwZGF0ZWRBdCIsInYiOiIyMDI2LTExLTI0VDE5OjE0OjE0LjAwMDAwMCswMDowMCIsImkiOiI2ZmQ5ZWY1Zi1kYTE4LTVjYTQtOTQyNi0zMTFhMGM3OTdmZmIifQ",
+   "/api/v1/admin/products?sort=-updatedAt&perPage=100&after=eyJzIjoiLXVwZGF0ZWRBdCIsInYiOiIyMDI2LTExLTIxVDAzOjM1OjQ4LjAwMDAwMCswMDowMCIsImkiOiJjZWY1ZWIzNy01NTMzLTUwMWUtODU1My1jN2I4OGE5OGExZDgifQ"
+  ],
+  "products_phrase_none": [
+   "/api/v1/admin/products?q=zzqqxx",
+   "/api/v1/admin/products?q=qqzzxx",
+   "/api/v1/admin/products?q=nie+ma+takiego"
+  ],
+  "products_phrase_type": [
+   "/api/v1/admin/products?q=sanda%C5%82y&sort=name",
+   "/api/v1/admin/products?q=bluza&sort=name",
+   "/api/v1/admin/products?q=koszulka&sort=name",
+   "/api/v1/admin/products?q=baton&sort=-updatedAt",
+   "/api/v1/admin/products?q=k%C4%85piel%C3%B3wki&sort=-updatedAt",
+   "/api/v1/admin/products?q=kijki&sort=name",
+   "/api/v1/admin/products?q=siatka&sort=-updatedAt",
+   "/api/v1/admin/products?q=torba&sort=-updatedAt",
+   "/api/v1/admin/products?q=bie%C5%BCnia&sort=name",
+   "/api/v1/admin/products?q=talerze&sort=-updatedAt",
+   "/api/v1/admin/products?q=zegarek&sort=-updatedAt",
+   "/api/v1/admin/products?q=smar&sort=name"
+  ],
+  "products_phrase_brand": [
+   "/api/v1/admin/products?q=kinesiotaping&sort=-updatedAt",
+   "/api/v1/admin/products?q=oporowe&sort=name",
+   "/api/v1/admin/products?q=boravin&sort=name",
+   "/api/v1/admin/products?q=biegowa&sort=name",
+   "/api/v1/admin/products?q=turystyczna&sort=name",
+   "/api/v1/admin/products?q=marvadek&sort=-updatedAt",
+   "/api/v1/admin/products?q=g%C3%B3rska&sort=name",
+   "/api/v1/admin/products?q=palriren&sort=-updatedAt",
+   "/api/v1/admin/products?q=pi%C5%82karskie&sort=name",
+   "/api/v1/admin/products?q=startowe&sort=-updatedAt",
+   "/api/v1/admin/products?q=trekkingowa&sort=-updatedAt",
+   "/api/v1/admin/products?q=janlasen&sort=-updatedAt"
+  ],
+  "products_phrase_common": [
+   "/api/v1/admin/products?q=zanviten&sort=-updatedAt",
+   "/api/v1/admin/products?q=ster&sort=-name",
+   "/api/v1/admin/products?q=yarigen&sort=-name",
+   "/api/v1/admin/products?q=havmidek&sort=-updatedAt",
+   "/api/v1/admin/products?q=nurkowania&sort=-name",
+   "/api/v1/admin/products?q=marvarok&sort=-name",
+   "/api/v1/admin/products?q=galrofen&sort=updatedAt",
+   "/api/v1/admin/products?q=emoven&sort=-updatedAt",
+   "/api/v1/admin/products?q=tempo&sort=name",
+   "/api/v1/admin/products?q=lornaren&sort=-name",
+   "/api/v1/admin/products?q=pro",
+   "/api/v1/admin/products?q=ka",
+   "/api/v1/admin/products?q=ra",
+   "/api/v1/admin/products?q=ter"
+  ],
+  "products_phrase_twochar": [
+   "/api/v1/admin/products?q=qx&sort=name",
+   "/api/v1/admin/products?q=zx&sort=name",
+   "/api/v1/admin/products?q=xq&sort=-updatedAt",
+   "/api/v1/admin/products?q=jj&sort=-updatedAt",
+   "/api/v1/admin/products?q=ka&sort=name",
+   "/api/v1/admin/products?q=ra&sort=name",
+   "/api/v1/admin/products?q=er&sort=name"
+  ],
+  "products_phrase_punct": [
+   "/api/v1/admin/products?q=%23%21%23",
+   "/api/v1/admin/products?q=---",
+   "/api/v1/admin/products?q=a.b",
+   "/api/v1/admin/products?q=ab-cd",
+   "/api/v1/admin/products?q=%23%21%23",
+   "/api/v1/admin/products?q=%28%2A%29"
+  ],
+  "products_phrase_polish": [
+   "/api/v1/admin/products?q=%C5%BCuraw",
+   "/api/v1/admin/products?q=%C5%BBURAW",
+   "/api/v1/admin/products?q=%C5%81%C3%B3d%C5%BA",
+   "/api/v1/admin/products?q=%C4%85%C4%99%C5%9B",
+   "/api/v1/admin/products?q=%C4%84%C4%98%C5%9A",
+   "/api/v1/admin/products?q=za%C5%BC%C3%B3%C5%82%C4%87"
+  ],
+  "products_category_small": [
+   "/api/v1/admin/products?category=65c200e9-5634-5413-a515-0f94e28bef34&sort=name",
+   "/api/v1/admin/products?category=19b465a8-8132-5a41-abb4-b81c90a69103&sort=-updatedAt",
+   "/api/v1/admin/products?category=1c5a1382-e614-5308-a662-49614547d08d&sort=name",
+   "/api/v1/admin/products?category=3e49073d-3b41-5c15-8b84-710b672e3b24&sort=-name",
+   "/api/v1/admin/products?category=d8db2ee0-5605-5e61-8788-c3df42b6a7fb&sort=updatedAt",
+   "/api/v1/admin/products?category=bc18f6f0-fcc5-5e7f-bd57-08945163c1ee&sort=name",
+   "/api/v1/admin/products?category=ba4b38e4-d326-51ce-8bb1-91ac791e3cc5&sort=updatedAt",
+   "/api/v1/admin/products?category=dc038372-ef77-5ed5-83db-a141bf649103&sort=name",
+   "/api/v1/admin/products?category=8114f947-c901-5ec4-a342-8680b736d727&sort=-updatedAt",
+   "/api/v1/admin/products?category=13dea1d9-d7ee-52f5-a20b-0761e4bff032&sort=-updatedAt",
+   "/api/v1/admin/products?category=266c5e49-3e83-5a60-98d2-e2e142d46edb&sort=-name",
+   "/api/v1/admin/products?category=64531934-c33c-5ae7-8d7a-94cbb3961c8d&sort=name"
+  ],
+  "products_category_medium": [
+   "/api/v1/admin/products?category=592d133b-169f-5d84-b197-b877925beda1&sort=-name"
+  ],
+  "products_category_big": [
+   "/api/v1/admin/products?category=263ac5d1-7e52-5ec8-bbe0-0db1b8ee1d37&sort=updatedAt",
+   "/api/v1/admin/products?category=b0ed1cc4-90db-5613-893f-18c7ea01a680&sort=updatedAt",
+   "/api/v1/admin/products?category=12feeac5-837f-5d48-98fd-621b45298787&sort=updatedAt",
+   "/api/v1/admin/products?category=e8c18c90-891d-5c38-bb73-5543a35a733b&sort=-updatedAt",
+   "/api/v1/admin/products?category=32b216b0-5c10-5324-ae8d-506334daa25e&sort=-name",
+   "/api/v1/admin/products?category=865e162c-7fc4-55c7-84f2-39f301865e39&sort=updatedAt",
+   "/api/v1/admin/products?category=dc12d069-67b5-5cfc-9734-cfbb916735d3&sort=-updatedAt",
+   "/api/v1/admin/products?category=1e458f55-1552-5eac-bffe-411c91036786&sort=updatedAt",
+   "/api/v1/admin/products?category=5c59f270-bc3a-589c-b59f-7cb5ffab69f4&sort=-updatedAt",
+   "/api/v1/admin/products?category=2d2c640f-4ea6-5539-b375-fc161e7936b7&sort=name",
+   "/api/v1/admin/products?category=f4e75bdd-1644-5d47-ba9b-9cbbac702ee5&sort=-updatedAt",
+   "/api/v1/admin/products?category=a9edcf8a-8f67-598f-8e19-9680587be9a1&sort=name"
+  ],
+  "products_category_department": [
+   "/api/v1/admin/products?category=7969b4c8-53cc-5260-aa5c-ea0e92fdeab9&sort=-updatedAt",
+   "/api/v1/admin/products?category=fb2be761-1a8c-5d94-9c3f-2917db623644&sort=-updatedAt",
+   "/api/v1/admin/products?category=6f62a979-6012-5f5a-a39b-13948746e108&sort=-updatedAt",
+   "/api/v1/admin/products?category=492f4a2e-2d1b-5ea7-ae33-c0101cd720ea&sort=name",
+   "/api/v1/admin/products?category=8c10569a-2f29-539a-b2ec-ae97f68410a7&sort=updatedAt",
+   "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=updatedAt",
+   "/api/v1/admin/products?category=f88bf6cc-a54d-5473-8aae-47a57bc51304&sort=name"
+  ],
+  "products_combo": [
+   "/api/v1/admin/products?sort=-updatedAt&images=none&q=treningowa",
+   "/api/v1/admin/products?sort=name&category=dad8249a-d4d2-5f77-a4ed-c20fad01e574&q=siatka",
+   "/api/v1/admin/products?sort=name&images=none&q=szczeg%C3%B3%C5%82owa",
+   "/api/v1/admin/products?sort=-updatedAt&category=dad8249a-d4d2-5f77-a4ed-c20fad01e574&status=draft",
+   "/api/v1/admin/products?sort=name&category=274c86ed-b705-5b5b-8f57-b13b40454891&q=pro",
+   "/api/v1/admin/products?sort=name&images=none&q=treningowa",
+   "/api/v1/admin/products?sort=name&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+   "/api/v1/admin/products?sort=-updatedAt&category=3e49073d-3b41-5c15-8b84-710b672e3b24&q=shaker",
+   "/api/v1/admin/products?sort=-updatedAt&images=none&category=c0e422fd-b002-56d0-bfda-f15645a0fd56",
+   "/api/v1/admin/products?sort=name&images=none&category=cba69693-5bac-5f63-9a03-afda4e98456f",
+   "/api/v1/admin/products?sort=-updatedAt&category=9c5e2afb-1a3c-50dc-89d8-58cbc018ebb7&status=draft",
+   "/api/v1/admin/products?sort=-updatedAt&images=none&q=proteinowy"
+  ],
+  "products_drafts": [
+   "/api/v1/admin/products?status=draft&sort=name",
+   "/api/v1/admin/products?status=published&sort=name",
+   "/api/v1/admin/products?status=draft&sort=-updatedAt",
+   "/api/v1/admin/products?status=published&sort=-updatedAt"
+  ],
+  "products_no_images": [
+   "/api/v1/admin/products?images=none&sort=name",
+   "/api/v1/admin/products?images=none&sort=-updatedAt"
+  ],
+  "prices": [
+   "/api/v1/admin/prices?sort=name",
+   "/api/v1/admin/prices?sort=-updatedAt"
+  ],
+  "stock": [
+   "/api/v1/admin/stock?sort=name",
+   "/api/v1/admin/stock?sort=-updatedAt",
+   "/api/v1/admin/stock?level=out_of_stock",
+   "/api/v1/admin/stock?level=low_stock"
+  ],
+  "orders_default": [
+   "/api/v1/admin/orders?sort=-placedAt",
+   "/api/v1/admin/orders?sort=placedAt",
+   "/api/v1/admin/orders?sort=-total",
+   "/api/v1/admin/orders?sort=total"
+  ],
+  "orders_status": [
+   "/api/v1/admin/orders?status=cancelled",
+   "/api/v1/admin/orders?status=cancelled&sort=-total",
+   "/api/v1/admin/orders?status=delivered",
+   "/api/v1/admin/orders?status=delivered&sort=-total",
+   "/api/v1/admin/orders?status=paid",
+   "/api/v1/admin/orders?status=paid&sort=-total",
+   "/api/v1/admin/orders?status=returned",
+   "/api/v1/admin/orders?status=returned&sort=-total",
+   "/api/v1/admin/orders?status=shipped",
+   "/api/v1/admin/orders?status=shipped&sort=-total"
+  ],
+  "orders_deep": [
+   "/api/v1/admin/orders?sort=-placedAt&perPage=100&after=eyJzIjoiLXBsYWNlZEF0IiwidiI6IjIwMjYtMTEtMjdUMTk6MzA6NDUuMDAwMDAwKzAwOjAwIiwiaSI6IjAxYTIxZTdkLTFhODgtN2ZkOC1iNzVjLWVlYjEyNjk4NGRkNyJ9",
+   "/api/v1/admin/orders?sort=-placedAt&perPage=100&after=eyJzIjoiLXBsYWNlZEF0IiwidiI6IjIwMjYtMTEtMjdUMTY6NDE6MTEuMDAwMDAwKzAwOjAwIiwiaSI6IjAxYTIxZGUxLWRjNTgtNzk1YS04Yzc1LWUwOGIwOTQ1MjBiZiJ9",
+   "/api/v1/admin/orders?sort=-total&perPage=100&after=eyJzIjoiLXRvdGFsIiwidiI6MTAxNDk5NiwiaSI6IjAxOTZjZWI0LThjMDgtNzljZS1hMzRjLWM2ZWE3NWRmMmI4NyJ9",
+   "/api/v1/admin/orders?sort=-total&perPage=100&after=eyJzIjoiLXRvdGFsIiwidiI6ODM5OTk4LCJpIjoiMDE5ZDFmYTQtOTUwOC03NDkzLTg0N2EtMjhhYmU2YTYyYTE2In0"
+  ],
+  "orders_fragment": [
+   "/api/v1/admin/orders?q=g%C4%85siorowska",
+   "/api/v1/admin/orders?q=g%C4%85si&status=delivered",
+   "/api/v1/admin/orders?q=wojciechowski",
+   "/api/v1/admin/orders?q=wojc&status=delivered",
+   "/api/v1/admin/orders?q=koz%C5%82owska",
+   "/api/v1/admin/orders?q=koz%C5%82&status=delivered",
+   "/api/v1/admin/orders?q=wo%C5%BAniak",
+   "/api/v1/admin/orders?q=wo%C5%BAn&status=delivered",
+   "/api/v1/admin/orders?q=d%C4%85browski",
+   "/api/v1/admin/orders?q=d%C4%85br&status=delivered",
+   "/api/v1/admin/orders?q=kokoszka",
+   "/api/v1/admin/orders?q=koko&status=delivered",
+   "/api/v1/admin/orders?q=b%C5%82aszczyk",
+   "/api/v1/admin/orders?q=b%C5%82as&status=delivered",
+   "/api/v1/admin/orders?q=sadowska",
+   "/api/v1/admin/orders?q=sado&status=delivered",
+   "/api/v1/admin/orders?q=example",
+   "/api/v1/admin/orders?q=ann",
+   "/api/v1/admin/orders?q=kowal",
+   "/api/v1/admin/orders?q=%C4%85%C4%99%C5%9B",
+   "/api/v1/admin/orders?q=qqzzxx"
+  ],
+  "orders_punct": [
+   "/api/v1/admin/orders?q=%23%21%23",
+   "/api/v1/admin/orders?q=%23%21%23&status=delivered",
+   "/api/v1/admin/orders?q=---",
+   "/api/v1/admin/orders?q=---&status=delivered",
+   "/api/v1/admin/orders?q=a.b",
+   "/api/v1/admin/orders?q=a.b&status=delivered",
+   "/api/v1/admin/orders?q=ab-cd",
+   "/api/v1/admin/orders?q=ab-cd&status=delivered"
+  ],
+  "orders_number_email": [
+   "/api/v1/admin/orders?q=R-5100000",
+   "/api/v1/admin/orders?q=lucyna.grzybowska.2185%40example.net",
+   "/api/v1/admin/orders?q=R-5099984",
+   "/api/v1/admin/orders?q=zdzislawa.bozek.g5099984%40example.net",
+   "/api/v1/admin/orders?q=R-5099971",
+   "/api/v1/admin/orders?q=aneta.furman.1558%40example.net",
+   "/api/v1/admin/orders?q=R-5099928",
+   "/api/v1/admin/orders?q=grazyna.jedrzejczyk.g5099928%40example.org",
+   "/api/v1/admin/orders?q=R-5099996",
+   "/api/v1/admin/orders?q=marek.stanczak.394%40example.com",
+   "/api/v1/admin/orders?q=R-5099918",
+   "/api/v1/admin/orders?q=mieczyslaw.wlodarczyk.799175%40example.com",
+   "/api/v1/admin/orders?q=R-5099909",
+   "/api/v1/admin/orders?q=zuzanna.jaworska.g5099909%40example.org",
+   "/api/v1/admin/orders?q=R-5099962",
+   "/api/v1/admin/orders?q=olivia.banaszak.537811%40example.com"
+  ],
+  "orders_range": [
+   "/api/v1/admin/orders?placedFrom=2026-11-27&placedTo=2026-11-27",
+   "/api/v1/admin/orders?placedFrom=2026-11-27&status=delivered",
+   "/api/v1/admin/orders?placedFrom=2020-01-01&placedTo=2020-01-02",
+   "/api/v1/admin/orders?placedFrom=2024-03-01&placedTo=2024-03-02&q=example"
+  ],
+  "orders_refunds": [
+   "/api/v1/admin/orders?refund=pending",
+   "/api/v1/admin/orders?refund=overdue"
+  ],
+  "customers_default": [
+   "/api/v1/admin/customers?sort=-lastOrderAt",
+   "/api/v1/admin/customers?sort=name",
+   "/api/v1/admin/customers?sort=-orderCount",
+   "/api/v1/admin/customers?sort=-paidGross"
+  ],
+  "customers_deep": [
+   "/api/v1/admin/customers?sort=-lastOrderAt&perPage=100&after=eyJzIjoiLWxhc3RPcmRlckF0IiwidiI6IjIwMjYtMTEtMjdUMTE6Mzg6NTcuMDAwMDAwKzAwOjAwIiwiaSI6ImU4ZWQ1MTQ4LWM1MjMtNTdhNS04NGFmLTU0ZDFiMGJjMGQ1NyJ9",
+   "/api/v1/admin/customers?sort=name&perPage=100&after=eyJzIjoibmFtZSIsInYiOiJhZGFtIGxld2FuZG93c2tpIiwiaSI6IjljZjM1NDkyLWM2ZDAtNWIyZS1iYmM4LTkyYjgyMThmYmZiMCJ9"
+  ],
+  "customers_fragment": [
+   "/api/v1/admin/customers?q=kulik",
+   "/api/v1/admin/customers?q=beata.",
+   "/api/v1/admin/customers?q=szymczyk",
+   "/api/v1/admin/customers?q=marcin",
+   "/api/v1/admin/customers?q=g%C3%B3ra",
+   "/api/v1/admin/customers?q=arkadi",
+   "/api/v1/admin/customers?q=krajewski",
+   "/api/v1/admin/customers?q=zbigni",
+   "/api/v1/admin/customers?q=grabowska",
+   "/api/v1/admin/customers?q=barbar",
+   "/api/v1/admin/customers?q=bednarz",
+   "/api/v1/admin/customers?q=tomasz",
+   "/api/v1/admin/customers?q=czaja",
+   "/api/v1/admin/customers?q=zofia.",
+   "/api/v1/admin/customers?q=lewandowski",
+   "/api/v1/admin/customers?q=dawid.",
+   "/api/v1/admin/customers?q=example",
+   "/api/v1/admin/customers?q=ann",
+   "/api/v1/admin/customers?q=qqzzxx"
+  ],
+  "customers_punct": [
+   "/api/v1/admin/customers?q=%23%21%23",
+   "/api/v1/admin/customers?q=---",
+   "/api/v1/admin/customers?q=a.b",
+   "/api/v1/admin/customers?q=ab-cd"
+  ],
+  "discount_codes": [
+   "/api/v1/admin/discount-codes?status=active",
+   "/api/v1/admin/discount-codes?status=expired",
+   "/api/v1/admin/discount-codes?status=planned",
+   "/api/v1/admin/discount-codes?status=disabled",
+   "/api/v1/admin/discount-codes",
+   "/api/v1/admin/discount-codes?q=WITAJ"
+  ],
+  "promotions": [
+   "/api/v1/admin/promotions?status=active",
+   "/api/v1/admin/promotions?status=planned",
+   "/api/v1/admin/promotions?status=ended"
+  ],
+  "dashboard": [
+   "/api/v1/admin/dashboard",
+   "/api/v1/admin/orders?perPage=5"
+  ],
+  "categories_counts": [
+   "/api/v1/admin/categories?withCounts=true"
+  ]
+ }
+}
