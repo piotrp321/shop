@@ -53,7 +53,7 @@ selftest:
 # and load, the numbers and that the rule shop-closed is gone. Between the upgrades it runs make reindex (without tak no Job; with it the
 # Job of the CronJob reindex rebuilds the search index), then a rebuild started with worker-indexing at zero replicas that waits in the
 # queue while the chart is upgraded to a new revision (its Job migrate must complete, the run goes on with two replicas and succeeds) and
-# a rebuild into an index of another document version (_meta.document_version 2) that must fail and leave the alias where it was.
+# a rebuild into an index of another document version (_meta.document_version 99) that must fail and leave the alias where it was.
 # SMOKE_BREAK=migration|image|demo-data makes it fail on purpose. Needs only Docker.
 smoke:
 	sh scripts/smoke.sh
