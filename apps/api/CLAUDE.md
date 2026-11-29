@@ -481,7 +481,8 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   migracja z `CONCURRENTLY` zapisuje instrukcję w `addSql('CREATE INDEX CONCURRENTLY …')`.
 - Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją)
   i indeksu GIN bigramów na `catalog_name_bigrams(name)` (funkcja IMMUTABLE z migracji; jej treść nie zmienia się po
-  zbudowaniu indeksu). Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
+  zbudowaniu indeksu). Wyszukiwanie zamówień i klientów ma własną funkcję tego rodzaju, `ordering_text_bigrams(text)`
+  (Ordering nie używa funkcji Catalog). Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
 - Sterowanie planistą w kodzie produkcyjnym (`set_config` albo `SET LOCAL` na `enable_*`) tylko według D10 w
   `docs/features/admin-queries/spec.md`: dwa zapytania kandydatów w `PhraseSearch`, lokalnie (transakcja albo savepoint
   wycofany zawsze, także po wyjątku), bez zmiany konfiguracji serwera i limitów czasu. Każde inne miejsce wymaga

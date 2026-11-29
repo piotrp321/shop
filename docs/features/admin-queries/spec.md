@@ -285,6 +285,16 @@ tabelę. Zadanie 1 ustala planem zapytania, które fragmenty z macierzy należą
 | Z0 | bez zmian | fragment bez trygramu: liniowy, ok. 2 s przy 5 mln zamówień i ok. 0,5 s przy 1 mln klientów [SZACUNEK] | – |
 | Z1 | GIN bigramów na tych samych wyrażeniach co dzisiejsze GIN trygramów (zamówienia: jedno, klienci: dwa); fraza bez trygramu szuka kandydatów po bigramach, `LIKE` zostaje warunkiem dokładnym | listy pozycji bigramów frazy (rzadkie dla interpunkcji, długie dla częstych bigramów) | wpis GIN przy wstawieniu i każdej nie-HOT aktualizacji wiersza: zamówienie przy złożeniu, płatności i zmianach statusu; mierzone W6, W11 i WAL na cykl zamówienia (P8) |
 
+Z1 w kodzie: `FragmentRoute` (Ordering, Infrastructure) wybiera drogę po fragmencie: bigramy, gdy fragment nie ma
+słowa z trzech liter lub cyfr (`/[\p{L}\p{N}]{3}/u`; to samo kryterium co `PhraseRoute` w Catalog), inaczej trygramy jak
+dotąd. Droga bigramów dodaje warunek `ordering_text_bigrams(<wyrażenie indeksu>) @> ordering_text_bigrams(lower(fragment))`
+i zostawia dokładny `LIKE` na `(<wyrażenie> || '')`, którego indeks trygramów nie dopasowuje, więc kandydatów daje indeks
+bigramów bez sterowania planistą. Funkcja IMMUTABLE `ordering_text_bigrams(text)` jest własna dla Ordering (migracja
+`Version20261129100000`), indeksy powstają `CONCURRENTLY`: `ordering_order_search_bigrams_idx` na wyrażeniu indeksu
+trygramów zamówień, `ordering_customer_email_bigrams_idx` i `ordering_customer_name_bigrams_idx` na `lower(email)` i
+`lower(full_name)`. Wynik jest ten sam co przy Z0, bo wiersz z fragmentem ma każdy jego bigram; kryterium drogi decyduje
+tylko o koszcie.
+
 Wybór: Z0, jeśli na `server` spełnia P2 dla zamówień i klientów i nie narusza P4; inaczej Z1, jeśli koszt zapisu
 z P8 jest akceptowalny; jeśli żaden, decyzja właściciela z liczbami obu wariantów. Odrzucone: ograniczanie dozwolonych
 fraz (zmienia funkcję), rozszerzenie `pg_bigm` (nowa zależność i własny obraz Postgresa), przejście `placed_at`
