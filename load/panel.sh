@@ -91,9 +91,13 @@ sample() {
 
 # The cut of the boundaries runs, as the CronJob, the Job of the deployment and the worker run it, every BOUNDARIES_EVERY seconds during the
 # run (the scan of the key of the products; the endpoint of the chunks only reads the published version).
+# Every cut goes to cuts.txt of the run, one line each (time, exit code, end of the output); a failed cut does not stop the run, but the run
+# fails at its end (a stack without the command must not pass for one measured with the cut).
 cut_loop() {
   while [ ! -e "$1.stop" ]; do
-    docker compose exec -T api bin/console catalog:sitemap:cut > /dev/null 2>&1 || true
+    cut_code=0
+    docker compose exec -T api bin/console catalog:sitemap:cut < /dev/null > "$1.cut" 2>&1 || cut_code=$?
+    printf '%s %s %s\n' "$(date -u +%H:%M:%S)" "$cut_code" "$(tr -s '\n\r' '  ' < "$1.cut" | tail -c 200)" >> "$1.cuts"
     sleep "$2"
   done
 }
@@ -128,6 +132,11 @@ run_k6() {
   wait "$sampler" ${cutter:+"$cutter"} 2> /dev/null || true
   mv "$dir.samples" "$dir/samples.txt" 2> /dev/null || true
   rm -f "$dir.stop"
+  if [ -n "$cutter" ]; then
+    rm -f "$dir.cut"
+    mv "$dir.cuts" "$dir/cuts.txt" 2> /dev/null || fail "no cut of the sitemap ran in $dir"
+    ! grep -qv '^[0-9:]* 0 ' "$dir/cuts.txt" || fail "a cut of the sitemap failed in $dir: $(grep -v '^[0-9:]* 0 ' "$dir/cuts.txt" | head -n 1)"
+  fi
   cat "$dir/k6.txt"
   [ -s "$dir/panel.json" ] || fail "k6 left no result in $dir (exit code $code): $(tail -n 3 "$dir/k6.txt" | tr '\n' ' ')"
   return "$code"
