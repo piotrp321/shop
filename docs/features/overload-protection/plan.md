@@ -147,10 +147,11 @@ Kolumnę „Status” (zmergowane do gałęzi epiku, commit) uzupełnia sesja or
     {
       "id": "PERF-3-5",
       "title": "Pomiar lokalny (profil server i k3d load), wartości limitów, akceptacja",
-      "scope": "Weryfikacja K1–K7 specyfikacji: K1–K6 na lokalnym pełnym profilu server bez generowania danych i bez reindeksu, K7 na klastrze k3d load, istniejącymi narzędziami (load/baseline.py, load/steady.js, make -C infra/k8s load). Oba skrypty load liczą jako niepowodzenie 429, 5xx, data-catalog-state inne niż ok i X-Cache STALE. Ustala wartości limitów z pomiaru według reguł i niezmiennika specyfikacji i wpisuje je do konfiguracji; raport w docs/reports/.",
+      "scope": "Weryfikacja K1–K7 specyfikacji: K1–K6 na lokalnym pełnym profilu server bez generowania danych i bez reindeksu, K7 na klastrze k3d load, istniejącymi narzędziami (load/baseline.py, load/steady.js, make -C infra/k8s load). Oba skrypty load liczą jako niepowodzenie 429, 5xx, data-catalog-state inne niż ok, brak data-catalog-state w odpowiedzi listingu (także 200 z pełną listą) i X-Cache STALE. K7 w dwóch przebiegach: (a) oba wejścia ponad limity, (b) dodatkowo klienci wejścia bezpośredniego rozłączają się w trakcie wykonania (parametr limitu czasu klienta w istniejących skryptach). Ustala wartości limitów z pomiaru według reguł i niezmiennika specyfikacji i wpisuje je do konfiguracji; raport w docs/reports/.",
       "acceptance_criteria": [
-        "load/baseline.py i load/steady.js liczą odpowiedzi zdegradowane i odrzucone jako niepowodzenia; ich testy (make load-logic) obejmują każdy rodzaj; RED przed zmianą",
+        "load/baseline.py i load/steady.js liczą odpowiedzi zdegradowane i odrzucone jako niepowodzenia; ich testy (make load-logic) obejmują każdy rodzaj, także 200 bez data-catalog-state; RED przed zmianą",
         "K1 zmierzone przed zmianami (rewizja main), K2–K5 po, na tej samej rewizji danych; trzy przebiegi, wynik środkowy z rozrzutem; liczby zdarzeń catalog_degraded i search_unavailable z logów każdego przebiegu",
+        "K7 (b): koszyk i zamówienia bez 503 i w W5 i W6, /health bez utraty gotowości, w raporcie najwięcej zajętych wątków PHP; K5: najdłuższe wykonanie trasy listy w PHP ≤ T",
         "K2–K5 i K7 spełnione; niespełnione kryterium = epik nieprzyjęty: raport zapisuje wynik i przyczynę, sesja pyta właściciela przed dalszą pracą",
         "wartości max_connections, wait_limit, wait_timeout, first_byte_timeout, max_wait_time, limit czasu sklepu i inFlightReq wynikają z pomiaru, spełniają niezmiennik i są w raporcie z regułą każdej",
         "raport z komendami do powtórzenia; make check i testy dotkniętych aplikacji przechodzą"

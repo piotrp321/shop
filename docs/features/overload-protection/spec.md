@@ -71,7 +71,7 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 |---|---|---|
 | sklep → Varnish, `api_search` (`GET /api/v1/products`) | `max_connections` S | Varnish trzyma miejsce do odpowiedzi PHP, także po rozłączeniu sklepu (eksp. 7), o ile `first_byte_timeout` ≥ T; nadmiar w kolejce Varnisha, potem 503 bez wątku |
 | sklep → Varnish, `api` (pozostałe odczyty katalogu) | `max_connections` C | jak wyżej |
-| Traefik → `/api/v1/products` | `inFlightReq` I (globalny, `requestHost`) | do odpowiedzi; klient, który się rozłącza, zwalnia miejsce, a PHP pracuje dalej (eksp. 6): nadmiar ≤ tempo rozłączeń × T, ostatnia granica `max_wait_time` |
+| Traefik → `/api/v1/products` | `inFlightReq` I (globalny, `requestHost`) | do odpowiedzi; klient, który się rozłącza, zwalnia miejsce, a PHP pracuje dalej (eksp. 6): nadmiar ≤ tempo rozłączeń × T. `max_wait_time` tego nie ogranicza: dotyczy tylko żądań w kolejce, nie przerywa PHP, a gdy wątki się skończą, w kolejce czekają też koszyk i `/health`. Skutek mierzy K7 |
 | Traefik → pozostałe trasy hosta `api` (publiczne, panel, przesyłanie) | bez limitu współbieżności (D9); każde żądanie ograniczają `statement_timeout` i limitery | – |
 | BFF sklepu → `API_INTERNAL_URL` (koszyk, zamówienia, płatność, logowanie) | bez limitu: to chroniona reszta | – |
 | `/health` | sonda co 5 s, milisekundy | – |
@@ -82,7 +82,9 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
   połączenia z limitem trafiają do jednego poda. Dziś V = T_r = 1. PERF-5 przelicza wartości przy replikach.
 - Gwarancja: ścieżki z limitem nigdy nie zajmują więcej niż `N − Z` wątków poda, dopóki ich klienci czekają na
   odpowiedź. Zapas Z nie jest zarezerwowany dla koszyka: dzielą go BFF, `/health` i trasy bez limitu (D9).
-- Czas wykonania: T trasy listy = limit Elasticsearcha 2 s (klient zamyka połączenie, a Elasticsearch anuluje
+- Czas wykonania: T to oszacowanie budżetu wykonania trasy listy, nie gwarantowany limit czasu całego żądania PHP.
+  Żaden mechanizm nie kończy żądania po T: ograniczone są tylko wywołania z własnym limitem czasu, a czas CPU
+  i pozostała praca PHP nie. T = limit Elasticsearcha 2 s (klient zamyka połączenie, a Elasticsearch anuluje
   wyszukiwanie, eksp. 8) + `statement_timeout` 5 s × liczba zapytań SQL trasy (pomiar w PERF-3-5) + zapas.
   `first_byte_timeout(api_search)` ≥ T, więc Varnish nie zwalnia miejsca, gdy PHP jeszcze pracuje. Limit czasu sklepu
   (R5) ogranicza tylko czekanie użytkownika: rozłączenie sklepu nie zwalnia miejsca w Varnishu (eksp. 7), a dokończone
@@ -121,7 +123,10 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
   albo dostępność), więc nie zostaje nawet na awarię. Twardy także dla `catalog` przy `Deleted` i w
   `storefront:cache:purge-all`.
 - Miękki (`xkey.softpurge`, `revalidateTag(tag, "max")`) tylko dla `catalog` przy `Created`, `Revised`, `Moved`
-  i `Reordered`: zmiana nazw i układu drzewa. Przy zdrowym API świeżość bez zmian (R2); kopia z poprzednimi nazwami
+  i `Reordered`: zmiana nazw i układu drzewa. `Revised` to wyłącznie nowa nazwa i slug (`ReviseCategoryHandler`;
+  stary adres przekierowuje), a kategoria nie ma widoczności ani innego atrybutu, którego zmiana wymaga
+  natychmiastowego usunięcia danych. Zmiana, która taki atrybut wprowadzi, i każdy nowy rodzaj zmiany drzewa
+  dostają twardy purge; miękki tylko tam, gdzie stara treść nie łamie reguły biznesowej. Przy zdrowym API świeżość bez zmian (R2); kopia z poprzednimi nazwami
   zostaje na awarię, a produkty w niej nadal pilnują twarde purge ich tagów. Strona ISR po takiej zmianie raz
   oddaje poprzednią wersję i renderuje się w tle.
 - Rodzaj wybiera API (`StorefrontCache`): VCL przyjmuje `xkey-purge` (twardy) i `xkey-softpurge` (miękki) z tym samym
@@ -134,7 +139,8 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
   zmian (nagłówek nie zmienia kształtu odpowiedzi).
 - Ten 503 nie trafia do Sentry przy każdym żądaniu: zdarzenie `search_unavailable` w logu (R7) z przyczyną
   (`timeout`, `connection`, `rejected` dla 429 Elasticsearcha, `error`). Pozostałe 5xx bez zmian.
-- `max_wait_time` FrankenPHP jako ostatnia granica: kandydat 2 s (powyżej p99 W6), wartość z pomiaru. Odpowiedź po jego
+- `max_wait_time` FrankenPHP ogranicza tylko czekanie w kolejce na wątek: długie czekanie zamienia w 503, a nie chroni
+  przed pracą PHP po rozłączeniu klienta ani nie skraca wykonania. Kandydat 2 s (powyżej p99 W6), wartość z pomiaru. Odpowiedź po jego
   przekroczeniu to 503 `text/plain` (eksp. 4); jawny wyjątek od formatu problemu, bo żaden klient nie pokazuje treści
   503 z API (sklep i panel mapują status).
 - `/health` zostaje w PHP.
@@ -143,7 +149,7 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 
 - Odczyty przez `API_CATALOG_URL` mają limit czasu (`AbortSignal.timeout`, kandydat 5 s). Bez ponowień. Zapisy
   i odczyty BFF przez `API_INTERNAL_URL` bez limitu po stronie sklepu: przerwanie zapisu, który może się zatwierdzić,
-  dałoby fałszywy błąd; ogranicza je API (PERF-1 i `max_wait_time`).
+  dałoby fałszywy błąd; czekanie na wątek ogranicza `max_wait_time`, zapytania SQL `statement_timeout` (PERF-1).
 - Lista nieosiągalna (5xx, 429, limit czasu, sieć) na `/`, `/c/...` i `/szukaj`: `loadCatalog` zwraca `unavailable`
   zamiast wyjątku. Strona renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest), komunikat w `aria-live`
   „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.” i odnośnik ponowienia osiągalny klawiaturą; bez
@@ -180,7 +186,7 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 
 | ID | Decyzja | Rekomendacja | Alternatywa |
 |---|---|---|---|
-| D1 | miejsce limitu | kolejka w Varnishu (R1), `inFlightReq` na wejściu bezpośrednim (R6), `max_wait_time` jako granica, wartości z niezmiennika | semafor w API na Redisie: czekanie zajmuje wątek PHP, więc bez kolejki, a W8 (100 naraz) się nie mieści; wejście bezpośrednie przez Varnish: ścisły limit, ale publiczny ruch do Varnisha, którego purge chroni tylko token |
+| D1 | miejsce limitu | kolejka w Varnishu (R1), `inFlightReq` na wejściu bezpośrednim (R6), `max_wait_time` jako granica czekania w kolejce, wartości z niezmiennika | semafor w API na Redisie: czekanie zajmuje wątek PHP, więc bez kolejki, a W8 (100 naraz) się nie mieści; wejście bezpośrednie przez Varnish: ścisły limit, ale publiczny ruch do Varnisha, którego purge chroni tylko token |
 | D2 | kopia zapasowa | najwyżej 1 h, tylko przy błędzie albo odrzuceniu i tylko dla odczytów listingu (`X-Allow-Stale`) | kopia dla wszystkich odczytów: ISR zapisałby ją jako świeżą na godzinę |
 | D3 | purge | twardy domyślnie i dla każdej zmiany produktu; miękki tylko dla zmian nazw i układu drzewa | miękki dla wszystkich (wycofany produkt albo stara cena w kopii) albo twardy dla wszystkich (cały sklep bez kopii po zmianie drzewa) |
 | D4 | strona bez listy | 200 z komunikatem, bez `noindex` | 200 z `noindex` (Google może usunąć adres do następnej wizyty robota) |
@@ -195,8 +201,8 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 Na istniejącym lokalnym stosie z pełnym profilem `server` (generuje go sesja PERF-7), bez ponownego generowania danych
 i bez reindeksu (epik nie zmienia indeksu), obraz produkcyjny sklepu (`STORE_MODE=production`). Narzędzia istniejące:
 `load/baseline.py` (`open`, `burst`), `load/steady.js` (listingi, koszyk, zamówienia) i `make -C infra/k8s load`
-(klaster k3d z Traefikiem). Oba skrypty `load` liczą jako niepowodzenie 429, 5xx, `data-catalog-state` inne niż `ok`
-i `X-Cache: STALE`; raport dodaje liczbę zdarzeń `catalog_degraded` i `search_unavailable` z logów przebiegu. Przed
+(klaster k3d z Traefikiem). Oba skrypty `load` liczą jako niepowodzenie 429, 5xx, `data-catalog-state` inne niż `ok`,
+brak `data-catalog-state` w odpowiedzi listingu (także 200 z pełną listą) i `X-Cache: STALE`; raport dodaje liczbę zdarzeń `catalog_degraded` i `search_unavailable` z logów przebiegu. Przed
 i po na tej samej rewizji danych; trzy przebiegi, wynik środkowy z rozrzutem. Czasy lokalne to porównanie, nie wynik
 serwera.
 
@@ -206,9 +212,9 @@ serwera.
 | K2 | W12: tempo 2 × K1 przez 5 min z koszykiem i zamówieniami (`steady.js`): pełne odpowiedzi ≥ 80% K1, W5 i W6 w normie, powrót do normy w 60 s, 0 restartów i 0 utraty gotowości podów |
 | K3 | W8 bez regresji wobec stanu przed (kolejka nie odrzuca skoku 100) |
 | K4 | zatrzymany Elasticsearch przez 5 min ruchu: 0 odpowiedzi 500 sklepu, listingi z kopią albo stroną R5, zamówienia W6, W13 po przebiegu; po starcie Elasticsearcha powrót w 60 s |
-| K5 | w K2 i K4: połączenia Varnisha do backendów (`VBE.*.conn`) ≤ S i C, zadania wyszukiwania (`_tasks`) ≤ S + I, kolejka puli `search` bliska zeru; po limicie czasu sklepu brak zadań dłuższych niż T |
+| K5 | w K2 i K4: połączenia Varnisha do backendów (`VBE.*.conn`) ≤ S i C, zadania wyszukiwania (`_tasks`) ≤ S + I, kolejka puli `search` bliska zeru; po limicie czasu sklepu brak zadań dłuższych niż T; najdłuższy zmierzony czas wykonania trasy listy w PHP ≤ T (inaczej T i `first_byte_timeout` są źle oszacowane) |
 | K6 | raport w `docs/reports/` z wartościami limitów i regułą każdej, pomiarem przed i po i komendami do powtórzenia |
-| K7 | k3d `load`: jednoczesny ruch przez sklep (Varnish) i bezpośrednio na `/api/v1/products` (Traefik) ponad limity z koszykiem i zamówieniami: wejście bezpośrednie dostaje 429 ponad I, Varnish nie przekracza S i C, zamówienia W6, `/health` bez utraty gotowości |
+| K7 | k3d `load`, dwa przebiegi: (a) jednoczesny ruch przez sklep (Varnish) i bezpośrednio na `/api/v1/products` (Traefik) ponad limity z koszykiem i zamówieniami: wejście bezpośrednie dostaje 429 ponad I, Varnish nie przekracza S i C; (b) to samo, a klienci wejścia bezpośredniego rozłączają się w trakcie wykonania (limit czasu klienta krótszy niż czas odpowiedzi), więc PHP pracuje dalej ponad I. W obu: koszyk i zamówienia W5 i W6 bez odpowiedzi 503, `/health` bez utraty gotowości, a raport podaje najwięcej zajętych wątków PHP. Rozłączenia ustawia parametr limitu czasu klienta w istniejących skryptach. Niespełnione (b) to niespełnione kryterium, nie wynik do opisania |
 
 Testy w zadaniach:
 
@@ -239,7 +245,9 @@ Testy w zadaniach:
 
 - Flaga „experimental” kolejki backendu w Varnishu 9.1: aktualizacja Varnisha może zmienić zachowanie; pilnują go
   testy `varnishtest`.
-- Klient, który celowo się rozłącza, przekracza `inFlightReq` (eksp. 6); ogranicza go T i `max_wait_time`.
+- Klient, który celowo się rozłącza, przekracza `inFlightReq` (eksp. 6): każde rozłączenie zostawia pracę PHP do
+  końca żądania, a `max_wait_time` jej nie przerywa. Skalę sprawdza K7 (b); jeśli koszyk albo `/health` tracą, epik nie
+  jest przyjęty i decyzję podejmuje właściciel.
 - Wartości limitów z pomiaru lokalnego trzeba potwierdzić na serwerze (PERF-9); CPU serwera jest ok. 3 razy wolniejsze.
 - Szeregowanie po `abandon` (eksp. 3) przy wolnym błędzie gorącego adresu: ogranicza je limit czasu sklepu,
   mierzy K2.
