@@ -77,7 +77,8 @@ potwierdzenia zaufania przez właściciela (w terminalu albo jego wyraźną zgod
 `evals/results/`, poza gitem.
 
 Pierwsza ewaluacja (2026-11-29, `skill-creator`, Opus, jeden przebieg na wariant, odpowiedzi tylko do odczytu repo;
-oba warianty miały główny `CLAUDE.md` i kod). Spełnione asercje ze skillem i bez niego:
+oba warianty miały główny `CLAUDE.md` i kod). Spełnione asercje ze skillem i bez niego; raport z surowymi
+odpowiedziami: `docs/reports/ash-2-skill-evals-2026-11-29.md`:
 
 | Skill | Ze skillem | Bez skilla | Tokeny ze skillem względem wariantu bez |
 |---|---|---|---|
