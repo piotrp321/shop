@@ -284,7 +284,8 @@ final class SearchIndexSetupTest extends KernelTestCase
         try {
             $tester = $this->commandTester();
             self::assertSame(Command::SUCCESS, $tester->execute([]));
-            $display = $tester->getDisplay();
+            // The block of SymfonyStyle wraps long lines.
+            $display = (string) preg_replace('/\s+/', ' ', $tester->getDisplay());
             self::assertStringContainsString('rebuild of the search index is running', $display);
             self::assertStringContainsString($index, $display);
             self::assertStringNotContainsString('another index definition', $display);
