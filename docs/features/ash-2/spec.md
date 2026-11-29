@@ -327,22 +327,40 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 
 ## 9. Migracja
 
-1. **PR 1, wprowadzenie** (przygotowany, niezmergowany): piętnaście skilli z sekcji 2 (bez `retro`), podział plików
-   `CLAUDE.md` API, sklepu i panelu, agent `verifier`, nowy „Sposób pracy” i „Compact Instructions” w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w
-   `e2e/CLAUDE.md`, próg kompaktowania, przypadki ewaluacji czternastu skilli i raporty z ich wyników. Niczego nie usuwa: definicje agentów,
-   skille i narzędzia ASH 1.0 zostają na dysku.
-2. **Merge PR 1 dopiero po zakończeniu aktywnych epików PERF.** Izolacji trwających sesji nie da się zapewnić: sesja
+Zakres funkcjonalny ASH 2.0 jest zamrożony decyzją właściciela z 2026-11-29: do końca migracji bez nowych skilli,
+ewaluacji, researchu i eksperymentów. Merge każdego PR wyłącznie na polecenie właściciela.
+
+**PR wprowadzający** (piotrp321/shop#1000, przygotowany, niezmergowany): piętnaście skilli z sekcji 2 (bez `retro`),
+podział plików `CLAUDE.md` API, sklepu i panelu, agent `verifier`, nowy „Sposób pracy” i „Compact Instructions”
+w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w `e2e/CLAUDE.md`, próg kompaktowania, przypadki ewaluacji
+czternastu skilli i raporty z ich wyników. Niczego nie usuwa: definicje agentów, skille i narzędzia ASH 1.0 zostają
+na dysku.
+
+Kolejność:
+
+1. **Koniec aktywnych epików PERF prowadzonych według ASH 1.0.** Izolacji trwających sesji nie da się zapewnić: sesja
    desktopowa w worktree czyta skille, agentów i `.claude/settings.json` z głównego checkoutu, a gałąź epiku, która
-   zsynchronizuje się z `main`, dostałaby nowy `CLAUDE.md` w połowie pracy. Przed merge'em: tag `ash-v1-final` na
-   ostatniej rewizji `main` z ASH 1.0. Po merge'u: aktualizacja głównego checkoutu. Retrospektywy ostatnich epików
-   ASH 1.0 dotychczasowym `/retro` robi się przed merge'em albo wcale.
-3. **Dwie realne funkcje** w ASH 2.0: jedna prosta, jedna standardowa. Ocena na żądanie (sekcja 6).
-4. **PR 2, sprzątanie:** usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli w sekcji 8, skill `retro`
-   w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo i w `agent-observability`.
-   W tym samym PR: pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla `integration` do `e2e/support`
-   (wskazuje go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki `verifier` i `qa` w miejsce
-   `/sweep`, `/retro` i `/integration`.
-5. **Osobno, bez pośpiechu:** budżety wydajności w wizji po zakończeniu PERF.
+   zsynchronizuje się z `main`, dostałaby nowy `CLAUDE.md` w połowie pracy. Stan z 2026-11-29: w toku jest PERF-7
+   (PR #973). Retrospektywy ostatnich epików ASH 1.0 dotychczasowym `/retro` robi się przed merge'em albo wcale.
+2. **Aktualizacja PR względem `main`.** Konflikty, zwłaszcza w plikach `CLAUDE.md` i `docs/vision.md`, rozwiązuje się
+   tak, żeby każda zasada dodana przez PERF została: w pliku `CLAUDE.md`, jeśli ma obowiązywać zawsze, a nie w skillu.
+3. **Końcowy przegląd zmian po aktualizacji** w świeżym kontekście (zasady dodane przez PERF obecne i nieosłabione,
+   brak powtórzeń między plikami i skillami, wskaźniki aktualne) i zielone CI.
+4. **Tag `ash-v1-final`** na ostatnim commicie `main` sprzed migracji, utworzony i wypchnięty bezpośrednio przed
+   merge'em.
+5. **Merge PR wprowadzającego na polecenie właściciela**, potem aktualizacja głównego checkoutu
+   (`git pull --ff-only`) i zdanie o czasie polskim w `~/.claude/CLAUDE.md`.
+6. **Sprawdzenie po merge'u** w nowej sesji: skille widoczne i ładowane, agent `verifier` dostępny, próg
+   kompaktowania aktywny, lokalna telemetria Claude Code i Grafana zbierają dane jak przed migracją.
+7. **Dwie rzeczywiste funkcje w ASH 2.0** (jedna prosta, jedna standardowa; ocena na żądanie, sekcja 6), a po nich
+   **PR sprzątający**: usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli w sekcji 8, skill `retro`
+   w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo i w `agent-observability`. W tym
+   samym PR pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla `integration` do `e2e/support` (wskazuje
+   go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki `verifier` i `qa` w miejsce `/sweep`,
+   `/retro` i `/integration`. Historyczne raporty, wyniki ewaluacji, pomiary i wartościowe przypadki testowe zostają.
+8. **Tag `ash-v2.0`** po zmergowaniu PR sprzątającego.
+
+Osobno, poza migracją: budżety wydajności w wizji po zakończeniu programu PERF.
 
 **Zależności monitoringu od `tools/metrics`** (sprawdzone 2026-11-29). Telemetria Claude Code, kolektor, Prometheus,
 Loki, Grafana i `tools/telemetry` nie korzystają z `tools/metrics` i działają dalej bez zmian. Jedna zależność
