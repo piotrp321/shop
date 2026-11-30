@@ -255,6 +255,7 @@ describe("useCustomerList", () => {
     [403, "Nie masz dostępu do klientów.", true],
     [400, "Nieprawidłowe parametry wyszukiwania (HTTP 400).", false],
     [500, "Nie udało się pobrać klientów (HTTP 500).", false],
+    [503, "Lista jest chwilowo przeciążona. Spróbuj ponownie za chwilę.", false],
   ])("reports a %s of the API in Polish", async (status, message, forbidden) => {
     const { list } = await start({}, undefined, status);
 

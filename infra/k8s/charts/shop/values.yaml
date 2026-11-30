@@ -240,6 +240,9 @@ search:
   # SEARCH_SLOTS of the API: searches of the store listings and of the panel product list at once in one pod (S of the thread
   # invariant S + A + F + λ·t ≤ num_threads − Z, docs/features/overload-protection/spec.md, R1); one more is refused at once.
   slots: 8
+  # PANEL_QUERY_SLOTS of the API: queries of the order list and the customer list of the panel with a search phrase at once in one
+  # pod (A of the same invariant, R4); one more is refused at once.
+  panelQuerySlots: 2
 
 workers:
   indexing:

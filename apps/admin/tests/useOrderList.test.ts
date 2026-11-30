@@ -320,7 +320,7 @@ describe("useOrderList", () => {
 
     await list.goNext();
 
-    expect(list.error.value).toBe("Nie udało się pobrać zamówień (HTTP 503).");
+    expect(list.error.value).toBe("Lista jest chwilowo przeciążona. Spróbuj ponownie za chwilę.");
     expect(list.forbidden.value).toBe(false);
     expect(list.items.value.map((item) => item.number)).toEqual(["R-2"]);
     expect(list.pageNumber.value).toBe(1);
