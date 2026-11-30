@@ -14,7 +14,7 @@ from support import REPO
 
 K8S = REPO / "infra/k8s"
 SCRIPTS = K8S / "scripts"
-TARGETS = ("kubeconfig", "rerun", "create-admin", "restore", "backups", "generate", "open", "reindex", "measure")
+TARGETS = ("kubeconfig", "rerun", "create-admin", "restore", "backups", "generate", "open", "reindex", "measure", "writes-token", "writes", "writes-restore")
 PYTHON = "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python"
 KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\n  name: default\nusers:\n- user:\n    client-key-data: ADMINCREDENTIAL\n  name: default\n"
 
@@ -175,6 +175,9 @@ class AoGuardCase(unittest.TestCase):
             "open": {"GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
             "reindex": {"KUBE_DIR": str(self.kube)},
             "measure": {"KUBE_DIR": str(self.kube), "MEASURE_OUT": str(self.kube)},
+            "writes-token": {"KUBE_DIR": str(self.kube), "WRITES_TTY": "/dev/null"},
+            "writes": {"WRITES_PART": "z2", "KUBE_DIR": str(self.kube), "WRITES_OUT": str(self.kube)},
+            "writes-restore": {"WRITES_INITIAL": str(self.kube / "initial.json"), "KUBE_DIR": str(self.kube), "WRITES_OUT": str(self.kube)},
         }[target]
 
 
@@ -335,7 +338,8 @@ class Targets(AoGuardCase):
         for target, message in (
             ("rerun", "set KUBE_DIR"), ("backups", "set KUBE_DIR"), ("restore", "set KUBE_DIR"), ("create-admin", "set KUBE_DIR"),
             ("generate", "set KUBE_DIR"), ("open", "set KUBE_DIR"), ("reindex", "set KUBE_DIR"),
-            ("measure", "set KUBE_DIR"),
+            ("measure", "set KUBE_DIR"), ("writes-token", "set KUBE_DIR"), ("writes", "set KUBE_DIR"),
+            ("writes-restore", "set KUBE_DIR"),
         ):
             with self.subTest(target=target):
                 arguments = {**self.arguments(target), "KUBE_DIR": ""}

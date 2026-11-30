@@ -1,0 +1,253 @@
+"""The checks and the manifests of scripts/writes.sh and scripts/writes-token.sh (docs/features/perf-writes/spec.md), run by the
+function py of tools.sh (python -I in the image python, the repository at /repo): what they read comes on the standard input, as a
+file outside the repository is not in that container. Standard library only; tests/test_writes.py.
+
+  identities                 R9: Deployments (kubectl get deployments -o json) on stdin. Every Deployment with a container of
+                             the image of the API (the container api of the Deployment api) must have MAILER_DSN exactly the
+                             Mailpit of the cluster and PAYMENT_PROVIDER_BASE_URL and PAYMENT_WEBHOOK_BASE_URL exactly http://api,
+                             each as a plain value of its specification. Prints the problems (Deployment, container, variable;
+                             never a value) and exits 1, or exits 0.
+  public-urls                the Deployment api on stdin: prints KEYCLOAK_PUBLIC_URL and ADMIN_URL of its container api, one a
+                             line (public addresses, not secrets), or exits 1
+  age <timestamp>            the seconds since an RFC 3339 time of the cluster (the creationTimestamp of the Secret)
+  snapshot                   R4: the file of writes-snapshot.js on stdin; prints `<variants> <sha256>`, or the problem and exits 1
+  verdict                    a result of k6 (writes.json, restore.json, index-check.json) on stdin: prints `passed`, or `not passed:`
+                             and the reasons of its verdict, and exits 1
+  k6-job --name --config --deadline [--token] [--out]
+                             a Job of the CronJob load (kubectl create job --from=cronjob/load --dry-run=client -o json) on stdin,
+                             as a Job of this tool: its image, resources, init container and settings, the command sh /m/run.sh
+                             of the ConfigMap --config, the volumes /w (and /out with --out) and, with --token, ADMIN_REFRESH_TOKEN
+                             from the Secret perf-writes-token
+  verify-job --name --deadline [--wait <s>]
+                             a Job of the CronJob demo-data on stdin, as a Job of this tool that runs demo-data:verify with the
+                             profile and the anchor of the command of the CronJob, --no-accounts --only-orders --load-orders (and
+                             --wait-load-orders); the exit code of the command is written to the log, the Job itself always
+                             completes, so violations do not fail it (no alert of the CronJob) and are read from its log
+
+Both Job manifests lose the owner (the CronJob) and get the label app.kubernetes.io/name perf-writes: Kubernetes, the alerts of the
+CronJobs and active_jobs of shop-closed.sh then see them as Jobs of their own, which make writes deletes at its end.
+"""
+
+import argparse
+import datetime
+import hashlib
+import json
+import re
+import shlex
+import sys
+
+MAILPIT = "smtp://mailpit:1025?timeout=10"
+INTERNAL_API = "http://api"
+TOKEN_SECRET = "perf-writes-token"
+NAME = "perf-writes"
+
+
+def fail(message):
+    print(f"writes: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+def plain_env(container):
+    """The variables of a container with a plain value; a variable from a secret or a field is None."""
+    return {item["name"]: item.get("value") if "valueFrom" not in item else None for item in container.get("env") or []}
+
+
+def api_image(deployments):
+    for deployment in deployments:
+        if deployment["metadata"]["name"] == "api":
+            for container in deployment["spec"]["template"]["spec"]["containers"]:
+                if container["name"] == "api":
+                    return container["image"]
+    return None
+
+
+def identity_problems(deployments):
+    image = api_image(deployments)
+    if image is None:
+        return ["no container api in a Deployment api: the image of the API is unknown"]
+    problems = []
+    checked = 0
+    wanted = {"MAILER_DSN": MAILPIT, "PAYMENT_PROVIDER_BASE_URL": INTERNAL_API, "PAYMENT_WEBHOOK_BASE_URL": INTERNAL_API}
+    for deployment in deployments:
+        name = deployment["metadata"]["name"]
+        spec = deployment["spec"]["template"]["spec"]
+        for container in spec.get("initContainers", []) + spec["containers"]:
+            if container.get("image") != image:
+                continue
+            checked += 1
+            if container.get("envFrom"):
+                problems.append(f"{name}/{container['name']}: envFrom may set the variables, they cannot be read")
+            env = plain_env(container)
+            for variable, value in wanted.items():
+                if env.get(variable) != value:
+                    problems.append(f"{name}/{container['name']}: {variable} is not the one of the cluster")
+    if checked == 0:
+        problems.append("no container with the image of the API")
+    return problems
+
+
+def utc(timestamp):
+    if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", timestamp):
+        fail(f"not a time of the cluster: {timestamp!r}")
+    return datetime.datetime.strptime(timestamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+
+
+def snapshot_summary(data):
+    try:
+        snapshot = json.loads(data)
+    except ValueError as error:
+        return None, f"the initial values are not JSON: {error}"
+    if not isinstance(snapshot, dict) or not isinstance(snapshot.get("runId"), str) or not snapshot["runId"]:
+        return None, "the initial values have no runId"
+    variants = snapshot.get("variants")
+    if not isinstance(variants, list) or not variants:
+        return None, "the initial values have no variant"
+    seen = set()
+    for i, variant in enumerate(variants, 1):
+        if not isinstance(variant, dict):
+            return None, f"variant {i} is not an object"
+        for field in ("variantId", "productId"):
+            if not isinstance(variant.get(field), str) or not variant[field]:
+                return None, f"variant {i} has no {field}"
+        initial = variant.get("initial")
+        if not isinstance(initial, dict) or not all(isinstance(initial.get(f), int) for f in ("gross", "physical", "reserved")):
+            return None, f"variant {i} has no initial price and stock"
+        if variant["variantId"] in seen:
+            return None, f"variant {i} is there twice"
+        seen.add(variant["variantId"])
+    return f"{len(variants)} {hashlib.sha256(data).hexdigest()}", None
+
+
+def own_job(job, name, deadline):
+    meta = job["metadata"]
+    meta["name"] = name
+    for key in ("ownerReferences", "annotations", "creationTimestamp"):
+        meta.pop(key, None)
+    meta["labels"] = {**(meta.get("labels") or {}), "app.kubernetes.io/name": NAME}
+    spec = job["spec"]
+    spec["backoffLimit"] = 0
+    spec["activeDeadlineSeconds"] = deadline
+    template = spec["template"]
+    template["metadata"]["labels"] = {**(template["metadata"].get("labels") or {}), "app.kubernetes.io/name": NAME}
+    pod = template["spec"]
+    pod["restartPolicy"] = "Never"
+    pod["automountServiceAccountToken"] = False
+    pod["enableServiceLinks"] = False
+    job.pop("status", None)
+    return pod
+
+
+def k6_job(job, name, config, deadline, token, out):
+    pod = own_job(job, name, deadline)
+    containers = pod["containers"]
+    if len(containers) != 1:
+        fail(f"the CronJob load has {len(containers)} containers, one expected")
+    k6 = containers[0]
+    k6.pop("args", None)
+    k6["command"] = ["sh", "/m/run.sh"]
+    if token:
+        k6["env"] = [item for item in k6.get("env") or [] if item["name"] != "ADMIN_REFRESH_TOKEN"] + [
+            {"name": "ADMIN_REFRESH_TOKEN", "valueFrom": {"secretKeyRef": {"name": TOKEN_SECRET, "key": "refresh"}}}
+        ]
+    mounts = [{"name": "m", "mountPath": "/m", "readOnly": True}, {"name": "w", "mountPath": "/w"}]
+    volumes = [{"name": "m", "configMap": {"name": config}}, {"name": "w", "emptyDir": {}}]
+    if out:
+        mounts.append({"name": "out", "mountPath": "/out"})
+        volumes.append({"name": "out", "emptyDir": {}})
+    k6["volumeMounts"] = mounts
+    pod["volumes"] = volumes
+    return job
+
+
+def verify_command(command, wait):
+    profile = [part.split("=", 1)[1] for part in command if part.startswith("--profile=")]
+    anchor = [part.split("=", 1)[1] for part in command if part.startswith("--anchor=")]
+    if len(profile) != 1 or not re.fullmatch(r"[a-z0-9-]+", profile[0]):
+        fail("the command of the CronJob demo-data has no single --profile=<profile>")
+    if len(anchor) > 1 or (anchor and not re.fullmatch(r"[0-9T:.Z+-]+", anchor[0])):
+        fail("the command of the CronJob demo-data has an unexpected --anchor")
+    verify = ["bin/console", "demo-data:verify", f"--demo-profile={profile[0]}", *(f"--anchor={a}" for a in anchor)]
+    verify += ["--no-accounts", "--only-orders", "--load-orders"]
+    if wait is not None:
+        verify.append(f"--wait-load-orders={wait}")
+    # The exit code goes to the log; the Job completes whatever it is, so violations are a result, not a failed Job.
+    return ["sh", "-c", f"{shlex.join(verify)}; echo \"##VERIFY exit=$?\""]
+
+
+def verify_job(job, name, deadline, wait):
+    pod = own_job(job, name, deadline)
+    containers = pod["containers"]
+    if len(containers) != 1:
+        fail(f"the CronJob demo-data has {len(containers)} containers, one expected")
+    container = containers[0]
+    container["command"] = verify_command(container.get("command") or [], wait)
+    container.pop("args", None)
+    # The generator's own settings: the variable that lets it delete data and the guard of the free space are not for a check.
+    container["env"] = [item for item in container.get("env") or [] if item["name"] != "DEMO_DATA_CONFIRM"]
+    return job
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("identities")
+    sub.add_parser("public-urls")
+    age = sub.add_parser("age")
+    age.add_argument("timestamp")
+    sub.add_parser("snapshot")
+    sub.add_parser("verdict")
+    k6 = sub.add_parser("k6-job")
+    k6.add_argument("--name", required=True)
+    k6.add_argument("--config", required=True)
+    k6.add_argument("--deadline", type=int, required=True)
+    k6.add_argument("--token", action="store_true")
+    k6.add_argument("--out", action="store_true")
+    verify = sub.add_parser("verify-job")
+    verify.add_argument("--name", required=True)
+    verify.add_argument("--deadline", type=int, required=True)
+    verify.add_argument("--wait", type=int)
+    args = parser.parse_args()
+
+    if args.command == "age":
+        print(int((datetime.datetime.now(datetime.timezone.utc) - utc(args.timestamp)).total_seconds()))
+        return
+    if args.command == "snapshot":
+        summary, problem = snapshot_summary(sys.stdin.buffer.read())
+        if problem:
+            fail(problem)
+        print(summary)
+        return
+    try:
+        document = json.load(sys.stdin)
+    except ValueError as error:
+        fail(f"not JSON: {error}")
+    if args.command == "verdict":
+        verdict = document.get("verdict") if isinstance(document, dict) else None
+        if isinstance(verdict, dict) and verdict.get("passed") is True:
+            print("passed")
+            return
+        reasons = verdict.get("reasons") if isinstance(verdict, dict) and isinstance(verdict.get("reasons"), list) else ["no verdict"]
+        print("not passed: " + "; ".join(str(reason) for reason in reasons))
+        sys.exit(1)
+    if args.command == "identities":
+        problems = identity_problems(document["items"])
+        for problem in problems:
+            print(problem)
+        sys.exit(1 if problems else 0)
+    if args.command == "public-urls":
+        containers = [c for c in document["spec"]["template"]["spec"]["containers"] if c["name"] == "api"]
+        env = plain_env(containers[0]) if containers else {}
+        for variable in ("KEYCLOAK_PUBLIC_URL", "ADMIN_URL"):
+            value = env.get(variable) or ""
+            if not re.fullmatch(r"https?://[A-Za-z0-9.:-]+", value):
+                fail(f"{variable} of the Deployment api is not an address")
+            print(value)
+        return
+    if args.command == "k6-job":
+        print(json.dumps(k6_job(document, args.name, args.config, args.deadline, args.token, args.out)))
+        return
+    print(json.dumps(verify_job(document, args.name, args.deadline, args.wait)))
+
+
+if __name__ == "__main__":
+    main()

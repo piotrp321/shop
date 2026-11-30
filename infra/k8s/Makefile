@@ -1,4 +1,4 @@
-.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure writes-token writes writes-restore backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -163,6 +163,32 @@ open:
 measure:
 	@sh scripts/ao-guard.sh measure
 	sh scripts/measure.sh
+
+# The refresh token of a panel session for make writes (docs/features/perf-writes/spec.md, D1): make -C infra/k8s writes-token
+# KUBE_DIR=<directory>. Run by the owner in their terminal, never by the agent: it asks for the login, the password and the one-time code
+# with no echo and passes them only to the standard input of a login pod inside the cluster (the shop stays closed); the token goes by a
+# pipe into the Secret perf-writes-token, which make writes takes for 5 minutes. The header of scripts/writes-token.sh.
+writes-token:
+	@sh scripts/ao-guard.sh writes-token
+	sh scripts/writes-token.sh
+
+# Writes on the deployed shop from Jobs inside the cluster, with the shop closed (docs/features/perf-writes/spec.md): make -C infra/k8s
+# writes WRITES_PART=z2|z1 KUBE_DIR=<directory> WRITES_OUT=<directory outside the repository> with the rates and durations of the part.
+# Only after the consent of the user in the conversation that names the part, the host and the scope; a consent for Z2 is not one for Z1.
+# z2 changes prices and stock through the API of the panel (token of writes-token), copies the initial values first and sets every
+# variant back at the end; z1 places guest orders through the store and checks the orders, the queues and the index after their expiry.
+# Asks for the word tak; refuses while a Job (not a check CronJob) is active or the queues are unhealthy; creates only its own Jobs and
+# ConfigMaps and deletes them. The settings: the header of scripts/writes.sh.
+writes:
+	@sh scripts/ao-guard.sh writes
+	sh scripts/writes.sh
+
+# Resumes the restore of a run of z2 from its initial values: make -C infra/k8s writes-restore WRITES_INITIAL=<initial.json>
+# KUBE_DIR=<directory> WRITES_OUT=<directory>, with a new token of writes-token. Only after the consent of the user in the conversation;
+# can be repeated (a variant at its initial values gets no write).
+writes-restore:
+	@sh scripts/ao-guard.sh writes-restore
+	WRITES_PART=restore sh scripts/writes.sh
 
 # Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host. Refuses without changes when a Job of

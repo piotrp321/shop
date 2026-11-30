@@ -134,10 +134,12 @@ serwera” i „Smoke test i check”).
     ponowienie nie należy do `rerun`. Odtworzenie ponawia `make restore` (po zgodzie), dane generatora `make generate`
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
-- Te osiem (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`) i `kubeconfig` (cele, które zapisują albo montują
+- Te cele (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`, `writes-token`, `writes`,
+  `writes-restore`) i `kubeconfig` (cele, które zapisują albo montują
   `KUBE_DIR`, czyli kubeconfig produkcji) wołają w Makefile najpierw `scripts/ao-guard.sh` i odmawiają (kod różny od 0,
   bez zmian), gdy działa AO albo żywy wykonawca; błąd `ps` też jest odmową, a żadna zmienna nie wyłącza sprawdzenia.
-  Skrypty `rerun.sh`, `create-admin.sh`, `restore.sh`, `backups.sh`, `generate.sh`, `open.sh`, `reindex.sh` i `measure.sh` same go nie wołają, bo
+  Skrypty tych celów (`rerun.sh`, `create-admin.sh`, `restore.sh`, `backups.sh`, `generate.sh`, `open.sh`, `reindex.sh`, `measure.sh`,
+  `writes.sh`, `writes-token.sh`) same go nie wołają, bo
   woła je `smoke.sh` (test dymny działa też w trakcie przebiegu AO). `kubeconfig`
   dopisuje bezwzględną ścieżkę `KUBE_DIR` do rejestru `~/.local/state/shop-ops/kube-dirs`.
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
