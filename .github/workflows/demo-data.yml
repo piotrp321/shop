@@ -2,6 +2,7 @@
 # which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci-duration/spec.md, D1).
 #
 #   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing suite blocks the deployment.
+#   pull_request        only when this file changes (the rehearsal of the change itself).
 #   workflow_dispatch   on demand: gh workflow run demo-data.yml --ref <branch>. The result for a commit is what
 #                       .github/scripts/demo-data-verified.sh reads before `make -C infra/k8s generate`.
 #
@@ -12,6 +13,11 @@
 name: Demo data
 
 on:
+  # A change of this file or of the scripts it uses is rehearsed on its own pull request; no other change runs the full suites.
+  pull_request:
+    paths:
+      - '.github/workflows/demo-data.yml'
+      - '.github/scripts/demo-data-verified.sh'
   workflow_call:
   workflow_dispatch:
 

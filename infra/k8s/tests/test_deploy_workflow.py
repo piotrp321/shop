@@ -404,7 +404,7 @@ def demo_data_gate_problems(deploy, demo):
         found.append("demo-data.yml does not run both suites")
     if "continue-on-error" in demo["jobs"]["demo-data"] or "if" in demo["jobs"]["demo-data"]:
         found.append("a suite can be skipped or can fail without failing the job")
-    if set(demo["jobs"]) & {"checks", "e2e"} or "pull_request" in demo["on"] or "push" in demo["on"]:
+    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
         found.append("demo-data.yml can stand in for a required check")
     return found
 
@@ -429,7 +429,7 @@ class DemoData(unittest.TestCase):
         for name, spoil in {
             "one suite": lambda w: w["jobs"]["demo-data"]["strategy"]["matrix"]["include"].pop(),
             "skipped": lambda w: w["jobs"]["demo-data"].update(**{"if": "false"}),
-            "pull request": lambda w: w["on"].update(pull_request={}),
+            "push": lambda w: w["on"].update(push={}),
             "required name": lambda w: w["jobs"].update(checks=w["jobs"]["demo-data"]),
         }.items():
             with self.subTest(name):
