@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 import kc_login  # noqa: E402
 
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 SCRIPT = os.path.join(os.path.dirname(__file__), "kc_login.py")
 
 LOGIN_PAGE = """

@@ -130,8 +130,8 @@ operacji pytaj o każdą z tych dróg:
 
 ## Sprawdzenie na działającym stosie
 
-- Uprawnienia sprawdzasz statusem odpowiedzi API, nie ukryciem przycisku. `.claude/skills/integration/kc_login.py`
-  (opis w skillu `integration`): `staff --account admin|support|warehouse|marketing` wypisuje token realmu
+- Uprawnienia sprawdzasz statusem odpowiedzi API, nie ukryciem przycisku. `e2e/support/kc_login.py`
+  (opis na początku pliku): `staff --account admin|support|warehouse|marketing` wypisuje token realmu
   `backoffice`; `customer --store … --cookie-jar <plik> --account jan|anna` loguje przez sklep do pliku ciasteczek curl,
   bo token klienta z założenia nie opuszcza Redisa. Każde konto personelu ma jedną rolę, więc „rola bez uprawnienia” to
   inne konto demo. Token bez żadnej roli, token klienta i cudzy `sub` buduje w testach funkcjonalnych

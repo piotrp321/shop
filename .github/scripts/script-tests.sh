@@ -2,7 +2,8 @@
 # Runs every test suite of the repository scripts, found by location, so a new skill or script needs no change of the
 # CI workflow:
 #   .github/scripts/test_*.sh               one shell suite per file
-#   .ao, .claude/skills/*, tools/*          a Python unittest suite in every directory with test_*.py files
+#   .ao, .claude/skills/*, tools/*,         a Python unittest suite in every directory with test_*.py files
+#   e2e/support
 # infra/k8s/tests are not here: `make -C infra/k8s check` runs them.
 # Every suite runs even after a failure; the failing ones are listed at the end.
 # Exit status: 0 all passed, 1 a suite failed, 2 no suites found or no such root.
@@ -28,7 +29,7 @@ run() {
 for suite in .github/scripts/test_*.sh; do
     [ -f "$suite" ] && run "$suite" sh "$suite"
 done
-for dir in .ao .claude/skills/* tools/*; do
+for dir in .ao .claude/skills/* tools/* e2e/support; do
     set -- "$dir"/test_*.py
     [ -f "$1" ] && run "$dir" python3 -m unittest discover -s "$dir" -p 'test_*.py'
 done

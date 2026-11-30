@@ -344,6 +344,6 @@ specyfikacji:
 
 Każde zadanie z kodem: TDD (RED przed implementacją, komendy i wyniki obu uruchomień w raporcie), `make check` i testy
 dotkniętych aplikacji, przy zmianie `infra/k8s` także `make -C infra/k8s check`. Skrypty i cele Makefile testujemy na
-ścieżce błędu. Zadania STANDARD i CRITICAL przegląda `code-reviewer`. Na końcu przegląd całej zmiany robią
-`architecture-reviewer` i `qa-adversarial` (współbieżność, przełączenie aliasu, wersje). Serwera nie dotykamy;
+ścieżce błędu. Przegląd całej zmiany: `/code-review`, a QA współbieżności, przełączenia aliasu i wersji
+agent `verifier`. Serwera nie dotykamy;
 wdrożenie i pomiar na worf.pl wykonuje PERF-9 za zgodą właściciela.

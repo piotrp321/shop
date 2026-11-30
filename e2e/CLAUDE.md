@@ -72,7 +72,7 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   się liczbie testów całego zestawu
   (`docker compose --profile e2e run --rm --no-deps -e PWTEST_SHARD_WEIGHTS=<wagi> --entrypoint npx e2e playwright test --list --shard=<i>/4`).
   Powodem do wyrównania jest rozrzut czasów części E2E w przebiegach CI na `main`. Jedną
-  dodatnią wagę na każdą część macierzy sprawdza test `.claude/skills/integration/test_delta.py`.
+  dodatnią wagę na każdą część macierzy sprawdza test `e2e/support/test_e2e_parts.py`.
 - Wymagany check `e2e` to osobny, lekki job, który jest zielony tylko wtedy, gdy zakończył się sukcesem job `scope`
   i wszystkie części (także po błędzie albo anulowaniu jednej z nich czerwony, nie pominięty). Części nie nazywają się `e2e`.
 - Część z `after_e2e` (ostatnia, czwarta) po `make e2e` uruchamia `make ci-after-e2e`: każdy cel, który fragment `make/*.mk` dopisuje

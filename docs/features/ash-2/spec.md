@@ -1,7 +1,7 @@
 # ASH 2.0
 
-Sposób pracy agentów w tym repozytorium, zaakceptowany przez właściciela 2026-11-29 i wdrażany według sekcji 9
-(stan wdrożenia jest tam). Podstawa: research
+Sposób pracy agentów w tym repozytorium, zaakceptowany przez właściciela 2026-11-29 i wdrożony według sekcji 9.
+Podstawa: research
 `docs/reports/ash-2-0-research-2026-11-29.md`, analiza ofert `docs/reports/ai-engineering-job-market-2026-11-18.md`,
 aktualna dokumentacja Claude Code i ustalenia z dyskusji z 2026-11-29. Efekty oznaczone [H] to hipotezy do sprawdzenia
 na realnych funkcjach, nie wyniki pomiaru.
@@ -14,10 +14,19 @@ orkiestratora, ról ani obowiązkowego przebiegu.
 | Warstwa | Co zawiera | Kto wymusza |
 |---|---|---|
 | Zawsze | `CLAUDE.md` główny i plików aplikacji: zasady i fakty spoza kodu | instrukcja |
-| Na żądanie | skille z wiedzą „jak”: siedem przekrojowych i osiem podsystemów od PR 1, `retro` z PR sprzątającym | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
+| Na żądanie | skille z wiedzą „jak”: siedem przekrojowych i osiem podsystemów | model ładuje według opisu; `CLAUDE.md` mówi, kiedy którego użyć |
 | Niezależność | natywne `/code-review` i jedna definicja agenta `verifier` | instrukcja |
 | Twarde bramki | CI z rulesetami, bramka pochodzenia treści z GitHuba, merge i wdrożenie po stronie właściciela | platforma |
 | Stan pracy | git, specyfikacja albo plan funkcji, opis PR | — |
+
+**Backlog** to GitHub Issues w `piotrp321/shop`. Etykieta `epic` to spójna grupa zmian z własną specyfikacją, `bug`
+błąd, `ux` problem użyteczności albo wyglądu, `tech-debt` porządki bez zmiany zachowania. Każde zgłoszenie należy do
+jednego backlogu: `app` (sklep, API, panel i ich infrastruktura), `ash` (proces, skille, narzędzia i CI repozytorium)
+albo `ao-frozen` (AO z `piotrp321/agentic-orchestrator`, bez priorytetu). Zgłoszenia `bug`, `ux` i `tech-debt` mają
+pola: środowisko, kroki odtworzenia, wynik oczekiwany i faktyczny, kryterium akceptacji, niewiadome (formularze
+w `.github/ISSUE_TEMPLATE/`); zgłoszenie z brakami dostaje `needs-info`. Zgłoszenie założone przez agenta ma etykietę
+`agent` i trafia do backlogu po triage właściciela. Kolejność ustala właściciel na tablicy GitHub Projects
+„Backlog sklepu”; pole „Backlog” odróżnia aplikację od ASH.
 
 Docelowa struktura plików:
 
@@ -38,13 +47,14 @@ infra/k8s/CLAUDE.md                    bez zmian
 .claude/skills/{persistence,messaging,search}/        podsystemy API
 .claude/skills/{store-caching,store-bff,store-sentry}/  podsystemy sklepu
 .claude/skills/{admin-patterns,admin-runtime}/        podsystemy panelu
-.claude/skills/retro/                  analiza na żądanie, tylko odczyt (wchodzi z PR sprzątającym, w miejsce `/retro` ASH 1.0)
 .claude/skills/<skill>/evals/          kilka przypadków ewaluacji dla najważniejszych skilli
 docs/vision.md                         + budżety wydajności gorących ścieżek (z wyników PERF)
 docs/adr/agentic-software-house.md     decyzje ASH 2.0 i ich uzasadnienie (zamiast „Przebiegu epiku”)
 docs/adr/agent-security.md             bez zmian
 docs/features/<funkcja>/               specyfikacja i plan proporcjonalnie do zadania
 docs/reports/                          historia: research, audyty, pomiary, wyniki EVALS 2.0
+docs/experiments/                      historia: audyty agentów ASH 1.0 i AO, przypadki EVALS 2.0
+e2e/support/kc_login.py                token pracownika i sesja klienta do ręcznych żądań na stosie
 tools/agent-security, tools/rulesets   bez zmian
 .github/                               bez zmian, w tym `scripts/ci-wait.sh`
 ~/.claude/CLAUDE.md                    język i czas polski (Europe/Warsaw) w komunikacji
@@ -63,7 +73,6 @@ nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 | `perf` | zmiana dotyka dużego zbioru albo krytycznego elementu: zapytania, indeksy, mapowania, operacje masowe, cache, kolejki, współbieżność, pamięć, sieć | profile danych i środowiska; istniejące narzędzia (k6 w `load/`, Grafana, skrypty pomiarowe); nieobciążony host; odróżnianie wyniku od szumu; trzy szczeble weryfikacji (sekcja 6) | program PERF, raporty wydajności |
 | `ui` | projektowanie, implementacja i weryfikacja interfejsu | system projektowy, tokeny i istniejące komponenty; rozmiary ekranów, klawiatura, fokus, dostępność, stany błędów i ładowania, najdłuższe wartości, żądanie w toku; `make e2e-agent` i jego pułapki | `ux-reviewer` |
 | `testing` | projektowanie testów nietrywialnej zmiany, poprawka błędu | jakość ponad liczbę; bez nadmiernego mockowania, testów szczegółów implementacji i powielania scenariusza na kilku poziomach; przypadki z kontraktu, nie tylko z tabeli wymagań; test pada, gdy zachowanie jest zepsute; wskaźniki do wzorców w `CLAUDE.md` aplikacji i zestawu nietypowych wartości wejścia | `developer`, `code-reviewer`, `CLAUDE.md` aplikacji |
-| `retro` | na żądanie właściciela | gdzie są transkrypty, telemetria i dane PR; techniki analizy przyczyn, kontekstu, czasu i tokenów; wynik: przyczyny i propozycje, w pierwszej kolejności test albo kontrola w CI; tylko odczyt, wiele analiz naraz, żadnych zmian procesu | `retro-analyst`, metoda researchu z 2026-11-29 |
 | `security` | zmiana uwierzytelniania, uprawnień, trasy publicznej, wejścia, danych osobowych, sekretów, limitów | dwa realmy i role, granice zaufania BFF i API, klasy dziur i nadużyć z audytów, przepływ sekretów i danych osobowych, istniejące mechanizmy do użycia, sprawdzenie na stosie; przegląd robi natywne `/security-review` | audyty bezpieczeństwa, specyfikacje `hardening` i `abuse-limits` |
 | `debugging` | test pada bez powodu, nieoczekiwany błąd, nieobsłużona wiadomość, stare dane, stos nie wstaje, czerwone CI | mapa od objawu do pierwszego miejsca i komendy, śledzenie po identyfikatorze korelacji, objawy tego środowiska, które mylą | wizja, runbook, pliki `CLAUDE.md`, Makefile |
 | `persistence`, `messaging`, `search` | praca w podsystemie API | wykonanie migracji na dużych tabelach i testy planów; droga zdarzenia, transporty, ponowienia, łańcuch partii i testy kolejek; model indeksu, zapytania, zapis z wersją, przebudowa | `apps/api/CLAUDE.md` |
@@ -74,8 +83,9 @@ nowy skill wymaga konkretnej wartości ponad natywne możliwości.
 
 **Ewaluacje skilli.** Przy tworzeniu i istotnej zmianie skilla, natywnym narzędziem Anthropic do testowania skilli
 (`skill-creator`): kilka przypadków na skill, wynik ze skillem i bez niego, trafność automatycznego wyboru, koszt
-tokenów. Przypadki mają wszystkie skille poza `testing` i `retro`. Nie są krokiem dostarczania ani warunkiem PR. Przypadki i wyniki
-EVALS 2.0 zostają jako materiał historyczny i źródło przypadków tam, gdzie pasują.
+tokenów. Przypadki mają wszystkie skille poza `testing`. Nie są krokiem dostarczania ani warunkiem PR. Przypadki i wyniki
+EVALS 2.0 zostają jako materiał historyczny i źródło przypadków tam, gdzie pasują (`docs/experiments/evals-2/`,
+`docs/reports/`).
 
 Narzędzie: `claude plugin eval` z zainstalowanego Claude Code (sprawdzone w wersji 2.1.323) albo skill
 `skill-creator`, który czyta ten sam układ. Przypadek to katalog `evals/<nazwa>/` z `prompt.md`, `case.yaml`
@@ -316,7 +326,7 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 | `/brainstorm`, `/planner` | zastąpić: `design` i tryb planowania |
 | `/sweep`, `tester`, `ux-reviewer`, `qa-adversarial` | zastąpić: `qa` i `ui` |
 | `code-reviewer` na każde zadanie | zastąpić: `/code-review` całej zmiany |
-| `/retro` z blokadą i wspólnym PR | zastąpić: skill `retro` tylko do odczytu |
+| `/retro` z blokadą i wspólnym PR | usunąć bez następcy (decyzja właściciela z 2026-11-30: migracja bez nowych skilli); analiza na żądanie jak niżej |
 | „Przebieg epiku” w ADR | zastąpić: krótki ADR z decyzjami ASH 2.0 |
 | pomiar przez `metrics.py` jako krok pracy | zastąpić: analiza na żądanie z telemetrii, statystyk aplikacji, GitHuba i transkryptów |
 | obowiązkowa specyfikacja, plan i akceptacja planu | zastąpić: dokumenty proporcjonalne |
@@ -327,70 +337,32 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 
 ## 9. Migracja
 
-Zakres funkcjonalny ASH 2.0 jest zamrożony decyzją właściciela z 2026-11-29: do końca migracji bez nowych skilli,
-ewaluacji, researchu i eksperymentów. Merge każdego PR wyłącznie na polecenie właściciela.
+Zakres funkcjonalny ASH 2.0 jest zamrożony decyzją właściciela z 2026-11-29: bez nowych skilli, ewaluacji, researchu
+i eksperymentów. Merge każdego PR wyłącznie na polecenie właściciela.
 
-**PR wprowadzający** (piotrp321/shop#1000, przygotowany, niezmergowany): piętnaście skilli z sekcji 2 (bez `retro`),
-podział plików `CLAUDE.md` API, sklepu i panelu, agent `verifier`, nowy „Sposób pracy” i „Compact Instructions”
-w głównym `CLAUDE.md`, ADR, sekcja o skryptach agenta w `e2e/CLAUDE.md`, próg kompaktowania, przypadki ewaluacji
-czternastu skilli i raporty z ich wyników. Niczego nie usuwa: definicje agentów, skille i narzędzia ASH 1.0 zostają
-na dysku.
+Stan:
 
-Kolejność (migracja nie czeka na koniec PERF-7; decyzja właściciela z 2026-11-29):
-
-1. **Wstrzymanie PERF-7** (PR #973), jedynego epiku w toku według ASH 1.0, w bezpiecznym punkcie: zlecone zadania
-   zmergowane do gałęzi epiku albo zostawione na gałęziach zadań z zapisanym stanem, gałąź wypchnięta, stan
-   w „Statusie” planu (także stan stosu `perf-server` i jego danych), pomiar wstrzymany (`metrics.py pause`). Jego
-   sesja nie merguje `main` i kończy pracę nad epikiem. Kolejnych epików według ASH 1.0 nie zaczynamy; pozostałe
-   zadania PERF idą według ASH 2.0.
-2. **Aktualizacja PR względem `main`.** Konflikty, zwłaszcza w plikach `CLAUDE.md` i `docs/vision.md`, rozwiązuje się
-   tak, żeby każda zasada dodana przez PERF została: w pliku `CLAUDE.md`, jeśli ma obowiązywać zawsze, a nie w skillu.
-3. **Końcowy przegląd zmian po aktualizacji** w świeżym kontekście (zasady dodane przez PERF obecne i nieosłabione,
-   fakty w skillach zgodne z nowym `main`, brak powtórzeń, wskaźniki aktualne) i zielone CI.
-4. **Tag `ash-v1-final`** na ostatnim commicie `main` sprzed migracji, utworzony i wypchnięty bezpośrednio przed
-   merge'em.
-5. **Merge PR wprowadzającego na polecenie właściciela**, potem aktualizacja głównego checkoutu
-   (`git pull --ff-only`) i zdanie o czasie polskim w `~/.claude/CLAUDE.md`. Od aktualizacji checkoutu nowe skille,
-   agent i próg kompaktowania widzi każda sesja desktopowa tego repozytorium, także już otwarte.
-6. **Sprawdzenie po merge'u** w nowej sesji: skille widoczne i ładowane, agent `verifier` dostępny, próg
-   kompaktowania aktywny, lokalna telemetria Claude Code i Grafana zbierają dane jak przed migracją.
-7. **Wznowienie PERF-7 według ASH 2.0** w nowej sesji w jego worktree. Pierwszy krok to `git merge origin/main` do
-   gałęzi epiku (konflikty w `apps/api/CLAUDE.md`, `docs/vision.md` i dwóch specyfikacjach; zasady dodane przez
-   PERF-7 zostają w plikach `CLAUDE.md`, wiedza „jak” w skillach), dopiero potem dalsza praca, żeby sesja czytała
-   wyłącznie instrukcje ASH 2.0. Specyfikacja, plan, wykonane zmiany, raporty i dane `perf-server` zostają;
-   pozostałe zadania planu sesja realizuje według „Sposobu pracy”. Mieszanki obu wersji nie ma: po merge'u ADR
-   i główny `CLAUDE.md` nie mają sekcji starego procesu, więc epiku nie da się kontynuować według ASH 1.0. O rekordzie
-   pomiaru PERF-7 decyduje właściciel przy jego merge'u (`tools/metrics` zostaje do PR sprzątającego).
-8. **Dwie rzeczywiste funkcje w ASH 2.0** (jedna prosta, jedna standardowa; ocena na żądanie, sekcja 6), a po nich
-   i po zmergowaniu PERF-7 **PR sprzątający**: usunięcie agentów, skilli, skryptów i dokumentów ASH 1.0 z tabeli
-   w sekcji 8, skill `retro` w miejsce `/retro`. Przed usunięciem `git grep` każdej usuwanej ścieżki w repo
-   i w `agent-observability`. W tym samym PR pomocnik tokena pracownika `kc_login.py` przenosi się ze skilla
-   `integration` do `e2e/support` (wskazuje go `apps/api/CLAUDE.md`), a `docs/adr/agent-security.md` opisuje ścieżki
-   `verifier` i `qa` w miejsce `/sweep`, `/retro` i `/integration`. Historyczne raporty, wyniki ewaluacji, pomiary
-   i wartościowe przypadki testowe zostają.
-9. **Tag `ash-v2.0`** po zmergowaniu PR sprzątającego.
+- Tag `ash-v1-final` oznacza ostatnią rewizję ASH 1.0: agenci z rolami, skille `/brainstorm`, `/planner`,
+  `/integration`, `/sweep`, `/retro`, narzędzia `tools/ash`, `tools/metrics`, `tools/evals-pilot` i ich
+  specyfikacje. Na `main` ich nie ma.
+- PR wprowadzający (piotrp321/shop#1000) dał skille, agenta `verifier`, „Sposób pracy” i próg kompaktowania.
+  PERF-7 (piotrp321/shop#973) dokończono według ASH 2.0.
+- PR sprzątający usunął elementy ASH 1.0 z tabeli w sekcji 8. Z ich kodu zostały: pomocnik `kc_login.py`
+  (`e2e/support`) i test jednej wagi E2E na część macierzy CI (`e2e/support/test_e2e_parts.py`). Przypadki EVALS 2.0
+  są w `docs/experiments/evals-2/`, raporty i pomiary w `docs/reports/`.
+- Tag `ash-v2.0` powstaje po zmergowaniu PR sprzątającego.
 
 Osobno, poza migracją: budżety wydajności w wizji po zakończeniu programu PERF.
 
-**Zależności monitoringu od `tools/metrics`** (sprawdzone 2026-11-29). Telemetria Claude Code, kolektor, Prometheus,
-Loki, Grafana i `tools/telemetry` nie korzystają z `tools/metrics` i działają dalej bez zmian. Jedna zależność
-istnieje: dashboard „ASH: epiki natywne” czyta rekordy epików z `~/.local/state/shop-metrics`, które zapisuje
-`metrics.py`. Rekordy są poza repo i zostają, więc dashboard dalej pokazuje historię ASH 1.0; nowych wierszy nie
-będzie, bo ASH 2.0 nie ma epików ani kroku pomiaru. Usunięcie `tools/metrics` z repo nie zmienia tego, co dashboard
-pokazuje. Właściciel przyjął to 2026-11-29 pod warunkiem zachowania pozostałej automatycznej
-telemetrii i dashboardów.
+**Zależności monitoringu.** Telemetria Claude Code, kolektor, Prometheus, Loki, Grafana i `tools/telemetry` nie
+korzystały z `tools/metrics` i działają bez zmian. Dashboard „ASH: epiki natywne” czyta rekordy epików
+z `~/.local/state/shop-metrics` (poza repo), więc dalej pokazuje historię ASH 1.0; nowych wierszy nie ma, bo ASH 2.0
+nie ma epików ani kroku pomiaru. Właściciel przyjął to 2026-11-29 pod warunkiem zachowania pozostałej
+automatycznej telemetrii i dashboardów.
 
-**Zgodność z Claude Code** (sprawdzona 2026-11-29 w dokumentacji, wersja zainstalowana 2.1.323): klucz
-`autoCompactWindow` w projektowym `.claude/settings.json`; pola `model`, `effort`, `tools` w definicji agenta i
-`Skill` na liście narzędzi jako warunek wczytania skilla przez subagenta; pole `effort` w nagłówku skilla (działa do
-końca tury); model w zleceniu ma pierwszeństwo przed definicją. Niesprawdzone w działaniu do merge'a: nowe skille
-i agent ładują się dopiero z głównego checkoutu.
-
-**Wycofanie.** Revert PR 1 i aktualizacja głównego checkoutu przywracają ASH 1.0 w całości, razem z pustym
-`.claude/settings.json`; po PR 2 dodatkowo revert PR 2 albo stan spod tagu `ash-v1-final`. Poza repo migracja
-zmienia jedną rzecz: zdanie o czasie polskim w `~/.claude/CLAUDE.md` (kopia pliku sprzed zmiany obok niego;
-wycofanie to jej przywrócenie). Eksport telemetrii w `~/.claude/settings.json`, stos `agent-observability` i rekordy
-w `~/.local/state/shop-metrics` nie są zmieniane.
+**Wycofanie.** Stan spod tagu `ash-v1-final` przywraca ASH 1.0 w całości. Poza repo migracja zmieniła jedną rzecz:
+zdanie o czasie polskim w `~/.claude/CLAUDE.md`. Eksport telemetrii w `~/.claude/settings.json`, stos
+`agent-observability` i rekordy w `~/.local/state/shop-metrics` nie są zmieniane.
 
 ## 10. Wartość dodana względem zwykłego Claude Code
 

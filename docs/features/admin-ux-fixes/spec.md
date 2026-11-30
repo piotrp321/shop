@@ -332,8 +332,7 @@ prowadząca porównuje `Zakres:` i plan #777 z tą specyfikacją w punktach poni
   `promotions.ts`, `discount-codes.ts`, `price-change.ts`): ten etap ich nie zmienia.
 - **Dane.** Testy tego etapu nie zostawiają kategorii ani produktów; promocje utworzone w teście są kończone jak
   dotąd. Do sprawdzenia w planie #777: test stopki z najdłuższą nazwą kategorii (#631).
-- **Zasoby.** Każda sesja ma własny stos i porty (`.env` worktree); rezerwa pamięci na stos to 6 GiB
-  (`docs/features/parallel-work/spec.md`, „Zasoby”).
+- **Zasoby.** Każda sesja ma własny stos i porty (`.env` worktree); rezerwa pamięci na stos to 6 GiB.
 - **API.** Do sprawdzenia w planie #777: czy #293 i #335 zmieniają endpoint albo wspólny schemat (`Problem`,
   `CategoryNode`).
 

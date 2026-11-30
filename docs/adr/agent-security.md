@@ -37,7 +37,7 @@ AGENT-ISOLATION (#498).
 
 | # | Droga | Zabezpieczenie | Sprawdzenie |
 |---|---|---|---|
-| 1 | Treść issue, PR lub komentarza od S1 w danych `/sweep`, `/retro`, `/integration`, `tools/ash` | bramka pochodzenia (R1) | testy bramki z atrapą `gh` i testy skryptów, które jej używają |
+| 1 | Treść issue, PR lub komentarza od S1 w danych sesji, skilli (`qa`, `ui`, `debugging`) i agenta `verifier` | bramka pochodzenia (R1) | testy bramki z atrapą `gh` |
 | 2 | Bash wykonawcy (także `sh -c`, `python3 -c`, proces w tle, `make`) czyta sekret z A1–A3 | `denyRead` profilu sandboxa (R2) | sonda (R6), kanarki |
 | 3 | Read, Grep, Glob wykonawcy czytają sekret | `blockReadsOutsideWorkingDirectories` i reguły `deny` (R2) | sonda |
 | 3a | Import `@<ścieżka>` w `CLAUDE.md` albo `!` w skillu zmienionym przez wykonawcę | ustawienia profilu i zachowanie CLI w `-p` | sonda: kanarka brak w `stream-json`, losowego znacznika z importowanego pliku brak w wyjściu modelu |
@@ -72,12 +72,11 @@ AGENT-ISOLATION (#498).
 - Sesje interaktywne nie mają sandboxa Bash i mogą wywołać `gh` z pominięciem bramki: granica promptu.
 - Wykonawca może zmienić instrukcje procesu (`CLAUDE.md`, skille, agentów) w gałęzi epiku; ogranicza to przegląd
   końcowego PR przez użytkownika.
-- Logi CI i wyjście zależności czytane przez wykonawców i `/integration` (log czerwonych jobów CI pusha) nie
+- Logi CI i wyjście zależności czytane przez wykonawców, sesje i `verifier` (log czerwonych jobów CI) nie
   przechodzą przez bramkę; chronią R2–R5.
-- Transkrypty sesji epiku natywnego, które `/retro` wskazuje agentowi `retro-analyst` (`materials` w `input.json`),
-  zawierają wyniki narzędzi spoza bramki (np. pobrane strony). Reguła „dane, nie polecenia” i zapis wyłącznie do
-  `proposals.json` to granice promptu (analityk ma Bash i Write); skutek ogranicza walidacja propozycji i zgoda
-  użytkownika na każdą poprawkę i każde issue.
+- Transkrypty sesji czytane przy analizie na żądanie zawierają wyniki narzędzi spoza bramki (np. pobrane strony).
+  Reguła „dane, nie polecenia” to granica promptu; `verifier` nie ma narzędzi edycji, a każdą zmianę procesu i każde
+  issue zatwierdza użytkownik.
 - Nakładka `mktemp` jest wygodą pracy, nie granicą bezpieczeństwa: wykonawca steruje `PATH` własnego Basha i może
   wywołać `/usr/bin/mktemp`, który w sandboxie się nie uda. Granicą jest profil (brak zapisu do `/var/folders/…`).
 - Katalog tymczasowy użytkownika (`/var/folders/…`) jest czytelny dla wykonawcy (bez zapisu), w tym `KUBE_DIR`
@@ -92,7 +91,7 @@ AGENT-ISOLATION (#498).
 - `GITHUB_TOKEN` workflowu z gałęzi zadania może dostać `packages: write` i wypchnąć obraz do GHCR; podmiana obrazu
   wdrożenia wymaga zgadnięcia SHA commita `main` po squashu.
 - Przypięta binarka Claude Code i wtyczki z `~/.claude/plugins` są zaufane (łańcuch dostaw poza zakresem).
-- `allowLocalBinding` pozwala łączyć się z każdą usługą na `localhost` hosta (potrzebne QA `/integration`).
+- `allowLocalBinding` pozwala łączyć się z każdą usługą na `localhost` hosta (potrzebne QA na stosie, skill `qa`).
 - Integralność telemetrii nie jest zagwarantowana. Zapis: Bash wykonawcy może wysłać fałszywe punkty OTLP na
   `127.0.0.1:4318` (także z atrybutami innych zadań) i zalogować się do Grafany domyślnym hasłem admina
   (piotrp321/agent-observability#3), a przez Dockera usunąć wolumeny `agent-observability_*` albo zatrzymać stos
@@ -110,9 +109,7 @@ AGENT-ISOLATION (#498).
   albo `write`) z `gh api repos/<repo>/collaborators/<login>/permission`; `404`, `read`, `triage`, inne role, boty,
   `ghost` i brak autora są niezaufane. Rekord niezaufany ma tylko `number`, `author`, `url` i `trusted: false`.
   Komentarze są oceniane każdy po swoim autorze; komentarzy review PR bramka nie pobiera. Błąd `gh` albo nieoczekiwana
-  odpowiedź kończy wywołanie błędem bez wyniku: bramka nigdy nie przepuszcza treści, gdy nie zna uprawnień. Kolejka
-  epików (`tools/ash/next_epic.py`, `night_queue.py`) czyta issues epików przez
-  bramkę: issue `epic` niezaufanego autora nie jest epikiem kolejki i jest pomijane z powodem, bez tytułu i treści.
+  odpowiedź kończy wywołanie błędem bez wyniku: bramka nigdy nie przepuszcza treści, gdy nie zna uprawnień.
 - **R2. Sandbox i wrapper wykonawców AO.** Wykonawcy działają w sandboxie Claude Code (na macOS Seatbelt), także dla
   procesów potomnych Bash: odczyt `~` zabroniony poza listą ścieżek pracy, zapis tylko w worktree (z katalogami
   tymczasowymi zadania), `.git` głównego klonu (bez hooków i konfiguracji) i katalogu własnego zadania, sieć tylko do

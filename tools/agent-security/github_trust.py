@@ -37,7 +37,7 @@ that is not the JSON expected ends with exit code 1 and a message on stderr; not
 exit code 2. The status of the permission call is read from `gh api --include`, so a 404 is told apart from every
 other failure by the HTTP status line, not by the error text.
 
-Module interface (for groom.py, retro.py, next_epic.py, night_queue.py):
+Module interface:
   gate = Gate(run=None, repo=REPOSITORY)   # run(argv) -> stdout, raises on a non-zero exit; default make_runner()
   gate.issues(state='open', labels=(), limit=30, fields=ISSUE_DEFAULT) -> [record]
   gate.issue(number, fields=ISSUE_DEFAULT) -> record

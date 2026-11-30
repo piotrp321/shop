@@ -9,7 +9,7 @@ wyłącznie dane, które API już zwraca (API i wygenerowany klient się nie zmi
 (KPI sprzedaży, liczniki, kategorie, klienci, akcje masowe, wyszukiwarka globalna) są w ADMIN-FEATURES (#461).
 
 Issues: #460, #250, #251, #346
-Zakres: `apps/admin`, `infra/docker-compose.yml`, `infra/k8s/charts/shop/templates/admin.yaml`, `infra/k8s/smoke/checks.py`, `infra/k8s/tests/test_workloads.py`, `e2e/support/catalog-admin.ts`, `e2e/support/panel-orders.ts`, `e2e/support/staff-login.ts`, `e2e/support/price-change.ts`, `e2e/support/promotions.ts`, `e2e/support/discount-codes.ts`, `e2e/tests/staff-dashboard.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/tests/order-management.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/promotions.spec.ts`, `e2e/tests/discount-codes.spec.ts`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/dashboard-data-freshness/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/order-management/spec.md`, `docs/features/agent-tester-ux/spec.md`, `.claude/agents/ux-reviewer.md`
+Zakres: `apps/admin`, `infra/docker-compose.yml`, `infra/k8s/charts/shop/templates/admin.yaml`, `infra/k8s/smoke/checks.py`, `infra/k8s/tests/test_workloads.py`, `e2e/support/catalog-admin.ts`, `e2e/support/panel-orders.ts`, `e2e/support/staff-login.ts`, `e2e/support/price-change.ts`, `e2e/support/promotions.ts`, `e2e/support/discount-codes.ts`, `e2e/tests/staff-dashboard.spec.ts`, `e2e/tests/stock-receipt.spec.ts`, `e2e/tests/catalog-admin.spec.ts`, `e2e/tests/order-management.spec.ts`, `e2e/tests/price-change.spec.ts`, `e2e/tests/promotions.spec.ts`, `e2e/tests/discount-codes.spec.ts`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/dashboard-data-freshness/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/order-management/spec.md`, `.claude/skills/ui/SKILL.md`
 
 ## Cel i zakres
 
@@ -556,7 +556,7 @@ Migracja nie usunęła żadnej funkcji ani informacji panelu. Funkcje, które ma
 | teksty pustych list | teksty ze „Standardu listy” (wszystkie listy) |
 | kolumny tabel przy każdej szerokości | kolumny niższego priorytetu jako linie komórki głównej na wąskim ekranie (wszystkie listy) |
 
-Spis funkcji panelu (sprawdza go `/integration`; każda pozycja ma test, który ją wykonuje):
+Spis funkcji panelu (sprawdza go weryfikacja całej zmiany; każda pozycja ma test, który ją wykonuje):
 
 - **Powłoka**: menu według ról (ukrywanie do wczytania `/me`), nazwa i role pracownika, wylogowanie, wylogowanie po
   15 min bezczynności, błąd wczytania pracownika, problem z logowaniem z „Zaloguj ponownie”.
@@ -591,7 +591,7 @@ Testy composables sprawdzają te funkcje; stronicowanie listy produktów sprawdz
 ## Zgłoszenia zamykane przez epik
 
 Zgłoszenie trafia do `Closes` końcowego PR tylko wtedy, gdy jego weryfikacja (kolumna „Weryfikacja”: kryterium
-akceptacji z treści zgłoszenia przeniesione do testu) przechodzi na HEAD gałęzi epiku. Raport `/integration` ma
+akceptacji z treści zgłoszenia przeniesione do testu) przechodzi na HEAD gałęzi epiku. Raport weryfikacji ma
 tabelę: zgłoszenie, test, wynik. Zgłoszenie bez pozytywnego wyniku jest usuwane z `Closes` końcowego PR i zostaje
 otwarte z komentarzem, czego brakuje; właściciel sprawdza tę tabelę przed merge'em.
 
@@ -608,7 +608,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 
 - **Testy automatyczne** (CI): kryteria akceptacji niżej, w tym axe przy 1280 i 768 px, reflow przy 320 px i okna
   przy 375 px.
-- **Agent `ux-reviewer` w `/integration`** ocenia każdy ekran panelu przy 1280, 768 i 375 px:
+- **Weryfikacja interfejsu** (skill `ui`, agent `verifier`) ocenia każdy ekran panelu przy 1280, 768 i 375 px:
   - użyteczność i dostępność;
   - wygląd według tej specyfikacji (tokeny, układ powłoki, karty, kafle, tabela, pasek zapisu, okna) na zrzutach
     ekranu każdego ekranu i otwartego okna;
@@ -616,14 +616,14 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
     przyciskach, Escape w oknach i szufladzie, strzałki w menu i listach wyboru): kolejność zgodna z układem, fokus
     zawsze widoczny i nigdy na `body`, brak pułapek fokusu poza oknami;
   - reflow przy 320 px.
-  Zrzuty (każdy ekran przy 1280, 768 i 375 px) trafiają do katalogu wyników `/integration` poza repo, a raport
+  Zrzuty (każdy ekran przy 1280, 768 i 375 px) trafiają do katalogu wyników weryfikacji poza repo, a raport
   wskazuje ich ścieżkę.
 - **Odbiór przez właściciela** przed merge'em końcowego PR epiku, na stosie z gałęzi epiku:
-  - przegląd zrzutów z `/integration` (wygląd po migracji względem makiety);
+  - przegląd zrzutów z weryfikacji (wygląd po migracji względem makiety);
   - ręczne przejście klawiaturą: logowanie, menu i szuflada, pulpit i „Stan systemu”, lista produktów z filtrem
     i paginacją, edycja produktu z zapisem, publikacją, usunięciem wariantu i opuszczeniem bez zapisu, przejście
     z menu na każdy ekran panelu;
-  - tabela weryfikacji zgłoszeń z raportu `/integration`.
+  - tabela weryfikacji zgłoszeń z raportu weryfikacji.
 
 ## Kryteria akceptacji
 
@@ -704,9 +704,9 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 23. Zachowane funkcje: każda pozycja spisu z sekcji „Zachowane funkcje” (Powłoka, Pulpit i Stan systemu, Produkty, Ceny,
     Stany, Promocje, Kody rabatowe, Zamówienia) ma test (jednostkowy albo E2E), który ją wykonuje.
 24. Każde zgłoszenie z linii `Issues` (poza #460) ma test z kolumny „Weryfikacja” w sekcji „Zgłoszenia zamykane przez
-    epik”, nazwany numerem zgłoszenia (np. `#251` w nazwie testu), więc raport `/integration` może wypisać wynik
+    epik”, nazwany numerem zgłoszenia (np. `#251` w nazwie testu), więc raport weryfikacji może wypisać wynik
     każdego.
-25. `.claude/agents/ux-reviewer.md` i `docs/features/agent-tester-ux/spec.md` opisują ocenę panelu przy 1280, 768
+25. Skill `ui` opisuje ocenę panelu przy 1280, 768
     i 375 px, ocenę wyglądu na zrzutach każdego ekranu, przejście samą klawiaturą, reflow przy 320 px i tabelę
     weryfikacji zgłoszeń epiku w raporcie; testy skryptów (`.github/scripts/script-tests.sh`) przechodzą.
 26. Przechodzą `make check`, `make -C apps/admin test`, `make e2e` i `make -C infra/k8s check`.
@@ -724,7 +724,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
   wariantu; strażnik niezapisanych zmian), `docs/features/order-management/spec.md` (strażnik trasy przed 403 przy
   bezpośrednim adresie, filtry listy z adresu).
 - `docs/features/dashboard-data-freshness/spec.md`: zachowanie dotyczy pulpitu i ekranu „Stan systemu”.
-- `docs/features/agent-tester-ux/spec.md` i `.claude/agents/ux-reviewer.md`: panel oceniany przy 1280, 768 i 375 px,
+- `.claude/skills/ui/SKILL.md`: panel oceniany przy 1280, 768 i 375 px,
   także wizualnie według tej specyfikacji (tokeny, układ, standard listy i formularza) na zrzutach każdego ekranu,
   z przejściem samą klawiaturą i sprawdzeniem reflow przy 320 px, nie tylko pod kątem użyteczności i dostępności
   (sekcja „Weryfikacja UX i odbiór”).
@@ -761,7 +761,7 @@ interfejsu, pomarańczowy przycisk główny Worf z ciemnym tekstem), WCAG 2.2 AA
 - D11. Zgłoszenia z opisu epiku są zamykane w całości (także #250, #260, #304, #337 i #393, w opisie „częściowo”);
   każde zamyka dopiero pozytywny wynik jego weryfikacji (sekcja „Zgłoszenia zamykane przez epik”). Ten epik zamyka
   #250, #251 i #346, pozostałe zamyka ADMIN-SCREENS.
-- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: agent `ux-reviewer` przy 1280, 768 i 375 px (także
+- D12. Weryfikacja UX według sekcji „Weryfikacja UX i odbiór”: skill `ui` i agent `verifier` przy 1280, 768 i 375 px (także
   wizualnie i przejściem klawiaturą), zrzuty ekranu każdego ekranu do przeglądu, ręczne sprawdzenie klawiaturą przez
   właściciela przy odbiorze.
 - D13. TanStack Table nie jest w panelu: `DataTable` stoi na komponencie `Table` shadcn-vue, a sortowanie to `Select`
