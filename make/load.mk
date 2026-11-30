@@ -1,4 +1,4 @@
-.PHONY: load-smoke load-cookies load-logic load-panel load-panel-check
+.PHONY: load-smoke load-cookies load-logic load-panel load-panel-check load-overload-check
 
 CI_AFTER_E2E += load-smoke
 CI_AFTER_E2E += load-cookies
@@ -6,6 +6,7 @@ CI_AFTER_E2E += load-logic
 TEST_TARGETS += load-cookies
 TEST_TARGETS += load-logic
 TEST_TARGETS += load-panel-check
+TEST_TARGETS += load-overload-check
 
 # The k6 scripts of load/ against the running stack (`make up` and `make seed` first): one user, one iteration of every
 # scenario, a guest checkout of one unit included, in a container on the network of the stack. Keeps the scripts working;
@@ -37,3 +38,8 @@ load-panel-check:
 # without the stack (load/test/write-state.sh).
 load-logic:
 	sh load/test/write-state.sh
+
+# The tools of the overload runs and of the rollout probe of PERF-3 (load/overload.sh, overload_report.py, deploy_probe.py) on the
+# paths of failure and on results written by hand, the probe against a local server; no stack (load/test/overload.sh).
+load-overload-check:
+	sh load/test/overload.sh

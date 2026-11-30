@@ -44,6 +44,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `panel_token.py` | token administratora bez przeglądarki (kod autoryzacyjny z PKCE, hasło i TOTP konta demo), z tokenem odświeżania |
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
 | `panel_report.py` | mediana przebiegów i rozrzut, werdykt względem W7, różnica z panelem i bez dla P4, obciążenie PostgreSQL |
+| `overload.sh`, `overload.js` | przebiegi przeciążeniowe PERF-3 (K3–K5, K7, K9): zimne listingi w stałym tempie przez sklep albo na API, obok kasa przez `store-checkout`, a w trakcie awaria usługi stosu (`es-pause`, `es-stop`, `redis-pause`) cofana zawsze przy wyjściu; każdy listing klasyfikowany po odpowiedzi (pełny, zdegradowany, R3, odmowa 503, błąd) |
+| `overload_report.py` | raport przebiegu przeciążeniowego z punktów k6: 5-sekundowe przedziały (liczba, p95, maksimum, błędy, listingi według wyniku) i liczby kryteriów w czasie awarii i po niej |
+| `deploy_probe.py` | sonda K10: co 0,5 s strona i wszystkie jej pliki `/_next/static` przez ingress, potem okno niezgodności (404 paczek) względem końca `helm upgrade --wait` |
 | `writes.js`, `writes.sh` | scenariusz zapisów: zmiany cen i przyjęcia stanu przez API panelu w modelu otwartym, świeżość indeksu (W16) i kontrola zgodności (W13); wynik: `writes.json` |
 | `admin-token.py` | token odświeżania sesji panelu konta demo lokalnego stosu (do `writes.sh`); Python na hoście, użycie w nagłówku |
 | `lib/` | konfiguracja z `ENV`, dane z publicznego API (`setup()`), przepływy, metryki, podsumowania; dla zapisów: API i sesja panelu (`admin.js`), zapytanie wariantu (`variant-query.js`), próba (`write-sample.js`), stan wariantów (`write-state.js`) |
@@ -263,6 +266,35 @@ warianty próby z ceną różną od początkowej o najwyżej 1 gr i wyższym sta
 zapisać albo nie i nie są policzone. `writes.json` przerwanego przebiegu ma `finished: false`, listę wariantów próby
 (`sample.variants`: wariant, produkt, część, cena i dostępność na początku) i liczbę wykonanych zmian (`changes`), bez
 kontroli zgodności.
+
+## Przeciążenie i wdrożenie (PERF-3)
+
+Kryteria: `docs/features/overload-protection/spec.md`, „Kryteria przyjęcia” (K3–K5, K7, K9, K10). Stos compose w trybie
+produkcyjnym z profilem `checkout` (`store-checkout` obok `store`), dane w skali (`make seed-scale`).
+
+```sh
+python3 load/baseline.py urls <api> <sklep> /tmp/urls.json --listings 6000
+SHOP_URLS=/tmp/urls.json sh load/overload.sh none /tmp/k5-none                 # linia bazowa bez awarii
+SHOP_URLS=/tmp/urls.json SHOP_URL_OFFSET=3000 \
+  OVERLOAD_WITH='PANEL_RUNS=1 PANEL_SECONDS=180 sh load/panel.sh p4' sh load/overload.sh es-pause /tmp/k5   # K5
+SHOP_URLS=/tmp/urls.json LISTING_TARGET=api LISTING_RATE=40 LISTING_DROP_RATE=5 sh load/overload.sh es-pause /tmp/k7  # K7
+SHOP_URLS=/tmp/urls.json FAULT_SECONDS=45 sh load/overload.sh redis-pause /tmp/k9                          # K9
+```
+
+- Każdy listing ma inny adres (zimna ścieżka): plik `baseline.py urls` musi mieć co najmniej `(LISTING_RATE +
+  LISTING_DROP_RATE) × OVERLOAD_SECONDS` adresów danego celu od `SHOP_URL_OFFSET`; następny przebieg przesuwa offset.
+- Awaria zaczyna się `FAULT_AT` s (50) po pierwszym żądaniu i trwa `FAULT_SECONDS` s (60); skrypt cofa ją także przy błędzie
+  i przerwaniu (kod 3, gdy się nie da). Kasa idzie domyślnie przez `store-checkout`; bez niego skrypt kończy się kodem 2,
+  chyba że podano `CHECKOUT_URL`.
+- Wyniki w katalogu przebiegu: `points.json` (punkty k6), `events.json` (start i koniec awarii), `overload.json` (sumy
+  listingów według wyniku, złożone zamówienia, niewysłane iteracje kasy), `report.txt` i `report.json`. Odpowiedź 503
+  listingu to odmowa, nie błąd; koszyk i kasa liczą każde 5xx i brak odpowiedzi. Kod wyjścia: k6 (99: niewysłana iteracja
+  kasy), 2 złe wywołanie albo brak stosu.
+- K10 na k3d: `python3 -I load/deploy_probe.py run --base <ingress> --host <host sklepu> --page /c/<kategoria> --page /cart
+  --out probe.log` w tle przez cały `helm upgrade --wait`, obok `steady.js` przez `store-checkout`; potem
+  `deploy_probe.py report probe.log --upgrade-end <ms epoki końca upgrade>`.
+- `make load-overload-check` sprawdza te narzędzia bez stosu (ścieżki błędu, raport na danych zapisanych ręcznie, sonda na
+  lokalnym serwerze).
 
 ## Ograniczenia
 
