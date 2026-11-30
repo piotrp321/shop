@@ -157,7 +157,7 @@ final class RecordingLogger extends AbstractLogger
 
     public function log(mixed $level, string|\Stringable $message, array $context = []): void
     {
-        $this->levels[] = (string) $level;
+        $this->levels[] = \is_string($level) ? $level : 'unknown';
     }
 }
 
@@ -195,7 +195,7 @@ final readonly class RecordingConnection implements Connection
     {
     }
 
-    public function exec(string $sql): int|string
+    public function exec(string $sql): int
     {
         if ('DISCARD ALL' === $sql && [] !== $this->driver->failures) {
             $this->driver->executed[] = $sql;
@@ -238,7 +238,7 @@ final readonly class RecordingConnection implements Connection
         return "'".$value."'";
     }
 
-    public function lastInsertId(): int|string
+    public function lastInsertId(): int
     {
         return 0;
     }

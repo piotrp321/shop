@@ -183,7 +183,7 @@ final class PostgresFallbackSlotsTest extends KernelTestCase
         $session = $this->other();
         // What a fatal error or PDO's rollback does: the transaction ends, no code of the class runs.
         $session->beginTransaction();
-        self::assertSame(true, $session->fetchOne('SELECT pg_try_advisory_xact_lock(?, 1)', [PostgresFallbackSlots::LOCK_NAMESPACE]));
+        self::assertTrue($session->fetchOne('SELECT pg_try_advisory_xact_lock(?, 1)', [PostgresFallbackSlots::LOCK_NAMESPACE]));
         self::assertSame(1, $this->advisoryLocksOf($session));
         $session->rollBack();
 
@@ -192,7 +192,10 @@ final class PostgresFallbackSlotsTest extends KernelTestCase
 
     private function advisoryLocksOf(Connection $session): int
     {
-        return (int) $session->fetchOne("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()");
+        $count = $session->fetchOne("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()");
+        \assert(\is_int($count));
+
+        return $count;
     }
 
     private function slots(Connection $connection): PostgresFallbackSlots

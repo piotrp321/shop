@@ -27,14 +27,16 @@ final class PostgresFallbackSlotsFrankenPhpTest extends KernelTestCase
         self::bootKernel();
         $connection = self::getContainer()->get('doctrine.dbal.default_connection');
         \assert($connection instanceof Connection);
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $connection->getParams();
         // Outside the transaction of the test: a lock of the server must be visible, and it is another session anyway.
-        $this->control = \Doctrine\DBAL\DriverManager::getConnection($connection->getParams());
+        $this->control = \Doctrine\DBAL\DriverManager::getConnection($params);
 
         $this->root = sys_get_temp_dir().'/fallback-frankenphp-'.bin2hex(random_bytes(6));
         mkdir($this->root);
         $port = self::freePort();
         $this->url = "http://127.0.0.1:$port/";
-        file_put_contents($this->root.'/index.php', self::script($connection->getParams()));
+        file_put_contents($this->root.'/index.php', self::script($params));
         file_put_contents($this->root.'/Caddyfile', <<<CADDY
             {
             	admin off
@@ -76,10 +78,13 @@ final class PostgresFallbackSlotsFrankenPhpTest extends KernelTestCase
 
     private function advisoryLocks(): int
     {
-        return (int) $this->control->fetchOne(
+        $count = $this->control->fetchOne(
             "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND classid = ?",
             [PostgresFallbackSlots::LOCK_NAMESPACE],
         );
+        \assert(\is_int($count));
+
+        return $count;
     }
 
     /**
