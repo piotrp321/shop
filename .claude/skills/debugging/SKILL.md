@@ -47,6 +47,11 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   check` biegnie w CI tylko przy zmianach z listy w głównym `CLAUDE.md` („Sposób pracy”). Czerwony `e2e shard 4` może
   pochodzić z `make ci-after-e2e`, nie z testu Playwrighta (`e2e/CLAUDE.md`, „CI”): cele tej listy wypisuje
   `grep -n CI_AFTER_E2E make/*.mk`, a log części mówi, który z nich padł („ci-after-e2e: failed: …”).
+  Poziomy: PR do `develop` ma tylko `quick`; `checks` i `e2e` biegną w PR kandydata `promote/*` i hotfixu do `main`.
+  Czerwony kandydat: nie poprawia się go na miejscu, tylko przez PR do `develop` i nowego kandydata
+  (`docs/features/ci/spec.md`, „Czerwony kandydat”). Test, który przeszedł po ponowieniu, nie jest nieszkodliwy:
+  zgłoszenie z etykietą `flaky`, a gdy dotyka obszaru zmienionego we wsadzie, to podejrzenie regresji do wyjaśnienia;
+  powtórzony flake naprawia się u przyczyny, nigdy osłabieniem testu.
 - **Serwer demo.** Najpierw `git log -1 origin/deploy`: wdrożona jest gałąź `deploy`, nie `main`, a merge niczego nie
   wdraża. Potem `make -C infra/k8s status HOST=…` (pody, restarty, zdarzenia, sekcja „logs of the failed jobs”)
   i `make -C infra/k8s failed HOST=…` (do 200 najstarszych wiadomości z błędem). Dłuższa historia logów: Grafana Cloud,

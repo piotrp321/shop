@@ -165,6 +165,24 @@ właściciela jak każdy merge.
 Job `ci-report` zapisuje w podsumowaniu przebiegu czasy jobów i kroków oraz porównanie z medianą ostatnich pełnych
 przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach nie jest pomiarem wydajności.
 
+Job `ci-report` (`.github/scripts/ci-budget.py`, testy `test_ci_budget.sh`) jest niewymaganym jobem z `needs: [checks, e2e]`
+i `if: always()`; nie wpływa na `checks` ani `e2e` i w trybie raportu nigdy nie kończy się błędem. Dane bierze z GitHub
+Actions API (czasy jobów bieżącego przebiegu i ostatnich 10 pełnych przebiegów `main`) i z `ci-timings`; budżety są
+w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podnosi. Bramki blokującej nie ma.
+
+## Zestawy poza standardowym CI
+
+- **Pełne testy generatora demo-data** (zestawy `demo-data` i `demo-data-orders`) nie biegną w standardowym CI, tylko
+  w `deploy.yml` przed wdrożeniem (job `deploy` ich wymaga) i na żądanie (`demo-data.yml`, `workflow_dispatch`). Standardowe
+  CI uruchamia smoke (grupa `demo-data-smoke`). Workflow nie nazywa jobów `checks` ani `e2e`. Regresja generatora spoza
+  smoke wychodzi dopiero przed wdrożeniem albo przed `generate` (przyjęte ryzyko).
+- **`make -C infra/k8s generate`** wymaga pozytywnej weryfikacji pełnych zestawów dla rewizji wdrożonej na serwerze:
+  `.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko, gdy w jakimkolwiek przebiegu Actions tej rewizji oba joby
+  zakończyły się sukcesem; brak sieci albo błąd `gh` to odmowa. Lokalny `make seed-scale` niczego nie weryfikuje.
+- **Lighthouse i `check-isr-memory-cache`** biegną w `store-checks.yml` (`workflow_call` z `deploy.yml`, od którego zależy
+  `deploy`, i `workflow_dispatch`), na stosie z buildem produkcyjnym. K6 smoke, trasy robots i sitemap, testy
+  `init-env.sh` i audyty zależności zostają w standardowym CI.
+
 ## Wymagania i sprawdzenie
 
 | # | Wymaganie | Czym sprawdzane |

@@ -63,12 +63,15 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
 
 ## CI
 
+- E2E biegnie tylko w pełnym CI: w PR kandydata `promote/*` i hotfixu do `main` albo ręcznie
+  (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick`, które sprawdza typy pakietu `e2e`
+  (`make e2e-check`). Zmieniony obszar sesja przećwicza lokalnie przed PR (skill `testing`).
 - Zestaw biegnie w czterech jobach `e2e shard 1`…`4` (macierz `e2e-shard` w `ci.yml`), każdy na własnym
   runnerze z własnym, świeżo zasianym stosem, bo testy dzielą stan jednego stosu i działają po kolei (`workers: 1`).
   Część to całe pliki spec: test nie może zależeć od stanu, który zostawia inny plik, bo ten może być w innej części.
   Podział ustawiają wagi `E2E_SHARD_WEIGHTS` w kroku `make e2e`: to udziały testów na część, więc dodane testy
   biegną dokładnie raz bez zmiany wag. Zadanie ani epik nie zmienia wag i nie ma kryterium o granicach części.
-  Wyrównanie części to osobny, mały PR do `main`: wagi liczy się z czasów plików w logach części z kilku pełnych
+  Wyrównanie części to osobny, mały PR do `develop`: wagi liczy się z czasów plików w logach części z kilku pełnych
   zielonych przebiegów na `main`, nie z liczby testów (test panelu trwa kilka razy dłużej niż test sklepu), a każda
   granica zostaje w środku pliku z co najmniej 8 testami. Podział sprawdza się bez stosu: suma testów części równa
   się liczbie testów całego zestawu

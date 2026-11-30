@@ -60,7 +60,8 @@ ponad dwa razy więcej linii testów niż kodu, a błędy i tak wychodziły w pr
 ## Istniejące testy
 
 Test osłabiony, pominięty albo usunięty bez podstawy w zmienionym wymaganiu jest błędem, także przy naprawianiu
-czerwonego CI. Niestabilny test naprawia się u przyczyny; ponowienie przebiegu nie jest naprawą.
+czerwonego CI. Niestabilny test naprawia się u przyczyny; ponowienie przebiegu nie jest naprawą, a test, który przeszedł po
+ponowieniu, nie jest przez to nieszkodliwy (`debugging`, „CI czerwone”).
 
 ## Wiedza podsystemów
 
@@ -71,5 +72,7 @@ skille `store-sentry` i `admin-runtime`. Test, który pada albo przechodzi bez w
 
 ## Uruchamianie
 
-Lokalnie testy celowane w zmianę i `check` aplikacji, pełny zestaw w CI. Po zmianie commita usuń
+Lokalnie testy celowane w zmianę i `check` aplikacji. PR do `develop` ma w CI tylko `quick` (analiza statyczna, lint,
+audyty, testy jednostkowe, kontrakt), więc testy integracyjne, funkcjonalne i E2E zmienianego obszaru uruchamiasz
+lokalnie i opis PR podaje wynik; pełny zestaw biegnie dopiero w kandydacie do `main` (`docs/features/ci/spec.md`). Po zmianie commita usuń
 `apps/api/var/cache/test*` przed testami API.
