@@ -4,6 +4,7 @@ out Job and a log of the Job cut to its end by the rotation of the kubelet must 
 docker is a stub that logs its calls: a refused run must not call it (nothing is created in the cluster); in Results it plays
 kubectl against a Job that has ended its stages."""
 
+import json
 import os
 import pathlib
 import subprocess
@@ -197,7 +198,9 @@ exit 0
 
 
 def section(stage):
-    return f"##BEGIN {stage}\nreport {stage}\n##URLS {stage}\n[]\n##META {stage}\n{{}}\n##JSONL {stage}\n{{\"stage\": \"{stage}\"}}\n##END {stage}\n##RC {stage} exit=0\n"
+    # As the Job prints it: the list of addresses without a final new line, then the output of run and report under ##TXT.
+    return (f"##BEGIN {stage}\n##URLS {stage}\n{{\"entries\": []}}\n##TXT {stage}\nreport {stage}\n##META {stage}\n{{}}\n"
+            f"##JSONL {stage}\n{{\"stage\": \"{stage}\"}}\n##END {stage}\n##RC {stage} exit=0\n")
 
 
 class Results(unittest.TestCase):
@@ -240,6 +243,8 @@ class Results(unittest.TestCase):
             with self.subTest(stage=stage):
                 self.assertEqual(f'{{"stage": "{stage}"}}\n', (out / f"{stage}.jsonl").read_text())
                 self.assertEqual("{}\n", (out / f"{stage}.meta.json").read_text())
+                self.assertEqual({"entries": []}, json.loads((out / f"{stage}.urls.json").read_text()))
+                self.assertEqual(f"report {stage}\n", (out / f"{stage}.txt").read_text())
         self.assertEqual(full, (out / "measure.log").read_text())
         job = (out / "measure-job.sh").read_text()
         self.assertIn("stages 2>&1 | tee /w/measure.log\nhold_results /w ", job)
@@ -395,6 +400,17 @@ class GeneratedJob(unittest.TestCase):
         (tmp / "job.sh").write_text(job)
         result = subprocess.run(["sh", str(tmp / "job.sh")], env=dict(os.environ, STUB_DIR=str(tmp), **env), capture_output=True, text=True, timeout=60)
         return result, (pod / "measure.log").read_text(), (tmp / "calls.log").read_text().splitlines()
+
+    def test_the_report_of_each_stage_comes_after_its_list_under_its_own_marker(self):
+        tmp, job = self.generate(MEASURE_STAGES="single open burst", MEASURE_BURST_BACKGROUND="5")
+        result, log, _ = self.execute(tmp, job)
+        self.assertEqual(0, result.returncode, result.stderr)
+        for stage in ("single", "open-product-2", "open-leaf-1", "burst", "burst-bg"):
+            with self.subTest(stage=stage):
+                section = log[log.index(f"##URLS {stage}\n"):log.index(f"##META {stage}\n")]
+                urls, _, rest = section.partition(f"##TXT {stage}\n")
+                self.assertEqual({"entries": [1]}, json.loads(urls.removeprefix(f"##URLS {stage}\n")))
+                self.assertIn(f"report {stage}.jsonl", rest)
 
     def test_no_two_lists_share_a_seed_and_each_leaves_out_the_lists_before_it(self):
         _, job = self.generate(MEASURE_STAGES="single open burst", MEASURE_BURST_BACKGROUND="5")

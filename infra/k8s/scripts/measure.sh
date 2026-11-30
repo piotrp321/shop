@@ -198,7 +198,7 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products $(urls_args) || true"
     next_list single-urls.json
     echo "need_file single single-urls.json"
-    echo "echo '##URLS single'; cat single-urls.json 2>/dev/null"
+    echo "echo '##URLS single'; cat single-urls.json 2>/dev/null; echo; echo '##TXT single'"
     echo "\$B run single-urls.json single.jsonl --mode single; baseline_outcome single \$? single.jsonl.meta.json"
     echo "\$B report single.jsonl || true"
     echo "need_file single single.jsonl; echo '##META single'; cat single.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL single'; cat single.jsonl 2>/dev/null; echo '##END single'"
@@ -215,7 +215,7 @@ script="$MEASURE_OUT/measure-job.sh"
         echo "\$B urls \$API \$STORE $name-urls.json --listings $(listings_for "$count" "$group") --products $count $(urls_args) || true"
         next_list "$name-urls.json"
         echo "need_file $name $name-urls.json"
-        echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null"
+        echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null; echo; echo '##TXT $name'"
         echo "\$B run $name-urls.json $name.jsonl --mode open --rate $r --duration $step --kinds $group$target_arg; baseline_outcome $name \$? $name.jsonl.meta.json"
         echo "\$B report $name.jsonl || true"
         echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
@@ -230,7 +230,7 @@ script="$MEASURE_OUT/measure-job.sh"
     echo "\$B urls \$API \$STORE burst-urls.json --listings $(listings_for $((burst * 3)) "${burst_kinds:-all}") --products $((burst * 3)) $(urls_args) || true"
     next_list burst-urls.json
     echo "need_file burst burst-urls.json"
-    echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null"
+    echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null; echo; echo '##TXT burst'"
     if [ "$background" != 0 ]; then
       # The background runs from 30 s before the first round until after the last one: three rounds of at most 60 s each (the
       # timeout of a request of baseline.py) and two pauses of 90 s. Its output goes to a file, so that it does not cut the section.
@@ -248,7 +248,7 @@ script="$MEASURE_OUT/measure-job.sh"
       echo "wait \$bg_pid; bg_rc=\$?"
       echo "echo '##BEGIN burst-bg'"
       echo "cat burst-bg.out 2>/dev/null; need_file burst-bg burst-bg-urls.json"
-      echo "echo '##URLS burst-bg'; cat burst-bg-urls.json 2>/dev/null"
+      echo "echo '##URLS burst-bg'; cat burst-bg-urls.json 2>/dev/null; echo; echo '##TXT burst-bg'"
       echo "baseline_outcome burst-bg \$bg_rc burst-bg.jsonl.meta.json"
       echo "\$B report burst-bg.jsonl || true"
       echo "need_file burst-bg burst-bg.jsonl; echo '##META burst-bg'; cat burst-bg.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst-bg'; cat burst-bg.jsonl 2>/dev/null; echo '##END burst-bg'"
@@ -303,6 +303,7 @@ wait_job() {
       next
     }
     /^##URLS /   { ext = "urls.json"; next }
+    /^##TXT /    { ext = "txt"; next }
     /^##META /   { ext = "meta.json"; next }
     /^##JSONL /  { ext = "jsonl"; next }
     /^##END /    { stage = ""; next }
