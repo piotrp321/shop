@@ -86,6 +86,13 @@ serwera” i „Smoke test i check”).
   scenariusze odczytu (`home`, `category`, `product`, `search`; walidacja przed utworzeniem czegokolwiek), wynik jest
   kompletny dopiero z markerem `##DONE`, bez `##FAILED` i z całym wynikiem każdego zamówionego etapu (wyniki pochodzą z całego
   logu Joba skopiowanego z poda; `kubectl logs` po rotacji kubeleta ma tylko koniec logu i jest jedynie awaryjny), a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
+- `writes` (Z2: zmiany cen i stanów przez API panelu; Z1: zamówienia gości) i `writes-restore` zapisują na wdrożonym sklepie
+  z Jobów w klastrze przy zamkniętym sklepie (`docs/features/perf-writes/spec.md`): agent uruchamia je tylko po zgodzie
+  w rozmowie, która nazywa część (Z1, Z2 albo przywracanie), host i zakres (tempo, czas, próba); zgoda na Z2 nie obejmuje Z1.
+  `tak` podaje dopiero po tej zgodzie. `writes-token` (logowanie do panelu w podzie, token potokiem do Secretu
+  `perf-writes-token`) uruchamia wyłącznie właściciel w swoim terminalu: agent nie wpisuje loginu, hasła ani kodu TOTP i nie
+  czyta Secretu. Cele tworzą tylko własne Joby z szablonów CronJobów `load`, `demo-data` i `queue-check` i własne ConfigMapy,
+  usuwają je i Secret po sobie i niczego nie skalują ani nie łatają.
 - `load` z `LOAD_DATA` innym niż `seed` (`medium`, `server`, `full`) agent uruchamia tylko po zgodzie użytkownika
   w rozmowie: generator działa godzinami, dane zajmują dziesiątki do setek GB dysku, a cel czyta dane dostępu do prywatnego
   bucketu puli zdjęć z pliku użytkownika (`DEMO_PHOTOS_ENV_FILE`), którego agent nie czyta ani nie wypisuje. Do klastra
@@ -144,7 +151,8 @@ serwera” i „Smoke test i check”).
   dopisuje bezwzględną ścieżkę `KUBE_DIR` do rejestru `~/.local/state/shop-ops/kube-dirs`.
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
   odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
-  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex` i `measure`;
+  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`, `writes`,
+  `writes-restore` i `writes-token`;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
   użytkownika” wykonuje dopiero po zgodzie w rozmowie, a oznaczone „użytkownik” (zakupy, konta zewnętrzne, wartości

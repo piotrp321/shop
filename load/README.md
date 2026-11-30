@@ -34,7 +34,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `smoke.js` | jedna iteracja każdego scenariusza, progi: wszystkie sprawdzenia, brak błędów, 1 zamówienie z rozpoczętą płatnością |
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
-| `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
+| `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem”; `LOG_ORDERED=1`: każde złożone zamówienie wypisuje do logu wiersze `ordered-product <productId> <slug>` (wejście `index-check.js`) |
 | `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
 | `sitemap-cold-cut.sh` | czas cięcia granic mapy strony (`DbalSitemapProductSource::boundaries`, jedno zapytanie poza żądaniem, bez HTTP i bez zapisu wersji): kilka przebiegów i skrót identyfikatorów do porównania przed i po zmianie cięcia (PERF-7); `COMPOSE_PROJECT_NAME=<projekt> sh load/sitemap-cold-cut.sh` |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: token administratora, mieszanka z danych, k6, trzy przebiegi, raport |
@@ -43,8 +43,11 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
 | `panel_report.py` | mediana przebiegów i rozrzut, werdykt względem W7, różnica z panelem i bez dla P4, obciążenie PostgreSQL |
 | `writes.js`, `writes.sh` | scenariusz zapisów: zmiany cen i przyjęcia stanu przez API panelu w modelu otwartym, świeżość indeksu (W16) i kontrola zgodności (W13); wynik: `writes.json` |
+| `writes-snapshot.js` | wartości początkowe próby scenariusza zapisów (wariant, produkt, cena i jej wersja, stan fizyczny i jego wersja, rezerwacja, dostępność) do `SNAPSHOT_FILE` przed pierwszym zapisem; niczego nie zapisuje w sklepie |
+| `writes-restore.js` | wznowienie przywracania z pliku wartości początkowych (`WRITE_SNAPSHOT`): cena i stan fizyczny każdego wariantu z powrotem, potem kontrola bazy i indeksu; wariant równy wartościom początkowym nie dostaje zapisu, więc można go powtarzać |
+| `index-check.js` | zgodność indeksu z bazą dla wariantów produktów z pliku `ORDERED_FILE` (oferta z publicznego `/api/v1/product-offers` wobec zapytania wariantu), z ponawianiem do `CHECK_TIMEOUT_SECONDS`; bez tokenu; wynik: `INDEX_CHECK_RESULT` |
 | `admin-token.py` | token odświeżania sesji panelu konta demo lokalnego stosu (do `writes.sh`); Python na hoście, użycie w nagłówku |
-| `lib/` | konfiguracja z `ENV`, dane z publicznego API (`setup()`), przepływy, metryki, podsumowania; dla zapisów: API i sesja panelu (`admin.js`), zapytanie wariantu (`variant-query.js`), próba (`write-sample.js`), stan wariantów (`write-state.js`) |
+| `lib/` | konfiguracja z `ENV`, dane z publicznego API (`setup()`), przepływy, metryki, podsumowania; dla zapisów: API i sesja panelu (`admin.js`), zapytanie wariantu (`variant-query.js`), próba (`write-sample.js`), stan wariantów (`write-state.js`), wartości początkowe i przywracanie (`restore-state.js`, `restore.js`), kontrola indeksu po zamówieniach (`index-check-state.js`) |
 
 ## Scenariusze i dane
 
@@ -106,8 +109,9 @@ odświeżania sesji panelu wygasa po 15 min bez użycia i najpóźniej po 8 h; w
 
 - Lokalnie: `python3 load/admin-token.py` loguje konto demo `admin` (hasło i TOTP z `infra/keycloak/realms/backoffice.json`)
   tak jak panel (kod z PKCE) w Keycloaku stosu z `.env` i wypisuje token odświeżania.
-- Serwer (nie ma kont demo): zaloguj się do panelu w przeglądarce, w narzędziach dewelopera (Network) otwórz odpowiedź żądania
-  `…/realms/backoffice/protocol/openid-connect/token` i skopiuj `refresh_token`. Panel trzyma tokeny tylko w pamięci karty.
+- Serwer (nie ma kont demo, sklep zamknięty): właściciel uruchamia w swoim terminalu `make -C infra/k8s writes-token
+  KUBE_DIR=<katalog>` i wpisuje login, hasło i kod TOTP bez echa; logowanie odbywa się w podzie w klastrze, a token trafia
+  potokiem do Secretu, który bierze `make -C infra/k8s writes` (`docs/features/perf-writes/spec.md`, D1).
 
 ### Uruchomienie
 
@@ -120,11 +124,12 @@ osobną zgodą właściciela; wyniki trafiają do `docs/reports/`.
 # lokalnie: stos compose tego checkoutu (make up, make seed), k6 w jego sieci, http://api (bez Varnisha) i http://keycloak:8080
 ADMIN_REFRESH_TOKEN="$(python3 load/admin-token.py)" WRITE_RATE=5 WRITE_SECONDS=30 WRITE_SAMPLE=20 \
   WRITES_OUT=<istniejący katalog> sh load/writes.sh 2>&1 | tee <plik logu>
-
-# wobec serwera, wyłącznie za zgodą właściciela na ten przebieg i najpierw lokalnie
-ADMIN_REFRESH_TOKEN=<token z panelu> API_URL=https://api.<domena> KEYCLOAK_URL=https://auth.<domena> WRITE_RATE=50 \
-  WRITES_OUT=<katalog> sh load/writes.sh
 ```
+
+Na serwerze scenariusz biegnie z Joba w klastrze przy zamkniętym sklepie, wyłącznie za zgodą właściciela na ten przebieg:
+`make -C infra/k8s writes WRITES_PART=z2` (zapisy z wartościami początkowymi, przywróceniem i kontrolą końcową)
+i `make -C infra/k8s writes-restore` (wznowienie przywracania); opis i zmienne przy celach i w nagłówku
+`infra/k8s/scripts/writes.sh`, wymagania w `docs/features/perf-writes/spec.md`.
 
 `API_URL` musi prowadzić do samego API (host `api` ingressu omija Varnisha); zapytanie wariantu z nagłówkiem `X-Cache`, `Age`
 większym od 0 albo trafieniem `Cf-Cache-Status` przerywa przebieg. Na worf.pl do origin dochodzi tylko Cloudflare, więc
@@ -148,6 +153,9 @@ przebieg idzie przez jego publiczne adresy. Wiersze niezgodności są tylko w wy
 | `CHECK_TIMEOUT_SECONDS` | 120 | limit czasu kontroli zgodności |
 | `CHECK_POLL_SECONDS` | 2 | odstęp rund kontroli |
 | `WRITES_OUT` | brak | katalog wyniku `writes.json` |
+| `WRITE_SNAPSHOT` | brak | plik wartości początkowych `writes-snapshot.js`: próba jest z niego, a przebieg nic nie zapisuje, dopóki każdy wariant ich nie ma |
+| `WRITE_RESTORE` | 0 | 1: po kontroli zgodności przywrócenie wartości początkowych `WRITE_SNAPSHOT` i kontrola bazy i indeksu, wynik w `RESTORE_RESULT`; niepełne przywrócenie to kod 99 |
+| `WRITE_LOGOUT` | 0 | 1: wylogowanie sesji panelu na końcu (nie dla tokenu z sesji przeglądarki, którą by zakończył) |
 | `API_HOST`, `KEYCLOAK_HOST`, `WRITES_NETWORK` | brak, `bridge` | nagłówek `Host` (adres inny niż domena usługi) i sieć Dockera przy `API_URL` |
 
 Wynikiem pomiaru jest tylko przebieg z kodem 0: zapisy wysłane w zadanym tempie (okna 1 s, niżej „Tempo”), każdy z odpowiedzią, każda zmiana próbek
@@ -197,7 +205,8 @@ i `failed`. Części próby:
 - `bulk`: reszta możliwych do kupienia; model otwarty zmienia ich ceny (jedna zmiana wariantu naraz) i przyjmuje stan
   u nich i u `price_probe`.
 
-Zmiana ceny wybiera inną z cen początkowa ±1 gr (nigdy poniżej 1 gr), tylko u wariantów możliwych do kupienia na początku.
+Zmiana ceny przełącza cenę między początkową a o 1 gr wyższą, nigdy poniżej początkowej (najniższa cena z 30 dni się nie
+zmienia), tylko u wariantów możliwych do kupienia na początku.
 Scenariusz nigdy nie odbiera dostępności ani nie dotyka rezerwacji.
 
 ### Tempo
@@ -249,12 +258,12 @@ oczekiwany i to, przy których cenach ±1 gr indeks pokazuje wariant) i błąd p
 czas do zgodności. Kontrola zakłada, że w trakcie przebiegu nikt poza scenariuszem nie zmienia wariantów próby i nie zaczyna się promocja, która je obejmuje (zamówienie
 klienta może dać fałszywą niezgodność).
 
-Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): na serwerze `make -C infra/k8s failed HOST=<user>@<adres>`,
-lokalnie `docker compose exec api bin/console messenger:failed:show`.
+Po przebiegu sprawdź wiadomości w `failed` (W13 wymaga 0): lokalnie `docker compose exec api bin/console messenger:failed:show`;
+na serwerze `make -C infra/k8s writes` uruchamia `app:messaging:check` sam, przed przebiegiem i po nim.
 
 ### Trwałe skutki i stan po przerwaniu
 
-Scenariusz niczego nie cofa: każda zmiana zostaje w historii cen i ruchów magazynowych, w zdarzeniach, w wersjach cen, stanów
+Bez `WRITE_RESTORE` scenariusz niczego nie cofa, a z nim przywraca wartości (cenę i stan fizyczny), nie historię: każda zmiana zostaje w historii cen i ruchów magazynowych, w zdarzeniach, w wersjach cen, stanów
 i dokumentów indeksu; warianty bez stanu, które dostały przyjęcie, są potem możliwe do kupienia, a stan wariantów próby rośnie
 o przyjęte sztuki. Kolejny przebieg liczy ceny ±1 gr od cen ze swojego początku. Przerwany przebieg (Ctrl-C, kod 105) zostawia
 warianty próby z ceną różną od początkowej o najwyżej 1 gr i wyższym stanem; zapisy w toku w chwili przerwania mogły się
