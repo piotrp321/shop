@@ -33,7 +33,7 @@ final class RateLimitConfigurationTest extends TestCase
 
     private const string LOCK_FACTORY = 'rate_limiter.lock_factory';
     private const string CONNECTION = 'rate_limiter.redis_connection';
-    private const string DSN = 'redis://%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05';
+    private const string DSN = 'redis://%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05&persistent=1';
 
     /** @var array<string, array<string, Definition>> */
     private static array $definitions = [];

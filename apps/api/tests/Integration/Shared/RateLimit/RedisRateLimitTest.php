@@ -147,8 +147,10 @@ final class RedisRateLimitTest extends WebTestCase
         $received = static function () use ($observer): int {
             $stats = $observer->info('stats');
             self::assertIsArray($stats);
+            $received = $stats['total_connections_received'] ?? null;
+            self::assertIsNumeric($received);
 
-            return (int) $stats['total_connections_received'];
+            return (int) $received;
         };
         $client = $this->client();
         $logs = $this->cacheLogs();
@@ -179,7 +181,8 @@ final class RedisRateLimitTest extends WebTestCase
         $client->request('GET', $cart, server: ['REMOTE_ADDR' => '198.51.100.1']);
         $client->request('GET', '/health');
 
-        self::assertFalse(@stream_socket_accept($server, 0.1), 'the read of a cart without a discount code and the health check do not connect');
+        $unexpected = @stream_socket_accept($server, 0.1);
+        self::assertFalse($unexpected, 'the read of a cart without a discount code and the health check do not connect');
 
         // The same route with the discount code takes its limit: the control that the server sees a connection.
         $client->request('GET', $cart.'?discountCode=ANY', server: ['REMOTE_ADDR' => '198.51.100.1']);

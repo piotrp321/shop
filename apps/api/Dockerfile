@@ -1,17 +1,56 @@
 # syntax=docker/dockerfile:1
 
-# Stages: runtime (FrankenPHP and PHP configuration) -> base (+ Composer and the dependency-installing entrypoint) ->
+# The pinned phpredis (stage phpredis below); a global argument, so the runtime stage checks the version it loads.
+ARG PHPREDIS_VERSION=6.4.0RC1
+
+# Stages: php (FrankenPHP and the PECL extensions) -> phpredis (the pinned phpredis, built) -> runtime (php + phpredis and
+# the PHP configuration) -> base (+ Composer and the dependency-installing entrypoint) ->
 # build (production dependencies and a warmed `prod` cache) -> prod (runtime + the built application). `dev` is the last
 # stage, so the Compose build (`target: dev`, and CI) is unchanged; production images are built with `--target prod`.
 
 # Pinned: FrankenPHP 1.13.6 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect dunglas/frankenphp:1.13.6-php8.5.13-trixie`, line "Digest"); change the tag and
 # the digest together.
-FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS runtime
+FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS php
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).
-RUN install-php-extensions pdo_pgsql amqp redis intl opcache pcntl gmp
+RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp
+
+# phpredis, pinned to the release candidate 6.4.0RC1: the first release with persistent connections in a ZTS build
+# (FrankenPHP), which the one connection per thread of the rate limiters needs, and without the heap corruption of 6.3.0
+# after a failed lazy connection (docs/features/api-runtime/spec.md, R4 and D6; report
+# docs/reports/perf-4-phpredis-6-4-2026-11-30.md). Update to 6.4.0 when it is released (issue in the report). Built
+# from the PECL archive checked by its SHA-256, with the options of the build of install-php-extensions it replaces
+# (serializers php and json; compression lzf, zstd and lz4 on the libraries of the image): install-php-extensions
+# 2.13.2 answers yes to the phpser serializer that 6.4 added, and its build fails without the phpser library. The
+# extension links liblz4, libzstd and libxxhash, which the FrankenPHP image has.
+FROM php AS phpredis
+
+ARG PHPREDIS_VERSION
+ARG PHPREDIS_SHA256=876434dff29603c83e33cb69bbcfdcff1f7846d968a396436b6c026cc15fc492
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential autoconf liblz4-dev libzstd-dev curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL -o /tmp/redis.tgz "https://pecl.php.net/get/redis-${PHPREDIS_VERSION}.tgz" \
+    && echo "${PHPREDIS_SHA256}  /tmp/redis.tgz" | sha256sum -c - \
+    && mkdir /tmp/redis && tar -xzf /tmp/redis.tgz -C /tmp/redis --strip-components 1 \
+    && cd /tmp/redis \
+    && phpize \
+    && ./configure --enable-redis-igbinary=no --enable-redis-msgpack=no --enable-redis-phpser=no \
+        --enable-redis-lzf --enable-redis-zstd --with-libzstd --enable-redis-lz4 --with-liblz4 \
+    && make -j"$(nproc)" \
+    && cp modules/redis.so /redis.so
+
+FROM php AS runtime
+
+ARG PHPREDIS_VERSION
+COPY --from=phpredis /redis.so /tmp/redis.so
+# Fails the build when the extension loaded is not the pinned one.
+RUN mv /tmp/redis.so "$(php-config --extension-dir)/redis.so" \
+    && docker-php-ext-enable redis \
+    && test "$(php -r 'echo phpversion("redis");')" = "$PHPREDIS_VERSION"
 
 COPY docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/zz-app.ini
 COPY docker/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
