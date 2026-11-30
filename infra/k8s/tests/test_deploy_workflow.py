@@ -1132,7 +1132,7 @@ def store_checks_gate_problems(deploy, store):
         found.append("the job can be skipped or can fail without failing the workflow")
     if not any("make store-checks" in step.get("run", "") and "if" not in step and "continue-on-error" not in step for step in job.get("steps", [])):
         found.append("store-checks.yml does not run make store-checks unconditionally")
-    if set(store["jobs"]) & {"checks", "e2e"} or set(store["on"]) - {"workflow_call", "workflow_dispatch"}:
+    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
         found.append("store-checks.yml can stand in for a required check")
     return found
 
