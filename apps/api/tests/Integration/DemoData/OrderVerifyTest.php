@@ -187,6 +187,45 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The history of an order does not end with its status: '.$number);
     }
 
+    /**
+     * More violations of one kind than the line shows: the line says how many there are in all, so one more violation
+     * beyond the shown ones changes it (the comparison before and after a run of writes, docs/features/perf-writes/spec.md).
+     */
+    public function testALineOfMoreViolationsThanShownSaysHowManyThereAreInAll(): void
+    {
+        $this->allSteps();
+        $break = fn (int $count) => $this->connection()->executeStatement(
+            "DELETE FROM ordering_order_status_change WHERE to_status = 'delivered' AND order_id IN (SELECT id FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT ?)", [$count]);
+        $break(11);
+
+        $this->assertViolation('The history of an order does not end with its status: ');
+        $this->assertViolation(' and more; 11 in all.');
+        $before = $this->verify()->getDisplay();
+        $break(12);
+
+        $after = $this->verify()->getDisplay();
+        self::assertStringContainsString('and more; 12 in all.', preg_replace('/\s+/', ' ', $after) ?? '');
+        self::assertNotSame($before, $after);
+    }
+
+    public function testALineOfMoreLinePricesThanShownSaysHowManyThereAreInAll(): void
+    {
+        $this->allSteps();
+        $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 1 WHERE order_id IN (SELECT id FROM ordering_order ORDER BY number LIMIT 12)');
+
+        $this->assertViolation('The unit price of a line is not the effective price of its variant at the placement: ');
+        $this->assertViolation(' and more; 12 in all.');
+    }
+
+    public function testALineOfOneViolationSaysSoToo(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND to_status = 'delivered'", [$number]);
+
+        $this->assertViolation('The history of an order does not end with its status: '.$number.'; 1 in all.');
+    }
+
     public function testAnOrderOfTheLoadScenarioIsOutsideTheCountOfTheProfileWithLoadOrders(): void
     {
         $this->allSteps();
@@ -287,7 +326,7 @@ final class OrderVerifyTest extends KernelTestCase
         $tester = $this->verify(['--only-orders' => true]);
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
 
-        $this->connection()->executeStatement("UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = (SELECT number FROM ordering_order ORDER BY number LIMIT 1 OFFSET 10)");
+        $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = (SELECT number FROM ordering_order ORDER BY number LIMIT 1 OFFSET 10)');
         $this->assertViolation('The lines of an order less its discount and with its delivery are not its total', ['--only-orders' => true]);
     }
 

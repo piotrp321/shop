@@ -62,25 +62,25 @@ final readonly class OrdersVerifier
             ...$this->orderCount($context, $loadOrders),
             ...$this->variantsWithoutStock($seedSlugs),
             ...$this->listed('The reserved stock of a variant is not the sum of its active reservations (variants)',
-                "SELECT s.variant_id FROM inventory_stock_item s
+                "SELECT s.variant_id, count(*) OVER () FROM inventory_stock_item s
                  LEFT JOIN (SELECT l.variant_id, sum(l.quantity) AS quantity FROM inventory_reservation_line l JOIN inventory_reservation r ON r.reservation_key = l.reservation_key WHERE r.status = 'active' GROUP BY l.variant_id) a ON a.variant_id = s.variant_id
                  WHERE s.reserved <> coalesce(a.quantity, 0) ORDER BY s.variant_id"),
             ...$this->listed('The last movement of a variant is not its stock (variants)',
-                'SELECT s.variant_id FROM inventory_stock_item s JOIN LATERAL (SELECT m.physical_after, m.reserved_after FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id ORDER BY m.occurred_at DESC, m.id DESC LIMIT 1) l ON true
+                'SELECT s.variant_id, count(*) OVER () FROM inventory_stock_item s JOIN LATERAL (SELECT m.physical_after, m.reserved_after FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id ORDER BY m.occurred_at DESC, m.id DESC LIMIT 1) l ON true
                  WHERE (l.physical_after, l.reserved_after) IS DISTINCT FROM (s.physical, s.reserved) ORDER BY s.variant_id'),
             ...$this->listed('A paid order has no active reservation',
-                "SELECT o.number FROM ordering_order o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
+                "SELECT o.number, count(*) OVER () FROM ordering_order o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
             // The totals of an order are its lines with its delivery (0 for the generated orders, without a method).
             ...$this->listed('The lines of an order less its discount and with its delivery are not its total',
-                'SELECT o.number FROM ordering_order o JOIN (SELECT order_id, sum(unit_gross * quantity) AS value, sum(discount_gross) AS discount, sum(line_net) AS net, sum(line_vat) AS vat, sum(line_gross) AS gross FROM ordering_order_line GROUP BY order_id) l ON l.order_id = o.id
+                'SELECT o.number, count(*) OVER () FROM ordering_order o JOIN (SELECT order_id, sum(unit_gross * quantity) AS value, sum(discount_gross) AS discount, sum(line_net) AS net, sum(line_vat) AS vat, sum(line_gross) AS gross FROM ordering_order_line GROUP BY order_id) l ON l.order_id = o.id
                  WHERE l.value - coalesce(o.discount_gross, 0) + o.delivery_gross <> o.total_gross OR l.discount <> coalesce(o.discount_gross, 0)
                     OR (l.net + o.delivery_net, l.vat + o.delivery_vat, l.gross + o.delivery_gross) IS DISTINCT FROM (o.total_net, o.total_vat, o.total_gross) ORDER BY o.number'),
             ...$this->listed('A paid order has no succeeded payment of its total',
-                "SELECT o.number FROM ordering_order o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
+                "SELECT o.number, count(*) OVER () FROM ordering_order o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
             ...$this->listed('An order with a discount code has no usage of the code',
-                'SELECT o.number FROM ordering_order o WHERE o.discount_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pricing_discount_code_usage u JOIN pricing_discount_code c ON c.id = u.code_id WHERE u.order_id = o.id AND c.code = o.discount_code) ORDER BY o.number'),
+                'SELECT o.number, count(*) OVER () FROM ordering_order o WHERE o.discount_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pricing_discount_code_usage u JOIN pricing_discount_code c ON c.id = u.code_id WHERE u.order_id = o.id AND c.code = o.discount_code) ORDER BY o.number'),
             ...$this->listed('The history of an order does not end with its status',
-                'SELECT o.number FROM ordering_order o LEFT JOIN LATERAL (SELECT h.to_status FROM ordering_order_status_change h WHERE h.order_id = o.id ORDER BY h.position DESC LIMIT 1) l ON true
+                'SELECT o.number, count(*) OVER () FROM ordering_order o LEFT JOIN LATERAL (SELECT h.to_status FROM ordering_order_status_change h WHERE h.order_id = o.id ORDER BY h.position DESC LIMIT 1) l ON true
                  WHERE l.to_status IS DISTINCT FROM o.status ORDER BY o.number'),
             ...$this->foreignCustomers($context),
             ...$this->linePrices(self::priceSample($context->profile->orders), $loadOrders),
@@ -131,14 +131,13 @@ final readonly class OrdersVerifier
      */
     private function variantsWithoutStock(string $seedSlugs): array
     {
-        /** @var list<string> $slugs */
-        $slugs = $this->connection->fetchFirstColumn(
-            'SELECT DISTINCT p.slug FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id
-             WHERE NOT (p.slug = ANY(?::text[])) AND NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id) ORDER BY p.slug LIMIT '.(Listing::SHOWN + 1),
+        $rows = $this->connection->fetchAllNumeric(
+            'SELECT d.slug, count(*) OVER () FROM (SELECT DISTINCT p.slug FROM catalog_product_variant v JOIN catalog_product p ON p.id = v.product_id
+             WHERE NOT (p.slug = ANY(?::text[])) AND NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)) d ORDER BY d.slug LIMIT '.(Listing::SHOWN + 1),
             [$seedSlugs],
         );
 
-        return Listing::of('A variant has no stock record (products)', $slugs);
+        return Listing::counted('A variant has no stock record (products)', array_map(static fn (array $row): string => Sql::string($row[0]), $rows), [] === $rows ? 0 : Sql::int($rows[0][1]));
     }
 
     /**
@@ -146,10 +145,15 @@ final readonly class OrdersVerifier
      */
     private function listed(string $what, string $query): array
     {
-        /** @var list<string> $items */
-        $items = $this->connection->fetchFirstColumn($query.' LIMIT '.(Listing::SHOWN + 1));
+        // The count of every row before the limit: the line says how many there are in all.
+        $items = [];
+        $total = 0;
+        foreach ($this->connection->fetchAllNumeric($query.' LIMIT '.(Listing::SHOWN + 1)) as $row) {
+            $items[] = Sql::string($row[0]);
+            $total = Sql::int($row[1]);
+        }
 
-        return Listing::of($what, $items);
+        return Listing::counted($what, $items, $total);
     }
 
     /**
@@ -171,7 +175,7 @@ final readonly class OrdersVerifier
             $this->connection->executeStatement('INSERT INTO demo_verify_customer (id) SELECT unnest(CAST(? AS text[]))', [Sql::textArray($ids)]);
         }
         $violations = $this->listed('An order of a customer is not of a generated account',
-            "SELECT o.number FROM ordering_order o WHERE o.owner_type = 'customer' AND NOT EXISTS (SELECT 1 FROM demo_verify_customer c WHERE c.id = o.customer_id) ORDER BY o.number");
+            "SELECT o.number, count(*) OVER () FROM ordering_order o WHERE o.owner_type = 'customer' AND NOT EXISTS (SELECT 1 FROM demo_verify_customer c WHERE c.id = o.customer_id) ORDER BY o.number");
         $this->connection->executeStatement('DROP TABLE demo_verify_customer');
 
         return $violations;
@@ -227,6 +231,8 @@ final readonly class OrdersVerifier
             }
         }
 
-        return Listing::of('The unit price of a line is not the effective price of its variant at the placement', array_keys($numbers));
+        $numbers = array_map('strval', array_keys($numbers));
+
+        return Listing::counted('The unit price of a line is not the effective price of its variant at the placement', $numbers, \count($numbers));
     }
 }
