@@ -18,19 +18,39 @@ const sessions = new Map<string, Cookies>();
 const sendsBearerToken = (request: Request): boolean =>
   request.url().includes("/api/v1/admin/") && (request.headers()["authorization"] ?? "").startsWith("Bearer ");
 
+/** The `preferred_username` claim of the access token the panel sent (not verified: the test only needs to know whose session it got). */
+function tokenUser(request: Request): string | undefined {
+  const token = (request.headers()["authorization"] ?? "").slice("Bearer ".length);
+  try {
+    return JSON.parse(atob((token.split(".")[1] ?? "").replace(/-/g, "+").replace(/_/g, "/"))).preferred_username;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Opens the panel with the cookies of an earlier login. Resolves "panel" when the panel then calls the admin API with a token
  * (signed in), "form" when Keycloak shows the password form instead (the session is gone: logged out, expired, or another stack).
+ * Throws when the token belongs to another user than `account`: a test must never run as the wrong staff member.
  */
-async function openWithSession(page: Page, cookies: Cookies): Promise<"panel" | "form"> {
+async function openWithSession(page: Page, cookies: Cookies, account: StaffAccount): Promise<"panel" | "form"> {
   await page.context().addCookies(cookies);
-  const panel = page.waitForRequest(sendsBearerToken, { timeout: 20_000 }).then(() => "panel" as const);
+  const panel = page.waitForRequest(sendsBearerToken, { timeout: 20_000 }).then((request) => {
+    const user = tokenUser(request);
+    if (user !== account.username) throw new Error(`the reused Keycloak session signed the panel in as '${user}', not as '${account.username}'`);
+    return "panel" as const;
+  });
   const form = page.locator("#username").waitFor({ state: "visible", timeout: 20_000 }).then(() => "form" as const);
   // The one that loses is left to time out; its rejection must not be reported as unhandled.
   panel.catch(() => undefined);
   form.catch(() => undefined);
   await page.goto(urls.admin);
-  return Promise.any([panel, form]).catch(() => "form" as const);
+  // A panel that signed in as someone else must fail the login: only a timeout of both falls back to the form.
+  return Promise.any([panel, form]).catch((error: AggregateError) => {
+    const wrongUser = error.errors.find((reason: unknown) => reason instanceof Error && reason.message.startsWith("the reused Keycloak session"));
+    if (wrongUser) throw wrongUser;
+    return "form" as const;
+  });
 }
 
 /**
@@ -42,7 +62,7 @@ async function openWithSession(page: Page, cookies: Cookies): Promise<"panel" | 
  */
 export async function loginStaff(page: Page, account: StaffAccount): Promise<void> {
   const session = sessions.get(account.username);
-  if (session && (await openWithSession(page, session)) === "panel") return;
+  if (session && (await openWithSession(page, session, account)) === "panel") return;
   if (!session) await page.goto(urls.admin);
   await page.locator("#username").fill(account.username);
   await page.locator("#password").fill(account.password);
