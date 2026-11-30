@@ -18,8 +18,8 @@ FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc
 RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp
 
 # phpredis, pinned to the release candidate 6.4.0RC1: the first release with persistent connections in a ZTS build
-# (FrankenPHP), which the one connection per thread of the rate limiters needs, and without the heap corruption of 6.3.0
-# after a failed lazy connection (docs/features/api-runtime/spec.md, R4 and D6; report
+# (FrankenPHP), which the one connection per thread of the rate limiters needs; the heap corruption reproduced on 6.3.0
+# after a failed lazy connection does not occur on it (docs/features/api-runtime/spec.md, R4 and D6; report
 # docs/reports/perf-4-phpredis-6-4-2026-11-30.md). Update to 6.4.0 when it is released (#1023). Built
 # from the PECL archive checked by its SHA-256, with the options of the build of install-php-extensions it replaces
 # (serializers php and json; compression lzf, zstd and lz4 on the libraries of the image): install-php-extensions

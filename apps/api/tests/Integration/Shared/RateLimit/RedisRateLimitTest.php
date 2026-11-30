@@ -29,6 +29,7 @@ final class RedisRateLimitTest extends WebTestCase
     private const float MARGIN = 0.5;
 
     private const string LOCK_FAILED = 'Failed to take the lock of the rate limit';
+    private const string CONNECTION_FAILED = 'No connection to the Redis of the rate limiters';
     private const string RELEASE_FAILED = 'Failed to release the lock of the rate limit';
 
     private ?string $redisHost = null;
@@ -84,7 +85,7 @@ final class RedisRateLimitTest extends WebTestCase
             self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, (hrtime(true) - $started) / 1e9);
         }
 
-        self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock warns');
+        self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'after a failed lock the counter is not read');
         self::assertFalse($logs->hasWarningThatContains('Failed to save key'), 'nor written');
         foreach ($logs->getRecords() as $record) {
@@ -110,7 +111,7 @@ final class RedisRateLimitTest extends WebTestCase
 
         self::assertGreaterThanOrEqual(self::DSN_TIMEOUT, $seconds, 'the read timeout was waited for');
         self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, $seconds, 'at most the connect and the read timeout of the DSN, once');
-        self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED));
+        self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'the counter is not called');
         self::assertTrue($logs->hasRecordThatPasses(static fn ($record): bool => Level::Warning === $record->level && 'cache' === $record->channel, Level::Warning));
     }
@@ -144,20 +145,34 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertIsString($host);
         $observer = new \Redis();
         $observer->connect($host, 6379, 1.0);
-        $received = static function () use ($observer): int {
-            $stats = $observer->info('stats');
-            self::assertIsArray($stats);
-            $received = $stats['total_connections_received'] ?? null;
-            self::assertIsNumeric($received);
+        // Clients of Redis from the address of this process, by id: the healthcheck of compose (`redis-cli ping` in the
+        // Redis container) connects from another address, so it does not count.
+        $ownId = $observer->client('id');
+        $clients = static function () use ($observer, $ownId): array {
+            $list = $observer->client('list');
+            self::assertIsArray($list);
+            $ids = [];
+            $address = null;
+            foreach ($list as $entry) {
+                self::assertIsArray($entry);
+                self::assertIsString($entry['addr'] ?? null);
+                self::assertIsNumeric($entry['id'] ?? null);
+                [$ip] = explode(':', $entry['addr']);
+                $ids[(int) $entry['id']] = $ip;
+                if ((int) $entry['id'] === $ownId) {
+                    $address = $ip;
+                }
+            }
+            self::assertNotNull($address);
 
-            return (int) $received;
+            return array_keys(array_filter($ids, static fn (string $ip): bool => $ip === $address));
         };
         $client = $this->client();
         $logs = $this->cacheLogs();
 
-        $before = $received();
+        $before = max([0, ...$clients()]);
         self::assertSame(422, $this->placeFrom($client, self::randomAddress()));
-        $opened = $received() - $before;
+        $opened = \count(array_filter($clients(), static fn (int $id): bool => $id > $before));
 
         self::assertSame([], $logs->getRecords(), 'the lock, the counter and the release worked');
         // The lock, the read and the write of the counter and the release over one connection (none when the connection
