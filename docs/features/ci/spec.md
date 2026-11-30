@@ -202,9 +202,12 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 
 ## Do potwierdzenia na GitHubie
 
-Tych zachowań nie dowodzi test lokalny; potwierdza je pierwszy PR do `develop` i pierwsza promocja (`plan.md`):
+Potwierdzone na prawdziwych przebiegach: `quick` nie robi nic na szkicu (job `draft (no CI)`) i biegnie po `gh pr ready`;
+PR do `develop` ma wynik `quick` z części szybkiej; push na `main` z potwierdzonym drzewem nie uruchamia testów ponownie;
+odczyt artefaktów i przebiegów w `ci.yml` i `deploy.yml` działa z uprawnieniami tokenu przebiegu.
 
-- check `quick` nie pojawia się na szkicu i pojawia po `gh pr ready`;
-- uprawnienia tokenu przebiegu wystarczają do odczytu artefaktów i przebiegów w `ci.yml` i `deploy.yml`;
+Czeka na pierwszą promocję (kandydat `promote/<data>` → `main` merge commitem):
+
 - drzewo merge commita promocji jest równe drzewu testowanemu w PR, a przebieg na `main` kończy się bez testów;
-- artefakt potwierdzenia jest dostępny przez czas retencji dłuższy niż odstęp między promocją i wdrożeniem.
+- artefakt potwierdzenia jest dostępny przez czas retencji dłuższy niż odstęp między promocją i wdrożeniem;
+- próba czerwonego kandydata na gałęzi testowej (PR zamknięty bez merge'a) i synchronizacja `main` → `develop`.
