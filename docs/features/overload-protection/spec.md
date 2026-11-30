@@ -24,9 +24,7 @@ Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 - Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
 - Niespełnione kryterium K1–K10: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
 
-**Stan:** właściciel 2026-11-30 przyjął D1–D17. E10 pokazał, że czekanie na miejsce z D1 nie daje się pogodzić
-z izolacją koszyka, więc nowa decyzja D18 (czekanie a W8) czeka na właściciela. Implementacja dopiero po niej (zasada 13
-programu).
+**Stan:** właściciel 2026-11-30 przyjął D1–D18. Specyfikacja jest gotowa do implementacji według planu.
 
 Lokalny profil `server`, jeden przebieg na wariant, ruch bezpośrednio do API (sklep w trybie `dev`, bez Varnisha).
 Szczegóły i ograniczenia są w raporcie eksperymentów.
@@ -148,8 +146,15 @@ płatności demo.
   trwałe połączenia PDO tego nie dotyczą.
 - **Bez czekania (D18).** Gdy wszystkie miejsca są zajęte, żądanie dostaje odmowę od razu. Kandydat: S = 8.
   Najgorszy budżet wątków (S + A + F) zmierzony w E10 mieści koszyk i kasę w W5 i W6.
-- **Skutek dla W8.** Na jednym podzie skok 100 jednoczesnych zimnych listingów daje 35–42 pełne odpowiedzi (E8).
-  Według rekomendacji D18 PERF-3 nie wymaga W8 (K3), a W8 mierzy PERF-5 z replikami API (więcej miejsc i wątków).
+- **Skutek dla W8 (D18).** Na jednym podzie skok 100 jednoczesnych zimnych listingów daje 35–42 pełne odpowiedzi
+  (E8), a reszta dostaje stronę R3.
+  - To stan przejściowy, a nie docelowe zachowanie zdrowego sklepu. PERF-3 go dopuszcza, bo izolacja koszyka i kasy ma
+    pierwszeństwo, a czekanie w wątkach PHP jej nie zachowuje (E10).
+  - W8 bez obniżenia wymagań (100 pełnych odpowiedzi, najwolniejsza do 2 s) jest obowiązkowym kryterium akceptacji
+    PERF-5 (`docs/features/performance-program/plan.md`).
+  - Sposób spełnienia wybiera PERF-5 pomiarem. Same repliki API nie są założonym rozwiązaniem: każdy pod dzieli ten sam
+    Elasticsearch i te same rdzenie serwera.
+  - Kandydaci PERF-5: koszt zimnego listingu, liczba wątków i miejsc wobec CPU, HTML renderowany raz, repliki.
 - Wartości są w konfiguracji (zmienne środowiska), bo zależą od N i od PERF-5.
 - **Czego nie obejmuje:** innych tras i zależności. Zawieszony PostgreSQL trzyma wątki na wszystkich ścieżkach (Ryzyka).
   Rzadkie odczyty stanu indeksu na pulpicie panelu (`ElasticsearchProductIndexStatus`, `ElasticsearchProbe`) zostają bez
@@ -215,14 +220,24 @@ płatności demo.
 - Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
   pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
   pliki są niezmienne i cache'owane przez przeglądarkę, a ich koszt mierzy K2.
-- **Pamięć (E10).** `store-checkout` zajmuje 107–109 MiB w spoczynku i 201–218 MiB przy 4 równoległych kasach bez
-  przerwy (około 45 zamówień/s). Kandydat: żądanie 128 Mi i limit 384 Mi.
-  - Żądanie `store` w profilu `prod` maleje z 512 Mi do 384 Mi, więc suma żądań sklepu się nie zmienia.
-  - Limit `store` zostaje 1 Gi. Limit nie rezerwuje pamięci węzła, a rzeczywisty przyrost to drugi proces Node, około
-    0,1–0,2 GiB przy 24 GB serwera. Serwer nie rośnie.
-  - Rendery nie tracą pamięci. Ich przeciążenie należy do PERF-5 (D16): w E10 `store` padł przy 169/s, startując
-    z 748 MiB pamięci ISR.
-  - K2 potwierdza wartości.
+- **Pamięć (E10, profil `prod`).** Requesty odpowiadają zmierzonemu zużyciu, a limity chronią węzeł przed jednym
+  procesem.
+
+  | Deployment | zużycie zmierzone (E10, E5) | request przed | request z R6 | limit przed | limit z R6 |
+  |---|---|---|---|---|---|
+  | `store` (rendery, ISR) | 748 MiB w spoczynku z pamięcią ISR po ruchu, szczyt 1015 MiB i OOM przy przeciążeniu | 512 Mi | 768 Mi | 1 Gi | 1 Gi |
+  | `store-checkout` (BFF, paczki JS) | 107–109 MiB w spoczynku, szczyt 201–218 MiB przy około 45 zamówieniach/s | – | 256 Mi | – | 512 Mi |
+  | razem | spoczynek około 0,85 GiB, szczyt około 1,2 GiB (przed: jeden proces do 1 GiB) | 512 Mi | 1 Gi | 1 Gi | 1,5 Gi |
+
+  - Request `store` rośnie do zmierzonego zużycia w spoczynku. Dzisiejsze 512 Mi jest poniżej niego, więc przy braku
+    pamięci węzła kubelet usuwałby najpierw sklep.
+  - Request `store-checkout` pokrywa zmierzony szczyt. Limit to jego dwukrotność, bo OOM tego procesu zatrzymuje
+    koszyk i kasę.
+  - Limit `store` zostaje 1 Gi: przeciążenie renderów i jego pamięć należą do PERF-5 (D16).
+  - Budżet węzła mieści zmianę bez zmiany serwera. Test `tests/budget.py` (`make -C infra/k8s check`) liczy requesty
+    każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
+    `store` do 2 Gi, a R6 dodaje 512 Mi.
+  - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **Pliki statyczne przy wdrożeniu.**
   - Nazwy paczek `/_next/static` zawierają skrót treści, a każdy pod ma tylko paczki swojej budowy.
   - Dziś, przy jednym Deploymencie (`maxSurge: 1`), stary i nowy pod są przez chwilę w tej samej usłudze. Strona
@@ -231,7 +246,8 @@ płatności demo.
     końcami obu wdrożeń. Oba Deploymenty są w tej samej fali Argo CD i wdrażają się równolegle.
   - Kierowanie `/_next/static` do obu Deploymentów nie pomaga: martwy `store` traci gotowość dopiero po około 100 s,
     a część paczek kasy szłaby do niego.
-  - Etap demo dopuszcza krótką degradację przy wdrożeniu, więc epik nie dodaje wersjonowania paczek. Okno mierzy K10.
+  - Etap demo dopuszcza krótką degradację przy wdrożeniu, więc epik nie dodaje wersjonowania paczek. Okno mierzy K10;
+    dłuższe od dopuszczonego wraca do właściciela przed scaleniem PR 3.
 
 ### R5. Obserwowalność (D5)
 
@@ -287,11 +303,11 @@ płatności demo.
 | D11 | ochrona przed drogimi zapytaniami panelu | przyjęta 2026-11-30 (liczba miejsc z pomiaru) | miejsca w podzie na `flock` jak R1, A z pomiaru K8 (R4): ten sam mechanizm, bez zależności od trwałych połączeń PDO | blokady transakcyjne PostgreSQL dla całego API: niezależne od liczby podów, ale wymagają transakcji wokół zapytania `http_long` i drugiego mechanizmu obok R1; osobny deployment API dla panelu (PERF-5): więcej infrastruktury |
 | D12 | P3 PERF-7 (plany całej macierzy na `server`) | przyjęta 2026-11-30 | poza PERF-3, jako dokończenie PERF-7: to koszt wszystkich klas, nie odporność | w PERF-3 |
 | D13 | koszt licznika listy zamówień z frazą | przyjęta 2026-11-30 | w PERF-3: `EXPLAIN (ANALYZE, BUFFERS)` licznika i strony na `server` przed implementacją R4. Jeśli tańszy wariant licznika istnieje bez zmiany tego, co widzi operator, wchodzi do epiku. Zmiana wyglądu (np. „ponad N” zamiast liczby) wraca do właściciela | całość poza epikiem: koszt odczytu wspólnego z koszykiem zostaje bez właściciela |
-| D14 | izolacja BFF sklepu od renderów | przyjęta 2026-11-30 po E5 | osobny Deployment tego samego obrazu dla koszyka, kasy, logowania i paczek JS (R6), także w compose, w PERF-3, budżet pamięci wydzielony z obecnego | `inFlightReq` na trasach renderów sklepu: chroni pamięć `store`, ale limit połączeń nie odróżnia kupującego od ruchu listingów; przeniesienie do PERF-5 (cykl zależności) |
+| D14 | izolacja BFF sklepu od renderów | przyjęta 2026-11-30 po E5 | osobny Deployment tego samego obrazu dla koszyka, kasy, logowania i paczek JS (R6), także w compose, w PERF-3, budżet pamięci z R6 | `inFlightReq` na trasach renderów sklepu: chroni pamięć `store`, ale limit połączeń nie odróżnia kupującego od ruchu listingów; przeniesienie do PERF-5 (cykl zależności) |
 | D15 | zawieszony Redis limiterów | przyjęta 2026-11-30 | limit połączenia i odczytu 50 ms zamiast 1 s (R2a), w PERF-3, wartość potwierdzona w K9 | bez zmiany: przy awarii Redisa koszyk p95 około 1 s, poza W5; limitery bez Redisa (pamięć procesu): tryb klasyczny jej nie ma |
 | D16 | przepustowość renderów sklepu (W12, część K2) | przyjęta 2026-11-30 | w PERF-3 tylko część K2 o koszyku i zamówieniach (z R6); pełne odpowiedzi ≥ 80% i 0 restartów `store` przy 2 × K1 w PERF-5 (repliki, HTML raz) | w PERF-3 ograniczenie współbieżności renderów: nowy mechanizm, który PERF-5 i tak zastąpi |
 | D17 | licznik listy zamówień z frazą | przyjęta 2026-11-30 | bez zmiany licznika w PERF-3: ogranicza go R4 (A naraz), a zmiana tego, co widzi operator, idzie do backlogu jako osobne zgłoszenie | licznik z limitem 1000 („ponad 1000”) albo bez licznika dla fraz: 5–10 razy mniej odczytu, zmiana panelu i specyfikacji `admin-queries` |
-| D18 | czekanie na miejsce a W8 | nowa, do decyzji (E10) | bez czekania, odmowa od razu (R1). K3 nie wymaga W8 w PERF-3, a W8 mierzy PERF-5 z replikami API. Izolacja koszyka i kasy zmierzona w każdej awarii: zawieszenie i spowolnienie przy 15 i 40/s, najgorszy budżet wątków | czekanie po niedawnym szybkim sukcesie (H): W8 199 z 200, ale przy spowolnionej wyszukiwarce i 40/s koszyk p95 186 ms przez całą degradację, a w pierwszej sekundzie zawieszenia do 0,7 s; czekanie przy obrocie miejsc (M): łamie W5 przy zawieszeniu i 40/s |
+| D18 | czekanie na miejsce a W8 | przyjęta 2026-11-30 po E10 | bez czekania, odmowa od razu (R1). Odrzucanie listingów w zdrowym skoku to stan przejściowy: W8 bez obniżenia wymagań jest obowiązkowym kryterium PERF-5, bez założenia, że wystarczą repliki API. Izolacja koszyka i kasy zmierzona w każdej awarii: zawieszenie i spowolnienie przy 15 i 40/s, najgorszy budżet wątków | czekanie po niedawnym szybkim sukcesie (H): W8 199 z 200, ale przy spowolnionej wyszukiwarce i 40/s koszyk p95 186 ms przez całą degradację, a w pierwszej sekundzie zawieszenia do 0,7 s; czekanie przy obrocie miejsc (M): łamie W5 przy zawieszeniu i 40/s |
 
 ## Eksperyment E5 (D14)
 
@@ -323,14 +339,14 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 |---|---|
 | K1 | przepustowość zimnych listingów i ruchu mieszanego przez sklep produkcyjny, zmierzona przed zmianą (wejście W12) |
 | K2 | tempo 2 × K1 przez 5 min z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js`). Wymagane: koszyk i zamówienia w W5 i W6, 0 restartów i 0 utraty gotowości `store-checkout` i API, powrót do normy w 60 s. Pełne odpowiedzi ≥ 80% K1 i 0 restartów `store` według D16 |
-| K3 | W8 przed zmianą i po niej, w raporcie. Według rekomendacji D18 bez wymogu pełnych odpowiedzi (odrzucone listingi dostają stronę R3); wymagane koszyk i zamówienia w W5 i W6 w czasie skoku |
+| K3 | W8 przed zmianą i po niej, w raporcie: pełne odpowiedzi, odmowy ze stroną R3 i najwolniejsza odpowiedź. Według D18 bez wymogu pełnych odpowiedzi w PERF-3 (wymaga ich PERF-5). Wymagane: 0 odpowiedzi 5xx innych niż 503 miejsc, koszyk i zamówienia w W5 i W6 w czasie skoku |
 | K4 | zatrzymany Elasticsearch przez 5 min ruchu. Wymagane: 0 odpowiedzi 500 sklepu, listingi ze stroną R3, zamówienia w W6; po starcie Elasticsearcha powrót w 60 s |
 | K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy 15 listingach/s przez sklep (poniżej nasycenia sklepu z E5, żeby mierzyć wyszukiwarkę, a nie rendery), z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js` przez `store-checkout`) i z równoległym `load/panel.sh p4`. Wymagane przez całą pauzę, od pierwszej sekundy, bez wyjątku: koszyk i zamówienia w W5 i W6, 0 odpowiedzi 5xx i 0 niewysłanych iteracji kasy, liczba złożonych zamówień nie mniejsza niż 95% przebiegu bez pauzy; listingi 503 albo strona R3 najpóźniej po 3 s; po wznowieniu listingi pełne w 10 s. Raport podaje rozkład w 5-sekundowych przedziałach i maksimum, nie tylko percentyle przebiegu, oraz najwięcej zajętych wątków. Przed zmianą: koszyk do 20 s (E2), zamówienia do 17,6 s (E7) |
 | K6 | raport w `docs/reports/` z wartościami (S, A, limit Redisa limiterów, limit czasu sklepu, zasoby `store-checkout`) i regułą każdej, pomiarem przed i po, komendami do powtórzenia |
 | K7 | wejście bezpośrednie: K5 powtórzone z ruchem listingów bezpośrednio na API przy 15 i 40 listingach/s (40/s to najwyższe tempo bez błędów z E1), w każdym także z klientami, którzy rozłączają się po 1 s. Wymagane te same warunki co w K5 dla koszyka i zamówień |
 | K8 | P4 przeciążeniowe PERF-7 (`load/panel.sh p4`) według D10; wyjście: raport `admin-queries-final-2026-11-29.md`, §6, i E4; raport podaje odczyt PostgreSQL na przebieg według zapytań |
-| K10 | wdrożenie nowej budowy sklepu na k3d przy ruchu: co 0,5 s strona katalogu i strona kasy z pobraniem ich paczek. Raport podaje czas, przez który paczki dają 404, z R6 i przed nim (jeden Deployment). Wymagane: okno z R6 nie dłuższe niż przed zmianą powiększone o 30 s |
 | K9 | zawieszony Redis (`docker pause`, 45 s) przy 15 listingach/s i ruchu kasy: koszyk i zamówienia w W5 i W6 przez całą pauzę, rozkład według operacji; odsetek przepuszczeń limiterów bez awarii przy 2 × K1 (D15) |
+| K10 | wdrożenie nowej budowy sklepu przy ruchu, na k3d z obrazami produkcyjnymi i chartem `prod`, osobno przed R6 (jeden Deployment) i z R6, po trzy przebiegi. Dwie budowy różnią się treścią paczek JS, więc mają inne nazwy plików `/_next/static`; `helm upgrade` zmienia obraz `store` (i `store-checkout`) jak `deploy.yml`. Przez cały czas, co 0,5 s, przez Traefika: strona katalogu i strona kasy, a dla każdej z nich wszystkie paczki z jej HTML; równolegle koszyk i zamówienia (`steady.js` przez `store-checkout`). Mierzone: okno niezgodności, czyli czas od pierwszej do ostatniej świeżo pobranej strony, której paczka daje 404; liczba takich stron; odpowiedzi 5xx koszyka i kasy. Wymagane: najdłuższe okno z R6 nie dłuższe niż najdłuższe przed R6 powiększone o 30 s; 0 stron z 404 od 10 s po zakończeniu `helm upgrade --wait`; 0 odpowiedzi 5xx i 0 niewysłanych iteracji koszyka i kasy. Stara karta przeglądarki z paczkami poprzedniej budowy jest poza kryterium: po wdrożeniu daje 404 tak samo jak dziś |
 
 **Testy w zadaniach**
 
@@ -353,8 +369,8 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 
 ## Ryzyka
 
-- **W8 na jednym podzie.** Bez czekania skok 100 jednoczesnych zimnych listingów daje około 60% odmów (strona R3), aż
-  PERF-5 doda repliki API (D18).
+- **W8 na jednym podzie.** Bez czekania skok 100 jednoczesnych zimnych listingów daje około 60% odmów (strona R3).
+  To stan przejściowy do spełnienia W8 w PERF-5 (D18).
 - **`store-checkout` serwuje paczki JS wszystkich stron.** Koszt dla jego pętli zdarzeń mierzy K2.
 - **Miejsca są w podzie.** Z replikami API liczba równoczesnych wywołań wyszukiwarki rośnie z podami; PERF-5 przelicza
   S i A.
@@ -362,8 +378,9 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
   Elasticsearcha 1 GiB obniża próg bezpiecznika pamięci z E1.
 - **Zawieszony PostgreSQL trzyma wątki do `statement_timeout` także na ścieżce koszyka.** Epik tego nie izoluje, bo baza
   jest wspólna dla wszystkich ścieżek.
-- **Budżet pamięci sklepu.** Suma żądań pamięci sklepu i limit `store` bez zmian; drugi proces dodaje około
-  0,1–0,2 GiB rzeczywistego użycia węzła (E10). `store` nadal pada przy przeciążeniu renderów (D16, PERF-5).
+- **Budżet pamięci sklepu.** Requesty sklepu rosną z 512 Mi do 1 Gi, a limity z 1 Gi do 1,5 Gi (R6). Rzeczywiste użycie
+  rośnie o drugi proces Node, około 0,1–0,2 GiB, a test budżetu węzła ma zapas. `store` nadal pada przy przeciążeniu
+  renderów (D16, PERF-5).
 - **Niezgodne paczki JS przy wdrożeniu.** Okno niezgodności między Deploymentami mierzy K10; dłuższe okno wraca do
   właściciela.
 
