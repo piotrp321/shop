@@ -30,11 +30,17 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * effective price at the placement (a sample of the orders in the large profiles; `--orders` overrides the count).
  * The account checks (Keycloak, the options of demo-data:accounts; `--no-accounts` skips them): in each realm the group
  * demo-data-generated exists and its members are exactly the target set with current data.
+ * After a measurement with writes (docs/features/perf-writes/spec.md, Z1): `--load-orders` leaves the orders of the load
+ * scenario out of the count of the profile and checks the line prices of every one of them, `--wait-load-orders=<s>`
+ * waits first until none of them is new (paid or expired; one still new after the wait is a violation) and
+ * `--only-orders` runs only the order and stock checks (the catalog and the prices are checked by the restore of Z2).
  * Exit codes: 0 no violation, 1 violations (listed), a bad option or Keycloak not answering.
  */
 #[AsCommand(name: 'demo-data:verify', description: 'Checks that the generated data is consistent; lists the violations.')]
 final readonly class VerifyCommand
 {
+    private const int LOAD_ORDERS_POLL_SECONDS = 5;
+
     public function __construct(
         private RunContextFactory $contexts,
         private CatalogVerifier $catalog,
@@ -61,7 +67,23 @@ final readonly class VerifyCommand
         bool $accounts = true,
         #[Option(description: 'Number of orders instead of the one of the profile')]
         ?int $orders = null,
+        #[Option(description: 'Leave the orders of the load scenario out of the count and check the line prices of each')]
+        bool $loadOrders = false,
+        #[Option(description: 'Seconds to wait first until no order of the load scenario is new (needs --load-orders)')]
+        ?int $waitLoadOrders = null,
+        #[Option(description: 'Only the order and stock checks (and the accounts unless --no-accounts)')]
+        bool $onlyOrders = false,
     ): int {
+        if (null !== $waitLoadOrders && !$loadOrders) {
+            $io->error('--wait-load-orders needs --load-orders');
+
+            return Command::FAILURE;
+        }
+        if (null !== $waitLoadOrders && $waitLoadOrders < 0) {
+            $io->error('--wait-load-orders must be 0 or more seconds');
+
+            return Command::FAILURE;
+        }
         try {
             $context = $this->contexts->create($demoProfile, $seed, $products, $anchor, $orders);
             $realms = $accounts ? $keycloak->realms($context, $this->people, $this->keycloak) : [];
@@ -71,7 +93,15 @@ final readonly class VerifyCommand
             return Command::FAILURE;
         }
 
-        $violations = [...$this->catalog->violations($context), ...$this->pricing->violations($context), ...$this->orders->violations($context)];
+        $violations = null === $waitLoadOrders ? [] : $this->waitForLoadOrders($waitLoadOrders);
+        if ($loadOrders) {
+            $statuses = $this->orders->loadOrderStatuses();
+            $io->note(\sprintf('orders of the load scenario: %d (%s)', array_sum($statuses), [] === $statuses ? 'none' : implode(', ', array_map(static fn (string $status, int $count): string => $status.' '.$count, array_keys($statuses), $statuses))));
+        }
+        if (!$onlyOrders) {
+            $violations = [...$violations, ...$this->catalog->violations($context), ...$this->pricing->violations($context)];
+        }
+        $violations = [...$violations, ...$this->orders->violations($context, $loadOrders)];
         $reconciler = new AccountReconciler(max(1, $keycloak->pageSize));
         foreach ($realms as [$realm, $directory, $target]) {
             try {
@@ -93,5 +123,21 @@ final readonly class VerifyCommand
         $io->success('the generated data is consistent');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Waits until no order of the load scenario is new (the payments in flight and the expiry of the unpaid ones), at most
+     * the given seconds; the orders still new then are a violation.
+     *
+     * @return list<string>
+     */
+    private function waitForLoadOrders(int $seconds): array
+    {
+        $deadline = microtime(true) + $seconds;
+        while (($new = $this->orders->newLoadOrders()) > 0 && microtime(true) < $deadline) {
+            usleep((int) (1_000_000 * min(self::LOAD_ORDERS_POLL_SECONDS, max(0.1, $deadline - microtime(true)))));
+        }
+
+        return 0 === $new ? [] : [\sprintf('%d orders of the load scenario are still new after %d s', $new, $seconds)];
     }
 }

@@ -24,10 +24,17 @@ use Doctrine\DBAL\Connection;
  * by the rule of Pricing) with the copy of that promotion. The line prices are checked for every order in the small
  * profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones; every other check is
  * complete. Returns the violations; none means the orders and the stock are consistent.
+ *
+ * The orders of the load scenario (Z1 of docs/features/perf-writes/spec.md: guest orders of load/lib/flows.js with an
+ * address `load-…@example.com`) are part of the data after a measurement. With `$loadOrders` they are left out of the
+ * count of the profile and every one of them has the prices of its lines checked; every other check covers them as any
+ * order.
  */
 final readonly class OrdersVerifier
 {
     private const int ORDERS_PER_PRICED_ORDER = 100_000;
+    // An order of the load scenario: a guest with the address of load/lib/flows.js (the generator's guests have person names).
+    private const string LOAD_ORDER = "o.owner_type = 'guest' AND o.email LIKE 'load-%@example.com'";
 
     public function __construct(
         private Connection $connection,
@@ -47,12 +54,12 @@ final readonly class OrdersVerifier
     /**
      * @return list<string>
      */
-    public function violations(RunContext $context): array
+    public function violations(RunContext $context, bool $loadOrders = false): array
     {
         $seedSlugs = Sql::textArray(array_keys($this->seed->products()));
 
         return [
-            ...$this->orderCount($context),
+            ...$this->orderCount($context, $loadOrders),
             ...$this->variantsWithoutStock($seedSlugs),
             ...$this->listed('The reserved stock of a variant is not the sum of its active reservations (variants)',
                 "SELECT s.variant_id FROM inventory_stock_item s
@@ -76,18 +83,47 @@ final readonly class OrdersVerifier
                 'SELECT o.number FROM ordering_order o LEFT JOIN LATERAL (SELECT h.to_status FROM ordering_order_status_change h WHERE h.order_id = o.id ORDER BY h.position DESC LIMIT 1) l ON true
                  WHERE l.to_status IS DISTINCT FROM o.status ORDER BY o.number'),
             ...$this->foreignCustomers($context),
-            ...$this->linePrices(self::priceSample($context->profile->orders)),
+            ...$this->linePrices(self::priceSample($context->profile->orders), $loadOrders),
         ];
+    }
+
+    /**
+     * The orders of the load scenario by status.
+     *
+     * @return array<string, int>
+     */
+    public function loadOrderStatuses(): array
+    {
+        $counts = [];
+        foreach ($this->connection->iterateNumeric('SELECT o.status, count(*) FROM ordering_order o WHERE '.self::LOAD_ORDER.' GROUP BY o.status ORDER BY o.status') as [$status, $count]) {
+            $counts[Sql::string($status)] = Sql::int($count);
+        }
+
+        return $counts;
+    }
+
+    /**
+     * The orders of the load scenario still new: neither paid nor expired yet.
+     */
+    public function newLoadOrders(): int
+    {
+        return Sql::int($this->connection->fetchOne('SELECT count(*) FROM ordering_order o WHERE o.status = \'new\' AND '.self::LOAD_ORDER));
     }
 
     /**
      * @return list<string>
      */
-    private function orderCount(RunContext $context): array
+    private function orderCount(RunContext $context, bool $loadOrders): array
     {
-        $count = Sql::int($this->connection->fetchOne('SELECT count(*) FROM ordering_order'));
+        if (!$loadOrders) {
+            $count = Sql::int($this->connection->fetchOne('SELECT count(*) FROM ordering_order'));
 
-        return $count === $context->profile->orders ? [] : [\sprintf('The profile %s has %d orders of the generator, the table has %d.', $context->profile->name, $context->profile->orders, $count)];
+            return $count === $context->profile->orders ? [] : [\sprintf('The profile %s has %d orders of the generator, the table has %d.', $context->profile->name, $context->profile->orders, $count)];
+        }
+        $row = $this->connection->fetchNumeric('SELECT count(*) FILTER (WHERE NOT ('.self::LOAD_ORDER.')), count(*) FILTER (WHERE '.self::LOAD_ORDER.') FROM ordering_order o');
+        [$count, $load] = false === $row ? [0, 0] : [Sql::int($row[0]), Sql::int($row[1])];
+
+        return $count === $context->profile->orders ? [] : [\sprintf('The profile %s has %d orders of the generator, the table has %d (without %d orders of the load scenario).', $context->profile->name, $context->profile->orders, $count, $load)];
     }
 
     /**
@@ -146,14 +182,19 @@ final readonly class OrdersVerifier
      * the last history entry not after the placement and the promotion of the variant running then, lowered by the rule
      * of Pricing (PromotionalPrice), and the copy of that promotion on the line.
      *
-     * @param int $every one order in this many by its index (number − the first number), 1: all
+     * @param int  $every      one order in this many by its index (number − the first number), 1: all
+     * @param bool $loadOrders every order of the load scenario too
      *
      * @return list<string>
      */
-    private function linePrices(int $every): array
+    private function linePrices(int $every, bool $loadOrders): array
     {
         // The sample is part of the text of the statement (see PricingVerifier::currentPriceNotLastEntry).
-        $sample = $every > 1 ? \sprintf(' WHERE (CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every) : '';
+        $sample = '';
+        if ($every > 1) {
+            $sample = \sprintf('(CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every);
+            $sample = ' WHERE '.($loadOrders ? '('.$sample.') OR ('.self::LOAD_ORDER.')' : $sample);
+        }
         $rows = $this->connection->iterateAssociative(
             'SELECT o.number, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.regular_unit_gross,
                     (SELECT h.gross_amount FROM pricing_price_history h WHERE h.variant_id = l.variant_id AND h.changed_at <= o.placed_at ORDER BY h.changed_at DESC, h.id DESC LIMIT 1) AS regular,
