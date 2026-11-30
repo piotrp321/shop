@@ -74,6 +74,20 @@ export function cart(ctx, data) {
 }
 
 let counter = 0;
+// LOG_ORDERED=1: every placed order logs its products as `ordered-product <productId> <slug>`, which the index check after Z1 reads
+// (docs/features/perf-writes/spec.md, R11; index-check.js). Ids and slugs of the public catalog only, nothing of the buyer.
+const logOrdered = __ENV.LOG_ORDERED === '1';
+
+function logOrderedProducts(data, lines) {
+  for (const line of lines) {
+    const variant = data.variants.find((candidate) => candidate.variantId === line.variantId);
+    if (variant === undefined) {
+      console.error(`ordered-variant-unknown ${line.variantId}: not among the variants of the run, its product is not checked`);
+    } else {
+      console.log(`ordered-product ${variant.productId} ${variant.slug}`);
+    }
+  }
+}
 
 const CART_CHANGED = 'problems/cart-changed';
 
@@ -149,6 +163,9 @@ export function checkout(ctx, data) {
   if (placed) {
     const body = res.json();
     ordersPlaced.add(1, { flow: 'checkout', kind: 'checkout' });
+    if (logOrdered) {
+      logOrderedProducts(data, lines);
+    }
     if (typeof body.redirectUrl === 'string') {
       paymentsStarted.add(1, { flow: 'checkout', kind: 'checkout' });
     }

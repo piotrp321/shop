@@ -13,7 +13,8 @@ const trimmed = (url) => url.replace(/\/+$/, '');
 // Keycloak (http://keycloak:8080; the host `auth`); the Host headers when the address is not the domain of the service.
 export const apiUrl = trimmed(text('API_URL'));
 const apiHost = text('API_HOST', '');
-const keycloakUrl = trimmed(text('KEYCLOAK_URL'));
+// Optional for the scripts that read only the public API (index-check.js); a panel session requires it.
+const keycloakUrl = trimmed(text('KEYCLOAK_URL', ''));
 const keycloakHost = text('KEYCLOAK_HOST', '');
 const TOKEN_PATH = '/realms/backoffice/protocol/openid-connect/token';
 // After a failed renewal in the background, the next one starts no sooner than this.
@@ -69,6 +70,9 @@ function refreshRequest(refreshToken) {
 export class PanelSession {
   constructor() {
     const refreshToken = __ENV.ADMIN_REFRESH_TOKEN;
+    if (keycloakUrl === '') {
+      throw new Error('KEYCLOAK_URL is required for a panel session');
+    }
     if (refreshToken === undefined || refreshToken.trim() === '') {
       throw new Error('ADMIN_REFRESH_TOKEN is required: the refresh token of a panel session of an administrator (load/README.md, "Token")');
     }
