@@ -142,6 +142,8 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 ## Hotfix i synchronizacja
 
 Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
+PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
+merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
 Gałąź `main` nie może być głową PR do `develop`: wymóg aktualności wymaga, żeby głowa zawierała czubek `develop`.
 
 ```bash
@@ -196,6 +198,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
 | C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C10 | `ci.yml` nie ma wyzwalacza dla `epic/*` (PR tylko do `main` i `develop`, push tylko na `main`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
 

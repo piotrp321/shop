@@ -102,6 +102,19 @@ expect "no run within the time limit" 3 "no CI run .* for $sha within 30 s"
 if grep -q "run watch" "$CASE/calls"; then echo "FAIL nothing is watched without a run"; failures=$((failures + 1)); else
     echo "ok   nothing is watched without a run"; fi
 
+new_case draft
+echo 555 > "$CASE/run-list.last"
+printf 'completed success %s https://example.test/runs/555\ndraft (no CI)\n' "$sha" > "$CASE/run-view.last"
+run_script "$sha"
+expect "a green run of a draft pull request is not a result" 1 "no CI ran"
+
+new_case manual
+echo 556 > "$CASE/run-list.last"
+echo "completed success $sha https://example.test/runs/556" > "$CASE/run-view.last"
+run_script --event workflow_dispatch "$sha"
+expect "a manual run is waited for" 0 "success sha=$sha run=556"
+expect_calls "the manual run is looked up by its event" "run list .*--event workflow_dispatch"
+
 new_case red
 echo 333 > "$CASE/run-list.last"
 echo 1 > "$CASE/watch.rc"
@@ -189,7 +202,7 @@ expect "an abbreviated commit" 2 "40 hex"
 
 new_case bad-event
 run_script --event schedule "$sha"
-expect "an unknown event" 2 "pull_request or push"
+expect "an unknown event" 2 "pull_request, push or workflow_dispatch"
 
 new_case bad-number
 run_script --interval x "$sha"

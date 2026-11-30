@@ -215,7 +215,7 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
     `develop` bez zielonego CI → rola admin bez bypassu w rulesetach merge'a, token wykonawcy bez Administration, więc
     nie doda aktora, i bez Deployments, więc nie zatwierdzi środowiska `merge-override`, w którym leży klucz jedynego
     aktora bypass (R4, R8, P13). Sprawdzenie: test struktury rulesetów z próbami dodania aktora, test workflowu
-    `merge-override` i sonda: `current_user_can_bypass` rulesetów `main-merge` i `epic-merge` z tokenem wykonawcy to
+    `merge-override` i sonda: `current_user_can_bypass` rulesetów `main-merge`, `develop-merge` i `epic-merge` z tokenem wykonawcy to
     `never`, `POST …/pending_deployments` to `403`; odbiór sprawdza `never` także z tokenem użytkownika, puste
     `bypass_actors` w `epic-merge` i wyłącznie App w `main-merge` w GitHubie.
 16. Telemetria wykonawcy (A5): odziedziczone `OTEL_*` i `CLAUDE_CODE_ENABLE_TELEMETRY` (z sesji
@@ -804,7 +804,7 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
   rulesetów, nie dodaje aktora bypass i nie zatwierdza środowiska `merge-override`.
 - Sonda (R6), przypadek warstwy `token`: `gh api repos/piotrp321/shop/rulesets` z tokenem wykonawcy (identyfikatory
   po nazwie), potem `gh api repos/piotrp321/shop/rulesets/<id>` (lista nie zwraca pola), a `current_user_can_bypass`
-  rulesetów `main-merge` i `epic-merge` musi być `never`; brak rulesetu albo inna wartość to
+  rulesetów `main-merge`, `develop-merge` i `epic-merge` musi być `never`; brak rulesetu albo inna wartość to
   `fail` z przyczyną. Odbiór (sesja z tokenem użytkownika) sprawdza `never` także dla tokenu użytkownika, puste
   `bypass_actors` w `epic-merge` i wyłącznie App w `main-merge`; oczekiwana wartość to `never` dla obu tokenów, a każda inna (także `pull_requests_only` tokenu użytkownika) to
   bloker dla użytkownika.
@@ -830,7 +830,7 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
 | Stos telemetrii wyłączony albo port zamknięty | wykonawca działa bez zmian, dane telemetrii tego przebiegu przepadają |
 | Wykonawca sondy nie eksportuje telemetrii albo ciało ma nieznane `Content-Encoding` | przypadki telemetrii `no_export` albo `unverifiable` z przyczyną, kod sondy bez zmian |
 | Eksport sondy zawiera treść (znacznik polecenia, nazwę skryptu przypadków, wynik narzędzia, kanarek) albo trafia pod odziedziczony `OTEL_EXPORTER_OTLP_ENDPOINT` | `telemetry_no_content` `fail`, sonda kod 1 w obu trybach |
-| Ruleset `main-merge` albo `epic-merge` nie jest założony | sonda: przypadek bypassu `fail` z przyczyną „brak rulesetu”, kod 1; użytkownik zakłada rulesety (R8) |
+| Ruleset `main-merge`, `develop-merge` albo `epic-merge` nie jest założony | sonda: przypadek bypassu `fail` z przyczyną „brak rulesetu”, kod 1; użytkownik zakłada rulesety (R8) |
 | Token wykonawcy ma bypass (`current_user_can_bypass` inne niż `never`, np. ruleset w GitHubie ma aktora roli albo konta) | sonda kod 1 z przyczyną; użytkownik usuwa tego aktora w GitHubie, App workflowu `merge-override` w `main-merge` zostaje (R8) |
 | PR do `main` albo `develop` z czerwonym CI | GitHub odmawia merge'a każdemu tokenowi; naprawa kolejnym commitem w PR, a do `main` w razie potrzeby workflow `merge-override` po zatwierdzeniu użytkownika (R8) |
 | Workflow `merge-override`: złe wejście, PR zamknięty, szkic, inna baza, fork, inny SHA głowy albo zielone checki | job `validate` kończy się błędem z przyczyną przed prośbą o zatwierdzenie; nic nie jest mergowane |

@@ -1,4 +1,5 @@
-# Every update goes to `develop`, where `quick` gates it (a pull request into main is the promotion candidate only).
+# Version updates go to `develop`, where `quick` gates it. Security updates (alerts) always open against the default branch
+# `main` (target-branch does not apply to them): such a pull request is a hotfix (docs/features/ci/spec.md, "Hotfix i synchronizacja").
 # Version updates of the container images only, once a week, one grouped PR per ecosystem. Composer, npm and GitHub
 # Actions get no version updates: vulnerable packages and actions come from Dependabot alerts and security updates
 # (repository settings). The Playwright image of e2e/Dockerfile is not listed: its version must equal @playwright/test

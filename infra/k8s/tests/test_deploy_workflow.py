@@ -387,7 +387,7 @@ SUITES = ("demo-data", "demo-data-orders")
 
 def demo_data_gate_problems(deploy, demo):
     """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci/spec.md,
-    R9): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
     that does not run both suites to the end or can be satisfied as a required check."""
     found = []
     jobs_ = deploy["jobs"]
@@ -1117,7 +1117,7 @@ STORE_CHECKS = json.loads((RENDER / "workflows" / "store-checks.yml.json").read_
 
 def store_checks_gate_problems(deploy, store):
     """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci/spec.md,
-    D12): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
     skipped, a workflow without `make store-checks`, or one that can stand in for a required check."""
     found = []
     jobs_ = deploy["jobs"]

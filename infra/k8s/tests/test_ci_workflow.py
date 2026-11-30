@@ -530,6 +530,7 @@ class Levels(unittest.TestCase):
     def test_no_push_to_develop_and_ready_for_review_starts_the_run(self):
         self.assert_caught(lambda w: w["on"]["push"]["branches"].append("develop"), "develop")
         self.assert_caught(lambda w: w["on"]["push"].update({"branches": ["main", "epic/**", "develop"]}), "develop")
+        self.assert_caught(lambda w: w["on"]["pull_request"].update({"types": ["opened", "synchronize"]}), "ready_for_review")
 
     def test_epic_branches_have_no_automatic_ci(self):
         self.assertEqual(["main"], workflow["on"]["push"]["branches"])
@@ -548,7 +549,6 @@ class Levels(unittest.TestCase):
         ):
             with self.subTest(expected):
                 self.assert_caught(change, expected)
-        self.assert_caught(lambda w: w["on"]["pull_request"].update({"types": ["opened", "synchronize"]}), "ready_for_review")
 
     def test_the_permission_actions_is_only_in_the_scope_job(self):
         self.assert_caught(lambda w: w["permissions"].update({"actions": "read"}), "workflow level")
