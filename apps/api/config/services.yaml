@@ -79,6 +79,10 @@ parameters:
     app.demo_data.keycloak_idle_timeout: 120
     app.demo_data.keycloak_max_duration: 300
 
+    # Whether the connections of the database are persistent and reset at every connect (docs/features/api-runtime/spec.md, R1):
+    # for an HTTP request, not for a command of the console or a worker.
+    app.database.persistent_connections: '%kernel.runtime_mode.web%'
+
     # Limits of time of the database (docs/features/runtime-config/spec.md, "Limity czasu w bazie"), in seconds, 0 for none:
     # how long a statement may run (it also ends a wait for a lock), how long a transaction may stay open without a
     # statement (the connection is closed and its locks are released) and how long a statement may wait for a lock. Set on
@@ -124,7 +128,7 @@ services:
     # Persistent connections only for an HTTP request (docs/features/api-runtime/spec.md, R1): the console and the workers keep an ordinary one.
     App\Shared\Infrastructure\Persistence\Timeout\TimeoutMiddleware:
         arguments:
-            $web: '%kernel.runtime_mode.web%'
+            $web: '%app.database.persistent_connections%'
 
     app.s3_client:
         class: AsyncAws\S3\S3Client
@@ -454,6 +458,10 @@ services:
 
 when@test: &test
     parameters:
+        # The test client of WebTestCase sets the web mode in a CLI process whose connection is the one transaction of
+        # DAMA, which a reset would end. The persistent connection is tested with the middleware (tests/Integration/Shared/Persistence)
+        # and on a real FrankenPHP (PostgresFallbackSlotsFrankenPhpTest).
+        app.database.persistent_connections: false
         # The route of TestDatabaseController that has the longer limit.
         app.database_timeouts.test_long_routes: [test_database_sleep_long]
         # Integration tests use their own bucket, like the `_test` database.
