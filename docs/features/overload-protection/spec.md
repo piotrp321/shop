@@ -22,8 +22,8 @@ Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 - Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
 - Niespełnione kryterium K1–K8: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
 
-**Stan:** zakres ponownie do decyzji właściciela (D1–D3, D10–D14) po pomiarach z 2026-11-30. Przed decyzją o D14
-potrzebny jest eksperyment E5. Implementacja dopiero po decyzji (zasada 13 programu).
+**Stan:** właściciel 2026-11-30 przyjął D2, D3, D10, D12 i D13, D11 kierunkowo; D1 wymaga weryfikacji eksperymentem,
+D14 czeka na E5. Implementacja dopiero po jego decyzji (zasada 13 programu).
 
 ## Granice
 
@@ -226,19 +226,19 @@ płatności demo.
 
 | ID | Decyzja | Stan | Rekomendacja | Alternatywa |
 |---|---|---|---|---|
-| D1 | ochrona wątków przed wyszukiwarką | do decyzji (zmiana przyjętej: wcześniej kolejka w Varnishu) | (a) bezpiecznik w API ze stanem w Redisie (R1) i `max_wait_time` | (b) kolejka w Varnishu z `inFlightReq` na wejściu bezpośrednim: kolejkuje, ale S ≤ 5 przy N = 16, nie liczy pracy po rozłączeniu i używa eksperymentalnych parametrów; (c) miejsca w API dla wyszukiwarki według `PostgresFallbackSlots`: twardy limit wykonań, ale odrzuca nadmiar skoku W8 zamiast go kolejkować i dodaje zapytanie do bazy przy każdym listingu |
-| D2 | kopia zapasowa listingu | do decyzji (zmiana przyjętej) | bez kopii: strona R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
-| D3 | purge | do decyzji (zmiana przyjętej) | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
+| D1 | ochrona wątków przed wyszukiwarką | do decyzji: właściciel 2026-11-30 wymaga weryfikacji, bo sam bezpiecznik nie gwarantuje izolacji w fazie wykrywania; porównanie z limitem wykonań wyszukiwania i ich połączeniem | (a) bezpiecznik w API ze stanem w Redisie (R1) i `max_wait_time` | (b) kolejka w Varnishu z `inFlightReq` na wejściu bezpośrednim: kolejkuje, ale S ≤ 5 przy N = 16, nie liczy pracy po rozłączeniu i używa eksperymentalnych parametrów; (c) miejsca w API dla wyszukiwarki według `PostgresFallbackSlots`: twardy limit wykonań, ale odrzuca nadmiar skoku W8 zamiast go kolejkować i dodaje zapytanie do bazy przy każdym listingu |
+| D2 | kopia zapasowa listingu | przyjęta 2026-11-30 | bez kopii: strona R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
+| D3 | purge | przyjęta 2026-11-30 | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
 | D4 | strona bez listy | przyjęta | 200 z komunikatem, bez `noindex` | 200 z `noindex` |
 | D5 | obserwowalność | przyjęta | zdarzenia w logu, zapytania, alert; 503 wyszukiwarki bez Sentry | każde 503 do Sentry |
 | D6 | weryfikacja | przyjęta | lokalny profil `server` z obrazem produkcyjnym sklepu; pomiar na worf.pl w PERF-9 | – |
 | D7 | limit czasu w sklepie | przyjęta | tylko odczyty katalogu | także zapisy |
 | D8 | start | przyjęta, spełniona | PERF-1 na `main` | – |
-| D10 | kryterium panelu (K8) | do decyzji | K8 z D7 PERF-7 bez zmian, mierzone z R4. Jeśli z R4 nadal niespełnione, raport rozdziela udział wątków, CPU i dysku (przebiegi z 2 i 8 wątkami), a właściciel wybiera między D13 i zmianą kryterium | K8 = W1, W5 i W6 w normie: dziś spełnione bez zmian (E4), więc kryterium niczego nie sprawdza |
-| D11 | ochrona przed drogimi zapytaniami panelu | do decyzji (zastępuje dawne D9 „bez limitu”) | miejsca w API dla list zamówień i klientów z frazą, A = 2 (R4) | bez limitu: kilka ciężkich żądań może zająć większość wątków na dziesiątki sekund; `inFlightReq` na `/api/v1/admin`: nie liczy pracy po `abort()` i odrzuca zwykłe zapisy; osobny deployment API dla panelu (PERF-5): izolacja wątków i CPU, ale ta sama baza i więcej infrastruktury |
-| D12 | P3 PERF-7 (plany całej macierzy na `server`) | do decyzji | poza PERF-3, jako dokończenie PERF-7: to koszt wszystkich klas, nie odporność | w PERF-3 |
-| D13 | koszt licznika listy zamówień z frazą | do decyzji | w PERF-3: `EXPLAIN (ANALYZE, BUFFERS)` licznika i strony na `server` przed implementacją R4. Jeśli tańszy wariant licznika istnieje bez zmiany tego, co widzi operator, wchodzi do epiku. Zmiana wyglądu (np. „ponad N” zamiast liczby) wraca do właściciela | całość poza epikiem: koszt odczytu wspólnego z koszykiem zostaje bez właściciela |
-| D14 | izolacja BFF sklepu od renderów | do decyzji po E5 | najpierw E5. Gdy potwierdzi problem: osobny Deployment tego samego obrazu sklepu dla `/api/cart*`, `/api/checkout*` i płatności, z regułą Traefika po ścieżce, w PERF-3 (bez nowego kodu) | `inFlightReq` na trasach listingów sklepu; przeniesienie do PERF-5, które zależy od PERF-3 (cykl) |
+| D10 | kryterium panelu (K8) | przyjęta 2026-11-30 | K8 z D7 PERF-7 bez zmian, mierzone z R4. Jeśli z R4 nadal niespełnione, raport rozdziela udział wątków, CPU i dysku (przebiegi z 2 i 8 wątkami), a właściciel wybiera między D13 i zmianą kryterium | K8 = W1, W5 i W6 w normie: dziś spełnione bez zmian (E4), więc kryterium niczego nie sprawdza |
+| D11 | ochrona przed drogimi zapytaniami panelu | przyjęta kierunkowo 2026-11-30; liczba miejsc z pomiaru, po analizie optymalizacji licznika zamówień | miejsca w API dla list zamówień i klientów z frazą, A = 2 (R4) | bez limitu: kilka ciężkich żądań może zająć większość wątków na dziesiątki sekund; `inFlightReq` na `/api/v1/admin`: nie liczy pracy po `abort()` i odrzuca zwykłe zapisy; osobny deployment API dla panelu (PERF-5): izolacja wątków i CPU, ale ta sama baza i więcej infrastruktury |
+| D12 | P3 PERF-7 (plany całej macierzy na `server`) | przyjęta 2026-11-30 | poza PERF-3, jako dokończenie PERF-7: to koszt wszystkich klas, nie odporność | w PERF-3 |
+| D13 | koszt licznika listy zamówień z frazą | przyjęta 2026-11-30 | w PERF-3: `EXPLAIN (ANALYZE, BUFFERS)` licznika i strony na `server` przed implementacją R4. Jeśli tańszy wariant licznika istnieje bez zmiany tego, co widzi operator, wchodzi do epiku. Zmiana wyglądu (np. „ponad N” zamiast liczby) wraca do właściciela | całość poza epikiem: koszt odczytu wspólnego z koszykiem zostaje bez właściciela |
+| D14 | izolacja BFF sklepu od renderów | do decyzji po E5 (właściciel 2026-11-30) | najpierw E5. Gdy potwierdzi problem: osobny Deployment tego samego obrazu sklepu dla `/api/cart*`, `/api/checkout*` i płatności, z regułą Traefika po ścieżce, w PERF-3 (bez nowego kodu) | `inFlightReq` na trasach listingów sklepu; przeniesienie do PERF-5, które zależy od PERF-3 (cykl) |
 
 ## Eksperyment E5 (przed D14)
 
