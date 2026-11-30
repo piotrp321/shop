@@ -13,7 +13,7 @@
 #   GENERATE_PROFILES_FILE  diskPeakGb of the profiles (apps/api/fixtures/demo-data/profiles.yaml)
 #   GENERATE_VERIFY         the command that checks that the full test suites of the generator passed for the deployed revision (the
 #                           tag of the image of the CronJob demo-data), called with the commit sha; default: sh
-#                           .github/scripts/demo-data-verified.sh (needs gh; docs/features/ci-duration/spec.md, D2)
+#                           .github/scripts/demo-data-verified.sh (needs gh; docs/features/ci/spec.md)
 #   GENERATE_CLOSE_WAIT (120), GENERATE_OPEN_WAIT (300), GENERATE_POLL (30), GENERATE_PROBE_POLL (5)   seconds
 #
 # make generate and make open run one at a time (scripts/shop-closed.sh, the lock): the lock demo-data-lock is checked before the
