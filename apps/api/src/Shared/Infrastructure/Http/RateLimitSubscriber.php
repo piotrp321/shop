@@ -23,7 +23,8 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
  * validation refuses. Over the limit: a 429 problem with a Polish `detail`, `Retry-After` in seconds and
  * `private, no-store`. Every limiter locks its key (RateLimitLockFactory; spec: docs/features/abuse-limits/spec.md,
  * D1): a key held by another request for the whole wait is refused the same way (`Retry-After: 1`), and a failure of
- * Redis at the lock lets the request through without a limit (fail open, D7 of HARDENING).
+ * Redis at the connection (RateLimitRedis) or at the lock lets the request through without a limit (fail open, D7 of
+ * HARDENING).
  *
  * With RateLimit::QUERY_ROUTE_DEFAULT, only a request whose query has that parameter with a non-empty value counts.
  *
@@ -64,9 +65,10 @@ final readonly class RateLimitSubscriber implements EventSubscriberInterface
             return;
         }
 
-        $factory = $this->limiters->get($name);
-        \assert($factory instanceof RateLimiterFactoryInterface);
         try {
+            // The limiter and its connection to Redis come into being here, on a route with a limit only.
+            $factory = $this->limiters->get($name);
+            \assert($factory instanceof RateLimiterFactoryInterface);
             $limit = $factory->create($this->key($request))->consume();
         } catch (RateLimitLockContended) {
             // Another request held the key for the whole wait: refused like a request over the limit.
@@ -74,7 +76,8 @@ final readonly class RateLimitSubscriber implements EventSubscriberInterface
 
             return;
         } catch (RateLimitLockUnavailable) {
-            // Redis failed (the lock logged it): no counter was called and the request passes without a limit.
+            // Redis failed at the connection or the lock (RateLimitRedis or the lock logged it): no counter was called and the
+            // request passes without a limit.
             return;
         }
         if (!$limit->isAccepted()) {

@@ -1,10 +1,10 @@
 """The CI workflow (.github/workflows/ci.yml, read as JSON from scripts/render.sh): the required checks `checks` and
-`e2e` report their result for every change, and the report of the CI time (docs/features/ci-duration/spec.md, D10, R8)
+`e2e` report their result for every change, and the report of the CI time (docs/features/ci/spec.md)
 only looks at the run: no required check waits for it, it never fails the run in mode report, and a manual run has a
 group of its own, so it neither cancels nor is cancelled by another run.
 
-The levels of a run (the output `level` of the job `scope`): `normal` is the CI of a pull request into main or an epic branch,
-of a push and of a manual run; `quick` a pull request into develop (only the fast part and the check `quick`); `draft` a draft
+The levels of a run (the output `level` of the job `scope`): `normal` is the CI of a pull request into main, of a push
+to main and of a manual run; `quick` a pull request into develop (only the fast part and the check `quick`); `draft` a draft
 pull request into develop (nothing runs, no check named `quick` exists); `verified` a push to main whose tree a full run
 already passed. The tests evaluate the conditions of the jobs for each level and run the shell of the scope job against
 fake scripts, and each rule has a breaking attempt: a change of the workflow that would let `quick` be green without the fast
@@ -300,8 +300,14 @@ def level_problems(wf):
     # The triggers and permissions.
     if "develop" in json.dumps(wf["on"].get("push", {})):
         found.append("a push to develop starts a run")
-    if wf["on"]["push"]["branches"] != ["main", "epic/**"]:
-        found.append("the push trigger is not exactly main and epic/**")
+    if wf["on"]["push"].get("branches") != ["main"]:
+        found.append("the push trigger is not exactly main")
+    if wf["on"]["pull_request"].get("branches") != ["main", "develop"]:
+        found.append("the pull request trigger is not exactly the bases main and develop")
+    if "epic/" in json.dumps(wf["on"]):
+        found.append("a trigger names an epic branch (epic branches have no automatic CI)")
+    if "workflow_dispatch" not in wf["on"]:
+        found.append("no manual run (workflow_dispatch)")
     if "ready_for_review" not in wf["on"]["pull_request"].get("types", []):
         found.append("marking a draft ready does not start the run (ready_for_review)")
     if "actions" in wf["permissions"]:
@@ -526,6 +532,24 @@ class Levels(unittest.TestCase):
         self.assert_caught(lambda w: w["on"]["push"].update({"branches": ["main", "epic/**", "develop"]}), "develop")
         self.assert_caught(lambda w: w["on"]["pull_request"].update({"types": ["opened", "synchronize"]}), "ready_for_review")
 
+    def test_epic_branches_have_no_automatic_ci(self):
+        self.assertEqual(["main"], workflow["on"]["push"]["branches"])
+        self.assertEqual(["main", "develop"], workflow["on"]["pull_request"]["branches"])
+        self.assertNotIn("epic/", json.dumps(workflow["on"]))
+        self.assertIn("workflow_dispatch", workflow["on"])
+        for change, expected in (
+            (lambda w: w["on"]["push"]["branches"].append("epic/**"), "not exactly main"),
+            (lambda w: w["on"]["push"].update({"branches": ["epic/**"]}), "not exactly main"),
+            (lambda w: w["on"]["push"].pop("branches"), "not exactly main"),
+            (lambda w: w["on"]["pull_request"]["branches"].append("epic/**"), "not exactly the bases"),
+            (lambda w: w["on"]["pull_request"].update({"branches": ["main", "develop", "epic/x"]}), "epic branch"),
+            (lambda w: w["on"]["pull_request"].pop("branches"), "not exactly the bases"),
+            (lambda w: w["on"]["pull_request"].update({"branches": ["main"]}), "not exactly the bases"),
+            (lambda w: w["on"].pop("workflow_dispatch"), "no manual run"),
+        ):
+            with self.subTest(expected):
+                self.assert_caught(change, expected)
+
     def test_the_permission_actions_is_only_in_the_scope_job(self):
         self.assert_caught(lambda w: w["permissions"].update({"actions": "read"}), "workflow level")
         self.assert_caught(lambda w: w["jobs"]["checks"].update({"permissions": {"actions": "read"}}), "given to the job checks")
@@ -577,7 +601,6 @@ class ScopeStep(unittest.TestCase):
         self.assertEqual("draft", self.level("pull_request", "develop", "true"))
         self.assertEqual("normal", self.level("pull_request", "main", "true"), "a draft into main still runs the full CI")
         self.assertEqual("normal", self.level("pull_request", "main"))
-        self.assertEqual("normal", self.level("pull_request", "epic/x"))
         self.assertEqual("normal", self.level("pull_request", "develop-2"))
         self.assertEqual("normal", self.level("push"))
         self.assertEqual("normal", self.level("workflow_dispatch"))
@@ -590,7 +613,7 @@ class ScopeStep(unittest.TestCase):
         for head in ("promote/2026-12-01", "promote/x/y"):
             out, _ = self.scope("pull_request", base="main", head=head, scope="docs", k8s="no")
             self.assertEqual({"scope": "full", "k8s": "yes", "level": "normal"}, out)
-        for base, head in (("main", "feature/promote/x"), ("main", "promotex"), ("main", "promote"), ("epic/x", "promote/y"), ("develop", "promote/y")):
+        for base, head in (("main", "feature/promote/x"), ("main", "promotex"), ("main", "promote"), ("develop", "promote/y")):
             out, _ = self.scope("pull_request", level="quick" if base == "develop" else "normal", base=base, head=head, scope="docs", k8s="no")
             self.assertEqual("docs", out["scope"], (base, head))
             self.assertEqual("no", out["k8s"], (base, head))
@@ -614,7 +637,7 @@ class ScopeStep(unittest.TestCase):
 
     def test_the_script_is_not_asked_for_anything_but_a_push_to_main(self):
         for event, ref, base, head in (
-            ("push", "refs/heads/epic/x", "", ""),
+            ("push", "refs/heads/epic/x", "", ""),   # not a trigger, but the script is still never asked
             ("push", "refs/heads/develop", "", ""),
             ("push", "refs/heads/main2", "", ""),
             ("workflow_dispatch", "refs/heads/main", "", ""),

@@ -9,9 +9,10 @@ ways of weakening them: a bypass actor in the ruleset with the unconditional rul
 than `always`, another rule next to `creation` and `update`, either of them missing, a wider ref pattern.
 
 `main` and `epic/*` follow the same split into two rulesets: `main` and `epic` (deletion and non-fast-forward) and
-`main-merge` and `epic-merge` (pull request and the required checks `checks` and `e2e`). No role and no account is a
-bypass actor of any of the four, so nobody, the repository owner included, can merge a pull request without green `checks`
-and `e2e` with a token of their own, push directly, delete the branch or force-push. `main-merge` has exactly one bypass
+`main-merge` (pull request and the required checks `checks` and `e2e`) and `epic-merge` (pull request only: epic branches
+have no automatic CI, so a required check would block every merge into them; the tests refuse one). No role and no account
+is a bypass actor of any of the four, so nobody, the repository owner included, can merge a pull request into main without
+green `checks` and `e2e` with a token of their own, push directly, delete the branch or force-push. `main-merge` has exactly one bypass
 actor: the GitHub App of the workflow merge-override (.github/workflows/merge-override.yml), in the mode `pull_request`
 (it can bypass when it merges a pull request, never with a direct push). Its key is a secret of the environment
 `merge-override`, so using it takes the approval of the user (docs/features/agent-security/spec.md, R8). The tests try
@@ -37,15 +38,18 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 UNCONDITIONAL = {"deletion", "non_fast_forward"}
 DEPLOY_REFS = ["refs/heads/deploy", "refs/heads/deploy-images"]
 MERGE_RULES = ["pull_request", "required_status_checks"]
+# The rules of the merge ruleset of each branch ruleset: epic branches have no automatic CI, so no required check there.
+MERGE_RULES_BY_BASE = {"main": MERGE_RULES, "develop": MERGE_RULES, "epic": ["pull_request"]}
 REQUIRED_CHECKS = {"checks", "e2e"}
-# The required checks of the merge ruleset of each branch ruleset: main and epic at least these (the run of the CI reports them
-# for every change), develop exactly `quick` (the fast level; `checks` and `e2e` are not reported there).
-REQUIRED_BY_BASE = {"main": REQUIRED_CHECKS, "epic": REQUIRED_CHECKS, "develop": {"quick"}}
+# The required checks of the merge ruleset of each branch ruleset: main at least these (the run of the CI reports them
+# for every change into main), develop exactly `quick` (the fast level; `checks` and `e2e` are not reported there), epic
+# none (no automatic CI on epic branches).
+REQUIRED_BY_BASE = {"main": REQUIRED_CHECKS, "epic": set(), "develop": {"quick"}}
 # The ref pattern of each branch ruleset, exactly, and the merge methods its merge ruleset allows (no `rebase` anywhere).
 REFS_BY_BASE = {"main": ["~DEFAULT_BRANCH"], "epic": ["refs/heads/epic/*"], "develop": ["refs/heads/develop"]}
 MERGE_METHODS = {"merge", "squash"}
 # The app a required check must come from: GitHub Actions (`gh api apps/github-actions --jq .id`). Without it any token with write
-# access can post a commit status named like the check and satisfy the rule. The ruleset epic-merge is not changed yet.
+# access can post a commit status named like the check and satisfy the rule.
 GITHUB_ACTIONS_APP = 15368
 PINNED_BASES = ("main", "develop")
 BASES = ("main", "epic", "develop")
@@ -126,8 +130,9 @@ def merge_problems(plain, merge):
     if plain.get("bypass_actors") != []:
         found.append(f"{base}: has a bypass actor (it would lift deletion and non_fast_forward for it)")
     merge_types = sorted(rule.get("type") for rule in merge.get("rules", []))
-    if merge_types != MERGE_RULES:
-        found.append(f"{base}-merge: the rules are {merge_types}, not pull_request and required_status_checks")
+    expected_rules = MERGE_RULES_BY_BASE.get(base, MERGE_RULES)
+    if merge_types != expected_rules:
+        found.append(f"{base}-merge: the rules are {merge_types}, not {' and '.join(expected_rules)}")
     checks = set()
     check_list = []
     strict = None
@@ -150,6 +155,9 @@ def merge_problems(plain, merge):
     if base == "develop":
         if check_list != ["quick"]:
             found.append(f"{base}-merge: the required checks {sorted(checks)} are not exactly quick")
+    elif base == "epic":
+        if check_list:
+            found.append(f"{base}-merge: has required checks {check_list} (epic branches have no automatic CI, so nothing could ever report them)")
     elif not required <= checks:
         found.append(f"{base}-merge: the required checks {sorted(checks)} lack checks or e2e")
     if base in ("develop", "main") and strict is not True:
@@ -323,9 +331,8 @@ class MergeRulesets(unittest.TestCase):
         for base in BASES:
             self.assertEqual([], load(f"{base}.json")["conditions"]["ref_name"]["exclude"])
 
-    def test_epic_branches_can_be_created_from_main(self):
-        rule = next(r for r in load("epic-merge.json")["rules"] if r["type"] == "required_status_checks")
-        self.assertTrue(rule["parameters"]["do_not_enforce_on_create"])
+    def test_epic_merge_is_a_pull_request_rule_and_no_required_check(self):
+        self.assertEqual(["pull_request"], [rule["type"] for rule in load("epic-merge.json")["rules"]])
 
     def test_the_merge_rulesets_allow_squash_and_merge_commit_and_never_rebase(self):
         for base in BASES:
@@ -439,10 +446,24 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
                     if rule["type"] == "required_status_checks":
                         checks = rule["parameters"]["required_status_checks"]
                         rule["parameters"]["required_status_checks"] = [c for c in checks if c["context"] != dropped]
-            for base in ("main", "epic"):
-                plain, merge = (load(f"{base}.json"), load(f"{base}-merge.json"))
-                change(merge)
-                self.assertIn("lack checks or e2e", " ".join(merge_problems(plain, merge)), (base, dropped))
+            plain, merge = (load("main.json"), load("main-merge.json"))
+            change(merge)
+            self.assertIn("lack checks or e2e", " ".join(merge_problems(plain, merge)), dropped)
+
+    def test_a_required_check_on_epic_merge(self):
+        # Re-adding any required check (any name, with or without the app id) would block every merge into an epic branch.
+        plain = load("epic.json")
+        for contexts in (["checks"], ["e2e"], ["checks", "e2e"], ["quick"], ["anything"]):
+            merge = load("epic-merge.json")
+            merge["rules"].append({"type": "required_status_checks", "parameters": {
+                "strict_required_status_checks_policy": False, "do_not_enforce_on_create": True,
+                "required_status_checks": [{"context": c, "integration_id": GITHUB_ACTIONS_APP} for c in contexts]}})
+            found = " ".join(merge_problems(plain, merge))
+            self.assertIn("epic-merge: the rules are", found, contexts)
+            self.assertIn("epic-merge: has required checks", found, contexts)
+        merge = load("epic-merge.json")
+        merge["rules"][0] = {"type": "required_status_checks", "parameters": {"required_status_checks": [{"context": "checks"}]}}
+        self.assertIn("epic-merge: the rules are", " ".join(merge_problems(plain, merge)))
 
     def test_develop_without_quick_or_with_other_checks(self):
         plain = load("develop.json")
@@ -531,7 +552,7 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
     def test_missing_pull_request_rule(self):
         def change(merge):
             merge["rules"] = [rule for rule in merge["rules"] if rule["type"] != "pull_request"]
-        self.assert_caught(self.keep, change, "not pull_request and required_status_checks")
+        self.assert_caught(self.keep, change, "-merge: the rules are")
 
     def test_ref_pattern_differs_from_its_pair(self):
         def change(merge):

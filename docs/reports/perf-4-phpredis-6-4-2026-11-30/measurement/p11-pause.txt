@@ -1,0 +1,9 @@
+17:33:52 warm: 201 redis: id=2423454 age=0 
+17:34:01 round 1: killed request -> 500, fatal_in_log=2, redis after: id=2423456 age=1 
+17:34:01 round 1: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423456 age=1   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+17:34:10 round 2: killed request -> 500, fatal_in_log=2, redis after: id=2423459 age=1 
+17:34:10 round 2: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423459 age=1   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+17:34:19 round 3: killed request -> 500, fatal_in_log=2, redis after: id=2423462 age=1 
+17:34:19 round 3: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423462 age=1   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+{"level":"error","ts":1796056439.021784,"logger":"http.handlers.php","msg":"PHP Fatal error:  Maximum execution time of 1 second exceeded in /app/vendor/symfony/cache/Traits/RedisTrait.php on line 334\nStack trace:\n#0 /app/vendor/symfony/cache/Traits/RedisTrait.php(334): Redis->pconnect()\n#1 /app/
+{"message":"Uncaught PHP Exception Symfony\\Component\\ErrorHandler\\Error\\MaxExecutionTimeError: \"Error: Maximum execution time of 1 second exceeded\" at RedisTrait.php line 334","context":{"exception":{"class":"Symfony\\Component\\ErrorHandler\\Error\\MaxExecutionTimeError","message":"Error: Max
