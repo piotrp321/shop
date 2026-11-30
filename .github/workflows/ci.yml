@@ -9,7 +9,7 @@
 # .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, .ao/**, tools/**, possibly with
 # documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**,
 # possibly with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs
-# pass within seconds. Anything else, and every push to an epic branch, runs it all, except the `k8s` part, which runs
+# pass within seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs
 # only when the change touches infra/k8s/**, .github/workflows/** or infra/docker-compose.yml (scope.sh --k8s: the check
 # holds the tests of the workflows and the test that the chart has the image tags of compose, which fails an image bump
 # of Dependabot in compose until the chart has the same tag and digest; deploy.yml runs the same check before every
@@ -19,7 +19,7 @@
 # `checks` and `e2e` reports.
 #
 # The `level` of the run (the output of `scope`) says how much of it runs:
-#   normal     what is described above: a pull request into main or an epic branch, a push, a manual run. A pull request into
+#   normal     what is described above: a pull request into main, a push to main, a manual run. A pull request into
 #              main from a branch `promote/*` (the candidate of a promotion) is always the full scope with the `k8s` part,
 #              whatever it changes.
 #   quick      a pull request into `develop` that is not a draft: only the `apps` part (the fast checks, plus the type-check of
@@ -35,23 +35,25 @@
 #              painting a result that was not produced here.
 # A run at the normal level with the full scope whose `checks` and `e2e` both succeeded uploads the artifact
 # `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push
-# to main above and the deployment (deploy.yml) look for. Pushes to `develop` start no run.
+# to main above and the deployment (deploy.yml) look for. Pushes to any branch but main (develop and epic/*
+# included) and pull requests into any base but main and develop (epic/* included) start no run (the `branches`
+# filters below); a manual run (`gh workflow run ci.yml --ref <branch>`) runs the full CI on any branch.
 name: CI
 
 on:
   # ready_for_review: a draft pull request into develop runs nothing; marking it ready starts the real run.
   pull_request:
+    branches: [main, develop]
     types: [opened, synchronize, reopened, ready_for_review]
-  # Pushes to main and to epic branches (epic/*): the required checks
-  # report on the head of the branch.
+  # Pushes to main only: the run that confirms the tree (level verified) or tests it.
   push:
-    branches: [main, 'epic/**']
+    branches: [main]
   # Manual run on a branch (`gh workflow run ci.yml --ref <branch>`), for measurements and experiments with the CI
   # itself. It runs the full CI, never cancels, and is never cancelled by, another run (its own concurrency group below).
   workflow_dispatch:
 
 # A pull request run is superseded by the next push to the same PR. A push run is keyed by its commit and never
-# cancelled, so every merge into an epic branch gets its own result and the head never stays without one.
+# cancelled, so every merge into main gets its own result.
 concurrency:
   group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -110,8 +112,8 @@ jobs:
         run: sh .github/scripts/test_scope.sh
 
       # A pull request against its base, a push to main by the commits it adds (`before` is all zeros or unknown when
-      # there is no earlier commit to compare with: scope.sh then answers full and yes). Pushes to epic/** run the full
-      # CI with the `k8s` part. A pull request into main from a branch promote/* is the full scope with the `k8s` part
+      # there is no earlier commit to compare with: scope.sh then answers full and yes). A manual run is the full scope
+      # with the `k8s` part. A pull request into main from a branch promote/* is the full scope with the `k8s` part
       # whatever it changes. A push to main whose tree has the evidence of a full run (ci-verified.sh exit 0) is level
       # `verified`; any other answer of the script, an error included, leaves the level normal, so the full CI runs.
       - name: Detect the scope of the change
@@ -845,7 +847,7 @@ jobs:
           exit "$status"
 
   # The evidence that the content of a tree passed the full CI (.github/scripts/ci-verified.sh): only a run at the normal level
-  # with the full scope (also a pull request from promote/*, a push to an epic branch, a manual run) in which `checks` and
+  # with the full scope (also a pull request from promote/*, a manual run) in which `checks` and
   # `e2e` both succeeded; never for the other scopes, the quick level, a draft or a verified push. The tree is that of the
   # commit that was tested (for a pull request the merge commit of GitHub).
   evidence:
@@ -880,7 +882,7 @@ jobs:
           retention-days: 90
           overwrite: true
 
-  # The report of the time of the run (.github/scripts/ci-budget.py, docs/features/ci-duration/spec.md, D10): wall time,
+  # The report of the time of the run (.github/scripts/ci-budget.py, docs/features/ci/spec.md): wall time,
   # critical path and runner time against the budgets of .github/ci-budget.json, in the step summary. Not a required
   # check: nothing waits for it, and in mode `report` it never fails the run (it reads the jobs of this run and of the last
   # runs of main through the API; without that data it reports nothing).
