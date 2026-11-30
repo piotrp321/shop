@@ -1,0 +1,11 @@
+{
+	admin off
+	auto_https off
+	frankenphp {
+		num_threads 1
+	}
+}
+:80 {
+	root * /t
+	php_server
+}

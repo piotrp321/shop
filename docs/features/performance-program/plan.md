@@ -19,7 +19,7 @@ i specyfikacjach funkcji.
 | PERF-7 | zakończony (#973): na lokalnym profilu `server` W7 (P1, P2) i P4 nominalne spełnione; P4 przeciążeniowe niespełnione i przypisanie ok. 55 GB odczytów PostgreSQL na przebieg należą do PERF-3 (K8, K9); P3 niezmierzone na `server` (PERF-3-5), P8 niezmierzone (PERF-8); worf.pl niezmierzony (`docs/reports/admin-queries-final-2026-11-29.md`) |
 | PERF-3 | specyfikacja w przygotowaniu, bez implementacji |
 | PERF-6 | kierunek i decyzje D6, D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 poprawione, czekają na ostateczną akceptację; bez przyspieszenia i bez implementacji; pierwszy krok po wznowieniu: pomiar istniejącej przebudowy asynchronicznej po PERF-1 przy 1, 2 i 4 replikach `worker-indexing` (prod ma 4, #996) na lokalnym `server` |
-| PERF-4 | analiza zakończona (raport [`perf-4-api-runtime-mode-2026-11-28.md`](../../reports/perf-4-api-runtime-mode-2026-11-28.md)); właściciel wybrał wariant A: trwałe połączenia PDO bez trybu worker; specyfikacja i plan po zakończeniu PERF-1, z #992 i pomiarem na pełnym profilu `server` |
+| PERF-4 | specyfikacja [`api-runtime/spec.md`](../api-runtime/spec.md) i eksperymenty na pełnym profilu `server` (raport [`perf-4-persistent-connections-2026-11-30.md`](../../reports/perf-4-persistent-connections-2026-11-30.md)): wariant A spełnia kryterium ×3, ale z trwałymi połączeniami proces API pada przy nieudanych połączeniach z Redisem; decyzje D1–D6 czekają na właściciela, bez implementacji |
 | PERF-5, PERF-8, PERF-9 | nie rozpoczęte |
 | Pozostałe epiki | ich konieczność i kolejność właściciel ocenia po wynikach PERF-2B, PERF-1 i PERF-7; do tej oceny bez implementacji |
 
