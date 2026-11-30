@@ -93,6 +93,11 @@ a spełnienie wymagań rozstrzyga pomiar na `server`, nie klasa.
 | P7 | Wyniki bez zmian: te same wiersze, kolejność, kursory i liczniki co przed zmianą, także dla zamówień i klientów | test równoważności z zapytaniem referencyjnym (obecny SQL) |
 | P8 | Koszt zapisu nowych indeksów i struktur jest zmierzony i zaakceptowany | WAL i czas na zapis produktu, cykl zamówienia (złożenie, płatność, zmiana statusu) i zapis klienta, przed i po; W6 i W11 z nowymi indeksami |
 
+Stan wymagań (pomiar końcowy `docs/reports/admin-queries-final-2026-11-29.md` na lokalnym `server`, przyjęty przez
+właściciela 2026-11-30): P1, P2 i P4 nominalne spełnione; P4 przeciążeniowe niespełnione, razem z przypisaniem odczytów
+PostgreSQL należy do PERF-3 (`docs/features/overload-protection/spec.md`, K8, K9); P3 niezmierzone na `server`
+(PERF-3, K9); P8 niezmierzone (PERF-8); worf.pl niezmierzony (PERF-9).
+
 **Akceptacja tylko na `server`.** P1, P2, P4 i czas z P5 uznajemy za spełnione wyłącznie na podstawie pomiaru na
 skali `server` (10 mln produktów, 1 mln klientów, 5 mln zamówień): na worf.pl za osobną zgodą właściciela albo
 lokalnie na wspólnym profilu `server` programu PERF (D9). `small` i `medium` służą do wyboru wariantu i porównań przed

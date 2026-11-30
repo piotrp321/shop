@@ -16,7 +16,7 @@ i specyfikacjach funkcji.
 | PERF-2 etap A | zakończony: raport [`perf-2-search-model-2026-11-25.md`](../../reports/perf-2-search-model-2026-11-25.md); właściciel zaakceptował model R 2026-11-26 (decyzje w opisie PERF-2) |
 | PERF-2 etap B | na `main` (#974); zgodność odpowiedzi zweryfikowana lokalnie na `medium` (raport [`perf-2b-medium-2026-11-27.md`](../../reports/perf-2b-medium-2026-11-27.md)); czeka na wdrożenie, przebudowę indeksu i pomiar na worf.pl (kryteria 1–3 i 5 etapu B), każdy krok za zgodą właściciela; wynik rozstrzyga decyzje architektoniczne dalszych epików |
 | PERF-1 | zakończony: konfiguracja i zasoby na `main` (#975) i na worf.pl; strojenie pod ruchem k6 bez zmian wartości, raport [`runtime-config-tuning-worf-2026-11-29.md`](../../reports/runtime-config-tuning-worf-2026-11-29.md); D6 (dysk) i W8, W14, W15 zamyka PERF-9 |
-| PERF-7 | implementacja i pomiar końcowy zrobione (#973, niezmergowane); na lokalnym profilu `server` W7 (P1, P2) i P4 nominalne spełnione, P4 przeciążeniowe niespełnione (izolacja z PERF-3, D9), worf.pl niezmierzony (`docs/reports/admin-queries-final-2026-11-29.md`, status w `docs/features/admin-queries/plan.md`) |
+| PERF-7 | zakończony (#973): na lokalnym profilu `server` W7 (P1, P2) i P4 nominalne spełnione; P4 przeciążeniowe niespełnione i przypisanie ok. 55 GB odczytów PostgreSQL na przebieg należą do PERF-3 (K8, K9); P3 niezmierzone na `server` (PERF-3-5), P8 niezmierzone (PERF-8); worf.pl niezmierzony (`docs/reports/admin-queries-final-2026-11-29.md`) |
 | PERF-3 | specyfikacja w przygotowaniu, bez implementacji |
 | PERF-6 | kierunek i decyzje D6, D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 poprawione, czekają na ostateczną akceptację; bez przyspieszenia i bez implementacji; pierwszy krok po wznowieniu: pomiar istniejącej przebudowy asynchronicznej po PERF-1 przy 1, 2 i 4 replikach `worker-indexing` (prod ma 4, #996) na lokalnym `server` |
 | PERF-4 | analiza zakończona (raport [`perf-4-api-runtime-mode-2026-11-28.md`](../../reports/perf-4-api-runtime-mode-2026-11-28.md)); właściciel wybrał wariant A: trwałe połączenia PDO bez trybu worker; specyfikacja i plan po zakończeniu PERF-1, z #992 i pomiarem na pełnym profilu `server` |
@@ -73,6 +73,10 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 - **Środowisko obowiązujące:** worf.pl, profil `server`, w pomiarze akceptacyjnym PERF-9 (zasada 3). Pomiary lokalne
   na pełnym profilu `server` (ta sama rewizja i dane) służą do porównań przed i po w epikach oraz do eksperymentów;
   ich czasy nie są wynikiem serwera.
+- **Wersja indeksu:** pomiar, który czyta wyszukiwarkę, biegnie na wspólnym indeksie w wersji kodu mierzonej rewizji:
+  `catalog:search-index:setup` nie zgłasza indeksu nieaktualnego, a `_meta.definition_hash` i `_meta.document_version`
+  indeksu aliasu `products` są równe wartościom kodu (`ProductIndexDefinition`). Inaczej najpierw przebudowa
+  (`catalog:reindex --async`), a przebieg na starym indeksie nie jest wynikiem. Raport podaje nazwę indeksu, skrót i wersję.
 - **Co liczymy:** wyłącznie pełne odpowiedzi 2xx zgodne z kontraktem (listing z kompletem facetów i liczbą wyników).
   Odpowiedź zdegradowana, odrzucona, przerwana albo 5xx to niepowodzenie. Żądanie, którego generator nie zdążył
   wysłać w zadanym tempie, też.
@@ -273,7 +277,7 @@ Bez szczegółowych specyfikacji; kolejność weryfikujemy po każdym epiku na p
 | PERF-5. Renderowanie i skalowanie sklepu | przebudowa częściowa | HTML listingów niezależny od sesji renderowany raz (natywny mechanizm Next.js), równoległe odczyty zimnej ścieżki, sklep gotowy na więcej niż jedną replikę | PERF-2 B, PERF-3 | W2 i W10 spełnione; W1 spełnione także z wyłączonym cache HTML; zmiana ceny widoczna na wszystkich replikach w czasie W16 |
 | PERF-6. Zdarzenia i operacje masowe | przebudowa | przetwarzanie wsadowe natywnym mechanizmem Messengera, osobna kolejka e-maili, wsadowy reindeks kategorii, pełny reindeks w kilku procesach, alert zaległości | PERF-2 B | W16–W19 spełnione; W13 po każdym scenariuszu (kolejność zdarzeń produktu, brak utraconych zmian) |
 | PERF-7. Zapytania panelu i mapy strony | optymalizacja | plan dobierany do liczby trafień dla filtra kategorii i wyszukiwania, frazy 1–2-znakowe bez ograniczania funkcji, anulowanie żądań w panelu, granice mapy strony | PERF-0 | W7 spełnione dla najgorszych przypadków z audytu; równoległe zapytania panelu nie zmieniają W1 i W5 |
-| PERF-8. Ścieżka zapisu i równoległe zapisy | optymalizacja | indeksy tabel zapisu, czas blokad w zamówieniu, rozrost tabel kolejek i historii | PERF-1 | W6, W11, W13, W14 spełnione; wyprzedaż jednego wariantu z kodem z limitem: brak nadsprzedaży i zakleszczeń |
+| PERF-8. Ścieżka zapisu i równoległe zapisy | optymalizacja | indeksy tabel zapisu (także indeksów PERF-7: P8 z `docs/features/admin-queries/spec.md`, WAL i czas zapisu produktu, cyklu zamówienia i klienta, W20, przed i po), czas blokad w zamówieniu, rozrost tabel kolejek i historii | PERF-1 | W6, W11, W13, W14 spełnione; P8 PERF-7 zmierzone i przyjęte przez właściciela; wyprzedaż jednego wariantu z kodem z limitem: brak nadsprzedaży i zakleszczeń |
 | PERF-9. Akceptacja końcowa | pomiar | pełny zestaw W1–W20 i bieg W14 na worf.pl na jednej rewizji; aktualizacja `docs/vision.md` i specyfikacji | wszystkie | wszystkie wymagania spełnione w jednym przebiegu; niespełnione wymienione z przyczyną i decyzją właściciela |
 
 ## Kolejność i praca równoległa
