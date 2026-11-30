@@ -10,7 +10,9 @@ describe("the cart page", () => {
     expect(metadata.title).toBe("Koszyk");
   });
 
-  it("is regenerated at most once an hour, so the menu of the layout comes back after a restart of the store", () => {
-    expect(revalidate).toBe(3600);
+  // store-checkout serves /cart and gets no revalidation from the API (docs/features/overload-protection/spec.md, R6):
+  // only the age of the page brings the menu into the HTML prerendered without it.
+  it("is regenerated in the background a minute after its last render, so store-checkout gets the menu soon after a start", () => {
+    expect(revalidate).toBe(60);
   });
 });

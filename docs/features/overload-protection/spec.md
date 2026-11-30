@@ -257,8 +257,11 @@ płatności demo.
   więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
   request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
 - **Rewalidacja.** API woła `POST /api/revalidate` tylko na `store`. Jedyna strona ISR na `store-checkout` to `/cart`
-  (menu z drzewa kategorii, `revalidate = 3600`), więc jej menu odświeża się po upływie tego czasu, a nie od razu po
-  zmianie kategorii. Strony kasy są dynamiczne.
+  (menu z drzewa kategorii, `revalidate = 60`): HTML z buildu nie ma menu, a strona starsza niż minuta jest podawana
+  od razu i renderowana ponownie w tle, więc menu pojawia się wkrótce po starcie, a zmiana kategorii dochodzi do niego
+  po minucie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne. Strona 404 adresów kierowanych do
+  `store-checkout` (np. `/checkout/<coś>`) nie dostaje rewalidacji tagu `catalog` i zostaje bez menu (rzadki adres,
+  przyjęte).
 - **Compose.** Usługa `store-checkout` startuje tylko z profilem `checkout` i tylko przy `STORE_MODE=production`:
   uruchamia `next start` na buildzie `store` (dwa `next dev` albo `next build` na jednym `.next` nadpisywałyby się), bez
   portu na hoście. Compose nie ma routera, więc przeglądarka i E2E używają `store`; skrypty k6 kierują trasy kasy pod
