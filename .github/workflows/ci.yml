@@ -25,11 +25,21 @@ on:
   # report on the head of the branch.
   push:
     branches: [main, 'epic/**']
+  # Manual run on a branch (`gh workflow run ci.yml --ref <branch>`), for measurements and experiments with the CI
+  # itself. It never cancels, and is never cancelled by, another run (its own concurrency group below). `scope: docs`
+  # runs the checks of a documentation-only change (seconds), to test the workflow cheaply; the default is the full CI.
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: 'CI scope of the run'
+        type: choice
+        options: [full, docs]
+        default: full
 
 # A pull request run is superseded by the next push to the same PR. A push run is keyed by its commit and never
 # cancelled, so every merge into an epic branch gets its own result and the head never stays without one.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -71,10 +81,14 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
+          DISPATCH_SCOPE: ${{ inputs.scope }}
         run: |
           scope=full
           k8s=yes
-          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$DISPATCH_SCOPE" = docs ]; then
+            scope=docs
+            k8s=no
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
             scope="$(sh .github/scripts/scope.sh "$PR_BASE_SHA" "$PR_HEAD_SHA")"
             k8s="$(sh .github/scripts/scope.sh --k8s "$PR_BASE_SHA" "$PR_HEAD_SHA")"
           elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/main ]; then
