@@ -12,6 +12,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Shared\Infrastructure\Concurrency\ExecutionSlots;
 use App\Tests\Support\Search\FaultingHttpClient;
 use Doctrine\DBAL\Connection;
 use Psr\Log\NullLogger;
@@ -41,6 +42,9 @@ final class ProductListFallback
         $alias = $container->getParameter('app.search.alias');
         \assert(\is_string($alias));
 
+        $slots = $container->get('app.search.execution_slots');
+        \assert($slots instanceof ExecutionSlots);
+
         $http = new FaultingHttpClient($factory->httpClient(2.0), $fault);
         $source = new IndexFirstBackofficeProductSource(
             new ElasticsearchBackofficeProductSource($factory->createWith($http), $alias, $definition, $connection),
@@ -48,6 +52,7 @@ final class ProductListFallback
             new PostgresFallbackSlots($connection),
             $used,
             new NullLogger(),
+            $slots,
         );
         $switchable = $container->get(SwitchableBackofficeProductSource::class);
         \assert($switchable instanceof SwitchableBackofficeProductSource);
