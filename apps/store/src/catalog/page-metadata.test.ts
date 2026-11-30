@@ -161,6 +161,27 @@ describe("a refined listing (a sort or a filter in the address)", () => {
   });
 });
 
+describe("a listing whose products cannot be loaded now (unavailable)", () => {
+  const UNAVAILABLE = { kind: "unavailable" as const };
+
+  it("keeps the title, description and canonical address of the listing, with the page after page 1", () => {
+    expect(buildCatalogMetadata(UNAVAILABLE, { page: "3" }, STORE)).toEqual({
+      title: "Wszystkie produkty – strona 3 | Worf",
+      description: "Wszystkie produkty w sklepie Worf.",
+      alternates: { canonical: "http://store.test/?page=3" },
+    });
+    expect(buildCategoryMetadata(UNAVAILABLE, BUTY, "2", STORE)).toEqual({
+      title: "Buty – strona 2 | Worf",
+      description: "Produkty z kategorii Buty w sklepie Worf.",
+      alternates: { canonical: "http://store.test/c/bieganie/buty?page=2" },
+    });
+  });
+
+  it("is noindex, follow when refined, like the listing", () => {
+    expect(buildCategoryMetadata(UNAVAILABLE, BUTY, "2", STORE, true)).toMatchObject({ title: "Buty | Worf", robots: { index: false, follow: true } });
+  });
+});
+
 describe("buildSearchMetadata (/szukaj)", () => {
   it("titles the page with the phrase, is noindex, follow and has no canonical address", () => {
     const metadata = buildSearchMetadata(ok(), "kurtki");

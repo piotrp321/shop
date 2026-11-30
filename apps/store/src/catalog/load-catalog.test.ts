@@ -207,6 +207,7 @@ describe("loadCatalog", () => {
       },
       "timeout",
     ],
+    ["a 200 whose body is not JSON", () => new Response("<html>bad gateway</html>", { status: 200, headers: { "Content-Type": "text/html" } }), "body"],
   ])("returns unavailable for %s of the product list, without offers, and logs catalog_degraded once", async (_name, failure, cause) => {
     const log = vi.spyOn(console, "warn").mockImplementation(() => {});
     const fetchMock = stubApi(failure);

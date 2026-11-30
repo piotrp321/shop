@@ -22,7 +22,8 @@ function logDegraded(kind: "unavailable" | "read_failed", cause: string, endpoin
   console.warn(JSON.stringify({ event: "catalog_degraded", kind, cause, endpoint }));
 }
 
-const causeOf = (error: unknown) => (error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network");
+// A body that is not JSON (e.g. an HTML page of a proxy with 200) fails its parsing with a SyntaxError.
+const causeOf = (error: unknown) => (error instanceof SyntaxError ? "body" : error instanceof Error && error.name === "TimeoutError" ? "timeout" : "network");
 
 // The answers that mean "try again later": the API refused or failed, or Varnish could not reach it.
 const isTransient = (status: number) => status === 429 || status >= 500;
