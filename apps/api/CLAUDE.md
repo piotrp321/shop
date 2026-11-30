@@ -405,7 +405,7 @@ publicznej, wejścia albo limitów.
 - Logi przez Monolog w JSON. Correlation ID: `docs/features/hardening/spec.md` (D9); źródłem prawdy jest kod w `src/Shared/Infrastructure/Observability`.
 - Sentry (`docs/features/sentry/spec.md`, `config/packages/sentry.yaml`):
   - Jeden kanał na źródło, jeden błąd to jedno zdarzenie: HTTP zgłasza `ServerErrorReporter` tylko dla statusu ≥ 500
-    z `ExceptionStatus`, konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
+    z `ExceptionStatus` i nigdy `TryAgainLater` (503 z `Retry-After`; przyczyna jest zdarzeniem w logu), konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
     jawne logi aplikacji od `error` handler `sentry` w `monolog.yaml`. Nowe zgłaszanie do Sentry idzie jednym z tych
     kanałów, nie obok.
   - Nowy format danych klienta w logach albo wyjątkach wymaga wzorca w `SentryEventFilter::MASKS` i w Alloy
