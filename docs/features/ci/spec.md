@@ -1,0 +1,189 @@
+# CI: gałęzie i poziomy weryfikacji
+
+Jak zmiana przechodzi od gałęzi roboczej do wdrożenia i co na każdym etapie sprawdza GitHub Actions. Dane i źródła,
+z których wynika ten model: `docs/reports/ci-architecture-review-2026-11-30.md`. Kolejność wprowadzania i stan
+migracji: `plan.md`.
+
+## Cel
+
+GitHub Actions jest końcową, niezależną bramką jakości, a nie środowiskiem każdej iteracji. Sesje pracują i pushują
+bez CI, pełne testy biegną raz na wsad zmian wchodzący do `main`, a żaden test nie jest usunięty: każdy biegnie, zanim
+zmiana trafi do `main` albo na serwer.
+
+## Poziomy
+
+| Poziom | Gdzie | Kiedy biegnie | Co sprawdza |
+|---|---|---|---|
+| 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
+| 1. `quick` | PR do `develop`, niebędący szkicem | otwarcie PR, `gh pr ready`, push do gotowego PR | analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu, świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
+| 2. `checks` i `e2e` | PR kandydata `promote/*` do `main`; PR hotfixu do `main` | promocja na polecenie właściciela | poziom 1 oraz testy integracyjne i funkcjonalne API, E2E w 4 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
+| 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | potwierdzenie pełnego CI wdrażanej rewizji, obrazy, smoke chartu, `make -C infra/k8s check`, pełne demo-data, Lighthouse i pamięć ISR |
+
+- Gałęzie robocze i `epic/*` nie mają automatycznego CI ani wymaganych checków. Pełne CI na dowolnej gałęzi uruchamia
+  się ręcznie: `gh workflow run ci.yml --ref <gałąź>`.
+- Po merge'u do `develop` nic nie biegnie. Po merge'u do `main` biegnie pełne CI tylko wtedy, gdy drzewo commita nie
+  ma potwierdzenia (D3).
+- Zakres według zmienionych plików (`.github/scripts/scope.sh`: dokumentacja, narzędzia repo, `infra/k8s`, pełny)
+  działa wewnątrz poziomów 1 i 2. Wyjątek: PR z gałęzi `promote/*` zawsze biegnie w pełnym zakresie.
+- Poziom 1 ma mieścić się w 5 minutach (zmierzone 4,7 min dla tej samej pracy w dotychczasowym jobie; 7,5 min na wolnym
+  runnerze). Gdy mediana z raportu `ci-report` przekroczy 5 minut, job dzieli się na dwa równoległe.
+
+## Gałęzie i merge
+
+| Gałąź | Co przyjmuje | Metoda merge'a | Wymagane checki |
+|---|---|---|---|
+| robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
+| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick`, gałąź aktualna względem `develop` |
+| `promote/<data>` | nic: wskazuje commit `develop` | | |
+| `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
+
+Rulesety są w `tools/rulesets/` (test struktury: `test_rulesets.py`); na GitHubie zakłada i zmienia je wyłącznie
+właściciel (`docs/features/agent-security/spec.md`, R8).
+
+## Decyzje
+
+**D1. Kandydat do `main` jest zamrożonym commitem `develop`.** Gałąź `promote/<data>` powstaje poleceniem
+`git push origin origin/develop:refs/heads/promote/<data>` i nikt do niej nie commituje. `develop` przyjmuje w tym
+czasie kolejne zmiany i nie unieważnia trwającej weryfikacji. Poprawka regresji trafia zawsze do `develop`, po niej
+powstaje nowy kandydat. Odrzucone: poprawki na kandydacie (wymagają synchronizacji wstecz).
+
+**D2. Historia epików zostaje na `main`.** Epik wchodzi do `develop` squashem (jeden commit na epik), kandydat wchodzi
+do `main` merge commitem. `git log --first-parent main` pokazuje promocje, `git log main` commity epików; winnego
+regresji szuka się wśród kilku commitów. Odrzucone: squash promocji (gubi historię i rozjeżdża gałęzie).
+
+**D3. Pełne CI nie biegnie drugi raz na potwierdzonym drzewie.** Przebieg `ci.yml` w pełnym zakresie, w którym
+bramki `checks` i `e2e` zakończyły się sukcesem, zapisuje artefakt `ci-verified-<sha drzewa>` dla drzewa commita, który
+testował (dla PR to commit połączenia z bazą). Skrypt `.github/scripts/ci-verified.sh <commit>` potwierdza drzewo tylko
+wtedy, gdy znajdzie niewygasły artefakt o tej nazwie z zakończonego sukcesem przebiegu `ci.yml` tego repozytorium (nie
+forka). Każdy inny wynik, także błąd narzędzia, sieci albo odpowiedzi API, oznacza „niepotwierdzone”. Po pushu na `main`
+potwierdzone drzewo kończy przebieg bez testów i bez wyniku bramek; niepotwierdzone uruchamia pełne CI.
+Porównywane jest drzewo, nie commit, bo merge commit promocji ma inny identyfikator niż commit testowany w PR, a tę
+samą zawartość. Odrzucone: wnioskowanie z wyniku checków PR (nie mówi, na jakiej bazie PR był testowany).
+
+**D4. Wdrożenie wymaga potwierdzonego pełnego CI wdrażanej rewizji.** `deploy.yml` ma job, który woła
+`ci-verified.sh` dla wdrażanego commita i od którego zależy job `deploy`. Rewizję bez potwierdzenia odblokowuje
+wyłącznie prawdziwy pełny przebieg: `gh workflow run ci.yml --ref main`.
+
+**D5. Wymagany check istnieje tylko tam, gdzie testy naprawdę biegły.** GitHub liczy job pominięty warunkiem `if`
+jako spełniony wymagany check, a wynik checku należy do commita, nie do PR. Dlatego job bramki nosi nazwę wymaganego
+checku (`quick`, `checks`, `e2e`) tylko w przebiegu, w którym jego testy biegły albo w którym raportuje błąd;
+w pozostałych wykonuje się pod inną nazwą i niczego nie sprawdza (nie jest pomijany, bo nazwa pominiętego joba
+z wyrażeniem nie jest udokumentowana). Skutki:
+
+- PR do `develop` nie ma na commicie checków `checks` ani `e2e`, więc zmiana bazy takiego PR na `main` nie spełnia
+  wymagań `main`. Zmiana bazy nie uruchamia przebiegu; uruchamia go kolejny push albo zamknięcie i ponowne otwarcie PR.
+- Na szkicu PR do `develop` testy nie biegną i check `quick` nie powstaje, więc szkicu nie da się zmergować;
+  `gh pr ready` uruchamia właściwy przebieg. Sesja otwiera PR do `develop` po zakończeniu pracy.
+- Po pushu na `main` z potwierdzonym drzewem commit nie dostaje wyniku `checks` ani `e2e`.
+
+**D9. Czemu ufa potwierdzenie.** Dowodem jest przebieg, a nie treść artefaktu, i liczy się tylko przebieg, który
+wykonał `ci.yml` potwierdzanego drzewa: przebieg zdarzenia `push` albo `workflow_dispatch` musi dotyczyć commita o tym
+samym drzewie, a przebieg `pull_request` musi mieć na głowie PR ten sam plik `ci.yml` co potwierdzany commit. Gałąź ze
+zmienionym `ci.yml` nie potwierdzi więc cudzego drzewa. Zostaje to samo zaufanie, na którym stoi wymagany check: wynik
+przebiegu PR nie mówi, z jaką bazą GitHub połączył głowę. Przed nadużyciem tego chroni przegląd i zatwierdzenie
+wdrożenia przez właściciela w środowisku `production`. Wymagane checki w rulesetach przyjmują wynik tylko od GitHub
+Actions (`integration_id`), nie status wystawiony tokenem. Potwierdzenie wymaga zakończonego przebiegu, więc merge
+kandydata następuje po zakończeniu całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na
+`main`.
+
+**D6. `develop` i `main` wymagają gałęzi aktualnej względem bazy.** Po merge'u do `develop` nie ma CI, więc tylko
+wymóg aktualności gwarantuje, że drzewo każdego commita `develop` przeszło `quick`; bez niego dwa niezależnie zielone
+PR-y mogą razem zepsuć gałąź, a błąd wyjdzie w cudzym PR. Koszt to ponowny `quick` (ok. 5 min) po aktualizacji
+gałęzi, gdy w międzyczasie wszedł inny PR. Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
+kandydata (hotfix, wcześniejsza promocja) unieważnienie weryfikacji: PR nie da się zmergować, dopóki jego głowa nie
+zawiera czubka `main`, a wynik pełnego CI dotyczy połączenia głowy z `main`, więc po zmianie bazy jest nieaktualny.
+Kandydat jest zamrożony i nie przyjmuje merge commitu z `main` (D1), więc kandydat zawiera czubek `main` tylko wtedy,
+gdy `develop` go zawiera. Stąd synchronizacja `main` → `develop` po każdej promocji i hotfixie oraz sprawdzenie
+przed utworzeniem kandydata (sekcje „Promocja” i „Hotfix i synchronizacja”). Zmiana `main` w trakcie weryfikacji:
+synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Zostaje drugie zabezpieczenie, D3: drzewo `main` bez
+potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku. Odrzucone: wymóg aktualności tylko
+na `develop` (zmiana `main` w trakcie weryfikacji unieważniałaby ją po cichu).
+
+**D7. Gałąź domyślna zostaje `main`.** `deploy.yml` i `merge-override` działają bez zmian, a słowa `Closes #N`
+zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
+
+**D8. Poza standardowym CI, przed wdrożeniem i na żądanie:** pełne testy generatora danych demo (`demo-data.yml`;
+standardowe CI ma ich smoke) oraz Lighthouse i kontrola pamięci ISR (`store-checks.yml`). `make -C infra/k8s check`
+biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`, a przed
+wdrożeniem zawsze.
+
+## Promocja
+
+Wykonuje ją zwykła sesja na polecenie właściciela; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
+diagnoza.
+
+1. `git fetch origin`, potem sprawdzenie, że `develop` zawiera czubek `main`:
+   `git merge-base --is-ancestor origin/main origin/develop`. Gdy nie (po poprzedniej promocji albo hotfixie bez
+   synchronizacji): najpierw synchronizacja (niżej), bo PR kandydata, który nie zawiera czubka `main`, nie da się
+   zmergować (D6).
+2. `git push origin origin/develop:refs/heads/promote/<data>`, potem `gh pr create --base main --head promote/<data>`.
+3. Pełne CI na PR; sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>`. Jeśli w tym czasie zmieni się `main`,
+   weryfikacja jest nieaktualna: sesja zamyka PR, synchronizuje `main` do `develop` i tworzy nowego kandydata.
+4. Zielone: powiadomienie „gotowe do merge'a”. Na polecenie właściciela wskazujące PR:
+   `gh pr merge <nr> --merge --delete-branch`.
+5. Przebieg po pushu na `main` potwierdza drzewo (D3) i kończy się bez testów. Jeśli uruchomił pełne CI, sesja czeka
+   na wynik jak przy każdym czerwonym albo trwającym CI `main`.
+6. Synchronizacja `main` → `develop` (niżej), żeby następny kandydat zawierał merge commit tej promocji.
+
+## Czerwony kandydat
+
+| Krok | Reguła |
+|---|---|
+| Powtórka | jedno `gh run rerun --failed`. Pada drugi raz: regresja |
+| Test przeszedł po powtórce | nie jest przez to nieszkodliwy. Sesja zakłada zgłoszenie z etykietą `flaky` (test, przebieg, komunikat). Jeśli test dotyczy obszaru zmienionego w tym wsadzie, jest podejrzeniem regresji: przed merge'em sesja wyjaśnia przyczynę (kod wsadu, powtórzenie testu lokalnie) i podaje ją właścicielowi razem z prośbą o merge. Test, który ma już otwarte zgłoszenie `flaky`, wymaga naprawy przyczyny, nie kolejnej powtórki. Testu nie osłabia się ani nie pomija |
+| Który epik | `git log --first-parent main..promote/<data>` daje listę epików; padający test zwykle wskazuje obszar |
+| `git bisect` | gdy test nie wskazuje epiku: po commitach pierwszego rodzica, z padającym testem uruchamianym lokalnie |
+| Poprawić czy wycofać | przyczyna oczywista i mała: poprawka przez PR do `develop`. Inaczej revert commita epiku przez PR do `develop` i naprawa w gałęzi epiku |
+| Kto naprawia | sesja promocji, gdy poprawka jest mała; inaczej zgłoszenie z etykietą `integration-regression` (przebieg, test, commit epiku), które właściciel przekazuje sesji epiku |
+| Dalej | nowy kandydat z aktualnego `develop`; stary PR zamknięty, gałąź `promote/*` usunięta |
+
+Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu kandydata.
+
+## Hotfix i synchronizacja
+
+Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
+Gałąź `main` nie może być głową PR do `develop`: wymóg aktualności wymaga, żeby głowa zawierała czubek `develop`.
+
+```bash
+git fetch origin
+git switch -c sync/<data> origin/develop
+git merge --no-ff origin/main
+git push -u origin sync/<data>
+gh pr create --base develop --head sync/<data> --title "chore: sync main into develop"
+```
+
+PR dostaje `quick` (drzewo jest drzewem `develop` albo `develop` z hotfixem) i wchodzi merge commitem, na polecenie
+właściciela jak każdy merge.
+
+- Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash (awaryjnie istniejący `merge-override`). Zaraz potem
+  synchronizacja. Trwający kandydat jest po hotfixie nieaktualny (D6): nowy kandydat po synchronizacji.
+- Po promocji synchronizacja nie wnosi treści, tylko merge commit promocji do historii `develop`.
+- Zepsuty `develop`: revert ostatniej zmiany przez PR, naprawa w gałęzi autora.
+
+## Czasy i raport
+
+Job `ci-report` zapisuje w podsumowaniu przebiegu czasy jobów i kroków oraz porównanie z medianą ostatnich pełnych
+przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach nie jest pomiarem wydajności.
+
+## Wymagania i sprawdzenie
+
+| # | Wymaganie | Czym sprawdzane |
+|---|---|---|
+| C1 | Poziom `quick` nie uruchamia części na stosie ani E2E | `infra/k8s/tests/test_ci_workflow.py` |
+| C2 | `quick` nie jest zielony bez wykonanej części szybkiej; na szkicu nie istnieje | test workflowu z próbami obejścia; pierwszy PR do `develop` |
+| C3 | Poza przebiegiem, w którym biegły ich testy, nie istnieje job o nazwie `checks`, `e2e` ani `quick`; zmiana bazy PR i push na `develop` nie uruchamiają workflowu | test workflowu z próbami obejścia |
+| C4 | PR z `promote/*` biegnie w pełnym zakresie niezależnie od zmienionych plików | test workflowu |
+| C5 | Artefakt potwierdzenia powstaje tylko po pełnym zakresie i sukcesie obu bramek | test workflowu |
+| C6 | `ci-verified.sh` potwierdza wyłącznie pozytywnie: brak artefaktu, wygasły, inny workflow, nieudany albo trwający przebieg, fork, inne drzewo i błąd narzędzia dają „niepotwierdzone” | `.github/scripts/test_ci_verified.sh` |
+| C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
+| C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
+| C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+
+## Do potwierdzenia na GitHubie
+
+Tych zachowań nie dowodzi test lokalny; potwierdza je pierwszy PR do `develop` i pierwsza promocja (`plan.md`):
+
+- check `quick` nie pojawia się na szkicu i pojawia po `gh pr ready`;
+- uprawnienia tokenu przebiegu wystarczają do odczytu artefaktów i przebiegów w `ci.yml` i `deploy.yml`;
+- drzewo merge commita promocji jest równe drzewu testowanemu w PR, a przebieg na `main` kończy się bez testów;
+- artefakt potwierdzenia jest dostępny przez czas retencji dłuższy niż odstęp między promocją i wdrożeniem.
