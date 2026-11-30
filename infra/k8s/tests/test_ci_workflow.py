@@ -167,6 +167,18 @@ def level_problems(wf):
             found.append(f"the job quick runs at the level {level!r} (it would report a failure for a run that has no quick level)")
         if level == "draft" and not runs(wf, "quick", level):
             found.append("the job of a draft does not run (a draft would show no result at all)")
+    # The checks `checks` and `e2e` are required by main-merge: a job skipped by `if:` under its real name counts as passed on
+    # the head commit, and a pull request whose base is changed to main starts no new run. So the names exist only where
+    # the tests ran or the gate reports a failure: the normal level and an empty level (a failed scope job).
+    for level in LEVELS:
+        for gate in ("checks", "e2e"):
+            named = [job for job in jobs if check_name(wf, job, level) == gate]
+            if level in ("quick", "draft", "verified") and named:
+                found.append(f"a job is named {gate} at the level {level!r}: {named}")
+            if level in ("normal", "") and named != [gate]:
+                found.append(f"the jobs named {gate} at the level {level!r} are {named}, not the job {gate}")
+    if "edited" in wf["on"]["pull_request"].get("types", []):
+        found.append("a changed base or title starts a run (edited), which would skip its gates under their names")
     quick = jobs.get("quick")
     if quick is None:
         return found + ["the job quick is missing"]
@@ -329,6 +341,25 @@ class Levels(unittest.TestCase):
         self.assert_caught(lambda w: w["jobs"]["checks-part"].update({"if": "${{ !cancelled() }}"}), "checks-part runs at the level 'draft'")
         self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ always() }}"}), "checks runs at the level")
         self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ !cancelled() && needs.scope.outputs.level == 'normal' }}"}), "checks does not run at the level ''")
+
+    def test_checks_and_e2e_exist_under_their_names_only_where_they_ran(self):
+        for gate in ("checks", "e2e"):
+            for level in ("normal", ""):
+                self.assertEqual(gate, check_name(workflow, gate, level))
+            for level in ("quick", "draft", "verified"):
+                self.assertNotEqual(gate, check_name(workflow, gate, level))
+                self.assertFalse(runs(workflow, gate, level))
+
+    def test_a_gate_skipped_under_its_real_name_or_an_edited_trigger_is_found(self):
+        for gate in ("checks", "e2e"):
+            self.assert_caught(lambda w: w["jobs"][gate].pop("name"), f"a job is named {gate} at the level 'quick'")
+            self.assert_caught(lambda w: w["jobs"][gate].update(name=gate), f"a job is named {gate} at the level 'draft'")
+            self.assert_caught(
+                lambda w: w["jobs"][gate].update(name="${{ needs.scope.outputs.level == 'quick' && 'x' || '%s' }}" % gate),
+                f"a job is named {gate} at the level 'draft'",
+            )
+            self.assert_caught(lambda w: w["jobs"][gate].update(name="renamed"), f"are [], not the job {gate}")
+        self.assert_caught(lambda w: w["on"]["pull_request"]["types"].append("edited"), "(edited)")
 
     def test_the_stack_parts_have_no_work_at_the_quick_level(self):
         env = workflow["jobs"]["checks-part"]["env"]

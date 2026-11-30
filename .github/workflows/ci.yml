@@ -3,7 +3,7 @@
 # it needs (no full stack: app containers start with --no-deps); the `checks` job only reports their joint result.
 # The `e2e-shard` jobs are the exception: each starts the full stack and runs one part of the Playwright tests; the
 # `e2e` job only reports their joint result.
-# `checks` and `e2e` run for every change, so they can be required status checks. The `scope` job says what the change
+# `checks` and `e2e` run for every change at the normal level, so they can be required status checks. The `scope` job says what the change
 # touches (.github/scripts/scope.sh): for a pull request against its base, for a push to main by the commits the push
 # adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/ and
 # .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, .ao/**, tools/**, possibly with
@@ -24,13 +24,14 @@
 #              whatever it changes.
 #   quick      a pull request into `develop` that is not a draft: only the `apps` part (the fast checks, plus the type-check of
 #              the e2e package) and the required check `quick`. No stack parts, no E2E shards, and `checks` and `e2e` are
-#              skipped: they are not required there and must not look verified.
+#              skipped under the names `checks (not run)` and `e2e (not run)`: a skipped job named like a required check of
+#              main would count as passed if the base of the pull request were changed to main (no new run starts).
 #   draft      a draft pull request into `develop`: nothing runs, and no check named `quick` exists on its head (a job
 #              skipped by `if:` would count as a passed required check, so the gate job carries another name on a draft;
 #              marking the pull request ready starts the real run).
 #   verified   a push to main whose tree a full run already passed (.github/scripts/ci-verified.sh): nothing runs again, and
-#              `checks` and `e2e` are skipped (a push is gated by no required check) instead of painting a result that
-#              was not produced here.
+#              `checks` and `e2e` are skipped, under the names `... (not run)` (a push is gated by no required check) instead of
+#              painting a result that was not produced here.
 # A run at the normal level with the full scope whose `checks` and `e2e` both succeeded uploads the artifact
 # `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push
 # to main above and the deployment (deploy.yml) look for. Pushes to `develop` start no run.
@@ -498,10 +499,12 @@ jobs:
   # The required check `checks`: green only when the scope job and every part succeeded. Runs even when one of them
   # failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure instead of being
   # skipped. When the change needs no checks the parts succeed within seconds.
-  # Not at the quick level, for a draft or for a verified push: `if:` skips it, so there is no result of `checks` that was not
-  # produced (a pull request into develop does not require it, and a push is gated by no required check). Every other run,
-  # also one whose scope job failed (the level is then empty), reports.
+  # Not at the quick level, for a draft or for a verified push: `if:` skips it, and it then carries another name, because a
+  # skipped job counts as a passed required check on the head commit, and a pull request whose base is changed to main
+  # (`edited`, no new run) would be gated by it. So the check `checks` exists only where the tests ran or the gate reports a
+  # failure: the normal level, also a run whose scope job failed (the level is then empty).
   checks:
+    name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'checks (not run)' || 'checks' }}
     needs: [scope, checks-part]
     if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
@@ -764,8 +767,9 @@ jobs:
   # The required check `e2e`: green only when the scope job and every part of the end-to-end tests succeeded. Runs even
   # when one of them failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure
   # instead of being skipped. When the change needs no end-to-end tests the parts succeed within seconds.
-  # Skipped in the same runs as `checks`.
+  # Skipped in the same runs as `checks`, and then named `e2e (not run)` for the same reason.
   e2e:
+    name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'e2e (not run)' || 'e2e' }}
     needs: [scope, e2e-shard]
     if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
