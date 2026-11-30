@@ -52,20 +52,6 @@ listing_kinds_valid() {
   IFS="$old_ifs"
 }
 
-# listings_for <count> "<k1,k2,...>"|all: the number of listings to ask of `baseline.py urls` so that the list holds at least <count>
-# addresses of the given kinds for one target. build_urls makes the listings in turn over its 9 kinds and gives each listing one address
-# per target, so a share k/9 of them is of the given k kinds; 20% more, and 10, cover the kinds that run out of different addresses
-# (home has one, home_deep 199). A list of no listing kind (product alone) needs 1.
-listings_for() {
-  if [ "$2" = all ]; then lf_k=9; else
-    lf_k=0
-    for lf_kind in $(printf '%s' "$2" | tr ',' ' '); do
-      case " $LISTING_KINDS " in *" $lf_kind "*) lf_k=$((lf_k + 1)) ;; esac
-    done
-  fi
-  if [ "$lf_k" = 0 ]; then echo 1; else echo $(((($1 * 54) + 5 * lf_k - 1) / (5 * lf_k) + 10)); fi
-}
-
 # k6_outcome <name> <exit code of k6> <ramp.json>: the line the Job writes after a k6 run. Exit 0 (no threshold crossed) and 99
 # (a threshold crossed: the expected end of a ramp at saturation) with a non-empty ramp.json are a measurement; every other
 # exit code, or no result file, is a failure of the tool and the measurement is incomplete.

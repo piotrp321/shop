@@ -326,15 +326,6 @@ class ListingOptions(unittest.TestCase):
                 self.assertEqual(1, result.returncode)
                 self.assertIn("measure:", result.stderr)
 
-    def test_the_lists_hold_enough_addresses_of_the_kinds(self):
-        # 9 kinds in turn, one address per listing and target: k of them give count addresses with 20% and 10 to spare
-        for count, kinds in ((60, "leaf,leaf_filter"), (54000, "leaf,leaf_filter"), (300, "all"), (1, "phrase")):
-            with self.subTest(count=count, kinds=kinds):
-                k = 9 if kinds == "all" else len(kinds.split(","))
-                listings = int(lib('listings_for "$1" "$2"', str(count), kinds).stdout)
-                self.assertGreaterEqual(listings * k // 9, count * 1.2)
-        self.assertEqual("1", lib('listings_for 50 product').stdout.strip())
-
     def test_wrong_values_are_refused_with_exit_2_before_the_cluster(self):
         for variables in ({"MEASURE_LISTING_KINDS": "cart"}, {"MEASURE_LISTING_KINDS": "leaf,leaf"}, {"MEASURE_TARGET": "varnish"},
                           {"MEASURE_TARGET": "api;x"}, {"MEASURE_BURST_KINDS": "cart"}, {"MEASURE_BURST_BACKGROUND": "-1"},
@@ -476,7 +467,8 @@ class GeneratedJob(unittest.TestCase):
 
 
 class Exclusion(unittest.TestCase):
-    """baseline.py urls --exclude against a stub of the API: a list leaves out every address of the earlier lists."""
+    """baseline.py urls against a stub of the API: --exclude leaves out every address of the earlier lists, --kinds and --products
+    give the number of addresses asked for each target, also when a kind runs out and after an exclusion."""
 
     def setUp(self):
         import http.server
@@ -484,6 +476,7 @@ class Exclusion(unittest.TestCase):
         import threading
         import urllib.parse
 
+        requests = self.requests_list = []
         leaves = [{"id": f"c{i}", "path": f"dzial/c{i}", "children": []} for i in range(30)]
         tree = [{"id": "d", "path": "dzial", "children": leaves}]
         items = [{"name": f"Produkt {w}", "slug": f"p-{w}"} for w in ("alfa", "beta", "gamma", "delta", "epsilon", "zeta")]
@@ -491,15 +484,17 @@ class Exclusion(unittest.TestCase):
         class Api(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 url = urllib.parse.urlparse(self.path)
+                requests.append(url.path)
                 if url.path == "/api/v1/categories":
                     body = tree
                 elif url.path == "/api/v1/products":
                     body = {"items": items, "total": 6, "facets": {"options": [{"axis": "Kolor", "values": [{"value": "czarny"}, {"value": "biały"}]}],
                                                                   "price": {"min": 1000, "max": 90000}}}
                 elif url.path == "/api/v1/sitemap/product-chunks":
-                    body = {"chunks": [{"key": "a"}]}
+                    body = {"chunks": [{"key": f"k{c}"} for c in range(10)]}
                 elif url.path == "/api/v1/sitemap/products":
-                    body = {"items": [{"slug": f"s-{i}"} for i in range(50)]}
+                    chunk = urllib.parse.parse_qs(url.query)["chunk"][0]
+                    body = {"items": [{"slug": f"s-{chunk}-{i}"} for i in range(60)]}
                 else:
                     self.send_error(404)
                     return
@@ -536,6 +531,48 @@ class Exclusion(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(set(), (self.paths("a.json") | self.paths("b.json")) & self.paths("c.json"))
 
+    def entries(self, name, target="api"):
+        import json
+        return [e for e in json.loads((self.tmp / name).read_text())["entries"] if e["target"] == target]
+
+    def test_the_listings_are_of_the_given_kinds_even_when_one_runs_out(self):
+        # home has one address: the other kind fills the list, so one target holds the number of listings asked for
+        for kinds in ("leaf,leaf_filter", "home,leaf_filter", "home,leaf"):
+            with self.subTest(kinds=kinds):
+                result = self.urls("k.json", "--listings", "25", "--products", "0", "--kinds", kinds, "--seed", "3")
+                self.assertEqual(0, result.returncode, result.stderr)
+                entries = self.entries("k.json")
+                self.assertEqual(25, len(entries))
+                self.assertEqual(set(), {e["kind"] for e in entries} - set(kinds.split(",")))
+
+    def test_a_kind_that_cannot_fill_the_list_is_an_error_and_no_list(self):
+        result = self.urls("h.json", "--listings", "5", "--products", "0", "--kinds", "home", "--seed", "3")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("different listings", result.stderr)
+        self.assertFalse((self.tmp / "h.json").exists())
+
+    def test_an_unknown_kind_is_refused(self):
+        result = self.urls("u.json", "--listings", "5", "--kinds", "leaf,cart")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("unknown kind", result.stderr)
+
+    def test_one_target_holds_every_product_asked_for_also_after_an_exclusion(self):
+        # 120 is not a multiple of the 50 products taken from one sitemap chunk; the second list leaves out the first one
+        self.assertEqual(0, self.urls("p1.json", "--listings", "0", "--products", "120", "--seed", "4").returncode)
+        result = self.urls("p2.json", "--listings", "0", "--products", "120", "--seed", "4", "--exclude", str(self.tmp / "p1.json"))
+        self.assertEqual(0, result.returncode, result.stderr)
+        for name in ("p1.json", "p2.json"):
+            entries = self.entries(name)
+            self.assertEqual(120, len(entries))
+            self.assertEqual({"product"}, {e["kind"] for e in entries})
+        self.assertEqual(set(), self.paths("p1.json") & self.paths("p2.json"))
+
+    def test_no_product_asked_reads_no_sitemap(self):
+        result = self.urls("n.json", "--listings", "5", "--products", "0", "--kinds", "leaf")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(5, len(self.entries("n.json")))
+        self.assertEqual([], [r for r in self.requests_list if "sitemap" in r])
+
     def test_an_exclusion_that_cannot_be_read_is_an_error_and_no_list(self):
         (self.tmp / "bad.json").write_text("not json")
         for name in ("bad.json", "missing.json"):
@@ -545,9 +582,6 @@ class Exclusion(unittest.TestCase):
                 self.assertIn("cannot read the addresses to leave out", result.stderr)
                 self.assertFalse((self.tmp / "d.json").exists())
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class OpenModeMemory(unittest.TestCase):
@@ -614,3 +648,7 @@ class OpenModeMemory(unittest.TestCase):
         self.assertEqual(1, code)
         self.assertIn("more than 20%", meta["aborted"])
         self.assertLess(meta["sent"], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

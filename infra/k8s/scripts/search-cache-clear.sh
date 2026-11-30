@@ -11,7 +11,7 @@
 #   2. GET /products/_stats/request_cache (read only): prints the counters of the request cache of the index (the line `request_cache
 #      before the clear`): the memory in use, and the evictions, hits and misses counted since the shards of the index started, which a
 #      clear does not reset; the hits and misses of a measurement run between two clears are the difference of the two printouts. An
-#      answer without the counters is a failure;
+#      answer without the counters, or with a shard that failed or did not answer (`_shards`), is a failure;
 #   3. POST /products/_cache/clear?request=true: HTTP 200, no `error`, and in `_shards` a total above 0 and no failed shard.
 #
 # Usage: search-cache-clear.sh <user@address>      Environment: SSH_OPTS
@@ -70,6 +70,12 @@ fi
 stats="$(printf '%s' "$es_body" | sed -n 's/.*"_all":{"primaries":{"request_cache":{[^}]*}},"total":{"request_cache":{\([^}]*\)}.*/\1/p')"
 if [ "$es_code" != 200 ] || [ -z "$stats" ]; then
   echo "search-cache-clear: Elasticsearch answered HTTP $es_code without the counters of the request cache: $es_body; nothing was changed" >&2
+  exit 1
+fi
+# A partial answer (a shard that did not answer) would print counters lower than the true ones as if they were whole.
+stats_total="$(printf '%s' "$es_body" | sed -n 's/^{"_shards":{"total":\([0-9]*\),"successful":\([0-9]*\),"failed":0}.*/\1 \2/p')"
+if [ -z "$stats_total" ] || [ "${stats_total% *}" != "${stats_total#* }" ] || [ "${stats_total% *}" = 0 ]; then
+  echo "search-cache-clear: the answer has not the counters of every shard (_shards: $(printf '%s' "$es_body" | grep -o '"_shards":{[^}]*}' | head -1)); nothing was changed" >&2
   exit 1
 fi
 echo "search-cache-clear: request_cache before the clear ($index): $stats"

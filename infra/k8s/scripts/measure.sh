@@ -212,7 +212,8 @@ script="$MEASURE_OUT/measure-job.sh"
         name="open-${group%%,*}-$r"
         expected="$expected $name"
         echo "echo '##BEGIN $name'"
-        echo "\$B urls \$API \$STORE $name-urls.json --listings $(listings_for "$count" "$group") --products $count $(urls_args) || true"
+        if [ "$group" = product ]; then sizes="--listings 0 --products $count"; else sizes="--listings $count --kinds $group --products 0"; fi
+        echo "\$B urls \$API \$STORE $name-urls.json $sizes $(urls_args) || true"
         next_list "$name-urls.json"
         echo "need_file $name $name-urls.json"
         echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null; echo; echo '##TXT $name'"
@@ -227,7 +228,7 @@ script="$MEASURE_OUT/measure-job.sh"
     burst_kinds_arg=
     [ -z "$burst_kinds" ] || burst_kinds_arg=" --kinds $burst_kinds"
     echo "echo '##BEGIN burst'"
-    echo "\$B urls \$API \$STORE burst-urls.json --listings $(listings_for $((burst * 3)) "${burst_kinds:-all}") --products $((burst * 3)) $(urls_args) || true"
+    echo "\$B urls \$API \$STORE burst-urls.json --listings $((burst * 3))${burst_kinds:+ --kinds $burst_kinds} --products $((burst * 3)) $(urls_args) || true"
     next_list burst-urls.json
     echo "need_file burst burst-urls.json"
     echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null; echo; echo '##TXT burst'"
@@ -236,7 +237,7 @@ script="$MEASURE_OUT/measure-job.sh"
       # timeout of a request of baseline.py) and two pauses of 90 s. Its output goes to a file, so that it does not cut the section.
       bg_seconds=$((30 + 3 * 60 + 2 * 90))
       expected="$expected burst-bg"
-      echo "\$B urls \$API \$STORE burst-bg-urls.json --listings $(listings_for $((background * bg_seconds)) "$listing_kinds") --products 1 $(urls_args) > burst-bg.out 2>&1 || true"
+      echo "\$B urls \$API \$STORE burst-bg-urls.json --listings $((background * bg_seconds)) --kinds $listing_kinds --products 0 $(urls_args) > burst-bg.out 2>&1 || true"
       next_list burst-bg-urls.json
       echo "\$B run burst-bg-urls.json burst-bg.jsonl --mode open --rate $background --duration $bg_seconds --kinds $listing_kinds$target_arg >> burst-bg.out 2>&1 &"
       echo "bg_pid=\$!; sleep 30"

@@ -83,7 +83,11 @@ class SearchCacheClear(EsStub):
         for env, message in (({"STUB_STATS_SSH_FAIL": "1"}, "could not read the counters"),
                              ({"STUB_STATS_CODE": "503", "STUB_STATS_BODY": '{"error":"x","status":503}'}, "HTTP 503 without the counters"),
                              ({"STUB_STATS_BODY": '{"_all":{}}'}, "HTTP 200 without the counters"),
-                             ({"STUB_STATS_BODY": "not json"}, "without the counters")):
+                             ({"STUB_STATS_BODY": "not json"}, "without the counters"),
+                             ({"STUB_STATS_BODY": STATS_BODY.replace('"successful":1,"failed":0', '"successful":0,"failed":1')},
+                              "counters of every shard"),
+                             ({"STUB_STATS_BODY": STATS_BODY.replace('{"_shards":{"total":1,"successful":1,"failed":0},', '{')},
+                              "counters of every shard")):
             with self.subTest(env=env):
                 self.log.write_text("")
                 result = self.clear(**env)

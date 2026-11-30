@@ -4,7 +4,7 @@
 Runs on the host (Python 3 standard library and curl), reads only, so it can point at worf.pl. One curl per request, a new
 connection every time, so every sample carries the same network cost.
 
-  baseline.py urls  API STORE OUT.json [--listings N] [--products N] [--seed S] [--exclude EARLIER.json ...]
+  baseline.py urls  API STORE OUT.json [--listings N] [--products N] [--kinds k1,k2] [--seed S] [--exclude EARLIER.json ...]
   baseline.py run   URLS.json OUT.jsonl --mode single
   baseline.py run   URLS.json OUT.jsonl --mode open  --rate R --duration S [--kinds k1,k2]
   baseline.py run   URLS.json OUT.jsonl --mode burst --n N [--rounds 3] [--pause 90] [--kinds k1,k2]
@@ -16,7 +16,9 @@ entries left the caches: a listing stays 60 s in Varnish, a product page an hour
 (until it is revalidated or the store restarts); every sample shows its cache state, so a reused list that is still warm is
 seen in the report, never counted as cold. --exclude leaves out every address of the given earlier lists, so the steps of one
 measurement never share an address (a shared address would be warm in Varnish or in the request cache of Elasticsearch, which no
-header shows). Listings: the home page, departments and their deep pages
+header shows). --listings N and --products N are the numbers of addresses of each target: N different listings of the --kinds
+(all kinds when not given; none when the kinds name only product), taken in turn over the kinds, so a kind that runs out of
+different addresses (home has one, home_deep 199) leaves the rest to the others; fewer than N is an error and no list. Listings: the home page, departments and their deep pages
 (2–200), leaves, phrases, filters (option, price, availability, sort) and deep pages, as store pages and as API calls;
 product pages as store pages and API calls. Reading the data touches only listings with perPage=48 (60 s in Varnish), the
 category tree and the sitemap (not cached), never a product page of the mix.
@@ -165,24 +167,39 @@ def build_urls(args):
         return join(store, f"sort={sort}"), join(api, f"sort={STORE_SORTS[sort]}")
 
     kinds = ["home", "home_deep", "department", "department_deep", "leaf", "leaf_filter", "phrase", "phrase_deep", "phrase_filter"]
+    if args.kinds:
+        asked = args.kinds.split(",")
+        unknown = [k for k in asked if k not in kinds and k != "product"]
+        if unknown:
+            fail(f"unknown kind: {','.join(unknown)}")
+        kinds = [k for k in kinds if k in asked]
     attempts = 0
     made = 0
-    while made < args.listings and attempts < args.listings * 20:
+    while kinds and made < args.listings and attempts < args.listings * 20:
         kind = kinds[attempts % len(kinds)]
         attempts += 1
         made += add(kind, *listing(kind))
-    if made < args.listings:
+    if kinds and made < args.listings:
         fail(f"only {made} different listings of {args.listings} after {attempts} tries; the data has too few categories or phrases")
 
-    chunks = [c["key"] for c in api_json(args.api, "/api/v1/sitemap/product-chunks")["chunks"]]
-    if not chunks:
-        fail("the sitemap has no product chunks")
-    slugs = set()
-    for key in rng.sample(chunks, min(len(chunks), max(1, args.products // 50))):
-        items = api_json(args.api, f"/api/v1/sitemap/products?chunk={urllib.parse.quote(key)}")["items"]
-        slugs.update(item["slug"] for item in rng.sample(items, min(len(items), 50)))
-    for slug in sorted(slugs)[: args.products]:
-        add("product", f"/p/{urllib.parse.quote(slug)}", f"/api/v1/products/{urllib.parse.quote(slug)}")
+    # Products: up to 50 of each chunk of the sitemap, chunks in random order until the list holds --products of them (addresses of
+    # an excluded list do not count).
+    added = 0
+    if args.products > 0:
+        chunks = [c["key"] for c in api_json(args.api, "/api/v1/sitemap/product-chunks")["chunks"]]
+        if not chunks:
+            fail("the sitemap has no product chunks")
+        rng.shuffle(chunks)
+        for key in chunks:
+            if added >= args.products:
+                break
+            items = api_json(args.api, f"/api/v1/sitemap/products?chunk={urllib.parse.quote(key)}")["items"]
+            for slug in sorted(item["slug"] for item in rng.sample(items, min(len(items), 50))):
+                if added >= args.products:
+                    break
+                added += add("product", f"/p/{urllib.parse.quote(slug)}", f"/api/v1/products/{urllib.parse.quote(slug)}")
+        if added < args.products:
+            fail(f"only {added} different products of {args.products} in the sitemap")
 
     rng.shuffle(entries)
     result = {"api": args.api, "store": args.store, "seed": args.seed, "created": now(), "entries": entries}
@@ -283,7 +300,7 @@ def run(args):
             meta["planned"] = count
             if count > len(entries):
                 fail(f"open needs {count} unused addresses, the list has {len(entries)}; run urls with more --listings")
-            threads, start = [], time.monotonic() + 1
+            threads, start, sweep_at = [], time.monotonic() + 1, 200
             for i, entry in enumerate(entries[:count]):
                 at = start + i / args.rate
                 time.sleep(max(0.0, at - time.monotonic()))
@@ -297,9 +314,10 @@ def run(args):
                 thread.start()
                 threads.append(thread)
                 meta["sent"] = i + 1
-                if len(threads) >= 200:
+                if len(threads) >= sweep_at:
                     # Join the finished ones as the run goes on: under Python 3.13 a finished thread that is never joined keeps
-                    # its stack (about 10 KB), which over a long run is most of the memory of the pod.
+                    # its stack (about 10 KB), which over a long run is most of the memory of the pod. The next sweep waits until
+                    # the list doubles, so a saturated server (thousands of live requests) does not cost a scan at every send.
                     alive = []
                     for t in threads:
                         if t.is_alive():
@@ -307,6 +325,7 @@ def run(args):
                         else:
                             t.join()
                     threads = alive
+                    sweep_at = max(200, 2 * len(threads))
                 meta.setdefault("first_send", time.monotonic())
                 meta["last_send"] = time.monotonic()
             for thread in threads:
@@ -410,6 +429,7 @@ def main():
     u.add_argument("out")
     u.add_argument("--listings", type=int, default=300)
     u.add_argument("--products", type=int, default=150)
+    u.add_argument("--kinds")
     u.add_argument("--seed", type=int, default=int(time.time()))
     u.add_argument("--exclude", nargs="*", default=[])
     r = sub.add_parser("run")
