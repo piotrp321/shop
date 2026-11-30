@@ -346,7 +346,8 @@ class ListingOptions(unittest.TestCase):
 
 
 # baseline.py in the Job: urls writes a list, run writes the samples and the meta file; STUB_BG_RC is the exit code of the run of the
-# background (burst-bg), STUB_BG_NO_META a run that crashed before the meta file. Every call is logged with the time it started and ended.
+# background (burst-bg), STUB_BG_NO_META a run that crashed before the meta file. The background runs 2 s and the Job waits 0.5 s
+# (instead of 30 s) before the burst, so that the order of the starts is fixed. Every call is logged with the time it started and ended.
 BASELINE = r"""#!/bin/sh
 echo "start $*" >> "$STUB_DIR/calls.log"
 cmd="$1"; shift
@@ -356,7 +357,7 @@ case "$cmd" in
     out="$2"
     case "$out" in
       burst-bg.jsonl)
-        sleep 1
+        sleep 2
         echo '{"s":1}' > "$out"
         [ -n "${STUB_BG_NO_META:-}" ] || echo '{}' > "$out.meta.json"
         echo "end $cmd $out" >> "$STUB_DIR/calls.log"
@@ -395,7 +396,7 @@ class GeneratedJob(unittest.TestCase):
         pod.mkdir()
         (tmp / "baseline").write_text(BASELINE)
         job = (job.replace(". /m/lib.sh", f". {LIB}").replace("apk add --no-cache curl > /dev/null", ":")
-               .replace("python3 /m/baseline.py", f"sh {tmp / 'baseline'}").replace("/w", str(pod)).replace("sleep 30", "sleep 0")
+               .replace("python3 /m/baseline.py", f"sh {tmp / 'baseline'}").replace("/w", str(pod)).replace("sleep 30", "sleep 0.5")
                .replace("hold_results", ": hold_results"))
         (tmp / "job.sh").write_text(job)
         result = subprocess.run(["sh", str(tmp / "job.sh")], env=dict(os.environ, STUB_DIR=str(tmp), **env), capture_output=True, text=True, timeout=60)
