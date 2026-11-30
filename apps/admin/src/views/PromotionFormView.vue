@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { CircleStop, Plus, Trash2, TriangleAlert, X } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute, useRouter } from "vue-router";
@@ -468,7 +469,7 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
                     :id="ids.name"
                     v-model="data.name"
                     data-testid="name-input"
-                    maxlength="100"
+                    :maxlength="utf16MaxLength(100)"
                     autocomplete="off"
                     :disabled="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { ArrowDown, ArrowUp, RefreshCw, Trash2, Upload, X } from "lucide-vue-next";
 import { nextTick, ref } from "vue";
 import FormSection from "@/components/FormSection.vue";
@@ -206,11 +207,11 @@ async function dismiss(index: number, id: number): Promise<void> {
           <Input
             :id="`image-alt-${index}`"
             data-testid="image-alt"
+            :maxlength="utf16MaxLength(200)"
             :model-value="image.alt"
             :readonly="readOnly"
             :aria-invalid="errorsAt(`images[${index}]`).length > 0 ? 'true' : undefined"
             :aria-describedby="errorsAt(`images[${index}]`).length > 0 ? `image-alt-${index}-error` : undefined"
-            maxlength="200"
             @update:model-value="emit('alt', index, String($event ?? ''))"
           />
           <p

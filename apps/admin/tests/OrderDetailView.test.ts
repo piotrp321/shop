@@ -862,6 +862,8 @@ describe("OrderDetailView", () => {
 
       await open("action-cancel");
       expect(document.activeElement).toBe(dialog("change-note").element);
+      // Twice the 500 code points of the API: the browser counts UTF-16 units.
+      expect(dialog("change-note").attributes("maxlength")).toBe("1000");
       expect(page().get("[data-testid=change-dialog] label").text()).toBe("Notatka (wymagana)");
       await dialog("change-cancel").trigger("click");
       await flushPromises();
