@@ -2,7 +2,8 @@
 
 Tanie eksperymenty przed decyzją o zakresie PERF-3 (`docs/features/overload-protection/spec.md`). Rozstrzygają, które
 ryzyka z audytu nadal występują po PERF-1, PERF-2B, PERF-7 i ASYNC-INDEXING, oraz skąd pochodzą odczyty PostgreSQL
-P4 przeciążeniowego PERF-7 (K9).
+P4 przeciążeniowego PERF-7 (K9). Drugie okno (E5–E9 i plany licznika) porównuje mechanizmy ochrony wątków na
+prototypie przed implementacją.
 
 ## Środowisko
 
@@ -105,18 +106,184 @@ Zapytania według `shared_blks_read`, odczyt 49,9 GB w `pg_stat_statements` za p
 | cięcie mapy strony (`row_number()`) | 4 | 1,5 GB | 5,2 s średnio |
 | pozostałe | – | 1,6 GB | – |
 
-- **Wniosek:** około 94% odczytu daje licznik pierwszej strony listy zamówień z frazą, czyli klasa `orders_punct`.
-  - Jest to ograniczony licznik przez indeks GIN, który zgodnie z zasadą 2 i 4 `docs/features/admin-queries/spec.md`
-    płaci pełny koszt listy pozycji n-gramów, bez względu na limit 10 001.
+- **Wniosek:** około 94% odczytu daje ograniczony licznik pierwszej strony listy zamówień z frazą.
   - Jedno wywołanie czyta średnio 60 MB spoza `shared_buffers`. Na M4 większość z nich trafia w cache systemu plików.
   - Na serwerze z wolniejszym dyskiem ten sam odczyt kosztuje więcej. Tego nie mierzyłem.
-- **Niezbadane:** planów (`EXPLAIN (ANALYZE, BUFFERS)`) w tym oknie nie zbierałem. Host przejęła sesja PERF-4.
+  - Które frazy są drogie, pokazują plany w drugim oknie (niżej). Wcześniejsze przypisanie do klasy `orders_punct` było
+    tylko częściowo trafne.
+
+### Plany licznika (drugie okno, 11:40)
+
+`EXPLAIN (ANALYZE, BUFFERS)` zapytania `BoundedCounter` (`SELECT count(*) FROM (SELECT 1 FROM ordering_order o WHERE …
+LIMIT 10001)`) na `ordering_order` z 5 004 015 wierszami, `shared_buffers` 1280 MB, indeks trygramowy 563 MB. Fraza
+przechodzi przez `FragmentRoute`: trygramy, gdy któreś słowo z dopełnieniem ma co najmniej 3 znaki, w przeciwnym razie
+bigramy.
+
+| Fraza | Plan | Czas | Bloki spoza `shared_buffers` |
+|---|---|---|---|
+| `#!#` ze statusem | indeks bigramów | 2 ms | 120 |
+| `---` | indeks bigramów | 0,3 ms | 0 |
+| `ab-cd` | indeks trygramów | 22 ms | 339 |
+| `a.b` ze statusem | pełny odczyt tabeli | 186 ms | 18 463 (około 144 MB) |
+| `a.b` | pełny odczyt tabeli | 161 ms | 16 223 |
+| `a.b` wymuszony na bigramy | równoległa mapa bitowa | 1596 ms | – |
+| `wojc` ze statusem | mapa bitowa trygramów | 124 ms | 9476 (około 74 MB) |
+| `koko` ze statusem | mapa bitowa trygramów | 39 ms | 4368 |
+| `gąsi` ze statusem | mapa bitowa trygramów | 73 ms | 9686 |
+| `wojciechowski` | mapa bitowa trygramów | 226 ms | 9416 |
+| `example` | pełny odczyt z wczesnym końcem | 6 ms | – |
+
+- Strona listy dla `ab-cd`: 0,8 ms.
+- **Obserwacja:** drogie są częste krótkie fragmenty i nazwiska z wieloma trafieniami. Żeby zebrać 10 001 pasujących
+  wierszy, licznik czyta 70–75 MB stron tabeli rozproszonych po 5 mln zamówień. `a.b` nie daje trygramu użytecznego dla
+  `LIKE '%a.b%'`, więc planer czyta całą tabelę; wymuszona ścieżka bigramów jest 9 razy wolniejsza.
+- **Wniosek:** koszt wyznacza limit 10 001 wierszy, nie wybór indeksu. Tańszy licznik z tą samą liczbą widoczną dla
+  operatora nie wynika z planów. Niższy limit albo brak licznika dla frazy zmniejsza odczyt proporcjonalnie, ale zmienia
+  panel (D17 specyfikacji).
+
+## Drugie okno: porównanie mechanizmów (E5–E9)
+
+**Środowisko**
+
+- Ten sam stos i indeks co w pierwszym oknie. Okno 10:09–12:00, uzgodnione z sesjami PERF-2B, PERF-4 i ASH 2.0. Przed
+  każdą częścią `docker ps`: poza `perf-server` działały tylko stosy telemetrii i zatrzymane w pętli restartów
+  workery innych sesji; CPU spoza `perf-server` rejestrowane co 5 s.
+- **Prototyp, poza repo:** obraz API z `main` z podmienioną klasą `ElasticsearchProductSearch`, która przed wywołaniem
+  wyszukiwarki bierze jedno z S miejsc w jednym z magazynów: `flock` na plikach w katalogu tymczasowym poda, klucze
+  Redisa (`SET NX PX`) albo `pg_try_advisory_xact_lock` w transakcji. Brak miejsca po czekaniu T (sprawdzanie co 10 ms)
+  daje `SearchUnavailable`, czyli 503. Wariant `persistent` to obraz wariantu A PERF-4 (trwałe połączenia PDO).
+- Prototyp zastępował kontener `api` w sieci stosu (`--network-alias api`), z tymi samymi zmiennymi środowiska,
+  rdzeniami 0–7 i limitem 2 GiB. Po każdej części stos wracał do stanu wyjściowego.
+- **Ruch:** k6 bezpośrednio do API (osobne zimne adresy na przebieg) i `load/steady.js` przez sklep produkcyjny
+  (zamówienia i rozpoczęcie płatności, 4 VU kasy). Sonda co 0,25 s: `/health` i koszyk.
+- **Kasa przez sklep:** w części 3 sklep nie miał `CLIENT_IP_HEADER`, więc limiter sklepu liczył cały ruch k6 jako jeden
+  adres (429) i kasa tych przebiegów jest nieważna. W części 4 nagłówek był ustawiony jak w chartcie, a próbne
+  zamówienie przeszło przed pomiarem.
+- Jeden albo dwa przebiegi na wariant: wskazówka co do kształtu, nie wynik budżetu.
+
+### E5. Sklep produkcyjny przy przepustowości i jej dwukrotności
+
+`load/saturate.js`, potem `load/steady.js` z zamówieniami przez sklep `STORE_MODE=production` (limit pamięci 1 GiB jak
+w chartcie), 120 s na przebieg.
+
+- **Przepustowość:** `saturate.js` wyznaczył tempo stałe 118, czyli przepustowość około 169 iteracji/s.
+- **CPU (średnio / najwyżej, rdzenie):** sklep 1,12 / 1,65 przy 169/s i 1,22 / 1,70 przy 338/s; API 0,63 i 0,71;
+  Elasticsearch 1,52 i 1,73; PostgreSQL 0,42 i 0,46. Wąskim gardłem jest jedyny proces sklepu.
+
+| Tempo | Zamówienia p50 / p95 | Strona główna i kategoria p50 | 5xx stron | Proces sklepu |
+|---|---|---|---|---|
+| 169/s | 1,39 / 2,51 s | 3,4 / 3,9 s, p99 60 s | 3,5–4,5% | żyje |
+| 338/s, część 4 | 1,58 / 4,07 s | 3,5 / 4,1 s, p99 60 s | 6,2–7,1% | żyje |
+| 338/s, część 3 (dwa przebiegi) | – | – | – | zabity przez limit pamięci 1 GiB, nie wstał do końca przebiegu |
+
+- Przebiegi przy 169/s i pierwszy przy 338/s w części 3 miały nieważną kasę (429 limitera sklepu); liczę z nich tylko
+  stan procesu.
+- **Obserwacja:** przy przepustowości zamówienia przez BFF czekają sekundy w tej samej pętli zdarzeń co rendery (W6:
+  p95 500 ms), a przy dwukrotności proces potrafi zginąć z braku pamięci, zabierając koszyk i kasę.
+- **Wniosek:** mechanizmy w API nie izolują koszyka i kasy od przeciążenia renderów; potrzebny jest osobny proces dla
+  BFF (D14) albo mniejszy koszt renderów (PERF-5).
+
+### E6. Bezpiecznik a faza wykrycia (analiza danych E2 i E7)
+
+- W E2 mediana sondy koszyka w pierwszym 10-sekundowym przedziale pauzy wynosiła 4,0 s, czyli wątki skończyły się po
+  około 1 s (15 listingów/s × 3 s limitu wobec 16 wątków).
+- Bezpiecznik może otworzyć się dopiero po pierwszych przekroczeniach limitu klienta, czyli najwcześniej po 3 s, a w tym
+  czasie kolejka FrankenPHP już rośnie. Sam bezpiecznik nie spełnia więc K5 w fazie wykrycia; prototypu nie budowałem,
+  bo E7 pokazało, że miejsca izolują bez niego.
+- Połączenie obu: miejsca ograniczają wątki od pierwszej sekundy, a bezpiecznik zmieniłby tylko czas odpowiedzi 503
+  listingu w czasie awarii (z około 2 s do milisekund).
+
+### E7. Zawieszony Elasticsearch z miejscami
+
+Scenariusz E2 (`docker pause` na 60 s, 15 listingów/s i 5 koszyków/s bezpośrednio do API) z miejscami `flock`, S = 8.
+
+| Wariant | Koszyki bezpośrednio p95 / p99 / maks. | Listingi |
+|---|---|---|
+| bez miejsc | 16,4 s / 20,0 s / 20,9 s | 542 × 503, 290 niewysłanych |
+| bez miejsc, część 4 | 17,5 s / 20,5 s / 21,3 s | 483 × 503 |
+| bez czekania | 15 / 17 / 33 ms | 897 × 503, najwolniejszy 2,0 s |
+| bez czekania, część 4 | 17,7 / 22,7 / 84 ms | 896 × 503 |
+| czekanie 500 ms | 136 / 214 / 325 ms | 889 × 503 |
+| bez czekania, klient listingów rozłącza się po 1 s | 15 ms p95, 70 ms maks. | 213 przerwanych przez klienta |
+
+Kasa przez sklep produkcyjny w części 4 (4 VU, zamówienie i rozpoczęcie płatności, przez cały przebieg z pauzą):
+
+| Wariant | Złożone zamówienia | Rozpoczęte płatności | Zamówienie maks. | Koszyk kasy maks. | 5xx |
+|---|---|---|---|---|---|
+| bez miejsc | 3426 | 3425 | 17,6 s | 31,0 s | 0 |
+| miejsca, bez czekania | 4549 | 4549 | 190 ms | 136 ms | 0 |
+
+- Percentyle kasy w zamkniętym modelu 4 VU ukrywają czekanie: VU czeka, więc nie wysyła nowych żądań. Dlatego tabela
+  podaje maksimum i liczbę zamówień.
+- W obu wariantach koszyk kasy dostał 409 (2125 i 5700 razy), bez wpływu na złożone zamówienia; przyczyny nie
+  badałem.
+- Sklep z miejscami: 46% stron kategorii z 5xx, czyli 500 sklepu dla 503 listy (P3 audytu, R3 specyfikacji).
+- Powrót po wznowieniu Elasticsearcha wyglądał normalnie we wszystkich wariantach.
+- **Obserwacja:** z S = 8 koszyk i kasa zostają w W5 i W6 przez całą pauzę, od pierwszej sekundy. Czekanie 500 ms
+  dodaje czekających do zajętych wątków (p99 214 ms, w W5), bo czekający też trzymają wątki.
+
+### E8. Skok W8 z miejscami
+
+100 jednoczesnych zimnych listingów bezpośrednio do API, dwa przebiegi na wariant:
+
+| Wariant | Przebieg 1 | Przebieg 2 |
+|---|---|---|
+| bez miejsc | 100 pełnych, najwolniejszy 1,68 s | 99 pełnych i jedno 503, najwolniejszy 2,6 s |
+| S = 8, bez czekania | 58 odrzuconych | 65 odrzuconych |
+| S = 12, bez czekania | 40 odrzuconych | 23 odrzuconych |
+| S = 8, czekanie 500 ms | 100 pełnych, najwolniejszy 0,85 s | 100 pełnych, najwolniejszy 0,97 s |
+| S = 8, czekanie 1500 ms | 100 pełnych, najwolniejszy 0,98 s | 26 odrzuconych, najwolniejszy 0,54 s |
+
+- Sonda koszyka w czasie skoków: mediana 10 ms, najwolniej 0,42 s.
+- **Obserwacja:** miejsca bez czekania łamią W8. Krótkie czekanie wygładza skok i skraca najwolniejszą odpowiedź, bo
+  Elasticsearch dostaje mniej równoczesnych zapytań.
+- **Niewyjaśnione:** 26 odrzuceń przy 1500 ms w drugim przebiegu. Najwolniejsza odpowiedź 0,54 s wyklucza upływ
+  czekania, więc to raczej 429 Elasticsearcha niż brak miejsca; logi prototypu nie przetrwały.
+
+### E9. Koszt magazynu miejsc
+
+Pobranie i zwolnienie jednego miejsca w jednym procesie PHP, 2000 powtórzeń (PostgreSQL z nowym połączeniem 500):
+
+| Magazyn | Mediana | p99 |
+|---|---|---|
+| `flock` | 2,0 µs | 2,6 µs |
+| Redis, nowe połączenie | 203 µs | 348 µs |
+| Redis, otwarte połączenie | 103 µs | 228 µs |
+| PostgreSQL, nowe połączenie | 3,3 ms | 5,0 ms |
+| PostgreSQL, otwarte połączenie | 0,2 ms | 0,33 ms |
+
+Zdrowa ścieżka, 40 zimnych listingów/s i 5 koszyków/s przez 120 s, S = 8 bez czekania:
+
+| Wariant | Listingi p50 / p95 / p99 | Koszyki p95 |
+|---|---|---|
+| bez miejsc | 18,4 / 120 / 354 ms | 12,3 ms |
+| bez miejsc, powtórzenie | 18,9 / 102 / 224 ms | 12,9 ms |
+| `flock` | 19,6 / 110 / 273 ms | 14,1 ms |
+| Redis | 20,7 / 116 / 249 ms | 15,8 ms |
+| PostgreSQL | 19,8 / 105 / 240 ms | 13,7 ms |
+| trwałe PDO, bez miejsc | 13,2 / 97 / 206 ms | 5,7 ms |
+| trwałe PDO, PostgreSQL | 13,9 / 103 / 235 ms | 5,8 ms |
+
+- Żaden wariant nie odrzucił listingu przy 40/s (Redis: jedno 503). Różnice mieszczą się w rozrzucie dwóch przebiegów
+  bez miejsc.
+
+Zawieszony Redis (`docker pause` na 45 s) przy 15 listingach/s i 5 koszykach/s:
+
+| Magazyn miejsc | Listingi p95 | Koszyki p95 / maks. | Niewysłane |
+|---|---|---|---|
+| `flock` | 100 ms | 1012 / 1042 ms | 0 |
+| Redis | 7,3 s | 6,9 / 8,1 s | 76 |
+
+- **Obserwacja:** z `flock` listingi nie zależą od Redisa, ale koszyk czeka przez limit 1 s istniejących limiterów
+  (`rate_limiter.yaml`, `timeout=1&read_timeout=1`). To dotyczy dzisiejszego `main`, niezależnie od PERF-3.
+- **Wniosek:** Redis odpada jako magazyn miejsc. `flock` jest najtańszy i nie ma zależności.
 
 ## Ograniczenia
 
-- Jeden przebieg na wariant.
+- Jeden przebieg na wariant (w drugim oknie jeden albo dwa).
 - Lokalny M4, a nie serwer. CPU serwera jest około 3 razy wolniejsze, a sterta Elasticsearcha 1 GiB zamiast 2 GiB.
-- Sklep w trybie `dev`, ruch bezpośrednio do API, bez Varnisha i bez Traefika.
+- Pierwsze okno: sklep w trybie `dev`, ruch bezpośrednio do API, bez Varnisha i bez Traefika. Drugie okno: sklep
+  produkcyjny bez Traefika; prototyp miejsc poza repo.
 - E1 przy 15/s przebiegał pod szumem.
 
 ## Powtórzenie
@@ -133,3 +300,6 @@ Skrypty okna sterują istniejącymi narzędziami:
    - Uruchom `PANEL_WORST_VUS=8 PANEL_SECONDS=120 PANEL_WARMUP_SECONDS=0 PANEL_PAUSE=10 SHOP_LISTING_RATE=15
      SHOP_CART_RATE=5 SHOP_URLS_FILE=urls-e4.json SHOP_URL_OFFSET=2400 sh load/panel.sh p4`.
    - Odczytaj `pg_stat_statements` posortowane po `shared_blks_read`.
+5. Drugie okno: prototyp i skrypt okna nie są w repo (eksperyment przed decyzją). Kroki do powtórzenia: obraz API z
+   dekoratorem miejsc według R1 specyfikacji, ruch `load/steady.js` przez sklep z `CLIENT_IP_HEADER`, ruch bezpośredni
+   z nagłówkiem `CF-Connecting-IP` różnym dla żądań, `docker compose pause elasticsearch|redis` w 50. sekundzie.

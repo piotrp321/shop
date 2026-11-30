@@ -10,20 +10,23 @@ ani `/health`, a błąd wyszukiwarki nie daje HTTP 500 strony sklepu.
 - audyt `docs/reports/performance-audit-2026-11-25.md` (P2, P3, część P8);
 - raport PERF-7 `docs/reports/admin-queries-final-2026-11-29.md` (§6 P4 przeciążeniowe, §7, §9);
 - raport PERF-1 `docs/reports/runtime-config-tuning-worf-2026-11-29.md`;
-- eksperymenty `docs/reports/overload-protection-experiments-2026-11-30.md` (E1–E4).
+- eksperymenty `docs/reports/overload-protection-experiments-2026-11-30.md` (E1–E9, plany licznika i koszt magazynów
+  miejsc).
 
 Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 
 **Zasady przyjęcia**
 
-- Epik zamyka W12, K4 (zatrzymany Elasticsearch) i K8 (P4 przeciążeniowe PERF-7).
+- Epik zamyka K4 (zatrzymany Elasticsearch), K5 i K7 (zawieszony), K8 (P4 przeciążeniowe PERF-7) i część W12
+  o koszyku i zamówieniach (D16).
 - Odpowiedź zdegradowana (także 200 z komunikatem zamiast listy) albo odrzucona jest w W1–W12 niepowodzeniem
   (zasada 8 programu).
 - Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
-- Niespełnione kryterium K1–K8: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
+- Niespełnione kryterium K1–K9: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
 
-**Stan:** właściciel 2026-11-30 przyjął D2, D3, D10, D12 i D13, D11 kierunkowo; D1 wymaga weryfikacji eksperymentem,
-D14 czeka na E5. Implementacja dopiero po jego decyzji (zasada 13 programu).
+**Stan:** właściciel 2026-11-30 przyjął D2, D3, D10, D12 i D13, D11 kierunkowo. Eksperymenty E6–E9 i E5 rozstrzygnęły
+D1 i D14 do rekomendacji; D1, D11 (rodzaj blokady), D14, D15, D16 i D17 czekają na właściciela. Implementacja dopiero po
+jego decyzji (zasada 13 programu).
 
 ## Granice
 
@@ -62,9 +65,13 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 | przeciążenie zimnymi listingami (W12), wątki PHP | 40/s bez błędów, koszyk p95 29 ms. 80/s: 9,8% odpowiedzi 503 z bezpiecznika pamięci Elasticsearcha (429), w milisekundach; koszyk p95 34 ms (E1) | po PERF-2B przeciążenie wyszukiwarki nie trzyma wątków PHP. Zostają: 500 sklepu dla każdego 503 (P3 audytu, kod) i niższy próg bezpiecznika przy stercie 1 GiB na worf.pl (niezmierzony) |
 | zawieszony Elasticsearch | przy 15 listingach/s koszyk i `/health` odpowiadały do 20 s przez całą 60-sekundową pauzę; powrót 10 s po wznowieniu (E2) | **potwierdzone**: brak izolacji. Listing trzyma wątek do 3 s (połączenie i żądanie), czyli potrzeba λ × 3 s wątków wobec N = 16, a kolejka FrankenPHP rośnie bez limitu. Gotowość pod traci dopiero po około 100 s, więc sonda tego nie ujawnia: użytkownik czeka |
 | zatrzymany Elasticsearch | API odpowiada 503 w około 20 ms i nie trzyma wątku (E3) | ryzyko tylko w sklepie (500 strony) i w Sentry (każde 503 wysyłane synchronicznie) |
-| proces sklepu przy przeciążeniu | niezmierzone. PERF-1 na worf.pl przy około 40 listingach/s: CPU sklepu 1,16 rdzenia, API 0,32 | **otwarte (E5)**: jeśli rendery wysycają jedyny proces Node, BFF koszyka i kasy czeka w tej samej pętli zdarzeń, a K2 nie przejdzie niezależnie od mechanizmów w API |
+| zawieszony Elasticsearch, mechanizmy w API | miejsca wykonań wyszukiwania w podzie (`flock`, S = 8, bez czekania) w scenariuszu E2: koszyk bezpośredni p95 15 ms, maks. 33 ms; zamówienia przez sklep produkcyjny maks. 190 ms, 0 błędów, przez całą pauzę. Bez miejsc: koszyk p95 17,5 s, zamówienia maks. 17,6 s, o 25% mniej złożonych (E7) | **izolacja potwierdzona** bez fazy wykrycia. Bezpiecznik nie zadziała przed pierwszym przekroczeniem limitu (3 s), a wątki kończą się po około 1 s (E2), więc sam nie izoluje (E6) |
+| skok W8 z miejscami | 100 jednoczesnych zimnych listingów: S = 8 bez czekania odrzuca 58 i 65; S = 8 z czekaniem 500 ms: 100 pełnych, najwolniejszy 0,85 i 0,97 s; bez miejsc 100 i 99 pełnych (E8) | miejsca wymagają krótkiego czekania, inaczej łamią W8 |
+| koszt miejsc na zdrowej ścieżce | `flock` 2 µs na pobranie i zwolnienie, Redis 103–203 µs, PostgreSQL 0,2–3,3 ms; 40 listingów/s: różnica p95 w rozrzucie dwóch przebiegów bez miejsc (E9) | brak regresji zdrowego systemu dla każdego magazynu |
+| zawieszony Redis | limitery dodają do każdego żądania koszyka limit 1 s: koszyk p95 1012 ms przez całą pauzę. Miejsca w Redisie: listingi p95 7,3 s i koszyk p95 6,9 s (E9) | Redis odpada jako magazyn miejsc. Istniejący limit limiterów łamie W5 przy awarii Redisa (D15) |
+| proces sklepu przy przeciążeniu | przepustowość ruchu mieszanego przez sklep produkcyjny około 169 iteracji/s; sklep zużywa 1,1–1,2 rdzenia (jeden proces), API 0,6–0,7, Elasticsearch 1,5. Przy 169/s zamówienia p50 1,4 s, p95 2,5 s; przy 338/s p95 4,1 s. Przy 338/s proces sklepu w 2 z 4 przebiegów zabity przez limit pamięci 1 GiB, a z nim koszyk i kasa (E5) | **potwierdzone**: BFF czeka w tej samej pętli zdarzeń co rendery i umiera razem z nimi. Mechanizmy w API tego nie zmienią (D14, D16) |
 | panel przy ruchu sklepu (K8) | 8 wątków najgorszych przypadków: koszyk p95 22 → 43 ms, listingi p95 180 → 214 ms, 0 błędów; D7 niespełnione, W1 i W5 w normie (E4) | pogorszenie przy około 10 z 16 zajętych wątków i przy CPU API 2,3 oraz PostgreSQL 2,6 rdzenia; jeden przebieg nie rozdziela udziału wątków, CPU i dysku |
-| odczyt PostgreSQL P4 (K9) | 94% z około 50 GB pochodzi z licznika pierwszej strony listy zamówień z frazą przez GIN (`orders_punct`), około 60 MB na wywołanie (E4) | **przypisane**. Na worf.pl to odczyt dysku wspólnego z koszykiem, który wypycha jego strony z `shared_buffers` |
+| odczyt PostgreSQL P4 (K9) | 94% z około 50 GB pochodzi z ograniczonego licznika pierwszej strony listy zamówień z frazą, około 60 MB na wywołanie (E4). Plany: częste krótkie fragmenty (`wojc`, `gąsi`, nazwisko) czytają przez indeks trygramowy 70–75 MB stron tabeli, żeby zebrać 10 001 pasujących wierszy (124–226 ms); fraza bez użytecznego trygramu (`a.b`) czyta całą tabelę, 144 MB (186 ms). Rzadkie fragmenty i strona listy: poniżej 25 ms (E4, plany) | **przypisane**. Koszt wynika z limitu 10 001 rozproszonych wierszy, nie z indeksu; tańszy licznik bez zmiany tego, co widzi operator, nie istnieje (D17). Na worf.pl to odczyt dysku wspólnego z koszykiem |
 | długie trzymanie wątku przez panel | `http_long` pozwala na 90 s na zapytanie listy zamówień i klientów; przerwane przez panel żądanie liczy dalej (eksp. 6) | kilka ciężkich żądań panelu może zająć większość z 16 wątków na dziesiątki sekund. Wniosek z kodu, niezmierzony |
 
 ## Zweryfikowane założenia
@@ -75,8 +82,11 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 | `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
 | 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
 | przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |
-| wolna wyszukiwarka wymaga kolejki przed API, a nie odcięcia | nieaktualne: zdrowa wyszukiwarka przy przeciążeniu odrzuca szybko, a jedyny potwierdzony przypadek trzymania wątków (E2) to seria przekroczeń limitu czasu, którą odcina bezpiecznik |
-| nasycenie worf.pl przy 40 listingach/s wynika z API | niepotwierdzone; dane PERF-1 wskazują na proces sklepu (E5) |
+| wolna wyszukiwarka wymaga kolejki przed API, a nie odcięcia | nieaktualne: zdrowa wyszukiwarka przy przeciążeniu odrzuca szybko, a jedyny potwierdzony przypadek trzymania wątków (E2) ograniczają miejsca wykonań w API (E7) |
+| bezpiecznik izoluje koszyk od zawieszonej wyszukiwarki | nieaktualne: wykrycie wymaga pierwszych przekroczeń limitu (≥ 3 s), a wątki kończą się wcześniej (E6) |
+| nasycenie przy ruchu mieszanym wynika z API | nieaktualne lokalnie: wąskim gardłem jest jedyny proces sklepu (E5); na worf.pl wskazują na to dane PERF-1 |
+| miejsca wymagają wspólnego magazynu (Redis, PostgreSQL) | nieaktualne: chroniony zasób to wątki jednego poda, więc licznik w podzie (`flock`) wystarcza i nie ma zależności sieciowej (E9) |
+| blokady miejsc a trwałe połączenia PDO (PERF-4) | `flock` nie zależy od połączenia z bazą: system zwalnia blokadę przy zamknięciu uchwytu, także po błędzie krytycznym. Blokada sesji PostgreSQL przeżyłaby żądanie na trwałym połączeniu, więc PERF-4 przenosi `PostgresFallbackSlots` na blokadę transakcyjną we własnym PR |
 | anulowanie | rozłączony klient nie przerywa PHP (eksp. 6); Elasticsearch anuluje wyszukiwanie po zamknięciu połączenia (eksp. 8), więc limit klienta zwalnia wyszukiwarkę, ale wątek dopiero po swoim upływie |
 | unieważnianie cache | purge twardy; przy rekomendacji bez kopii (D2, D3) epik go nie zmienia |
 
@@ -129,42 +139,63 @@ płatności demo.
 
 **Mechanizmy w API**
 
-- Miejsca (wzór `PostgresFallbackSlots`) i bezpiecznik liczą wykonania w PHP, więc przerwanie po stronie klienta ich nie
-  omija.
-- Miejsca na blokadach doradczych są globalne dla API, więc przy replikach (PERF-5) liczba miejsc to decyzja o całym
-  API, nie o podzie.
+- Miejsca liczą wykonania w PHP, więc przerwanie po stronie klienta ich nie omija.
+- Niezmiennik wątków przy awarii wyszukiwarki: `S + A + λ × t_odmowy ≤ N − Z`, gdzie S to miejsca wyszukiwania,
+  A miejsca panelu (R4), t_odmowy czas odrzucenia listingu bez miejsca (około 20–50 ms, E3), a Z zapas dla koszyka,
+  kasy, `/health` i zagnieżdżonej płatności demo (dwa wątki na jedno rozpoczęcie płatności). Przy S = 8, A = 2 i 40
+  listingach/s zostaje około 4–5 wątków.
+- Czekanie na miejsce psuje niezmiennik, gdy miejsca trzyma zawieszona wyszukiwarka: czekający trzymają wątki, a
+  nadmiar ponad N stoi w kolejce FrankenPHP razem z koszykiem. Przy 500 ms czekania PHP przerabia wtedy około
+  8 / 0,5 s + 8 / 3 s ≈ 19 listingów/s; E7 przeszło przy 15/s, ale 40/s dałoby rosnącą kolejkę. Dlatego R1 pozwala
+  czekać tylko wtedy, gdy miejsca się obracają (zdrowy skok W8), a przy zawieszonej wyszukiwarce odrzuca od razu.
+- Bezpiecznik zmniejsza liczbę wątków dopiero po wykryciu, a wykrycie trwa co najmniej limit klienta (3 s). Wątki
+  kończą się wcześniej (E2: około 1 s przy 15/s), więc bezpiecznik nie spełnia niezmiennika w fazie wykrycia.
+- Licznik w podzie (`flock`) chroni zasób, który jest w podzie (wątki). Z replikami API (PERF-5) liczba wywołań
+  wyszukiwarki rośnie z liczbą podów; tę liczbę przelicza PERF-5 razem z pozostałymi limitami.
 
 ## Rozwiązanie (wariant rekomendowany)
 
-### R1. Bezpiecznik wyszukiwarki w API (D1)
+### R1. Miejsca wykonań wyszukiwania w podzie (D1)
 
-- Wywołanie wyszukiwarki zakończone przekroczeniem limitu czasu albo błędem połączenia otwiera bezpiecznik
-  po progu kolejnych błędów w oknie (kandydaci: 5 błędów w 5 s).
-- Przez czas otwarcia (kandydat 5 s) API od razu odpowiada `SearchUnavailable` (503 w milisekundach, jak w E3), bez
-  wołania Elasticsearcha.
-- Po tym czasie jedno żądanie próbne zamyka bezpiecznik albo otwiera go ponownie.
-- **Stan:** w Redisie limiterów, z limitem 1 s jak one. Gdy Redis nie działa, bezpiecznik przepuszcza (fail open, jak
-  limitery) i pisze ostrzeżenie.
-- **Czego nie obejmuje:** 429 bezpiecznika pamięci Elasticsearcha i inne szybkie błędy, bo nie trzymają wątków (E1).
-- **Zakres:** chroni oba wejścia (Varnish i bezpośrednie), także klientów, którzy się rozłączają. Nie ogranicza zdrowej
-  przepustowości ani skoku W8.
-- **Wątki w fazie wykrycia:** około λ × 3 s przez kilka sekund.
-  - Raport K5 podaje najwięcej zajętych wątków.
-  - Jeśli koszyk w tym czasie wychodzi z W5, wariant (b) z D1 wraca do decyzji.
-- **Interfejs:** port w `Catalog` (aplikacja) z adapterem w infrastrukturze, zgodnie z Deptrac.
+- Każde wywołanie Elasticsearcha z gorących ścieżek wykonuje się w jednym z S miejsc poda:
+  - `GET /api/v1/products` (`ElasticsearchProductSearch`): brak miejsca daje `SearchUnavailable`, czyli 503 (R2);
+  - lista produktów panelu (`ElasticsearchBackofficeProductSource`, przez `IndexFirstBackofficeProductSource`): brak
+    miejsca działa jak błąd wyszukiwarki, czyli przejście na istniejącą ścieżkę awaryjną z jej dwoma miejscami.
+    Bez tego zawieszona wyszukiwarka trzyma do 3 s wątek każdego żądania listy panelu, bez limitu liczby.
+- Miejsce to blokada `flock(LOCK_EX | LOCK_NB)` na jednym z S plików w katalogu z konfiguracji (domyślnie w katalogu
+  tymczasowym poda, w testach osobny). Każde pobranie otwiera plik własnym `fopen`, bo `flock` wyklucza tylko osobne
+  otwarcia; zwolnienie w `finally`. Przy błędzie krytycznym (np. `memory_limit`) wątek FrankenPHP żyje dalej, a blokadę
+  zwalnia zamknięcie zasobów strumieni na końcu żądania PHP; potwierdza to test w zadaniu. Bez sieci, Redisa i bazy, więc
+  trwałe połączenia PDO tego nie dotyczą.
+- **Czekanie tylko przy obrocie miejsc.** Pobranie miejsca zapisuje czas w pliku (`touch`). Gdy wszystkie miejsca są
+  zajęte, żądanie czeka najwyżej T (sprawdzanie co 10 ms) tylko wtedy, gdy najmłodsze z zajętych miejsc ma mniej niż
+  M; w przeciwnym razie odmowa od razu. Zdrowe wywołanie trwa poniżej 0,5 s (E1, E8), zawieszone do 3 s, więc po M
+  od początku awarii każde żądanie odpada w milisekundach.
+- Kandydaci: S = 8, T = 500 ms (E7, E8), M = 1 s.
+- **Do potwierdzenia przed implementacją (E10).** Reguła M nie była mierzona. Na prototypie z E7–E9 (około 20 min
+  okna): W8 z regułą M (oczekiwane: jak E8 z czekaniem) i scenariusz E7 przy 15 i 40 listingach/s (oczekiwane: koszyk
+  w W5 przez całą pauzę). Gdy E10 tego nie potwierdzi, wybór między W8 a izolacją przy wysokim tempie wraca do
+  właściciela.
+- Wartości są w konfiguracji (zmienne środowiska), bo zależą od N i od PERF-5.
+- **Czego nie obejmuje:** innych tras i zależności. Zawieszony PostgreSQL trzyma wątki na wszystkich ścieżkach (Ryzyka).
+  Rzadkie odczyty stanu indeksu na pulpicie panelu (`ElasticsearchProductIndexStatus`, `ElasticsearchProbe`) zostają bez
+  miejsc i liczą się do Z.
+- **Interfejs:** dekoratory portów w infrastrukturze `Catalog`, bez zmiany aplikacji i Deptrac.
 
 ### R2. API: odpowiedź i zdarzenia (D5)
 
 - `SearchUnavailable` → 503 z `Retry-After: 5` i problemem bez szczegółów technicznych. OpenAPI i klienci TS bez
   zmian.
 - Ten 503 nie trafia do Sentry przy każdym żądaniu. W logu powstaje zdarzenie `search_unavailable` z przyczyną:
-  `timeout`, `connection`, `rejected` (429 Elasticsearcha), `open` (bezpiecznik) albo `error`.
-  - Otwarcie i zamknięcie bezpiecznika to osobne zdarzenia.
-  - Pozostałe 5xx bez zmian.
-- `max_wait_time` FrankenPHP jako ostatnia granica czekania w kolejce (eksp. 4).
-  - Kandydat: wartość z pomiaru, powyżej p99 W6.
-  - Zagnieżdżone wywołanie płatności demo czeka w tej samej kolejce, więc K2 obejmuje rozpoczęcie płatności.
-  - Odpowiedź 503 `text/plain` to jawny wyjątek od formatu problemu.
+  `timeout`, `connection`, `rejected` (429 Elasticsearcha), `no_slot` (R1) albo `error`. Pozostałe 5xx bez zmian.
+
+### R2a. Limit czasu Redisa limiterów (D15)
+
+- Połączenie i odczyt Redisa limiterów (`rate_limiter.yaml`): limit 1 s → kandydat 50 ms. Pierwsze dodanie do
+  koszyka przez BFF to dwa wywołania API z limiterem (`apps/store/src/cart/api.ts`), więc przy 100 ms zawieszony Redis
+  dodałby około 200 ms, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
+- Za krótki limit wyłącza limitery przy chwilowo wolnym Redisie bez awarii. K9 mierzy oba skutki (rozkład według
+  operacji i odsetek przepuszczeń bez awarii). Połączenie na żądanie (#992) zostaje poza epikiem.
 
 ### R3. Sklep (D4, D7)
 
@@ -185,20 +216,37 @@ płatności demo.
 ### R4. Miejsca dla drogich zapytań panelu (D11)
 
 - Lista zamówień i lista klientów z frazą (strona i licznik pierwszej strony), czyli trasy `http_long`, wykonują
-  zapytanie w jednym z A miejsc dla całego API (kandydat 2), według wzoru `PostgresFallbackSlots`, bez czekania.
+  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2).
 - Brak miejsca daje 503 z `Retry-After` i problemem po polsku. Panel pokazuje komunikat o chwilowym przeciążeniu
   z ponowieniem, na liście i w filtrze, w `aria-live`.
 - Miejsce trzyma wykonanie PHP, więc przerwanie żądania przez panel go nie zwalnia przedwcześnie.
-- Blokada jest transakcyjna (`pg_try_advisory_xact_lock`), bo przy trwałych połączeniach PDO (PERF-4) blokada sesji
-  przeżyłaby żądanie przerwane błędem krytycznym.
-  - Dotyczy to też istniejących `PostgresFallbackSlots`: zadanie przenosi je na ten sam rodzaj blokady.
+- `flock` nie zależy od połączenia PDO, więc trwałe połączenia (PERF-4) go nie dotyczą. `PostgresFallbackSlots`
+  przenosi na blokadę transakcyjną PERF-4 we własnym PR; epik ich nie zmienia.
+- A ustala pomiar K8 (przebiegi z A = 1, 2 i 4 według D10): najmniejsze A, przy którym K8 przechodzi, a odmowy panelu
+  przy mieszance PERF-7 nie przekraczają progu podanego w raporcie.
 - Listy bez frazy i pozostałe trasy panelu bez limitu.
+- Przy licznikach z D17 R4 ogranicza też odczyt PostgreSQL: najwyżej A naraz po 70–144 MB.
+
+### R6. Osobny Deployment BFF sklepu (D14)
+
+- Drugi Deployment tego samego obrazu sklepu (`store-checkout`), jedna replika, bez zmiany kodu, i ta sama usługa
+  w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
+- Do `store-checkout` idą:
+  - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
+  - `/_next/static` i `/api/site`, bo strony kasy są komponentami klienta bez `assetPrefix`, a `SiteSwitchesProvider`
+    czyta `/api/site` na każdej stronie. Bez tego martwy `store` zatrzymałby kasę mimo osobnego procesu.
+- Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
+- Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
+  pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
+  pliki są niezmienne i cache'owane przez przeglądarkę, a ich koszt mierzy K2.
+- Zasoby: limity pamięci i CPU wydzielone z obecnego budżetu sklepu (bez zwiększania zasobów serwera); wartości
+  z pomiaru K2.
 
 ### R5. Obserwowalność (D5)
 
 - Jedno zdarzenie w logu (JSON, stała nazwa, przyczyna, ścieżka bez zapytania) na przypadek, w istniejących logach
   w Loki:
-  - `search_unavailable` (R2), otwarcie i zamknięcie bezpiecznika;
+  - `search_unavailable` (R2) z przyczyną, także `no_slot`;
   - odmowa miejsca panelu;
   - w sklepie `catalog_degraded` z rodzajem `unavailable` albo `read_failed` i przyczyną.
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
@@ -206,6 +254,16 @@ płatności demo.
   jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.
 
 ### Odrzucone po pomiarach i przeglądzie
+
+- **Bezpiecznik wyszukiwarki (dawne R1, D1 a).**
+  - Wykrywa dopiero po przekroczeniach limitu (≥ 3 s), a wątki kończą się po około 1 s (E2), więc w fazie wykrycia
+    koszyk czeka tak jak bez ochrony (E6).
+  - Razem z miejscami tylko skraca czas odpowiedzi 503 listingu w czasie awarii (z T + 3 s do milisekund), czego
+    W1–W12 nie wymagają, i dodaje stan w Redisie.
+- **Miejsca w Redisie.** Zawieszony Redis zatrzymuje listingi i koszyk na sekundy (E9).
+- **Miejsca w PostgreSQL** (wzór `PostgresFallbackSlots`). Działają (E9), ale dodają do każdego listingu transakcję
+  w bazie wspólnej z koszykiem i chronią zasób globalny, gdy chroniony jest zasób poda.
+- **`max_wait_time` FrankenPHP.** Odrzuca też koszyk i kasę (eksp. 4); żaden zmierzony przypadek go nie wymaga po R1.
 
 - **Kopia zapasowa w Varnishu i miękki purge (dawne R2, R3; D2, D3).**
   - Zatrzymany Elasticsearch daje 503 w 20 ms (E3), więc kopia nie chroni wątków.
@@ -226,7 +284,7 @@ płatności demo.
 
 | ID | Decyzja | Stan | Rekomendacja | Alternatywa |
 |---|---|---|---|---|
-| D1 | ochrona wątków przed wyszukiwarką | do decyzji: właściciel 2026-11-30 wymaga weryfikacji, bo sam bezpiecznik nie gwarantuje izolacji w fazie wykrywania; porównanie z limitem wykonań wyszukiwania i ich połączeniem | (a) bezpiecznik w API ze stanem w Redisie (R1) i `max_wait_time` | (b) kolejka w Varnishu z `inFlightReq` na wejściu bezpośrednim: kolejkuje, ale S ≤ 5 przy N = 16, nie liczy pracy po rozłączeniu i używa eksperymentalnych parametrów; (c) miejsca w API dla wyszukiwarki według `PostgresFallbackSlots`: twardy limit wykonań, ale odrzuca nadmiar skoku W8 zamiast go kolejkować i dodaje zapytanie do bazy przy każdym listingu |
+| D1 | ochrona wątków przed wyszukiwarką | do decyzji; właściciel 2026-11-30 wymagał porównania bezpiecznika, limitu wykonań i ich połączenia (E6–E9) | miejsca wykonań w podzie na `flock` dla listingów i listy produktów panelu, z krótkim czekaniem tylko przy obrocie miejsc (R1): izolacja zmierzona przez całą pauzę, koszt 2 µs, bez zależności; reguła czekania do potwierdzenia w E10 przed implementacją | (a) bezpiecznik w Redisie: nie izoluje w fazie wykrycia (E6); (a + R1): bez zysku dla kryteriów, dodaje Redis; miejsca w Redisie: awaria Redisa zatrzymuje sklep (E9); miejsca w PostgreSQL: transakcja na listing w bazie koszyka; (b) kolejka w Varnishu: S ≤ 5, nie liczy pracy po rozłączeniu |
 | D2 | kopia zapasowa listingu | przyjęta 2026-11-30 | bez kopii: strona R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
 | D3 | purge | przyjęta 2026-11-30 | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
 | D4 | strona bez listy | przyjęta | 200 z komunikatem, bez `noindex` | 200 z `noindex` |
@@ -235,22 +293,20 @@ płatności demo.
 | D7 | limit czasu w sklepie | przyjęta | tylko odczyty katalogu | także zapisy |
 | D8 | start | przyjęta, spełniona | PERF-1 na `main` | – |
 | D10 | kryterium panelu (K8) | przyjęta 2026-11-30 | K8 z D7 PERF-7 bez zmian, mierzone z R4. Jeśli z R4 nadal niespełnione, raport rozdziela udział wątków, CPU i dysku (przebiegi z 2 i 8 wątkami), a właściciel wybiera między D13 i zmianą kryterium | K8 = W1, W5 i W6 w normie: dziś spełnione bez zmian (E4), więc kryterium niczego nie sprawdza |
-| D11 | ochrona przed drogimi zapytaniami panelu | przyjęta kierunkowo 2026-11-30; liczba miejsc z pomiaru, po analizie optymalizacji licznika zamówień | miejsca w API dla list zamówień i klientów z frazą, A = 2 (R4) | bez limitu: kilka ciężkich żądań może zająć większość wątków na dziesiątki sekund; `inFlightReq` na `/api/v1/admin`: nie liczy pracy po `abort()` i odrzuca zwykłe zapisy; osobny deployment API dla panelu (PERF-5): izolacja wątków i CPU, ale ta sama baza i więcej infrastruktury |
+| D11 | ochrona przed drogimi zapytaniami panelu | przyjęta kierunkowo 2026-11-30; do decyzji rodzaj blokady | miejsca w podzie na `flock` jak R1, A z pomiaru K8 (R4): ten sam mechanizm, bez zależności od trwałych połączeń PDO | blokady transakcyjne PostgreSQL dla całego API: niezależne od liczby podów, ale wymagają transakcji wokół zapytania `http_long` i drugiego mechanizmu obok R1; osobny deployment API dla panelu (PERF-5): więcej infrastruktury |
 | D12 | P3 PERF-7 (plany całej macierzy na `server`) | przyjęta 2026-11-30 | poza PERF-3, jako dokończenie PERF-7: to koszt wszystkich klas, nie odporność | w PERF-3 |
 | D13 | koszt licznika listy zamówień z frazą | przyjęta 2026-11-30 | w PERF-3: `EXPLAIN (ANALYZE, BUFFERS)` licznika i strony na `server` przed implementacją R4. Jeśli tańszy wariant licznika istnieje bez zmiany tego, co widzi operator, wchodzi do epiku. Zmiana wyglądu (np. „ponad N” zamiast liczby) wraca do właściciela | całość poza epikiem: koszt odczytu wspólnego z koszykiem zostaje bez właściciela |
-| D14 | izolacja BFF sklepu od renderów | do decyzji po E5 (właściciel 2026-11-30) | najpierw E5. Gdy potwierdzi problem: osobny Deployment tego samego obrazu sklepu dla `/api/cart*`, `/api/checkout*` i płatności, z regułą Traefika po ścieżce, w PERF-3 (bez nowego kodu) | `inFlightReq` na trasach listingów sklepu; przeniesienie do PERF-5, które zależy od PERF-3 (cykl) |
+| D14 | izolacja BFF sklepu od renderów | do decyzji; E5 potwierdził problem | osobny Deployment tego samego obrazu dla koszyka, kasy, logowania i paczek JS (R6), także w compose, w PERF-3, budżet pamięci wydzielony z obecnego | `inFlightReq` na trasach renderów sklepu: chroni pamięć `store`, ale limit połączeń nie odróżnia kupującego od ruchu listingów; przeniesienie do PERF-5 (cykl zależności) |
+| D15 | zawieszony Redis limiterów | nowa, do decyzji (E9) | limit połączenia i odczytu 50 ms zamiast 1 s (R2a), w PERF-3, wartość potwierdzona w K9 | bez zmiany: przy awarii Redisa koszyk p95 około 1 s, poza W5; limitery bez Redisa (pamięć procesu): tryb klasyczny jej nie ma |
+| D16 | przepustowość renderów sklepu (W12, część K2) | nowa, do decyzji (E5) | w PERF-3 tylko część K2 o koszyku i zamówieniach (z R6); pełne odpowiedzi ≥ 80% i 0 restartów `store` przy 2 × K1 w PERF-5 (repliki, HTML raz) | w PERF-3 ograniczenie współbieżności renderów: nowy mechanizm, który PERF-5 i tak zastąpi |
+| D17 | licznik listy zamówień z frazą | nowa, do decyzji (plany w E4) | bez zmiany licznika w PERF-3: ogranicza go R4 (A naraz), a zmiana tego, co widzi operator, idzie do backlogu jako osobne zgłoszenie | licznik z limitem 1000 („ponad 1000”) albo bez licznika dla fraz: 5–10 razy mniej odczytu, zmiana panelu i specyfikacji `admin-queries` |
 
-## Eksperyment E5 (przed D14)
+## Eksperyment E5 (D14)
 
-- **Pytanie:** czy koszyk i zamówienie przez BFF wychodzą z W5 i W6, gdy listingi przez ten sam sklep idą z tempem
-  przepustowości i jej dwukrotnością.
-- **Warunki:**
-  - lokalny profil `server` ze sklepem `STORE_MODE=production`;
-  - `load/steady.js` (listingi, koszyk i zamówienia przez sklep);
-  - CPU procesu sklepu z `docker stats`;
-  - trzy przebiegi.
-- **Ograniczenie:** okno uzgodnione z sesjami na hoście.
-- **Wynik trafia do:** raportu eksperymentów i tej specyfikacji.
+Wynik w raporcie eksperymentów. Lokalny profil `server`, sklep `STORE_MODE=production`, `load/saturate.js`
+i `load/steady.js` z zamówieniami i rozpoczęciem płatności, `CLIENT_IP_HEADER` sklepu ustawione jak w chartcie.
+Przepustowość około 169 iteracji/s, wąskie gardło: jeden proces sklepu. Powtórzenia 2 × K1: 4 przebiegi (dwa z
+nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 
 ## Weryfikacja
 
@@ -274,47 +330,52 @@ płatności demo.
 | ID | Kryterium |
 |---|---|
 | K1 | przepustowość zimnych listingów i ruchu mieszanego przez sklep produkcyjny, zmierzona przed zmianą (wejście W12) |
-| K2 | W12: tempo 2 × K1 przez 5 min z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js`). Wymagane: pełne odpowiedzi ≥ 80% K1, W5 i W6 w normie, powrót do normy w 60 s, 0 restartów i 0 utraty gotowości podów |
+| K2 | tempo 2 × K1 przez 5 min z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js`). Wymagane: koszyk i zamówienia w W5 i W6, 0 restartów i 0 utraty gotowości `store-checkout` i API, powrót do normy w 60 s. Pełne odpowiedzi ≥ 80% K1 i 0 restartów `store` według D16 |
 | K3 | W8 bez regresji wobec stanu przed zmianą |
 | K4 | zatrzymany Elasticsearch przez 5 min ruchu. Wymagane: 0 odpowiedzi 500 sklepu, listingi ze stroną R3, zamówienia w W6; po starcie Elasticsearcha powrót w 60 s |
-| K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy tempie K1, przez sklep. Wymagane: koszyk i zamówienia w W5 i W6 bez 503 przez całą pauzę z wyjątkiem fazy wykrycia, której długość i najwięcej zajętych wątków podaje raport; po wznowieniu bezpiecznik zamyka się w 10 s. Przed zmianą: koszyk do 20 s (E2) |
-| K6 | raport w `docs/reports/` z wartościami (próg i czas bezpiecznika, A, `max_wait_time`, limit czasu sklepu) i regułą każdej, pomiarem przed i po, komendami do powtórzenia |
-| K7 | wejście bezpośrednie: K5 powtórzone z ruchem listingów bezpośrednio na API, także z klientami, którzy rozłączają się po 1 s. Wymagane te same warunki co w K5 |
+| K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy 15 listingach/s przez sklep (poniżej nasycenia sklepu z E5, żeby mierzyć wyszukiwarkę, a nie rendery), z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js` przez `store-checkout`) i z równoległym `load/panel.sh p4`. Wymagane przez całą pauzę, od pierwszej sekundy, bez wyjątku: koszyk i zamówienia w W5 i W6, 0 odpowiedzi 5xx i 0 niewysłanych iteracji kasy, liczba złożonych zamówień nie mniejsza niż 95% przebiegu bez pauzy; listingi 503 albo strona R3 najpóźniej po T + 3 s; po wznowieniu listingi pełne w 10 s. Raport podaje rozkład w 5-sekundowych przedziałach i maksimum, nie tylko percentyle przebiegu, oraz najwięcej zajętych wątków. Przed zmianą: koszyk do 20 s (E2), zamówienia do 17,6 s (E7) |
+| K6 | raport w `docs/reports/` z wartościami (S, T, M, A, limit Redisa limiterów, limit czasu sklepu, zasoby `store-checkout`) i regułą każdej, pomiarem przed i po, komendami do powtórzenia |
+| K7 | wejście bezpośrednie: K5 powtórzone z ruchem listingów bezpośrednio na API przy 15 i 40 listingach/s (40/s to najwyższe tempo bez błędów z E1, ponad przerób PHP z czekaniem), w każdym także z klientami, którzy rozłączają się po 1 s. Wymagane te same warunki co w K5 dla koszyka i zamówień |
 | K8 | P4 przeciążeniowe PERF-7 (`load/panel.sh p4`) według D10; wyjście: raport `admin-queries-final-2026-11-29.md`, §6, i E4; raport podaje odczyt PostgreSQL na przebieg według zapytań |
+| K9 | zawieszony Redis (`docker pause`, 45 s) przy 15 listingach/s i ruchu kasy: koszyk i zamówienia w W5 i W6 przez całą pauzę, rozkład według operacji; odsetek przepuszczeń limiterów bez awarii przy 2 × K1 (D15) |
 
 **Testy w zadaniach**
 
-- Bezpiecznik (test jednostkowy przejść i test integracyjny z niedostępnym Elasticsearchem):
-  - otwarcie po progu;
-  - odpowiedź bez wołania Elasticsearcha;
-  - próba po czasie;
-  - przepuszczenie przy niedostępnym Redisie.
-- API: 503 z `Retry-After`, zdarzenia, brak zdarzenia Sentry.
-- Miejsca panelu:
-  - odmowa przy zajętych miejscach;
-  - zwolnienie po błędzie i po przekroczeniu `statement_timeout`;
-  - blokada transakcyjna.
+- Miejsca (R1, R4; testy integracyjne na prawdziwym systemie plików):
+  - odmowa bez czekania, gdy S miejsc jest zajętych, i bez wołania Elasticsearcha;
+  - czekanie do T i pobranie zwolnionego miejsca, gdy najmłodsze zajęte miejsce ma mniej niż M; odmowa po T;
+  - odmowa od razu, gdy wszystkie zajęte miejsca są starsze niż M;
+  - dwa równoległe żądania przy S = 1 przez FrankenPHP: drugie dostaje odmowę (osobne otwarcia pliku);
+  - zwolnienie po wyjątku wyszukiwarki i po błędzie krytycznym w FrankenPHP: żądanie z miejscem przekracza
+    `memory_limit`, następne pobiera to miejsce;
+  - lista produktów panelu bez miejsca przechodzi na ścieżkę awaryjną bez wołania Elasticsearcha.
+- API: 503 z `Retry-After`, zdarzenie z przyczyną, brak zdarzenia Sentry.
+- Limitery: DSN z limitem z D15 (test konfiguracji kontenera).
+- Miejsca panelu: odmowa przy zajętych miejscach, zwolnienie po błędzie i po przekroczeniu `statement_timeout`.
 - Sklep:
   - `unavailable` dla 5xx, 429, limitu czasu i sieci;
   - render strony i znacznik;
   - limit czasu tylko dla `API_CATALOG_URL`.
 - Panel: komunikat przeciążenia w `aria-live` i ponowienie.
-- Chart: reguła `CatalogDegraded`.
+- Chart: reguły Traefika `store-checkout` (render i test szablonu), reguła `CatalogDegraded`.
 
 ## Ryzyka
 
-- **Bezpiecznik zależy od Redisa.** Przy awarii Redisa i jednocześnie wyszukiwarki ochrona znika (fail open).
-  Rekomenduję to świadomie, jak dla limiterów; alternatywą jest stan w pamięci procesu, którego tryb klasyczny bez APCu
-  nie ma.
-- **Faza wykrycia trzyma wątki przez kilka sekund.** Mierzy to K5.
+- **Reguła M nie była mierzona.** E10 sprawdza ją przed implementacją; wybór przy niespełnieniu wraca do właściciela.
+- **`store-checkout` serwuje paczki JS wszystkich stron.** Koszt dla jego pętli zdarzeń mierzy K2.
+- **Miejsca są w podzie.** Z replikami API liczba równoczesnych wywołań wyszukiwarki rośnie z podami; PERF-5 przelicza
+  S, M i A.
 - **Wartości lokalne trzeba potwierdzić na serwerze (PERF-9).** CPU serwera jest około 3 razy wolniejsze, a sterta
   Elasticsearcha 1 GiB obniża próg bezpiecznika pamięci z E1.
 - **Zawieszony PostgreSQL trzyma wątki do `statement_timeout` także na ścieżce koszyka.** Epik tego nie izoluje, bo baza
   jest wspólna dla wszystkich ścieżek.
+- **Budżet pamięci sklepu.** `store-checkout` bierze pamięć z obecnego budżetu sklepu, więc `store` dostaje mniej i
+  wcześniej trafi na limit przy przeciążeniu renderów (D16).
 
 ## Dokumentacja razem z kodem
 
 - komentarze `Caddyfile`;
-- `docs/features/admin-queries/spec.md` (miejsca, rodzaj blokady);
+- `docs/features/admin-queries/spec.md` (miejsca panelu);
+- `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
 - runbook `infra/k8s/README.md` (alert, zapytania);
 - `docs/features/performance-program/plan.md` („Status”).
