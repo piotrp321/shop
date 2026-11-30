@@ -149,8 +149,8 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
   statyczne buildów sklepu i panelu: to treść niezależna od danych (adres obrazu wynika z sumy pliku, pliki builda są
   z obrazu aplikacji). Ustawień Cloudflare nie widać z repo, więc zamknięcie potwierdza sonda dwóch adresów przez
   Cloudflare: API i strony głównej sklepu. Cache Varnisha i sklepu czyści generator (`storefront:cache:purge-all`).
-  Pula `cache.sitemap` (mapa strony, ważna godzinę) jest plikowa, osobna w każdym podzie `api`, więc czyści ją `open`
-  w każdym z nich przed sprawdzeniem; bez tego `load/smoke.js` czytałby produkty starego katalogu.
+  Granice porcji mapy strony to opublikowana wersja w bazie (`catalog_sitemap_cut`), którą generator tnie na końcu
+  (`catalog:sitemap:cut`, po reindeksie), więc `load/smoke.js` czyta produkty nowego katalogu bez czyszczenia czegokolwiek.
 - `make -C infra/k8s status` pokazuje, czy sklep jest zamknięty, blokadę i jej posiadacza, Job `demo-data-run` i jego
   stan, aktywne Joby i to, czy sekret puli zdjęć został.
 
@@ -240,8 +240,7 @@ operację, host i profil, tak jak `generate`. Jest idempotentny. Przebieg:
 2. **Sekret puli zdjęć** pozostawiony (zabity `generate`) jest usuwany, gdy żaden Job nie działa.
 3. **Odmowy bez dalszych zmian:** brak Joba `demo-data-run` albo Job inny niż `Complete` (np. po nowym `generate`,
    który przerwano po usunięciu Joba poprzedniego przebiegu).
-4. **Sprawdzenia** (każde nieudane: kod 1, sklep zamknięty). Pula `cache.sitemap` wyczyszczona w każdym podzie `api`
-   (`bin/console cache:pool:clear`); żaden indeks bazy `shop` nie jest nieważny (`pg_index.indisvalid`, `indisready`);
+4. **Sprawdzenia** (każde nieudane: kod 1, sklep zamknięty). Żaden indeks bazy `shop` nie jest nieważny (`pg_index.indisvalid`, `indisready`);
    alias katalogu wskazuje dokładnie jeden indeks, który ma dokumenty, stan klastra Elasticsearcha nie jest `red`, nie
    ma indeksów bez aliasu po przebudowie; Job z zawieszonego CronJoba `load` (niżej) wykonuje `load/smoke.js` na
    usługach klastra. Dane sprawdza już generator: `demo-data:verify` jest ostatnim krokiem `bin/generate-demo`, a Job
@@ -478,7 +477,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 5. `open` odmawia bez zmian przy aktywnym Jobie (z tym samym wyjątkiem co `generate`), bez Joba `demo-data-run`
    i z Jobem innym niż `Complete`; usuwa pozostawiony sekret puli zdjęć; po nieudanym sprawdzeniu (nieważny indeks, alias na zero albo wiele indeksów, stan
    `red`, indeks bez aliasu, nieudany Job `load`) kończy się kodem 1 z regułą na miejscu; po udanych sprawdzeniach
-   czyści pulę `cache.sitemap` w każdym podzie `api` przed Jobem `load`, usuwa regułę i kończy kodem 0 po „otwarty”
+   uruchamia Job `load`, usuwa regułę i kończy kodem 0 po „otwarty”
    od każdego adresu sondy; sonda bez „otwarty” to kod 1, a ponowne `open` kończy otwarcie. `open` odmawia bez zmian
    także przy blokadzie innego przebiegu i, wołany z `DEMO_DATA_LOCK_TOKEN`, bez blokady z tym tokenem.
    Blokada: `generate` zakłada ją po `tak` przed pierwszą zmianą i trzyma razem z `open`, który woła, a `open` ręczny

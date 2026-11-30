@@ -11,8 +11,6 @@ dokumentem roboczym: po ukończeniu epiku usuń go.
 | 2 | ONCALL-2 | |
 | 3 | ONCALL-3 | |
 
-Stan epiku prowadzonego przez AO jest w `ao status`, a plan usuwa `FINALIZE`.
-
 Kontrakt między ONCALL-1 (`verdict.py`) a ONCALL-2 (`oncall.py`) to słownik sygnałów punktu kontrolnego:
 
 ```text
@@ -82,7 +80,7 @@ Kontrakt między ONCALL-1 (`verdict.py`) a ONCALL-2 (`oncall.py`) to słownik sy
       ],
       "risk": "STANDARD",
       "depends_on": ["ONCALL-2"],
-      "paths": [".claude/skills/oncall/SKILL.md", "CLAUDE.md", "docs/features/agentic-software-house/plan.md"],
+      "paths": [".claude/skills/oncall/SKILL.md", "CLAUDE.md"],
       "parallel_with": []
     }
   ]

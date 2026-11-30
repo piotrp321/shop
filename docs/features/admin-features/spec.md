@@ -279,6 +279,11 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
   może go użyć. Separator U+001F nie występuje w polach (numer, e-mail i imię i nazwisko odrzucają znaki sterujące)
   ani we fragmencie (400), więc fragment nie może przejść przez granicę pól: wynik jest taki sam jak dopasowanie
   w którymkolwiek polu osobno, bez fałszywych trafień.
+- Fragment, z którego pg_trgm nie wyciąga żadnego trygramu (żadne słowo wzorca nie daje trzech znaków
+  razem z dopełnieniem: `#!#`, `---`, `a--`, `1..`; `a.b`, `ab-cd` i `@wp.pl` trygram mają), bierze kandydatów z indeksu
+  GIN bigramów na `ordering_text_bigrams(lower(…))` tego samego wyrażenia (`ordering_order_search_bigrams_idx`); warunek dokładny `LIKE` zostaje, na wyrażeniu, którego indeks trigramów nie
+  dopasowuje. Wynik jest ten sam co bez indeksu (`docs/features/admin-queries/spec.md`, „Wyszukiwanie zamówień
+  i klientów”).
 - Weryfikacja: test funkcjonalny porównuje wyniki z dopasowaniem w każdym polu osobno, także dla fragmentów
   sklejających koniec jednego pola z początkiem następnego (bez trafienia); test integracyjny na reprezentatywnych
   danych (co najmniej 100 000 zamówień w bazie testowej, po `ANALYZE`) sprawdza `EXPLAIN`: `Bitmap Index Scan` na tym
@@ -352,7 +357,7 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
     nowy `next_batch`, więc nie przetwarza partii drugi raz ani nie wysyła drugiej wiadomości;
   - partia trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym
     odstępem, potem wiadomość trafia do `failed` z logiem `error`, przebieg zostaje bez `finished_at`, a stan indeksu
-    naprawia `catalog:reindex` (zapisane w `apps/api/CLAUDE.md`);
+    naprawia `catalog:reindex` (zapisane w skillu `messaging`);
   - `catalog:seed-demo` czyści `catalog_category_redirect`, `catalog_category_reindex` i kolejkę `jobs` (`DELETE FROM
     messenger_messages WHERE queue_name IN ('outbox', 'jobs')`), jak inne seedy swoje kolejki;
   - transport `jobs` (Doctrine, `queue_name=jobs`) konsumuje `worker-commands` w compose i chartcie razem z `payment_simulator`, `scheduled` i `promotions`; wzorzec
@@ -397,11 +402,12 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
 - `ordering:read-models:rebuild` (sekcja 1) przebudowuje tabelę; `ordering:seed-demo` ją czyści.
 - Indeksy: `(last_order_at DESC, customer_id)`, `(lower(full_name), customer_id)`, `(order_count DESC, customer_id)`,
   `(paid_gross DESC, customer_id)` (migracja tabeli) i dwa GIN trigram na `lower(email)` i `lower(full_name)`
-  (osobna migracja nietransakcyjna, `CONCURRENTLY`).
+  (osobna migracja nietransakcyjna, `CONCURRENTLY`) oraz dwa GIN bigramów (`ordering_text_bigrams(lower(email))`,
+  `ordering_text_bigrams(lower(full_name))`) dla fragmentu, z którego pg_trgm nie wyciąga żadnego trygramu.
 
 ### API (`openapi-admin.json`, tag `Customers`, `VIEW_CUSTOMERS`: `admin`, `support`)
 
-- `GET /admin/customers?q=&sort=&after=&perPage=`: fragment e-maila albo imienia i nazwiska (3–100 znaków, trigram),
+- `GET /admin/customers?q=&sort=&after=&perPage=`: fragment e-maila albo imienia i nazwiska (3–100 znaków, trigram albo bigramy),
   sort z sekcji 3 (`q` łączy się tylko z `-lastOrderAt`), `total`. Element: `customerId, email, fullName,
   orderCount, paidGross, currency, lastOrderAt`.
 - `GET /admin/customers/{customerId}`: kontakt (e-mail, imię i nazwisko, telefon z najnowszego zamówienia),
@@ -539,5 +545,5 @@ klienta, RODO (usunięcie konta i anonimizacja).
   serwerze bez znaczenia.
 - **Okno wypełnienia**: od migracji do końca `app:backfill` (Job po rolloucie) pulpit, kolejki stanów i klienci
   pokazują niepełne dane; przy 50 mln zamówień przebudowa trwa długo, ale jest poprawna przy ruchu i wznawialna.
-- **Koszt zapisu przy składaniu zamówienia**: indeksy `ordering_order` (jeden GIN trigram i dwa pod sort po kwocie)
+- **Koszt zapisu przy składaniu zamówienia**: indeksy `ordering_order` (GIN trigram i GIN bigramów fragmentu oraz dwa pod sort po kwocie)
   i upsert `ordering_customer` wydłużają `PlaceOrder`; mierzy to test obciążeniowy checkoutu (`load/`).

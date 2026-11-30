@@ -1,6 +1,6 @@
 # CART-FIXES: poprawki po epiku CART
 
-Epik poprawek po punkcie 6 „Zakresu MVP” (epik CART). Uwagi `Minor` z raportu `/integration` epiku CART, każda
+Epik poprawek po punkcie 6 „Zakresu MVP” (epik CART). Uwagi `Minor` z raportu integracji epiku CART, każda
 w osobnym issue. Działanie koszyka opisuje `docs/features/cart/spec.md`; ta specyfikacja opisuje tylko zmiany.
 
 Issues: #88, #80, #81, #82, #83, #84, #85

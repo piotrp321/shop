@@ -17,8 +17,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Entity]
 #[ORM\Table(name: 'ordering_customer')]
 // The sorts of the list: the migration makes the first column descending, which the mapping cannot express, and adds
-// the trigram indexes of lower(email) and lower(full_name) for the search, which the mapping does not know
-// (expressions only, so the schema tools ignore them). The index of the sort by name is (lower(full_name),
+// the trigram and the bigram indexes of lower(email) and lower(full_name) for the search, which the mapping does not
+// know (expressions only, so the schema tools ignore them). The index of the sort by name is (lower(full_name),
 // customer_id): the schema tools read back only its plain column, so it is mapped as that, or the diff would drop it.
 #[ORM\Index(name: 'ordering_customer_last_order_at_idx', columns: ['last_order_at', 'customer_id'])]
 #[ORM\Index(name: 'ordering_customer_name_idx', columns: ['customer_id'])]

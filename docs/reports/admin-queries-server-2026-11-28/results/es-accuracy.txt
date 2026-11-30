@@ -1,0 +1,7 @@
+root documents in ES: 10000191 | products in PG: 10000191
+termos: ES total 129661 vs PG 129661; first page same position 26/26, same set 26/26
+zupa: ES total 86235 vs PG 86235; first page same position 26/26, same set 26/26
+bagażnik: ES total 86443 vs PG 86443; first page same position 26/26, same set 26/26
+ravotar: ES total 30141 vs PG 30141; first page same position 26/26, same set 26/26
+skała: ES total 103072 vs PG 103072; first page same position 26/26, same set 26/26
+nurkowania: ES total 129826 vs PG 129826; first page same position 26/26, same set 26/26

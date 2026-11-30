@@ -1,0 +1,6 @@
+20:40:56 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 6.7 s. 
+20:41:28 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 2.2 s. 
+20:42:02 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 3.3 s. 
+20:42:34 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 2.3 s. 
+20:43:07 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 2.3 s. 
+20:43:40 0  [OK] The sitemap was cut: 1000 boundaries, 10000191 products, 2.5 s. 

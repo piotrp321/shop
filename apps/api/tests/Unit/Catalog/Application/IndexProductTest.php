@@ -173,6 +173,6 @@ final class IndexProductTest extends TestCase
 
     private static function snapshot(string $id, ProductStatus $status = ProductStatus::Published): ProductSearchSnapshot
     {
-        return new ProductSearchSnapshot($id, 'Buty biegowe', 'buty-biegowe', 'Lekkie', self::MAIN_ID, [], [[self::MAIN_ID]], null, ['Buty'], [], [['id' => self::VARIANT_ID, 'values' => []]], $status);
+        return new ProductSearchSnapshot($id, 'Buty biegowe', 'buty-biegowe', 'Lekkie', self::MAIN_ID, [], [[self::MAIN_ID]], null, ['Buty'], [], [['id' => self::VARIANT_ID, 'values' => []]], $status, 0, 1);
     }
 }

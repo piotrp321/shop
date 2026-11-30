@@ -99,6 +99,8 @@ spec:
         - |
           bin/console doctrine:migrations:migrate --no-interaction
           bin/console catalog:search-index:setup
+          # The boundaries of the chunks of the sitemap, published before the new API starts (docs/features/admin-queries/spec.md).
+          bin/console catalog:sitemap:cut
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
       {{- include "shop.envFromSecret" .root | nindent 6 }}

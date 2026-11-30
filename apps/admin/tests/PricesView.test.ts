@@ -8,6 +8,7 @@ import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import { Select } from "@/components/ui/select";
 import { useAuthStore, type StaffMe } from "@/stores/auth";
 import { SEARCH_DEBOUNCE_MS } from "@/prices/usePriceList";
+import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import PricesView from "@/views/PricesView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -166,6 +167,21 @@ describe("PricesView", () => {
     expect(row.get("[data-testid=vat]").text()).toMatch(/^2,61\s*zł$/);
     expect(row.get("[data-testid=vat-rate]").text()).toBe("5%");
     expect(row.find("[data-testid=outdated]").exists()).toBe(false);
+  });
+
+  it("says in a live region that the list comes from the database when the API says it degraded, and says nothing otherwise", async () => {
+    serve({ pages: { "": { items: [item("Przewodnik Tatry")], next: null } } });
+    wrapper = await mountView();
+    expect(page().get("[data-testid=degraded-notice]").text()).toBe("");
+    wrapper.unmount();
+
+    serve({ pages: { "": { items: [item("Przewodnik Tatry")], next: null, degraded: true } } });
+    wrapper = await mountView();
+
+    const notice = page().get("[data-testid=degraded-notice]");
+    expect(notice.text()).toBe(DEGRADED_MESSAGE);
+    expect(notice.attributes("aria-live")).toBe("polite");
+    expect(page().findAll("[data-testid=product-row]")).toHaveLength(1);
   });
 
   it("shows a row per variant under the name of its product, with the label in the 'Wariant' column", async () => {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
@@ -139,6 +140,7 @@ const ids = (kind: string, ...parts: number[]) => `${idPrefix}-${kind}-${parts.j
         <div class="flex items-center gap-1">
           <Input
             data-testid="axis-name"
+            :maxlength="utf16MaxLength(30)"
             class="max-w-xs"
             :model-value="axis"
             :readonly="readOnly"
@@ -146,7 +148,6 @@ const ids = (kind: string, ...parts: number[]) => `${idPrefix}-${kind}-${parts.j
             :aria-describedby="errorsAt(`variantAxes[${position}]`).length > 0 ? ids('axis-error', position) : undefined"
             :aria-label="`Nazwa osi ${position + 1}`"
             placeholder="Nazwa osi, np. Kolor"
-            maxlength="30"
             @update:model-value="emit('setAxis', position, String($event ?? ''))"
           />
           <template v-if="!readOnly">
@@ -269,13 +270,13 @@ const ids = (kind: string, ...parts: number[]) => `${idPrefix}-${kind}-${parts.j
           >
             <Input
               data-testid="variant-value"
+              :maxlength="utf16MaxLength(40)"
               class="min-w-32"
               :model-value="value"
               :readonly="readOnly"
               :aria-invalid="errorsAt(`variants[${index}].values[${position}]`).length > 0 ? 'true' : undefined"
               :aria-describedby="errorsAt(`variants[${index}].values[${position}]`).length > 0 ? ids('value-error', index, position) : undefined"
               :aria-label="`${axisLabel(position)}, wariant ${index + 1}`"
-              maxlength="40"
               @update:model-value="emit('setValue', index, position, String($event ?? ''))"
             />
             <p

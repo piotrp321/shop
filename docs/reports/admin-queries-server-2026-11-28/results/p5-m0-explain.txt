@@ -1,0 +1,28 @@
+SET
+Subquery Scan on t  (cost=3913265.94..4238792.32 rows=50081 width=16) (actual time=7814.200..10167.397 rows=1000.00 loops=1)
+  Filter: ((t.rn % '10000'::bigint) = 0)
+  Rows Removed by Filter: 9999191
+  Buffers: shared hit=10324 read=2295752, temp read=48940 written=48997
+  I/O Timings: shared read=2077.207, temp read=110.173 write=119.715
+  ->  WindowAgg  (cost=3913265.94..4088549.37 rows=10016197 width=24) (actual time=7811.838..9852.079 rows=10000191.00 loops=1)
+        Window: w1 AS (ORDER BY catalog_product.id ROWS UNBOUNDED PRECEDING)
+        Storage: Memory  Maximum Storage: 17kB
+        Buffers: shared hit=10324 read=2295752, temp read=48940 written=48997
+        I/O Timings: shared read=2077.207, temp read=110.173 write=119.715
+        ->  Sort  (cost=3913265.92..3938306.41 rows=10016197 width=16) (actual time=7811.273..8500.628 rows=10000191.00 loops=1)
+              Sort Key: catalog_product.id
+              Sort Method: external merge  Disk: 195808kB
+              Buffers: shared hit=10324 read=2295752, temp read=48940 written=48997
+              I/O Timings: shared read=2077.207, temp read=110.173 write=119.715
+              ->  Seq Scan on catalog_product  (cost=0.00..2406234.97 rows=10016197 width=16) (actual time=67.270..5437.360 rows=10000191.00 loops=1)
+                    Buffers: shared hit=10321 read=2295752
+                    I/O Timings: shared read=2077.207
+Planning:
+  Buffers: shared hit=439 read=97
+  I/O Timings: shared read=3.136
+Planning Time: 4.078 ms
+JIT:
+  Functions: 7
+  Options: Inlining true, Optimization true, Expressions true, Deforming true
+  Timing: Generation 0.294 ms (Deform 0.065 ms), Inlining 46.124 ms, Optimization 10.068 ms, Emission 11.487 ms, Total 67.973 ms
+Execution Time: 10194.277 ms

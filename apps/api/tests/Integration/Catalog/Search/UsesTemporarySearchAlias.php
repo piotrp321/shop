@@ -73,6 +73,43 @@ trait UsesTemporarySearchAlias
     }
 
     /**
+     * @return list<string> the indexes the published alias (<alias>-published) points to, sorted
+     */
+    protected function publishedAliasTargets(): array
+    {
+        return $this->targetsOf($this->alias().'-published');
+    }
+
+    /**
+     * The filter of the published alias on the given index, null when the alias has none or is not on the index.
+     *
+     * @return array<mixed>|null
+     */
+    protected function publishedAliasFilter(string $index): ?array
+    {
+        $response = self::esClient()->indices()->getAlias(['index' => $index, 'name' => $this->alias().'-published']);
+        \assert($response instanceof Elasticsearch);
+        $filter = self::esValue($response->asArray(), $index, 'aliases', $this->alias().'-published', 'filter');
+
+        return \is_array($filter) ? $filter : null;
+    }
+
+    /**
+     * The value at the nested keys of a decoded response, null when any level is missing.
+     */
+    protected static function esValue(mixed $data, string|int ...$keys): mixed
+    {
+        foreach ($keys as $key) {
+            if (!\is_array($data) || !\array_key_exists($key, $data)) {
+                return null;
+            }
+            $data = $data[$key];
+        }
+
+        return $data;
+    }
+
+    /**
      * @return list<string>
      */
     private function targetsOf(string $alias): array

@@ -1,0 +1,87 @@
+SET
+BEGIN
+off|off|off
+Limit  (cost=366390.89..366390.95 rows=26 width=532) (actual time=4601.881..4605.565 rows=26.00 loops=1)
+  Buffers: shared hit=3386 read=128491, temp read=2360 written=2767
+  I/O Timings: shared read=12215.986, temp read=3.223 write=16.423
+  CTE m
+    ->  Gather  (cost=5965.25..360646.06 rows=94174 width=71) (actual time=213.432..4474.375 rows=129826.00 loops=1)
+          Workers Planned: 2
+          Workers Launched: 2
+          Buffers: shared hit=3380 read=128491
+          I/O Timings: shared read=12215.986
+          ->  Parallel Bitmap Heap Scan on catalog_product p  (cost=4965.25..350228.66 rows=39239 width=71) (actual time=206.575..4492.124 rows=43275.33 loops=3)
+                Recheck Cond: ((name)::text ~~* '%nurkowania%'::text)
+                Rows Removed by Index Recheck: 108959
+                Heap Blocks: exact=18003 lossy=23975
+                Buffers: shared hit=3380 read=128491
+                I/O Timings: shared read=12215.986
+                Worker 0:  Heap Blocks: exact=18116 lossy=23892
+                Worker 1:  Heap Blocks: exact=18161 lossy=23860
+                ->  Bitmap Index Scan on catalog_product_name_trgm_idx  (cost=0.00..4941.70 rows=94174 width=0) (actual time=204.660..204.660 rows=129826.00 loops=1)
+                      Index Cond: ((name)::text ~~* '%nurkowania%'::text)
+                      Index Searches: 1
+                      Buffers: shared hit=3340 read=2484
+                      I/O Timings: shared read=119.576
+  ->  Sort  (cost=5744.82..5980.26 rows=94174 width=532) (actual time=4598.210..4598.213 rows=26.00 loops=1)
+        Sort Key: m.name, m.id
+        Sort Method: top-N heapsort  Memory: 30kB
+        Buffers: shared hit=3386 read=128491, temp read=2360 written=2767
+        I/O Timings: shared read=12215.986, temp read=3.223 write=16.423
+        ->  WindowAgg  (cost=3060.62..3060.66 rows=94174 width=532) (actual time=4552.983..4567.481 rows=129826.00 loops=1)
+              Window: w1 AS ()
+              Storage: Disk  Maximum Storage: 11065kB
+              Buffers: shared hit=3380 read=128491, temp read=2360 written=2767
+              I/O Timings: shared read=12215.986, temp read=3.223 write=16.423
+              ->  CTE Scan on m  (cost=0.00..1883.48 rows=94174 width=524) (actual time=213.435..4516.766 rows=129826.00 loops=1)
+                    Storage: Disk  Maximum Storage: 11064kB
+                    Buffers: shared hit=3380 read=128491, temp written=1383
+                    I/O Timings: shared read=12215.986, temp write=7.350
+Planning:
+  Buffers: shared hit=453 read=61
+  I/O Timings: shared read=3.210
+Planning Time: 5.181 ms
+JIT:
+  Functions: 15
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.630 ms (Deform 0.376 ms), Inlining 0.000 ms, Optimization 0.672 ms, Emission 9.045 ms, Total 10.348 ms
+Execution Time: 4617.980 ms
+Aggregate  (cost=360971.10..360971.11 rows=1 width=8) (actual time=121.406..126.207 rows=1.00 loops=1)
+  Buffers: shared hit=3377 read=12691
+  I/O Timings: shared read=7.361
+  CTE m
+    ->  Gather  (cost=5965.25..360646.06 rows=94174 width=4) (actual time=84.388..121.996 rows=10001.00 loops=1)
+          Workers Planned: 2
+          Workers Launched: 2
+          Buffers: shared hit=3377 read=12691
+          I/O Timings: shared read=7.361
+          ->  Parallel Bitmap Heap Scan on catalog_product p  (cost=4965.25..350228.66 rows=39239 width=4) (actual time=74.398..106.647 rows=3493.00 loops=3)
+                Recheck Cond: ((name)::text ~~* '%nurkowania%'::text)
+                Rows Removed by Index Recheck: 14243
+                Heap Blocks: exact=309 lossy=3429
+                Buffers: shared hit=3377 read=12691
+                I/O Timings: shared read=7.361
+                Worker 0:  Heap Blocks: exact=295 lossy=2873
+                Worker 1:  Heap Blocks: exact=267 lossy=2983
+                ->  Bitmap Index Scan on catalog_product_name_trgm_idx  (cost=0.00..4941.70 rows=94174 width=0) (actual time=76.027..76.027 rows=129826.00 loops=1)
+                      Index Cond: ((name)::text ~~* '%nurkowania%'::text)
+                      Index Searches: 1
+                      Buffers: shared hit=3340 read=2484
+                      I/O Timings: shared read=5.706
+  ->  Limit  (cost=0.00..200.02 rows=10001 width=4) (actual time=86.137..120.904 rows=10001.00 loops=1)
+        Buffers: shared hit=3340 read=6238
+        I/O Timings: shared read=6.278
+        ->  CTE Scan on m  (cost=0.00..1883.48 rows=94174 width=4) (actual time=84.392..118.570 rows=10001.00 loops=1)
+              Storage: Memory  Maximum Storage: 441kB
+              Buffers: shared hit=3340 read=6238
+              I/O Timings: shared read=6.278
+Planning:
+  Buffers: shared read=4
+  I/O Timings: shared read=0.220
+Planning Time: 0.403 ms
+JIT:
+  Functions: 14
+  Options: Inlining false, Optimization false, Expressions true, Deforming true
+  Timing: Generation 0.584 ms (Deform 0.092 ms), Inlining 0.000 ms, Optimization 0.458 ms, Emission 5.444 ms, Total 6.486 ms
+Execution Time: 126.424 ms
+ROLLBACK

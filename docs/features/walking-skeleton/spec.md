@@ -392,7 +392,8 @@ unieważniania cache sklepu na tych samych zdarzeniach. Wariant nieznany Catalog
 Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
 
 **Indeksy i alias**
-- Aplikacja czyta i zapisuje przez alias (`products` w dev, `test_products` w testach, z parametru). Alias wskazuje
+- Aplikacja zapisuje przez alias (`products` w dev, `test_products` w testach, z parametru), a sklep czyta wyszukiwaniem
+  przez jego alias z filtrem `<alias>-published` (`docs/features/search/spec.md`, M9). Alias wskazuje
   dokładnie jeden fizyczny indeks `<alias>_<UTC rrrrmmddggmmssmmm>_<6 znaków hex>`, więc kolejne przebudowy nie
   kolidują nazwami.
 - `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie; `SEARCH_SHARDS` inne niż 1 jest odrzucane;
@@ -800,7 +801,7 @@ Next.js 16 (App Router), React, TypeScript w trybie strict, domyślnie Server Co
 
 - Server Components, renderowane przy każdym żądaniu. Odczyty przez Varnish (`API_CATALOG_URL`, `http://varnish`,
   wygenerowany klient): strona produktów dla `page` (na `/c/` dla kategorii wskazanej ścieżką slugów w drzewie),
-  oferty strony, a drzewo kategorii raz na żądanie dla nagłówka, metadanych i strony (szczegóły: `apps/store/CLAUDE.md`).
+  oferty strony, a drzewo kategorii raz na żądanie dla nagłówka, metadanych i strony (szczegóły: skill `store-caching`).
 - Nagłówek z menu działów zbudowanym z drzewa kategorii (zamiast lewej kolumny z drzewem).
 - Siatka produktów: kafel (`card`) ze zdjęciem i nazwą. Responsywnie 2, 3 albo 4 kolumny.
 - Paginacja (`pagination`): linki „Poprzednia” i „Następna” w adresach strony (`/c/<ścieżka>?page=n`).

@@ -53,8 +53,8 @@ parameters:
     app.search.request_timeout: 2.0
     # Bulk writes, index creation and refresh.
     app.search.long_request_timeout: 30.0
-    # Sitemap of the products (spec: docs/features/seo/spec.md): products per chunk, and the most rows that reading one
-    # chunk takes from the database (drafts count).
+    # Sitemap of the products (specs: docs/features/seo/spec.md, docs/features/admin-queries/spec.md): products per chunk,
+    # and the most rows that reading one chunk takes from the database (drafts count).
     app.sitemap.chunk_size: 10000
     app.sitemap.row_limit: 50000
     # Products per batch of the chain that reindexes a category subtree (ReindexCategoryBatchHandler).
@@ -91,9 +91,6 @@ parameters:
     # The inventory with the reason for each route: the specification, "Limity czasu w bazie". A new route that reads a
     # whole table belongs here; one that is bounded by a limit or an index does not.
     app.database_timeouts.long_routes:
-        - catalog_backoffice_products
-        - inventory_backoffice_stock
-        - pricing_backoffice_prices
         - ordering_backoffice_orders
         - ordering_backoffice_customers
         - catalog_sitemap_product_chunks
@@ -235,6 +232,22 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
+    # The product list of the panel (spec admin-queries, "Zapytanie panelu" and D12, D14): the alias `products` (drafts too).
+    App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource:
+        arguments:
+            $client: '@app.search.client'
+            $alias: '%app.search.alias%'
+
+    App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus:
+        arguments:
+            $client: '@app.search.client'
+            $alias: '%app.search.alias%'
+
+    # The database behind the index when it cannot answer: the source of before, through two places at once at most.
+    App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource:
+        arguments:
+            $database: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
+
     App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock:
         arguments:
             $alias: '%app.search.alias%'
@@ -256,9 +269,13 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
-    App\Catalog\Infrastructure\Persistence\Doctrine\CachingSitemapProductSource:
+    App\Catalog\Application\Query\ListSitemapProductsHandler:
         arguments:
-            $inner: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'
+            $chunkSize: '%app.sitemap.chunk_size%'
+
+    App\Catalog\Application\Command\SitemapCutter:
+        arguments:
+            $chunkSize: '%app.sitemap.chunk_size%'
 
     # The logs of a token that cannot be verified (an error each, from the caller's input) go to the `security` channel,
     # which neither the Sentry handler nor the `fingers_crossed` buffer of `prod` takes (config/packages/monolog.yaml;
@@ -357,11 +374,15 @@ services:
     App\Catalog\Application\Port\SearchIndexRebuildLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock'
     App\Catalog\Application\Port\CatalogReset: '@App\Catalog\Infrastructure\Demo\DbalCatalogReset'
     App\Catalog\Application\Port\DemoCatalogSource: '@App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource'
-    App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
+    App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource'
+    App\Catalog\Application\Port\ProductIndexStatus: '@App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus'
     App\Catalog\Application\Port\ProductEditSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductEditSource'
     App\Catalog\Application\Port\VariantSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalVariantSource'
     App\Catalog\Application\Port\ProductDetailsSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductDetailsSource'
-    App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\CachingSitemapProductSource'
+    App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'
+    App\Catalog\Application\Port\SitemapCuts: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapCuts'
+    App\Catalog\Application\Port\SitemapCutLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSitemapCutLock'
+    App\Catalog\Application\Port\SitemapCutRequests: '@App\Catalog\Infrastructure\Messaging\MessengerSitemapCutRequests'
     App\Catalog\Application\Port\CategoryReindexRuns: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalCategoryReindexRuns'
     App\Catalog\Application\Port\SearchRebuildRuns: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSearchRebuildRuns'
     App\Catalog\Application\Port\SearchRebuildBatches: '@App\Catalog\Infrastructure\Messaging\MessengerSearchRebuildBatches'
@@ -473,6 +494,25 @@ when@test: &test
         App\Tests\Support\SwitchableProductSearch:
             public: true
         App\Catalog\Application\Port\ProductSearch: '@App\Tests\Support\SwitchableProductSearch'
+        # The lists of the panel read the database in the tests (their products are created there only, nothing indexes them):
+        # a test of the index or of the fallback points this at the real source (App\Tests\Support\ProductListFallback).
+        App\Tests\Support\SwitchableBackofficeProductSource:
+            public: true
+        App\Catalog\Application\Port\BackofficeProductSource: '@App\Tests\Support\SwitchableBackofficeProductSource'
+        App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource:
+            public: true
+        App\Catalog\Application\Query\FallbackUsed:
+            public: true
+        App\Catalog\Infrastructure\Search\ProductIndexDefinition:
+            public: true
+            arguments:
+                $replicas: '%app.search.replicas%'
+                $refreshInterval: '%app.search.refresh_interval%'
+                $searchShards: '%env(default::SEARCH_SHARDS)%'
+        # Public, so a test can replace it with a stub that fails.
+        App\Catalog\Application\Port\ProductIndexStatus:
+            alias: App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus
+            public: true
         App\Catalog\Application\Port\ProductSearchSource:
             alias: App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource
             public: true

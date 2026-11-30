@@ -67,6 +67,7 @@ final readonly class InputContractFixtures
         return match ($fixture) {
             self::NONE => [],
             'product' => $this->product(),
+            'productById' => ['id' => $this->product()['productId']],
             'productWrite' => $this->productWrite(),
             'productEdit' => $this->productEdit(),
             'indexedProduct' => $this->indexedProduct(),

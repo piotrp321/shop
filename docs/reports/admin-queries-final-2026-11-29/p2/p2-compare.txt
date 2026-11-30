@@ -1,0 +1,13 @@
+| Grupa | Pomiary (przed / po) | > 2000 ms albo nie 200 (przed / po) | > 500 ms (przed / po) | Mediana pierwszego (przed / po) | Maks. (przed / po) |
+|---|---|---|---|---|---|
+| category | 22 / 22 | 0 / 0 | 6 / 0 | 222 / 59 ms | 758 / 186 ms |
+| combination | 43 / 44 | 15 / 0 | 24 / 0 | 754 / 44 ms | 78063 / 170 ms |
+| customers | 26 / 26 | 0 / 0 | 1 / 0 | 17 / 23 ms | 657 / 342 ms |
+| lists | 4 / 4 | 0 / 0 | 0 / 0 | 33 / 167 ms | 51 / 416 ms |
+| orders | 42 / 42 | 2 / 1 | 2 / 1 | 18 / 33 ms | 5939 / 7354 ms |
+| other | 12 / 12 | 0 / 0 | 0 / 0 | 29 / 78 ms | 126 / 122 ms |
+| phrase | 66 / 66 | 4 / 0 | 8 / 0 | 38 / 54 ms | 13574 / 196 ms |
+| razem | 215 / 216 | 21 / 1 | 41 / 1 | | |
+
+Po zmianie, przypadki z maksimum ponad 500 ms albo statusem innym niż 200:
+- O-frag---- strona 1: pierwszy 7354 ms, maks. 7354 ms, statusy [200], `/api/v1/admin/orders?q=---`

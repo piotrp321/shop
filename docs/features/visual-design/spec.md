@@ -9,7 +9,7 @@ wybór wariantu) zostają bez zmian; zmienia się tylko sposób wyboru wariantu 
 bez zmiany API), a metadane zmieniają tylko nazwę sklepu.
 
 Issues: #97
-Zakres: `apps/store/src/styles`, `apps/store/src/components`, `apps/store/src/catalog`, `apps/store/src/cart`, `apps/store/src/checkout`, `apps/store/src/account`, `apps/store/src/home`, `apps/store/src/api/schema.d.ts`, `apps/store/app`, `apps/store/scripts`, `apps/store/tests`, `apps/store/CLAUDE.md`, `apps/api/src/Catalog`, `apps/api/config/packages/nelmio_api_doc.yaml`, `apps/api/tests/Unit/Catalog`, `apps/api/tests/Functional/Catalog`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Integration/Ordering`, `apps/api/openapi.json`, `apps/api/fixtures`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `infra/docker-compose.yml`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `docs/features/agent-tester-ux/spec.md`, `docs/features/agentic-software-house/plan.md`, `docs/features/product-page/spec.md`, `docs/features/search/spec.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-page-metadata/spec.md`, `docs/features/checkout/spec.md`, `.claude/agents/ux-reviewer.md`, `e2e/tests`, `e2e/support`
+Zakres: `apps/store/src/styles`, `apps/store/src/components`, `apps/store/src/catalog`, `apps/store/src/cart`, `apps/store/src/checkout`, `apps/store/src/account`, `apps/store/src/home`, `apps/store/src/api/schema.d.ts`, `apps/store/app`, `apps/store/scripts`, `apps/store/tests`, `apps/store/CLAUDE.md`, `apps/api/src/Catalog`, `apps/api/config/packages/nelmio_api_doc.yaml`, `apps/api/tests/Unit/Catalog`, `apps/api/tests/Functional/Catalog`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Integration/Ordering`, `apps/api/openapi.json`, `apps/api/fixtures`, `apps/api/phpunit.dist.xml`, `apps/api/CLAUDE.md`, `infra/docker-compose.yml`, `CLAUDE.md`, `README.md`, `docs/vision.md`, `.claude/skills/ui/SKILL.md`, `docs/features/product-page/spec.md`, `docs/features/search/spec.md`, `docs/features/walking-skeleton/spec.md`, `docs/features/catalog-page-metadata/spec.md`, `docs/features/checkout/spec.md`, `e2e/tests`, `e2e/support`
 
 **Zależności.** PRODUCT-PAGE (#93), SEARCH (#94), ORDER-MANAGEMENT (#92: `/konto/zamowienia`), PROMOTIONS (#96:
 oznaczenie „Promocja” i linia Omnibus) i CATALOG-ADMIN (#95, `apps/api/src/Catalog`) są na `main`; wygląd obejmuje
@@ -400,12 +400,12 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
   (podsumowania, pozycje zamówień), `Badge` (status zamówienia), `Label`, `Separator`, `Button` (także jako link
   `variant="link"`). Wybór płatności zostaje natywnym polem `radio` (stylowanym tokenami), bo zachowanie i testy
   opierają się na jego `checked` i `labels`. `app/error.tsx` ma ramę strony 404.
-- Agent UX (D8; VISUAL-DESIGN-10, narzędzia repo) ocenia, w `/sweep` i w `/integration` epików z frontem sklepu, oprócz użyteczności i dostępności także:
+- Weryfikacja interfejsu (D8; skill `ui`, agent `verifier`) przy zmianie frontu sklepu ocenia, oprócz użyteczności i dostępności także:
   responsywność (375, 768 i 1440 px: układ, brak poziomego przewijania, cele dotyku, obrazy w rozmiarze ekranu),
   dostępność (klawiatura, fokus, nazwy, `alt`, kontrast, axe), spójność komponentów (te same przyciski, pola, karty
   i komunikaty na wszystkich ekranach, tylko tokeny) i jakość wizualną (zgodność z „Wybranym kierunkiem” i tokenami,
   hierarchia, odstępy, wyrównanie, kadrowanie zdjęć). Makieta `kierunek.html` jest dla niego ilustracją, nie wzorcem
-  pikselowym. W `/integration` epików z frontem porównuje ekrany sklepu ze zrzutami makiety.
+  pikselowym. Przy zmianie frontu porównuje ekrany sklepu ze zrzutami makiety.
 
 ## Kryteria akceptacji
 
@@ -436,7 +436,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
    `sharp`, bez pliku źródłowego (także bez montowania `/fixtures/images`), przy szerokości ponad kadr i ponad budżet
    skrypt kończy się kodem różnym od 0 z komunikatem (testy).
 9. Wygląd: ekrany sklepu odpowiadają makiecie `kierunek.html` na 1440 i 375 px; zrzuty ekranu sklepu robione
-   `make e2e-agent` zostają w katalogu wyników poza repo; zgodność ocenia agent UX w `/integration` (D8). Pomocnik
+   `make e2e-agent` zostają w katalogu wyników poza repo; zgodność ocenia weryfikacja interfejsu (D8). Pomocnik
    siatki produktów w E2E (`e2e/support/listing.ts`) znajduje kafelki po `data-testid="product-grid"`, nie po poziomie
    nagłówka (na `/` w stanie domyślnym nazwy produktów to `h3`); testy wyboru wariantu na kafelku
    (`e2e/tests/cart-variants.spec.ts`, `e2e/tests/listing-tile-variants.spec.ts`, `e2e/support/variants.ts`, testy
@@ -456,7 +456,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
 13. Dostępność: axe (`@axe-core/playwright`, już w `e2e`) bez naruszeń `serious` i `critical` na stronie głównej,
     listingu, karcie produktu (także z otwartym powiększeniem), koszyku, kasie i stronie 404, na 1440 i 375 px; brak
     poziomego przewijania przy 375 px na tych stronach (`site-header.spec.ts` i nowe testy).
-14. Agent UX: `docs/features/agent-tester-ux/spec.md` i `.claude/agents/ux-reviewer.md` opisują ocenę responsywności,
+14. Skill `ui` opisuje ocenę responsywności,
     dostępności, spójności komponentów i jakości wizualnej z sekcji „Pozostałe ekrany (VISUAL-DESIGN-9) i agent UX (VISUAL-DESIGN-10)”.
 15. Zdjęcia w danych demo (VISUAL-DESIGN-11): w kategorii Kajaki każdy z czterech modeli ma własne zdjęcie; przy
     filtrze „Kolor: zielony” zdjęcie na kafelku pokazuje zielony wariant, a zdjęcie kajaka dwuosobowego pokazuje jeden
@@ -485,8 +485,7 @@ zdjęć. Zakres: kategoria `sporty-wodne/kajaki` i Narty skiturowe Stavro Grań 
 - `README.md` i specyfikacje funkcji (`catalog-page-metadata`, `search`, `product-page`, `checkout`, `walking-skeleton`,
   w tym „Dane demo”: zdjęcia własne produktu i liczba plików zdjęć): nazwa „Worf” i odesłania do tej specyfikacji.
 - `docs/features/visual-design/mockups/README.md`: wskazówki makiety, odstępstwa od danych demo, skrypt zrzutów.
-- `docs/features/agent-tester-ux/spec.md`, `.claude/agents/ux-reviewer.md` i `docs/features/agentic-software-house/plan.md`
-  (krok 9): zakres oceny agenta UX z D8 (VISUAL-DESIGN-10).
+- `.claude/skills/ui/SKILL.md`: zakres oceny interfejsu z D8 (VISUAL-DESIGN-10).
 
 ## Decyzje
 

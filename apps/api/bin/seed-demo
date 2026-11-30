@@ -1,5 +1,5 @@
 #!/bin/sh
-# Loads the demo data: the seeds of the modules in dependency order, then the search index and the caches of the store.
+# Loads the demo data: the seeds of the modules in dependency order, then the search index, the cut of the sitemap and the caches of the store.
 # `make seed` runs it. In prod the seeds refuse to run without --force-reset, so the script passes it there (the
 # caller decides whether wiping data is allowed).
 # The first failing command stops the script with its exit code.
@@ -23,6 +23,10 @@ done
 # The price and stock events of the seeds are acked without reindexing, so the search index is complete (prices and
 # availability) only after this step.
 "$console" catalog:reindex
+
+# The boundaries of the chunks of the sitemap of the products, which the reset above emptied (the endpoint of the chunks has
+# nothing to read until a cut is published).
+"$console" catalog:sitemap:cut
 
 # Then the catalog in both caches of the store.
 "$console" storefront:cache:purge-all

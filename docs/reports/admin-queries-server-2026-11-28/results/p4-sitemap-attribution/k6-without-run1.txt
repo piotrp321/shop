@@ -1,0 +1,16 @@
+time="2026-11-29T12:40:34Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 174 purchasable variants, 96 options, 3 price windows" source=console
+time="2026-11-29T12:40:35Z" level=info msg="setup: 171 variants with at least 2 available units for the cart scenario" source=console
+
+W7 / P4 run
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+panel (mix)           0         0        0        0        0        0%       0      0
+shop listings         2683      14.91    107.9    3899.1   4754.3   1.19%    0      0
+shop carts            3548      19.71    49.5     3356.9   4105.1   0%       0      0
+
+by class
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+shop_listing          2683      14.91    107.9    3899.1   4754.3   1.19%    0      0
+shop_cart_create      887       4.93     38.4     3335.1   4082.2   0%       0      0
+shop_cart_add         887       4.93     60.3     3411.7   4137.4   0%       0      0
+shop_cart_get         887       4.93     41.2     3321.5   4078     0%       0      0
+shop_cart_change      887       4.93     56.2     3308.4   4130.2   0%       0      0

@@ -84,11 +84,11 @@ describe("ProductParameters", () => {
       expect(nameless).toEqual([]);
     });
 
-    it("limits the length of a name to 60 and of a value to 200 characters", () => {
+    it("limits a name and a value to twice their API limits (60 and 200 code points), since an emoji takes two UTF-16 units", () => {
       mountSection();
 
-      expect(names()[0]!.getAttribute("maxlength")).toBe("60");
-      expect(values()[0]!.getAttribute("maxlength")).toBe("200");
+      expect(names()[0]!.getAttribute("maxlength")).toBe("120");
+      expect(values()[0]!.getAttribute("maxlength")).toBe("400");
     });
 
     it("says that the product has no parameters yet when the list is empty", () => {

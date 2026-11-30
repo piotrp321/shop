@@ -21,7 +21,7 @@ name: CI
 
 on:
   pull_request:
-  # Pushes to main and to epic branches (epic/*, to which AO squash-merges task PRs): the required checks
+  # Pushes to main and to epic branches (epic/*): the required checks
   # report on the head of the branch.
   push:
     branches: [main, 'epic/**']
@@ -176,7 +176,7 @@ jobs:
         if: matrix.name == 'k8s' && env.PART_ACTIVE == 'true'
         run: make -C infra/k8s check
 
-      # The script test suites (CI scripts, Claude Code skills, AO hooks, rulesets), found by location by
+      # The script test suites (CI scripts, Claude Code skills, worktree stack scripts, tools, E2E helpers), found by location by
       # script-tests.sh, so a new skill needs no change here. They run in the background next to the steps below;
       # `Wait for the script tests` at the end reports them. A tooling-only change runs only these.
       - name: Skill and CI script tests in the background

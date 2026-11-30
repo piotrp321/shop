@@ -96,6 +96,17 @@ describe("sitemapIndexResponse", () => {
     expect(await response.text()).toBe("");
   });
 
+  it("answers 503 no-store and logs the 503 of the API that has no cut of the chunks yet (Retry-After), never an empty map", async () => {
+    const stub = stubApi(
+      () => new Response(JSON.stringify({ type: "about:blank", title: "Service Unavailable", status: 503 }), { status: 503, headers: { "Content-Type": "application/problem+json", "Retry-After": "30" } }),
+    );
+    const response = await sitemapIndexResponse();
+    expectUnavailable(response);
+    expect(await response.text()).toBe("");
+    expect(stub).toHaveBeenCalledTimes(1);
+    expect(logged).toHaveBeenCalledWith(expect.stringContaining("status 503"));
+  });
+
   it("answers 503 no-store and logs a network error", async () => {
     stubApi(() => Promise.reject(new TypeError("fetch failed")));
     expectUnavailable(await sitemapIndexResponse());

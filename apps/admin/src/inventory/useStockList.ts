@@ -188,6 +188,7 @@ export function useStockList(categories?: CategoryLookup) {
     loaded: pager.loaded,
     error: pager.error,
     forbidden: pager.forbidden,
+    degraded: pager.degraded,
     hasPrevious: pager.hasPrevious,
     hasNext: pager.hasNext,
     pageNumber: pager.pageNumber,

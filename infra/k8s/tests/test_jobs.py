@@ -60,11 +60,17 @@ class JobNamesTest(unittest.TestCase):
 
 
 class JobCommandsTest(unittest.TestCase):
-    def test_migrate_migrates_then_sets_up_the_index(self):
+    def test_migrate_migrates_then_sets_up_the_index_then_cuts_the_sitemap(self):
+        """The cut of the sitemap chunks (docs/features/admin-queries/spec.md, "Granice mapy strony") is published before the new
+        version of the API starts, so the endpoint of the chunks has a version to read from its first request; it needs the table
+        the migrations make. The Job is `sh -ec`: a failing cut fails the Job."""
         line = command_line(by_logical("prod", "Job")["migrate"])
         self.assertIn("doctrine:migrations:migrate --no-interaction", line)
         self.assertIn("catalog:search-index:setup", line)
+        self.assertIn("bin/console catalog:sitemap:cut", line)
         self.assertLess(line.index("doctrine:migrations:migrate"), line.index("catalog:search-index:setup"))
+        self.assertLess(line.index("catalog:search-index:setup"), line.index("catalog:sitemap:cut"))
+        self.assertIn("-ec", containers(by_logical("prod", "Job")["migrate"])[0]["command"])
 
     def test_purge_caches(self):
         self.assertIn("storefront:cache:purge-all", command_line(by_logical("prod", "Job")["purge-caches"]))
@@ -107,8 +113,8 @@ class CronJobTest(unittest.TestCase):
         for case in ("prod-backup", "ci"):
             crons = by_logical(case, "CronJob")
             # load (tests/test_load_cronjob.py), demo-data (tests/test_demo_data.py) and reindex (tests/test_reindex.py) are in every profile.
-            expected = {"cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "backup", "backup-verify", "restore", "load", "demo-data",
-                        "reindex"}
+            expected = {"cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-cut", "backup", "backup-verify", "restore", "load",
+                        "demo-data", "reindex"}
             self.assertEqual(expected, set(crons), case)
             cron = crons["cart-purge-expired"]
             self.assertEqual("0 * * * *", cron["spec"]["schedule"])
@@ -177,6 +183,59 @@ class RateLimitCheckTest(unittest.TestCase):
         template = (REPO / "infra/k8s/charts/shop/templates/rate-limit-check.yaml").read_text()
         self.assertIn(".Values.rateLimitCheck.schedule", template)
         self.assertNotIn("*/5", template, "the schedule is not typed into the template")
+
+
+class SitemapCutCronJobTest(unittest.TestCase):
+    """docs/features/admin-queries/spec.md, "Granice mapy strony": the CronJob that cuts the sitemap chunks every hour, so a version is
+    at most an hour old while it runs (the Job of the deployment cuts first, the worker when a chunk overflows)."""
+
+    CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
+
+    def cron(self, case):
+        return by_logical(case, "CronJob")["sitemap-cut"]
+
+    def test_it_is_in_every_profile_hourly_with_the_schedule_of_the_values_and_never_suspended(self):
+        for case in self.CASES:
+            cron = self.cron(case)
+            self.assertEqual("20 * * * *", cron["spec"]["schedule"], case)
+            self.assertEqual("Europe/Warsaw", cron["spec"]["timeZone"], case)
+            self.assertEqual(1, wave(cron), case)
+            self.assertFalse(cron["spec"].get("suspend", False), case)
+            self.assertEqual(["bin/console", "catalog:sitemap:cut"], containers(cron)[0]["command"], case)
+
+    def test_runs_do_not_overlap_and_a_run_that_is_far_behind_is_ended(self):
+        for case in self.CASES:
+            spec = self.cron(case)["spec"]
+            self.assertEqual("Forbid", spec["concurrencyPolicy"], case)
+            self.assertEqual(1, spec["successfulJobsHistoryLimit"], case)
+            self.assertEqual(3, spec["failedJobsHistoryLimit"], case)
+            # The next run is an hour away and the command only reads and writes one row: no retry of the Job, the deadline is long
+            # (10 s at 10 million products, minutes under load) but ends a run that hangs.
+            self.assertEqual(0, spec["jobTemplate"]["spec"]["backoffLimit"], case)
+            self.assertEqual(1800, spec["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
+            self.assertEqual("Never", pod_spec(self.cron(case))["restartPolicy"], case)
+
+    def test_it_runs_the_image_and_the_environment_of_the_api_with_the_resources_of_a_job(self):
+        for case in self.CASES:
+            api = containers(by_logical(case, "Deployment")["api"])[0]
+            purge = containers(by_logical(case, "CronJob")["cart-purge-expired"])[0]
+            container = containers(self.cron(case))[0]
+            self.assertEqual(api["image"], container["image"], case)
+            self.assertEqual(purge["env"], container["env"], case)
+            self.assertEqual(purge["envFrom"], container["envFrom"], case)
+            self.assertEqual(purge["resources"], container["resources"], case)
+            self.assertEqual("sitemap-cut", container["name"], case)
+        self.assertTrue(containers(self.cron("prod"))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"))
+
+    def test_the_schedule_is_a_value_of_the_chart(self):
+        values = (REPO / "infra/k8s/charts/shop/values.yaml").read_text()
+        self.assertRegex(values, r'(?m)^sitemapCut:\n(?:\s*#.*\n)*  schedule: "20 \* \* \* \*"\n  timeZone: Europe/Warsaw$')
+        schema = json.loads((REPO / "infra/k8s/charts/shop/values.schema.json").read_text())
+        self.assertIn("sitemapCut", schema["required"])
+        self.assertEqual(["schedule", "timeZone"], schema["properties"]["sitemapCut"]["required"])
+        template = (REPO / "infra/k8s/charts/shop/templates/sitemap-cut.yaml").read_text()
+        self.assertIn(".Values.sitemapCut.schedule", template)
+        self.assertIn(".Values.sitemapCut.timeZone", template)
 
 
 class MessagingCronJobsTest(unittest.TestCase):

@@ -1,0 +1,41 @@
+
+W7 / P4 run
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+panel (mix)           1601      5.34     30.2     161.9    185.3    0%       0      0
+
+by class
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+products_default      130       0.43     142.3    190.8    197.1    0%       0      0
+products_deep         63        0.21     155.1    179.6    183.4    0%       0      0
+products_phrase_none  31        0.1      20.3     30.1     32.3     0%       0      0
+products_phrase_type  51        0.17     37.8     49       60.1     0%       0      0
+products_phrase_brand 32        0.11     38.8     51.5     53.1     0%       0      0
+products_phrase_common59        0.2      43.6     81.3     98.4     0%       0      0
+products_phrase_twochar50        0.17     24.8     80.6     92.8     0%       0      0
+products_phrase_punct 12        0.04     19.1     26.3     27.8     0%       0      0
+products_phrase_polish29        0.1      22.3     48.5     50.2     0%       0      0
+products_category_small47        0.16     29.2     39.7     41.2     0%       0      0
+products_category_medium53        0.18     32.1     37.8     38.9     0%       0      0
+products_category_big 49        0.16     37.1     52.2     61.2     0%       0      0
+products_category_department48        0.16     38.8     57.7     61.9     0%       0      0
+products_combo        94        0.31     31.8     46       50.3     0%       0      0
+products_drafts       34        0.11     46.2     137      140.8    0%       0      0
+products_no_images    25        0.08     35.9     51.4     60.9     0%       0      0
+prices                67        0.22     50.5     169.8    173.5    0%       0      0
+stock                 67        0.22     33       155.7    163.3    0%       0      0
+orders_default        95        0.32     22       31.4     32.9     0%       0      0
+orders_status         32        0.11     21.4     35.9     39       0%       0      0
+orders_deep           28        0.09     20.8     33.2     42.9     0%       0      0
+orders_fragment       59        0.2      86.9     150.2    157.5    0%       0      0
+orders_punct          12        0.04     18.1     223.4    228.4    0%       0      0
+orders_number_email   34        0.11     20.9     30.5     35.6     0%       0      0
+orders_range          24        0.08     24.5     33.2     37.9     0%       0      0
+orders_refunds        21        0.07     20.6     31.1     33.7     0%       0      0
+customers_default     44        0.15     22.1     31.5     31.8     0%       0      0
+customers_deep        18        0.06     25.1     37.5     41.7     0%       0      0
+customers_fragment    58        0.19     35.8     62.3     68.8     0%       0      0
+customers_punct       16        0.05     24.8     63       65.4     0%       0      0
+discount_codes        36        0.12     24.7     41       56.3     0%       0      0
+promotions            20        0.07     23.7     33.2     37.8     0%       0      0
+dashboard             53        0.18     27.7     50.7     58.4     0%       0      0
+categories_counts     10        0.03     33.9     40.3     40.6     0%       0      0

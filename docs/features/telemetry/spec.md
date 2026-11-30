@@ -1,6 +1,6 @@
 # TELEMETRY: telemetria Claude Code w lokalnym stosie na Macu
 
-Krok 18 planu Agentic Software House (`docs/features/agentic-software-house/plan.md`), część 2, komponent „Metryki
+Krok 18 planu Agentic Software House (pod tagiem `ash-v1-final`), część 2, komponent „Metryki
 i evale” ADR `docs/adr/agentic-software-house.md`. Część 1 (pomiar epiku z bazy AO, alarmy, decyzje
 optymalizacyjne) to METRICS (#496). Epik podłącza do lokalnego stosu telemetrii na Macu wykonawców AO i sesje
 interaktywne Claude Code. Każdy punkt danych z wykonawcy ma przypisany epik, zadanie i rodzaj zadania. Stos
@@ -346,7 +346,7 @@ Python 3.9+, wyłącznie biblioteka standardowa (stała adresu i lista zmiennych
 
 ### R8. Sesja natywna: epik, zadanie, model i subagent
 
-Epik prowadzony natywnie (`docs/features/ash-v1/spec.md`, T1–T4) eksportuje przez blok z `telemetry.py snippet`
+Epik prowadzony natywnie (ASH 1.0, tag `ash-v1-final`) eksportuje przez blok z `telemetry.py snippet`
 w `~/.claude/settings.json` (krok użytkownika, sprawdzany `telemetry.py check`). Eksportuje sesja uruchomiona po
 wklejeniu bloku; sesja otwarta wcześniej nie ma punktów w stosie. Punkty nie mają `shop.epic` ani `shop.task`:
 ustawienie użytkownika objęłoby wszystkie równoległe sesje, a subagenci działają w procesie sesji prowadzącej, więc
@@ -354,7 +354,7 @@ nie mają własnych atrybutów zasobu. Sesja CLI (`claude`) ma `service_name="cl
 Sesja aplikacji desktop (karta Code) ma `service_name="claude-code-desktop"` (`job` tak samo) i nie ma `shop_source`:
 atrybutów z `OTEL_RESOURCE_ATTRIBUTES` ustawień jej zasób nie dostaje, więc filtr po `service_name="claude-code"` albo
 `shop_source` jej nie obejmuje, a epik rozpoznaje się wyłącznie po `session_id`. Powiązanie daje rekord METRICS epiku
-(`docs/features/metrics/spec.md`, „Epik natywny”):
+(`tools/metrics` pod tagiem `ash-v1-final`):
 
 - **Epik:** `session_id` sesji z pliku przebiegu `~/.local/state/shop-metrics/runs/<epik>.json` (`sessions[].id`, sesja
   prowadząca i sesje wznowione), wymienione też w rekordzie jako `sessions`; przedział czasu to `started_at` do

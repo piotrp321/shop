@@ -7,6 +7,7 @@ import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import { Select } from "@/components/ui/select";
 import { SEARCH_DEBOUNCE_MS } from "@/inventory/useStockList";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
+import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import InventoryView from "@/views/InventoryView.vue";
 import type { WithOptionalTotal } from "./listPage";
 
@@ -130,6 +131,21 @@ describe("InventoryView", () => {
     expect(cells(rows[0]!)).toEqual(["10", "4", "6", "Dostępny"]);
     expect(cells(rows[1]!)).toEqual(["3", "3", "0", "Niedostępny"]);
     expect(cells(rows[2]!)).toEqual(["9", "4", "5", "Ostatnie sztuki"]);
+  });
+
+  it("says in a live region that the list comes from the database when the API says it degraded, and says nothing otherwise", async () => {
+    serve({ pages: { "": { items: [item("Bidon")], next: null } } });
+    wrapper = await mountView();
+    expect(page().get("[data-testid=degraded-notice]").text()).toBe("");
+    wrapper.unmount();
+
+    serve({ pages: { "": { items: [item("Bidon")], next: null, degraded: true } } });
+    wrapper = await mountView();
+
+    const notice = page().get("[data-testid=degraded-notice]");
+    expect(notice.text()).toBe(DEGRADED_MESSAGE);
+    expect(notice.attributes("aria-live")).toBe("polite");
+    expect(page().findAll("[data-testid=stock-row]")).toHaveLength(1);
   });
 
   it("shows the level as a Badge in the colour of the level", async () => {

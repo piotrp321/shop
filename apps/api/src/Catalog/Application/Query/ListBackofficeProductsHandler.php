@@ -49,10 +49,11 @@ final readonly class ListBackofficeProductsHandler
                 new ProductCategoryRef($summary['mainCategoryId'], $summary['mainCategoryName']),
                 $summary['variantCount'],
                 null === $summary['imageKey'] ? null : SizedImage::view($this->imageUrls, ImageSize::Thumbnail, $summary['imageKey'], $summary['imageAlt'] ?? ''),
-                $summary['updatedAt'],
+                // The moment of the page, like the name: the position of the row in the sort, of the document the page came from.
+                $product->updatedAt,
             );
         }
 
-        return new BackofficeProductList($items, $page->next, $page->total);
+        return new BackofficeProductList($items, $page->next, $page->total, $page->degraded);
     }
 }

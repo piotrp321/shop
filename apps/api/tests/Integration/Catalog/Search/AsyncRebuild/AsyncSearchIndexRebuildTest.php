@@ -102,6 +102,8 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $target = $this->maintenance->activeIndex();
         self::assertNotSame($previous, $target);
         self::assertFalse($this->indexExists($previous), 'The previous index was deleted.');
+        self::assertSame([$target], $this->aliasTargetsOf('test_products-published'), 'The finalization moved the published alias with the alias.');
+        self::assertSame([$target], $this->aliasTargetsOf('test_products'));
         self::assertSame($ids, $this->indexedIds());
     }
 
@@ -536,20 +538,27 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         self::assertTrue($this->indexExists($run->targetIndex));
     }
 
-    public function testARunStartedBeforeTheDocumentVersionExistedGoesOnAfterTheDeploymentAndSwitchesTheAlias(): void
+    public function testARunOnAnIndexWithoutADocumentVersionFailsAsAnIndexOfVersionOneAndTheAliasStays(): void
     {
-        // The first deployment of the document version during a run: its index has no document_version.
-        $ids = $this->createProducts(3);
+        // An index without _meta.document_version holds the documents of version 1; this code writes version 2, so the
+        // run ends like one on an index of another version, without a write into the index and without a switch.
+        $this->createProducts(3);
+        $previous = $this->maintenance->activeIndex();
         $this->command('catalog:reindex')->execute(['--async' => true, '--batch-size' => '2']);
         $run = $this->runs->active(AsyncProductSearchIndexRebuild::DOCUMENT_TYPE);
         self::assertNotNull($run);
         IndexMeta::setDocumentVersion($this->client(), $run->targetIndex, null);
 
+        $es = new HookedMaintenance($this->maintenance);
+        $es->beforeWrite = static function (): void {
+            self::fail('A batch wrote into an index without a document version.');
+        };
+        $this->batchOf($es, $this->transport('indexing')->getSent()[0]);
         $this->work();
 
-        self::assertSame(SearchRebuildStatus::Succeeded, $this->runs->get($run->id)?->status);
-        self::assertSame($run->targetIndex, $this->maintenance->activeIndex());
-        self::assertSame($ids, $this->indexedIds());
+        self::assertSame(SearchRebuildStatus::Failed, $this->runs->get($run->id)?->status);
+        self::assertSame($previous, $this->maintenance->activeIndex());
+        self::assertFalse($this->indexExists($run->targetIndex), 'the failed run left its index behind');
     }
 
     public function testTheBatchSizeOutsideItsRangeIsRefused(): void
@@ -696,6 +705,17 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         }
 
         return $ids;
+    }
+
+    /**
+     * @return list<string> the indexes the alias points to
+     */
+    private function aliasTargetsOf(string $alias): array
+    {
+        $response = $this->client()->indices()->getAlias(['name' => $alias]);
+        \assert($response instanceof Elasticsearch);
+
+        return array_map(strval(...), array_keys($response->asArray()));
     }
 
     private function indexExists(string $index): bool

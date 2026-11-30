@@ -130,7 +130,7 @@ Trzy warstwy cache, każda z jasną rolą:
   tagów obiektów ani nie przechodzą przez cache Varnisha: 10 000 tagów nie mieści się w nagłówku, a odpowiedzi
   przy dowolnych kluczach wypychałyby z Varnisha katalog. Świeżość daje krótki `max-age` (5 min), a koszt odczytu jest
   ograniczony (limit wierszy zakresu). Lista porcji (`/api/v1/sitemap/product-chunks`) ma tag `catalog` i jest
-  cache'owana jak reszta katalogu; granice porcji liczy API najwyżej raz na godzinę na instancję (pula cache API).
+  cache'owana jak reszta katalogu; granice porcji liczy poza żądaniem komenda `catalog:sitemap:cut` (przy wdrożeniu, co godzinę i po przepełnieniu porcji), a endpoint czyta opublikowaną wersję.
 
 ## Kontrakt API między aplikacjami
 
@@ -473,16 +473,16 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
 
 ## Praca z agentami AI
 
-- Każda funkcja przechodzi drogę: specyfikacja → plan → implementacja → review → CI. Specyfikacja zostaje
-  w `docs/features/` i opisuje aktualne działanie funkcji, plan jest usuwany po jej ukończeniu.
+- Funkcja większa niż drobna poprawka ma specyfikację ze sprawdzalnymi wymaganiami, a każda zmiana przechodzi
+  implementację, niezależny przegląd i CI. Specyfikacja zostaje w `docs/features/` i opisuje aktualne działanie
+  funkcji, plan jest usuwany po jej ukończeniu.
 - Dokumentacja zawsze opisuje stan obecny, bez dziennika zmian. To, co usuwamy z projektu,
   usuwamy też z dokumentacji.
 - Granic architektury pilnują narzędzia (Deptrac, PHPStan, ESLint, tsc) w `make check` i w CI, a nie zaufanie
   do modelu.
-- Zadania z planu realizują natywni subagenci Claude Code prowadzeni przez główną sesję
-  (`docs/adr/agentic-software-house.md`): zadanie ma implementację i niezależne review, a PR przechodzi CI. Zasady
-  pracy są w `CLAUDE.md`.
+- Pracę prowadzi główna sesja Claude Code ze skillami projektu, a niezależną weryfikację robią natywny przegląd
+  kodu i agent `verifier` (`docs/adr/agentic-software-house.md`). Zasady pracy są w `CLAUDE.md`.
 - Agenci pracują lokalnie, na pełnym stosie w Dockerze.
 - Zasady wspólne są w głównym `CLAUDE.md`, zasady konkretnej aplikacji w jej własnym `CLAUDE.md`,
   żeby agent pracujący nad frontem nie dostawał w kontekście zasad Doctrine i odwrotnie.
-- Raport z każdego PR podaje czas pracy i zużycie modelu, żeby koszt pracy z AI był widoczny.
+- Koszt pracy z AI (czas, zużycie modelu) jest widoczny w lokalnej telemetrii Claude Code i analizowany na żądanie.

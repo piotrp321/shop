@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { Eye, EyeOff } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { useRoute, useRouter } from "vue-router";
@@ -29,7 +30,6 @@ import { useAuthStore } from "@/stores/auth";
 
 const SHORT_DESCRIPTION_LIMIT = 500;
 const DESCRIPTION_LIMIT = 5000;
-const BRAND_LIMIT = 60;
 
 // What a failed action moves the focus to: the first error mark or field marked invalid, in the order of the document;
 // a disabled field cannot take focus, and a read-only one (the locked slug) cannot be corrected, so its message is the target.
@@ -364,7 +364,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-name"
                     v-model="data.name"
                     data-testid="name"
-                    maxlength="200"
+                    :maxlength="utf16MaxLength(200)"
                     :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
@@ -383,7 +383,7 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-brand"
                     v-model="data.brand"
                     data-testid="brand"
-                    :maxlength="BRAND_LIMIT"
+                    :maxlength="utf16MaxLength(60)"
                     :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
@@ -433,8 +433,8 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-description"
                     v-model="data.shortDescription"
                     data-testid="short-description"
+                    :maxlength="utf16MaxLength(500)"
                     rows="4"
-                    :maxlength="SHORT_DESCRIPTION_LIMIT"
                     :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"
@@ -456,8 +456,8 @@ const statusLabels = { draft: "Szkic", published: "Opublikowany" } as const;
                     id="product-long-description"
                     v-model="data.description"
                     data-testid="description"
+                    :maxlength="utf16MaxLength(5000)"
                     rows="10"
-                    :maxlength="DESCRIPTION_LIMIT"
                     :readonly="readOnly"
                     :aria-invalid="invalid ? 'true' : undefined"
                     :aria-describedby="describedBy"

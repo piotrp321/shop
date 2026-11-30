@@ -25,6 +25,7 @@
     "backup",
     "alerts",
     "cartPurge",
+    "sitemapCut",
     "rateLimitCheck",
     "queueCheck",
     "orderExpiry",
@@ -633,6 +634,23 @@
       }
     },
     "cartPurge": {
+      "type": "object",
+      "required": [
+        "schedule",
+        "timeZone"
+      ],
+      "properties": {
+        "schedule": {
+          "type": "string",
+          "minLength": 1
+        },
+        "timeZone": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "sitemapCut": {
       "type": "object",
       "required": [
         "schedule",

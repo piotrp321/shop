@@ -1,0 +1,42 @@
+case                                         page  before(2g)  noisy-run  now  status (max ms of the runs)
+P-term-termos.name                           p1       7379      17994      4916  200  FAIL
+P-term-type-late.name                        p1       2204       4750      1589  200
+P-term-brand-common.name                     p1      15272      67259     13574  200  FAIL
+P-term-brand-mid.name                        p1      10651      26245      7493  200  FAIL
+P-term-word-correlated.name                  p1       7850      12622      4199  200  FAIL
+P-combo-small-cat+common.name                p1       9004      25280      9667  200  FAIL
+P-combo-late-leaf+type.name                  p1       3368       6500      1628  200
+P-combo-mid-cat+brand.name                   p1       8520      31059      8329  200  FAIL
+P-combo-no-images+brand.name                 p1      87052     209757     78063  500  FAIL
+P-combo-no-images+dept.name                  p1       6552       9279      5023  200  FAIL
+P-combo-no-images+dept.name                  p2       6183       1609       858  200
+P-combo-drafts+dept.name                     p1       4500       6819      3966  200  FAIL
+P-combo-drafts+dept.name                     p2       4272       6435      3840  200  FAIL
+P-combo-dept+brand-common.name               p1      11113      59009      8397  200  FAIL
+P-combo-dept+word-correlated.name            p1       3316      10335      2654  200  FAIL
+P-combo-dept+type-early.name                 p1       2525       2031      1618  200
+P-combo-small-cat+common.-updatedAt          p1      12107      14746      9162  200  FAIL
+P-combo-late-leaf+type.-updatedAt            p1       5736       2975      2105  200  FAIL
+P-combo-late-leaf+type.-updatedAt            p2       3013        562       435  200
+P-combo-mid-cat+brand.-updatedAt             p1      12822      15679      8254  200  FAIL
+P-combo-no-images+brand.-updatedAt           p1       4703       3138      1276  200
+P-combo-no-images+dept.-updatedAt            p1       7572       1535       860  200
+P-combo-no-images+dept.-updatedAt            p2       6811       1304       834  200
+P-combo-drafts+dept.-updatedAt               p1       4190       5794      3753  200  FAIL
+P-combo-drafts+dept.-updatedAt               p2      13001       7793      3834  200  FAIL
+P-combo-dept+brand-common.-updatedAt         p1      22089      16887      8993  200  FAIL
+P-combo-dept+word-correlated.-updatedAt      p1       4289      10544      2779  200  FAIL
+P-combo-dept+type-early.-updatedAt           p1       2857       4272      1759  200
+O-frag-#!#                                   p1      13315      19015      5918  200  FAIL
+O-frag----                                   p1       6198      12629      5939  200  FAIL
+C-frag-#!#                                   p1       2602       1931       657  200
+C-frag----                                   p1       2190       1034       374  200
+
+group lists        measurements   4  over 2000 or not 200: 0  max 51 ms
+group category     measurements  22  over 2000 or not 200: 0  max 758 ms
+group phrase       measurements  66  over 2000 or not 200: 4  max 13574 ms
+group combination  measurements  43  over 2000 or not 200: 15  max 78063 ms
+group orders       measurements  42  over 2000 or not 200: 2  max 5939 ms
+group customers    measurements  26  over 2000 or not 200: 0  max 657 ms
+group other        measurements  12  over 2000 or not 200: 0  max 126 ms
+total 215 measurements; 21 over 2000 ms or not 200 (before, PG 2 GiB: 32 of 187)

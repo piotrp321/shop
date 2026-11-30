@@ -1,0 +1,239 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Catalog\Infrastructure\Search;
+
+use App\Catalog\Application\Query\BackofficeProduct;
+use App\Catalog\Application\Query\ProductCursor;
+use App\Catalog\Application\Query\ProductSort;
+use App\Catalog\Application\Search\SearchIndexError;
+use App\Catalog\Application\Search\SearchIndexOutdated;
+use App\Catalog\Application\Search\SearchUnavailable;
+use App\Catalog\Domain\Category\CategoryPath;
+use App\Catalog\Domain\Product\ProductStatus;
+use App\Shared\Domain\BoundedCount;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
+use Elastic\Elasticsearch\Client;
+
+/**
+ * The pages and the counts of the product list of the panel from the search index, on the alias `products` (drafts too;
+ * docs/features/admin-queries/spec.md, "Zapytanie panelu"): only filters, no scoring, sorted by `[name_order | updated_at,
+ * id]` in the direction of the sort and paged with `search_after`, so the cost of a page does not depend on how deep it is.
+ * The rows are the same as those of DbalBackofficeProductSource, with the same cursor (the position after a product by its
+ * name or the moment of its last change, and its id): the key `name_order` of the cursor is computed here from the name in
+ * the cursor with the same {@see ProductNameOrder} that writes it to the index, so a cursor issued by either source works on
+ * the other. The name and the moment of a row are those of the document the position was taken from, not of the database,
+ * so the cursor made of the last row is that document's position even when the database has a newer name; only the tax
+ * class, which the document does not hold, is read from the database (by the ids of the page).
+ *
+ * The index is checked against the current definition first: an index of an older one has no fields to filter and sort
+ * by, and the query would silently find nothing ({@see SearchIndexOutdated}).
+ *
+ * It is not the port: the rows of a page for the panel come with `summaries` of the database, which the caller adds.
+ */
+final readonly class ElasticsearchBackofficeProductSource
+{
+    private const int MICROSECONDS = 1_000_000;
+
+    public function __construct(
+        private Client $client,
+        private string $alias,
+        private ProductIndexDefinition $definition,
+        private Connection $connection,
+    ) {
+    }
+
+    /**
+     * @return list<BackofficeProduct> at most $limit products in the order of the sort, the ones after the cursor
+     *
+     * @throws \InvalidArgumentException when $limit is under 1 or the cursor is of another sort
+     * @throws SearchUnavailable
+     * @throws SearchIndexError
+     * @throws SearchIndexOutdated
+     */
+    public function page(?string $term, ?CategoryPath $category, ?ProductStatus $status, ?ProductCursor $after, ProductSort $sort, int $limit, bool $withoutImages = false): array
+    {
+        if ($limit < 1) {
+            throw new \InvalidArgumentException('The page limit must be at least 1.');
+        }
+        if (null !== $after && $after->sort !== $sort) {
+            throw new \InvalidArgumentException('The cursor is of another sort.');
+        }
+        $this->assertCurrentDefinition();
+
+        $direction = $sort->isDescending() ? 'desc' : 'asc';
+        $body = [
+            'size' => $limit,
+            'track_total_hits' => false,
+            '_source' => ['name'],
+            'docvalue_fields' => ['updated_at'],
+            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+            'sort' => [[$sort->byUpdatedAt() ? 'updated_at' : 'name_order' => ['order' => $direction]], ['id' => ['order' => $direction]]],
+        ];
+        if (null !== $after) {
+            $body['search_after'] = [$after->value instanceof \DateTimeImmutable ? self::microseconds($after->value) : ProductNameOrder::of($after->value), $after->id];
+        }
+
+        $hits = $this->hitsOf($this->search('search the product list', $body));
+        $taxClasses = $this->taxClassesOf($hits);
+
+        $products = [];
+        foreach ($hits as $id => $hit) {
+            // A product the database no longer has (the index is behind a deletion) has no tax class: it is not listed.
+            if (!isset($taxClasses[$id])) {
+                continue;
+            }
+            $products[] = new BackofficeProduct($id, $hit['name'], $taxClasses[$id], $hit['updatedAt']);
+        }
+
+        return $products;
+    }
+
+    /**
+     * How many products match the filters of {@see page()}, whatever the cursor: counted up to $limit, with the semantics of
+     * BoundedCount (the index counts exactly up to $limit + 1 matches).
+     *
+     * @throws SearchUnavailable
+     * @throws SearchIndexError
+     * @throws SearchIndexOutdated
+     */
+    public function count(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages = false, int $limit = 10_000): BoundedCount
+    {
+        $this->assertCurrentDefinition();
+
+        $response = $this->search('count the product list', [
+            'size' => 0,
+            'track_total_hits' => $limit + 1,
+            '_source' => false,
+            'query' => ['bool' => ['filter' => self::filters($term, $category, $status, $withoutImages)]],
+        ]);
+        $total = \is_array($response['hits'] ?? null) && \is_array($response['hits']['total'] ?? null) ? ($response['hits']['total']['value'] ?? null) : null;
+        if (!\is_int($total)) {
+            throw new SearchIndexError('Elasticsearch returned a count response without a total.');
+        }
+
+        return BoundedCount::ofRowsRead(min($total, $limit + 1), $limit);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private static function filters(?string $term, ?CategoryPath $category, ?ProductStatus $status, bool $withoutImages): array
+    {
+        $filters = [];
+        if (null !== $term) {
+            // The grams of the name in lower case, one position after another: the name has the phrase as a part of it,
+            // like `name ILIKE '%phrase%'` (the characters of a pattern have no meaning in either).
+            $filters[] = ['match_phrase' => ['name.ng' => ['query' => $term]]];
+        }
+        if (null !== $category) {
+            // The category and its subcategories: the field holds the main and the additional categories with their ancestors.
+            $ids = $category->ancestorIds();
+            $filters[] = ['term' => ['category_ancestor_ids' => $ids[array_key_last($ids)]->toString()]];
+        }
+        if (null !== $status) {
+            $filters[] = ['term' => ['status' => $status->value]];
+        }
+        if ($withoutImages) {
+            $filters[] = ['term' => ['has_images' => false]];
+        }
+
+        return $filters;
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function search(string $operation, array $body): array
+    {
+        /** @var array<string, mixed> $response */
+        $response = ElasticsearchErrorClassifier::request($operation, fn () => $this->client->search(['index' => $this->alias, 'body' => $body]))->asArray();
+
+        return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $response
+     *
+     * @return array<string, array{name: string, updatedAt: \DateTimeImmutable}> by product id, in the order of the hits
+     */
+    private function hitsOf(array $response): array
+    {
+        $hits = \is_array($response['hits'] ?? null) ? ($response['hits']['hits'] ?? null) : null;
+        if (!\is_array($hits)) {
+            throw new SearchIndexError('Elasticsearch returned a search response without hits.');
+        }
+
+        $rows = [];
+        foreach ($hits as $hit) {
+            $id = \is_array($hit) ? ($hit['_id'] ?? null) : null;
+            $name = \is_array($hit) && \is_array($hit['_source'] ?? null) ? ($hit['_source']['name'] ?? null) : null;
+            $moments = \is_array($hit) && \is_array($hit['fields'] ?? null) ? ($hit['fields']['updated_at'] ?? null) : null;
+            $moment = \is_array($moments) ? ($moments[0] ?? null) : null;
+            if (!\is_string($id) || !\is_string($name) || !\is_int($moment)) {
+                throw new SearchIndexError('A hit of the product list has no id, name or moment of change.');
+            }
+            $rows[$id] = ['name' => $name, 'updatedAt' => self::moment($moment)];
+        }
+
+        return $rows;
+    }
+
+    /**
+     * @param array<string, mixed> $hits
+     *
+     * @return array<string, string> the tax class of each product the database has, by id
+     */
+    private function taxClassesOf(array $hits): array
+    {
+        if ([] === $hits) {
+            return [];
+        }
+
+        $classes = [];
+        foreach ($this->connection->fetchAllKeyValue('SELECT id, tax_class FROM catalog_product WHERE id = ANY(CAST(:ids AS uuid[]))', ['ids' => '{'.implode(',', array_keys($hits)).'}'], ['ids' => ParameterType::STRING]) as $id => $class) {
+            \assert(\is_string($id) && \is_string($class));
+            $classes[$id] = $class;
+        }
+
+        return $classes;
+    }
+
+    /**
+     * @throws SearchIndexOutdated when an index behind the alias was built from another definition
+     */
+    private function assertCurrentDefinition(): void
+    {
+        $mappings = ElasticsearchErrorClassifier::request('read the mapping of the product index', fn () => $this->client->indices()->getMapping(['index' => $this->alias, 'filter_path' => '*.mappings._meta']))->asArray();
+        if ([] === $mappings) {
+            throw new SearchIndexOutdated('The product index has no mapping to check.');
+        }
+        foreach ($mappings as $index => $mapping) {
+            $hash = \is_array($mapping) && \is_array($mapping['mappings'] ?? null) && \is_array($mapping['mappings']['_meta'] ?? null) ? ($mapping['mappings']['_meta']['definition_hash'] ?? null) : null;
+            if ($hash !== $this->definition->hash()) {
+                throw new SearchIndexOutdated(\sprintf('The index "%s" was built from another index definition. Run catalog:reindex to rebuild it with the current one.', $index));
+            }
+        }
+    }
+
+    private static function microseconds(\DateTimeImmutable $moment): int
+    {
+        return (int) $moment->format('U') * self::MICROSECONDS + (int) $moment->format('u');
+    }
+
+    private static function moment(int $microseconds): \DateTimeImmutable
+    {
+        $seconds = intdiv($microseconds, self::MICROSECONDS);
+        $rest = $microseconds - $seconds * self::MICROSECONDS;
+        if ($rest < 0) {
+            --$seconds;
+            $rest += self::MICROSECONDS;
+        }
+
+        return new \DateTimeImmutable('@'.$seconds)->modify(\sprintf('+%d microseconds', $rest));
+    }
+}

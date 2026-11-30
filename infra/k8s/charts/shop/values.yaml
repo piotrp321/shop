@@ -131,6 +131,12 @@ cartPurge:
   schedule: "0 * * * *"
   timeZone: Europe/Warsaw
 
+# The CronJob sitemap-cut (docs/features/admin-queries/spec.md, "Granice mapy strony"): every hour it cuts the chunks of the sitemap
+# of the products (bin/console catalog:sitemap:cut) and publishes the boundaries the endpoints read, so a version is at most an hour old.
+sitemapCut:
+  schedule: "20 * * * *"
+  timeZone: Europe/Warsaw
+
 # The CronJob rate-limit-check (docs/features/abuse-limits/spec.md, L12): every five minutes it checks that the Redis of the rate limiters
 # takes a write. The alert RateLimitsOff (templates/00-alerts.yaml) fires when no run has succeeded for 17 minutes (three periods of this
 # schedule and two minutes for the start of a pod), so a longer period needs a longer threshold there.

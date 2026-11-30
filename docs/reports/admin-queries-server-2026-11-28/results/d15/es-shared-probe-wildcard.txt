@@ -1,0 +1,82 @@
+P-default.name                             p1 cold    11 ms max    12 ms med   11.0 ms | p2 max    11 ms med   11.0 ms | total 10001+
+P-cat-small.name                           p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 20
+P-cat-mid.name                             p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     2 ms med    2.0 ms | total 10001+
+P-cat-big-early.name                       p1 cold     3 ms max     8 ms med    3.0 ms | p2 max     2 ms med    1.0 ms | total 10001+
+P-cat-big-late.name                        p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     2 ms med    2.0 ms | total 10001+
+P-cat-department.name                      p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     2 ms med    2.0 ms | total 10001+
+P-cat-mostly-additional.name               p1 cold     2 ms max     3 ms med    2.0 ms | p2 max     3 ms med    2.0 ms | total 10001+
+P-term-none.name                           p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-rare.name                           p1 cold    10 ms max    10 ms med    2.0 ms | p2 max     7 ms med    1.0 ms | total 10001+
+P-term-termos.name                         p1 cold    19 ms max    19 ms med    5.0 ms | p2 max    16 ms med    1.0 ms | total 10001+
+P-term-very-common-a.name                  p1 cold    32 ms max   187 ms med    5.0 ms | p2 max   181 ms med    6.0 ms | total 10001+
+P-term-very-common-b.name                  p1 cold   139 ms max   583 ms med   13.0 ms | p2 max   641 ms med   14.0 ms | total 10001+
+P-term-two-rare.name                       p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-two-other.name                      p1 cold    59 ms max    59 ms med    2.0 ms | p2 - | total 0
+P-term-two-common.name                     p1 cold    36 ms max   227 ms med    6.0 ms | p2 max   247 ms med    6.0 ms | total 10001+
+P-term-punct-1.name                        p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-punct-2.name                        p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-punct-3.name                        p1 cold    64 ms max    65 ms med    5.0 ms | p2 - | total 0
+P-term-punct-4.name                        p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-type-early.name                     p1 cold    10 ms max    11 ms med    2.0 ms | p2 max    10 ms med    1.0 ms | total 10001+
+P-term-type-late.name                      p1 cold    12 ms max    12 ms med    3.0 ms | p2 max    10 ms med    1.0 ms | total 10001+
+P-term-brand-common.name                   p1 cold    89 ms max    89 ms med   26.0 ms | p2 max    58 ms med    2.0 ms | total 10001+
+P-term-brand-mid.name                      p1 cold    33 ms max    33 ms med    4.0 ms | p2 max    31 ms med    2.0 ms | total 10001+
+P-term-polish-lower.name                   p1 cold    14 ms max    21 ms med    3.0 ms | p2 max    26 ms med    3.0 ms | total 10001+
+P-term-polish-upper.name                   p1 cold    27 ms max    27 ms med    3.0 ms | p2 max    26 ms med    3.0 ms | total 10001+
+P-term-polish-title.name                   p1 cold    26 ms max    26 ms med    3.0 ms | p2 max    27 ms med    3.0 ms | total 10001+
+P-term-word-correlated.name                p1 cold    20 ms max    24 ms med    2.0 ms | p2 max    19 ms med    1.0 ms | total 10001+
+P-combo-small-cat+common.name              p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-small-cat+drafts.name              p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-late-leaf+type.name                p1 cold     2 ms max     2 ms med    0.0 ms | p2 max    11 ms med    1.0 ms | total 1061
+P-combo-mid-cat+brand.name                 p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-drafts.name                        p1 cold     4 ms max     4 ms med    4.0 ms | p2 max     7 ms med    4.0 ms | total 10001+
+P-combo-published.name                     p1 cold    11 ms max    12 ms med   11.0 ms | p2 max    13 ms med   12.0 ms | total 10001+
+P-combo-no-images.name                     p1 cold     5 ms max     6 ms med    5.0 ms | p2 max    11 ms med    5.0 ms | total 10001+
+P-combo-no-images+brand.name               p1 cold    63 ms max    63 ms med    2.0 ms | p2 max    60 ms med    1.0 ms | total 10001+
+P-combo-no-images+rare.name                p1 cold     2 ms max     2 ms med    1.0 ms | p2 max     7 ms med    1.0 ms | total 597
+P-combo-no-images+dept.name                p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     3 ms med    2.0 ms | total 10001+
+P-combo-drafts+dept.name                   p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     4 ms med    2.0 ms | total 10001+
+P-combo-dept+brand-common.name             p1 cold    56 ms max    56 ms med    0.0 ms | p2 - | total 0
+P-combo-dept+word-correlated.name          p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-dept+type-early.name               p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-default.-updatedAt                       p1 cold    33 ms max    38 ms med   33.0 ms | p2 max    36 ms med   34.0 ms | total 10001+
+P-cat-small.-updatedAt                     p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 20
+P-cat-mid.-updatedAt                       p1 cold     3 ms max     3 ms med    3.0 ms | p2 max     3 ms med    3.0 ms | total 10001+
+P-cat-big-early.-updatedAt                 p1 cold     3 ms max     3 ms med    2.0 ms | p2 max     2 ms med    2.0 ms | total 10001+
+P-cat-big-late.-updatedAt                  p1 cold     4 ms max     4 ms med    4.0 ms | p2 max     4 ms med    4.0 ms | total 10001+
+P-cat-department.-updatedAt                p1 cold    17 ms max    18 ms med   17.0 ms | p2 max    19 ms med   17.0 ms | total 10001+
+P-cat-mostly-additional.-updatedAt         p1 cold     3 ms max     3 ms med    2.0 ms | p2 max     3 ms med    2.0 ms | total 10001+
+P-term-none.-updatedAt                     p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-rare.-updatedAt                     p1 cold     8 ms max     8 ms med    2.0 ms | p2 max     8 ms med    1.0 ms | total 10001+
+P-term-termos.-updatedAt                   p1 cold    15 ms max    24 ms med   10.0 ms | p2 max    26 ms med   10.0 ms | total 10001+
+P-term-very-common-a.-updatedAt            p1 cold    49 ms max   183 ms med    7.0 ms | p2 max   184 ms med    7.0 ms | total 10001+
+P-term-very-common-b.-updatedAt            p1 cold   140 ms max   582 ms med   17.0 ms | p2 max   610 ms med   17.0 ms | total 10001+
+P-term-two-rare.-updatedAt                 p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-two-other.-updatedAt                p1 cold    56 ms max    57 ms med    2.0 ms | p2 - | total 0
+P-term-two-common.-updatedAt               p1 cold    81 ms max   241 ms med   11.0 ms | p2 max   254 ms med   12.0 ms | total 10001+
+P-term-punct-1.-updatedAt                  p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-punct-2.-updatedAt                  p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-punct-3.-updatedAt                  p1 cold    67 ms max    67 ms med    5.0 ms | p2 - | total 0
+P-term-punct-4.-updatedAt                  p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-term-type-early.-updatedAt               p1 cold    10 ms max    16 ms med    7.0 ms | p2 max    16 ms med    7.0 ms | total 10001+
+P-term-type-late.-updatedAt                p1 cold    11 ms max    16 ms med    8.0 ms | p2 max    17 ms med    8.0 ms | total 10001+
+P-term-brand-common.-updatedAt             p1 cold    45 ms max    70 ms med   11.0 ms | p2 max    65 ms med   12.0 ms | total 10001+
+P-term-brand-mid.-updatedAt                p1 cold    31 ms max    42 ms med   10.0 ms | p2 max    43 ms med   10.0 ms | total 10001+
+P-term-polish-lower.-updatedAt             p1 cold    17 ms max    22 ms med    3.0 ms | p2 max    27 ms med    4.0 ms | total 10001+
+P-term-polish-upper.-updatedAt             p1 cold    28 ms max    28 ms med    4.0 ms | p2 max    27 ms med    4.0 ms | total 10001+
+P-term-polish-title.-updatedAt             p1 cold    31 ms max    31 ms med    3.0 ms | p2 max    26 ms med    4.0 ms | total 10001+
+P-term-word-correlated.-updatedAt          p1 cold    24 ms max    31 ms med   14.0 ms | p2 max    31 ms med   13.0 ms | total 10001+
+P-combo-small-cat+common.-updatedAt        p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-small-cat+drafts.-updatedAt        p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-late-leaf+type.-updatedAt          p1 cold     1 ms max     1 ms med    0.0 ms | p2 max     9 ms med    0.0 ms | total 1061
+P-combo-mid-cat+brand.-updatedAt           p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-drafts.-updatedAt                  p1 cold     4 ms max     4 ms med    4.0 ms | p2 max     5 ms med    4.0 ms | total 10001+
+P-combo-published.-updatedAt               p1 cold    33 ms max    35 ms med   32.0 ms | p2 max    36 ms med   32.0 ms | total 10001+
+P-combo-no-images.-updatedAt               p1 cold     4 ms max     4 ms med    3.0 ms | p2 max     6 ms med    3.0 ms | total 10001+
+P-combo-no-images+brand.-updatedAt         p1 cold    59 ms max    59 ms med    1.0 ms | p2 max    56 ms med    1.0 ms | total 10001+
+P-combo-no-images+rare.-updatedAt          p1 cold     2 ms max     2 ms med    1.0 ms | p2 max     7 ms med    0.0 ms | total 597
+P-combo-no-images+dept.-updatedAt          p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     2 ms med    2.0 ms | total 10001+
+P-combo-drafts+dept.-updatedAt             p1 cold     2 ms max     2 ms med    2.0 ms | p2 max     3 ms med    2.0 ms | total 10001+
+P-combo-dept+brand-common.-updatedAt       p1 cold    56 ms max    56 ms med    0.0 ms | p2 - | total 0
+P-combo-dept+word-correlated.-updatedAt    p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
+P-combo-dept+type-early.-updatedAt         p1 cold     0 ms max     0 ms med    0.0 ms | p2 - | total 0
