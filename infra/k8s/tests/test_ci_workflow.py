@@ -23,12 +23,13 @@ import unittest
 from support import RENDER
 
 workflow = json.loads((RENDER / "workflows" / "ci.yml.json").read_text())
-# `checks` and `e2e` report in every run but those of the levels that skip them (the next classes evaluate it level by level).
-GATE_IF = (
+# The gates `checks`, `e2e` and `quick` are never skipped by a level: they run in every run that is not cancelled and either
+# require (the name of the required check) or only echo (another name). The report is for the levels that ran the full CI.
+GATE_IF = "${{ !cancelled() }}"
+REPORT_IF = (
     "${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft'"
     " && needs.scope.outputs.level != 'verified' }}"
 )
-REPORT_IF = "${{ !cancelled() && needs.checks.result != 'skipped' }}"
 
 
 def problems(wf):
@@ -48,8 +49,8 @@ def problems(wf):
     if report is None:
         found.append("the job ci-report is missing")
     else:
-        if sorted(report.get("needs") or []) != ["checks", "e2e"]:
-            found.append(f"ci-report must wait for checks and e2e, needs is {report.get('needs')!r}")
+        if sorted(report.get("needs") or []) != ["checks", "e2e", "scope"]:
+            found.append(f"ci-report must wait for scope, checks and e2e, needs is {report.get('needs')!r}")
         if report.get("if") != REPORT_IF:
             found.append("ci-report must run also after a failed run and not for skipped gates: if is not " + REPORT_IF)
         if report.get("continue-on-error") is not True:
@@ -85,6 +86,7 @@ class CiWorkflow(unittest.TestCase):
         self.assertTrue(problems(self.changed(lambda w: w["jobs"]["ci-report"].update({"if": "${{ success() }}"}))))
         self.assertTrue(problems(self.changed(lambda w: w["jobs"]["ci-report"].update({"if": "${{ !cancelled() }}"}))))
         self.assertTrue(problems(self.changed(lambda w: w["jobs"]["ci-report"].update({"needs": ["checks"]}))))
+        self.assertTrue(problems(self.changed(lambda w: w["jobs"]["ci-report"].update({"if": "${{ !cancelled() && needs.checks.result != 'skipped' }}"}))))
 
     def test_a_manual_run_in_the_group_of_the_commit_is_found(self):
         found = problems(self.changed(lambda w: w["concurrency"].update({"group": "ci-${{ github.sha }}"})))
@@ -102,12 +104,20 @@ class Context(dict):
         return ""
 
 
-def evaluate(expression, **values):
-    """The few operators of the conditions (!cancelled(), success(), ==, !=, &&, ||, contains(fromJSON('[..]'), x)) on
-    the names of the contexts that the keyword arguments give (dots become underscores: needs_scope_outputs_level)."""
+def evaluate(expression, needs_results=None, **values):
+    """The few operators of the conditions (!cancelled(), success(), ==, !=, &&, ||, !, contains(fromJSON('[..]'), x)) on
+    the names of the contexts that the keyword arguments give (dots become underscores: needs_scope_outputs_level).
+    `needs_results` are the results of the jobs that the job needs: success() holds only when all are `success` (GitHub:
+    a job without a status function runs only then), failure() when one failed; without them the functions hold.
+    The run is never cancelled here."""
     context = Context({name.replace("_", "."): value for name, value in values.items()})
+    results = needs_results
+    ok = results is None or all(result == "success" for result in results)
+    bad = results is not None and any(result == "failure" for result in results)
     python = expression.strip().removeprefix("${{").removesuffix("}}")
-    python = python.replace("!cancelled()", " True ").replace("success()", " True ").replace("always()", " True ")
+    python = python.replace("!cancelled()", " True ").replace("success()", f" {ok} ").replace("failure()", f" {bad} ")
+    python = python.replace("always()", " True ")
+    python = re.sub(r"!(?!=)", " not ", python)
     python = re.sub(r"contains\(fromJSON\('(\[[^']*\])'\),\s*([\w.]+)\)", r"(\2 in \1)", python)
     python = re.sub(r"\b(?:needs|matrix)(?:\.[\w-]+)+", lambda m: f"C[{m.group(0)!r}]", python)
     python = python.replace("&&", " and ").replace("||", " or ")
@@ -125,9 +135,18 @@ def level_values(level, scope="full", k8s="yes", **more):
 
 
 def runs(wf, job, level, **more):
-    """Whether the job starts at the level (its `if` holds); a job without `if` always starts when its needs did."""
+    """Whether the job starts at the level (its `if` holds); a job without `if` always starts when its needs did. The needs
+    all succeeded unless `needs_<job>_result` says otherwise."""
     condition = wf["jobs"][job].get("if")
-    return True if condition is None else bool(evaluate(condition, **level_values(level, **more)))
+    needs = wf["jobs"][job].get("needs") or []
+    results = [more.get(f"needs_{name}_result", "success") for name in ([needs] if isinstance(needs, str) else needs)]
+    return True if condition is None else bool(evaluate(condition, needs_results=results, **level_values(level, **more)))
+
+
+def step_runs(step, level):
+    """Whether a step of a gate job runs at the level; its condition only reads the level."""
+    condition = step.get("if")
+    return True if condition is None else bool(evaluate(condition, **level_values(level)))
 
 
 def check_name(wf, job, level):
@@ -142,14 +161,14 @@ def level_problems(wf):
     found = []
     jobs = wf["jobs"]
     # What runs where: (job, level) -> must it start.
-    wanted = {
-        ("checks-part", "normal"): True, ("e2e-shard", "normal"): True, ("checks", "normal"): True, ("e2e", "normal"): True,
-        ("checks-part", "quick"): True, ("e2e-shard", "quick"): False, ("checks", "quick"): False, ("e2e", "quick"): False,
-        ("checks-part", "draft"): False, ("e2e-shard", "draft"): False, ("checks", "draft"): False, ("e2e", "draft"): False,
-        ("checks-part", "verified"): False, ("e2e-shard", "verified"): False, ("checks", "verified"): False, ("e2e", "verified"): False,
-        # A failed scope job has no level: everything reports, so the required checks fail instead of vanishing.
-        ("checks-part", ""): True, ("e2e-shard", ""): True, ("checks", ""): True, ("e2e", ""): True,
-    }
+    wanted = {}
+    for level in LEVELS:
+        # The gates are never skipped by a level (a skipped job counts as passed, under whatever name GitHub shows for it).
+        for gate in ("checks", "e2e", "quick"):
+            wanted[(gate, level)] = True
+        wanted[("checks-part", level)] = level not in ("draft", "verified")
+        wanted[("e2e-shard", level)] = level in ("normal", "")
+        wanted[("ci-report", level)] = level in ("normal", "")
     for (job, level), expected in wanted.items():
         if job not in jobs:
             found.append(f"the job {job} is missing")
@@ -163,10 +182,6 @@ def level_problems(wf):
             found.append(f"a job is named quick at the level {level!r}: {named}")
         if level in ("quick", "") and named != ["quick"]:
             found.append(f"the jobs named quick at the level {level!r} are {named}, not the job quick")
-        if level in ("normal", "verified") and runs(wf, "quick", level):
-            found.append(f"the job quick runs at the level {level!r} (it would report a failure for a run that has no quick level)")
-        if level == "draft" and not runs(wf, "quick", level):
-            found.append("the job of a draft does not run (a draft would show no result at all)")
     # The checks `checks` and `e2e` are required by main-merge: a job skipped by `if:` under its real name counts as passed on
     # the head commit, and a pull request whose base is changed to main starts no new run. So the names exist only where
     # the tests ran or the gate reports a failure: the normal level and an empty level (a failed scope job).
@@ -186,23 +201,46 @@ def level_problems(wf):
         found.append(f"quick must wait for scope and checks-part: needs is {quick.get('needs')!r}")
     if "continue-on-error" in quick:
         found.append("quick can fail without failing the check")
-    draft_steps = [step for step in quick["steps"] if "draft" in step.get("if", "") and "==" in step.get("if", "")]
-    gate_steps = [step for step in quick["steps"] if step not in draft_steps]
-    if len(draft_steps) != 1 or len(gate_steps) != 1:
-        found.append("quick must have one step for a draft and one that requires the fast level")
-    else:
-        if draft_steps[0].get("if") != "needs.scope.outputs.level == 'draft'" or "exit" in draft_steps[0]["run"]:
-            found.append("the step of a draft must run only on a draft and only echo")
-        gate = gate_steps[0]
-        if gate.get("if") != "needs.scope.outputs.level != 'draft'":
-            found.append("the gate step must run on everything but a draft")
-        script = gate["run"]
-        for needle in ('"$SCOPE_RESULT" != success', '"$LEVEL" != quick', '"$PARTS_RESULT" != success', 'exit "$status"'):
+    # Every gate has one step that requires and one that only echoes, exactly one of them per level: the real one where the
+    # gate applies (the quick level for `quick`; the normal level for `checks` and `e2e`; and everywhere the level is
+    # missing, so a scope job that produced no level fails the gate), the echo elsewhere. The name follows the same split.
+    for gate, others in (("quick", "PARTS_RESULT"), ("checks", "PARTS_RESULT"), ("e2e", "SHARDS_RESULT")):
+        job = jobs.get(gate)
+        if job is None:
+            continue
+        real = [step for step in job["steps"] if "SCOPE_RESULT" in step.get("env", {})]
+        echo = [step for step in job["steps"] if step not in real]
+        if len(real) != 1 or len(echo) != 1:
+            found.append(f"{gate} must have one step that requires and one that only echoes")
+            continue
+        if not echo[0]["run"].lstrip().startswith("echo ") or "exit" in echo[0]["run"] or "continue-on-error" in echo[0]:
+            found.append(f"the echo step of {gate} must only echo")
+        script = real[0]["run"]
+        needles = ['"$SCOPE_RESULT" != success', f'"${others}" != success', 'exit "$status"']
+        if gate == "quick":
+            needles.append('"$LEVEL" != quick')
+        for needle in needles:
             if needle not in script:
-                found.append(f"the gate step does not check {needle}")
-        env = gate.get("env", {})
-        if env.get("PARTS_RESULT") != "${{ needs.checks-part.result }}" or env.get("SCOPE_RESULT") != "${{ needs.scope.result }}":
-            found.append("the gate step does not read the results of scope and checks-part")
+                found.append(f"the step that requires of {gate} does not check {needle}")
+        results = real[0]["env"]
+        if results.get("SCOPE_RESULT") != "${{ needs.scope.result }}":
+            found.append(f"the step that requires of {gate} does not read the result of scope")
+        parts = {"quick": "checks-part", "checks": "checks-part", "e2e": "e2e-shard"}[gate]
+        if results.get(others) != "${{ needs." + parts + ".result }}":
+            found.append(f"the step that requires of {gate} does not read the result of {parts}")
+        if sorted(job.get("needs") or []) != sorted(["scope", parts]):
+            found.append(f"{gate} must wait for scope and {parts}: needs is {job.get('needs')!r}")
+        if "continue-on-error" in job:
+            found.append(f"{gate} can fail without failing the check")
+        applies = {"quick": ("quick", ""), "checks": ("normal", ""), "e2e": ("normal", "")}[gate]
+        for level in LEVELS:
+            if step_runs(real[0], level) != (level in applies):
+                found.append(f"the step that requires of {gate} {'does not run' if level in applies else 'runs'} at the level {level!r}")
+            if step_runs(echo[0], level) != (level not in applies):
+                found.append(f"the echo step of {gate} {'runs' if level in applies else 'does not run'} at the level {level!r}")
+            # The name of the required check goes with the step that requires, no other.
+            if (check_name(wf, gate, level) == gate) != (level in applies):
+                found.append(f"{gate} is named {check_name(wf, gate, level)!r} at the level {level!r}")
     # The matrix at the quick level: only the part `apps` works, the others exit within seconds without images.
     matrix = jobs["checks-part"]["strategy"]["matrix"]["include"]
     env = jobs["checks-part"]["env"]
@@ -236,16 +274,21 @@ def level_problems(wf):
         return found + ["the job evidence is missing"]
     if sorted(evidence.get("needs") or []) != ["checks", "e2e", "scope"]:
         found.append(f"evidence must wait for scope, checks and e2e: needs is {evidence.get('needs')!r}")
+    # The conditions are evaluated with the status functions modelled from the results of the needs (success() holds only when
+    # scope, checks and e2e all succeeded), so a condition that relies on the function alone is judged by what it does.
     for level in LEVELS:
         for scope in ("full", "docs", "tooling", "k8s", ""):
-            for checks, e2e in (("success", "success"), ("success", "skipped"), ("failure", "success"), ("success", "failure"),
-                                ("skipped", "skipped"), ("cancelled", "success"), ("success", "cancelled")):
-                values = level_values(level, scope, needs_checks_result=checks, needs_e2e_result=e2e, needs_scope_result="success")
-                expected = (level, scope, checks, e2e) == ("normal", "full", "success", "success")
-                if bool(evaluate(evidence["if"], **values)) != expected:
-                    found.append(f"evidence {'does not run' if expected else 'runs'} for level {level!r}, scope {scope!r}, checks {checks}, e2e {e2e}")
-    if "success()" not in evidence["if"]:
-        found.append("evidence must not run after a failed or skipped job (success())")
+            for scope_result in ("success", "failure", "skipped"):
+                for checks, e2e in (("success", "success"), ("success", "skipped"), ("failure", "success"), ("success", "failure"),
+                                    ("skipped", "skipped"), ("cancelled", "success"), ("success", "cancelled")):
+                    expected = (level, scope, scope_result, checks, e2e) == ("normal", "full", "success", "success", "success")
+                    results = [scope_result, checks, e2e]
+                    values = level_values(level, scope, needs_scope_result=scope_result, needs_checks_result=checks, needs_e2e_result=e2e)
+                    if bool(evaluate(evidence["if"], needs_results=results, **values)) != expected:
+                        found.append(
+                            f"evidence {'does not run' if expected else 'runs'} for level {level!r}, scope {scope!r}, "
+                            f"scope job {scope_result}, checks {checks}, e2e {e2e}"
+                        )
     scripts = " ".join(step.get("run", "") for step in evidence["steps"])
     if 'git rev-parse "$GITHUB_SHA^{tree}"' not in scripts:
         found.append("evidence does not take the tree of the commit that was tested")
@@ -286,18 +329,23 @@ class Levels(unittest.TestCase):
 
     def test_the_conditions_of_the_parts_by_level(self):
         self.assertTrue(runs(workflow, "checks-part", "quick"))
-        for job in ("e2e-shard", "checks", "e2e"):
-            for level in ("quick", "draft", "verified"):
-                self.assertFalse(runs(workflow, job, level), (job, level))
-            self.assertTrue(runs(workflow, job, "normal"))
-            self.assertTrue(runs(workflow, job, ""), "a failed scope job must still make the required checks report")
+        for level in ("quick", "draft", "verified"):
+            self.assertFalse(runs(workflow, "e2e-shard", level), level)
+        self.assertTrue(runs(workflow, "e2e-shard", "normal"))
+        self.assertTrue(runs(workflow, "e2e-shard", ""), "a failed scope job must still make the required checks report")
+        # The gates are not skipped by any level, nor by a failed or skipped need: they report.
+        for job in ("checks", "e2e", "quick"):
+            for level in LEVELS:
+                for result in ("success", "failure", "skipped"):
+                    kwargs = {f"needs_{n}_result": result for n in workflow["jobs"][job]["needs"]}
+                    self.assertTrue(runs(workflow, job, level, **kwargs), (job, level, result))
 
     def test_the_check_quick_exists_only_at_the_quick_level_and_never_on_a_draft(self):
         self.assertEqual("quick", check_name(workflow, "quick", "quick"))
         self.assertEqual("quick", check_name(workflow, "quick", ""))
         self.assertEqual("draft (no CI)", check_name(workflow, "quick", "draft"))
         for level in ("normal", "verified"):
-            self.assertFalse(runs(workflow, "quick", level))
+            self.assertTrue(runs(workflow, "quick", level))
             self.assertNotEqual("quick", check_name(workflow, "quick", level))
         self.assertTrue(runs(workflow, "quick", "draft"))
         self.assertTrue(runs(workflow, "quick", "quick"))
@@ -321,6 +369,72 @@ class Levels(unittest.TestCase):
             )
             self.assertEqual(green, run.returncode == 0, (parts, scope, level, run.stdout))
 
+    def real_step(self, gate, wf=None):
+        wf = wf or workflow
+        return next(step for step in wf["jobs"][gate]["steps"] if "SCOPE_RESULT" in step.get("env", {}))
+
+    def run_step(self, step, **env):
+        return subprocess.run(["sh", "-c", step["run"]], env={"PATH": os.environ["PATH"], **env}, capture_output=True, text=True).returncode
+
+    def test_every_gate_is_green_only_with_the_scope_job_and_its_parts(self):
+        for gate, parts in (("checks", "PARTS_RESULT"), ("e2e", "SHARDS_RESULT"), ("quick", "PARTS_RESULT")):
+            step = self.real_step(gate)
+            for scope in ("success", "failure", "skipped", "cancelled", ""):
+                for part in ("success", "failure", "skipped", "cancelled", ""):
+                    green = (scope, part) == ("success", "success")
+                    code = self.run_step(step, SCOPE_RESULT=scope, LEVEL="quick", **{parts: part})
+                    self.assertEqual(green, code == 0, (gate, scope, part))
+
+    def test_a_failed_scope_job_fails_the_gate_that_applies_under_its_real_name(self):
+        # The two real states of a failed `scope`: it failed after the level step (the output level of the first step is
+        # quick or normal, the result is failure), or it gave no outputs at all (the level is empty).
+        states = (("quick", "failure"), ("normal", "failure"), ("", "failure"), ("", "skipped"), ("", "cancelled"))
+        applies = {"quick": ("quick", ""), "checks": ("normal", ""), "e2e": ("normal", "")}
+        for level, result in states:
+            for gate, parts in (("quick", "PARTS_RESULT"), ("checks", "PARTS_RESULT"), ("e2e", "SHARDS_RESULT")):
+                if level not in applies[gate]:
+                    continue
+                self.assertEqual(gate, check_name(workflow, gate, level), (gate, level))
+                self.assertTrue(runs(workflow, gate, level, needs_scope_result=result), (gate, level, result))
+                self.assertTrue(step_runs(self.real_step(gate), level), (gate, level))
+                code = self.run_step(self.real_step(gate), SCOPE_RESULT=result, LEVEL=level, **{parts: "success"})
+                self.assertNotEqual(0, code, (gate, level, result))
+
+    def test_a_gate_that_loses_its_failure_path_is_found(self):
+        # Mutations of the structure: the real step skipped where the gate applies, the echo where it does not, a gate that
+        # echoes under the required name.
+        for gate in ("checks", "e2e", "quick"):
+            self.assert_caught(lambda w, gate=gate: self.real_step(gate, w).update({"if": "false"}), f"the step that requires of {gate} does not run at the level")
+            self.assert_caught(lambda w, gate=gate: self.real_step(gate, w).update({"if": "true"}), f"the step that requires of {gate} runs at the level")
+            self.assert_caught(
+                lambda w, gate=gate: [s.update({"if": "true"}) for s in w["jobs"][gate]["steps"] if "SCOPE_RESULT" not in s.get("env", {})],
+                f"the echo step of {gate} runs at the level",
+            )
+            self.assert_caught(
+                lambda w, gate=gate: [s.update({"run": "true"}) for s in w["jobs"][gate]["steps"] if "SCOPE_RESULT" not in s.get("env", {})],
+                f"the echo step of {gate} must only echo",
+            )
+            self.assert_caught(lambda w, gate=gate: w["jobs"][gate].update({"continue-on-error": True}), "can fail without failing")
+            self.assert_caught(lambda w, gate=gate: w["jobs"][gate]["steps"].pop(0), f"{gate} must have one step that requires and one that only echoes")
+            self.assert_caught(lambda w, gate=gate: self.real_step(gate, w)["env"].update({"SCOPE_RESULT": "success"}), "does not read the result of scope")
+        self.assert_caught(lambda w: self.real_step("checks", w).update({"run": "exit 0"}), "does not check")
+
+    def test_the_evidence_follows_the_results_of_its_needs_not_only_a_status_function(self):
+        condition = workflow["jobs"]["evidence"]["if"]
+        base = level_values("normal", "full", needs_scope_result="success", needs_checks_result="success", needs_e2e_result="success")
+        self.assertTrue(evaluate(condition, needs_results=["success"] * 3, **base))
+        for name in ("scope", "checks", "e2e"):
+            for result in ("failure", "skipped", "cancelled"):
+                values = {**base, f"needs_{name}_result": result}
+                results = [values[f"needs_{n}_result"] for n in ("scope", "checks", "e2e")]
+                self.assertFalse(evaluate(condition, needs_results=results, **values), (name, result))
+        # A condition that checks only the results (no status function) or only the function (not the results) is no worse or
+        # better than the real one by itself: the function alone must not let a gate that only echoed count (the level does).
+        self.assert_caught(
+            lambda w: w["jobs"]["evidence"].update({"if": "${{ always() && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' }}"}),
+            "evidence runs for level",
+        )
+
     def test_a_draft_step_that_could_fail_or_a_gate_that_ignores_the_parts_is_found(self):
         self.assert_caught(lambda w: w["jobs"]["quick"]["needs"].remove("checks-part"), "quick must wait")
         self.assert_caught(lambda w: w["jobs"]["quick"].update({"continue-on-error": True}), "can fail without failing")
@@ -333,14 +447,19 @@ class Levels(unittest.TestCase):
 
     def test_the_ways_to_a_fake_green_or_a_wasted_run_are_found(self):
         self.assert_caught(lambda w: w["jobs"]["quick"].update(name="quick"), "a job is named quick at the level 'draft'")
-        self.assert_caught(lambda w: w["jobs"]["quick"].update({"if": "${{ !cancelled() }}"}), "the job quick runs at the level")
-        self.assert_caught(lambda w: w["jobs"]["quick"].update({"if": "${{ !cancelled() && needs.scope.outputs.level == 'quick' }}"}), "does not run")
+        self.assert_caught(lambda w: w["jobs"]["quick"].update({"if": "${{ !cancelled() && needs.scope.outputs.level == 'quick' }}"}), "quick does not run at the level 'normal'")
+        self.assert_caught(lambda w: w["jobs"]["quick"].update({"if": "${{ !cancelled() && needs.scope.outputs.level != 'verified' }}"}), "quick does not run at the level 'verified'")
         self.assert_caught(lambda w: w["jobs"]["e2e-shard"].update({"if": "${{ !cancelled() }}"}), "e2e-shard runs at the level 'quick'")
-        self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ !cancelled() }}"}), "checks runs at the level 'quick'")
-        self.assert_caught(lambda w: w["jobs"]["e2e"].update({"if": "${{ !cancelled() }}"}), "e2e runs at the level 'quick'")
+        # A gate skipped by a level, under any name (the required name may be shown for a skipped job).
+        for gate in ("checks", "e2e", "quick"):
+            for level in ("quick", "draft", "verified", "normal"):
+                self.assert_caught(
+                    lambda w, gate=gate, level=level: w["jobs"][gate].update({"if": f"${{{{ !cancelled() && needs.scope.outputs.level != '{level}' }}}}"}),
+                    f"{gate} does not run at the level '{level}'",
+                )
         self.assert_caught(lambda w: w["jobs"]["checks-part"].update({"if": "${{ !cancelled() }}"}), "checks-part runs at the level 'draft'")
-        self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ always() }}"}), "checks runs at the level")
-        self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ !cancelled() && needs.scope.outputs.level == 'normal' }}"}), "checks does not run at the level ''")
+        self.assert_caught(lambda w: w["jobs"]["checks"].update({"if": "${{ !cancelled() && needs.scope.outputs.level == 'normal' }}"}), "checks does not run at the level 'quick'")
+        self.assert_caught(lambda w: w["jobs"]["checks-part"].update({"if": "${{ !cancelled() && needs.scope.outputs.level != 'draft' }}"}), "checks-part runs at the level 'verified'")
 
     def test_checks_and_e2e_exist_under_their_names_only_where_they_ran(self):
         for gate in ("checks", "e2e"):
@@ -348,7 +467,9 @@ class Levels(unittest.TestCase):
                 self.assertEqual(gate, check_name(workflow, gate, level))
             for level in ("quick", "draft", "verified"):
                 self.assertNotEqual(gate, check_name(workflow, gate, level))
-                self.assertFalse(runs(workflow, gate, level))
+                # It runs (a skipped job counts as passed) and only echoes, under the other name.
+                self.assertTrue(runs(workflow, gate, level))
+                self.assertFalse(step_runs(next(st for st in workflow["jobs"][gate]["steps"] if "SCOPE_RESULT" in st.get("env", {})), level))
 
     def test_a_gate_skipped_under_its_real_name_or_an_edited_trigger_is_found(self):
         for gate in ("checks", "e2e"):
@@ -385,8 +506,8 @@ class Levels(unittest.TestCase):
         for change, expected in (
             (lambda w: w["jobs"]["evidence"].update({"if": "${{ success() && needs.scope.outputs.level == 'normal' }}"}), "evidence runs for level"),
             (lambda w: w["jobs"]["evidence"].update({"if": "${{ success() && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}"}), "evidence runs for level"),
-            (lambda w: w["jobs"]["evidence"].update({"if": "${{ success() && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' }}"}), "evidence runs for level"),
-            (lambda w: w["jobs"]["evidence"].update({"if": "${{ always() && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}"}), "success()"),
+            (lambda w: w["jobs"]["evidence"].update({"if": "${{ needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' }}"}), "evidence runs for level"),
+            (lambda w: w["jobs"]["evidence"].update({"if": "${{ always() && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}"}), "evidence runs for level"),
             (lambda w: w["jobs"]["evidence"]["needs"].remove("e2e"), "evidence must wait"),
             (lambda w: w["jobs"]["evidence"]["steps"][-1].update({"if": "always()"}), "unconditionally"),
             (lambda w: w["jobs"]["evidence"]["steps"][-1]["with"].update({"name": "ci-verified"}), "unconditionally"),
@@ -411,10 +532,13 @@ class Levels(unittest.TestCase):
         self.assert_caught(lambda w: w["jobs"]["scope"]["permissions"].update({"packages": "write"}), "scope must have exactly")
         self.assert_caught(lambda w: w["jobs"]["scope"].pop("permissions"), "missing in the job scope")
 
-    def test_the_report_skips_the_runs_that_skip_the_gates(self):
-        self.assertFalse(evaluate(workflow["jobs"]["ci-report"]["if"], needs_checks_result="skipped"))
-        for result in ("success", "failure"):
-            self.assertTrue(evaluate(workflow["jobs"]["ci-report"]["if"], needs_checks_result=result))
+    def test_the_report_is_for_the_levels_that_ran_the_full_ci(self):
+        condition = workflow["jobs"]["ci-report"]["if"]
+        for level in ("quick", "draft", "verified"):
+            self.assertFalse(evaluate(condition, needs_scope_outputs_level=level), level)
+        for level in ("normal", ""):
+            for result in ("success", "failure"):
+                self.assertTrue(evaluate(condition, needs_scope_outputs_level=level, needs_checks_result=result), (level, result))
 
 
 class ScopeStep(unittest.TestCase):

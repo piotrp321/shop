@@ -23,14 +23,15 @@
 #              main from a branch `promote/*` (the candidate of a promotion) is always the full scope with the `k8s` part,
 #              whatever it changes.
 #   quick      a pull request into `develop` that is not a draft: only the `apps` part (the fast checks, plus the type-check of
-#              the e2e package) and the required check `quick`. No stack parts, no E2E shards, and `checks` and `e2e` are
-#              skipped under the names `checks (not run)` and `e2e (not run)`: a skipped job named like a required check of
-#              main would count as passed if the base of the pull request were changed to main (no new run starts).
+#              the e2e package) and the required check `quick`. No stack parts, no E2E shards, and the gates `checks` and `e2e`
+#              only echo, under the names `checks (not run)` and `e2e (not run)`: a job named like a required check of main
+#              that is skipped (or even is only named so) would count as passed if the base of the pull request were changed
+#              to main (no new run starts). No gate is ever skipped by a level: it runs and either requires or echoes.
 #   draft      a draft pull request into `develop`: nothing runs, and no check named `quick` exists on its head (a job
 #              skipped by `if:` would count as a passed required check, so the gate job carries another name on a draft;
 #              marking the pull request ready starts the real run).
 #   verified   a push to main whose tree a full run already passed (.github/scripts/ci-verified.sh): nothing runs again, and
-#              `checks` and `e2e` are skipped, under the names `... (not run)` (a push is gated by no required check) instead of
+#              `checks` and `e2e` only echo, under the names `... (not run)` (a push is gated by no required check), instead of
 #              painting a result that was not produced here.
 # A run at the normal level with the full scope whose `checks` and `e2e` both succeeded uploads the artifact
 # `ci-verified-<tree>` (the job `evidence`): the proof that the content of that tree passed the full CI, which the push
@@ -81,7 +82,9 @@ jobs:
     outputs:
       scope: ${{ steps.scope.outputs.scope }}
       k8s: ${{ steps.scope.outputs.k8s }}
-      # The level of the run (see the header). The fallback keeps the level of the first step when the second one fails.
+      # The level of the run (see the header). The fallback keeps the level of the first step when the second one fails: the
+      # level is then quick, normal or draft with the result of the job `failure`, and the gates fail under their real names;
+      # it is empty only when the job produced no outputs at all.
       level: ${{ steps.scope.outputs.level || steps.level.outputs.level }}
     steps:
       # Decided from the event alone, before anything is fetched, so a draft pull request into develop costs only this step.
@@ -160,8 +163,8 @@ jobs:
   checks-part:
     name: checks part ${{ matrix.name }}
     needs: scope
-    # Runs even when `scope` failed (its level is then empty), so the required check reports a failure instead of being
-    # skipped. Not for a draft, nor for a push whose tree a full run already passed. At the quick level the matrix still
+    # Runs even when `scope` failed (the level is then the one of the first step or empty), so the gate reports a failure
+    # instead of being skipped. Not for a draft, nor for a push whose tree a full run already passed. At the quick level the matrix still
     # starts, but only the `apps` part has work (PART_ACTIVE); the others exit within seconds.
     if: ${{ !cancelled() && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
@@ -499,18 +502,25 @@ jobs:
   # The required check `checks`: green only when the scope job and every part succeeded. Runs even when one of them
   # failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure instead of being
   # skipped. When the change needs no checks the parts succeed within seconds.
-  # Not at the quick level, for a draft or for a verified push: `if:` skips it, and it then carries another name, because a
-  # skipped job counts as a passed required check on the head commit, and a pull request whose base is changed to main
-  # (`edited`, no new run) would be gated by it. So the check `checks` exists only where the tests ran or the gate reports a
-  # failure: the normal level, also a run whose scope job failed (the level is then empty).
+  # The gate runs in every run that is not cancelled, and never skipped by a level: a job skipped by `if:` counts as a passed
+  # required check, and GitHub may show a skipped job under another name than the evaluated one. At the quick level, for a
+  # draft and for a verified push it carries the name `checks (not run)`, so no check named `checks` exists on that commit
+  # (a pull request whose base is changed to main starts no new run, and would be gated by it), and it only echoes. Where
+  # the gate applies (the normal level, and when the scope job produced no level) it is `checks` and requires the scope job
+  # and every part, so it reports a failure instead of nothing. The name and the steps are decided by the same expression.
   checks:
     name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'checks (not run)' || 'checks' }}
     needs: [scope, checks-part]
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Not required in this run
+        if: contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level)
+        run: echo "The check checks does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
+
       - name: Require the scope job and every part of the checks
+        if: ${{ !contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           PARTS_RESULT: ${{ needs.checks-part.result }}
@@ -533,7 +543,7 @@ jobs:
   e2e-shard:
     name: e2e shard ${{ matrix.index }}
     needs: scope
-    # No shard runner at the quick level, for a draft or for a verified push (a failed scope job has no level: it runs).
+    # No shard runner at the quick level, for a draft or for a verified push (a scope job that failed still runs them: the gate reports the failure).
     if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -767,15 +777,20 @@ jobs:
   # The required check `e2e`: green only when the scope job and every part of the end-to-end tests succeeded. Runs even
   # when one of them failed or was cancelled (not when the whole run is cancelled), so that the check reports a failure
   # instead of being skipped. When the change needs no end-to-end tests the parts succeed within seconds.
-  # Skipped in the same runs as `checks`, and then named `e2e (not run)` for the same reason.
+  # Not skipped by a level, but named `e2e (not run)` and only echoing in the same runs as `checks`, for the same reason.
   e2e:
     name: ${{ contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) && 'e2e (not run)' || 'e2e' }}
     needs: [scope, e2e-shard]
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
+      - name: Not required in this run
+        if: contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level)
+        run: echo "The check e2e does not apply to this run (level ${{ needs.scope.outputs.level }}); nothing to require"
+
       - name: Require the scope job and every part of the end-to-end tests
+        if: ${{ !contains(fromJSON('["quick","draft","verified"]'), needs.scope.outputs.level) }}
         env:
           SCOPE_RESULT: ${{ needs.scope.result }}
           SHARDS_RESULT: ${{ needs.e2e-shard.result }}
@@ -792,23 +807,23 @@ jobs:
           exit "$status"
 
   # The required check `quick` of pull requests into develop: green only when the scope job and the fast level (every leg of
-  # the `checks-part` matrix, the `apps` part with the work) succeeded. It is the only job named `quick`, and only at the quick
-  # level: on a draft the job has another name and a single echo step, so the check `quick` does not exist on the head of a
-  # draft (a skipped job would count as passed for a required check); in the normal and verified levels `if:` skips it under
-  # another name too. A failed scope job leaves the level empty, and the job then runs as `quick` and fails.
+  # the `checks-part` matrix, the `apps` part with the work) succeeded. Like the other gates it runs in every run that is not
+  # cancelled and is never skipped by a level. It is named `quick` only at the quick level and when the scope job produced no
+  # level (then it fails); in the normal and verified levels it is `no quick level` and on a draft `draft (no CI)`, with one
+  # echo step, so the check `quick` does not exist on the head of a draft or of a pull request into main.
   quick:
     name: ${{ contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level) && (needs.scope.outputs.level == 'draft' && 'draft (no CI)' || 'no quick level') || 'quick' }}
     needs: [scope, checks-part]
-    if: ${{ !cancelled() && needs.scope.outputs.level != 'normal' && needs.scope.outputs.level != 'verified' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Draft pull request, no tests run
-        if: needs.scope.outputs.level == 'draft'
-        run: echo "A draft pull request into develop runs no tests; mark it ready for review to run the quick level"
+      - name: No quick level in this run
+        if: contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level)
+        run: echo "A run of the level ${{ needs.scope.outputs.level }} has no quick level (a draft pull request into develop runs no tests, mark it ready for review)"
 
       - name: Require the scope job and the fast level
-        if: needs.scope.outputs.level != 'draft'
+        if: ${{ !contains(fromJSON('["normal","draft","verified"]'), needs.scope.outputs.level) }}
         env:
           LEVEL: ${{ needs.scope.outputs.level }}
           SCOPE_RESULT: ${{ needs.scope.result }}
@@ -835,7 +850,7 @@ jobs:
   # commit that was tested (for a pull request the merge commit of GitHub).
   evidence:
     needs: [scope, checks, e2e]
-    if: ${{ success() && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}
+    if: ${{ success() && needs.scope.result == 'success' && needs.scope.outputs.level == 'normal' && needs.scope.outputs.scope == 'full' && needs.checks.result == 'success' && needs.e2e.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -870,9 +885,9 @@ jobs:
   # check: nothing waits for it, and in mode `report` it never fails the run (it reads the jobs of this run and of the last
   # runs of main through the API; without that data it reports nothing).
   ci-report:
-    needs: [checks, e2e]
-    # Not when the gates were skipped (the quick level, a draft, a verified push): such a run is no measure of the full CI.
-    if: ${{ !cancelled() && needs.checks.result != 'skipped' }}
+    needs: [scope, checks, e2e]
+    # Not for the quick level, a draft and a verified push (the gates only echo there): such a run is no measure of the full CI.
+    if: ${{ !cancelled() && needs.scope.outputs.level != 'quick' && needs.scope.outputs.level != 'draft' && needs.scope.outputs.level != 'verified' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     continue-on-error: true
