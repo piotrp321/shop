@@ -1,5 +1,4 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
-import { rmSync, writeFileSync } from "node:fs";
 import { staff } from "../support/accounts";
 import { createCategory, readToken, removeTestCategories, SLUG_PREFIX, testCategorySlugs } from "../support/categories";
 import { createDraftInPanel, newProduct, publishInPanel, receiveStockInPanel, solidPng, unpublishInPanel } from "../support/catalog-admin";
@@ -160,7 +159,7 @@ test("the upload of an image refuses a file over upload_max_filesize and a reque
   expect(await requestTooLarge.json()).toMatchObject({ detail: "Plik jest za duży." });
 });
 
-test("the panel refuses a photo over the limit of the API before sending it, and sends the others (#806)", async ({ page }, testInfo) => {
+test("the panel refuses a photo over the limit of the API before sending it, and sends the others (#806)", async ({ page }) => {
   test.setTimeout(120_000);
   await loginStaff(page, staff.marketing);
   await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
@@ -172,31 +171,32 @@ test("the panel refuses a photo over the limit of the API before sending it, and
   });
 
   // 72 MiB is over the 71 MiB of the proxies (their 413 has no CORS headers), 65 MiB only over the 64 MB of the API.
-  // Playwright takes a buffer over 50 MB only from a file.
-  const write = (name: string, bytes: Uint8Array) => {
-    const path = testInfo.outputPath(name);
-    writeFileSync(path, bytes);
-    return path;
-  };
-  const files = [write("over-proxy.png", new Uint8Array(72 * MIB)), write("over-api.png", new Uint8Array(65 * MIB)), write("ok.png", solidPng(20, 160, 90))];
-  try {
-    await page.getByTestId("image-input").setInputFiles(files);
-
-    const entries = page.getByTestId("upload-entry");
-    await expect(entries).toHaveCount(3);
-    await expect(entries.nth(2)).toContainText("Gotowe", { timeout: 30_000 });
-    for (const index of [0, 1]) {
-      const alert = entries.nth(index).getByRole("alert");
-      await expect(alert).toHaveText("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
-      await expect(entries.nth(index).getByTestId("upload-retry"), "the same file would be refused again").toHaveCount(0);
+  // The files are built in the page: Playwright takes a buffer over 50 MB only from a file on disk.
+  const chosen = [
+    { name: "over-proxy.png", size: 72 * MIB, bytes: null },
+    { name: "over-api.png", size: 65 * MIB, bytes: null },
+    { name: "ok.png", size: 0, bytes: Array.from(solidPng(20, 160, 90)) },
+  ];
+  await page.getByTestId("image-input").evaluate((element, files) => {
+    const input = element as HTMLInputElement;
+    const transfer = new DataTransfer();
+    for (const { name, size, bytes } of files) {
+      transfer.items.add(new File([bytes === null ? new Uint8Array(size) : new Uint8Array(bytes)], name, { type: "image/png" }));
     }
-    expect(sent, "only the photo within the limit goes to the API").toHaveLength(1);
-    await expect(page.getByTestId("image-row")).toHaveCount(1);
-  } finally {
-    // The browser reads a chosen file when it sends it, so the files go only at the end; 137 MiB would otherwise go
-    // to the test results that CI uploads after a red run.
-    for (const path of files) rmSync(path, { force: true });
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, chosen);
+
+  const entries = page.getByTestId("upload-entry");
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(2)).toContainText("Gotowe", { timeout: 30_000 });
+  for (const index of [0, 1]) {
+    const alert = entries.nth(index).getByRole("alert");
+    await expect(alert).toHaveText("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
+    await expect(entries.nth(index).getByTestId("upload-retry"), "the same file would be refused again").toHaveCount(0);
   }
+  expect(sent, "only the photo within the limit goes to the API").toHaveLength(1);
+  await expect(page.getByTestId("image-row")).toHaveCount(1);
 });
 
 test("support sees the list of products and a read-only form", async ({ page }) => {
