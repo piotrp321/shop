@@ -35,7 +35,7 @@ zmiana trafi do `main` albo na serwer.
 | robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
 | `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick`, gałąź aktualna względem `develop` |
 | `promote/<data>` | nic: wskazuje commit `develop` | | |
-| `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e` |
+| `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
 
 Rulesety są w `tools/rulesets/` (test struktury: `test_rulesets.py`); na GitHubie zakłada i zmienia je wyłącznie
 właściciel (`docs/features/agent-security/spec.md`, R8).
@@ -86,12 +86,18 @@ Actions (`integration_id`), nie status wystawiony tokenem. Potwierdzenie wymaga 
 kandydata następuje po zakończeniu całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na
 `main`.
 
-**D6. `develop` wymaga gałęzi aktualnej względem bazy, `main` nie.** Po merge'u do `develop` nie ma CI, więc tylko
+**D6. `develop` i `main` wymagają gałęzi aktualnej względem bazy.** Po merge'u do `develop` nie ma CI, więc tylko
 wymóg aktualności gwarantuje, że drzewo każdego commita `develop` przeszło `quick`; bez niego dwa niezależnie zielone
 PR-y mogą razem zepsuć gałąź, a błąd wyjdzie w cudzym PR. Koszt to ponowny `quick` (ok. 5 min) po aktualizacji
-gałęzi, gdy w międzyczasie wszedł inny PR. Na `main` wymogu nie ma: kandydat jest zamrożonym commitem `develop` i nie
-może zawierać merge commitów `main`, a zmianę `main` między testem i merge'em (hotfix) wykrywa D3: drzewo po merge'u
-nie ma potwierdzenia, biegnie pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku.
+gałęzi, gdy w międzyczasie wszedł inny PR. Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
+kandydata (hotfix, wcześniejsza promocja) unieważnienie weryfikacji: PR nie da się zmergować, dopóki jego głowa nie
+zawiera czubka `main`, a wynik pełnego CI dotyczy połączenia głowy z `main`, więc po zmianie bazy jest nieaktualny.
+Kandydat jest zamrożony i nie przyjmuje merge commitu z `main` (D1), więc kandydat zawiera czubek `main` tylko wtedy,
+gdy `develop` go zawiera. Stąd synchronizacja `main` → `develop` po każdej promocji i hotfixie oraz sprawdzenie
+przed utworzeniem kandydata (sekcje „Promocja” i „Hotfix i synchronizacja”). Zmiana `main` w trakcie weryfikacji:
+synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Zostaje drugie zabezpieczenie, D3: drzewo `main` bez
+potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku. Odrzucone: wymóg aktualności tylko
+na `develop` (zmiana `main` w trakcie weryfikacji unieważniałaby ją po cichu).
 
 **D7. Gałąź domyślna zostaje `main`.** `deploy.yml` i `merge-override` działają bez zmian, a słowa `Closes #N`
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
@@ -106,13 +112,18 @@ wdrożeniem zawsze.
 Wykonuje ją zwykła sesja na polecenie właściciela; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
 diagnoza.
 
-1. `git fetch origin && git push origin origin/develop:refs/heads/promote/<data>`, potem
-   `gh pr create --base main --head promote/<data>`.
-2. Pełne CI na PR; sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>`.
-3. Zielone: powiadomienie „gotowe do merge'a”. Na polecenie właściciela wskazujące PR:
+1. `git fetch origin`, potem sprawdzenie, że `develop` zawiera czubek `main`:
+   `git merge-base --is-ancestor origin/main origin/develop`. Gdy nie (po poprzedniej promocji albo hotfixie bez
+   synchronizacji): najpierw synchronizacja (niżej), bo PR kandydata, który nie zawiera czubka `main`, nie da się
+   zmergować (D6).
+2. `git push origin origin/develop:refs/heads/promote/<data>`, potem `gh pr create --base main --head promote/<data>`.
+3. Pełne CI na PR; sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>`. Jeśli w tym czasie zmieni się `main`,
+   weryfikacja jest nieaktualna: sesja zamyka PR, synchronizuje `main` do `develop` i tworzy nowego kandydata.
+4. Zielone: powiadomienie „gotowe do merge'a”. Na polecenie właściciela wskazujące PR:
    `gh pr merge <nr> --merge --delete-branch`.
-4. Przebieg po pushu na `main` potwierdza drzewo (D3) i kończy się bez testów. Jeśli uruchomił pełne CI, sesja czeka
+5. Przebieg po pushu na `main` potwierdza drzewo (D3) i kończy się bez testów. Jeśli uruchomił pełne CI, sesja czeka
    na wynik jak przy każdym czerwonym albo trwającym CI `main`.
+6. Synchronizacja `main` → `develop` (niżej), żeby następny kandydat zawierał merge commit tej promocji.
 
 ## Czerwony kandydat
 
@@ -130,12 +141,23 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 
 ## Hotfix i synchronizacja
 
-- Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash. Zaraz potem PR `main` → `develop` z merge commitem
-  i checkiem `quick`.
-- Trwający kandydat po hotfixie: jego PR testuje nowe połączenie z `main` po aktualizacji albo ponownym uruchomieniu
-  CI; jeśli zostanie zmergowany na starym wyniku, zadziała D3 i D4.
-- Poza hotfixem synchronizacja nie jest potrzebna: `main` zmienia się tylko promocją, a jej merge commit nie niesie
-  treści spoza `develop`.
+Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
+Gałąź `main` nie może być głową PR do `develop`: wymóg aktualności wymaga, żeby głowa zawierała czubek `develop`.
+
+```bash
+git fetch origin
+git switch -c sync/<data> origin/develop
+git merge --no-ff origin/main
+git push -u origin sync/<data>
+gh pr create --base develop --head sync/<data> --title "chore: sync main into develop"
+```
+
+PR dostaje `quick` (drzewo jest drzewem `develop` albo `develop` z hotfixem) i wchodzi merge commitem, na polecenie
+właściciela jak każdy merge.
+
+- Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash (awaryjnie istniejący `merge-override`). Zaraz potem
+  synchronizacja. Trwający kandydat jest po hotfixie nieaktualny (D6): nowy kandydat po synchronizacji.
+- Po promocji synchronizacja nie wnosi treści, tylko merge commit promocji do historii `develop`.
 - Zepsuty `develop`: revert ostatniej zmiany przez PR, naprawa w gałęzi autora.
 
 ## Czasy i raport
@@ -155,7 +177,7 @@ przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach
 | C6 | `ci-verified.sh` potwierdza wyłącznie pozytywnie: brak artefaktu, wygasły, inny workflow, nieudany albo trwający przebieg, fork, inne drzewo i błąd narzędzia dają „niepotwierdzone” | `.github/scripts/test_ci_verified.sh` |
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
-| C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks` i `e2e`, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
 
 ## Do potwierdzenia na GitHubie
 

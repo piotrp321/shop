@@ -53,7 +53,8 @@ Co się zmienia:
   GitHub Actions, gałąź aktualna względem `develop`, bez aktora bypass.
 - `main-merge` (id 27257292): metody `merge` i `squash` zamiast `merge`, `squash`, `rebase`; wymagane `checks` i `e2e`
   przyjmują wynik tylko od aplikacji GitHub Actions (`integration_id` 15368; dziś ruleset przyjmuje status o tej
-  nazwie z dowolnego źródła). Jedyny aktor bypass (GitHub App `merge-override`) bez zmian.
+  nazwie z dowolnego źródła), a PR do `main` musi być aktualny względem `main` (dziś nie musi: po każdym merge'u do
+  `main` otwarte PR-y do niego trzeba zaktualizować, `gh pr update-branch <nr>`). Jedyny aktor bypass (GitHub App `merge-override`) bez zmian.
 
 Bez zmian: gałąź domyślna (`main`), rulesety `main`, `epic`, `epic-merge`, `deploy`, `deploy-push`, środowiska
 `production` i `merge-override`, sekrety i uprawnienia.
