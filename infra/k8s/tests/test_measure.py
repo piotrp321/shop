@@ -283,5 +283,251 @@ class Results(unittest.TestCase):
         self.assertIn("stage(s): open-product-2", result.stderr)
 
 
+class ListingOptions(unittest.TestCase):
+    """MEASURE_LISTING_KINDS, MEASURE_TARGET, MEASURE_BURST_KINDS and MEASURE_BURST_BACKGROUND: a wrong value is refused before the
+    cluster is touched; the kinds are those of load/baseline.py."""
+
+    def refused(self, **variables):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "kube").mkdir()
+            (tmp / "kube/config").write_text("apiVersion: v1\n")
+            (tmp / "out").mkdir()
+            (tmp / "bin").mkdir()
+            log = tmp / "docker.log"
+            stub = tmp / "bin/docker"
+            stub.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit 1\n')
+            stub.chmod(0o755)
+            environment = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", KUBE_DIR=str(tmp / "kube"), MEASURE_OUT=str(tmp / "out"), **variables)
+            result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True)
+            self.assertFalse(log.exists(), "docker (kubectl) was called before the validation")
+            return result
+
+    def test_the_kinds_of_listing_are_those_of_baseline(self):
+        text = (REPO / "load/baseline.py").read_text()
+        line = next(line for line in text.splitlines() if line.strip().startswith("kinds = [\"home\""))
+        kinds = [k.strip(' "') for k in line.split("[", 1)[1].rsplit("]", 1)[0].split(",")]
+        self.assertEqual(" ".join(kinds), lib('printf %s "$LISTING_KINDS"').stdout)
+
+    def test_good_kinds_are_accepted_and_bad_ones_refused(self):
+        for kinds, scope in (("leaf,leaf_filter", "listing"), ("home,home_deep,department,department_deep,leaf,leaf_filter,phrase,phrase_deep,phrase_filter", "listing"),
+                             ("product,leaf", "any")):
+            with self.subTest(kinds=kinds):
+                self.assertEqual(0, lib('listing_kinds_valid "$1" "$2"', kinds, scope).returncode)
+        for kinds, scope in (("", "listing"), ("product", "listing"), ("leaf,leaf", "listing"), ("leaf,", "listing"), (",leaf", "listing"),
+                             ("leaf,,phrase", "listing"), ("leaf;touch", "listing"), ("Leaf", "listing"), ("cart", "any"), ("leaf filter", "listing")):
+            with self.subTest(kinds=kinds):
+                result = lib('listing_kinds_valid "$1" "$2"', kinds, scope)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("measure:", result.stderr)
+
+    def test_the_lists_hold_enough_addresses_of_the_kinds(self):
+        # 9 kinds in turn, one address per listing and target: k of them give count addresses with 20% and 10 to spare
+        for count, kinds in ((60, "leaf,leaf_filter"), (54000, "leaf,leaf_filter"), (300, "all"), (1, "phrase")):
+            with self.subTest(count=count, kinds=kinds):
+                k = 9 if kinds == "all" else len(kinds.split(","))
+                listings = int(lib('listings_for "$1" "$2"', str(count), kinds).stdout)
+                self.assertGreaterEqual(listings * k // 9, count * 1.2)
+        self.assertEqual("1", lib('listings_for 50 product').stdout.strip())
+
+    def test_wrong_values_are_refused_with_exit_2_before_the_cluster(self):
+        for variables in ({"MEASURE_LISTING_KINDS": "cart"}, {"MEASURE_LISTING_KINDS": "leaf,leaf"}, {"MEASURE_TARGET": "varnish"},
+                          {"MEASURE_TARGET": "api;x"}, {"MEASURE_BURST_KINDS": "cart"}, {"MEASURE_BURST_BACKGROUND": "-1"},
+                          {"MEASURE_BURST_BACKGROUND": "015"}, {"MEASURE_BURST_BACKGROUND": "ten"}, {"MEASURE_LISTING_RATES": "0"}):
+            with self.subTest(variables=variables):
+                result = self.refused(**variables)
+                self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                self.assertIn("measure:", result.stderr)
+
+
+# baseline.py in the Job: urls writes a list, run writes the samples and the meta file; STUB_BG_RC is the exit code of the run of the
+# background (burst-bg), STUB_BG_NO_META a run that crashed before the meta file. Every call is logged with the time it started and ended.
+BASELINE = r"""#!/bin/sh
+echo "start $*" >> "$STUB_DIR/calls.log"
+cmd="$1"; shift
+case "$cmd" in
+  urls) out="$3"; echo '{"entries":[1]}' > "$out" ;;
+  run)
+    out="$2"
+    case "$out" in
+      burst-bg.jsonl)
+        sleep 1
+        echo '{"s":1}' > "$out"
+        [ -n "${STUB_BG_NO_META:-}" ] || echo '{}' > "$out.meta.json"
+        echo "end $cmd $out" >> "$STUB_DIR/calls.log"
+        exit "${STUB_BG_RC:-0}" ;;
+    esac
+    echo '{"s":1}' > "$out"; echo '{}' > "$out.meta.json" ;;
+  report) echo "report $1" ;;
+esac
+echo "end $cmd $*" >> "$STUB_DIR/calls.log"
+"""
+
+
+class GeneratedJob(unittest.TestCase):
+    """The script of the Job as measure.sh writes it, run with a stub of baseline.py in a directory of its own (the paths of the pod
+    and the 30 s before the burst are replaced)."""
+
+    def generate(self, **variables):
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (tmp / "kube").mkdir()
+        (tmp / "kube/config").write_text("apiVersion: v1\n")
+        (tmp / "out").mkdir()
+        (tmp / "bin").mkdir()
+        (tmp / "full.log").write_text("")
+        (tmp / "tail.log").write_text("")
+        stub = tmp / "bin/docker"
+        stub.write_text(KUBECTL)
+        stub.chmod(0o755)
+        environment = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", STUB_DIR=str(tmp), STUB_FULL=str(tmp / "full.log"),
+                           STUB_TAIL=str(tmp / "tail.log"), STUB_NO_EXEC="1", KUBE_DIR=str(tmp / "kube"), MEASURE_OUT=str(tmp / "out"),
+                           MEASURE_SEED="1000", MEASURE_RATES="2", MEASURE_LISTING_RATES="1 3", MEASURE_STEP_SECONDS="10", **variables)
+        subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True, timeout=60)
+        return tmp, (tmp / "out/measure-job.sh").read_text()
+
+    def execute(self, tmp, job, **env):
+        pod = tmp / "pod"
+        pod.mkdir()
+        (tmp / "baseline").write_text(BASELINE)
+        job = (job.replace(". /m/lib.sh", f". {LIB}").replace("apk add --no-cache curl > /dev/null", ":")
+               .replace("python3 /m/baseline.py", f"sh {tmp / 'baseline'}").replace("/w", str(pod)).replace("sleep 30", "sleep 0")
+               .replace("hold_results", ": hold_results"))
+        (tmp / "job.sh").write_text(job)
+        result = subprocess.run(["sh", str(tmp / "job.sh")], env=dict(os.environ, STUB_DIR=str(tmp), **env), capture_output=True, text=True, timeout=60)
+        return result, (pod / "measure.log").read_text(), (tmp / "calls.log").read_text().splitlines()
+
+    def test_no_two_lists_share_a_seed_and_each_leaves_out_the_lists_before_it(self):
+        _, job = self.generate(MEASURE_STAGES="single open burst", MEASURE_BURST_BACKGROUND="5")
+        lines = [line for line in job.splitlines() if "$B urls" in line]
+        names = ["single", "open-product-2", "open-leaf-1", "open-leaf-3", "burst", "burst-bg"]
+        self.assertEqual(len(names), len(lines))
+        for i, (name, line) in enumerate(zip(names, lines)):
+            with self.subTest(list=name):
+                self.assertIn(f" {name}-urls.json ", line)
+                self.assertIn(f"--seed {1000 + i}", line)
+                earlier = " ".join(f"{n}-urls.json" for n in names[:i])
+                if earlier:
+                    self.assertIn(f"--exclude {earlier} ", line)
+                else:
+                    self.assertNotIn("--exclude", line)
+
+    def test_the_target_and_the_kinds_reach_every_run_and_the_default_is_as_before(self):
+        _, job = self.generate(MEASURE_STAGES="open burst")
+        runs = [line for line in job.splitlines() if "$B run" in line]
+        self.assertTrue(all("--target" not in line for line in runs), runs)
+        self.assertIn("--kinds leaf,leaf_filter;", job)
+        self.assertNotIn("burst-bg", job)
+        _, job = self.generate(MEASURE_STAGES="open burst", MEASURE_TARGET="store", MEASURE_LISTING_KINDS="phrase,phrase_filter",
+                               MEASURE_BURST_KINDS="leaf,phrase", MEASURE_BURST_BACKGROUND="15")
+        runs = [line for line in job.splitlines() if "$B run" in line]
+        self.assertEqual(5, len(runs), runs)  # product 2, listings 1 and 3, the background, the burst
+        for line in runs:
+            with self.subTest(run=line):
+                self.assertIn("--target store", line)
+        self.assertIn("open-phrase-1.jsonl --mode open --rate 1 --duration 10 --kinds phrase,phrase_filter --target store;", job)
+        self.assertIn("--mode burst --n 100 --rounds 3 --pause 90 --kinds leaf,phrase --target store;", job)
+        self.assertIn("burst-bg.jsonl --mode open --rate 15 --duration 390 --kinds phrase,phrase_filter --target store", job)
+
+    def test_the_background_runs_around_the_burst_and_has_its_own_whole_section(self):
+        tmp, job = self.generate(MEASURE_STAGES="burst", MEASURE_BURST_BACKGROUND="15")
+        result, log, calls = self.execute(tmp, job)
+        self.assertEqual(0, result.returncode, result.stderr)
+        started = [c for c in calls if c.startswith("start run")]
+        self.assertIn("burst-bg.jsonl", started[0])  # the background leaves first
+        self.assertIn("burst.jsonl", started[1])
+        self.assertLess(calls.index(next(c for c in calls if c.startswith("start run burst-urls.json"))),
+                        calls.index("end run burst-bg.jsonl"))  # the burst runs while the background is still sending
+        out = tmp / "out"
+        self.assertNotIn("##FAILED", log)
+        self.assertIn("##RC burst-bg exit=0", log)
+        self.assertEqual(0, lib('log_problem "$1"', str(tmp / "pod/measure.log")).returncode)
+        (out / "burst.jsonl").write_text("{}\n")
+        (out / "burst-bg.jsonl").write_text("{}\n")
+        self.assertEqual(0, lib('stages_problem "$1" "$2" "burst burst-bg"', str(tmp / "pod/measure.log"), str(out)).returncode)
+        self.assertLess(log.index("##END burst\n"), log.index("##BEGIN burst-bg\n"))
+
+    def test_a_background_that_crashed_fails_the_measurement(self):
+        for env in ({"STUB_BG_RC": "3"}, {"STUB_BG_NO_META": "1"}):
+            with self.subTest(env=env):
+                tmp, job = self.generate(MEASURE_STAGES="burst", MEASURE_BURST_BACKGROUND="15")
+                _, log, _ = self.execute(tmp, job, **env)
+                self.assertIn("##FAILED burst-bg", log)
+                self.assertEqual(1, lib('log_problem "$1"', str(tmp / "pod/measure.log")).returncode)
+        tmp, job = self.generate(MEASURE_STAGES="burst", MEASURE_BURST_BACKGROUND="15")
+        _, log, _ = self.execute(tmp, job, STUB_BG_RC="1")  # failed requests: a result, not a crash
+        self.assertIn("##RC burst-bg exit=1", log)
+
+
+class Exclusion(unittest.TestCase):
+    """baseline.py urls --exclude against a stub of the API: a list leaves out every address of the earlier lists."""
+
+    def setUp(self):
+        import http.server
+        import json
+        import threading
+        import urllib.parse
+
+        leaves = [{"id": f"c{i}", "path": f"dzial/c{i}", "children": []} for i in range(30)]
+        tree = [{"id": "d", "path": "dzial", "children": leaves}]
+        items = [{"name": f"Produkt {w}", "slug": f"p-{w}"} for w in ("alfa", "beta", "gamma", "delta", "epsilon", "zeta")]
+
+        class Api(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                url = urllib.parse.urlparse(self.path)
+                if url.path == "/api/v1/categories":
+                    body = tree
+                elif url.path == "/api/v1/products":
+                    body = {"items": items, "total": 6, "facets": {"options": [{"axis": "Kolor", "values": [{"value": "czarny"}, {"value": "biały"}]}],
+                                                                  "price": {"min": 1000, "max": 90000}}}
+                elif url.path == "/api/v1/sitemap/product-chunks":
+                    body = {"chunks": [{"key": "a"}]}
+                elif url.path == "/api/v1/sitemap/products":
+                    body = {"items": [{"slug": f"s-{i}"} for i in range(50)]}
+                else:
+                    self.send_error(404)
+                    return
+                data = json.dumps(body).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(data)
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.api = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+
+    def urls(self, out, *extra):
+        return subprocess.run(["python3", "-I", str(REPO / "load/baseline.py"), "urls", self.api, "http://store", str(self.tmp / out), *extra],
+                              capture_output=True, text=True, timeout=60)
+
+    def paths(self, name):
+        import json
+        return {e["path"] for e in json.loads((self.tmp / name).read_text())["entries"]}
+
+    def test_a_list_leaves_out_the_addresses_of_the_lists_before_it(self):
+        self.assertEqual(0, self.urls("a.json", "--listings", "60", "--products", "10", "--seed", "1").returncode)
+        result = self.urls("b.json", "--listings", "60", "--products", "10", "--seed", "1", "--exclude", str(self.tmp / "a.json"))
+        self.assertEqual(0, result.returncode, result.stderr)  # the same seed: without the exclusion the lists would be equal
+        self.assertEqual(set(), self.paths("a.json") & self.paths("b.json"))
+        result = self.urls("c.json", "--listings", "60", "--products", "10", "--seed", "2", "--exclude", str(self.tmp / "a.json"), str(self.tmp / "b.json"))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(set(), (self.paths("a.json") | self.paths("b.json")) & self.paths("c.json"))
+
+    def test_an_exclusion_that_cannot_be_read_is_an_error_and_no_list(self):
+        (self.tmp / "bad.json").write_text("not json")
+        for name in ("bad.json", "missing.json"):
+            with self.subTest(name=name):
+                result = self.urls("d.json", "--listings", "10", "--products", "5", "--exclude", str(self.tmp / name))
+                self.assertEqual(2, result.returncode)
+                self.assertIn("cannot read the addresses to leave out", result.stderr)
+                self.assertFalse((self.tmp / "d.json").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

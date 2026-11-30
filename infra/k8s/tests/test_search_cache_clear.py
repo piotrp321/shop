@@ -1,6 +1,6 @@
 """search-cache-clear.sh (the Makefile target that empties the request cache of the product index over SSH) against a stub of ssh
 that answers like curl in the pod elasticsearch: that the one call that changes anything is POST /products/_cache/clear?request=true,
-and that every way it can go wrong (no HOST, a host that cannot be reached, no alias, an alias on two indices, an error of
+that the counters of the request cache are printed before it (a read), and that every way it can go wrong (no HOST, a host that cannot be reached, no alias, an alias on two indices, an error of
 Elasticsearch, a failed shard) ends with a code other than 0 and a message."""
 
 import os
@@ -13,6 +13,10 @@ from test_server_scripts import ServerScripts
 HOST = "deploy@203.0.113.7"
 ALIAS_BODY = '{"products-20261120":{"aliases":{"products":{}}}}'
 CLEAR_BODY = '{"_shards":{"total":2,"successful":2,"failed":0}}'
+COUNTERS = '"memory_size_in_bytes":5242880,"evictions":3,"hit_count":120,"miss_count":480'
+STATS_BODY = ('{"_shards":{"total":1,"successful":1,"failed":0},"_all":{"primaries":{"request_cache":{"memory_size_in_bytes":5242880,'
+              '"evictions":3,"hit_count":120,"miss_count":480}},"total":{"request_cache":{' + COUNTERS + '}}},'
+              '"indices":{"products-20261120":{"uuid":"x","primaries":{"request_cache":{"hit_count":1}}}}}')
 CALL = "kubectl -n shop exec statefulset/elasticsearch -- curl -sS -X "
 
 # Stub of ssh: the line of arguments of every call in $STUB_LOG; the answer of curl (the body, a new line, the HTTP code that -w
@@ -22,6 +26,9 @@ printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 [ -z "${STUB_SSH_FAIL:-}" ] || { echo "ssh: connect to host: Connection timed out" >&2; exit 255; }
 case "$*" in
   *"_alias/products"*) printf '%s\n%s' "${STUB_ALIAS_BODY-$DEFAULT_ALIAS_BODY}" "${STUB_ALIAS_CODE:-200}" ;;
+  *"products/_stats/request_cache"*)
+    [ -z "${STUB_STATS_SSH_FAIL:-}" ] || exit 255
+    printf '%s\n%s' "${STUB_STATS_BODY-$DEFAULT_STATS_BODY}" "${STUB_STATS_CODE:-200}" ;;
   *"products/_cache/clear?request=true"*)
     [ -z "${STUB_CLEAR_SSH_FAIL:-}" ] || exit 255
     printf '%s\n%s' "${STUB_CLEAR_BODY-$DEFAULT_CLEAR_BODY}" "${STUB_CLEAR_CODE:-200}" ;;
@@ -36,7 +43,8 @@ class EsStub(ServerScripts):
         (self.bin / "ssh").write_text(SSH)
 
     def clear(self, host=HOST, **env):
-        return self.run_script("search-cache-clear.sh", host, DEFAULT_ALIAS_BODY=ALIAS_BODY, DEFAULT_CLEAR_BODY=CLEAR_BODY, **env)
+        return self.run_script("search-cache-clear.sh", host, DEFAULT_ALIAS_BODY=ALIAS_BODY, DEFAULT_CLEAR_BODY=CLEAR_BODY,
+                               DEFAULT_STATS_BODY=STATS_BODY, **env)
 
     def es_calls(self):
         return [call.split(CALL, 1)[1] for call in self.calls() if CALL in call]
@@ -57,16 +65,30 @@ class SearchCacheClear(EsStub):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(
             ["GET -w '\\n%{http_code}' 'http://localhost:9200/_alias/products'",
+             "GET -w '\\n%{http_code}' 'http://localhost:9200/products/_stats/request_cache'",
              "POST -w '\\n%{http_code}' 'http://localhost:9200/products/_cache/clear?request=true'"],
             self.es_calls(),
         )
-        self.assertEqual(2, len(self.calls()))
+        self.assertEqual(3, len(self.calls()))
         self.assertIn("-o BatchMode=yes", self.calls()[0])
         self.assertIn(f"-- {HOST} ", self.calls()[0])
         self.assertIn("sudo -n", self.calls()[0])
         self.assertIn("done", result.stdout)
         self.assertIn("products-20261120", result.stdout)
         self.assertIn("2 shard(s)", result.stdout)
+        self.assertIn(f"request_cache before the clear (products-20261120): {COUNTERS}", result.stdout)
+        self.assertLess(result.stdout.index("request_cache before"), result.stdout.index("done"))
+
+    def test_counters_that_cannot_be_read_are_a_failure_and_nothing_is_cleared(self):
+        for env, message in (({"STUB_STATS_SSH_FAIL": "1"}, "could not read the counters"),
+                             ({"STUB_STATS_CODE": "503", "STUB_STATS_BODY": '{"error":"x","status":503}'}, "HTTP 503 without the counters"),
+                             ({"STUB_STATS_BODY": '{"_all":{}}'}, "HTTP 200 without the counters"),
+                             ({"STUB_STATS_BODY": "not json"}, "without the counters")):
+            with self.subTest(env=env):
+                self.log.write_text("")
+                result = self.clear(**env)
+                self.assertFailedWith(result, message, calls=2)
+                self.assertFalse([c for c in self.es_calls() if c.startswith("POST")])
 
     def test_it_changes_nothing_but_the_request_cache(self):
         self.clear()
@@ -131,7 +153,7 @@ class SearchCacheClear(EsStub):
     def test_a_connection_that_breaks_on_the_clear_is_a_failure(self):
         # the read of the alias answers, then the call to clear fails without an answer
         result = self.clear(STUB_CLEAR_SSH_FAIL="1")
-        self.assertFailedWith(result, "could not clear the request cache", calls=2)
+        self.assertFailedWith(result, "could not clear the request cache", calls=3)
 
 
 class MakeTarget(EsStub):
@@ -145,7 +167,7 @@ class MakeTarget(EsStub):
                 break
             body.append(line[1:].lstrip("@").replace("$$", "$"))
         env = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": self.tmp.name, "STUB_LOG": str(self.log), "STUB_DIR": str(self.stub),
-               "DEFAULT_ALIAS_BODY": ALIAS_BODY, "DEFAULT_CLEAR_BODY": CLEAR_BODY, **variables}
+               "DEFAULT_ALIAS_BODY": ALIAS_BODY, "DEFAULT_CLEAR_BODY": CLEAR_BODY, "DEFAULT_STATS_BODY": STATS_BODY, **variables}
         result = None
         for line in body:
             result = subprocess.run(["sh", "-c", line], env=env, cwd=REPO / "infra/k8s", capture_output=True, text=True)
@@ -156,7 +178,7 @@ class MakeTarget(EsStub):
     def test_the_target_reaches_the_script(self):
         result = self.make(HOST=HOST)
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(2, len(self.es_calls()))
+        self.assertEqual(3, len(self.es_calls()))
 
     def test_the_target_without_host_fails_and_a_value_with_shell_syntax_is_not_run(self):
         self.assertNotEqual(0, self.make().returncode)

@@ -670,8 +670,13 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu narzędzia i zasady pomiaru.
 
 - Odczyty: narzędzie PERF-0 (`load/baseline.py`: tryby `single`, `open`, `burst`) z mieszanką adresów zapisaną
-  z wynikiem, ta sama przed i po. Zasoby i CPU usług z Grafana Cloud (metryki kontenerów), request cache z
-  `_nodes/stats`. Bez nowego narzędzia pomiaru odczytów.
+  z wynikiem, ta sama przed i po. Zasoby i CPU usług z Grafana Cloud (metryki kontenerów), liczniki request cache
+  indeksu (pamięć, wyrzucenia, trafienia, chybienia od ostatniego opróżnienia) wypisuje cel opróżniania (niżej) przed
+  opróżnieniem. Bez nowego narzędzia pomiaru odczytów. Na worf.pl `make -C infra/k8s measure` (Job w klastrze, sklep
+  może być zamknięty): każda lista adresów przebiegu pomija adresy list wcześniejszych (`baseline.py urls --exclude`),
+  bo adres przeczytany drugi raz byłby ciepły w Varnishu albo w request cache, czego nie pokazuje żaden nagłówek;
+  `MEASURE_TARGET` mierzy osobno API (Varnish i API) i sklep przy tych samych rodzajach listingów
+  (`MEASURE_LISTING_KINDS`), a skok W8 ma tło listingów o tempie `MEASURE_BURST_BACKGROUND` (etap `burst-bg`).
 - Zapisy (kryterium 3): scenariusz k6 w `load/` (rozszerzenie istniejącej biblioteki `load/lib`), uruchamiany jak
   pozostałe scenariusze przez `load/k6.sh` (lokalnie i wobec worf.pl), bez zmian w `make -C infra/k8s load`. Wysyła w modelu otwartym zadaną liczbę zmian
   na sekundę przez API panelu (`PUT /api/v1/admin/variants/{variantId}/price`, `POST …/stock/receipts`), więc przechodzi
@@ -728,7 +733,8 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
 - Zimny request cache: request cache Elasticsearcha opróżniany przed przebiegiem. Model R liczy fasety żądaniami
   `size: 0`, które ES buforuje domyślnie, a obecny model ich nie buforuje. Na worf.pl robi to nowy cel `infra/k8s`,
   który dodaje etap B: tylko `POST /<alias indeksu produktów>/_cache/clear?request=true`, wyłącznie dla indeksu
-  produktów, bez zmiany danych i bez innych pamięci podręcznych. Lista adresów pochodzi z `load/baseline.py urls`,
+  produktów, bez zmiany danych i bez innych pamięci podręcznych; przedtem odczyt liczników
+  `GET /<alias>/_stats/request_cache`. Lista adresów pochodzi z `load/baseline.py urls`,
   wraca z wynikiem, a trafienia cache HTTP wyklucza `report`. Poza tym celem etap B nie dodaje infrastruktury
   pomiarowej.
 - Raport rozróżnia dwa stany: zimny request cache (opróżniony celem powyżej, cache plików systemu ciepły) i zimny

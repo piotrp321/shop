@@ -11,12 +11,20 @@
 #
 # Stages (every one is written to MEASURE_OUT as <stage>.jsonl and <stage>.txt, the report of baseline.py; the log of the Job is
 # measure.log; top.log: kubectl top of the pods and the node every 15 s, the pod of the measurement included): single (every address once cold, at once again warm), then open at the rates of MEASURE_RATES (product pages) and
-# MEASURE_LISTING_RATES (listings leaf and leaf_filter), MEASURE_STEP_SECONDS each (a new list of addresses for each step), then burst of MEASURE_BURST addresses released together, three rounds.
+# MEASURE_LISTING_RATES (listings of MEASURE_LISTING_KINDS), MEASURE_STEP_SECONDS each (a new list of addresses for each step), then burst of MEASURE_BURST addresses released together, three rounds,
+# with an optional open background of listings during the rounds (stage burst-bg; W8: the burst over the nominal load).
 #
 #   KUBE_DIR (required)       the directory with the kubeconfig (file 'config') of the cluster; KUBE_NAMESPACE=shop
 #   MEASURE_OUT (required)    an existing directory outside the repository for the results
-#   MEASURE_RATES="2 5 10 20 40"   requests per second of the open steps of the product pages (an address is used once)
-#   MEASURE_LISTING_RATES="1 2 4 8 16"   the same for the listings of the kinds leaf and leaf_filter
+#   MEASURE_RATES="2 5 10 20 40"   requests per second of the open steps of the product pages (an address is used once); set but empty: no step
+#   MEASURE_LISTING_RATES="1 2 4 8 16"   the same for the listings of MEASURE_LISTING_KINDS; set but empty: no step
+#   MEASURE_LISTING_KINDS=leaf,leaf_filter   the kinds of listing of the open steps and of the background of the burst, comma separated, of the
+#                             kinds of load/baseline.py (home, home_deep, department, department_deep, leaf, leaf_filter, phrase, phrase_deep, phrase_filter)
+#   MEASURE_TARGET=           api (Varnish and the API alone) or store (the shop, which calls the API) for the open steps, the burst and its
+#                             background; empty: both, every address of a listing once through each (the default before the variable existed)
+#   MEASURE_BURST_KINDS=      the kinds of the addresses of the burst (the kinds above and product); empty: all, products included
+#   MEASURE_BURST_BACKGROUND=0   requests per second of listings of MEASURE_LISTING_KINDS sent as an open stream (stage burst-bg) from 30 s before
+#                             the first round until after the last one; 0: no background
 #   MEASURE_STAGES="single open burst"   the stages to run (a subset, e.g. "open" for the rise of the rate alone); the stage k6 is not
 #                             in the default: it runs the ramp of load/saturate.js (k6, in its own Job) on the read mixes of MEASURE_K6_RUNS
 #   MEASURE_K6_RUNS="read:home:10,category:20,product:35,search:25 product:product:100"   name:MIX of each ramp (no cart, no checkout:
@@ -24,8 +32,10 @@
 #                             (iterations per second of the first step, the rise per step), MEASURE_K6_MAX_VUS=300, the CPU of the pod 2
 #                             Only the kinds home, category, product and search are accepted (cart POSTs): anything else is refused with exit 2
 #                             before the cluster is touched.
-#   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
-#                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
+#   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed; the n-th list of the Job has the seed + n and leaves out
+#                             the addresses of the lists before it, so no address is read twice in one run); the same seed gives the same
+#                             addresses, which are then warm in Varnish (60 s for a listing) or in the request cache of Elasticsearch (until
+#                             search-cache-clear or a refresh of the index) from an earlier run, so repeat with a new seed unless the warm path is meant
 #   MEASURE_STEP_SECONDS=60   the length of an open step
 #   MEASURE_BURST=100         the addresses of a burst (W8)
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
@@ -59,8 +69,12 @@ case "$(cd "$MEASURE_OUT" && pwd)/" in
 esac
 KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
-rates="${MEASURE_RATES:-2 5 10 20 40}"
-listing_rates="${MEASURE_LISTING_RATES:-1 2 4 8 16}"
+rates="${MEASURE_RATES-2 5 10 20 40}"
+listing_rates="${MEASURE_LISTING_RATES-1 2 4 8 16}"
+listing_kinds="${MEASURE_LISTING_KINDS:-leaf,leaf_filter}"
+target="${MEASURE_TARGET:-}"
+burst_kinds="${MEASURE_BURST_KINDS:-}"
+background="${MEASURE_BURST_BACKGROUND:-0}"
 stages="${MEASURE_STAGES:-single open burst}"
 k6_runs="${MEASURE_K6_RUNS:-read:home:10,category:20,product:35,search:25 product:product:100}"
 k6_steps="${MEASURE_K6_STEPS:-8}"
@@ -80,6 +94,12 @@ done
 for r in $rates $listing_rates; do
   case "$r" in "" | *[!0-9]* | 0*) echo "measure: a rate is not a positive number: $r" >&2; exit 2 ;; esac
 done
+case "$background" in "" | *[!0-9]* | 0?*) echo "measure: MEASURE_BURST_BACKGROUND is not 0 or a positive number: $background" >&2; exit 2 ;; esac
+case "$target" in "" | api | store) ;; *) echo "measure: MEASURE_TARGET is api, store or empty, not: $target" >&2; exit 2 ;; esac
+listing_kinds_valid "$listing_kinds" listing || exit 2
+[ -z "$burst_kinds" ] || listing_kinds_valid "$burst_kinds" any || exit 2
+target_arg=
+[ -z "$target" ] || target_arg=" --target $target"
 seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
 # Before anything is created in the cluster: only the scenarios that read (GET) may run, whatever the variable says.
@@ -99,7 +119,7 @@ done
 cat <<EOF
 measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - a Job $job runs load/baseline.py (GET only) against http://varnish and http://store:3000 inside the cluster;
-  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings), $step s each, burst of $burst x 3;
+  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings $listing_kinds), $step s each, burst of $burst x 3 (kinds: ${burst_kinds:-all}, background: $background req/s), target: ${target:-api and store};
   - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;
   - results in $MEASURE_OUT.
 EOF
@@ -128,6 +148,7 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "python_image=$PYTHON_IMAGE"
   echo "stages=$stages seed=$seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
+  echo "listing_kinds=$listing_kinds target=${target:-both} burst_kinds=${burst_kinds:-all} burst_background=$background"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6; then echo "k6_image=$k6_image"; fi
 } > "$params"
@@ -148,6 +169,18 @@ trap 'exit 130' HUP INT TERM
 hold=600
 expected=
 expected_k6=
+# Every list of addresses of the Job leaves out the addresses of the lists made before it (baseline.py urls --exclude) and has its
+# own seed, so no address is read twice in one measurement: a second read would be warm in Varnish or in the request cache of
+# Elasticsearch, which no header of the answer shows.
+made=
+stage_no=0
+# urls_args <list>: the seed and the exclusions of the next list, then records it among the lists made.
+urls_args() {
+  ua_exclude=
+  [ -z "$made" ] || ua_exclude=" --exclude$made"
+  printf -- '--seed %s%s' "$((seed + stage_no))" "$ua_exclude"
+}
+next_list() { made="$made $1"; stage_no=$((stage_no + 1)); }
 script="$MEASURE_OUT/measure-job.sh"
 {
   echo 'set -u'
@@ -160,7 +193,8 @@ script="$MEASURE_OUT/measure-job.sh"
   if has single; then
     expected="single"
     echo "echo '##BEGIN single'"
-    echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products --seed $seed || true"
+    echo "\$B urls \$API \$STORE single-urls.json --listings $listings --products $products $(urls_args) || true"
+    next_list single-urls.json
     echo "need_file single single-urls.json"
     echo "echo '##URLS single'; cat single-urls.json 2>/dev/null"
     echo "\$B run single-urls.json single.jsonl --mode single; baseline_outcome single \$? single.jsonl.meta.json"
@@ -169,17 +203,18 @@ script="$MEASURE_OUT/measure-job.sh"
   fi
   # The open steps run per group of kinds: the kinds that fail in every request would stop (20% failures) the steps of the others.
   if has open; then
-    for group in product leaf,leaf_filter; do
-      if [ "$group" = product ]; then group_rates="$rates"; per=1; else group_rates="$listing_rates"; per=3; fi
+    for group in product "$listing_kinds"; do
+      if [ "$group" = product ]; then group_rates="$rates"; else group_rates="$listing_rates"; fi
       for r in $group_rates; do
         count=$((r * step))
         name="open-${group%%,*}-$r"
         expected="$expected $name"
         echo "echo '##BEGIN $name'"
-        echo "\$B urls \$API \$STORE $name-urls.json --listings $((count * per)) --products $count --seed $seed || true"
+        echo "\$B urls \$API \$STORE $name-urls.json --listings $(listings_for "$count" "$group") --products $count $(urls_args) || true"
+        next_list "$name-urls.json"
         echo "need_file $name $name-urls.json"
         echo "echo '##URLS $name'; cat $name-urls.json 2>/dev/null"
-        echo "\$B run $name-urls.json $name.jsonl --mode open --rate $r --duration $step --kinds $group; baseline_outcome $name \$? $name.jsonl.meta.json"
+        echo "\$B run $name-urls.json $name.jsonl --mode open --rate $r --duration $step --kinds $group$target_arg; baseline_outcome $name \$? $name.jsonl.meta.json"
         echo "\$B report $name.jsonl || true"
         echo "need_file $name $name.jsonl; echo '##META $name'; cat $name.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL $name'; cat $name.jsonl 2>/dev/null; echo '##END $name'"
       done
@@ -187,13 +222,35 @@ script="$MEASURE_OUT/measure-job.sh"
   fi
   if has burst; then
     expected="$expected burst"
+    burst_kinds_arg=
+    [ -z "$burst_kinds" ] || burst_kinds_arg=" --kinds $burst_kinds"
     echo "echo '##BEGIN burst'"
-    echo "\$B urls \$API \$STORE burst-urls.json --listings $((burst * 3)) --products $((burst * 3)) --seed $seed || true"
+    echo "\$B urls \$API \$STORE burst-urls.json --listings $(listings_for $((burst * 3)) "${burst_kinds:-all}") --products $((burst * 3)) $(urls_args) || true"
+    next_list burst-urls.json
     echo "need_file burst burst-urls.json"
     echo "echo '##URLS burst'; cat burst-urls.json 2>/dev/null"
-    echo "\$B run burst-urls.json burst.jsonl --mode burst --n $burst --rounds 3 --pause 90; baseline_outcome burst \$? burst.jsonl.meta.json"
+    if [ "$background" != 0 ]; then
+      # The background runs from 30 s before the first round until after the last one: three rounds of at most 60 s each (the
+      # timeout of a request of baseline.py) and two pauses of 90 s. Its output goes to a file, so that it does not cut the section.
+      bg_seconds=$((30 + 3 * 60 + 2 * 90))
+      expected="$expected burst-bg"
+      echo "\$B urls \$API \$STORE burst-bg-urls.json --listings $(listings_for $((background * bg_seconds)) "$listing_kinds") --products 1 $(urls_args) > burst-bg.out 2>&1 || true"
+      next_list burst-bg-urls.json
+      echo "\$B run burst-bg-urls.json burst-bg.jsonl --mode open --rate $background --duration $bg_seconds --kinds $listing_kinds$target_arg >> burst-bg.out 2>&1 &"
+      echo "bg_pid=\$!; sleep 30"
+    fi
+    echo "\$B run burst-urls.json burst.jsonl --mode burst --n $burst --rounds 3 --pause 90$burst_kinds_arg$target_arg; baseline_outcome burst \$? burst.jsonl.meta.json"
     echo "\$B report burst.jsonl || true"
     echo "need_file burst burst.jsonl; echo '##META burst'; cat burst.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst'; cat burst.jsonl 2>/dev/null; echo '##END burst'"
+    if [ "$background" != 0 ]; then
+      echo "wait \$bg_pid; bg_rc=\$?"
+      echo "echo '##BEGIN burst-bg'"
+      echo "cat burst-bg.out 2>/dev/null; need_file burst-bg burst-bg-urls.json"
+      echo "echo '##URLS burst-bg'; cat burst-bg-urls.json 2>/dev/null"
+      echo "baseline_outcome burst-bg \$bg_rc burst-bg.jsonl.meta.json"
+      echo "\$B report burst-bg.jsonl || true"
+      echo "need_file burst-bg burst-bg.jsonl; echo '##META burst-bg'; cat burst-bg.jsonl.meta.json 2>/dev/null; echo; echo '##JSONL burst-bg'; cat burst-bg.jsonl 2>/dev/null; echo '##END burst-bg'"
+    fi
   fi
   echo "echo '##DONE'"
   echo "}"

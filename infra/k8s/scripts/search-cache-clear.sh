@@ -8,7 +8,10 @@
 # only after the consent of the user in the conversation that names the operation and the host (no `tak`: nothing is lost).
 # Steps, each a failure with a message and exit code 1 when it does not hold:
 #   1. GET /_alias/products: the alias exists and is on exactly one index;
-#   2. POST /products/_cache/clear?request=true: HTTP 200, no `error`, and in `_shards` a total above 0 and no failed shard.
+#   2. GET /products/_stats/request_cache (read only): prints the counters of the request cache of the index since the last clear or
+#      the start of Elasticsearch (memory, evictions, hits, misses: the line `request_cache before the clear`), so a measurement run
+#      between two clears has the hits and misses of the request cache of its own requests; an answer without the counters is a failure;
+#   3. POST /products/_cache/clear?request=true: HTTP 200, no `error`, and in `_shards` a total above 0 and no failed shard.
 #
 # Usage: search-cache-clear.sh <user@address>      Environment: SSH_OPTS
 # Exit codes: 0 emptied; 1 the server or Elasticsearch cannot be reached, the alias is missing or not on one index, Elasticsearch
@@ -57,6 +60,18 @@ if [ "$indices" != 1 ]; then
   exit 1
 fi
 index="$(printf '%s' "$es_body" | sed 's/^{"\([^"]*\)".*/\1/')"
+
+if ! es GET "$alias_name/_stats/request_cache"; then
+  echo "search-cache-clear: could not read the counters of the request cache on $host; nothing was changed" >&2
+  exit 1
+fi
+# The totals of the index (primaries and replicas): the first "request_cache" object after "_all":{"primaries":...,"total":.
+stats="$(printf '%s' "$es_body" | sed -n 's/.*"_all":{"primaries":{"request_cache":{[^}]*}},"total":{"request_cache":{\([^}]*\)}.*/\1/p')"
+if [ "$es_code" != 200 ] || [ -z "$stats" ]; then
+  echo "search-cache-clear: Elasticsearch answered HTTP $es_code without the counters of the request cache: $es_body; nothing was changed" >&2
+  exit 1
+fi
+echo "search-cache-clear: request_cache before the clear ($index): $stats"
 
 if ! es POST "$alias_name/_cache/clear?request=true"; then
   echo "search-cache-clear: could not clear the request cache: the call to Elasticsearch on $host failed (nothing is known about the cache)" >&2

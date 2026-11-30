@@ -30,6 +30,42 @@ k6_runs_valid() {
   done
 }
 
+# The kinds of listing of load/baseline.py (build_urls, the list kinds; tests/test_measure.py keeps the two lists equal).
+LISTING_KINDS="home home_deep department department_deep leaf leaf_filter phrase phrase_deep phrase_filter"
+
+# listing_kinds_valid "<k1,k2,...>" listing|any: every kind is a kind of listing (listing) or a kind of listing or product (any), at
+# least one, no repeat. Prints the reason to stderr and returns 1 on the first problem.
+listing_kinds_valid() {
+  [ -n "$1" ] || { echo "measure: an empty list of kinds" >&2; return 1; }
+  case "$1" in *[!a-z_,]* | ,* | *, | *,,*) echo "measure: kinds are names of a-z and _ separated by commas, got '$1'" >&2; return 1 ;; esac
+  lk_seen=" "
+  old_ifs="$IFS"
+  IFS=,
+  for lk_kind in $1; do
+    case " $LISTING_KINDS " in
+      *" $lk_kind "*) ;;
+      *) if [ "$2" != any ] || [ "$lk_kind" != product ]; then IFS="$old_ifs"; echo "measure: '$lk_kind' is not a kind of $2 of load/baseline.py: '$1'" >&2; return 1; fi ;;
+    esac
+    case "$lk_seen" in *" $lk_kind "*) IFS="$old_ifs"; echo "measure: the kind '$lk_kind' is given twice: '$1'" >&2; return 1 ;; esac
+    lk_seen="$lk_seen$lk_kind "
+  done
+  IFS="$old_ifs"
+}
+
+# listings_for <count> "<k1,k2,...>"|all: the number of listings to ask of `baseline.py urls` so that the list holds at least <count>
+# addresses of the given kinds for one target. build_urls makes the listings in turn over its 9 kinds and gives each listing one address
+# per target, so a share k/9 of them is of the given k kinds; 20% more, and 10, cover the kinds that run out of different addresses
+# (home has one, home_deep 199). A list of no listing kind (product alone) needs 1.
+listings_for() {
+  if [ "$2" = all ]; then lf_k=9; else
+    lf_k=0
+    for lf_kind in $(printf '%s' "$2" | tr ',' ' '); do
+      case " $LISTING_KINDS " in *" $lf_kind "*) lf_k=$((lf_k + 1)) ;; esac
+    done
+  fi
+  if [ "$lf_k" = 0 ]; then echo 1; else echo $(((($1 * 54) + 5 * lf_k - 1) / (5 * lf_k) + 10)); fi
+}
+
 # k6_outcome <name> <exit code of k6> <ramp.json>: the line the Job writes after a k6 run. Exit 0 (no threshold crossed) and 99
 # (a threshold crossed: the expected end of a ramp at saturation) with a non-empty ramp.json are a measurement; every other
 # exit code, or no result file, is a failure of the tool and the measurement is incomplete.
