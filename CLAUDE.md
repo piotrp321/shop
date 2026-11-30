@@ -160,7 +160,10 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   workflowów) albo `infra/docker-compose.yml` (tagi obrazów w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy
   generatora danych demo (`demo-data.yml`) biegną tylko przed wdrożeniem (blokują je) i na żądanie, standardowe CI ma ich
   smoke, a `make -C infra/k8s generate` wymaga ich zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie)
-  (`deploy.yml`). Na wynik sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia
+  (`deploy.yml`). Push na `main`, którego drzewo ma potwierdzenie pełnego CI (`.github/scripts/ci-verified.sh`), nie
+  uruchamia testów drugi raz, a wdrożenie wymaga tego potwierdzenia dla wdrażanej rewizji; rewizję bez niego odblokowuje
+  tylko pełny przebieg `gh workflow run ci.yml --ref main`. Model gałęzi i poziomów: `docs/features/ci/spec.md`, stan
+  migracji: `docs/features/ci/plan.md`. Na wynik sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia
   commitem u przyczyny: nigdy przez osłabienie albo pominięcie testu, wyłączenie zabezpieczenia ani ukrycie błędu.
   Auto-fix aplikacji, `/ship` i `/steward` nie są używane, bo dostarczają sesji komentarze z PR z pominięciem bramki
   pochodzenia.

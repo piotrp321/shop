@@ -21,7 +21,7 @@ e2e:
 
 # Type-checks the e2e package and runs the tests of the Lighthouse median script (e2e/lighthouse/summary.test.mjs). Needs
 # no running services, only the e2e image (not part of `check`, which would pull the Playwright image for every
-# developer; CI runs it in every e2e part).
+# developer; CI runs it in every e2e part, and in the `apps` part at the quick level of pull requests into develop).
 e2e-check:
 	docker compose --profile e2e run --rm $(E2E_BUILD) --no-deps $(E2E_FLAGS) --entrypoint npx e2e tsc --noEmit
 	docker compose --profile e2e run --rm $(E2E_BUILD) --no-deps $(E2E_FLAGS) --entrypoint node e2e --test lighthouse/summary.test.mjs

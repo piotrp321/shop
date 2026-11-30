@@ -17,6 +17,16 @@ actor: the GitHub App of the workflow merge-override (.github/workflows/merge-ov
 `merge-override`, so using it takes the approval of the user (docs/features/agent-security/spec.md, R8). The tests try
 the ways of adding another bypass actor (any actor type and mode, another app, a second actor, the app on `epic-merge`
 or on a ruleset with the unconditional rules) and of weakening the rules.
+
+`develop` (the branch that pull requests of work branches go into; the promotion candidate `promote/<date>` is cut from it
+and goes into main) has the same split: `develop` (deletion and non-fast-forward) and `develop-merge` (pull request and the
+one required check `quick`, with the strict policy, so a branch must be up to date with develop). It has no bypass actor of
+any kind. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
+an extra bypass actor, a missing or extra required check, a wider ref pattern, `rebase` allowed and the strict policy off
+(develop and main).
+The required checks of `main-merge` and `develop-merge` are bound to the GitHub Actions app (`integration_id` 15368), so a commit status
+posted by another token with the same name does not satisfy them; the tests try a missing and a wrong id.
+The files are only request bodies: the owner applies them on GitHub.
 """
 import copy
 import json
@@ -28,12 +38,23 @@ UNCONDITIONAL = {"deletion", "non_fast_forward"}
 DEPLOY_REFS = ["refs/heads/deploy", "refs/heads/deploy-images"]
 MERGE_RULES = ["pull_request", "required_status_checks"]
 REQUIRED_CHECKS = {"checks", "e2e"}
+# The required checks of the merge ruleset of each branch ruleset: main and epic at least these (the run of the CI reports them
+# for every change), develop exactly `quick` (the fast level; `checks` and `e2e` are not reported there).
+REQUIRED_BY_BASE = {"main": REQUIRED_CHECKS, "epic": REQUIRED_CHECKS, "develop": {"quick"}}
+# The ref pattern of each branch ruleset, exactly, and the merge methods its merge ruleset allows (no `rebase` anywhere).
+REFS_BY_BASE = {"main": ["~DEFAULT_BRANCH"], "epic": ["refs/heads/epic/*"], "develop": ["refs/heads/develop"]}
+MERGE_METHODS = {"merge", "squash"}
+# The app a required check must come from: GitHub Actions (`gh api apps/github-actions --jq .id`). Without it any token with write
+# access can post a commit status named like the check and satisfy the rule. The ruleset epic-merge is not changed yet.
+GITHUB_ACTIONS_APP = 15368
+PINNED_BASES = ("main", "develop")
+BASES = ("main", "epic", "develop")
 # The GitHub App of the workflow merge-override (its App ID; infra/k8s/README.md, "Merge override"). Installed on this
 # repository only; the one actor that may merge a pull request into main past the required checks.
 MERGE_APP_ID = 5890224
 MERGE_APP_ACTOR = {"actor_id": MERGE_APP_ID, "actor_type": "Integration", "bypass_mode": "pull_request"}
-# The bypass actors of the merge ruleset of each branch ruleset, exactly: the app on main-merge, nobody on epic-merge.
-MERGE_BYPASS = {"main": [MERGE_APP_ACTOR], "epic": []}
+# The bypass actors of the merge ruleset of each branch ruleset, exactly: the app on main-merge, nobody on the others.
+MERGE_BYPASS = {"main": [MERGE_APP_ACTOR], "epic": [], "develop": []}
 
 
 def load(name):
@@ -96,6 +117,9 @@ def merge_problems(plain, merge):
             found.append(f"{name}: enforcement is not active")
     if plain.get("conditions") != merge.get("conditions"):
         found.append(f"{base}: the ref pattern of the merge ruleset differs from its pair")
+    ref_name = plain.get("conditions", {}).get("ref_name", {})
+    if base in REFS_BY_BASE and (ref_name.get("include") != REFS_BY_BASE[base] or ref_name.get("exclude") != []):
+        found.append(f"{base}: the ref pattern is not exactly {REFS_BY_BASE[base]} without exclusions")
     plain_types = [rule.get("type") for rule in plain.get("rules", [])]
     if sorted(plain_types) != sorted(UNCONDITIONAL):
         found.append(f"{base}: the rules are {plain_types}, not deletion and non_fast_forward")
@@ -105,12 +129,33 @@ def merge_problems(plain, merge):
     if merge_types != MERGE_RULES:
         found.append(f"{base}-merge: the rules are {merge_types}, not pull_request and required_status_checks")
     checks = set()
+    check_list = []
+    strict = None
+    methods = None
     for rule in merge.get("rules", []):
         if rule.get("type") == "required_status_checks":
             parameters = rule.get("parameters", {})
-            checks = {check.get("context") for check in parameters.get("required_status_checks", [])}
-    if not REQUIRED_CHECKS <= checks:
+            check_list = [check.get("context") for check in parameters.get("required_status_checks", [])]
+            checks = set(check_list)
+            strict = parameters.get("strict_required_status_checks_policy")
+        if rule.get("type") == "pull_request":
+            methods = rule.get("parameters", {}).get("allowed_merge_methods")
+    if base in PINNED_BASES:
+        for rule in merge.get("rules", []):
+            if rule.get("type") == "required_status_checks":
+                for check in rule.get("parameters", {}).get("required_status_checks", []):
+                    if check.get("integration_id") != GITHUB_ACTIONS_APP or isinstance(check.get("integration_id"), bool):
+                        found.append(f"{base}-merge: the required check {check.get('context')} is not bound to GitHub Actions (integration_id {GITHUB_ACTIONS_APP})")
+    required = REQUIRED_BY_BASE.get(base, REQUIRED_CHECKS)
+    if base == "develop":
+        if check_list != ["quick"]:
+            found.append(f"{base}-merge: the required checks {sorted(checks)} are not exactly quick")
+    elif not required <= checks:
         found.append(f"{base}-merge: the required checks {sorted(checks)} lack checks or e2e")
+    if base in ("develop", "main") and strict is not True:
+        found.append(f"{base}-merge: the strict policy of the required checks is off (a branch must be up to date with {base})")
+    if not isinstance(methods, list) or set(methods) != MERGE_METHODS or len(methods) != len(MERGE_METHODS):
+        found.append(f"{base}-merge: the merge methods are {methods}, not exactly merge and squash")
     allowed = MERGE_BYPASS.get(base, [])
     if merge.get("bypass_actors") != allowed:
         who = "only the app of the workflow merge-override in the mode pull_request" if allowed else "nobody"
@@ -253,13 +298,14 @@ class AttemptsToWeakenThem(unittest.TestCase):
 
 class MergeRulesets(unittest.TestCase):
     def test_the_files_as_committed_have_no_problems(self):
-        for base in ("main", "epic"):
+        for base in BASES:
             self.assertEqual([], merge_problems(load(f"{base}.json"), load(f"{base}-merge.json")), base)
 
     def test_only_the_merge_app_can_bypass_and_only_on_main_merge(self):
         self.assertEqual([MERGE_APP_ACTOR], load("main-merge.json")["bypass_actors"])
         self.assertEqual([], load("epic-merge.json")["bypass_actors"])
-        for base in ("main", "epic"):
+        self.assertEqual([], load("develop-merge.json")["bypass_actors"])
+        for base in BASES:
             self.assertEqual([], load(f"{base}.json")["bypass_actors"], base)
 
     def test_the_merge_app_is_a_real_app_id(self):
@@ -267,19 +313,37 @@ class MergeRulesets(unittest.TestCase):
         self.assertGreater(MERGE_APP_ID, 0)
 
     def test_names_and_ref_patterns(self):
-        for base in ("main", "epic"):
+        for base in BASES:
             self.assertEqual(base, load(f"{base}.json")["name"])
             self.assertEqual(f"{base}-merge", load(f"{base}-merge.json")["name"])
         self.assertEqual(["~DEFAULT_BRANCH"], load("main.json")["conditions"]["ref_name"]["include"])
         self.assertEqual(["refs/heads/epic/*"], load("epic.json")["conditions"]["ref_name"]["include"])
+        self.assertEqual(["refs/heads/develop"], load("develop.json")["conditions"]["ref_name"]["include"])
+        self.assertEqual(["refs/heads/develop"], load("develop-merge.json")["conditions"]["ref_name"]["include"])
+        for base in BASES:
+            self.assertEqual([], load(f"{base}.json")["conditions"]["ref_name"]["exclude"])
 
     def test_epic_branches_can_be_created_from_main(self):
         rule = next(r for r in load("epic-merge.json")["rules"] if r["type"] == "required_status_checks")
         self.assertTrue(rule["parameters"]["do_not_enforce_on_create"])
 
-    def test_epic_allows_squash_and_merge_commit(self):
-        rule = next(r for r in load("epic-merge.json")["rules"] if r["type"] == "pull_request")
-        self.assertEqual({"squash", "merge"}, set(rule["parameters"]["allowed_merge_methods"]))
+    def test_the_merge_rulesets_allow_squash_and_merge_commit_and_never_rebase(self):
+        for base in BASES:
+            rule = next(r for r in load(f"{base}-merge.json")["rules"] if r["type"] == "pull_request")
+            self.assertEqual({"squash", "merge"}, set(rule["parameters"]["allowed_merge_methods"]), base)
+            self.assertEqual(2, len(rule["parameters"]["allowed_merge_methods"]), base)
+            self.assertEqual(0, rule["parameters"]["required_approving_review_count"], base)
+
+    def test_develop_requires_exactly_quick_and_an_up_to_date_branch(self):
+        rule = next(r for r in load("develop-merge.json")["rules"] if r["type"] == "required_status_checks")
+        self.assertEqual([{"context": "quick", "integration_id": GITHUB_ACTIONS_APP}], rule["parameters"]["required_status_checks"])
+        self.assertIs(True, rule["parameters"]["strict_required_status_checks_policy"])
+
+    def test_develop_forbids_deletion_and_force_push_for_everyone(self):
+        develop = load("develop.json")
+        self.assertEqual({"deletion", "non_fast_forward"}, {rule["type"] for rule in develop["rules"]})
+        self.assertEqual([], develop["bypass_actors"])
+        self.assertFalse(any(rule.get("parameters") for rule in develop["rules"]))
 
 
 class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
@@ -306,7 +370,7 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
     )
 
     def setUp(self):
-        self.pairs = [(load(f"{base}.json"), load(f"{base}-merge.json")) for base in ("main", "epic")]
+        self.pairs = [(load(f"{base}.json"), load(f"{base}-merge.json")) for base in BASES]
 
     def assert_caught(self, change_plain, change_merge, expected):
         for plain, merge in self.pairs:
@@ -375,7 +439,94 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
                     if rule["type"] == "required_status_checks":
                         checks = rule["parameters"]["required_status_checks"]
                         rule["parameters"]["required_status_checks"] = [c for c in checks if c["context"] != dropped]
-            self.assert_caught(self.keep, change, "lack checks or e2e")
+            for base in ("main", "epic"):
+                plain, merge = (load(f"{base}.json"), load(f"{base}-merge.json"))
+                change(merge)
+                self.assertIn("lack checks or e2e", " ".join(merge_problems(plain, merge)), (base, dropped))
+
+    def test_develop_without_quick_or_with_other_checks(self):
+        plain = load("develop.json")
+        for contexts in ([], ["checks"], ["checks", "e2e"], ["quick", "checks"], ["quick", "e2e"], ["Quick"], ["quick "], ["quick", "quick"]):
+            merge = load("develop-merge.json")
+            for rule in merge["rules"]:
+                if rule["type"] == "required_status_checks":
+                    rule["parameters"]["required_status_checks"] = [{"context": c} for c in contexts]
+            self.assertIn("not exactly quick", " ".join(merge_problems(plain, merge)), contexts)
+        merge = load("develop-merge.json")
+        merge["rules"] = [rule for rule in merge["rules"] if rule["type"] != "required_status_checks"]
+        self.assertTrue(merge_problems(plain, merge))
+
+    def test_a_required_check_must_come_from_github_actions(self):
+        for base in PINNED_BASES:
+            self.assertEqual([], merge_problems(load(f"{base}.json"), load(f"{base}-merge.json")), base)
+            for value in ("missing", None, 0, 1, 15367, "15368", True, 15368.5):
+                plain, merge = load(f"{base}.json"), load(f"{base}-merge.json")
+                for rule in merge["rules"]:
+                    if rule["type"] == "required_status_checks":
+                        for check in rule["parameters"]["required_status_checks"][:1]:
+                            if value == "missing":
+                                del check["integration_id"]
+                            else:
+                                check["integration_id"] = value
+                self.assertIn("not bound to GitHub Actions", " ".join(merge_problems(plain, merge)), (base, value))
+            # Every required check, not only the first.
+            plain, merge = load(f"{base}.json"), load(f"{base}-merge.json")
+            for rule in merge["rules"]:
+                if rule["type"] == "required_status_checks":
+                    del rule["parameters"]["required_status_checks"][-1]["integration_id"]
+            self.assertIn("not bound to GitHub Actions", " ".join(merge_problems(plain, merge)), base)
+
+    def test_strict_policy_off_on_develop_or_main(self):
+        # A branch must be up to date with its base: develop has no CI after a merge, and a change of main during the
+        # verification of a candidate (a hotfix) must void the verification and ask for a new full CI.
+        for base in ("develop", "main"):
+            plain = load(f"{base}.json")
+            for value in (False, None, "true", 1):
+                merge = load(f"{base}-merge.json")
+                for rule in merge["rules"]:
+                    if rule["type"] == "required_status_checks":
+                        rule["parameters"]["strict_required_status_checks_policy"] = value
+                self.assertIn("strict policy", " ".join(merge_problems(plain, merge)), (base, value))
+            merge = load(f"{base}-merge.json")
+            for rule in merge["rules"]:
+                if rule["type"] == "required_status_checks":
+                    del rule["parameters"]["strict_required_status_checks_policy"]
+            self.assertIn("strict policy", " ".join(merge_problems(plain, merge)), base)
+
+    def test_main_requires_an_up_to_date_branch(self):
+        rule = next(r for r in load("main-merge.json")["rules"] if r["type"] == "required_status_checks")
+        self.assertIs(True, rule["parameters"]["strict_required_status_checks_policy"])
+
+    def test_rebase_or_a_missing_method_on_any_merge_ruleset(self):
+        for methods in (["merge", "squash", "rebase"], ["squash", "rebase"], ["rebase"], ["merge"], ["squash"], [], None, ["merge", "squash", "squash"], "merge"):
+            def change(merge, methods=methods):
+                for rule in merge["rules"]:
+                    if rule["type"] == "pull_request":
+                        rule["parameters"]["allowed_merge_methods"] = methods
+            self.assert_caught(self.keep, change, "the merge methods are")
+
+    def test_a_wider_or_other_ref_pattern(self):
+        for base, patterns in (
+            ("develop", (["refs/heads/*"], ["refs/heads/develop*"], ["~DEFAULT_BRANCH"], ["refs/heads/develop", "refs/heads/main"], ["refs/heads/dev"], [])),
+            ("main", (["refs/heads/*"], ["~DEFAULT_BRANCH", "refs/heads/develop"])),
+            ("epic", (["refs/heads/*"], ["refs/heads/epic/*", "refs/heads/develop"])),
+        ):
+            for pattern in patterns:
+                plain, merge = load(f"{base}.json"), load(f"{base}-merge.json")
+                plain["conditions"]["ref_name"]["include"] = list(pattern)
+                merge["conditions"]["ref_name"]["include"] = list(pattern)
+                self.assertIn("the ref pattern is not exactly", " ".join(merge_problems(plain, merge)), (base, pattern))
+        plain, merge = load("develop.json"), load("develop-merge.json")
+        plain["conditions"]["ref_name"]["exclude"] = merge["conditions"]["ref_name"]["exclude"] = ["refs/heads/develop"]
+        self.assertIn("the ref pattern is not exactly", " ".join(merge_problems(plain, merge)))
+
+    def test_an_extra_bypass_actor_on_the_develop_rulesets(self):
+        for name, other in (("develop.json", "develop-merge.json"), ("develop-merge.json", "develop.json")):
+            for actor in self.BYPASS_ACTORS + (dict(MERGE_APP_ACTOR),):
+                changed = load(name)
+                changed["bypass_actors"] = [dict(actor)]
+                pair = (changed, load(other)) if name == "develop.json" else (load(other), changed)
+                self.assertTrue(merge_problems(*pair), (name, actor))
 
     def test_missing_pull_request_rule(self):
         def change(merge):
