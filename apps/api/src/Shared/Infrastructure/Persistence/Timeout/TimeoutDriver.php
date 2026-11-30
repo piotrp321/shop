@@ -18,7 +18,8 @@ use Psr\Log\LoggerInterface;
  * (PDO knows its state from the server) is rolled back, then DISCARD ALL drops the settings, session advisory locks,
  * temporary tables, prepared statements and LISTEN, and the charset is set. `charset` is therefore not passed to the
  * PDO driver, which would send SET NAMES before the reset. The limits of {@see DatabaseTimeouts} follow with the first
- * statement. A connection found dead by the reset is opened again once, as a new one: no statement of the request ran
+ * statement. A connection found dead by the reset is opened again once, still persistent, so it serves the next requests
+ * of the thread: no statement of the request ran
  * yet, so nothing is repeated. Every other error, and a second failure, is thrown; a statement is never retried.
  */
 final class TimeoutDriver extends AbstractDriverMiddleware
@@ -50,7 +51,6 @@ final class TimeoutDriver extends AbstractDriverMiddleware
                 throw $e;
             }
             $this->logger->warning('A dead persistent database connection was replaced.', ['exception' => $e]);
-            $params['persistent'] = false;
             $connection = parent::connect($params);
             $this->reset($connection, $charset);
         }

@@ -96,6 +96,11 @@ final class PersistentConnectionResetTest extends KernelTestCase
         self::assertNotSame($pid, $newPid);
         self::assertSame(['warning'], $this->logger->levels);
         self::assertSame('UTF8', $second->fetchOne('SHOW client_encoding'));
+        $second->close();
+
+        $third = $this->connect();
+        self::assertSame($newPid, $third->fetchOne('SELECT pg_backend_pid()'), 'the replacement is the persistent connection of the next request');
+        self::assertSame(['warning'], $this->logger->levels, 'the next request does not replace it again');
     }
 
     public function testAnOrdinaryConnectionIsNotPersistent(): void
