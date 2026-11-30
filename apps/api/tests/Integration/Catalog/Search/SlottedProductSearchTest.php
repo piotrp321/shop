@@ -24,6 +24,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class SlottedProductSearchTest extends TestCase
 {
+    private string $directory;
     private ExecutionSlots $slots;
     private TestHandler $log;
     private int $calls = 0;
@@ -31,8 +32,14 @@ final class SlottedProductSearchTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->slots = new ExecutionSlots(sys_get_temp_dir().'/slotted-search-test-'.bin2hex(random_bytes(6)), 1, 'search');
+        $this->directory = sys_get_temp_dir().'/slotted-search-test-'.bin2hex(random_bytes(6));
+        $this->slots = new ExecutionSlots($this->directory, 1, 'search');
         $this->log = new TestHandler();
+    }
+
+    protected function tearDown(): void
+    {
+        self::removeSlots($this->directory);
     }
 
     public function testASearchInAFreePlaceAnswersWithoutAnEvent(): void
@@ -149,5 +156,16 @@ final class SlottedProductSearchTest extends TestCase
         });
 
         return $ran;
+    }
+
+    /** Removes the lock files and the directory of the search places of this test. */
+    private static function removeSlots(string $directory): void
+    {
+        foreach (glob($directory.'/*.lock') ?: [] as $file) {
+            unlink($file);
+        }
+        if (is_dir($directory)) {
+            rmdir($directory);
+        }
     }
 }

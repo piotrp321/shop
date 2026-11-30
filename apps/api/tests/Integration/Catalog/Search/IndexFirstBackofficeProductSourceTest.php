@@ -50,6 +50,7 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
     private TestHandler $log;
     private IndexFirstBackofficeProductSource $source;
     private ExecutionSlots $searchSlots;
+    private ?string $slotsDirectory = null;
     /** @var list<Connection> */
     private array $others = [];
 
@@ -69,6 +70,9 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
     {
         foreach ($this->others as $other) {
             $other->close();
+        }
+        if (null !== $this->slotsDirectory) {
+            self::removeSlots($this->slotsDirectory);
         }
         parent::tearDown();
     }
@@ -278,7 +282,8 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
         $index = new ElasticsearchBackofficeProductSource(self::clientFactory()->createWith($this->http), $this->alias(), new ProductIndexDefinition(0), $this->connection);
 
         // One place of the search, in a directory of this test: a run of the test holds it to take it from the list.
-        $this->searchSlots ??= new ExecutionSlots(sys_get_temp_dir().'/index-first-test-'.bin2hex(random_bytes(6)), 1, 'search');
+        $this->slotsDirectory ??= sys_get_temp_dir().'/index-first-test-'.bin2hex(random_bytes(6));
+        $this->searchSlots ??= new ExecutionSlots($this->slotsDirectory, 1, 'search');
 
         return new IndexFirstBackofficeProductSource($index, $database, new PostgresFallbackSlots($this->connection), $this->used, new Logger('test', [$this->log]), $this->searchSlots);
     }
@@ -363,5 +368,16 @@ final class IndexFirstBackofficeProductSourceTest extends KernelTestCase
         });
 
         return $ran;
+    }
+
+    /** Removes the lock files and the directory of the search places of this test. */
+    private static function removeSlots(string $directory): void
+    {
+        foreach (glob($directory.'/*.lock') ?: [] as $file) {
+            unlink($file);
+        }
+        if (is_dir($directory)) {
+            rmdir($directory);
+        }
     }
 }
