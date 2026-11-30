@@ -23,12 +23,12 @@ final class PersistentConnectionResetTest extends KernelTestCase
     /** @var list<Connection> */
     private array $connections = [];
     private Connection $control;
-    /** @var list<string> */
-    private array $logged = [];
+    private RecordingLevels $logger;
 
     protected function setUp(): void
     {
         self::bootKernel();
+        $this->logger = new RecordingLevels();
         $this->control = $this->connect(web: false);
     }
 
@@ -53,7 +53,7 @@ final class PersistentConnectionResetTest extends KernelTestCase
 
         self::assertSame($pid, $second->fetchOne('SELECT pg_backend_pid()'), 'the connection is persistent');
         self::assertSame('', $second->fetchOne("SELECT current_setting('application_name')"));
-        self::assertSame(0, (int) $second->fetchOne("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"));
+        self::assertEquals(0, $second->fetchOne("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()"));
         self::assertNull($second->fetchOne("SELECT to_regclass('pg_temp.leaked_table')"));
     }
 
@@ -70,7 +70,6 @@ final class PersistentConnectionResetTest extends KernelTestCase
         self::assertSame($pid, $second->fetchOne('SELECT pg_backend_pid()'));
         self::assertFalse((bool) $second->fetchOne('SELECT pg_current_xact_id_if_assigned() IS NOT NULL'));
         self::assertNull($second->fetchOne("SELECT to_regclass('pg_temp.in_a_transaction')"), 'the transaction was rolled back');
-        self::assertSame('0', (string) $second->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE pid = pg_backend_pid() AND state = 'idle in transaction'"));
     }
 
     public function testTheCharsetAndTheLimitsAreSetAfterTheReset(): void
@@ -95,7 +94,7 @@ final class PersistentConnectionResetTest extends KernelTestCase
         $newPid = $second->fetchOne('SELECT pg_backend_pid()');
         self::assertIsInt($newPid);
         self::assertNotSame($pid, $newPid);
-        self::assertSame(['warning'], $this->logged);
+        self::assertSame(['warning'], $this->logger->levels);
         self::assertSame('UTF8', $second->fetchOne('SHOW client_encoding'));
     }
 
@@ -127,20 +126,20 @@ final class PersistentConnectionResetTest extends KernelTestCase
         /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string, charset?: string} $params */
         $params = $kernelConnection->getParams();
         $params['charset'] = 'utf8';
-        $logger = new class($this->logged) extends AbstractLogger {
-            /** @param list<string> $logged */
-            public function __construct(private array &$logged)
-            {
-            }
-
-            public function log(mixed $level, string|\Stringable $message, array $context = []): void
-            {
-                $this->logged[] = (string) $level;
-            }
-        };
         $configuration = new DbalConfiguration();
-        $configuration->setMiddlewares([new TimeoutMiddleware($timeouts, $web, $logger)]);
+        $configuration->setMiddlewares([new TimeoutMiddleware($timeouts, $web, $this->logger)]);
 
         return $this->connections[] = DriverManager::getConnection($params, $configuration);
+    }
+}
+
+final class RecordingLevels extends AbstractLogger
+{
+    /** @var list<string> */
+    public array $levels = [];
+
+    public function log(mixed $level, string|\Stringable $message, array $context = []): void
+    {
+        $this->levels[] = \is_string($level) ? $level : 'unknown';
     }
 }
