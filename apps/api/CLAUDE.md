@@ -14,8 +14,12 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   z identyfikatorem ogłoszenia i powodem; zwykle zależność się aktualizuje (`composer update <pakiet>`)
 - `test` – wszystkie testy, `test-unit` – tylko jednostkowe (bez Postgresa, Elasticsearch i RabbitMQ); dodatkowe
   argumenty PHPUnit w `PHPUNIT_ARGS`, np. `make -C apps/api test-unit PHPUNIT_ARGS='--filter CartTest'`.
-  CI uruchamia suity `unit`, `integration`, `demo-data`, `demo-data-orders` i `functional` z `phpunit.dist.xml` po
-  nazwie, w osobnych częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi
+  Standardowe CI uruchamia suity `unit`, `integration` i `functional` z `phpunit.dist.xml` po nazwie, w osobnych
+  częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi.
+  Suity `demo-data` i `demo-data-orders` (generator) biegną w `.github/workflows/demo-data.yml`: przed wdrożeniem (job
+  wdrożenia ich wymaga) i na żądanie (`gh workflow run demo-data.yml --ref <gałąź>`); standardowe CI uruchamia z nich
+  tylko grupę `demo-data-smoke` (`make -C apps/api test-demo-smoke`), więc nowy test generatora, który ma łapać błąd
+  już w PR, dostaje tę grupę, a nowa suita generatora wymaga zmiany w `demo-data.yml`
 - `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
   i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:

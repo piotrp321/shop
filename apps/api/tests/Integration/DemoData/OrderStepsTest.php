@@ -61,6 +61,7 @@ final class OrderStepsTest extends KernelTestCase
         return new RunContext(new DemoProfile('small', 20, 1_000, 2_000, self::ORDERS, 5), self::NAMESPACE, 500, new \DateTimeImmutable(self::ANCHOR));
     }
 
+    #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
     public function testTheStepsEndWithCodeZeroFillTheTablesAndPublishNothing(): void
     {
         $messages = $this->int($this->connection()->fetchOne('SELECT count(*) FROM messenger_messages'));

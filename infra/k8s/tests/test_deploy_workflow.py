@@ -39,7 +39,7 @@ def evaluate(expression, event, ref):
 
 
 def steps(job):
-    return jobs[job]["steps"]
+    return jobs[job].get("steps", [])  # a job that calls a reusable workflow has no steps
 
 
 def uses(step, action):
@@ -48,7 +48,7 @@ def uses(step, action):
 
 def run_scripts(job=None):
     selected = [jobs[job]] if job else jobs.values()
-    return [step["run"] for j in selected for step in j["steps"] if "run" in step]
+    return [step["run"] for j in selected for step in j.get("steps", []) if "run" in step]
 
 
 class Triggers(unittest.TestCase):
@@ -58,8 +58,8 @@ class Triggers(unittest.TestCase):
         # Neither an expression nor a shell script asks whether the event is a push.
         texts = [json.dumps(workflow["concurrency"]), json.dumps(workflow["env"])]
         texts += [str(job.get("if", "")) for job in jobs.values()]
-        texts += [str(step.get("if", "")) for job in jobs.values() for step in job["steps"]]
-        texts += [json.dumps(step.get("env", {})) for job in jobs.values() for step in job["steps"]]
+        texts += [str(step.get("if", "")) for job in jobs.values() for step in job.get("steps", [])]
+        texts += [json.dumps(step.get("env", {})) for job in jobs.values() for step in job.get("steps", [])]
         texts += run_scripts()
         for text in texts:
             self.assertIsNone(PUSH_EVENT.search(text), text)
@@ -275,7 +275,7 @@ class SmokeValues(unittest.TestCase):
 
 class Deploy(unittest.TestCase):
     def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check"], jobs["deploy"]["needs"])
+        self.assertEqual(["images", "smoke", "k8s-check", "demo-data"], jobs["deploy"]["needs"])
         self.assertNotIn("continue-on-error", jobs["smoke"])
         self.assertNotIn("continue-on-error", jobs["deploy"])
 
@@ -380,6 +380,76 @@ class K8sCheck(unittest.TestCase):
         self.assertIs(False, checkout["with"]["persist-credentials"])
 
 
+DEMO_DATA = json.loads((RENDER / "workflows" / "demo-data.yml.json").read_text())
+SUITES = ("demo-data", "demo-data-orders")
+
+
+def demo_data_gate_problems(deploy, demo):
+    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci-duration/spec.md,
+    R9): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
+    that does not run both suites to the end or can be satisfied as a required check."""
+    found = []
+    jobs_ = deploy["jobs"]
+    call = jobs_.get("demo-data", {})
+    if "demo-data" not in jobs_["deploy"].get("needs", []):
+        found.append("deploy does not need demo-data")
+    if call.get("uses") != "./.github/workflows/demo-data.yml":
+        found.append("the job demo-data does not call demo-data.yml")
+    if "continue-on-error" in call or "continue-on-error" in jobs_["deploy"]:
+        found.append("continue-on-error")
+    if re.search(r"always\(|failure\(|cancelled\(|success\(|result", jobs_["deploy"].get("if", "")):
+        found.append("deploy has a status function in its condition")
+    matrix = demo["jobs"]["demo-data"]["strategy"]["matrix"]["include"]
+    if sorted(m["suite"] for m in matrix) != sorted(SUITES):
+        found.append("demo-data.yml does not run both suites")
+    if "continue-on-error" in demo["jobs"]["demo-data"] or "if" in demo["jobs"]["demo-data"]:
+        found.append("a suite can be skipped or can fail without failing the job")
+    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+        found.append("demo-data.yml can stand in for a required check")
+    return found
+
+
+class DemoData(unittest.TestCase):
+    """The full suites of the demo data generator run only here and on demand: a failing one must block the deployment."""
+
+    def test_the_gate_is_intact(self):
+        self.assertEqual([], demo_data_gate_problems(workflow, DEMO_DATA))
+
+    def test_a_deployment_without_the_gate_is_refused(self):
+        for name, spoil in {
+            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("demo-data"),
+            "another workflow": lambda w: w["jobs"]["demo-data"].update(uses="./.github/workflows/ci.yml"),
+            "continue-on-error": lambda w: w["jobs"]["demo-data"].update({"continue-on-error": True}),
+            "status function": lambda w: w["jobs"]["deploy"].update(**{"if": "always() && " + w["jobs"]["deploy"]["if"]}),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual([], demo_data_gate_problems(variant(spoil), DEMO_DATA))
+
+    def test_a_workflow_that_skips_a_suite_or_stands_in_for_a_check_is_refused(self):
+        for name, spoil in {
+            "one suite": lambda w: w["jobs"]["demo-data"]["strategy"]["matrix"]["include"].pop(),
+            "skipped": lambda w: w["jobs"]["demo-data"].update(**{"if": "false"}),
+            "push": lambda w: w["on"].update(push={}),
+            "required name": lambda w: w["jobs"].update(checks=w["jobs"]["demo-data"]),
+        }.items():
+            with self.subTest(name):
+                copied = copy.deepcopy(DEMO_DATA)
+                spoil(copied)
+                self.assertNotEqual([], demo_data_gate_problems(workflow, copied))
+
+    def test_the_calling_job_only_reads_and_runs_on_a_deployment(self):
+        self.assertEqual(ON_MAIN, jobs["demo-data"]["if"])
+        self.assertEqual({"contents": "read", "packages": "read"}, jobs["demo-data"]["permissions"])
+        self.assertEqual({"contents": "read", "packages": "read"}, DEMO_DATA["permissions"])
+        self.assertNotIn("environment", jobs["demo-data"])
+
+    def test_the_standard_ci_runs_no_full_suite(self):
+        ci = json.loads((RENDER / "workflows" / "ci.yml.json").read_text())
+        args = [m.get("phpunit_args", "") for m in ci["jobs"]["checks-part"]["strategy"]["matrix"]["include"]]
+        for suite in SUITES:
+            self.assertFalse([a for a in args if f"--testsuite {suite}" in a], suite)
+
+
 class Shell(unittest.TestCase):
     """GitHub runs a step without `shell:` as `bash -e {0}` (no pipefail): the status of `make smoke | tee log` would be
     that of `tee`, a red smoke test would give a green job and `deploy` would move the branch. `shell: bash` is
@@ -389,7 +459,7 @@ class Shell(unittest.TestCase):
         self.assertEqual("bash", workflow.get("defaults", {}).get("run", {}).get("shell"))
         for name, job in jobs.items():
             self.assertNotIn("shell", job.get("defaults", {}).get("run", {}), name)
-            for step in job["steps"]:
+            for step in job.get("steps", []):
                 self.assertNotIn("shell", step, f"{name}: {step.get('name')}")
 
 
@@ -829,7 +899,7 @@ class MergeOverride(unittest.TestCase):
             self.assertEqual("${{ inputs.sha }}", step["env"]["SHA"])
             self.assertEqual("${{ inputs.reason }}", step["env"]["REASON"])
         for job in self.jobs.values():
-            for step in job["steps"]:
+            for step in job.get("steps", []):
                 self.assertNotIn("${{", step.get("run", ""), step.get("name"))
 
     def test_no_run_cancels_or_holds_another(self):
@@ -909,7 +979,7 @@ class SentrySourceMaps(unittest.TestCase):
 
     def test_the_token_is_a_secret_input_of_the_two_builds_in_the_images_job_and_nowhere_else(self):
         for name, job in jobs.items():
-            for step in job["steps"]:
+            for step in job.get("steps", []):
                 text = json.dumps(step)
                 for match in TOKEN_EXPRESSION.finditer(text):
                     rest = text[match.end():match.end() + 12]
@@ -933,7 +1003,7 @@ class SentrySourceMaps(unittest.TestCase):
 
     def test_the_token_is_never_a_build_argument_or_an_environment_variable_of_a_step(self):
         for name, job in jobs.items():
-            for step in job["steps"]:
+            for step in job.get("steps", []):
                 for key, value in step.get("env", {}).items():
                     self.assertNotIn("SENTRY_AUTH_TOKEN", key, f"{name}: {step.get('name')}")
                     if TOKEN_EXPRESSION.search(str(value)):
