@@ -19,6 +19,7 @@ import tempfile
 import time
 import unittest
 
+import support
 from support import REPO
 
 K8S = REPO / "infra/k8s"
@@ -54,13 +55,23 @@ def api_container(**env):
 
 
 def deployment(name, *containers, init=()):
-    return {"metadata": {"name": name}, "spec": {"template": {"spec": {"initContainers": list(init), "containers": list(containers)}}}}
+    return {"kind": "Deployment", "metadata": {"name": name},
+            "spec": {"template": {"spec": {"initContainers": list(init), "containers": list(containers)}}}}
 
 
-def deployments(**env):
+def cronjob(name, *containers):
+    return {"kind": "CronJob", "metadata": {"name": name},
+            "spec": {"jobTemplate": {"spec": {"template": {"spec": {"containers": list(containers)}}}}}}
+
+
+def deployments(cron=None, **env):
+    """The Deployments and CronJobs of the cluster (kubectl get deployments,cronjobs -o json); `cron`: the variables of the
+    CronJob order-expiry only."""
     worker = dict(api_container(**env), name="worker")
+    expiry = dict(api_container(**(env if cron is None else cron)), name="order-expiry")
     return {"items": [deployment("api", api_container(**env)), deployment("worker-commands", worker),
-                      deployment("store", {"name": "store", "image": "ghcr.io/x/shop-store", "env": []})]}
+                      deployment("store", {"name": "store", "image": "ghcr.io/x/shop-store", "env": []}),
+                      cronjob("order-expiry", expiry)]}
 
 
 def template(cronjob, container):
@@ -128,7 +139,7 @@ if verb == "get" and args[1] == "secret":
     done(f"{stamp} {0 if case == 'empty' else 44}")
 if verb == "delete":
     done()
-if verb == "get" and args[1] == "deployments":
+if verb == "get" and args[1] == "deployments,cronjobs":
     done(json.dumps(fixtures["deployments"]))
 if verb == "get" and args[1] == "deployment":
     done(json.dumps(fixtures["deployments"]["items"][0]))
@@ -511,7 +522,8 @@ class Z1(Cluster):
         self.assertTrue((self.tmp / "out/verify-after.log").is_file(), "the checks run whatever k6 did")
 
     def test_without_the_test_identities_nothing_starts_and_no_value_is_printed(self):
-        for env in ({"MAILER_DSN": BREVO}, {"PAYMENT_PROVIDER_BASE_URL": "https://secure.payu.com"}, {"PAYMENT_WEBHOOK_BASE_URL": None}):
+        for env in ({"MAILER_DSN": BREVO}, {"PAYMENT_PROVIDER_BASE_URL": "https://secure.payu.com"}, {"PAYMENT_WEBHOOK_BASE_URL": None},
+                    {"cron": {"MAILER_DSN": BREVO}}):
             with self.subTest(env=env):
                 (self.tmp / "stub/docker.log").unlink(missing_ok=True)
                 self.fixtures["deployments"] = deployments(**env)
@@ -664,14 +676,29 @@ class Check(unittest.TestCase):
         secret = deployments()
         secret["items"][1]["spec"]["template"]["spec"]["containers"][0]["env"][0] = {"name": "MAILER_DSN", "valueFrom": {"secretKeyRef": {}}}
         self.assertEqual(["worker-commands/worker: MAILER_DSN is not the one of the cluster"], writes_check.identity_problems(secret["items"]))
+        # A plain value of env wins over envFrom (Kubernetes), so the secret of the chart beside it changes nothing; a variable
+        # that only envFrom could set is not one of the cluster.
         from_env = deployments()
-        from_env["items"][0]["spec"]["template"]["spec"]["containers"][0]["envFrom"] = [{"secretRef": {"name": "x"}}]
-        self.assertIn("api/api: envFrom may set the variables, they cannot be read", writes_check.identity_problems(from_env["items"]))
+        api = from_env["items"][0]["spec"]["template"]["spec"]["containers"][0]
+        api["envFrom"] = [{"secretRef": {"name": "x"}}]
+        self.assertEqual([], writes_check.identity_problems(from_env["items"]))
+        api["env"] = [item for item in api["env"] if item["name"] != "MAILER_DSN"]
+        self.assertEqual(["api/api: MAILER_DSN is not the one of the cluster"], writes_check.identity_problems(from_env["items"]))
+        self.assertEqual(["order-expiry/order-expiry: MAILER_DSN is not the one of the cluster"],
+                         writes_check.identity_problems(deployments(cron={"MAILER_DSN": BREVO})["items"]))
         init = deployments()
         init["items"][1]["spec"]["template"]["spec"]["initContainers"] = [dict(api_container(MAILER_DSN=BREVO), name="migrate")]
         self.assertEqual(["worker-commands/migrate: MAILER_DSN is not the one of the cluster"], writes_check.identity_problems(init["items"]))
         self.assertEqual(["no container api in a Deployment api: the image of the API is unknown"],
                          writes_check.identity_problems(deployments()["items"][1:]))
+
+    def test_identities_of_the_rendered_chart(self):
+        """The chart as it is deployed: Mailpit passes, Brevo is refused in the API and in the CronJobs with its image."""
+        self.assertEqual([], writes_check.identity_problems(support.of_kind("prod", "Deployment", "CronJob")))
+        brevo = writes_check.identity_problems(support.of_kind("prod-order-brevo", "Deployment", "CronJob"))
+        self.assertIn("api/api: MAILER_DSN is not the one of the cluster", brevo)
+        self.assertIn("order-expiry/order-expiry: MAILER_DSN is not the one of the cluster", brevo)
+        self.assertTrue(all(problem.endswith("MAILER_DSN is not the one of the cluster") for problem in brevo), brevo)
 
     def test_a_snapshot_is_summed_up_or_refused(self):
         self.assertEqual(f"2 {hashlib.sha256(SNAPSHOT).hexdigest()}", writes_check.snapshot_summary(SNAPSHOT)[0])

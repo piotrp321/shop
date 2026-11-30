@@ -25,8 +25,8 @@
 # restore writes-restore.js from WRITES_INITIAL (the initial.json of a run of z2) with a new token: repeatable (R7).
 #         CHECK_TIMEOUT_SECONDS, CHECK_POLL_SECONDS when set
 # z1      guest orders through the BFF of the store (load/steady.js with LOG_ORDERED=1), no token: refused without any change unless
-#         every Deployment with the image of the API sends mail to the Mailpit of the cluster and pays through the simulator in the
-#         API (R9, writes_check.py identities). Before: app:messaging:check and demo-data:verify --no-accounts --only-orders
+#         every Deployment and CronJob with the image of the API sends mail to the Mailpit of the cluster and pays through the
+#         simulator in the API (R9, writes_check.py identities). Before: app:messaging:check and demo-data:verify --no-accounts --only-orders
 #         --load-orders (the point of reference); after the run the same check waits until no order of the run is new (the expiry
 #         of the unpaid orders, at most WRITES_EXPIRY_WAIT), then app:messaging:check and load/index-check.js for the ordered
 #         products (R10, R11). The result is the violations that are new against the point of reference (violations-new.txt).
@@ -149,8 +149,8 @@ if uses_token; then
   [ -z "$problem" ] || refuse "$problem" "a new token: make -C infra/k8s writes-token"
 fi
 if [ "$part" = z1 ]; then
-  problems="$(kc get deployments -o json < /dev/null | py scripts/writes_check.py identities)" ||
-    refuse "not every Deployment with the image of the API uses the test identities (R9)" "$(printf '%s' "$problems" | tr '\n' ';')"
+  problems="$(kc get deployments,cronjobs -o json < /dev/null | py scripts/writes_check.py identities)" ||
+    refuse "not every Deployment and CronJob with the image of the API uses the test identities (R9)" "$(printf '%s' "$problems" | tr '\n' ';')"
 fi
 active="$(active_jobs < /dev/null)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active"

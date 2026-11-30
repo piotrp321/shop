@@ -2,11 +2,12 @@
 function py of tools.sh (python -I in the image python, the repository at /repo): what they read comes on the standard input, as a
 file outside the repository is not in that container. Standard library only; tests/test_writes.py.
 
-  identities                 R9: Deployments (kubectl get deployments -o json) on stdin. Every Deployment with a container of
-                             the image of the API (the container api of the Deployment api) must have MAILER_DSN exactly the
-                             Mailpit of the cluster and PAYMENT_PROVIDER_BASE_URL and PAYMENT_WEBHOOK_BASE_URL exactly http://api,
-                             each as a plain value of its specification. Prints the problems (Deployment, container, variable;
-                             never a value) and exits 1, or exits 0.
+  identities                 R9: Deployments and CronJobs (kubectl get deployments,cronjobs -o json) on stdin. Every container
+                             (also init) of the image of the API (the container api of the Deployment api) must have MAILER_DSN
+                             exactly the Mailpit of the cluster and PAYMENT_PROVIDER_BASE_URL and PAYMENT_WEBHOOK_BASE_URL exactly
+                             http://api, each as a plain value of its env: Kubernetes takes env over envFrom, so the secret of
+                             the chart beside it cannot change them, while a value from a secret or one only envFrom may set is
+                             refused. Prints the problems (workload, container, variable; never a value) and exits 1, or exits 0.
   public-urls                the Deployment api on stdin: prints KEYCLOAK_PUBLIC_URL and ADMIN_URL of its container api, one a
                              line (public addresses, not secrets), or exits 1
   age <timestamp>            the seconds since an RFC 3339 time of the cluster (the creationTimestamp of the Secret)
@@ -52,31 +53,39 @@ def plain_env(container):
     return {item["name"]: item.get("value") if "valueFrom" not in item else None for item in container.get("env") or []}
 
 
-def api_image(deployments):
-    for deployment in deployments:
-        if deployment["metadata"]["name"] == "api":
-            for container in deployment["spec"]["template"]["spec"]["containers"]:
+def pod_spec(workload):
+    if workload.get("kind") == "CronJob":
+        return workload["spec"]["jobTemplate"]["spec"]["template"]["spec"]
+    return workload["spec"]["template"]["spec"]
+
+
+def api_image(workloads):
+    for workload in workloads:
+        if workload.get("kind") == "Deployment" and workload["metadata"]["name"] == "api":
+            for container in pod_spec(workload)["containers"]:
                 if container["name"] == "api":
                     return container["image"]
     return None
 
 
-def identity_problems(deployments):
-    image = api_image(deployments)
+def identity_problems(workloads):
+    image = api_image(workloads)
     if image is None:
         return ["no container api in a Deployment api: the image of the API is unknown"]
     problems = []
     checked = 0
     wanted = {"MAILER_DSN": MAILPIT, "PAYMENT_PROVIDER_BASE_URL": INTERNAL_API, "PAYMENT_WEBHOOK_BASE_URL": INTERNAL_API}
-    for deployment in deployments:
-        name = deployment["metadata"]["name"]
-        spec = deployment["spec"]["template"]["spec"]
-        for container in spec.get("initContainers", []) + spec["containers"]:
+    for workload in workloads:
+        if workload.get("kind") not in ("Deployment", "CronJob"):
+            problems.append(f"{workload['metadata']['name']}: a {workload.get('kind')!r}, not a Deployment or a CronJob")
+            continue
+        name = workload["metadata"]["name"]
+        spec = pod_spec(workload)
+        for container in (spec.get("initContainers") or []) + spec["containers"]:
             if container.get("image") != image:
                 continue
             checked += 1
-            if container.get("envFrom"):
-                problems.append(f"{name}/{container['name']}: envFrom may set the variables, they cannot be read")
+            # env wins over envFrom in Kubernetes: a plain value of env is the one the container gets.
             env = plain_env(container)
             for variable, value in wanted.items():
                 if env.get(variable) != value:
