@@ -3,7 +3,8 @@
 Tanie eksperymenty przed decyzją o zakresie PERF-3 (`docs/features/overload-protection/spec.md`). Rozstrzygają, które
 ryzyka z audytu nadal występują po PERF-1, PERF-2B, PERF-7 i ASYNC-INDEXING, oraz skąd pochodzą odczyty PostgreSQL
 P4 przeciążeniowego PERF-7 (K9). Drugie okno (E5–E9 i plany licznika) porównuje mechanizmy ochrony wątków na
-prototypie przed implementacją.
+prototypie przed implementacją. Trzecie okno (E10) sprawdza reguły czekania na miejsce, częściową degradację
+Elasticsearcha, opóźnienia Redisa limiterów i podział sklepu.
 
 ## Środowisko
 
@@ -278,9 +279,113 @@ Zawieszony Redis (`docker pause` na 45 s) przy 15 listingach/s i 5 koszykach/s:
   (`rate_limiter.yaml`, `timeout=1&read_timeout=1`). To dotyczy dzisiejszego `main`, niezależnie od PERF-3.
 - **Wniosek:** Redis odpada jako magazyn miejsc. `flock` jest najtańszy i nie ma zależności.
 
+## Trzecie okno: reguła czekania, częściowa degradacja, Redis i podział sklepu (E10)
+
+**Okno i warunki**
+
+- 15:02–16:13, uzgodnione z PERF-4 i PERF-2B (PERF-2B mierzył tylko na worf.pl). Ten sam stos, indeks i prototyp
+  co w E5–E9, rozszerzony o reguły czekania opisane niżej.
+- Szum spoza `perf-server`: tylko zapętlone restarty dwóch nieaktywnych projektów.
+- Część przebiegów z 15:18–15:36 odrzuciłem. `docker update --cpus 0` nie zdejmuje limitu CPU, więc po pierwszym
+  dławieniu Elasticsearch został na 0,5 i 0,2 rdzenia także w kolejnych przebiegach. Powtórzyłem je w 15:38–16:04 ze
+  zdejmowaniem limitu przez `--cpus 16` (wszystkie CPU maszyny wirtualnej przy przypiętych rdzeniach 0–7).
+- Przebiegi awarii trwają 170 s: 50 s zdrowo, 60 s awarii, 60 s po niej.
+  - Ruch bezpośrednio do API: listingi 15 albo 40/s, koszyki 5/s.
+  - Sonda co 0,25 s.
+  - Kasa przez sklep produkcyjny: `steady.js`, 4 VU, zamówienie z rozpoczęciem płatności.
+- Każdy wariant to jeden przebieg. Maksimum koszyka w 5-sekundowych przedziałach pochodzi z sondy.
+
+**Reguły czekania na miejsce (S = 8, T = 500 ms)**
+
+- **M:** czekanie tylko wtedy, gdy najmłodsze zajęte miejsce wzięto mniej niż 1 s temu.
+- **H:** czekanie tylko wtedy, gdy ostatnie udane wyszukiwanie skończyło się mniej niż 1 s temu i trwało krócej niż
+  500 ms.
+- **Bez czekania:** T = 0, odmowa od razu.
+
+### W8 (100 jednoczesnych zimnych listingów)
+
+| Reguła | Przebiegi | Pełne odpowiedzi | Najwolniejsza | Sonda koszyka maks. |
+|---|---|---|---|---|
+| M | 3 | 300 / 300 | 0,77–0,99 s | 0,54–0,67 s |
+| H | 2 | 199 / 200 | 0,63–0,90 s | 0,39–0,41 s |
+| bez czekania (E8) | 2 | 77 / 200 | 0,44–0,63 s | 0,06–0,43 s |
+| bez miejsc (E8) | 2 | 199 / 200 | 1,68–2,6 s | 0,42–1,64 s |
+
+W czasie skoku koszyk ma pojedyncze żądania powyżej 300 ms w każdym wariancie, także bez miejsc: skok zajmuje
+kolejkę FrankenPHP, przed którą stoi też koszyk.
+
+### Zawieszony Elasticsearch
+
+| Wariant | Koszyki bezpośrednio p95 / p99 / maks. | Maks. koszyka w przedziałach pauzy | Kasa: zamówienia, maks. zamówienia |
+|---|---|---|---|
+| M, 15/s | 103 / 211 / 336 ms | 128–320 ms w każdym | 4502, 410 ms |
+| M, 40/s | 435 / 663 / 793 ms | 640–779 ms w każdym | 3721, 934 ms |
+| M, 40/s, S = 12 | 598 / 905 / 1107 ms | 833–1054 ms w każdym | 3339, 1174 ms |
+| H, 40/s | 18 / 30 / 675 ms | 699 ms w pierwszym, potem 13–28 ms | 7183, 94 ms |
+| bez czekania, 40/s, S = 12 | 21 / 29 / 77 ms | 18–27 ms | 5592, 102 ms |
+| bez czekania, 15/s, S = 12 | 21 / 30 / 722 ms | 766 i 520 ms w jednej sekundzie (16:11:09), poza nią do 83 ms | 6601, 90 ms |
+| bez czekania, 15/s, S = 8 (E7) | 18 / 23 / 84 ms | do 84 ms | 4549, 190 ms |
+
+- **Reguła M nie izoluje przy 40/s.** Po 3 s limit klienta zwalnia zawieszone miejsca, nowe żądania je biorą i reguła
+  widzi „obrót”. Co 3 s czekanie otwiera się na nowo, a 40/s × 0,5 s czekających zajmuje wątki.
+- **Reguła H** zamyka czekanie po pierwszej sekundzie bez udanego wyszukiwania. W tej sekundzie czekający zajmują
+  wątki (koszyk do 0,7 s).
+- **S = 12 bez czekania** to najgorszy przypadek budżetu wątków: S + A + F = 8 + 2 + 2, czyli miejsca wyszukiwania,
+  miejsca panelu i miejsca awaryjnej listy produktów panelu, trzymane jednocześnie. Przy 40/s koszyk i kasa zostają
+  w normie przez całą pauzę.
+- **Niewyjaśnione:** jedno opóźnienie 0,77 s w przebiegu 15/s dotknęło w tej samej sekundzie także `/health`. Przebieg
+  40/s z tym samym S tego nie miał. Rozstrzygną to trzy przebiegi K5.
+
+### Częściowa degradacja (limit CPU Elasticsearcha na 60 s)
+
+| Wariant | Koszyki bezpośrednio p95 / p99 / maks. | Maks. koszyka w przedziałach degradacji | Listingi 503 |
+|---|---|---|---|
+| M, 0,5 rdzenia, 15/s | 109 / 186 / 307 ms | 14–231 ms | 634 |
+| H, 0,2 rdzenia, 15/s | 17 / 41 / 216 ms | 12–243 ms | 623 |
+| bez czekania, 0,2 rdzenia, 15/s | 16 / 19 / 29 ms | 13–20 ms | 671 |
+| H, 0,5 rdzenia, 40/s | 186 / 389 / 584 ms | 207–532 ms w każdym | 1783 |
+| bez czekania, 0,5 rdzenia, 40/s | 16 / 24 / 39 ms | 12–19 ms | 1760 |
+
+- Przy spowolnionym Elasticsearchu część wyszukiwań nadal kończy się szybko i z sukcesem. Wtedy reguła H otwiera
+  czekanie, a przy 40/s czekający zajmują wątki przez całą degradację.
+- Bez czekania liczba odrzuconych listingów jest prawie taka sama jak z czekaniem (1760 wobec 1783). Czekanie przy
+  degradacji nie ratuje listingów, a zabiera wątki koszykowi.
+
+### Redis limiterów przy zdrowym ruchu
+
+- W kontenerze API przez 150 s działał skrypt z tymi samymi czterema wywołaniami Redisa co limiter: `SET NX PX`
+  blokady, `GET` i `SET` licznika, `DEL` blokady. Jedna runda co 5 ms, połączenie z limitami jak w DSN.
+- Ruch w tym czasie: 40 listingów/s i 5 koszyków/s bezpośrednio do API oraz kasa przez sklep (6595 zamówień). W 75. s
+  `BGSAVE`.
+
+| Operacje | p50 | p99 | p99,9 | maks. | > 10 ms | > 50 ms | błędy |
+|---|---|---|---|---|---|---|---|
+| 106 008 | 0,045 ms | 1,4 ms | 3,3 ms | 8,6 ms | 0 | 0 | 0 |
+
+- Runda czterech wywołań: p99 3,9 ms, maksimum 17 ms.
+- Przy limicie 50 ms na wywołanie żadne wywołanie nie zostałoby przepuszczone bez limitu.
+- Pomiar lokalny w sieci Dockera. Sieć klastra (Redis w osobnym podzie) i obciążony dysk serwera mierzy K9.
+
+### Sklep rozdzielony na `store` i `store-checkout`
+
+- Drugi kontener tego samego obrazu i tej samej budowy (`next start`, limit 1 GiB) obsługiwał tylko kasę.
+- Na `store` szły jednocześnie `steady.js` (odczyty i koszyk przeglądania) przy 169 i 338 iteracjach/s oraz 1 VU kasy.
+
+| Tempo `store` | Kasa na `store-checkout`: zamówienia, p95 / p99 | `store` | Pamięć `store-checkout` |
+|---|---|---|---|
+| 169/s | 3314, 134 / 232 ms, 0% błędów | zabity przez limit pamięci (peak 1015 MiB) | 201 MiB |
+| 338/s | 5827, 64 / 76 ms, 0% błędów | zabity przez limit pamięci, 100% błędów odczytów | 218 MiB |
+
+- Przed przebiegami `store` zajmował 748 MiB w spoczynku (pamięć ISR po poprzednich przebiegach), a `store-checkout`
+  109 MiB.
+- **Wynik:** kasa na osobnym procesie przeżyła śmierć procesu renderów. Przy wspólnym procesie (E5) zamówienia miały
+  p95 2,5 s przy 169/s i 4,1 s przy 338/s.
+- `store` przy 169/s padł tu, a w E5 nie. **Hipoteza, niesprawdzona:** tutaj startował z 748 MiB pamięci ISR, a w E5
+  z pustą. Przepustowość i pamięć renderów należą do PERF-5 (D16).
+
 ## Ograniczenia
 
-- Jeden przebieg na wariant (w drugim oknie jeden albo dwa).
+- Jeden przebieg na wariant (w drugim i trzecim oknie jeden do trzech).
 - Lokalny M4, a nie serwer. CPU serwera jest około 3 razy wolniejsze, a sterta Elasticsearcha 1 GiB zamiast 2 GiB.
 - Pierwsze okno: sklep w trybie `dev`, ruch bezpośrednio do API, bez Varnisha i bez Traefika. Drugie okno: sklep
   produkcyjny bez Traefika; prototyp miejsc poza repo.
@@ -303,3 +408,7 @@ Skrypty okna sterują istniejącymi narzędziami:
 5. Drugie okno: prototyp i skrypt okna nie są w repo (eksperyment przed decyzją). Kroki do powtórzenia: obraz API z
    dekoratorem miejsc według R1 specyfikacji, ruch `load/steady.js` przez sklep z `CLIENT_IP_HEADER`, ruch bezpośredni
    z nagłówkiem `CF-Connecting-IP` różnym dla żądań, `docker compose pause elasticsearch|redis` w 50. sekundzie.
+6. Trzecie okno (E10): jak krok 5, a do tego:
+   - częściowa degradacja przez `docker update --cpus 0.5|0.2` Elasticsearcha w 50. sekundzie, zdjęta po 60 s przez
+     `--cpus <liczba CPU maszyny>`, bo `--cpus 0` nie zdejmuje limitu;
+   - drugi kontener sklepu z `--volumes-from` kontenera `store` i `npm run start`.
