@@ -159,6 +159,9 @@ Obserwacje:
   Odmowa: 453–507 i 473–523 żądań/s, p50 61–68 i 60–64 ms. Wszędzie 0 nie-200, proces bez restartu. Po powrocie
   limit działał w każdym przebiegu po zmianie; przed zmianą raz nie zadziałał (`main drop 1`: 31 × 201). Regresji
   czasu poza p99 pierwszego żądania wątku nie ma.
+- **Po rebase na `9a3228d1` (PERF-3 #1024):** DSN limiterów ma limity 50 ms zamiast 1 s (spec PERF-3, R2a). Pomiary
+  tego raportu powstały z limitami 1 s; przy 50 ms ten sam skład dawałby ok. 0,1 s na żądanie z limitem. To hipoteza,
+  niezmierzona na obrazie po rebase.
 - **Koszt na żądanie w stanie ustalonym:** połączenie z puli dodaje do każdego żądania z limitem `ECHO` (sprawdzenie
   połączenia przez phpredis) i `SELECT 0` (Symfony `RedisTrait`) obok poleceń blokady i licznika; nowych połączeń
   nie ma (weryfikator, `INFO commandstats`).
