@@ -620,10 +620,22 @@ class Exclusion(unittest.TestCase):
         self.assertEqual(400, len(self.entries("r.json")))
 
     def test_a_rest_that_no_kind_of_its_class_can_take_is_an_error_and_no_list(self):
-        result = self.urls("x.json", "--listings", "500", "--products", "0", "--weights", "home_deep:50,leaf:50", "--seed", "7")
-        self.assertEqual(2, result.returncode, result.stdout)
-        self.assertIn("home_deep", result.stderr)
-        self.assertFalse((self.tmp / "x.json").exists())
+        # the classes: the deep pages of the large sets (home_deep, department_deep), the first pages of a leaf (leaf, leaf_filter), of a
+        # phrase (phrase, phrase_filter); phrase_deep (pages 2-5 of a phrase) is lighter than a deep page of a department and has no class
+        for weights, kind in (("home_deep:50,leaf:50", "home_deep"), ("phrase_deep:50,department_deep:50", "phrase_deep"),
+                              ("department_deep:50,phrase_deep:50", "department_deep")):
+            with self.subTest(weights=weights):
+                listings = "100" if kind == "phrase_deep" else "800"
+                result = self.urls("x.json", "--listings", listings, "--products", "0", "--weights", weights, "--seed", "7")
+                self.assertEqual(2, result.returncode, result.stdout)
+                self.assertIn(f"the kind {kind} ran out", result.stderr)
+                self.assertFalse((self.tmp / "x.json").exists())
+
+    def test_the_first_pages_of_a_leaf_take_the_rest_of_one_another(self):
+        # 30 leaves: one first page each
+        result = self.urls("l.json", "--listings", "100", "--products", "0", "--weights", "leaf:50,leaf_filter:50", "--seed", "9")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual({"leaf": 30, "leaf_filter": 70}, self.mix("l.json")["made"])
 
     def test_wrong_weights_are_refused(self):
         for weights in ("cart:10", "leaf:0", "leaf:-1", "leaf:1,leaf:2", "leaf", "leaf:x", "product:5", "leaf:1,", ""):
@@ -648,9 +660,17 @@ class Exclusion(unittest.TestCase):
         sorts = {q.get("sort", [""])[0] for q in deep}
         self.assertEqual({"", "cena-rosnaco", "cena-malejaco"}, sorts)  # nazwa is the default of a category page: the same search as none
         self.assertEqual({"", "1"}, {q.get("dostepne", [""])[0] for q in deep})
+        # a wide price range (a filter of the store) that keeps most of the set, so page 200 still exists and stays heavy
+        priced = [q for q in deep if "cena-od" in q]
+        self.assertTrue(0 < len(priced) < len(deep), len(priced))
+        for q in priced:
+            low, high = int(q["cena-od"][0]), int(q["cena-do"][0])
+            self.assertLessEqual(low, 10 + (900 - 10) * 0.05)  # the stub's prices: 10 zł to 900 zł
+            self.assertGreaterEqual(high, 900 - (900 - 10) * 0.05)
         api_deep = [urllib.parse.parse_qs(urllib.parse.urlparse(e["path"]).query) for e in api if e["kind"] == "home_deep"]
         self.assertEqual({"", "price_asc", "price_desc"}, {q.get("sort", [""])[0] for q in api_deep})
         self.assertEqual({"", "true"}, {q.get("available", [""])[0] for q in api_deep})
+        self.assertEqual(len(priced), sum("priceMin" in q for q in api_deep))
         # a filter of a leaf stays one filter (price is two parameters): the variants are only for deep pages
         shallow = [urllib.parse.parse_qs(urllib.parse.urlparse(e["path"]).query) for e in store if e["kind"] == "leaf_filter"]
         self.assertTrue(shallow and all(len(q) == 1 or set(q) == {"cena-od", "cena-do"} for q in shallow), shallow)

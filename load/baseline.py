@@ -21,11 +21,14 @@ header shows). --listings N and --products N are the numbers of addresses of eac
 (all kinds when not given; none when the kinds name only product), taken in turn over the kinds, so a kind that runs out of
 different addresses (home has one, home_deep 199) leaves the rest to the others; fewer than N is an error and no list.
 --weights (instead of --kinds) gives each kind its share of the N listings (largest remainder); a kind that runs out of different
-addresses gives its rest to the other weighted kinds of its class (deep pages to deep pages, the others to the others) in proportion
-to their weights, so a heavy request is never replaced by a light one; a rest that no kind of its class can take is an error and no
+addresses gives its rest to the other weighted kinds of its class in proportion to their weights (REST_CLASSES: the deep pages of
+the large sets, home_deep and department_deep; the first pages of a leaf, leaf and leaf_filter; of a phrase, phrase and
+phrase_filter), so a heavy request is never replaced by a lighter one; a rest that no kind of its class can take is an error and no
 list. The list keeps the shares asked and made under "mix", and the moved rests are printed. --deep-variants gives every deep page
-(home_deep, department_deep, phrase_deep) a sort (none, price up, price down; also name on a phrase, whose default is relevance)
-and the availability filter or none, so the deep pages have the variants the store offers there. Listings: the home page, departments and their deep pages
+(home_deep, department_deep, phrase_deep) a sort (none, price up, price down; also name on a phrase, whose default is relevance),
+the availability filter or none, and a wide price range or none (each bound within 5% of the span of the sampled prices, so page
+200 still exists): the filters the store offers there, which give the few large sets (the home page, a handful of departments)
+enough different deep pages. Listings: the home page, departments and their deep pages
 (2–200), leaves, phrases, filters (option, price, availability, sort) and deep pages, as store pages and as API calls;
 product pages as store pages and API calls. Reading the data touches only listings with perPage=48 (60 s in Varnish), the
 category tree and the sitemap (not cached), never a product page of the mix.
@@ -152,6 +155,13 @@ def build_urls(args):
             store, api = join(store, f"sort={sort}"), join(api, f"sort={STORE_SORTS[sort]}")
         if rng.random() < 0.5:
             store, api = join(store, "dostepne=1"), join(api, "available=true")
+        # A wide price range (each bound within 5% of the span of the sampled prices): a filter of the store that keeps most of
+        # the set, so page 200 still exists and the request stays as heavy; it gives the few large sets enough different pages.
+        if price and rng.random() < 0.5:
+            span = price["max"] - price["min"]
+            low = (price["min"] + int(span * rng.uniform(0, 0.05))) // 100
+            high = -(-(price["max"] - int(span * rng.uniform(0, 0.05))) // 100)
+            store, api = join(store, f"cena-od={low}&cena-do={high}"), join(api, f"priceMin={low * 100}&priceMax={high * 100}")
         return store, api
 
     def shallow_or_deep(kind):
@@ -252,6 +262,12 @@ def parse_weights(text, kinds):
     return weights
 
 
+# The kinds that take the rest of one another: requests of the same weight (deep pages 2-200 of the large sets; the first page of a
+# leaf, plain or with one filter; a phrase, plain or with one filter). phrase_deep (pages 2-5 of a phrase), home and department
+# (first pages) have no class: their rest is an error, never moved to a lighter or heavier kind.
+REST_CLASSES = ({"home_deep", "department_deep"}, {"leaf", "leaf_filter"}, {"phrase", "phrase_filter"})
+
+
 def weighted_listings(args, kinds, listing, add):
     """The listings of --weights: the share of each kind (largest remainder of --listings), the rest of a kind that ran out moved
     to the kinds of its class; returns the shares asked and made."""
@@ -280,12 +296,12 @@ def weighted_listings(args, kinds, listing, add):
     rests = {k: fill(k, n) for k, n in asked.items()}
     for kind in [k for k in weights if rests[k] > 0]:
         rest = rests[kind]
-        deep = kind.endswith("deep")
+        klass = next((c for c in REST_CLASSES if kind in c), {kind})
         while rest > 0:
-            takers = [k for k in weights if k.endswith("deep") == deep and k not in exhausted]
+            takers = [k for k in weights if k != kind and k in klass and k not in exhausted]
             if not takers:
-                fail(f"the kind {kind} ran out with {rest} of its {asked[kind]} listings left and no other "
-                     f"{'deep' if deep else 'shallow'} weighted kind can take them (made: {made})")
+                fail(f"the kind {kind} ran out with {rest} of its {asked[kind]} listings left and no other weighted kind of its "
+                     f"class ({','.join(sorted(klass - {kind})) or 'none'}) can take them (made: {made})")
             share = sum(weights[k] for k in takers)
             parts = {k: int(rest * weights[k] / share) for k in takers}
             parts[max(takers, key=lambda k: weights[k])] += rest - sum(parts.values())
