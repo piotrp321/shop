@@ -59,8 +59,8 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | Z8 | API trzyma najwyżej jedno połączenie na wątek | tak: 16 połączeń przy `num_threads 16` po każdym przebiegu, wszystkie `idle` między żądaniami | §5 |
 | Z9 | przepustowość strony produktu i koszyka rośnie co najmniej 3 razy | produkt i odczyt koszyka tak (N=32: ×7,6 i ×5,1); zapis koszyka na granicy: ×2,97 i ×3,20 w powtórzeniach, z `tcp_tw_reuse` i przed #992; łączny CPU API i PostgreSQL na zapis spada ×3,1 przy N=32, ale ×2,3 przy N=1; przy N=1 ×3,6 / ×2,8 / ×2,1; zamówienia ×2,7; listing ×1,4 | §5, §6.3 |
 | Z10 | trwałe połączenia nie psują idempotencji zamówień ani spójności rezerwacji przy równoległych żądaniach | tak w próbie: 2923 zamówienia z podwójnym `Idempotency-Key`, 0 rozbieżności sum, linii i rezerwacji, 0 `failed` | §6.3 |
-| Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów. Odtworzone skryptem z samych zależności: wyzwalaczem jest nieudane **leniwe** połączenie Symfony z Redisem (`lazy: true`) w procesie ze stanem między żądaniami; bez `lazy` 0 awarii w 857 tys. żądań; tryb worker pada tak samo (2 z 2) | §6.2 |
-| Z12 | limiter koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) | nie: 2 nowe połączenia na każdy zapis koszyka (blokada limitu i pula); przy ok. 470 zapisach/s w trybie klasycznym kończą się porty efemeryczne i limit przepuszcza bez liczenia; `persistent=1` w DSN Redisa tego nie usuwa | §6.2 |
+| Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów. Odtworzone skryptem z samych zależności: wyzwalaczem jest nieudane **leniwe** połączenie Symfony z Redisem (`lazy: true`) w procesie ze stanem między żądaniami; bez `lazy` 0 awarii w 857 tys. żądań; tryb worker pada tak samo (2 z 2). Ten sam skrypt na phpredis 6.4.0RC1: 0 awarii w 3 przebiegach (584–797 tys. żądań) | §6.2, [raport phpredis](../../reports/perf-4-phpredis-6-4-2026-11-30.md) §3 |
+| Z12 | limiter koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) | przed #992 nie: 2 nowe połączenia na każdy zapis koszyka (blokada limitu i pula), przy ok. 470 zapisach/s w trybie klasycznym kończą się porty efemeryczne; `persistent=1` niczego nie zmieniał, bo phpredis 6.3.0 w buildzie ZTS wyłącza połączenia trwałe. Po #992 (phpredis 6.4.0RC1, jedno połączenie bez `lazy`): tak, jeden klient Redisa na wątek przez całe życie procesu, 0 nowych połączeń na żądanie przy N=32 i w 20 min ciągłego zapisu | §6.2, [raport phpredis](../../reports/perf-4-phpredis-6-4-2026-11-30.md) §3–§4 |
 
 ## Rozwiązanie
 
@@ -99,24 +99,23 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 
 - Warunek wejścia A: zapis koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) i przyczyna awarii
   `zend_mm_heap corrupted` z Z11 jest ustalona i usunięta albo wykluczona testem, który ją odtwarza (P10).
-- Wyzwalacz jest odtworzony (Z11): leniwe połączenie z Redisem limitera. Pierwsza próba: połączenia limitera bez
-  `lazy`, najlepiej jedno połączenie na wątek dla blokady i licznika, co usuwa też #992. W trybie klasycznym obiekt
-  połączenia ginie z końcem żądania, więc połączenie przeżywa żądanie tylko jako trwałe połączenie phpredis
-  (`pconnect`). Jedyny zmierzony wariant trwały (`persistent=1` w DSN, ale nadal z `lazy`) padł, a wynik bez `lazy`
-  (Z11) pochodzi z samego zestawienia połączenia, bez blokady i puli. Połączenie bez `lazy` i z `pconnect`, wspólne
-  dla blokady i licznika, nie było więc mierzone: to pierwszy eksperyment PR #992 („Założenia do sprawdzenia”).
-  Pula `cache.rate_limiter` dostaje dziś leniwe połączenie od FrameworkBundle z `default_redis_provider`
-  (DSN jako tekst), więc bez `lazy` potrzebuje jawnej usługi połączenia wspólnej z blokadą. Przyczyna w PHP albo
-  phpredis nie jest ustalona, więc ten sam warunek obejmuje każdą nieudaną próbę połączenia pod ruchem: także
-  PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch (P10).
+- Wyzwalacz jest odtworzony (Z11): nieudane leniwe połączenie z Redisem limitera na phpredis 6.3.0; na 6.4.0RC1 ten
+  sam skrypt nie pada. Limitery mają jedno połączenie bez `lazy`, trwałe, wspólne dla blokady i licznika
+  (`rate_limiter.redis_connection`, `config/packages/lock.yaml` i `rate_limiter.yaml`), jedno na wątek FrankenPHP:
+  w trybie klasycznym obiekt połączenia ginie z końcem żądania, a połączenie przeżywa w puli trwałych połączeń
+  phpredis. phpredis 6.3.0 w buildzie ZTS wyłącza połączenia trwałe, więc obraz API ma phpredis 6.4.0RC1 przypięte
+  wersją i skrótem archiwum PECL (`apps/api/Dockerfile`; RC zaakceptowane przez właściciela, aktualizacja do 6.4.0:
+  #1023). Połączenie z puli zachowuje limity czasu DSN, który je otworzył, więc limitery mają jeden DSN.
+  Przyczyna awarii w phpredis 6.3.0 nie jest potwierdzona w kodzie, więc warunek P10 obejmuje każdą nieudaną próbę
+  połączenia pod ruchem: także PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch.
 - Zmiana połączenia limitera (D6) zachowuje to, co dziś gwarantują `config/packages/rate_limiter.yaml`, `lock.yaml`
   i `RateLimitSubscriber` (P11):
   - semantykę limitera: te same limity, okna, klucze (`guest:<adres>`, `customer:<sub>`), blokada klucza z czekaniem
     najwyżej 300 ms, 429 z `Retry-After` przy przekroczeniu i przy zajętym kluczu;
   - fail open (HARDENING D7, ABUSE-LIMITS D1): błąd Redisa na każdym etapie (zestawienie połączenia, blokada, licznik,
-    zwolnienie blokady) przepuszcza żądanie bez limitu z ostrzeżeniem w kanale `cache`, nigdy 5xx. Dziś leniwe
-    połączenie przenosi błąd zestawienia do wywołania blokady w `try`; połączenie zestawiane od razu rzuca go przy
-    tworzeniu usługi z lokatora limiterów, poza tym `try`, więc PR #992 musi go obsłużyć tak samo jak błąd blokady;
+    zwolnienie blokady) przepuszcza żądanie bez limitu z ostrzeżeniem w kanale `cache`, nigdy 5xx. Połączenie
+    zestawiane od razu rzuca błąd przy tworzeniu usługi z lokatora limiterów (`RateLimitRedis`), więc
+    `RateLimitSubscriber` pobiera limiter w tym samym `try` co blokadę i obsługuje go tak samo;
   - brak połączenia z Redisem na trasach bez limitu: połączenie powstaje dopiero przy pierwszym użyciu limitera
     w żądaniu (lokator usług `RateLimitSubscriber`), nie przy budowie jądra ani w innym subskrybencie.
 - Połączenie trwałe z Redisem przenosi stan między żądaniami wątku tak jak PDO: żądanie przerwane błędem
@@ -147,7 +146,7 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | P8 | W13 po pomiarach z zapisami, W14 (2 h przy 70% przepustowości) | skrypty programu na `server` |
 | P9 | 0 nowych połączeń z Redisem na żądanie w stanie ustalonym i 0 błędów połączenia z Redisem przy przepustowości zapisu koszyka z P1, bez `tcp_tw_reuse` | licznik `total_connections_received` Redisa i log API w pomiarze |
 | P10 | awaria zależności ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL, Elasticsearch przy liście) w trzech rodzajach: **odmowa połączenia**, **timeout sieciowy** (pakiety bez odpowiedzi) i **powrót zależności**; we wszystkich: 0 × `zend_mm_heap` i `SIGSEGV`, kontener API nie kończy się ani nie restartuje, odpowiedzi jak w trybie klasycznym tej samej rewizji (Redis: fail open, P11) | kryteria w tabeli P10 niżej; każdy przebieg ma odniesienie classic w tym samym scenariuszu |
-| P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest` (dziś `lazy: true` dla blokady i puli) zastępuje nowa gwarancja: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; test na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
+| P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest`: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; pomiar na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
 
 Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
 timeout trwa tyle, ile limit czasu, więc liczy się czas trwania i zajęcie wątków; powrót sprawdza stan po awarii.
@@ -196,12 +195,8 @@ Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
 
 ## Założenia do sprawdzenia
 
-- Pierwszy eksperyment PR #992, przed zmianą kodu limitera: połączenie phpredis bez `lazy` i z `pconnect`, wspólne
-  dla blokady (`RedisStore`) i puli, na skrypcie z wywołaniami blokady i puli (wzór `r/r2.php`): nowe połączenia na
-  żądanie (`total_connections_received`) w classic i z trwałym PDO oraz odmowa połączenia przez co najmniej 100 tys.
-  prób bez awarii. Gdy żaden wariant nie daje 0 nowych połączeń na żądanie bez awarii, PR #992 kończy się na
-  połączeniu bez `lazy` zestawianym raz na żądanie (jedno zamiast dwóch), a #992 i warunek P9 wracają do właściciela,
-  razem z linią bazową D7 („po naprawie #992”).
+- phpredis 6.4.0 stable: po wydaniu aktualizacja z RC i powtórzenie P9, odmowy połączenia i P11 metodą raportu
+  phpredis (#1023).
 - Restart poda PostgreSQL na k3d (inny adres IP poda, DNS Service): P3 na klastrze.
 - W14 na `server` po implementacji.
 - Topologia: w pomiarach przygotowania API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl
