@@ -810,6 +810,7 @@
         "workerCommands",
         "workerIndexing",
         "store",
+        "storeCheckout",
         "admin",
         "imgproxy",
         "varnish",
@@ -1002,6 +1003,24 @@
           }
         },
         "store": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "storeCheckout": {
           "type": "object",
           "required": [
             "requests"
