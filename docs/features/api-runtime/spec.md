@@ -103,6 +103,16 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
   `lazy`, najlepiej jedno połączenie na wątek dla blokady i licznika, co usuwa też #992. Przyczyna w PHP albo
   phpredis nie jest ustalona, więc ten sam warunek obejmuje każdą nieudaną próbę połączenia pod ruchem: także
   PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch (P10).
+- Zmiana połączenia limitera (D6) zachowuje to, co dziś gwarantują `config/packages/rate_limiter.yaml`, `lock.yaml`
+  i `RateLimitSubscriber` (P11):
+  - semantykę limitera: te same limity, okna, klucze (`guest:<adres>`, `customer:<sub>`), blokada klucza z czekaniem
+    najwyżej 300 ms, 429 z `Retry-After` przy przekroczeniu i przy zajętym kluczu;
+  - fail open (HARDENING D7, ABUSE-LIMITS D1): błąd Redisa na każdym etapie (zestawienie połączenia, blokada, licznik,
+    zwolnienie blokady) przepuszcza żądanie bez limitu z ostrzeżeniem w kanale `cache`, nigdy 5xx. Dziś leniwe
+    połączenie przenosi błąd zestawienia do wywołania blokady w `try`; połączenie zestawiane od razu rzuca go przy
+    tworzeniu usługi z lokatora limiterów, poza tym `try`, więc PR #992 musi go obsłużyć tak samo jak błąd blokady;
+  - brak połączenia z Redisem na trasach bez limitu: połączenie powstaje dopiero przy pierwszym użyciu limitera
+    w żądaniu (lokator usług `RateLimitSubscriber`), nie przy budowie jądra ani w innym subskrybencie.
 - Jeśli P10 nie przejdzie po tej zmianie, A się nie wdraża, a decyzja wraca do właściciela. Tryb worker nie jest
   obejściem: pada tak samo.
 - `tcp_tw_reuse` i zakres portów w podzie API nie są rozwiązaniem: ukrywają #992 i nie chronią przed odmową
@@ -118,18 +128,36 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 
 | # | Wymaganie | Sprawdzenie |
 |---|---|---|
-| P1 | przepustowość API strony produktu i koszyka (odczyt i zapis) co najmniej ×3 względem trybu klasycznego na tym samym stosie i rewizji (linia bazowa: D7), w każdym z 3 powtórzeń | k6 z raportu na `server`, N=32, po #992 i bez `tcp_tw_reuse`; topologia CPU zapisana w raporcie, ocena także po łącznym CPU API i PostgreSQL na żądanie |
+| P1 | przepustowość API strony produktu i koszyka (odczyt i zapis) co najmniej ×3 względem trybu klasycznego (linia bazowa: D7), w każdym z 3 powtórzeń, w obu konfiguracjach zasobów D7 | k6 z raportu na `server`, N=32, po #992 i bez `tcp_tw_reuse`; przebiegi classic i A na przemian w jednym oknie; raport podaje rewizję, `cpuset` każdego kontenera i łączny CPU API i PostgreSQL na żądanie |
 | P2 | p95 przy N=1 nie gorsze niż w trybie klasycznym | jak P1 |
-| P3 | po zerwaniu wszystkich połączeń API i po restarcie PostgreSQL 0 odpowiedzi 5xx | test integracyjny middleware z `pg_terminate_backend`; `resilience.sh`; restart poda Postgresa na k3d |
+| P3 | PostgreSQL: (a) **w trakcie niedostępności** (zatrzymany kontener, odmowa połączenia) żądania wymagające bazy dostają te same kody odpowiedzi co tryb klasyczny tej samej rewizji w tym samym scenariuszu, trasy bez bazy (`/health`) 200, proces API działa; (b) **po przywróceniu**, gdy PostgreSQL przyjmuje połączenia: 0 odpowiedzi 5xx od pierwszego żądania, także po zerwaniu wszystkich połączeń API bez restartu (`pg_terminate_backend`), i najwyżej `num_threads` połączeń API | (a) i (b): `resilience.sh` z przebiegiem classic jako odniesieniem, raport podaje rozkład kodów obu trybów w trakcie i po; test integracyjny middleware z `pg_terminate_backend`; restart poda Postgresa na k3d (b) |
 | P4 | stan sesji (ustawienie, blokada sesyjna, tabela tymczasowa, transakcja otwarta surowym `BEGIN`) pozostawiony przez żądanie nie jest widoczny w następnym | test integracyjny middleware z trybem web wymuszonym w teście: dwa zestawienia trwałego połączenia w jednym procesie |
 | P5 | blokada ścieżki awaryjnej nie przeżywa żądania przerwanego błędem krytycznym | test HTTP na FrankenPHP (błąd krytyczny w procesie PHPUnit kończy cały przebieg): żądanie przerwane po wzięciu miejsca, potem `pg_locks` bez blokady doradczej |
 | P6 | API ma najwyżej `num_threads` połączeń z PostgreSQL na pod, a ta liczba zgadza się z budżetem połączeń | `pg_stat_activity` w pomiarze i na k3d; test w `make -C infra/k8s check`: Caddyfile API ma `num_threads` równe udziałowi API w komentarzu budżetu `values.yaml` i nie ma `max_threads` |
 | P7 | konsola i workery nie używają trwałych połączeń | test jednostkowy middleware dla obu wartości trybu web |
 | P8 | W13 po pomiarach z zapisami, W14 (2 h przy 70% przepustowości) | skrypty programu na `server` |
 | P9 | 0 nowych połączeń z Redisem na żądanie w stanie ustalonym i 0 błędów połączenia z Redisem przy przepustowości zapisu koszyka z P1, bez `tcp_tw_reuse` | licznik `total_connections_received` Redisa i log API w pomiarze |
-| P10 | niedostępna zależność ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL zatrzymany na 180 s, Elasticsearch przy liście): proces API działa, odpowiedzi jak w trybie klasycznym | dla każdej zależności 3 przebiegi, łącznie co najmniej 100 tys. nieudanych połączeń na przebieg (awaria Z11 wystąpiła już po 7 tys., a raz nie wystąpiła po 55 tys.); 0 × `zend_mm_heap`, kontener nie kończy się |
+| P10 | awaria zależności ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL, Elasticsearch przy liście) w trzech rodzajach: **odmowa połączenia**, **timeout sieciowy** (pakiety bez odpowiedzi) i **powrót zależności**; we wszystkich: 0 × `zend_mm_heap` i `SIGSEGV`, kontener API nie kończy się ani nie restartuje, odpowiedzi jak w trybie klasycznym tej samej rewizji (Redis: fail open, P11) | kryteria w tabeli P10 niżej; każdy przebieg ma odniesienie classic w tym samym scenariuszu |
+| P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | istniejące testy limiterów bez zmian asercji; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; P10 dla Redisa |
 
-## Decyzje do akceptacji
+Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
+timeout trwa tyle, ile limit czasu, więc liczy się czas trwania i zajęcie wątków; powrót sprawdza stan po awarii.
+
+| Rodzaj | Jak wywołać (bez nowej infrastruktury) | Kryterium |
+|---|---|---|
+| odmowa połączenia | zatrzymany kontener zależności albo adres hosta bez usługi | 3 przebiegi na zależność, każdy co najmniej 100 tys. nieudanych połączeń (awaria Z11 wystąpiła po 4 tys., a raz nie wystąpiła po 55 tys.); Redis: zapisy koszyka 2xx bez limitu; PostgreSQL i Elasticsearch: kody jak classic |
+| timeout sieciowy | odrzucanie pakietów do zależności w jej przestrzeni sieciowej (`iptables -j DROP` z kontenera narzędziowego `--network container:<zależność>`) oraz zawieszony kontener (`docker pause`: połączenie przyjęte, brak odpowiedzi) | 3 przebiegi na zależność po 10 min; każde żądanie kończy się nie później niż w classic w tym samym scenariuszu (Redis: limit 1 s DSN, Elasticsearch: `app.search.connect_timeout` i limit odczytu; PostgreSQL: zob. niżej), trasy bez tej zależności odpowiadają, gdy są wolne wątki; raport podaje liczbę prób zakończonych timeoutem |
+| powrót zależności | wznowienie po każdym z powyższych | Redis: od pierwszej sekundy po powrocie limiter liczy (licznik w Redisie rośnie, 429 po przekroczeniu w teście z niskim limitem), połączeń API z Redisem najwyżej `num_threads` i 0 nowych na żądanie (P9); PostgreSQL: P3 (b); Elasticsearch: lista wraca na ścieżkę wyszukiwarki; we wszystkich 0 × 5xx po powrocie |
+
+PostgreSQL przy timeoucie sieciowym: główne połączenie nie ma `connect_timeout` ani limitu TCP (`git grep` 2026-11-30),
+więc w trybie klasycznym zestawienie czeka na limit SYN jądra (ok. 2 min). Połączenie trwałe jest już zestawione,
+a jego pierwsza instrukcja (reset sesji) czeka na retransmisje TCP, domyślnie do kilkunastu minut. PR wariantu A
+ogranicza ten czas parametrem libpq w DSN (`tcp_user_timeout` albo `keepalives`), tak by żądanie kończyło się nie
+później niż w classic; samego limitu zestawienia dla trybu klasycznego PERF-4 nie zmienia (limity czasu bazy: PERF-1).
+
+## Decyzje
+
+Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30.
 
 | # | Decyzja | Rekomendacja | Odrzucona alternatywa |
 |---|---|---|---|
@@ -138,23 +166,26 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | D3 | reset sesji | `DISCARD ALL` przy każdym zestawieniu żądania z jednym ponownym połączeniem (R2); 0,06 ms | reset tylko wybranych ustawień: każde nowe `SET` albo blokada sesyjna w kodzie stałaby się ukrytym wyciekiem między żądaniami |
 | D4 | blokady `PostgresFallbackSlots` | transakcyjne, w PR PERF-4 (R3) | sesyjne z `finally`: błąd krytyczny zostawia blokadę na wątku do jego końca |
 | D5 | tryb worker | poza PERF-4, gdy D6 usunie przyczynę awarii; po wdrożeniu A pomiar W10 i wtedy decyzja (dałby jeszcze ok. ×2). Worker nie jest obejściem awarii z Z11 (pada tak samo przy niedostępnym Redisie) | worker teraz: wymaga resetu usług i stanu Symfony między żądaniami, ma tę samą awarię, a kryterium da A |
-| D6 | kolejność | najpierw osobny PR (#992): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z testem awarii z Z11 i P9, P10 na trybie z trwałym PDO; dopiero potem PR wariantu A. Gdy P10 nie przejdzie, A się nie wdraża i decyzja wraca do właściciela | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
-| D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server` i tej samej rewizji, z tą samą topologią CPU: PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. To zmiana sformułowania z planu programu („względem linii bazowej”) | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
+| D6 | kolejność | najpierw osobny PR (#992): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z testem awarii z Z11 i P9, P10 (Redis), P11 na trybie z trwałym PDO; zachowuje semantykę limitera, fail open i brak połączeń z Redisem na trasach bez limitu (R4). Dopiero potem PR wariantu A. Gdy P10 nie przejdzie, A się nie wdraża i decyzja wraca do właściciela | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
+| D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server`, po naprawie #992, przy identycznej rewizji (obraz PR wariantu A, w linii bazowej jedyną różnicą jest `persistent: false`) i identycznej konfiguracji zasobów obu trybów, w dwóch konfiguracjach: (a) API na 8 rdzeniach na wyłączność, pozostałe usługi poza nimi (topologia raportu); (b) wspólny budżet 8 vCPU jak na worf.pl: API, PostgreSQL, Redis i Elasticsearch na tych samych 8 rdzeniach (`cpuset` kontenerów), k6 poza nimi. Kryterium ×3 ocenia się w obu; gdy (a) spełnia, a (b) nie, decyzja wraca do właściciela. PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. Kryterium w planie programu odsyła do tej decyzji | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
 
 ## Kolejność PR
 
 Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
 
-1. #992 (D6): połączenia limitera z Redisem bez `lazy`, jedno na wątek; test odtwarzający awarię z Z11 (skrypt
-   `r/r2.php` raportu jako wzór), P9, P10 dla Redisa na obrazie z trwałym PDO. Bez zmiany trybu API.
-2. Wariant A (R1–R5): middleware trwałego połączenia i resetu, `PostgresFallbackSlots` na blokadach transakcyjnych,
-   P1–P8, P10 dla PostgreSQL i Elasticsearcha.
+1. #992 (D6): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z zachowaniem semantyki, fail open i braku
+   połączeń na trasach bez limitu; test odtwarzający awarię z Z11 (skrypt `r/r2.php` raportu jako wzór), P9, P10 dla
+   Redisa (odmowa, timeout, powrót) na obrazie z trwałym PDO, P11. Bez zmiany trybu API.
+2. Wariant A (R1–R5): middleware trwałego połączenia i resetu, limit TCP połączenia z PostgreSQL (P10),
+   `PostgresFallbackSlots` na blokadach transakcyjnych, P1–P8, P10 dla PostgreSQL i Elasticsearcha.
 
 ## Założenia do sprawdzenia
 
 - Restart poda PostgreSQL na k3d (inny adres IP poda, DNS Service): P3 na klastrze.
 - W14 na `server` po implementacji.
-- Topologia: w pomiarze API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl wszystkie usługi
-  dzielą 8 vCPU. Zysk przy N=32 częściowo wynika z rywalizacji wątków w trybie klasycznym na tej topologii, więc P1
-  podaje też łączny CPU na żądanie, a potwierdzenie na serwerze należy do PERF-9.
+- Topologia: w pomiarach przygotowania API miało 8 rdzeni na wyłączność, a PostgreSQL liczył poza nimi; na worf.pl
+  wszystkie usługi dzielą 8 vCPU. Zysk przy N=32 częściowo wynika z rywalizacji wątków w trybie klasycznym na tej
+  topologii, dlatego P1 mierzy też konfigurację (b) z D7; potwierdzenie na serwerze należy do PERF-9.
+- Kryterium ×3 nie jest jeszcze jednoznacznie spełnione: zapis koszyka ×2,97 i ×3,20 zmierzono przed #992,
+  z `tcp_tw_reuse` i tylko w konfiguracji (a). Rozstrzyga P1 w PR wariantu A.
 - worf.pl: PERF-9.
