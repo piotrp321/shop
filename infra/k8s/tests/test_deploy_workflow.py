@@ -275,7 +275,7 @@ class SmokeValues(unittest.TestCase):
 
 class Deploy(unittest.TestCase):
     def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check", "demo-data"], jobs["deploy"]["needs"])
+        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks"], jobs["deploy"]["needs"])
         self.assertNotIn("continue-on-error", jobs["smoke"])
         self.assertNotIn("continue-on-error", jobs["deploy"])
 
@@ -1109,3 +1109,69 @@ class SentrySourceMaps(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+STORE_CHECKS = json.loads((RENDER / "workflows" / "store-checks.yml.json").read_text())
+
+
+def store_checks_gate_problems(deploy, store):
+    """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci-duration/spec.md,
+    D12): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
+    skipped, a workflow without `make store-checks`, or one that can stand in for a required check."""
+    found = []
+    jobs_ = deploy["jobs"]
+    call = jobs_.get("store-checks", {})
+    if "store-checks" not in jobs_["deploy"].get("needs", []):
+        found.append("deploy does not need store-checks")
+    if call.get("uses") != "./.github/workflows/store-checks.yml":
+        found.append("the job store-checks does not call store-checks.yml")
+    if "continue-on-error" in call:
+        found.append("continue-on-error")
+    job = store["jobs"].get("store-checks", {})
+    if "continue-on-error" in job or "if" in job:
+        found.append("the job can be skipped or can fail without failing the workflow")
+    if not any("make store-checks" in step.get("run", "") and "if" not in step and "continue-on-error" not in step for step in job.get("steps", [])):
+        found.append("store-checks.yml does not run make store-checks unconditionally")
+    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+        found.append("store-checks.yml can stand in for a required check")
+    return found
+
+
+class StoreChecks(unittest.TestCase):
+    """Lighthouse and the ISR cache check run only here and on demand: a failing one must block the deployment."""
+
+    def test_the_gate_is_intact(self):
+        self.assertEqual([], store_checks_gate_problems(workflow, STORE_CHECKS))
+
+    def test_a_deployment_without_the_gate_is_refused(self):
+        for name, spoil in {
+            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("store-checks"),
+            "another workflow": lambda w: w["jobs"]["store-checks"].update(uses="./.github/workflows/ci.yml"),
+            "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual([], store_checks_gate_problems(variant(spoil), STORE_CHECKS))
+
+    def test_a_workflow_that_skips_the_checks_or_stands_in_for_a_check_is_refused(self):
+        for name, spoil in {
+            "skipped": lambda w: w["jobs"]["store-checks"].update(**{"if": "false"}),
+            "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
+            "step skipped": lambda w: next(s for s in w["jobs"]["store-checks"]["steps"] if "make store-checks" in s.get("run", "")).update(**{"if": "false"}),
+            "push": lambda w: w["on"].update(push={}),
+            "required name": lambda w: w["jobs"].update(e2e=w["jobs"]["store-checks"]),
+        }.items():
+            with self.subTest(name):
+                copied = copy.deepcopy(STORE_CHECKS)
+                spoil(copied)
+                self.assertNotEqual([], store_checks_gate_problems(workflow, copied))
+
+    def test_the_calling_job_only_reads_and_runs_on_a_deployment(self):
+        self.assertEqual(ON_MAIN, jobs["store-checks"]["if"])
+        self.assertEqual({"contents": "read", "packages": "read"}, jobs["store-checks"]["permissions"])
+        self.assertEqual({"contents": "read", "packages": "read"}, STORE_CHECKS["permissions"])
+        self.assertNotIn("environment", jobs["store-checks"])
+
+    def test_the_standard_ci_runs_neither_check(self):
+        ci = (RENDER / "workflows" / "ci.yml.json").read_text()
+        self.assertNotIn("lighthouse", ci.lower())
+        self.assertNotIn("store-isr-memory-cache", ci)

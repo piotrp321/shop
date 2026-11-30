@@ -68,17 +68,13 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 
 ## CI
 
-- Cel `lighthouse` jest na liście `CI_AFTER_E2E` (`make/e2e.mk`). Ostatnia część E2E w CI (job `e2e shard 4`) uruchamia go
-  krokiem `make ci-after-e2e` (`RUN="docker compose exec -T" E2E_FLAGS=-T E2E_BUILD=`, `if: env.FULL_CI == 'true' && matrix.after_e2e`) po kroku `make e2e`. Cele tej
-  listy działają także po błędzie jednego z nich, więc niespełniona asercja nie pomija testów `init-env.sh` ani
-  pozostałych sprawdzeń. Bez nowego wymaganego checka: blokujący wynik SEO robi czerwony job `e2e shard 4`, a przez niego wymagany `e2e`.
-  Gdy `make e2e` się nie udał, pomiar nie rusza (domyślne zachowanie kroków).
-- Krok „Lighthouse medians in the step summary” z `if: always() && env.FULL_CI == 'true' && matrix.after_e2e` dopisuje `medians.md` do
-  `$GITHUB_STEP_SUMMARY` (gdy plik istnieje, także po błędzie asercji), żeby mediany były widoczne w podsumowaniu
-  runu bez pobierania artefaktu.
-- Krok wysyłania artefaktu `lighthouse-results` (ścieżka `e2e/lighthouse-results`) z `if: always() &&
-  env.FULL_CI == 'true' && matrix.after_e2e` i `if-no-files-found: ignore`: raport trafia do artefaktów zawsze, gdy pomiar ruszył, także
-  przy niespełnionej asercji.
+- Standardowe CI (`ci.yml`) nie uruchamia Lighthouse. Cel `lighthouse` wchodzi do `make store-checks` (`make/store.mk`, razem
+  z `store-isr-memory-cache`; oba biegną także po błędzie jednego z nich), który uruchamia workflow `store-checks.yml`: przed
+  wdrożeniem (job `store-checks` w `deploy.yml`, od którego zależy `deploy`) i na żądanie
+  (`gh workflow run store-checks.yml --ref <gałąź>`). Workflow stawia stos z buildem produkcyjnym, sieje dane demo i woła cel;
+  nie jest wymaganym checkiem. Blokujący wynik SEO robi czerwony job, a przez niego blokuje wdrożenie.
+- Kroki „Lighthouse medians in the step summary” i wysyłania artefaktu `lighthouse-results` (`if: always()`, `if-no-files-found:
+  ignore`) są w `store-checks.yml`: mediany w `$GITHUB_STEP_SUMMARY` i raport w artefaktach także po błędzie asercji.
 - `make e2e-check` (krok jobu `e2e` przed uruchomieniem stosu) uruchamia też testy `summary.mjs` (D10).
 
 ## Scenariusze błędów
@@ -108,8 +104,8 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 5. Niespełniona asercja SEO (sprawdzana progiem nie do spełnienia): kod ≠ 0, a raport, `manifest.json` i `medians.md`
    są w `e2e/lighthouse-results/`.
 6. `make e2e` i `make e2e-agent` nie są dotknięte pomiarem (argument inny niż `lighthouse` idzie do Playwrighta).
-7. Ostatnia część E2E w CI (`e2e shard 4`) uruchamia pomiar po `make e2e` i `init-env.sh tests`, wysyła artefakt `lighthouse-results` także po
-   niespełnionej asercji i pokazuje mediany w podsumowaniu kroku; lista wymaganych checków bez zmian.
+7. Pomiar biegnie w `store-checks.yml` (przed wdrożeniem i na żądanie), nie w standardowym CI; workflow wysyła artefakt
+   `lighthouse-results` także po niespełnionej asercji i pokazuje mediany w podsumowaniu kroku; lista wymaganych checków bez zmian.
 8. `summary.mjs` ma testy `node --test` uruchamiane w `make e2e-check`: mediana z 3 przebiegów dla każdej z pięciu
    metryk w jednostkach z D10, przebieg bez pliku i z wartością `null` (pominięty, „—” bez żadnej wartości), brak
    i pusty manifest (komunikat, kod 0).
@@ -130,9 +126,8 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
   ogranicza wpływ pojedynczego przebiegu.
 - Throttling symulowany na runnerze CI nie odpowiada prawdziwemu telefonowi; mediany są wartością wyjściową dla #290,
   nie dowodem spełnienia Core Web Vitals.
-- Pomiar wydłuża job `e2e` (ścieżka krytyczna CI każdego pełnego PR i zadania AO) o 9 przebiegów Lighthouse
-  i rozrost obrazu `e2e` o `@lhci/cli`; ewentualne skrócenie (mniej przebiegów w PR) to
-  decyzja w #290. Limit joba to 45 min.
+- Pomiar nie biegnie w PR: regresję wyniku SEO widać dopiero przed wdrożeniem albo przy ręcznym uruchomieniu
+  (`docs/features/ci-duration/spec.md`, D12). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
 - Zmiana danych demo (kategoria albo produkt z D6) albo test E2E, który zacznie zmieniać te dane, psuje albo
   zniekształca pomiar; rozgrzewka wykrywa brak strony (kod 1), ale nie zmianę zawartości.
 - Pomiar idzie przez przekierowanie socat w kontenerze, bez Varnisha przed sklepem (jak w compose); w produkcji

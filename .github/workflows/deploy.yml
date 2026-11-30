@@ -455,11 +455,20 @@ jobs:
       contents: read
       packages: read
 
-  # Publishes the version after a green smoke test, a green k8s-check and green demo data suites (D4): checks the render of prod with the images
+  # The Lighthouse measurement and the ISR cache check on the production build (.github/workflows/store-checks.yml), which the
+  # standard CI does not run: `deploy` needs them (docs/features/ci-duration/spec.md, D12). Same rules as `demo-data`.
+  store-checks:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/store-checks.yml
+    permissions:
+      contents: read
+      packages: read
+
+  # Publishes the version after a green smoke test, a green k8s-check, green demo data suites and green store checks (D4): checks the render of prod with the images
   # values file, then one atomic push moves `deploy` to the commit by fast-forward and adds the snapshot to `deploy-images`.
   # Without the secret DEPLOY_KEY the job ends with a warning. A failed check or push publishes nothing.
   deploy:
-    needs: [images, smoke, k8s-check, demo-data]
+    needs: [images, smoke, k8s-check, demo-data, store-checks]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

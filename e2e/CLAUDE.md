@@ -78,8 +78,8 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
 - Wymagany check `e2e` to osobny, lekki job, który jest zielony tylko wtedy, gdy zakończył się sukcesem job `scope`
   i wszystkie części (także po błędzie albo anulowaniu jednej z nich czerwony, nie pominięty). Części nie nazywają się `e2e`.
 - Część z `after_e2e` (ostatnia, czwarta) po `make e2e` uruchamia `make ci-after-e2e`: każdy cel, który fragment `make/*.mk` dopisuje
-  do listy `CI_AFTER_E2E` (Lighthouse, trasy robots i sitemap, `make load-smoke`, testy `init-env.sh`). Nowe sprawdzenie
+  do listy `CI_AFTER_E2E` (trasy robots i sitemap, `make load-smoke`, testy `init-env.sh`). Nowe sprawdzenie
   na stosie trafia do swojego fragmentu, nie do `ci.yml`. Kolejność to kolejność plików fragmentów, więc żaden cel listy
   nie może od niej zależeć.
-- Lighthouse nie ma osobnego checka: niespełniony wynik SEO albo błąd pomiaru robi czerwony job `e2e shard 4`, a przez
-  niego wymagany `e2e`.
+- Lighthouse i `check-isr-memory-cache` nie biegną w standardowym CI: `make store-checks` uruchamia `store-checks.yml`
+  przed wdrożeniem (blokuje je) i na żądanie. Niespełniony wynik SEO albo błąd pomiaru robi czerwony job `store checks`.
