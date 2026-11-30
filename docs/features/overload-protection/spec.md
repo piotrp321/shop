@@ -169,6 +169,9 @@ płatności demo.
 - Ten 503 nie trafia do Sentry: wyjątki `TryAgainLater` (także 503 miejsc awaryjnych panelu) nie są zgłaszane. W logu
   powstaje zdarzenie `search_unavailable` (`surface` `listing`) z przyczyną: `timeout`, `connection`, `rejected`
   (429 Elasticsearcha), `unavailable`, `outdated_index`, `no_slot` (R1) albo `error`. Pozostałe 5xx bez zmian.
+- Zdarzenie `search_unavailable` (listing i lista panelu, która wróciła do bazy z odpowiedzią 200) ma własny kanał logu
+  `search_availability`, w `prod` zapisywany zawsze, poza buforem `fingers_crossed`. Framework loguje wyjątek
+  `TryAgainLater` na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym odrzuconym żądaniem.
 
 ### R2a. Limit czasu Redisa limiterów (D15)
 

@@ -252,6 +252,7 @@ services:
         arguments:
             $inner: '@App\Catalog\Infrastructure\Search\ElasticsearchProductSearch'
             $slots: '@app.search.execution_slots'
+            $logger: '@monolog.logger.search_availability'
 
     # The product list of the panel (spec admin-queries, "Zapytanie panelu" and D12, D14): the alias `products` (drafts too).
     App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource:
@@ -269,6 +270,7 @@ services:
         arguments:
             $database: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
             $searchSlots: '@app.search.execution_slots'
+            $logger: '@monolog.logger.search_availability'
 
     App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock:
         arguments:
@@ -521,6 +523,7 @@ when@test: &test
             arguments:
                 $inner: '@App\Tests\Support\SwitchableProductSearch'
                 $slots: '@app.search.execution_slots'
+                $logger: '@monolog.logger.search_availability'
         # Public, so a test holds every search place of the API.
         app.search.execution_slots:
             class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
