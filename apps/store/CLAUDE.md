@@ -11,7 +11,7 @@ Przed pisaniem kodu przeczytaj odpowiedni przewodnik w `node_modules/next/dist/d
 `next dev` nie generuje `AGENTS.md`, bo `next.config.ts` ma `agentRules: false`. Nie usuwaj tej opcji.
 `next dev` nie zapisuje cache Turbopacka na dysku (`experimental.turbopackFileSystemCacheForDev: false`). `.next` leży
 w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomiony na cache zapisanym dla innych źródeł
-(nowy stos po zmianie gałęzi, jak między rundami `/integration`) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
+(nowy stos po zmianie gałęzi) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
 tej opcji.
 
 ## Nagłówki bezpieczeństwa

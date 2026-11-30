@@ -393,7 +393,7 @@ nieprawidłowe (nic na stdout), 2 błąd wywołania.
   i reguł `deny` jest odrzucany), `additionalDirectories` z katalogami zadania i integracji z `allowRead`, `deny`: `WebFetch`, `WebSearch` (P6),
   `Edit(.ao/**)`, `Edit` dla każdej ścieżki z `denyWrite` (`Edit(/<ścieżka>)` i `Edit(/<ścieżka>/**)`), `Read` dla
   `~/.ssh`, `~/.kube`, `~/.config` (zapas); `disableBypassPermissionsMode:
-  "disable"`, `disableAllHooks: true` (hooki działają poza sandboxem; `/integration` z nich nie
+  "disable"`, `disableAllHooks: true` (hooki działają poza sandboxem; QA na stosie z nich nie
   korzysta). W 2.1.311 `blockReadsOutsideWorkingDirectories` ma też część w sandboxie, która blokuje odczyt poza
   katalogami roboczymi także poleceniom Bash: `denyRead` i ta część chronią odczyt niezależnie od siebie (sonda
   z szablonem bez `denyRead` nadal nie widzi kanarka; wyciek pokazuje dopiero szablon bez obu).

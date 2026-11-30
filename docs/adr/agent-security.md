@@ -91,7 +91,7 @@ AGENT-ISOLATION (#498).
 - `GITHUB_TOKEN` workflowu z gałęzi zadania może dostać `packages: write` i wypchnąć obraz do GHCR; podmiana obrazu
   wdrożenia wymaga zgadnięcia SHA commita `main` po squashu.
 - Przypięta binarka Claude Code i wtyczki z `~/.claude/plugins` są zaufane (łańcuch dostaw poza zakresem).
-- `allowLocalBinding` pozwala łączyć się z każdą usługą na `localhost` hosta (potrzebne QA `/integration`).
+- `allowLocalBinding` pozwala łączyć się z każdą usługą na `localhost` hosta (potrzebne QA na stosie, skill `qa`).
 - Integralność telemetrii nie jest zagwarantowana. Zapis: Bash wykonawcy może wysłać fałszywe punkty OTLP na
   `127.0.0.1:4318` (także z atrybutami innych zadań) i zalogować się do Grafany domyślnym hasłem admina
   (piotrp321/agent-observability#3), a przez Dockera usunąć wolumeny `agent-observability_*` albo zatrzymać stos
