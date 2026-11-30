@@ -15,7 +15,7 @@
 // Exit code (k6): 0 the file written; 107 not (no or a refused token, not an administrator, the API not answering, an empty
 // sample, a variant whose state cannot be read or changed while it was read). The session is not logged out: writes.js goes on
 // with its newest refresh token (REFRESH_FILE).
-import { PanelSession } from './lib/admin.js';
+import { PanelSession, SETUP_PARALLEL } from './lib/admin.js';
 import { number, text } from './lib/env.js';
 import { readStates } from './lib/restore.js';
 import { snapshotOf, snapshotProblems } from './lib/restore-state.js';
@@ -30,6 +30,9 @@ export const options = {
   scenarios: { snapshot: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: '1m' } },
   setupTimeout: '15m',
   userAgent: 'shop-load-k6',
+  // The reads of setup several at once (lib/admin.js, getJsonAll): the sample and the initial values of a thousand variants.
+  batch: SETUP_PARALLEL,
+  batchPerHost: SETUP_PARALLEL,
 };
 
 export function setup() {

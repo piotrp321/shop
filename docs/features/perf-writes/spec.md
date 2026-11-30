@@ -88,8 +88,10 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   i dłużej niż zapis z reindeksacją, więc zmiany jednego wariantu nie nakładają się na siebie. Domyślne 40 wariantów przy
   50 zmianach/s dałoby ponad jedną zmianę na wariant na sekundę: sztuczną konkurencję o te same wiersze (konflikty wersji,
   zapisy pomijane dla zajętych wariantów, scalanie reindeksacji). Takiego rozkładu nie ma przy 10 mln produktów. Większa
-  próba wydłuża snapshot, kontrolę R5 i przywracanie (sekwencyjnie, około liniowo), które mieszczą się w granicach limitu
-  czasu Joba. Etap A: 5/s, 100 wariantów; etap B: 50/s przez 300 s, 1000 wariantów.
+  próba wydłuża snapshot, kontrolę R5 i przywracanie (około liniowo). Odczyty wyboru próby i stanów idą w `setup` po kilka
+  naraz (`http.batch`, najwyżej 12 żądań, `SETUP_PARALLEL` w `load/lib/admin.js`), więc próba 1000 wariantów mieści się
+  w `setupTimeout` skryptów bez jego podnoszenia; przywracanie jest sekwencyjne i ma własny budżet w limicie czasu Joba.
+  Etap A: 5/s, 100 wariantów; etap B: 50/s przez 300 s, 1000 wariantów.
 
 ## Przebieg celów
 

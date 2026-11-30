@@ -45,7 +45,7 @@
 // (restore_passed) is 99 too; the variants left and why are in the log and RESTORE_RESULT, and writes-restore.js resumes it.
 import http from 'k6/http';
 import { Counter, Gauge, Trend } from 'k6/metrics';
-import { PanelSession, apiParams, apiUrl, logout } from './lib/admin.js';
+import { PanelSession, SETUP_PARALLEL, apiParams, apiUrl, logout } from './lib/admin.js';
 import { number, text } from './lib/env.js';
 import { loadSnapshot, readStates, recordRestore, restoreAndCheck, restoreBudgetSeconds, restorePending, restoreResult } from './lib/restore.js';
 import { differences } from './lib/restore-state.js';
@@ -158,6 +158,9 @@ export const options = {
   scenarios: { writes: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: `${maxSeconds}s` } },
   setupTimeout: '10m',
   userAgent: 'shop-load-k6',
+  // The reads of setup several at once (lib/admin.js, getJsonAll): the sample and the initial values of a thousand variants.
+  batch: SETUP_PARALLEL,
+  batchPerHost: SETUP_PARALLEL,
   summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'p(99.9)', 'max', 'count'],
   // The counts of runVerdict (lib/write-state.js): any of them fails the run. run_finished is 0 from the start of the iteration and 1
   // only after the consistency check, so a check cut off by maxDuration fails too.

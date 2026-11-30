@@ -207,3 +207,27 @@ export function getJson(path, session, allowMissing) {
   }
   return res.json();
 }
+
+// The GETs of setup that runs before the writes, sent at once by http.batch (at most SETUP_PARALLEL in flight, the options
+// `batch` and `batchPerHost` of the scripts that use it): the JSON of each, in order, as getJson. The token is taken again for
+// every chunk, so a long list cannot outlive it.
+export const SETUP_PARALLEL = 12;
+const SETUP_CHUNK = 48;
+
+export function getJsonAll(paths, session, allowMissing) {
+  const out = [];
+  for (let from = 0; from < paths.length; from += SETUP_CHUNK) {
+    const chunk = paths.slice(from, from + SETUP_CHUNK);
+    const params = apiParams('setup', session ? { Authorization: session.authorizationSync() } : {});
+    http.batch(chunk.map((path) => ['GET', `${apiUrl}${path}`, null, params])).forEach((res, i) => {
+      if (res.status === 404 && allowMissing) {
+        out.push(null);
+      } else if (res.status !== 200) {
+        throw failure('GET', chunk[i], res);
+      } else {
+        out.push(res.json());
+      }
+    });
+  }
+  return out;
+}

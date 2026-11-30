@@ -3,10 +3,11 @@
 // from the stock list of the panel (`level=out_of_stock`). A candidate enters the sample only when its price version is known,
 // the index shows it as the offer does (the variant query at its price finds the product if and only if it is purchasable) and
 // the query at every price it may get has its total in the window. The reads are bounded by WRITE_DISCOVER_PRODUCTS, not by the
-// size of the catalog.
-import { getJson } from './admin.js';
+// size of the catalog. The reads of products and of the candidates go several at once (getJsonAll, findAll), so a sample of a
+// thousand variants fits the setupTimeout of the scripts.
+import { getJson, getJsonAll } from './admin.js';
 import { number } from './env.js';
-import { findSync } from './variant-query.js';
+import { findAll } from './variant-query.js';
 import { RESULT_WINDOW, allowedPrices, chooseSample, ineligibility } from './write-state.js';
 
 function share(name, fallback) {
@@ -50,10 +51,13 @@ const count = (skipped, reason) => {
 
 // The offers of the products: productId -> variantId -> offer.
 function offersOf(productIds) {
-  const offers = {};
+  const paths = [];
   for (let from = 0; from < productIds.length; from += OFFERS_AT_ONCE) {
-    const ids = productIds.slice(from, from + OFFERS_AT_ONCE).map((id) => `productId=${id}`).join('&');
-    for (const product of getJson(`/api/v1/product-offers?${ids}`).items) {
+    paths.push(`/api/v1/product-offers?${productIds.slice(from, from + OFFERS_AT_ONCE).map((id) => `productId=${id}`).join('&')}`);
+  }
+  const offers = {};
+  for (const page of getJsonAll(paths)) {
+    for (const product of page.items) {
       offers[product.productId] = Object.fromEntries(product.variants.map((variant) => [variant.variantId, variant]));
     }
   }
@@ -103,8 +107,7 @@ function sitemapProducts(limit) {
     }
   }
   const products = [];
-  for (const slug of slugs.slice(0, limit)) {
-    const details = getJson(`/api/v1/products/${encodeURIComponent(slug)}`, null, true);
+  for (const details of getJsonAll(slugs.slice(0, limit).map((slug) => `/api/v1/products/${encodeURIComponent(slug)}`), null, true)) {
     if (details !== null && details.breadcrumb.length > 0) {
       products.push({
         productId: details.id,
@@ -127,8 +130,7 @@ function outOfStockProducts(session, limit) {
     after = page.next;
   } while (after && ids.length < limit);
   const products = [];
-  for (const id of shuffled(ids).slice(0, limit)) {
-    const product = getJson(`/api/v1/admin/products/${id}`, session, true);
+  for (const product of getJsonAll(shuffled(ids).slice(0, limit).map((id) => `/api/v1/admin/products/${id}`), session, true)) {
     if (product !== null && product.status === 'published') {
       products.push({
         productId: product.id,
@@ -141,54 +143,78 @@ function outOfStockProducts(session, limit) {
   return products;
 }
 
-// Whether the candidate can be in the sample (its price version, the index at the start, the window at every price it may get);
-// the reason when not, a run error (an error of the API or a cache) thrown.
-function verify(candidate, session, skipped) {
-  const prices = getJson(`/api/v1/admin/prices?productId=${candidate.productId}`, session).items;
-  const listed = prices.length > 0 ? prices[0].variants.find((variant) => variant.variantId === candidate.variantId) : undefined;
-  if (!listed || !listed.price || listed.price.gross !== candidate.initialPrice || listed.price.vatRateOutdated) {
-    count(skipped, 'the price of the panel differs from the offer');
-    return null;
-  }
-  // A reservation (an order not paid yet) is released or committed by the shop during the run, which the restore of the initial
-  // values cannot tell from a change of the scenario (docs/features/perf-writes/spec.md, R4).
-  const stock = getJson(`/api/v1/admin/stock?productId=${candidate.productId}`, session).items;
-  const stocked = stock.length > 0 ? stock[0].variants.find((variant) => variant.variantId === candidate.variantId) : undefined;
-  if (stocked && stocked.stock && stocked.stock.reserved > 0) {
-    count(skipped, 'a reservation at the start');
-    return null;
-  }
-  const atStart = findSync(candidate, candidate.initialPrice);
-  if (atStart.error) {
-    throw new Error(`setup: ${atStart.error}`);
-  }
-  if (atStart.total >= RESULT_WINDOW || atStart.found !== candidate.purchasable) {
-    count(skipped, atStart.total >= RESULT_WINDOW ? 'the query is beyond the window' : INDEX_DIFFERS);
-    return null;
-  }
-  // Only a purchasable variant gets other prices.
-  for (const price of candidate.purchasable ? allowedPrices(candidate.initialPrice).filter((p) => p !== candidate.initialPrice) : []) {
-    const other = findSync(candidate, price);
-    if (other.error) {
-      throw new Error(`setup: ${other.error}`);
+const firstList = (body) => (body.items.length > 0 ? body.items[0].variants : []);
+
+// For each candidate (in order) whether it can be in the sample (its price version, the index at the start, the window at every
+// price it may get): {checked} or {reason}. A run error (an error of the API or a cache) of a candidate that passed the steps before
+// it is thrown, as when the candidates are checked one by one.
+function verifyAll(candidates, session) {
+  const lists = getJsonAll(
+    candidates.flatMap((candidate) => [`/api/v1/admin/prices?productId=${candidate.productId}`, `/api/v1/admin/stock?productId=${candidate.productId}`]),
+    session,
+  );
+  const outcomes = candidates.map((candidate, i) => {
+    const listed = firstList(lists[2 * i]).find((variant) => variant.variantId === candidate.variantId);
+    if (!listed || !listed.price || listed.price.gross !== candidate.initialPrice || listed.price.vatRateOutdated) {
+      return { reason: 'the price of the panel differs from the offer' };
     }
-    if (other.total >= RESULT_WINDOW) {
-      count(skipped, 'the query is beyond the window');
-      return null;
+    // A reservation (an order not paid yet) is released or committed by the shop during the run, which the restore of the
+    // initial values cannot tell from a change of the scenario (docs/features/perf-writes/spec.md, R4).
+    const stocked = firstList(lists[2 * i + 1]).find((variant) => variant.variantId === candidate.variantId);
+    if (stocked && stocked.stock && stocked.stock.reserved > 0) {
+      return { reason: 'a reservation at the start' };
     }
+    // The initial price first; only a purchasable variant gets other prices.
+    const prices = [candidate.initialPrice, ...(candidate.purchasable ? allowedPrices(candidate.initialPrice).filter((p) => p !== candidate.initialPrice) : [])];
+    return { candidate, version: listed.price.version, prices };
+  });
+  const open = outcomes.filter((outcome) => outcome.reason === undefined);
+  const found = findAll(open.flatMap((outcome) => outcome.prices.map((price) => ({ variant: outcome.candidate, price }))));
+  let at = 0;
+  for (const outcome of open) {
+    const results = found.slice(at, at + outcome.prices.length);
+    at += outcome.prices.length;
+    outcome.verdict = (() => {
+      const [atStart, ...others] = results;
+      if (atStart.error) {
+        throw new Error(`setup: ${atStart.error}`);
+      }
+      if (atStart.total >= RESULT_WINDOW || atStart.found !== outcome.candidate.purchasable) {
+        return { reason: atStart.total >= RESULT_WINDOW ? 'the query is beyond the window' : INDEX_DIFFERS };
+      }
+      for (const other of others) {
+        if (other.error) {
+          throw new Error(`setup: ${other.error}`);
+        }
+        if (other.total >= RESULT_WINDOW) {
+          return { reason: 'the query is beyond the window' };
+        }
+      }
+      return { checked: { ...outcome.candidate, priceVersion: outcome.version } };
+    })();
   }
-  return { ...candidate, priceVersion: listed.price.version };
+  return outcomes.map((outcome) => (outcome.reason !== undefined ? outcome : outcome.verdict));
 }
+
+// The candidates checked in waves of at most VERIFY_AT_ONCE, in a random order, until `wanted` passed; the reasons of the ones left
+// out are counted up to that point, as when they are checked one by one.
+const VERIFY_AT_ONCE = 24;
 
 function verified(candidates, wanted, session, skipped) {
   const out = [];
-  for (const candidate of shuffled(candidates)) {
-    if (out.length >= wanted) {
-      break;
-    }
-    const checked = verify(candidate, session, skipped);
-    if (checked !== null) {
-      out.push(checked);
+  const order = shuffled(candidates);
+  for (let from = 0; from < order.length && out.length < wanted; ) {
+    const wave = order.slice(from, from + Math.min(VERIFY_AT_ONCE, wanted - out.length));
+    from += wave.length;
+    for (const outcome of verifyAll(wave, session)) {
+      if (out.length >= wanted) {
+        break;
+      }
+      if (outcome.reason !== undefined) {
+        count(skipped, outcome.reason);
+      } else {
+        out.push(outcome.checked);
+      }
     }
   }
   return out;

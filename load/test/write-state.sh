@@ -1,6 +1,6 @@
 #!/bin/sh
 # make load-logic: the tests of the state of the writes scenario (load/lib/write-state.js, load/test/write-state.js) and of its
-# initial values and restore (load/lib/restore-state.js, load/test/restore-state.js), of settleAll (load/test/settle.js) in the k6
+# initial values and restore (load/lib/restore-state.js, load/test/restore-state.js), of settleAll (load/test/settle.js), of the sample read against a fake API (load/test/write-sample.sh) in the k6
 # container of load/k6.sh, without a
 # network and without the stack.
 # The scripts writes.js, writes-snapshot.js, writes-restore.js and index-check.js are also run up to their init, on the paths that refuse to
@@ -19,6 +19,8 @@ k6_run none "" test/write-state.js
 k6_run none "" test/restore-state.js
 k6_run none "" test/index-check-state.js
 k6_run none "" test/settle.js
+# The sample and the initial values read several at once, against a fake API (load/test/write-sample.sh).
+sh "$here/write-sample.sh" || exit $?
 
 # The scripts that read the initial values stop before any request when the file is missing, not JSON or not complete, and a
 # restore without the initial values or an unknown value of a flag is refused (exit 107 of k6, the reason in the log).

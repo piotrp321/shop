@@ -48,19 +48,32 @@ function result(found, total) {
   return { found, total, beyondWindow: !found && total > RESULT_WINDOW };
 }
 
-export function findSync(variant, price) {
-  for (let page = 1; ; page += 1) {
-    const read = readPage(http.get(`${apiUrl}${path(variant, price, page)}`, apiParams('variant_query')));
-    if (read.error) {
-      return read;
-    }
-    if (read.ids.includes(variant.productId)) {
-      return result(true, read.total);
-    }
-    if (page >= read.pageCount) {
-      return result(false, read.total);
-    }
+// The variant query of each {variant, price} at once (http.batch, the options `batch` and `batchPerHost`): the results in order.
+export function findAll(queries) {
+  const results = new Array(queries.length);
+  let pending = queries.map((query, i) => ({ variant: query.variant, price: query.price, i, page: 1 }));
+  while (pending.length > 0) {
+    const responses = http.batch(pending.map((query) => ['GET', `${apiUrl}${path(query.variant, query.price, query.page)}`, null, apiParams('variant_query')]));
+    const next = [];
+    pending.forEach((query, k) => {
+      const read = readPage(responses[k]);
+      if (read.error) {
+        results[query.i] = read;
+      } else if (read.ids.includes(query.variant.productId)) {
+        results[query.i] = result(true, read.total);
+      } else if (query.page >= read.pageCount) {
+        results[query.i] = result(false, read.total);
+      } else {
+        next.push({ ...query, page: query.page + 1 });
+      }
+    });
+    pending = next;
   }
+  return results;
+}
+
+export function findSync(variant, price) {
+  return findAll([{ variant, price }])[0];
 }
 
 export async function find(variant, price) {

@@ -2,11 +2,11 @@
 // the state of the variants from the database (the lists of the panel by product, which read by id, not through the index, and the
 // public offers), the restore of every variant to its initial values and the final check of the database and the index. Used by
 // writes-snapshot.js, writes.js (WRITE_SNAPSHOT, WRITE_RESTORE) and writes-restore.js; the logic is in restore-state.js.
-// Synchronous requests: it runs when no write of the run is in flight.
+// Synchronous requests (several at once by http.batch): it runs when no write of the run is in flight.
 import { sleep } from 'k6';
 import http from 'k6/http';
 import { Gauge } from 'k6/metrics';
-import { apiParams, apiUrl, getJson } from './admin.js';
+import { apiParams, apiUrl, getJsonAll } from './admin.js';
 import { findSync } from './variant-query.js';
 import { differences, indexAgreement, restoreSteps, restoreVerdict, snapshotProblems, variantState } from './restore-state.js';
 
@@ -19,19 +19,21 @@ const sleepMs = (ms) => sleep(ms / 1000);
 
 // The offers of the products: productId -> variantId -> offer.
 function offersOf(productIds) {
-  const offers = {};
+  const paths = [];
   for (let from = 0; from < productIds.length; from += OFFERS_AT_ONCE) {
-    const ids = productIds.slice(from, from + OFFERS_AT_ONCE).map((id) => `productId=${id}`).join('&');
-    for (const product of getJson(`/api/v1/product-offers?${ids}`).items) {
+    paths.push(`/api/v1/product-offers?${productIds.slice(from, from + OFFERS_AT_ONCE).map((id) => `productId=${id}`).join('&')}`);
+  }
+  const offers = {};
+  for (const page of getJsonAll(paths)) {
+    for (const product of page.items) {
       offers[product.productId] = Object.fromEntries(product.variants.map((variant) => [variant.variantId, variant]));
     }
   }
   return offers;
 }
 
-function variantsOfList(path, session) {
-  const items = getJson(path, session).items;
-  return items.length > 0 ? Object.fromEntries(items[0].variants.map((variant) => [variant.variantId, variant])) : {};
+function variantsOfList(body) {
+  return body.items.length > 0 ? Object.fromEntries(body.items[0].variants.map((variant) => [variant.variantId, variant])) : {};
 }
 
 // The current state of every variant: variantId -> state, or {error} for a variant whose state cannot be read (restore-state.js,
@@ -41,10 +43,11 @@ export function readStates(session, variants) {
   const offers = offersOf(productIds);
   const prices = {};
   const stock = {};
-  for (const id of productIds) {
-    prices[id] = variantsOfList(`/api/v1/admin/prices?productId=${id}`, session);
-    stock[id] = variantsOfList(`/api/v1/admin/stock?productId=${id}`, session);
-  }
+  const lists = getJsonAll(productIds.flatMap((id) => [`/api/v1/admin/prices?productId=${id}`, `/api/v1/admin/stock?productId=${id}`]), session);
+  productIds.forEach((id, i) => {
+    prices[id] = variantsOfList(lists[2 * i]);
+    stock[id] = variantsOfList(lists[2 * i + 1]);
+  });
   const out = new Map();
   for (const variant of variants) {
     try {
