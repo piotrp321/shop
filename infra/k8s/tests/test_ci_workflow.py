@@ -184,7 +184,7 @@ def level_problems(wf):
             found.append(f"the jobs named quick at the level {level!r} are {named}, not the job quick")
     # The checks `checks` and `e2e` are required by main-merge: a job skipped by `if:` under its real name counts as passed on
     # the head commit, and a pull request whose base is changed to main starts no new run. So the names exist only where
-    # the tests ran or the gate reports a failure: the normal level and an empty level (a failed scope job).
+    # the tests ran or the gate reports a failure: the normal level and an empty level (a scope job that gave no outputs; one that failed after its first step keeps that level).
     for level in LEVELS:
         for gate in ("checks", "e2e"):
             named = [job for job in jobs if check_name(wf, job, level) == gate]

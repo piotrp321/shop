@@ -144,10 +144,11 @@ class Images(unittest.TestCase):
 
 class Smoke(unittest.TestCase):
     def test_it_runs_after_the_images_on_a_deployment_and_never_pushes(self):
-        self.assertEqual("images", jobs["smoke"]["needs"])
+        self.assertEqual(["images", "ci-verified"], jobs["smoke"]["needs"])
         condition = jobs["smoke"]["if"]
         self.assertIn("needs.images.result == 'success'", condition)
         self.assertIn("needs.images.result == 'skipped'", condition)
+        self.assertIn("needs.ci-verified.result == 'success'", condition)
         self.assertNotIn("failure", condition)
 
     def test_on_a_deployment_it_uses_the_pushed_images_by_digest_otherwise_it_builds_them(self):
@@ -373,7 +374,7 @@ class K8sCheck(unittest.TestCase):
         self.assertNotIn("continue-on-error", check[0])
 
     def test_it_runs_beside_the_images_and_the_smoke_test_with_read_access_only(self):
-        self.assertNotIn("needs", jobs["k8s-check"])
+        self.assertEqual("ci-verified", jobs["k8s-check"]["needs"])
         self.assertEqual({"contents": "read"}, jobs["k8s-check"]["permissions"])
         self.assertNotIn("environment", jobs["k8s-check"])
         checkout = next(s for s in steps("k8s-check") if uses(s, "actions/checkout"))
@@ -1215,6 +1216,25 @@ def full_ci_gate_problems(deploy):
             found.append("the failure of the script does not fail the step")
     if any(step.get("if") for step in job.get("steps", []) if "checkout" in step.get("uses", "")):
         found.append("the checkout of ci-verified can be skipped")
+    # The verification is the first gate: no job on the path to `deploy` starts before it succeeded (a job that the next one
+    # needs but that also runs when its need was skipped must say so in its condition: `images` is skipped on a pull request).
+    path = set()
+    todo = [name for name in jobs_["deploy"].get("needs", []) if name != "ci-verified"]
+    while todo:
+        name = todo.pop()
+        if name in path or name not in jobs_:
+            continue
+        path.add(name)
+        needs = jobs_[name].get("needs", [])
+        todo += [needs] if isinstance(needs, str) else list(needs)
+    for name in sorted(path - {"ci-verified"}):
+        needs = jobs_[name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        if "ci-verified" not in needs:
+            found.append(f"{name} can start before ci-verified succeeded")
+        condition = jobs_[name].get("if", "")
+        if re.search(r"always\(|failure\(|cancelled\(", condition) and "needs.ci-verified.result == 'success'" not in condition:
+            found.append(f"{name} has a status function in its condition and does not stop after a failed ci-verified")
     return found
 
 
@@ -1242,6 +1262,12 @@ class FullCi(unittest.TestCase):
             "no exit": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA" || echo gh workflow run ci.yml --ref main'),
             "wider permissions": lambda w: w["jobs"]["ci-verified"]["permissions"].update({"packages": "write"}),
             "no actions read": lambda w: w["jobs"]["ci-verified"]["permissions"].pop("actions"),
+            "images before the gate": lambda w: w["jobs"]["images"].pop("needs", None),
+            "smoke before the gate": lambda w: w["jobs"]["smoke"].update({"needs": ["images"]}),
+            "smoke that runs after a failed gate": lambda w: w["jobs"]["smoke"].update({"if": "${{ !cancelled() && (needs.images.result == 'success' || needs.images.result == 'skipped') }}"}),
+            "k8s-check before the gate": lambda w: w["jobs"]["k8s-check"].pop("needs", None),
+            "demo-data before the gate": lambda w: w["jobs"]["demo-data"].pop("needs", None),
+            "store-checks before the gate": lambda w: w["jobs"]["store-checks"].pop("needs", None),
             "on pull requests too": lambda w: w["jobs"]["ci-verified"].update(**{"if": "github.ref == 'refs/heads/main'"}),
         }.items():
             with self.subTest(name):
