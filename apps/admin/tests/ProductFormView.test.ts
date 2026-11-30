@@ -68,6 +68,9 @@ function serve(product: ProductEditView | number = view()) {
     if (path === "/api/v1/admin/tax-classes") {
       return { data: [{ code: "standard", name: "Standardowa" }], response: { status: 200 } };
     }
+    if (path === "/api/v1/admin/product-images/limits") {
+      return { data: { maxBytes: 64 * 1024 * 1024 }, response: { status: 200 } };
+    }
     return typeof product === "number" ? { data: undefined, response: { status: product } } : { data: product, response: { status: 200 } };
   });
 }
@@ -1260,6 +1263,23 @@ describe("ProductFormView", () => {
       await wrapper.get("[data-testid=upload-retry]").trigger("click");
       await flushPromises();
       expect(wrapper.findAll("[data-testid=image-row]")).toHaveLength(4);
+    });
+
+    it("refuses a file above the limit of the API without sending it and announces why (#806)", async () => {
+      mounted = await mountForm("/products/p-1");
+      const { wrapper } = mounted;
+      const large = new File(["x"], "duze.jpg");
+      Object.defineProperty(large, "size", { value: 64 * 1024 * 1024 + 1 });
+
+      await files(wrapper, [large]);
+      await flushPromises();
+
+      expect(mocks.post).not.toHaveBeenCalled();
+      const message = wrapper.get("[data-testid=upload-entry] [role=alert]");
+      expect(message.text()).toBe("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
+      expect(wrapper.get("[data-testid=upload-entry]").text()).toContain("Błąd");
+      expect(wrapper.find("[data-testid=upload-retry]").exists()).toBe(false);
+      expect(wrapper.findAll("[data-testid=image-row]")).toHaveLength(2);
     });
 
     it("disables the add button at ten images", async () => {

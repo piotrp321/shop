@@ -180,6 +180,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/product-images/limits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Limits of a product image upload
+         * @description The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Administrators and marketing only.
+         */
+        get: operations["getProductImageLimits"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/products/{id}/search-status": {
         parameters: {
             query?: never;
@@ -2214,6 +2234,14 @@ export interface components {
              */
             name: string;
         };
+        /** @description The limits of an image upload the panel checks before sending a file. */
+        ImageUploadLimitsResponse: {
+            /**
+             * @description Largest accepted file in bytes; a larger file is refused with a 422 and, above the limit of the proxies, never reaches the API.
+             * @example 67108864
+             */
+            maxBytes: number;
+        };
         /** @description Whether the search index, which the product list of the panel reads, holds the product at the given version. */
         ProductSearchStatusResponse: {
             /** @description The index holds the product at the given version or a later one, so a search sees that change and the list shows it. False until then. */
@@ -3814,6 +3842,53 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductImageLimits: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The limits. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageUploadLimitsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in marketing (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

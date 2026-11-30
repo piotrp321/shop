@@ -49,6 +49,13 @@ TEST_TABLES = catalog_sitemap_cut, catalog_product_category, catalog_product_var
 test: init-test warm-test-cache
 	$(foreach suite,$(PHPUNIT_SUITES),$(RUN) api bin/console dbal:run-sql --env=test 'TRUNCATE $(TEST_TABLES)' && $(RUN) api vendor/bin/phpunit $(if $(filter all,$(suite)),,--testsuite $(suite)) $(PHPUNIT_ARGS) &&) true
 
+# The quick check of the demo data generator that the standard CI runs (the group demo-data-smoke: one test of each family of
+# steps, run after `test` of the same part on the same shop_test, so without init-test). The full suites demo-data and
+# demo-data-orders run before a deployment and on demand (.github/workflows/demo-data.yml).
+test-demo-smoke:
+	$(RUN) api bin/console dbal:run-sql --env=test 'TRUNCATE $(TEST_TABLES)'
+	$(RUN) api vendor/bin/phpunit --testsuite demo-data,demo-data-orders --group demo-data-smoke $(PHPUNIT_ARGS)
+
 # Brings the dev database schema up to date, creates the search alias and index if missing and publishes the cut of the
 # sitemap chunks (idempotent); `make up` runs it once the services are healthy.
 init:

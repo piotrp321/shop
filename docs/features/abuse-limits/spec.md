@@ -631,8 +631,9 @@ przeczy nowemu zachowaniu:
 - Kolizja skrótu identyfikatora zamówienia w blokadzie L7 może dać 409 dla innego zamówienia; ponowienie przechodzi.
 - Limit wielkości dotyczy tylko gościa; po włączeniu rejestracji konta mają limity L6, ale nie L5.
 - Trasa uploadu przyjmuje anonimowo treść do 70 MB (PHP parsuje ją przed firewallem); buforuje ją Traefik.
-- Zdjęcie ponad 71 MiB dostaje 413 z Caddy albo Traefika bez nagłówków CORS, więc panel pokazuje komunikat o braku
-  połączenia z API zamiast „Plik jest za duży.” (panel nie sprawdza rozmiaru przed wysłaniem).
+- Żądanie ponad 71 MiB dostaje 413 z Caddy albo Traefika bez nagłówków CORS. Panel nie wysyła pliku ponad limit API
+  (`GET /api/v1/admin/product-images/limits`), więc pokazuje „Plik jest za duży.”; inny klient przeglądarkowy
+  dostałby błąd połączenia.
 - `RateLimitsOff` sprawdza Redisa z osobnego poda z konfiguracją `api`, nie z podów `api`, co 5 minut: awaria
   obejmująca mniej niż trzy przebiegi (krótsza niż ok. 10 minut), pojedyncze błędy przy działającym Redisie i błąd
   sieci dotyczący tylko poda `api` zostają tylko w logu (alerty z logów: OPS-GUARDS, #775). Awaria niewiele dłuższa

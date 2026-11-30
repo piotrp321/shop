@@ -29,6 +29,45 @@ export const MAX_IMAGES = 10;
 export const LIMIT_MESSAGE = `Produkt może mieć najwyżej ${MAX_IMAGES} zdjęć.`;
 export const DUPLICATE_MESSAGE = "To zdjęcie już jest w produkcie.";
 
+const megabytes = new Intl.NumberFormat("pl-PL", { maximumFractionDigits: 1 });
+
+/** The message for a file above the limit of the API, refused before it is sent (#806). */
+function tooLargeMessage(maxBytes: number): string {
+  return `Plik jest za duży. Największy dopuszczalny rozmiar to ${megabytes.format(maxBytes / (1024 * 1024))} MB.`;
+}
+
+/** How long the uploads wait for the limit before the file goes to the API without the check. */
+export const LIMIT_TIMEOUT_MS = 10_000;
+
+/**
+ * The largest file the API accepts, or null when it cannot be read within `LIMIT_TIMEOUT_MS` (the API still refuses a
+ * larger file): a read that does not answer must not hold the queue of uploads.
+ */
+async function readMaxBytes(): Promise<number | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, LIMIT_TIMEOUT_MS);
+  });
+  const read = async (): Promise<number | null> => {
+    try {
+      const result = await getApiClient().GET("/api/v1/admin/product-images/limits", { signal: controller.signal });
+      const maxBytes = result.data?.maxBytes;
+      return typeof maxBytes === "number" && maxBytes > 0 ? maxBytes : null;
+    } catch {
+      return null;
+    }
+  };
+  try {
+    return await Promise.race([read(), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The message for a rejected upload; the `detail` of a 422 is Polish text from the API. */
 function failureMessage(status: number, body: unknown): string {
   if (status === 422) {
@@ -51,6 +90,9 @@ function failureMessage(status: number, body: unknown): string {
  * image is appended to `images` with `defaultAlt()` as its alt text. A file that failed does not stop the others and
  * can be sent again. The API stores an original once per content, so a key that `images` already holds is not added a
  * second time. Files that do not fit in the free slots (counting the ones still waiting or being sent) are not sent.
+ * A file above the size limit of the API is refused without being sent: above the limit of the proxies the request
+ * would be answered without CORS headers and the browser would hide the answer (#806). The limit is read from the API
+ * once per form (again after `abandon()`); when it cannot be read, the file is sent and the API decides.
  *
  * `abandon()` is for a form that moves to another product: it drops the queue and the list, and the answer of a file
  * that was already being sent is thrown away, so a stored image never reaches a form it was not sent for.
@@ -63,6 +105,12 @@ export function useImageUpload(images: Ref<FormImage[]>, defaultAlt: () => strin
   let running = false;
   // Raised by `abandon()`: a send or a drain that started under an older one has no say any more.
   let generation = 0;
+  let maxBytes: number | null = null;
+
+  async function limit(): Promise<number | null> {
+    maxBytes ??= await readMaxBytes();
+    return maxBytes;
+  }
 
   const uploading = computed(() => entries.value.some((entry) => entry.status === "pending" || entry.status === "uploading"));
   const inFlight = computed(() => entries.value.filter((entry) => entry.status === "pending" || entry.status === "uploading").length);
@@ -87,6 +135,14 @@ export function useImageUpload(images: Ref<FormImage[]>, defaultAlt: () => strin
       return;
     }
     update(id, { status: "uploading", message: null });
+    const max = await limit();
+    if (mine !== generation) {
+      return;
+    }
+    if (max !== null && file.size > max) {
+      fail(id, tooLargeMessage(max), false);
+      return;
+    }
     try {
       const result = await getApiClient().POST("/api/v1/admin/product-images", {
         // The generated type of a binary field is a string; the body serializer turns the File into multipart.
@@ -144,6 +200,7 @@ export function useImageUpload(images: Ref<FormImage[]>, defaultAlt: () => strin
 
   function abandon(): void {
     generation++;
+    maxBytes = null;
     queue.length = 0;
     files.clear();
     entries.value = [];

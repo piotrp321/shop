@@ -267,6 +267,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 | `POST /products/{id}/publish` `{version}` | zarządzanie | 200 `ProductEditView`; 404; 409 `product-modified`, `product-not-publishable` |
 | `POST /products/{id}/unpublish` `{version}` | zarządzanie | 200 `ProductEditView`; 404; 409 `product-modified` |
 | `POST /product-images` (`multipart/form-data`, pole `file`) | zarządzanie | 201 `{key, preview: ImagePreview}` (`ImagePreview`: `size`, `aspectRatio`, `variants` rozmiaru `thumbnail`, bez `alt`); 422 brak pliku, za duży, nieobsługiwany typ, nieczytelne wymiary, za duża rozdzielczość (`detail` po polsku); 503 Garage niedostępny |
+| `GET /product-images/limits` | zarządzanie | 200 `{maxBytes}`: największy plik, który przyjmuje upload (`app.image_upload.max_bytes`, 64 MB); `private, no-store` |
 | `GET /tax-classes` | widok | 200 `[{code, name}]` (nazwy po polsku z jednego miejsca w Catalog) |
 
 - Ciało `POST`/`PUT`: `{name, slug, shortDescription, brand, description, parameters: [{name, value}],
@@ -322,7 +323,8 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   `upload_max_filesize` (błąd uploadu PHP) albo żądanie z `Content-Length` ponad `post_max_size` (PHP odrzuca wtedy
   całe ciało, więc kontroler sprawdza nagłówek przed szukaniem pliku) → 422 „Plik jest za duży.”. Caddy przyjmuje
   `POST` tej ścieżki do 71 MiB, powyżej `post_max_size` (`docs/features/abuse-limits/spec.md`, D10); większe ciało to 413
-  z Caddy bez nagłówków CORS. Limity PHP nie działają w kernelu testów funkcjonalnych, więc te dwie ścieżki sprawdza
+  z Caddy bez nagłówków CORS, dlatego panel sprawdza rozmiar pliku przed wysłaniem według `maxBytes` z
+  `GET /product-images/limits` (sekcja „Panel”). Limity PHP nie działają w kernelu testów funkcjonalnych, więc te dwie ścieżki sprawdza
   test HTTP na działającym stosie (E2E `catalog-admin.spec.ts`).
 - `ImageSize::Thumbnail` (1:1, szerokości 96 i 192, WebP) na liście rozmiarów; jedyny rozmiar odpowiedzi panelu.
 - OpenAPI w `openapi-admin.json`, klient panelu wygenerowany; `openapi.json` sklepu nie zawiera endpointów panelu.
@@ -369,7 +371,10 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   U+000D wysyła tylko klient spoza panelu.
 - Zdjęcia: wybór wielu plików; każdy wysyłany osobno, po kolei, ze statusem przy pliku (oczekuje, wysyłanie,
   gotowe, błąd z `detail` 422 albo ogólnym komunikatem i możliwością ponowienia); plik, którego klucz już jest
-  w formularzu, nie jest dodawany drugi raz („To zdjęcie już jest w produkcie.”);
+  w formularzu, nie jest dodawany drugi raz („To zdjęcie już jest w produkcie.”); plik większy niż `maxBytes`
+  z `GET /product-images/limits` (odczyt raz na formularz) nie jest wysyłany i ma błąd bez ponowienia „Plik jest za
+  duży. Największy dopuszczalny rozmiar to 64 MB.”, bo żądanie ponad 71 MiB dostałoby od proxy 413 bez nagłówków
+  CORS; gdy limitu nie da się odczytać, plik idzie do API, które go ocenia;
   po sukcesie miniatura i pole alt (wstępnie nazwa produktu, edytowalne); przesuwanie w górę i w dół, usunięcie;
   pierwsze oznaczone „Główne”; najwyżej 10 (przycisk wyłączony przy 10; z wybranych plików wysyłane są tylko
   te, które mieszczą się w wolnych miejscach, reszta ma błąd „Produkt może mieć najwyżej 10 zdjęć.”). Usunięcie zdjęcia z formularza nie usuwa
@@ -436,7 +441,7 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
 | SKU zajęte przez wariant innego produktu | 422 przy `variants[i].sku` („Kod SKU jest już używany przez inny produkt.”); przegrany wyścig dwóch zapisów to 409 `sku-taken` jako komunikat sekcji „Warianty” |
 | Zmiana znaczenia wariantu albo osi po publikacji | 409 `variant-locked` |
 | Usunięcie wariantu ze stanem albo rezerwacją | 409 `variant-in-use` („Wariant ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.”) |
-| Plik za duży, zły typ, za duża rozdzielczość, nieczytelny | 422 przy pliku, pozostałe pliki wysyłane dalej |
+| Plik za duży, zły typ, za duża rozdzielczość, nieczytelny | 422 przy pliku (plik ponad limit panel odrzuca bez wysyłania), pozostałe pliki wysyłane dalej |
 | Klucz zdjęcia bez oryginału w Garage | 422 przy zdjęciu |
 | Garage niedostępny przy uploadzie albo zapisie produktu | upload: 503 ogólny komunikat, plik można ponowić; zapis produktu: nieznany wynik (szkic zostaje, „Sprawdź stan”) |
 | Pracownik bez roli | 403; panel ukrywa akcje |
@@ -497,7 +502,8 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   Drugi test sprawdza pasek zapisu (pole z fokusem nad paskiem) i okno niezapisanych zmian („Zostań”, „Opuść bez zapisu”).
   Na buildzie produkcyjnym: wejście na slug przed publikacją (404), po publikacji strona produktu, po wycofaniu 404.
   Upload przez API: obraz przyjęty, plik ponad `upload_max_filesize` i żądanie ponad `post_max_size` → 422 „Plik jest
-  za duży.”. `support` widzi listę i formularz tylko do odczytu, bez `/products/new`. Produktów nie da
+  za duży.”; w panelu pliki 72 MiB i 65 MiB są odrzucone bez wysyłania z komunikatem limitu, a mniejszy przechodzi.
+  `support` widzi listę i formularz tylko do odczytu, bez `/products/new`. Produktów nie da
   się usunąć, więc każde uruchomienie tworzy produkt o unikalnej nazwie i slugu (sufiks uruchomienia, nazwa
   sortowana za danymi demo); żaden test nie zakłada stałej liczby produktów w katalogu.
 

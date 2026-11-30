@@ -1153,6 +1153,63 @@
                 ]
             }
         },
+        "/api/v1/admin/product-images/limits": {
+            "get": {
+                "tags": [
+                    "Catalog"
+                ],
+                "summary": "Limits of a product image upload",
+                "description": "The largest file `POST /api/v1/admin/product-images` accepts. The panel refuses a larger file before sending it. Administrators and marketing only.",
+                "operationId": "getProductImageLimits",
+                "responses": {
+                    "200": {
+                        "description": "The limits.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ImageUploadLimitsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in marketing (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/products/{id}/search-status": {
             "get": {
                 "tags": [
@@ -7913,6 +7970,20 @@
                         "description": "Polish name for the form.",
                         "type": "string",
                         "example": "Ksi\u0105\u017cki drukowane"
+                    }
+                },
+                "type": "object"
+            },
+            "ImageUploadLimitsResponse": {
+                "description": "The limits of an image upload the panel checks before sending a file.",
+                "required": [
+                    "maxBytes"
+                ],
+                "properties": {
+                    "maxBytes": {
+                        "description": "Largest accepted file in bytes; a larger file is refused with a 422 and, above the limit of the proxies, never reaches the API.",
+                        "type": "integer",
+                        "example": 67108864
                     }
                 },
                 "type": "object"

@@ -48,9 +48,11 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   `results` na starcie każdego przebiegu: potrzebne wyniki skopiuj wcześniej.
 - Każdy test ma nowy kontekst przeglądarki, więc czysty stan to osobny test. Kontekstu z `browser.newContext()`
   fixture nie obserwuje.
-- Kod TOTP pracownika jest jednorazowy w oknie 30 s: jedno logowanie konta na test, a scenariusze jednego konta
-  grupuj w jednym teście. `loginStaff` po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie; nieudanego
-  logowania sam nie ponawiaj. Token do żądań API panelu daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
+- Kod TOTP pracownika jest jednorazowy w oknie 30 s, więc `loginStaff` loguje konto formularzem raz na proces roboczy
+  Playwrighta (po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie), zapamiętuje ciasteczka sesji Keycloaka
+  i kolejne logowania tego konta otwierają panel bez formularza. Test nie zakłada więc czystej sesji Keycloaka: kto jej
+  potrzebuje, używa własnego kontekstu bez `loginStaff`. Nieudanego logowania sam nie ponawiaj. Token do żądań API panelu
+  daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
 - Szum, który nie jest błędem: `requestfailed` z `net::ERR_ABORTED` (przerwana nawigacja), drugi wpis konsoli
   „Failed to load resource” do tego samego zasobu, pusty `role=alert` Next.js (route announcer; zawężaj lokatory do
   `main`).
