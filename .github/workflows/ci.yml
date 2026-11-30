@@ -25,11 +25,14 @@ on:
   # report on the head of the branch.
   push:
     branches: [main, 'epic/**']
+  # Manual run on a branch (`gh workflow run ci.yml --ref <branch>`), for measurements and experiments with the CI
+  # itself. It runs the full CI, never cancels, and is never cancelled by, another run (its own concurrency group below).
+  workflow_dispatch:
 
 # A pull request run is superseded by the next push to the same PR. A push run is keyed by its commit and never
 # cancelled, so every merge into an epic branch gets its own result and the head never stays without one.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event.pull_request.number || (github.event_name == 'workflow_dispatch' && github.run_id) || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
