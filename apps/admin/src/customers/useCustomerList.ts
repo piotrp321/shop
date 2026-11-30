@@ -4,6 +4,7 @@ import type { components, operations } from "@/api/schema";
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
+import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 
 export type CustomerListItem = components["schemas"]["BackofficeCustomerListItemResponse"];
 
@@ -61,6 +62,8 @@ function failureMessage(status: number): string {
       return FORBIDDEN_MESSAGE;
     case 400:
       return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
+    case 503:
+      return OVERLOAD_MESSAGE;
     default:
       return `Nie udało się pobrać klientów (HTTP ${status}).`;
   }
