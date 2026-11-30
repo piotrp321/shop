@@ -285,6 +285,9 @@ services:
       # Searches of the store listings and of the panel product list at once in one container of the API (overload protection R1,
       # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 8 too.
       SEARCH_SLOTS: ${SEARCH_SLOTS:-8}
+      # Queries of the order list and the customer list of the panel with a search phrase at once in one container of the API
+      # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
+      PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080

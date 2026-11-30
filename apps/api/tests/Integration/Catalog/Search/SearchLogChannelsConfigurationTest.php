@@ -8,6 +8,7 @@ use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Infrastructure\Search\ElasticsearchSearchIndexMaintenance;
 use App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource;
 use App\Catalog\Infrastructure\Search\SlottedProductSearch;
+use App\Ordering\Infrastructure\Concurrency\PanelQuerySlots;
 use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
@@ -23,7 +24,8 @@ use Symfony\Component\DependencyInjection\Reference;
  *
  * - `search_rebuild`: progress and retries of the index rebuild (docs/features/search/spec.md), from `info` up;
  * - `search_availability`: the event `search_unavailable` of the listings and of the product list of the panel
- *   (docs/features/overload-protection/spec.md, R5), from `warning` up; a list that falls back to the database answers 200.
+ *   (docs/features/overload-protection/spec.md, R5), from `warning` up; a list that falls back to the database answers 200;
+ * - `panel_availability`: the event `panel_query_refused` of the expensive lists of the panel (R4, R5), from `warning` up.
  */
 final class SearchLogChannelsConfigurationTest extends TestCase
 {
@@ -37,6 +39,7 @@ final class SearchLogChannelsConfigurationTest extends TestCase
     {
         yield 'rebuild' => ['search_rebuild', 'info', [ProductSearchIndexRebuilder::class, ElasticsearchSearchIndexMaintenance::class]];
         yield 'availability' => ['search_availability', 'warning', [SlottedProductSearch::class, IndexFirstBackofficeProductSource::class]];
+        yield 'panel availability' => ['panel_availability', 'warning', [PanelQuerySlots::class]];
     }
 
     /**
