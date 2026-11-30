@@ -12,14 +12,14 @@ liczb w specyfikacji (R6). Zmiany nie wymagają zmiany rulesetów ani uprawnień
 | 0.2 `ci-timings` | każdy job testowy dołącza JSON czasów klas i plików (PHPUnit JUnit, Playwright reporter JSON) | artefakt jest na przebiegach `main` i PR |
 | 0.3 Instrumentacja | `workflow_dispatch` w `ci.yml` (osobny mały PR), próba odczytu API jobów i artefaktów z obecnym `permissions` (A6), `vmstat 5` i `docker stats` w tle w jobie API, k8s i shardzie E2E (artefakt), znaczniki zdrowia kontenerów w „Wait for the stack”, czasy kroków generatora demo-data | dane A1, A3 w jednym pełnym przebiegu |
 | 0.5 Analiza Z1 i Z2 (elimination first) | czasy kroków `ci-after-e2e` (201 s w shardzie 4: Lighthouse, k6, cache sklepu, ...) i audytów zależności w `apps` (biegną w tle, razem z Vitest: 144 s oczekiwania) z dostępnych danych Actions; dla każdego kroku: kto go potrzebuje przy PR, a kto przy wdrożeniu | tabela kroków z czasem i rekomendacją dla właściciela |
-| 0.4 Eksperymenty z jednym czynnikiem (gałąź robocza, `workflow_dispatch`, 3 powtórzenia przeplatane) | E1 (opcjonalny, przebiegiem `scope=demo` po 1.2): przyczyna wzrostu czasu generatora; E2: jeden shard E2E z `--workers=2`; E3: dwa procesy PHPUnit na jednej bazie z `TEST_TOKEN` | rozstrzygnięte A1, A2, A4; wyniki w raporcie |
+| 0.4 Eksperymenty z jednym czynnikiem (gałąź robocza, `workflow_dispatch`, 3 powtórzenia przeplatane) | E1 (opcjonalny, przebiegiem `demo-data.yml` po 1.2): przyczyna wzrostu czasu generatora; E2: jeden shard E2E z `--workers=2`; E3: dwa procesy PHPUnit na jednej bazie z `TEST_TOKEN` | rozstrzygnięte A1, A2, A4; wyniki w raporcie |
 
 ## Etap 1. Mniej runner-minut (niskie ryzyko, bez zmiany architektury)
 
 | Zadanie | Zakres | Szacunek |
 |---|---|---|
-| 1.2 Demo-data poza standardowym CI (D1) | grupa `demo-data-smoke` na istniejących testach, `scope=demo` w `ci.yml` (części demo tylko tu), `workflow_call` z `deploy.yml` i `needs` jobu wdrożenia, test R9 | −30 runner-min, znika najdłuższy job |
-| 1.2b Weryfikacja przed `generate`/`seed-scale` (D2) | `demo-data-verified.sh` z testami, wywołanie w `make/demo-data.mk` i `infra/k8s` `generate`, doc w `CLAUDE.md`, skillu `perf` i specyfikacji demo-data | R10 |
+| 1.2 Demo-data poza standardowym CI (D1) | grupa `demo-data-smoke` na istniejących testach, osobny `demo-data.yml` (`workflow_dispatch`, `workflow_call` z `deploy.yml`) i `needs` jobu wdrożenia, test R9 | −30 runner-min, znika najdłuższy job |
+| 1.2b Weryfikacja przed `generate` (D2) | `demo-data-verified.sh` z testami, wywołanie w `infra/k8s` `generate`, doc w `CLAUDE.md`, skillu `perf` i specyfikacji demo-data | R10 |
 | 1.3 k8s (D7) | po `vmstat` z 0.3: restore `-SI`, podział plików na procesy po klasach, `render.sh`/schema w jednym kontenerze, kroki w tle; atrapa w procesie tylko jeśli pomiar ją uzasadni | k8s 18,7 → ? (nie zmierzone) |
 | 1.4 Wagi shardów (D9, krok 1) | wagi statyczne w `ci.yml` policzone raz z mediany czasów plików z kilku przebiegów `main` (skrypt jednorazowy, wynik w opisie PR); mechanizm automatyczny dopiero po stwierdzeniu starzenia się wag | najdłuższy shard 840 → ok. 520 s |
 | 1.5 Eliminacja logowań i oczekiwań w E2E (D5) | najpierw zamówienia i konta przez API oraz test limitu ciała bez 60 s (jeśli limit da się ustawić w teście), potem sesja pracownika z pamięci; `loginStaff`/`openPanelAs`, zamówienia przez API | ok. −400 s Playwrighta |

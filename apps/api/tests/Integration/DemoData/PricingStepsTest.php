@@ -55,6 +55,7 @@ final class PricingStepsTest extends KernelTestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
     public function testThePriceStepsOfTheSmallProfileEndWithCodeZeroAndFillTheTables(): void
     {
         $this->catalogSteps();

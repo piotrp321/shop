@@ -53,21 +53,21 @@ wyłącznie (a) w `deploy.yml` przed wdrożeniem, gdzie job wdrożenia ich wymag
 żądanie (`workflow_dispatch` ręcznie albo z `deploy.yml`). Standardowe CI (PR, push) uruchamia tylko **smoke**: 3–4
 istniejące testy oznaczone grupą `demo-data-smoke` (po jednym na rodzinę kroków: katalog, ceny, zamówienia, konta; wybór
 po pomiarze czasu, cel ≤ 60 s), w jobie API obok `functional`. Żaden test nie jest usunięty. Mechanizm wyboru to
-wejście przebiegu (nowy `scope` `demo` w `ci.yml`, wywoływany z `deploy.yml` przez `workflow_call` albo ręcznie), a nie
-reguła ścieżek: **brak** nocnego CI, brak wykrywania zależności generatora, brak nowych reguł w `scope.sh`. Przebieg
-`demo` uruchamia tylko części demo-data i nie uruchamia pozostałych. Świadomie akceptowane ryzyko (decyzja właściciela):
-regresja generatora spoza zasięgu smoke wychodzi dopiero przed wdrożeniem albo przed `generate`/`seed-scale`, a nie w PR.
+osobny workflow `demo-data.yml` (`workflow_dispatch` i `workflow_call` z `deploy.yml`; jobów nie nazywa `checks` ani
+`e2e`, więc nie zastąpi wymaganych checków), a nie reguła ścieżek: **brak** nocnego CI, brak wykrywania zależności generatora, brak nowych reguł w `scope.sh`. Przebieg
+Świadomie akceptowane ryzyko (decyzja właściciela):
+regresja generatora spoza zasięgu smoke wychodzi dopiero przed wdrożeniem albo przed `generate` na serwerze, a nie w PR.
 Odrzucone: szablony baz (dodatkowy mechanizm i zależności testów dla funkcji pomocniczej), nocne pełne CI, zakres z
 domknięcia importów (utrzymywana lista zależności).
 
-D2. **Weryfikacja generatora przed `generate` i `seed-scale`.** Obie operacje wymagają pozytywnej weryfikacji pełnych
-zestawów demo-data dla **tej samej rewizji kodu**: skrypt `.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko,
-gdy w jakimkolwiek przebiegu Actions tej rewizji (wdrożenie albo przebieg na żądanie) oba joby demo-data zakończyły się
-sukcesem; w przeciwnym razie kod ≠ 0 i komunikat podaje, jak uruchomić weryfikację
-(`gh workflow run ci.yml --ref <gałąź> -f scope=demo`). `make seed-scale` woła go z `HEAD` (niezacommitowane zmiany w
-`apps/api` albo brak rewizji w repozytorium zdalnym = odmowa); `make -C infra/k8s generate` z rewizją wdrożoną na serwerze
-(`deploy`), więc po zwykłym wdrożeniu jest zielone bez dodatkowej pracy. Brak sieci albo błąd `gh` to odmowa, nie
-przepuszczenie. Skrypt ma testy (rewizja zweryfikowana, niezweryfikowana, nieudana, brak danych, błąd `gh`).
+D2. **Weryfikacja generatora przed `generate` na serwerze.** `make -C infra/k8s generate` wymaga pozytywnej weryfikacji
+pełnych zestawów demo-data dla **rewizji wdrożonej na serwerze** (tag obrazu CronJoba `demo-data`): skrypt
+`.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko, gdy w jakimkolwiek przebiegu Actions tej rewizji (wdrożenie
+albo `demo-data.yml` na żądanie) oba joby pełnego demo-data zakończyły się sukcesem; w przeciwnym razie kod ≠ 0 i komunikat
+podaje, jak uruchomić weryfikację (`gh workflow run demo-data.yml --ref <gałąź>`). Po zwykłym wdrożeniu jest zielone bez
+dodatkowej pracy. Brak sieci albo błąd `gh` to odmowa, nie przepuszczenie. **Lokalny `make seed-scale` niczego nie
+weryfikuje** (decyzja właściciela: generowanie lokalne na niezacommitowanym kodzie ma działać bez GitHuba). Skrypt ma testy
+(rewizja zweryfikowana, niezweryfikowana, nieudana, brak danych, błąd `gh`).
 
 D3. **(Warunkowo, etap 2) Jeden job API z kilkoma procesami PHPUnit zamiast osobnych jobów.** Każdy proces ma własne zasoby wskazane przez
 `TEST_TOKEN` (format bez wiodącego `_`, bo `orphans()` w `ElasticsearchSearchIndexMaintenance` szuka po wzorcu
@@ -176,7 +176,7 @@ w etapie 3 z pomiaru. Obecny układ ma 13 jobów (do 14 z k8s).
 | R1 | Pełne CI: mediana ≤ 10 min ściany po etapie 2, ≤ 5 min po etapie 3 (gdy pomiar to wykaże) | mediana 10 pełnych przebiegów `main` z API, raport etapu |
 | R2 | Runner-minuty pełnego przebiegu ≤ 50% linii bazowej (≤ 44 min) po etapie 3 | suma czasów jobów, ta sama metoda co linia bazowa |
 | R9 | Pełne demo-data blokuje wdrożenie: job wdrożenia wymaga ich zielonego wyniku; standardowe CI uruchamia tylko smoke (≤ 60 s) | test `test_deploy_workflow.py` (`needs`) z próbą psującą, czas smoke w podsumowaniu |
-| R10 | `generate` i `seed-scale` odmawiają bez weryfikacji tej rewizji | testy `demo-data-verified.sh`, próba na rewizji niezweryfikowanej |
+| R10 | `generate` odmawia bez weryfikacji wdrożonej rewizji; `seed-scale` jej nie wymaga | testy `demo-data-verified.sh`, próba na rewizji niezweryfikowanej |
 | R3 | Liczba i identyfikatory testów bez zmian | porównanie `phpunit --list-tests`, `playwright test --list` i testów k8s przed i po etapie; zero usuniętych, zero osłabionych asercji |
 | R4 | Izolacja: testy przechodzą w dowolnej kolejności i w obu trybach (seria, równolegle) | 3 przebiegi z losową kolejnością plików; zero flaky w 30 przebiegach |
 | R5 | Bramka budżetu nie blokuje przy zmiennej wydajności GitHuba | kryteria z D10 przed włączeniem blokowania |
@@ -194,7 +194,7 @@ w etapie 3 z pomiaru. Obecny układ ma 13 jobów (do 14 z k8s).
 - A4: dobór testów smoke (cel ≤ 60 s) i potwierdzenie, że `ci.yml` wywołany z `deploy.yml` przez `workflow_call` działa z
   uprawnieniami i grupą współbieżności wywołującego; jeśli nie, część demo-data przenosi się do osobnego pliku
   workflowu z tym samym zestawem kroków przygotowania. Przyczyna wzrostu 9 → 18,5 s (E1) nie blokuje niczego w
-  standardowym CI; eksperyment E1 jest opcjonalny i biegnie przebiegiem `scope=demo`.
+  standardowym CI; eksperyment E1 jest opcjonalny i biegnie przebiegiem `demo-data.yml`.
 - A5: atrapa k8s jako proces w teście jest równoważna wobec sygnałów i grup procesów (testy sygnałów zabijają grupy
   procesów; atrapa nie może być zabijana razem ze skryptem). Sprawdza ją uruchomienie liczące wywołania i ten sam
   zestaw wyników testów przed i po.

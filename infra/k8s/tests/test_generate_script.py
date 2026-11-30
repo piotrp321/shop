@@ -171,7 +171,7 @@ elif verb == "get":
             print(cron.get("photos") or "", end="")
         else:
             print(json.dumps({"spec": {"suspend": cron["suspend"], "jobTemplate": {"spec": {"activeDeadlineSeconds": cron["deadline"], "template": {
-                "spec": {"containers": [{"name": words[0], "command": cron["command"], "env": [{"name": "APP_ENV", "value": "prod"}] + env}]}}}}}}))
+                "spec": {"containers": [{"name": words[0], "image": cron.get("image", "ghcr.io/piotrp321/shop-api:" + "a" * 40 + "@sha256:" + "b" * 64), "command": cron["command"], "env": [{"name": "APP_ENV", "value": "prod"}] + env}]}}}}}}))
     elif kind in ("jobs", "job"):
         if words:
             if words[0] not in state["jobs"]:
@@ -393,7 +393,7 @@ class Cluster:
         variables = {"PATH": f"{self.bin}:{os.environ['PATH']}", "HOME": str(self.home), "STUB_LOG": str(self.log),
                      "STUB_DIR": str(self.root), "TOOLS_CACHE": str(self.root / "cache"), "KUBE_DIR": str(self.kube),
                      "GENERATE_PROBE_URL": f"{API_URL} {STORE_URL}", "PROFILE": "medium", "GENERATE_POLL": "600",
-                     "GENERATE_PROBE_POLL": "15", "STUB_RUNNER_PGID": str(os.getpgrp())}
+                     "GENERATE_PROBE_POLL": "15", "GENERATE_VERIFY": "true", "STUB_RUNNER_PGID": str(os.getpgrp())}
         variables.update(env)
         return {k: v for k, v in variables.items() if v is not None}
 
@@ -487,6 +487,34 @@ class Refusals(Case):
                 result = cluster.run(PROFILE=profile)
                 self.assert_unchanged(cluster, result)
                 self.assertIn("demoData.profile", result.stderr)
+
+    def test_a_revision_without_the_full_demo_data_suites_passed_is_refused(self):
+        cluster = self.cluster()
+        result = cluster.run(GENERATE_VERIFY="false")
+        self.assert_unchanged(cluster, result)
+        self.assertIn("not verified for the deployed revision " + "a" * 40, result.stderr)
+
+    def test_the_verification_gets_the_revision_of_the_image_of_the_cronjob(self):
+        cluster = self.cluster()
+        record = cluster.root / "verified"
+        script = cluster.root / "verify.sh"
+        script.write_text(f'#!/bin/sh\necho "$1" > {record}\n')
+        cluster.run(GENERATE_VERIFY=f"sh {script}")
+        self.assertEqual("a" * 40, record.read_text().strip())
+
+    def test_an_image_tag_that_is_not_a_commit_is_refused_before_anything_changes(self):
+        crons = initial_state()["cronjobs"]
+        for image in ("ghcr.io/piotrp321/shop-api:latest", "ghcr.io/piotrp321/shop-api", "ghcr.io/piotrp321/shop-api@sha256:" + "b" * 64):
+            with self.subTest(image=image):
+                cluster = self.cluster(cronjobs={**crons, "demo-data": dict(crons["demo-data"], image=image)})
+                result = cluster.run(GENERATE_VERIFY="true")
+                self.assert_unchanged(cluster, result)
+                self.assertIn("no commit sha as its tag", result.stderr)
+
+    def test_the_seed_does_not_need_the_verification(self):
+        cluster = self.cluster()
+        result = cluster.run(PROFILE="seed", GENERATE_VERIFY="false")
+        self.assertNotIn("not verified", result.stderr)
 
     def test_a_missing_or_running_cronjob_is_refused(self):
         crons = initial_state()["cronjobs"]

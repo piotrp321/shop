@@ -95,11 +95,12 @@ jobs:
   #                    dependencies `audit` of the three apps (they need the network) and the make/*.mk fragments),
   #                    the api unit suite (a few seconds, no services), the contract freshness, the store and admin
   #                    suites, the VCL tests and the script tests; Redis for the store integration tests
-  #   api integration, api demo data, api demo data orders, api functional
-  #                    the api suites `integration`, `demo-data` and `demo-data-orders` (the integration tests of the
-  #                    demo data generator, about two thirds of the integration time, split in two of about the same
-  #                    time) and `functional`, one part each, on PostgreSQL, Garage, imgproxy, RabbitMQ, Elasticsearch,
-  #                    Keycloak, Redis and Mailpit; the step summary of each lists its slowest tests and classes
+  #   api integration, api functional
+  #                    the api suites `integration` and `functional`, one part each, on PostgreSQL, Garage, imgproxy,
+  #                    RabbitMQ, Elasticsearch, Keycloak, Redis and Mailpit; the step summary of each lists its slowest
+  #                    tests and classes. `functional` also runs the group demo-data-smoke of the demo data generator;
+  #                    its full suites (`demo-data`, `demo-data-orders`) run before a deployment and on demand
+  #                    (demo-data.yml)
   #                    (.github/scripts/junit-slowest.py)
   # The parts are not named `checks`: the required check of that name is the job below. When the parts end far apart,
   # move work between them (the api parts by test directory: the suites of apps/api/phpunit.dist.xml).
@@ -131,21 +132,12 @@ jobs:
             stack: full
             also: none
             phpunit_args: --testsuite integration
-          - name: api demo data
-            apps: api
-            stack: full
-            also: none
-            phpunit_args: --testsuite demo-data
-          - name: api demo data orders
-            apps: api
-            stack: full
-            also: none
-            phpunit_args: --testsuite demo-data-orders
           - name: api functional
             apps: api
             stack: full
             also: none
             phpunit_args: --testsuite functional
+            demo_smoke: 'true'
     env:
       SCOPE: ${{ needs.scope.outputs.scope }}
       # Whether the part runs the steps with the app images, dependencies and services: in the full CI, and only the
@@ -335,6 +327,12 @@ jobs:
         env:
           PHPUNIT_ARGS: ${{ matrix.phpunit_args }}
         run: make -C apps/api test RUN="$CI_RUN" PHPUNIT_ARGS="$PHPUNIT_ARGS --log-junit var/junit.xml"
+
+      # The quick check of the demo data generator (one test of each family of steps); the full suites run before a
+      # deployment and on demand (.github/workflows/demo-data.yml), not here.
+      - name: Demo data smoke
+        if: env.FULL_CI == 'true' && matrix.demo_smoke == 'true'
+        run: make -C apps/api test-demo-smoke RUN="$CI_RUN"
 
       # Also after failed tests; no log (the run did not get to the end) adds nothing.
       # bash: pipefail, so a failing script fails the step instead of leaving an empty summary behind tee.
