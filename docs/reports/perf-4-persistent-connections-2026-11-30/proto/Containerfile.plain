@@ -1,0 +1,3 @@
+FROM perf4b-api-prod:ca64acce
+COPY zz_persistent.yaml /app/config/packages/
+RUN rm -rf /app/var/cache/prod && cd /app && SHOP_DB_HOST=warmup SHOP_DB_NAME=warmup SHOP_DB_USER=warmup SHOP_DB_PASSWORD=warmup php bin/console cache:warmup --env=prod >/dev/null && chown -R www-data:www-data /app/var

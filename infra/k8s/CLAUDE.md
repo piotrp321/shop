@@ -112,7 +112,8 @@ serwera” i „Smoke test i check”).
     `create-admin` (zakłada konto administratora i wysyła e-mail), `bootstrap` (zmienia serwer: pakiety, firewall,
     k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem i zamyka sklep na godziny; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
-    czego zgoda nie zastępuje), `open` (otwiera zamknięty sklep po sprawdzeniu danych, więc też zmienia serwer; zgoda
+    czego zgoda nie zastępuje; profil inny niż seed wymaga też zielonych pełnych testów generatora dla wdrożonej rewizji,
+    `.github/scripts/demo-data-verified.sh`, a odmowa niczego nie zmienia), `open` (otwiera zamknięty sklep po sprawdzeniu danych, więc też zmienia serwer; zgoda
     nazywa operację, host i profil danych, które sklep dostaje; `generate` woła go sam) i `reindex` (przebudowuje indeks
     wyszukiwarki przy otwartym sklepie i przepina na niego alias; Job woła `catalog:reindex --async --wait`, a paczki zapisują
     repliki `worker-indexing`, więc cel odmawia bez gotowej repliki; zmiany zapisane w trakcie budowy trafiają też do nowego

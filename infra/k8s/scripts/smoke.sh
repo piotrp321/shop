@@ -1407,10 +1407,12 @@ run_demo() {
   rm -f "$generate_dir/$1.status"
   {
     demo_exit=0
+    # GENERATE_VERIFY=true: the images of this cluster are tagged by test revisions, not by commits; the generator tests of a
+    # commit are not what this test checks.
     printf 'tak\n' | PROFILE="${3:-}" KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" \
       GENERATE_PROBE_URL="http://$node:$traefik_port/ http://$node:$traefik_port/" GENERATE_PROBE_HOST="api.localhost localhost" \
       DEMO_PHOTOS_ENV_FILE="$generate_dir/no-photo-pool.env" GENERATE_POLL="${SMOKE_POLL:-5}" GENERATE_PROBE_POLL=2 \
-      sh "$here/$2" 2>&1 || demo_exit=$?
+      GENERATE_VERIFY=true sh "$here/$2" 2>&1 || demo_exit=$?
     echo "$demo_exit" > "$generate_dir/$1.status"
   } | while IFS= read -r line; do
     printf '%s\n' "$line"

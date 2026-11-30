@@ -157,7 +157,9 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   `.github/scripts/scope.sh` (PR względem bazy, push na `main` według dodanych commitów, push na `epic/**` i błąd
   skryptu: pełne CI): zmiana tylko dokumentacji, narzędzi repo albo `infra/k8s` uruchamia część CI, a
   `make -C infra/k8s check` biegnie w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**` (ma testy
-  workflowów) albo `infra/docker-compose.yml` (tagi obrazów w chartcie) i zawsze przed wdrożeniem z `main`
+  workflowów) albo `infra/docker-compose.yml` (tagi obrazów w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy
+  generatora danych demo (`demo-data.yml`) biegną tylko przed wdrożeniem (blokują je) i na żądanie, standardowe CI ma ich
+  smoke, a `make -C infra/k8s generate` wymaga ich zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie)
   (`deploy.yml`). Na wynik sesja czeka skryptem `.github/scripts/ci-wait.sh <sha>` w tle. Czerwone CI naprawia
   commitem u przyczyny: nigdy przez osłabienie albo pominięcie testu, wyłączenie zabezpieczenia ani ukrycie błędu.
   Auto-fix aplikacji, `/ship` i `/steward` nie są używane, bo dostarczają sesji komentarze z PR z pominięciem bramki

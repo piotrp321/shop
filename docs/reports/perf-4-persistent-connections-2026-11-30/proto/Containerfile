@@ -1,0 +1,8 @@
+FROM perf4b-api-prod:ca64acce
+ARG MODE=classic
+COPY TimeoutDriver.php /tmp/TimeoutDriver.php
+COPY zz_persistent.yaml zz_redis_persistent.yaml /tmp/
+RUN set -e; if [ "$MODE" != classic ] && [ "$MODE" != worker ]; then cp /tmp/TimeoutDriver.php /app/src/Shared/Infrastructure/Persistence/Timeout/TimeoutDriver.php; cp /tmp/zz_persistent.yaml /app/config/packages/; fi; \
+    if [ "$MODE" = persistent-redis ]; then cp /tmp/zz_redis_persistent.yaml /app/config/packages/; fi; \
+    rm -rf /app/var/cache/prod && cd /app && SHOP_DB_HOST=warmup SHOP_DB_NAME=warmup SHOP_DB_USER=warmup SHOP_DB_PASSWORD=warmup php bin/console cache:warmup --env=prod >/dev/null \
+    && chown -R www-data:www-data /app/var 2>/dev/null || true
