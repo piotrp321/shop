@@ -18,7 +18,7 @@ use Symfony\Component\DependencyInjection\Reference;
  * The limits and the pool as the `prod` and `dev` containers are built from config/ (spec:
  * docs/features/hardening/spec.md, D1, D5 and D7; docs/features/abuse-limits/spec.md, D1 and D3): sliding windows with
  * the values of the specifications, each locking its key in the Redis of the counters, the pool on Redis with
- * timeouts of 1 s, high limits for the compose stack and the E2E tests (every request of the
+ * timeouts of 50 ms, high limits for the compose stack and the E2E tests (every request of the
  * store comes from one address there), and in `prod` the warnings of the `cache` channel (a failing pool) on stderr
  * as JSON, outside the `fingers_crossed` buffer that keeps only the logs of failed requests.
  */
@@ -31,7 +31,7 @@ final class RateLimitConfigurationTest extends TestCase
     private const string POOL = 'cache.rate_limiter.traceable';
 
     private const string LOCK_FACTORY = 'rate_limiter.lock_factory';
-    private const string DSN = 'redis://%env(REDIS_HOST)%:6379?timeout=1&read_timeout=1';
+    private const string DSN = 'redis://%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05';
 
     /** @var array<string, array<string, Definition>> */
     private static array $definitions = [];
