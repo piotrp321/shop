@@ -698,3 +698,28 @@ jobs:
             status=1
           fi
           exit "$status"
+
+  # The report of the time of the run (.github/scripts/ci-budget.py, docs/features/ci-duration/spec.md, D10): wall time,
+  # critical path and runner time against the budgets of .github/ci-budget.json, in the step summary. Not a required
+  # check: nothing waits for it, and in mode `report` it never fails the run (it reads the jobs of this run and of the last
+  # runs of main through the API; without that data it reports nothing).
+  ci-report:
+    needs: [checks, e2e]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github
+
+      - name: Report the time of the run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status=0
+          python3 .github/scripts/ci-budget.py --config .github/ci-budget.json --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" > report.md || status=$?
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+          grep '^::' report.md || true
+          exit "$status"
