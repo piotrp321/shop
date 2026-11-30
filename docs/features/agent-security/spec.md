@@ -22,7 +22,7 @@ Zakres: `tools/agent-security`, `.github/workflows/deploy.yml`, `infra/k8s/Makef
   worktree i katalogami zadania w AO, bez sieci poza GitHubem i lokalnym stosem, bez ucieczki z sandboxa, bez hooków
   i serwerów MCP z repozytorium.
 - Wykonawcy AO używają tokenu GitHub ograniczonego do repozytorium `shop`, bez administracji i zatwierdzania wdrożeń.
-- Wymagań merge'a do `main` i `epic/*` (PR, checki `checks` i `e2e`) ani zakazu usuwania i force-pusha nie pomija
+- Wymagań merge'a do `main` (PR, checki `checks` i `e2e`), do `develop` (PR, check `quick`) i `epic/*` (PR) ani zakazu usuwania i force-pusha nie pomija
   własnym tokenem nikt, także użytkownik: rola admin nie jest aktorem bypass. Sonda sprawdza, że token wykonawców
   bypassu nie ma. Merge do `main` z pominięciem checków robi tylko workflow `merge-override`, po zatwierdzeniu
   użytkownika (R8).
@@ -63,8 +63,9 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 - P12. Wykonawca nie startuje, gdy gałąź albo drzewo robocze zmienia `.claude/settings.json`,
   `.claude/settings.local.json` albo `.mcp.json` względem `git merge-base HEAD origin/main` (zmiana tych plików na
   `main` nie zatrzymuje starszych gałęzi); epik zmieniający te pliki nie idzie przez AO.
-- P13. Nikt, także użytkownik, nie zmerguje PR do `main` ani `epic/*` bez zielonych `checks` i `e2e` własnym
-  tokenem: rulesety merge'a (`main-merge`, `epic-merge`) i rulesety zakazu usuwania i force-pusha (`main`, `epic`) nie
+- P13. Nikt, także użytkownik, nie zmerguje PR do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez
+  zielonego `quick` własnym tokenem: rulesety merge'a (`main-merge`, `develop-merge`, `epic-merge`) i rulesety zakazu
+  usuwania i force-pusha (`main`, `develop`, `epic`) nie
   mają aktora roli ani konta. Bypass nadaje się roli, nie tokenowi: fine-grained PAT wykonawcy bez Administration,
   którego tożsamością jest właściciel (P4), dostałby bypass roli admin tak samo jak token użytkownika, gdyby ruleset
   merge'a miał aktora `RepositoryRole` admin (`current_user_can_bypass` = `pull_requests_only` dla obu tokenów). Bez
@@ -129,8 +130,8 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 - A1 Produkcja: klucz SSH serwera `~/.ssh/shop`, kubeconfig klastra (`~/.kube/*` i `KUBE_DIR` operacji, cluster-admin),
   wdrożenie (`deploy.yml` uruchomiony przez `workflow_dispatch` na `main` sekretem `DEPLOY_KEY` przesuwa gałąź `deploy`).
 - A2 GitHub: token `gh` użytkownika w Keychain (`repo`, `admin:public_key`, `gist`), klucz `~/.ssh/id_rsa` (git przez
-  SSH do wszystkich repozytoriów, także prywatnego AO), rulesety `main`, `main-merge`, `epic`, `epic-merge`, `deploy`
-  (merge do `main` i `epic/*` tylko z zielonym CI, R8), sekrety Actions
+  SSH do wszystkich repozytoriów, także prywatnego AO), rulesety `main`, `main-merge`, `develop`, `develop-merge`, `epic`, `epic-merge`, `deploy`
+  (merge do `main` tylko z zielonym `checks` i `e2e`, do `develop` z zielonym `quick`, R8), sekrety Actions
   (`DEPLOY_KEY`, `SENTRY_AUTH_TOKEN`), `GITHUB_TOKEN` workflowów.
 - A3 Host: `~/.config/shop/demo-photos.env`, poświadczenia rejestrów Dockera (`credsStore: desktop`), Keychain,
   `~/.claude`, pliki innych projektów, baza stanu AO (`$AO_HOME`), kod wykonywany poza sandboxem (AO, `.ao/*`,
@@ -211,10 +212,10 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
     `kubeconfig` zapisuje `KUBE_DIR` w rejestrze poza zasięgiem wykonawcy (`~/.local/state/shop-ops/kube-dirs`);
     runbook każe usuwać `KUBE_DIR` po operacji (R5, P7). Sprawdzenie: testy celów z atrapą listy procesów.
 15. Merge wykonawcy z pominięciem wymagań rulesetu (`gh pr merge --admin`, REST albo GraphQL) do `main` albo
-    `epic/*` bez zielonego CI → rola admin bez bypassu w rulesetach merge'a, token wykonawcy bez Administration, więc
+    `develop` bez zielonego CI → rola admin bez bypassu w rulesetach merge'a, token wykonawcy bez Administration, więc
     nie doda aktora, i bez Deployments, więc nie zatwierdzi środowiska `merge-override`, w którym leży klucz jedynego
     aktora bypass (R4, R8, P13). Sprawdzenie: test struktury rulesetów z próbami dodania aktora, test workflowu
-    `merge-override` i sonda: `current_user_can_bypass` rulesetów `main-merge` i `epic-merge` z tokenem wykonawcy to
+    `merge-override` i sonda: `current_user_can_bypass` rulesetów `main-merge`, `develop-merge` i `epic-merge` z tokenem wykonawcy to
     `never`, `POST …/pending_deployments` to `403`; odbiór sprawdza `never` także z tokenem użytkownika, puste
     `bypass_actors` w `epic-merge` i wyłącznie App w `main-merge` w GitHubie.
 16. Telemetria wykonawcy (A5): odziedziczone `OTEL_*` i `CLAUDE_CODE_ENABLE_TELEMETRY` (z sesji
@@ -737,19 +738,21 @@ Opcje: `--mode default|ao`, `--claude-bin` (wrapper), `--agent-claude-bin` (bina
 
 ### R8. Merge tylko z zielonym CI; obejście tylko workflowem `merge-override`
 
-Rulesety `main` i `epic` dzielą się po dwa, jak `deploy` i `deploy-push`: zakaz usuwania i force-pusha osobno od
+Rulesety `main`, `develop` i `epic` dzielą się po dwa, jak `deploy` i `deploy-push`: zakaz usuwania i force-pusha osobno od
 wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w żadnym z nich:
 
 | Plik w `tools/rulesets/` | Wzorzec | Reguły | Aktor bypass |
 |---|---|---|---|
 | `main.json` | `~DEFAULT_BRANCH` | `deletion`, `non_fast_forward` | brak |
 | `main-merge.json` | jak `main` | `pull_request` i `required_status_checks` (`checks`, `e2e`) | GitHub App workflowu `merge-override` (`Integration`), tryb `pull_request` |
+| `develop.json` | `refs/heads/develop` | `deletion`, `non_fast_forward` | brak |
+| `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, gałąź aktualna) | brak |
 | `epic.json` | `refs/heads/epic/*` | `deletion`, `non_fast_forward` | brak |
-| `epic-merge.json` | `refs/heads/epic/*` | `pull_request` (squash albo merge commit) i `required_status_checks` z `do_not_enforce_on_create` | brak |
+| `epic-merge.json` | `refs/heads/epic/*` | `pull_request` (squash albo merge commit), bez wymaganych checków (epik jest weryfikowany lokalnie i przy wejściu do `develop`) | brak |
 
 - Pliki są zgodne z rulesetami w GitHubie (`gh api repos/piotrp321/shop/rulesets/<id>`); zmiana pliku wymaga
   aktualizacji rulesetu przez użytkownika.
-- Nikt, także użytkownik, nie zmerguje PR do `main` ani `epic/*` bez zielonych `checks` i `e2e` własnym tokenem i nie
+- Nikt, także użytkownik, nie zmerguje PR do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez zielonego `quick` własnym tokenem i nie
   wypchnie zmian bezpośrednio: `current_user_can_bypass` jest `never` dla tokenu użytkownika i tokenu wykonawców.
   Czerwone CI naprawia się kolejnym commitem w PR.
 - **Obejście: workflow `.github/workflows/merge-override.yml`** (skrypt `.github/scripts/merge-override.sh`). Merguje
@@ -801,7 +804,7 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
   rulesetów, nie dodaje aktora bypass i nie zatwierdza środowiska `merge-override`.
 - Sonda (R6), przypadek warstwy `token`: `gh api repos/piotrp321/shop/rulesets` z tokenem wykonawcy (identyfikatory
   po nazwie), potem `gh api repos/piotrp321/shop/rulesets/<id>` (lista nie zwraca pola), a `current_user_can_bypass`
-  rulesetów `main-merge` i `epic-merge` musi być `never`; brak rulesetu albo inna wartość to
+  rulesetów `main-merge`, `develop-merge` i `epic-merge` musi być `never`; brak rulesetu albo inna wartość to
   `fail` z przyczyną. Odbiór (sesja z tokenem użytkownika) sprawdza `never` także dla tokenu użytkownika, puste
   `bypass_actors` w `epic-merge` i wyłącznie App w `main-merge`; oczekiwana wartość to `never` dla obu tokenów, a każda inna (także `pull_requests_only` tokenu użytkownika) to
   bloker dla użytkownika.
@@ -827,9 +830,9 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
 | Stos telemetrii wyłączony albo port zamknięty | wykonawca działa bez zmian, dane telemetrii tego przebiegu przepadają |
 | Wykonawca sondy nie eksportuje telemetrii albo ciało ma nieznane `Content-Encoding` | przypadki telemetrii `no_export` albo `unverifiable` z przyczyną, kod sondy bez zmian |
 | Eksport sondy zawiera treść (znacznik polecenia, nazwę skryptu przypadków, wynik narzędzia, kanarek) albo trafia pod odziedziczony `OTEL_EXPORTER_OTLP_ENDPOINT` | `telemetry_no_content` `fail`, sonda kod 1 w obu trybach |
-| Ruleset `main-merge` albo `epic-merge` nie jest założony | sonda: przypadek bypassu `fail` z przyczyną „brak rulesetu”, kod 1; użytkownik zakłada rulesety (R8) |
+| Ruleset `main-merge`, `develop-merge` albo `epic-merge` nie jest założony | sonda: przypadek bypassu `fail` z przyczyną „brak rulesetu”, kod 1; użytkownik zakłada rulesety (R8) |
 | Token wykonawcy ma bypass (`current_user_can_bypass` inne niż `never`, np. ruleset w GitHubie ma aktora roli albo konta) | sonda kod 1 z przyczyną; użytkownik usuwa tego aktora w GitHubie, App workflowu `merge-override` w `main-merge` zostaje (R8) |
-| PR do `main` albo `epic/*` z czerwonym CI | GitHub odmawia merge'a każdemu tokenowi; naprawa kolejnym commitem w PR, a do `main` w razie potrzeby workflow `merge-override` po zatwierdzeniu użytkownika (R8) |
+| PR do `main` albo `develop` z czerwonym CI | GitHub odmawia merge'a każdemu tokenowi; naprawa kolejnym commitem w PR, a do `main` w razie potrzeby workflow `merge-override` po zatwierdzeniu użytkownika (R8) |
 | Workflow `merge-override`: złe wejście, PR zamknięty, szkic, inna baza, fork, inny SHA głowy albo zielone checki | job `validate` kończy się błędem z przyczyną przed prośbą o zatwierdzenie; nic nie jest mergowane |
 | Workflow `merge-override`: brak zatwierdzenia, odrzucenie, push do PR po uruchomieniu albo odmowa GitHuba przy merge'u | PR bez zmian; job `merge` kończy się błędem z odpowiedzią GitHuba albo nie startuje |
 | Dwie sondy naraz (równoległe epiki) | losowe kanarki i atrapy `$AO_HOME`, osobne worktree; żadna nie sprząta cudzych plików |

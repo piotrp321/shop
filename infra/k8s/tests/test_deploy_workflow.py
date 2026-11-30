@@ -54,7 +54,9 @@ def run_scripts(job=None):
 class Triggers(unittest.TestCase):
     def test_there_is_no_push_trigger(self):
         self.assertNotIn("push", workflow["on"])
-        self.assertEqual({"pull_request", "workflow_dispatch"}, set(workflow["on"]))
+        # Nothing starts on a pull request: the smoke test is part of a deployment and of a manual run (`gh workflow run
+        # deploy.yml --ref <branch>`), never of the pull requests into develop, epic branches or main.
+        self.assertEqual({"workflow_dispatch"}, set(workflow["on"]))
         # Neither an expression nor a shell script asks whether the event is a push.
         texts = [json.dumps(workflow["concurrency"]), json.dumps(workflow["env"])]
         texts += [str(job.get("if", "")) for job in jobs.values()]
@@ -87,11 +89,7 @@ class Triggers(unittest.TestCase):
         gated = [s["name"] for s in steps("smoke") if s.get("if") == "env.DEPLOY == 'true'"]
         self.assertEqual(["Write the images values file", "Pull the pushed images by digest"], gated)
 
-    def test_pull_requests_run_the_smoke_test_for_the_files_that_decide_the_images(self):
-        paths = workflow["on"]["pull_request"]["paths"]
-        for path in ("infra/**", "apps/*/Dockerfile", "apps/api/config/**", "apps/api/bin/**", "apps/api/composer.lock",
-                     "apps/store/package-lock.json", "apps/admin/package-lock.json", "apps/store/next.config.ts"):
-            self.assertIn(path, paths)
+    def test_a_manual_run_on_another_branch_stays_possible(self):
         self.assertIn("workflow_dispatch", workflow["on"])
 
     def test_runs_for_main_are_never_cancelled_and_other_runs_are(self):
@@ -386,8 +384,8 @@ SUITES = ("demo-data", "demo-data-orders")
 
 
 def demo_data_gate_problems(deploy, demo):
-    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci-duration/spec.md,
-    R9): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
+    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci/spec.md,
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
     that does not run both suites to the end or can be satisfied as a required check."""
     found = []
     jobs_ = deploy["jobs"]
@@ -405,8 +403,10 @@ def demo_data_gate_problems(deploy, demo):
         found.append("demo-data.yml does not run both suites")
     if "continue-on-error" in demo["jobs"]["demo-data"] or "if" in demo["jobs"]["demo-data"]:
         found.append("a suite can be skipped or can fail without failing the job")
-    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"workflow_call", "workflow_dispatch"}:
         found.append("demo-data.yml can stand in for a required check")
+    if "workflow_dispatch" not in demo["on"]:
+        found.append("demo-data.yml has no manual run")
     return found
 
 
@@ -431,6 +431,8 @@ class DemoData(unittest.TestCase):
             "one suite": lambda w: w["jobs"]["demo-data"]["strategy"]["matrix"]["include"].pop(),
             "skipped": lambda w: w["jobs"]["demo-data"].update(**{"if": "false"}),
             "push": lambda w: w["on"].update(push={}),
+            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/demo-data.yml"]}),
+            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
             "required name": lambda w: w["jobs"].update(checks=w["jobs"]["demo-data"]),
         }.items():
             with self.subTest(name):
@@ -1059,11 +1061,6 @@ class SentrySourceMaps(unittest.TestCase):
         for event, ref, expected in EVENTS:
             self.assertIs(expected, evaluate(jobs["images"]["if"], event, ref))
 
-    def test_the_admin_config_is_a_trigger_of_the_smoke_test_like_the_one_of_the_store(self):
-        paths = workflow["on"]["pull_request"]["paths"]
-        self.assertIn("apps/store/next.config.ts", paths)
-        self.assertIn("apps/admin/vite.config.ts", paths)
-
     def test_the_dockerfiles_take_the_token_from_a_secret_mount_after_the_flag(self):
         for app in ("store", "admin"):
             dockerfile = f"apps/{app}/Dockerfile"
@@ -1116,8 +1113,8 @@ STORE_CHECKS = json.loads((RENDER / "workflows" / "store-checks.yml.json").read_
 
 
 def store_checks_gate_problems(deploy, store):
-    """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci-duration/spec.md,
-    D12): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
+    """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci/spec.md,
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
     skipped, a workflow without `make store-checks`, or one that can stand in for a required check."""
     found = []
     jobs_ = deploy["jobs"]
@@ -1133,8 +1130,10 @@ def store_checks_gate_problems(deploy, store):
         found.append("the job can be skipped or can fail without failing the workflow")
     if not any("make store-checks" in step.get("run", "") and "if" not in step and "continue-on-error" not in step for step in job.get("steps", [])):
         found.append("store-checks.yml does not run make store-checks unconditionally")
-    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"workflow_call", "workflow_dispatch"}:
         found.append("store-checks.yml can stand in for a required check")
+    if "workflow_dispatch" not in store["on"]:
+        found.append("store-checks.yml has no manual run")
     return found
 
 
@@ -1159,6 +1158,8 @@ class StoreChecks(unittest.TestCase):
             "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
             "step skipped": lambda w: next(s for s in w["jobs"]["store-checks"]["steps"] if "make store-checks" in s.get("run", "")).update(**{"if": "false"}),
             "push": lambda w: w["on"].update(push={}),
+            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/store-checks.yml"]}),
+            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
             "required name": lambda w: w["jobs"].update(e2e=w["jobs"]["store-checks"]),
         }.items():
             with self.subTest(name):

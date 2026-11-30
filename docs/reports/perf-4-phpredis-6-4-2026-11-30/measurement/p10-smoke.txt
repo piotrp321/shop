@@ -1,0 +1,1 @@
+17:37:04 p10-persistent-refuse-0 during: req=18494 rps=900 non200=0 p50=33ms p99=68ms health=200 failed_redis_ops_logged=18494 errno='Connection refused' | return: req=24562 rps=797 non200=0 p50=37ms p99=75ms new_conns_30s=24 clients=32 age_min=30s age_max=65s limit= 30 201 1 429  warn_after=0 status=running restarts=0 exit=0 oom=false heap=0

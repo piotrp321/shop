@@ -151,7 +151,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D10. Mapy źródeł (P3).** Budowanie `prod` sklepu i panelu generuje mapy, wysyła je przy dostępnym sekrecie i usuwa
   pliki `.map` opcjami wtyczek (`deleteSourcemapsAfterUpload`, w panelu też `filesToDeleteAfterUpload`) i `find ...
   -delete` na końcu budowania, a bez sekretu nie zostawia ich w etapie `prod`. Sekret trafia wyłącznie do kroków
-  budowania w jobie `images`; job `smoke` (także na PR) buduje bez niego. Flaga wysyłki to argument budowania (`ARG`),
+  budowania w jobie `images`; job `smoke` (także w próbie na innej gałęzi) buduje bez niego. Flaga wysyłki to argument budowania (`ARG`),
   który wchodzi do klucza cache, więc warstwa zbudowana bez wysyłki nie jest używana przy wysyłce. Obraz, który już jest
   w rejestrze, nie jest przebudowywany, więc jego mapy nie są wysyłane ponownie. Telemetria wtyczek budowania wyłączona
   (`telemetry: false`), a CLI Sentry, przez które wysyłają mapy, ma własną: wyłącza ją `SENTRY_CLI_NO_TELEMETRY=1` w

@@ -1,0 +1,18 @@
+== start 16:13
+healthy-shared-rp1-pdo-persistent | q=pdo=persistent&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=28232 clients_after=1 |  ✓ ok; ✗ closed; ↳ 15% — ✓ 28231 / ✗ 152917; http_reqs......................: 181148 3018.706803/s;
+healthy-shared-rp1-pdo-plain | q=pdo=plain&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=28232 clients_after=1 |  ✗ ok; ↳ 41% — ✓ 28311 / ✗ 40378; ✗ closed; ↳ 41% — ✓ 28231 / ✗ 40458; http_reqs......................: 68689 1144.647816/s;
+healthy-shared-rp0-pdo-plain | q=pdo=plain&host=redis&m=shared&rp=0 | state=running 0 zend_mm_heap=0 | redis_new_conns=28232 clients_after=1 |  ✗ ok; ↳ 42% — ✓ 28300 / ✗ 38224; ✗ closed; ↳ 42% — ✓ 28231 / ✗ 38293; http_reqs......................: 66524 1108.528913/s;
+control-lazy-pdo-persistent | q=pdo=persistent&host=pg&m=both | state=exited 133 zend_mm_heap=1 | redis_new_conns=1 clients_after=1 |  ✗ ok; ↳ 56% — ✓ 2098 / ✗ 1607; ✗ closed; ↳ 56% — ✓ 2098 / ✗ 1607; http_reqs......................: 3705 40.687183/s;
+refused-shared-rp1-pdo-persistent-1 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 816469; http_reqs......................: 816469 9071.610657/s;
+refused-shared-rp1-pdo-persistent-2 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 757295; http_reqs......................: 757295 8414.035562/s;
+refused-shared-rp1-pdo-persistent-3 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 752396; http_reqs......................: 752396 8359.456558/s;
+refused-shared-rp1-pdo-plain | q=pdo=plain&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✗ ok; ↳ 47% — ✓ 44163 / ✗ 49074; ✗ closed; ↳ 0% — ✓ 0 / ✗ 93237; http_reqs......................: 93237 1035.487836/s;
+use1: ok client=84728
+ [200]
+die:  [500]
+use2: ok client=84730
+ [200]
+use3: ok client=84731
+ [200]
+state=running log: 1
+== end 16:25

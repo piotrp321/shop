@@ -32,7 +32,7 @@ final readonly class RateLimitCheckCommand
     private const int KEY_TTL = 60;
 
     /**
-     * @param \Closure(): \Redis $connection opens the connection (the lazy `default_redis_provider`), so that a failure of it is caught here
+     * @param \Closure(): \Redis $connection opens the connection of the limiters (`default_redis_provider`, RateLimitRedis), so that a failure of it is caught here
      */
     public function __construct(
         #[AutowireServiceClosure('cache.default_redis_provider')] private \Closure $connection,

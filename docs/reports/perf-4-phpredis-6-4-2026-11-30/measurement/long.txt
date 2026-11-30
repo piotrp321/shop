@@ -1,0 +1,22 @@
+17:13:17 p4-api persistent ready
+17:14:18 min=1 mem=118.7MiB / 2GiB clients=16 age_min=61s age_max=61s redis_new_total=30
+17:15:20 min=2 mem=119.8MiB / 2GiB clients=16 age_min=122s age_max=122s redis_new_total=44
+17:16:21 min=3 mem=118.7MiB / 2GiB clients=16 age_min=183s age_max=183s redis_new_total=58
+17:17:22 min=4 mem=119.6MiB / 2GiB clients=16 age_min=244s age_max=244s redis_new_total=73
+17:18:23 min=5 mem=120.3MiB / 2GiB clients=16 age_min=305s age_max=305s redis_new_total=87
+17:19:24 min=6 mem=120.7MiB / 2GiB clients=16 age_min=366s age_max=366s redis_new_total=101
+17:20:26 min=7 mem=120.8MiB / 2GiB clients=16 age_min=428s age_max=428s redis_new_total=115
+17:21:27 min=8 mem=118.4MiB / 2GiB clients=16 age_min=489s age_max=489s redis_new_total=129
+17:22:29 min=9 mem=120.3MiB / 2GiB clients=16 age_min=551s age_max=551s redis_new_total=143
+17:23:31 min=10 mem=120.1MiB / 2GiB clients=16 age_min=613s age_max=613s redis_new_total=157
+17:24:32 min=11 mem=121MiB / 2GiB clients=16 age_min=674s age_max=674s redis_new_total=171
+17:25:33 min=12 mem=120MiB / 2GiB clients=16 age_min=735s age_max=735s redis_new_total=185
+17:26:34 min=13 mem=120.5MiB / 2GiB clients=16 age_min=796s age_max=796s redis_new_total=199
+17:27:36 min=14 mem=120.5MiB / 2GiB clients=16 age_min=858s age_max=858s redis_new_total=213
+17:28:37 min=15 mem=120.5MiB / 2GiB clients=16 age_min=919s age_max=919s redis_new_total=227
+17:29:38 min=16 mem=120.8MiB / 2GiB clients=16 age_min=980s age_max=980s redis_new_total=242
+17:30:39 min=17 mem=119.9MiB / 2GiB clients=16 age_min=1041s age_max=1041s redis_new_total=256
+17:31:41 min=18 mem=120.8MiB / 2GiB clients=16 age_min=1103s age_max=1103s redis_new_total=270
+17:32:42 min=19 mem=120.9MiB / 2GiB clients=16 age_min=1164s age_max=1164s redis_new_total=284
+17:33:43 min=20 mem=118.8MiB / 2GiB clients=16 age_min=1225s age_max=1225s redis_new_total=298
+17:33:43 long req=1193862 rps=994 non200=0 p50=26ms p99=131ms warn=0 status=running restarts=0 exit=0 oom=false heap=0
