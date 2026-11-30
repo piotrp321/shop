@@ -22,6 +22,13 @@
 #         WRITE_RATE (required), and when set: WRITE_SECONDS WRITE_SAMPLE WRITE_UNSTOCKED_SHARE WRITE_PRICE_PROBES WRITE_PRICE_SHARE
 #         WRITE_MAX_IN_FLIGHT WRITE_DISCOVER_PRODUCTS FRESHNESS_POLL_MS FRESHNESS_TIMEOUT_SECONDS CHECK_TIMEOUT_SECONDS
 #         CHECK_POLL_SECONDS WRITE_TIMEOUT_SECONDS WRITE_SEND_TOLERANCE_MS WRITE_STALL_TOLERANCE_MS (the header of load/writes.js)
+#         writes-snapshot.js hands the refresh token it renewed to writes.js inside the pod (/w/refresh, never copied out): the token
+#         of the Secret expires 15 min after it was made, the session renewed by the snapshot lives on (8 h at most).
+#         READS_RATE (when set): reads of the store beside the writes, steady.js at READS_RATE iterations per second with only the read
+#         kinds of READS_MIX (home:10,category:35,product:35,search:20, no checkout), from READS_BEFORE (120) s before the first write
+#         to READS_AFTER (120) s after the last answer; reads-windows.json splits them into before, during and after the writes
+#         (writes_check.py reads). While the pod runs, kubectl top of the pods and nodes (top.log, every 15 s) and messenger:stats in
+#         worker-commands (queues.log, every 30 s) are sampled.
 # restore writes-restore.js from WRITES_INITIAL (the initial.json of a run of z2) with a new token: repeatable (R7).
 #         CHECK_TIMEOUT_SECONDS, CHECK_POLL_SECONDS when set
 # z1      guest orders through the BFF of the store (load/steady.js with LOG_ORDERED=1), no token: refused without any change unless
@@ -102,6 +109,16 @@ case "$part" in
     for name in WRITE_RATE WRITE_SECONDS WRITE_SAMPLE WRITE_UNSTOCKED_SHARE WRITE_PRICE_PROBES WRITE_PRICE_SHARE WRITE_MAX_IN_FLIGHT \
       WRITE_DISCOVER_PRODUCTS FRESHNESS_POLL_MS FRESHNESS_TIMEOUT_SECONDS CHECK_TIMEOUT_SECONDS CHECK_POLL_SECONDS \
       WRITE_TIMEOUT_SECONDS WRITE_SEND_TOLERANCE_MS WRITE_STALL_TOLERANCE_MS; do add_setting "$name"; done
+    reads_rate="${READS_RATE:-}"
+    if [ -n "$reads_rate" ]; then
+      decimal READS_RATE "$reads_rate"
+      reads_before="${READS_BEFORE:-120}"
+      reads_after="${READS_AFTER:-120}"
+      reads_mix="${READS_MIX:-home:10,category:35,product:35,search:20}"
+      for setting in reads_before reads_after; do eval "whole $setting \"\$$setting\""; done
+      # The read kinds only (measure-lib.sh): a cart or a checkout would write to the shop.
+      problem="$(k6_runs_valid "reads:$reads_mix" 2>&1)" || usage "READS_MIX: ${problem#measure: }"
+    fi
     ;;
   restore)
     [ -n "${WRITES_INITIAL:-}" ] || usage "set WRITES_INITIAL to the initial.json of the run of z2 to restore"
@@ -133,6 +150,8 @@ case "$part" in
       -v w="$(setting_or WRITE_TIMEOUT_SECONDS 60)" -v c="$(setting_or CHECK_TIMEOUT_SECONDS 120)" -v n="$(setting_or WRITE_SAMPLE 40)" \
       -v p="$permit_wait" 'function up(x) { return x == int(x) ? x : int(x) + 1 }
       BEGIN { w = w < 1 ? 1 : w; printf "%d", 300 + 900 + 60 + p + 600 + up(s) + up(f) + up(w) + up(c) + 300 + up(c) + 30 * int(n) + 600 }')"
+    # The reads beside the writes: their setup (setupTimeout of lib/http.js), the time before and after the writes, their stop.
+    [ -z "${reads_rate:-}" ] || timeout=$((timeout + 300 + reads_before + reads_after + 60))
     ;;
   restore)
     timeout="$(awk -v c="$(setting_or CHECK_TIMEOUT_SECONDS 120)" -v n="${initial_summary%% *}" 'function up(x) { return x == int(x) ? x : int(x) + 1 }
@@ -234,6 +253,7 @@ params="$out/run-parameters.txt"
     echo "sha1 $f=$(git -C "$repo" hash-object "$repo/$f" 2> /dev/null || echo unknown)"
   done
   echo "settings=$settings"
+  [ -z "${reads_rate:-}" ] || echo "reads=rate $reads_rate before $reads_before after $reads_after mix $reads_mix"
   echo "poll=$poll timeout=$timeout permit_wait=$permit_wait"
   [ "$part" != z1 ] || echo "steady_seconds=$steady_seconds expiry_wait=$expiry_wait verify_timeout=$verify_timeout check_timeout=$check_timeout"
   [ "$part" != restore ] || echo "initial=$WRITES_INITIAL variants=${initial_summary%% *} sha256=${initial_summary#* }"
@@ -309,8 +329,26 @@ pod_end() {
   echo "hold_results /w 600"
 }
 
+# sample: in z2, kubectl top of the pods and the nodes (top.log, every 15 s) and messenger:stats in worker-commands (queues.log,
+# every 30 s), each with its time; a failed reading is only a gap.
+sampled_top=0
+sampled_queues=0
+sample() {
+  sp_now="$(date +%s)"
+  if [ $((sp_now - sampled_top)) -ge 15 ]; then
+    sampled_top="$sp_now"
+    { echo "## $(date -u +%Y-%m-%dT%H:%M:%SZ)"; kc top pod 2>&1; kc top node 2>&1; } < /dev/null >> "$out/top.log" || true
+  fi
+  if [ $((sp_now - sampled_queues)) -ge 30 ]; then
+    sampled_queues="$sp_now"
+    { echo "## $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+      kc exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats 2>&1; } < /dev/null >> "$out/queues.log" || true
+  fi
+}
+
 # during <job>: what the target does while a Job of the token runs: deletes the Secret once the pod runs (the variable is in the
-# container from its start), and in z2 copies and checks the initial values before the pod may write.
+# container from its start), and in z2 samples the resources and queues and copies and checks the initial values before the pod
+# may write.
 secret_gone=0
 during() {
   if uses_token && [ "$secret_gone" = 0 ]; then
@@ -319,7 +357,9 @@ during() {
       Running | Succeeded | Failed) delete_secret; secret_gone=1; echo "writes: the pod runs; the Secret $secret is deleted" >&2 ;;
     esac
   fi
-  [ "$part" = z2 ] && [ "$gate" = waiting ] || return 0
+  [ "$part" = z2 ] || return 0
+  sample
+  [ "$gate" = waiting ] || return 0
   kc exec "job/$1" -- test -e /w/snapshot-ready > /dev/null 2>&1 < /dev/null || return 0
   gate=refused
   if kc exec "job/$1" -- cat /w/initial.json > "$out/initial.json" 2> /dev/null < /dev/null \
@@ -411,23 +451,37 @@ case "$part" in
       pod_start
       echo 'stages() {'
       echo "echo '##BEGIN snapshot'"
-      echo 'SNAPSHOT_FILE=/w/initial.json k6 run --quiet writes-snapshot.js > /tmp/k6.out 2>&1'
+      echo 'SNAPSHOT_FILE=/w/initial.json REFRESH_FILE=/w/refresh k6 run --quiet writes-snapshot.js > /tmp/k6.out 2>&1'
       echo 'rc=$?; cat /tmp/k6.out; echo "##SNAPSHOT exit=$rc"'
       echo 'if [ "$rc" != 0 ] || [ ! -s /w/initial.json ]; then echo "##FAILED snapshot exit=$rc"; echo "##DONE"; return; fi'
+      echo '[ -s /w/refresh ] || { echo "##FAILED snapshot: no renewed refresh token, nothing written"; echo "##DONE"; return; }'
       echo ': > /w/snapshot-ready'
       echo 'waited=0'
       echo "while [ ! -e /w/permit ] && [ ! -e /w/refused ] && [ \"\$waited\" -lt $permit_wait ]; do sleep 1; waited=\$((waited + 1)); done"
       echo 'if [ ! -e /w/permit ] || [ -e /w/refused ]; then echo "##FAILED permit: the initial values were not copied, nothing written"; echo "##DONE"; return; fi'
+      if [ -n "${reads_rate:-}" ]; then
+        # In the background, so $! is k6 itself: SIGTERM ends it gracefully (its CSV and summary are written, exit 105).
+        echo "echo '##BEGIN reads'"
+        echo "MIX=$reads_mix STEADY_RATE=$reads_rate CHECKOUT_VUS=0 STEADY_SECONDS=$timeout STEADY_RESULT=/w/reads.json \\"
+        echo '  k6 run --quiet --out csv=/w/reads.csv.gz steady.js > /tmp/reads.out 2>&1 &'
+        echo 'reads=$!'
+        echo "sleep $reads_before"
+      fi
+      echo 'ADMIN_REFRESH_TOKEN="$(cat /w/refresh)"; export ADMIN_REFRESH_TOKEN; rm -f /w/refresh'
       echo "echo '##BEGIN writes'"
       echo 'WRITE_SNAPSHOT=/w/initial.json WRITE_RESTORE=1 WRITE_LOGOUT=1 WRITES_RESULT=/w/writes.json RESTORE_RESULT=/w/restore.json \'
       echo '  k6 run --quiet writes.js > /tmp/k6.out 2>&1'
       echo 'rc=$?; cat /tmp/k6.out; echo "##WRITES exit=$rc"'
+      if [ -n "${reads_rate:-}" ]; then
+        echo "sleep $reads_after"
+        echo 'kill -TERM "$reads" 2> /dev/null; wait "$reads"; rrc=$?; cat /tmp/reads.out; echo "##READS exit=$rrc"'
+      fi
       echo "echo '##DONE'"
       echo '}'
       pod_end
     } > "$script"
-    if k6_job z2 "$script" "writes.js writes-snapshot.js" "--deadline $timeout --token"; then
-      wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json" || true
+    if k6_job z2 "$script" "writes.js writes-snapshot.js${reads_rate:+ steady.js}" "--deadline $timeout --token"; then
+      wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json${reads_rate:+ /w/reads.json /w/reads.csv.gz}" || true
     else
       fail_with "the Job z2 could not be created: nothing was written"
     fi
@@ -435,6 +489,15 @@ case "$part" in
     if [ "$gate" = permitted ]; then
       verdict_of writes.json "writes (exit $(marker_exit "$out/z2.log" WRITES))" || true
       if verdict_of restore.json "restore"; then restored=1; unanswered_hint; else restore_hint; fi
+      # The reads are a measurement beside the writes: without them the run is no result, but the restore is not in question.
+      if [ -n "${reads_rate:-}" ]; then
+        if [ -s "$out/reads.csv.gz" ] && rw="$(py scripts/writes_check.py window < "$out/writes.json")" &&
+          py scripts/writes_check.py reads --started "${rw%% *}" --ended "${rw#* }" < "$out/reads.csv.gz" > "$out/reads-windows.json"; then
+          echo "writes: the reads beside the writes are split into windows in $out/reads-windows.json" >&2
+        else
+          fail_with "the reads beside the writes have no result (reads.csv.gz or the window of the writes in writes.json is missing)"
+        fi
+      fi
     fi
     ;;
   restore)

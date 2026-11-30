@@ -179,6 +179,8 @@ if verb == "get" and args[1] == "job":
     if (state / f"fetched-{name}").exists():
         done("/1" if env("STUB_K6") == "failed" else "1/")
     done("/")
+if verb == "top":
+    done(f"NAME CPU(cores) MEMORY(bytes)\n{args[1]}-x 120m 300Mi\n")
 if verb == "get" and args[1] == "pods":
     done("Running")
 if verb == "logs":
@@ -216,10 +218,18 @@ if verb == "exec":
         sys.exit(0)
     if command == ["cat", "/w/run.log"]:
         done(json.loads(os.environ["STUB_RUN_LOGS"])[name.rsplit("-", 1)[1] if not name.endswith("-index-check") else "index-check"])
-    if command[0] == "cat" and command[1].endswith(".json"):
+    if "messenger:stats" in command:
+        done("transport  count\n indexing  3\n")
+    if command[0] == "cat" and command[1] != "/w/refresh":
         results = json.loads(os.environ["STUB_RESULTS"])
         key = command[1].rsplit("/", 1)[1]
-        done(results[key]) if key in results else done("", 1)
+        if key not in results:
+            done("", 1)
+        if key.endswith(".gz"):
+            import gzip
+            sys.stdout.buffer.write(gzip.compress(results[key].encode()))
+            sys.exit(0)
+        done(results[key])
 sys.stderr.write("stub: unexpected call: " + " ".join(args) + "\n")
 sys.exit(97)
 '''
@@ -232,6 +242,27 @@ RUN_LOGS = {
     "index-check": "##BEGIN index-check\n##INDEX exit=0\n##DONE\n",
 }
 RESULTS = {"writes.json": PASSED, "restore.json": PASSED, "index-check.json": PASSED, "steady.json": "{}"}
+CSV_HEAD = ("metric_name,timestamp,metric_value,check,error,error_code,expected_response,group,method,name,proto,scenario,service,"
+            "status,subproto,tls_version,url,extra_tags,metadata\n")
+
+
+def csv_row(metric, second, value, name="product", status="200", scenario="read_steady"):
+    return f"{metric},{second},{value},,,,true,,GET,{name},HTTP/1.1,{scenario},,{status},,,,,\n"
+
+
+# Reads of steady.js beside the writes of the window 1000-1010 s (in ms 1000000-1010000 of writes.json).
+READS_CSV = CSV_HEAD + "".join((
+    csv_row("http_req_duration", 990, 100), csv_row("http_req_failed", 990, 0),
+    csv_row("http_req_duration", 999, 300, name="category"), csv_row("http_req_failed", 999, 0, name="category"),
+    csv_row("http_req_duration", 995, 9999, name="setup", scenario=""),
+    csv_row("http_req_duration", 1000, 200), csv_row("http_req_failed", 1000, 0),
+    csv_row("http_req_duration", 1005, 800, status="503"), csv_row("http_req_failed", 1005, 1, status="503"),
+    csv_row("http_req_duration", 1008, 0, status="0"), csv_row("http_req_failed", 1008, 1, status="0"),
+    csv_row("dropped_iterations", 1009, 2, name=""),
+    csv_row("http_req_duration", 1012, 150), csv_row("http_req_failed", 1012, 0),
+))
+WINDOWED = json.dumps({"verdict": {"passed": True, "reasons": []}, "changes": {"unanswered": 0},
+                       "window": {"started_at_ms": 1000000, "ended_at_ms": 1010000}})
 CONSISTENT = "##VERIFY exit=0\n [OK] the generated data is consistent\n"
 
 
@@ -388,13 +419,75 @@ class Z2(Cluster):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertNotIn("writes-restore WRITES_INITIAL", result.stderr)
 
+    def test_the_writes_go_on_with_the_refresh_token_the_snapshot_renewed_and_it_never_leaves_the_pod(self):
+        # The refresh token of make writes-token expires 15 min after its issue; the snapshot of a large sample takes longer, while
+        # the session renewed in writes-snapshot.js lives on (Keycloak rotates the refresh token): writes.js starts with that one.
+        result = self.writes("z2", WRITE_RATE="2")
+        self.assertEqual(0, result.returncode, result.stderr)
+        pod = (self.tmp / "out/z2-pod.sh").read_text()
+        self.assertIn("SNAPSHOT_FILE=/w/initial.json REFRESH_FILE=/w/refresh k6 run", pod)
+        refresh = pod.index('ADMIN_REFRESH_TOKEN="$(cat /w/refresh)"')
+        self.assertLess(pod.index("[ -s /w/refresh ]"), pod.index(": > /w/snapshot-ready"), "no permit without the renewed token")
+        self.assertLess(pod.index("rm -f /w/refresh"), pod.index("k6 run --quiet writes.js"))
+        self.assertLess(refresh, pod.index("k6 run --quiet writes.js"))
+        self.assertFalse(any("/w/refresh" in call for call in self.kubectl()), "the token is never copied out of the pod")
+
+    def test_reads_of_the_store_run_beside_the_writes_and_are_split_into_the_windows_of_the_writes(self):
+        self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": WINDOWED, "reads.csv.gz": READS_CSV, "reads.json": "{}"})
+        result = self.writes("z2", WRITE_RATE="2", READS_RATE="15", READS_BEFORE="90", READS_AFTER="60")
+        self.assertEqual(0, result.returncode, result.stderr)
+        pod = (self.tmp / "out/z2-pod.sh").read_text()
+        start = pod.index("STEADY_RATE=15 CHECKOUT_VUS=0")
+        self.assertLess(pod.index("##FAILED permit"), start, "the reads start only after the permit")
+        self.assertIn("MIX=home:10,category:35,product:35,search:20", pod)
+        self.assertIn("--out csv=/w/reads.csv.gz steady.js", pod[start:])
+        self.assertLess(pod.index("sleep 90"), pod.index("k6 run --quiet writes.js"))
+        self.assertLess(pod.index("k6 run --quiet writes.js"), pod.index("sleep 60"))
+        self.assertLess(pod.index("sleep 60"), pod.index('kill -TERM "$reads"'))
+        windows = json.loads((self.tmp / "out/reads-windows.json").read_text())
+        self.assertEqual([2, 3, 1], [windows[w]["requests"] for w in ("before", "during", "after")])
+        self.assertEqual({"failed": 2, "status_5xx": 1, "no_answer": 1, "dropped_iterations": 2},
+                         {k: windows["during"][k] for k in ("failed", "status_5xx", "no_answer", "dropped_iterations")})
+        self.assertIn("reads", (self.tmp / "out/run-parameters.txt").read_text())
+
+    def test_reads_without_a_result_fail_the_run_but_not_its_restore(self):
+        self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": WINDOWED})
+        result = self.writes("z2", WRITE_RATE="2", READS_RATE="15")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the reads beside the writes have no result", result.stderr)
+        self.assertNotIn("writes-restore", result.stderr)
+
+    def test_a_mix_of_reads_that_writes_or_a_wrong_setting_is_refused_before_anything_is_created(self):
+        for variables in ({"READS_RATE": "15", "READS_MIX": "cart:10,product:90"}, {"READS_RATE": "15", "READS_MIX": "product"},
+                          {"READS_RATE": "x"}, {"READS_RATE": "15", "READS_BEFORE": "1.5"}):
+            with self.subTest(variables=variables):
+                shutil.rmtree(self.tmp / "stub")
+                (self.tmp / "stub").mkdir()
+                result = self.writes("z2", WRITE_RATE="2", **variables)
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertTrue(self.created_nothing())
+                self.assertTrue(self.secret_deleted())
+
+    def test_the_resources_and_the_queues_are_sampled_while_the_pod_runs(self):
+        result = self.writes("z2", WRITE_RATE="2")
+        self.assertEqual(0, result.returncode, result.stderr)
+        top = (self.tmp / "out/top.log").read_text()
+        self.assertIn("pod-x 120m 300Mi", top)
+        self.assertIn("node-x 120m 300Mi", top)
+        self.assertIn("indexing  3", (self.tmp / "out/queues.log").read_text())
+        self.assertIn("exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats", self.kubectl())
+
     def test_the_deadline_of_the_k6_job_covers_every_stage_of_its_pod(self):
+        self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": WINDOWED, "reads.csv.gz": READS_CSV, "reads.json": "{}"})
         # The bounds of the stages: the start, the setup and maxDuration of writes-snapshot.js, the permit, the setup and maxDuration
         # of writes.js with its restore (load/writes.js, lib/restore.js), hold_results.
-        def bound(seconds=60, freshness=120, write=60, check=120, sample=40, permit=300):
-            return 300 + 900 + 60 + permit + 600 + (seconds + freshness + write + check + 300 + check + 30 * sample) + 600
+        def bound(seconds=60, freshness=120, write=60, check=120, sample=40, permit=300, reads=0):
+            return 300 + 900 + 60 + permit + 600 + (seconds + freshness + write + check + 300 + check + 30 * sample) + 600 + reads
         for variables, expected in (
             ({}, bound()),
+            # The reads beside the writes: their setup (5 min of lib/http.js), the time before and after the writes, their stop.
+            ({"READS_RATE": "15", "READS_BEFORE": "90", "READS_AFTER": "60"}, bound(reads=300 + 90 + 60 + 60)),
+            ({"READS_RATE": "15"}, bound(reads=300 + 120 + 120 + 60)),
             ({"WRITE_SECONDS": "1800", "WRITE_SAMPLE": "100", "CHECK_TIMEOUT_SECONDS": "600", "FRESHNESS_TIMEOUT_SECONDS": "30.5",
               "WRITE_TIMEOUT_SECONDS": "0.2", "WRITES_PERMIT_WAIT": "120"},
              bound(seconds=1800, freshness=31, write=1, check=600, sample=100, permit=120)),
@@ -417,6 +510,7 @@ class Z2(Cluster):
                            "settings.checkTimeoutSeconds +\n  300 +\n  (settings.restore ? restoreBudgetSeconds"]),
             ("lib/write-sample.js", ["Math.floor(number('WRITE_SAMPLE', 40))"]),
             ("writes-snapshot.js", ["setupTimeout: '15m'", "maxDuration: '1m'"]),
+            ("lib/http.js", ["setupTimeout: '5m'"]),
             ("lib/restore.js", ["return checkTimeoutSeconds + 30 * variants;"]),
             ("writes-restore.js", ["number('CHECK_TIMEOUT_SECONDS', 120)", "checkTimeoutSeconds) + 120}s"]),
         ):
@@ -716,13 +810,15 @@ class Boundaries(Cluster):
                 self.assertEqual(0, result.returncode, result.stderr)
         for call in self.kubectl():
             verb = call.split()[0]
-            self.assertIn(verb, ("get", "create", "apply", "delete", "exec", "logs"), call)
+            self.assertIn(verb, ("get", "create", "apply", "delete", "exec", "logs", "top"), call)
             if verb == "delete":
                 targets = call.split()[1:]
                 self.assertTrue(targets[:2] == ["secret", "perf-writes-token"]
                                 or all(t.startswith(("job/perf-writes-", "configmap/perf-writes-", "--")) for t in targets), call)
             if verb == "exec":
-                self.assertTrue(call.split()[1].startswith("job/perf-writes-"), call)
+                # Its own pods, and the reading of the queues in worker-commands only.
+                self.assertTrue(call.split()[1].startswith("job/perf-writes-")
+                                or call == "exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats", call)
         for job in self.jobs():
             self.assertTrue(job["metadata"]["name"].startswith("perf-writes-"), job["metadata"]["name"])
 
@@ -855,6 +951,26 @@ class Check(unittest.TestCase):
                        {"changes": {"unanswered": True}}, [], None):
             with self.subTest(broken=broken):
                 self.assertIsNone(writes_check.unanswered_of(broken))
+
+    def test_the_window_of_the_writes_is_read_or_unknown(self):
+        self.assertEqual((1000000, 1010000), writes_check.window_of(json.loads(WINDOWED)))
+        for broken in ({}, {"window": {}}, {"window": {"started_at_ms": 5, "ended_at_ms": 4}},
+                       {"window": {"started_at_ms": None, "ended_at_ms": 4}}, {"window": {"started_at_ms": True, "ended_at_ms": 4}}, []):
+            with self.subTest(broken=broken):
+                self.assertIsNone(writes_check.window_of(broken))
+
+    def test_the_reads_are_split_into_before_during_and_after_the_writes(self):
+        windows = writes_check.read_windows(READS_CSV.splitlines(keepends=True), 1000000, 1010000)
+        self.assertEqual({"requests": 2, "failed": 0, "seconds": 10}, {k: windows["before"][k] for k in ("requests", "failed", "seconds")})
+        self.assertEqual({"product": {"requests": 1, "p95_ms": 100.0}, "category": {"requests": 1, "p95_ms": 300.0}},
+                         windows["before"]["flows"])
+        during = windows["during"]
+        self.assertEqual({"p50": 200.0, "p95": 800.0, "p99": 800.0, "max": 800.0}, during["duration_ms"])
+        self.assertEqual(0.3, during["per_second"])
+        self.assertEqual(1, windows["after"]["requests"])
+        empty = writes_check.read_windows(CSV_HEAD.splitlines(keepends=True), 1000000, 1010000)
+        self.assertEqual({"requests": 0, "duration_ms": None, "per_second": None},
+                         {k: empty["during"][k] for k in ("requests", "duration_ms", "per_second")})
 
     def test_a_snapshot_is_summed_up_or_refused(self):
         self.assertEqual(f"2 {hashlib.sha256(SNAPSHOT).hexdigest()}", writes_check.snapshot_summary(SNAPSHOT)[0])

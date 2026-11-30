@@ -34,7 +34,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `smoke.js` | jedna iteracja każdego scenariusza, progi: wszystkie sprawdzenia, brak błędów, 1 zamówienie z rozpoczętą płatnością |
 | `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
-| `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem”; `LOG_ORDERED=1`: każde złożone zamówienie wypisuje do logu wiersze `ordered-product <productId> <slug>` (wejście `index-check.js`) |
+| `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json` (`STEADY_RESULT`); `CHECKOUT_VUS=0` bez kasy (odczyty obok zapisów na serwerze); pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem”; `LOG_ORDERED=1`: każde złożone zamówienie wypisuje do logu wiersze `ordered-product <productId> <slug>` (wejście `index-check.js`) |
 | `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
 | `sitemap-cold-cut.sh` | czas cięcia granic mapy strony (`DbalSitemapProductSource::boundaries`, jedno zapytanie poza żądaniem, bez HTTP i bez zapisu wersji): kilka przebiegów i skrót identyfikatorów do porównania przed i po zmianie cięcia (PERF-7); `COMPOSE_PROJECT_NAME=<projekt> sh load/sitemap-cold-cut.sh` |
 | `panel.sh` | `make load-panel`: jedno polecenie dla W7 i P4: token administratora, mieszanka z danych, k6, trzy przebiegi, raport |
@@ -43,7 +43,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | `panel_mix.py` | mieszanka żądań panelu z danych przez API (klasy: listy, strony głębokie, frazy według częstości, kategorie według rozmiaru, kombinacje, zamówienia, klienci, kody, dashboard) |
 | `panel_report.py` | mediana przebiegów i rozrzut, werdykt względem W7, różnica z panelem i bez dla P4, obciążenie PostgreSQL |
 | `writes.js`, `writes.sh` | scenariusz zapisów: zmiany cen i przyjęcia stanu przez API panelu w modelu otwartym, świeżość indeksu (W16) i kontrola zgodności (W13); wynik: `writes.json` |
-| `writes-snapshot.js` | wartości początkowe próby scenariusza zapisów (wariant, produkt, cena i jej wersja, stan fizyczny i jego wersja, rezerwacja, dostępność) do `SNAPSHOT_FILE` przed pierwszym zapisem; niczego nie zapisuje w sklepie |
+| `writes-snapshot.js` | wartości początkowe próby scenariusza zapisów (wariant, produkt, cena i jej wersja, stan fizyczny i jego wersja, rezerwacja, dostępność) do `SNAPSHOT_FILE` przed pierwszym zapisem; `REFRESH_FILE`: najnowszy token odświeżania dla `writes.js` w tym samym podzie; niczego nie zapisuje w sklepie |
 | `writes-restore.js` | wznowienie przywracania z pliku wartości początkowych (`WRITE_SNAPSHOT`): cena i stan fizyczny każdego wariantu z powrotem, potem kontrola bazy i indeksu; wariant równy wartościom początkowym nie dostaje zapisu, więc można go powtarzać |
 | `index-check.js` | zgodność indeksu z bazą dla wariantów produktów z pliku `ORDERED_FILE` (oferta z publicznego `/api/v1/product-offers` wobec zapytania wariantu), z ponawianiem do `CHECK_TIMEOUT_SECONDS`; bez tokenu; wynik: `INDEX_CHECK_RESULT` |
 | `admin-token.py` | token odświeżania sesji panelu konta demo lokalnego stosu (do `writes.sh`); Python na hoście, użycie w nagłówku |
@@ -128,7 +128,8 @@ ADMIN_REFRESH_TOKEN="$(python3 load/admin-token.py)" WRITE_RATE=5 WRITE_SECONDS=
 
 Na serwerze scenariusz biegnie z Joba w klastrze przy zamkniętym sklepie, wyłącznie za zgodą właściciela na ten przebieg:
 `make -C infra/k8s writes WRITES_PART=z2` (zapisy z wartościami początkowymi, przywróceniem i kontrolą końcową)
-i `make -C infra/k8s writes-restore` (wznowienie przywracania); opis i zmienne przy celach i w nagłówku
+i `make -C infra/k8s writes-restore` (wznowienie przywracania); próba proporcjonalna do tempa (`WRITE_SAMPLE` ≈ tempo × 20 s,
+spec, D8), odczyty sklepu obok zapisów z `READS_RATE` (R14); opis i zmienne przy celach i w nagłówku
 `infra/k8s/scripts/writes.sh`, wymagania w `docs/features/perf-writes/spec.md`.
 
 `API_URL` musi prowadzić do samego API (host `api` ingressu omija Varnisha); zapytanie wariantu z nagłówkiem `X-Cache`, `Age`

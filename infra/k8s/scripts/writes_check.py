@@ -14,6 +14,12 @@ file outside the repository is not in that container. Standard library only; tes
   snapshot                   R4: the file of writes-snapshot.js on stdin; prints `<variants> <sha256>`, or the problem and exits 1
   unanswered                 writes.json on stdin: prints changes.unanswered (the writes without an answer, which the API may
                              still save after the restore), or exits 1 when it is not a count
+  window                     writes.json on stdin: prints `<started> <ended>`, the window of the writes in ms since the epoch
+                             (from the first write to the last answer), or exits 1
+  reads --started --ended    the gzipped CSV output of steady.js beside the writes on stdin: prints its requests split into the
+                             windows before, during and after the writes (JSON: count, rate, failures, 5xx, no answer, dropped
+                             iterations, percentiles of the duration, every flow). The CSV has whole seconds, so a request in the
+                             second of a bound may fall into the window next to it.
   verdict                    a result of k6 (writes.json, restore.json, index-check.json) on stdin: prints `passed`, or `not passed:`
                              and the reasons of its verdict, and exits 1
   k6-job --name --config --deadline [--token] [--out]
@@ -32,6 +38,8 @@ CronJobs and active_jobs of shop-closed.sh then see them as Jobs of their own, w
 """
 
 import argparse
+import csv
+import gzip
 import datetime
 import hashlib
 import json
@@ -136,6 +144,69 @@ def unanswered_of(result):
     return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
 
 
+def window_of(result):
+    """The window of the writes of a result of writes.js, (started, ended) in ms since the epoch, or None."""
+    window = result.get("window") if isinstance(result, dict) else None
+    bounds = (window.get("started_at_ms"), window.get("ended_at_ms")) if isinstance(window, dict) else (None, None)
+    if not all(isinstance(b, (int, float)) and not isinstance(b, bool) and b > 0 for b in bounds):
+        return None
+    return bounds if bounds[0] <= bounds[1] else None
+
+
+def nearest_rank(values, share):
+    """The percentile of sorted values by the nearest rank."""
+    return float(values[max(0, -(-len(values) * share // 100) - 1)])
+
+
+def read_windows(lines, started, ended):
+    """The requests of the scenario read_steady (k6 CSV rows) before, during and after the window of the writes [started, ended] in
+    ms. A failed request is one of http_req_failed (409 and 429 are expected answers of the shop, lib/http.js)."""
+    windows = {name: {"durations": [], "failed": 0, "status_5xx": 0, "no_answer": 0, "dropped_iterations": 0, "flows": {}, "seconds": []}
+               for name in ("before", "during", "after")}
+    for row in csv.DictReader(lines):
+        try:
+            at = int(float(row["timestamp"])) * 1000
+            value = float(row["metric_value"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        window = windows["before" if at < started else "during" if at <= ended else "after"]
+        metric = row.get("metric_name")
+        if metric == "dropped_iterations":
+            window["dropped_iterations"] += int(value)
+        if row.get("scenario") != "read_steady":
+            continue
+        window["seconds"].append(at // 1000)
+        if metric == "http_req_failed" and value >= 1:
+            window["failed"] += 1
+        if metric == "http_req_duration":
+            window["durations"].append(value)
+            window["flows"].setdefault(row.get("name") or "-", []).append(value)
+            status = row.get("status") or "0"
+            if status.startswith("5"):
+                window["status_5xx"] += 1
+            elif status == "0":
+                window["no_answer"] += 1
+    result = {}
+    for name, window in windows.items():
+        seconds = {"before": (started // 1000 - min(window["seconds"])) if window["seconds"] else 0,
+                   "during": (ended - started) / 1000,
+                   "after": (max(window["seconds"]) - ended // 1000) if window["seconds"] else 0}[name]
+        durations = sorted(window["durations"])
+        result[name] = {
+            "seconds": seconds,
+            "requests": len(durations),
+            "per_second": round(len(durations) / seconds, 2) if durations and seconds > 0 else None,
+            "failed": window["failed"],
+            "status_5xx": window["status_5xx"],
+            "no_answer": window["no_answer"],
+            "dropped_iterations": window["dropped_iterations"],
+            "duration_ms": {"p50": nearest_rank(durations, 50), "p95": nearest_rank(durations, 95), "p99": nearest_rank(durations, 99),
+                            "max": durations[-1]} if durations else None,
+            "flows": {flow: {"requests": len(values), "p95_ms": nearest_rank(sorted(values), 95)} for flow, values in window["flows"].items()},
+        }
+    return result
+
+
 def own_job(job, name, deadline):
     meta = job["metadata"]
     meta["name"] = name
@@ -215,6 +286,10 @@ def main():
     sub.add_parser("snapshot")
     sub.add_parser("verdict")
     sub.add_parser("unanswered")
+    sub.add_parser("window")
+    reads = sub.add_parser("reads")
+    reads.add_argument("--started", type=int, required=True)
+    reads.add_argument("--ended", type=int, required=True)
     k6 = sub.add_parser("k6-job")
     k6.add_argument("--name", required=True)
     k6.add_argument("--config", required=True)
@@ -236,6 +311,13 @@ def main():
             fail(problem)
         print(summary)
         return
+    if args.command == "reads":
+        try:
+            with gzip.open(sys.stdin.buffer, "rt", newline="") as lines:
+                print(json.dumps(read_windows(lines, args.started, args.ended), indent=2))
+        except (OSError, EOFError, csv.Error) as error:
+            fail(f"the reads are not a gzipped CSV of k6: {error}")
+        return
     try:
         document = json.load(sys.stdin)
     except ValueError as error:
@@ -253,6 +335,12 @@ def main():
         if count is None:
             fail("the result of the writes has no count of the unanswered writes")
         print(count)
+        return
+    if args.command == "window":
+        window = window_of(document)
+        if window is None:
+            fail("the result of the writes has no window of the writes")
+        print(f"{int(window[0])} {int(window[1])}")
         return
     if args.command == "identities":
         problems = identity_problems(document["items"])

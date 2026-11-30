@@ -176,7 +176,9 @@ writes-token:
 # writes WRITES_PART=z2|z1 KUBE_DIR=<directory> WRITES_OUT=<directory outside the repository> with the rates and durations of the part.
 # Only after the consent of the user in the conversation that names the part, the host and the scope; a consent for Z2 is not one for Z1.
 # z2 changes prices and stock through the API of the panel (token of writes-token), copies the initial values first and sets every
-# variant back at the end; z1 places guest orders through the store and checks the orders, the queues and the index after their expiry.
+# variant back at the end (a sample of about rate x 20 s variants, spec D8), with READS_RATE reads of the store beside the writes split
+# into windows before, during and after them, and kubectl top and the queues sampled; z1 places guest orders through the store and
+# checks the orders, the queues and the index after their expiry.
 # Asks for the word tak; refuses while a Job (not a check CronJob) is active or the queues are unhealthy; creates only its own Jobs and
 # ConfigMaps and deletes them. The settings: the header of scripts/writes.sh.
 writes:

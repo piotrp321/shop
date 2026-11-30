@@ -139,6 +139,9 @@ const runErrors = new Counter('run_errors');
 const queryErrors = new Counter('query_errors');
 const finished = new Gauge('run_finished');
 const writeSeconds = new Gauge('write_phase_seconds');
+// The window of the writes in ms since the epoch, from the first write to the last answer: the reads beside them are split by it.
+const windowStart = new Gauge('writes_window_start_ms');
+const windowEnd = new Gauge('writes_window_end_ms');
 
 // The writes, the check and the restore finish within this; the setup reads a bounded number of products.
 const maxSeconds =
@@ -569,6 +572,7 @@ class Run {
     }
     const start = Date.now();
     this.start = start;
+    windowStart.add(start);
     this.endAt = start + settings.seconds * 1000;
     const probes = this.data.variants.filter((variant) => variant.part === 'price_probe');
     // A task that fails stops the others and is thrown only once every one of them ended: no write is in flight after go.
@@ -577,6 +581,7 @@ class Run {
     );
     // From the first write to the last answer (of a write or of a freshness query).
     writeSeconds.add((Date.now() - start) / 1000);
+    windowEnd.add(Date.now());
     this.rateFigures();
     await this.check();
     finished.add(1);
@@ -674,6 +679,8 @@ export function handleSummary(summary) {
       token_renewals: { background: countOf(summary, 'token_renewals{kind:background}'), blocking: countOf(summary, 'token_renewals{kind:blocking}') },
       duration: { price_change: trendOf(summary, 'http_req_duration{name:price_change}'), receipt: trendOf(summary, 'http_req_duration{name:receipt}') },
     },
+    // null when the writes did not end (interrupted).
+    window: { started_at_ms: gauge(summary, 'writes_window_start_ms'), ended_at_ms: gauge(summary, 'writes_window_end_ms') },
     freshness: {
       price: trendOf(summary, 'freshness_price'),
       availability: trendOf(summary, 'freshness_availability'),

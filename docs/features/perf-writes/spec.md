@@ -29,6 +29,7 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
 | R11 | Z1, W13: po fazie wygaśnięcia indeks zgodny z bazą dla wszystkich wariantów produktów zamówionych w przebiegu: oferta z bazy (`/api/v1/product-offers`) wobec zapytania wariantu w indeksie, z ponawianiem do limitu. Kolejki: `app:messaging:check` przed i po; nowa wiadomość w `failed` albo stojąca kolejka to niezgodność. Sama pusta `failed` zaraz po przebiegu nic nie dowodzi, bo `events` ponawia do ok. 26 min | test jednostkowy porównania; test lokalny |
 | R12 | Okno pomiaru: cel odmawia bez zmian (poza usunięciem Secretu), gdy w przestrzeni działa inny Job niż CronJoby kontrolne (jak `measure`), pyta o `tak` po wypisaniu zakresu i odmawia, gdy `app:messaging:check` przed przebiegiem nie daje zdrowych kolejek. Z1 kończy się dopiero po fazie wygaśnięcia, więc fala anulowań nie trafia w następny pomiar | `test_writes.py` |
 | R13 | Wyniki odtwarzalne: `run-parameters.txt` (rewizja, liczba zmienionych plików narzędzi, skróty skryptów, wszystkie ustawienia, bez tokenu), manifest każdego Joba (`*-job.json`, z tokenem tylko jako odwołaniem), skrypt poda, pełny log Joba k6 skopiowany z poda, logi kontroli kolejek i `demo-data:verify`, `initial.json`, `writes.json`, `restore.json`; Z1: `ordered.txt`, `violations-new.txt`, `index-check.json` | `test_writes.py` (pliki istnieją, brak tokenu) |
+| R14 | Z2 z `READS_RATE`: odczyty sklepu (`steady.js`, tylko rodzaje odczytu z `READS_MIX`, bez koszyka i kasy, `CHECKOUT_VUS=0`) biegną w tym samym podzie od `READS_BEFORE` s przed pierwszym zapisem do `READS_AFTER` s po ostatniej odpowiedzi i kończą się sygnałem TERM. `reads-windows.json` dzieli je na okna przed, w trakcie i po zapisach (okno zapisów z `writes.json`): liczba i tempo żądań, błędy (`http_req_failed`), 5xx, brak odpowiedzi, porzucone iteracje generatora, p50, p95, p99 i maksimum czasu, p95 każdego przepływu. Brak tego wyniku oznacza przebieg niezaliczony, ale przywrócenie nie jest kwestionowane. W trakcie przebiegu cel próbkuje `kubectl top` podów i węzłów (`top.log`, co 15 s) i `messenger:stats` w `worker-commands` (`queues.log`, co 30 s; `exec` tylko do odczytu) | `test_writes.py` (skrypt poda: odczyty dopiero po zezwoleniu, przed i po zapisach, TERM; podział na okna z pliku CSV atrapy; odmowa rodzaju zapisującego i błędnych ustawień przed utworzeniem czegokolwiek; próbki zasobów i kolejek; limit czasu Joba z odczytami) |
 
 ## Decyzje
 
@@ -42,7 +43,10 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   testowe z `create-admin`. Zmiany zapisują się w historii pod tym kontem.
 - **D2. Przywracanie i weryfikacja w tym samym procesie k6 co zapisy.** Token odświeżania wygasa 15 min po wydaniu.
   `revokeRefreshToken` realmu jest wyłączony, ale stary token traci ważność, choć sesja trwa. Ciągłość ma tylko proces, który
-  odnawia tokeny. Osobny Job przywracania służy wyłącznie do wznowienia po awarii, z nowym tokenem (R7). Odrzucone: przywracanie
+  odnawia tokeny. Dlatego `writes-snapshot.js` przekazuje `writes.js` w podzie swój najnowszy token odświeżania (`REFRESH_FILE`,
+  plik `/w/refresh` w `emptyDir` poda, usuwany przed startem `writes.js`, nigdy nie kopiowany ani nie wypisywany). Bez niego pod
+  kończy się przed zezwoleniem, bez zapisu. Długi snapshot dużej próby nie skraca więc życia sesji zapisów: obowiązuje dopiero
+  maksimum sesji realmu (8 h). Osobny Job przywracania służy wyłącznie do wznowienia po awarii, z nowym tokenem (R7). Odrzucone: przywracanie
   w osobnym Jobie po każdym przebiegu (wymagałoby drugiego logowania właściciela przy każdym przebiegu dłuższym niż 15 min).
   Limit czasu Joba k6 (`activeDeadlineSeconds`) to suma górnych granic etapów poda z ustawień i wartości domyślnych skryptów
   k6 (start, `setup` i `maxDuration` każdego przebiegu, oczekiwanie na zezwolenie, `hold_results`), więc nie przerywa
@@ -68,6 +72,13 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   jak Joby ręczne, a alerty CronJobów ich nie widzą; kontrola zamówień kończy się zawsze powodzeniem, a jej kod wyjścia jest
   w logu (`##VERIFY exit=`), więc naruszenia są wynikiem, nie nieudanym Jobem. Odrzucone: nowe szablony w chartcie (zmiana
   wdrożenia dla narzędzia pomiaru) i własne zasoby Joba (wymaganie: bez zmian zasobów).
+- **D8. Próba Z2 proporcjonalna do tempa: `WRITE_SAMPLE` ≈ `WRITE_RATE` × 20 s**, na różnych losowych produktach (jeden
+  wariant na produkt). Każdy wariant dostaje wtedy średnio jedną zmianę na 20 s. To dłużej niż budżet świeżości W16 (p95 10 s)
+  i dłużej niż zapis z reindeksacją, więc zmiany jednego wariantu nie nakładają się na siebie. Domyślne 40 wariantów przy
+  50 zmianach/s dałoby ponad jedną zmianę na wariant na sekundę: sztuczną konkurencję o te same wiersze (konflikty wersji,
+  zapisy pomijane dla zajętych wariantów, scalanie reindeksacji). Takiego rozkładu nie ma przy 10 mln produktów. Większa
+  próba wydłuża snapshot, kontrolę R5 i przywracanie (sekwencyjnie, około liniowo), które mieszczą się w granicach limitu
+  czasu Joba. Etap A: 5/s, 100 wariantów; etap B: 50/s przez 300 s, 1000 wariantów.
 
 ## Przebieg celów
 
@@ -77,7 +88,8 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   `kubectl create secret generic perf-writes-token --from-file=refresh=/dev/stdin`. Pod i ConfigMap są usuwane zawsze,
   Secret przy nieudanym logowaniu. Wiek Secretu `writes` liczy z jego `creationTimestamp`.
 - `writes WRITES_PART=z2` (agent, po zgodzie): sprawdza, że Secret istnieje i ma najwyżej 5 min (token odświeżania
-  traci ważność 15 min po wydaniu, a drugi proces k6 startuje z tym samym tokenem po zapisie wartości początkowych); inaczej
+  traci ważność 15 min po wydaniu, a `writes-snapshot.js` loguje się nim na starcie; `writes.js` dostaje od niego token
+  odnowiony, D2); inaczej
   odmawia, usuwa Secret i prosi o nowy token. Po `tak` uruchamia `app:messaging:check`, sprawdza wiek Secretu jeszcze raz,
   tworzy Job k6 z `writes-snapshot.js`, czeka na `initial.json`, kopiuje go, sprawdza (JSON, warianty, sha256 wobec pliku
   w podzie) i daje pozwolenie.
@@ -144,6 +156,11 @@ Do sprawdzenia:
   e-maile zostają w Mailpit klastra.
 - Promocja obejmująca warianty próby albo zamówienie klienta w trakcie Z2 blokują przywrócenie tych wariantów (R6)
   i kończą przebieg kodem błędu. Sklep jest zamknięty, a Z1 i Z2 nie biegną równocześnie.
+- Utrata poda w trakcie (usunięcie, awaria, restart węzła): Job ma `backoffLimit` 0 i `restartPolicy: Never`, więc nie ma
+  drugiego poda ani powtórzonych zapisów. `emptyDir` ginie razem z podem, ale `initial.json` jest w `WRITES_OUT` przed
+  pierwszym zapisem (R4). Cel kończy się brakiem wyniku przywrócenia i poleceniem wznowienia (nowy `writes-token`, potem
+  `writes-restore`, R7). Utrata połączenia z hostem celu nie przerywa poda: sam przywraca próbkę, a `writes-restore`
+  potwierdza wynik albo dokańcza przywracanie.
 - Zapis, którego odpowiedź nie dotarła w limicie klienta, może zostać zatwierdzony po przywróceniu, także po jego
   weryfikacji końcowej. Przywracanie tego nie zapobiega: cel podaje wtedy liczbę takich zapisów i polecenie
   `writes-restore` do powtórzenia później, które wykryje niezgodność i ją cofnie.

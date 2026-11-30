@@ -5,12 +5,15 @@
 // nothing to the shop.
 //
 //   SNAPSHOT_FILE (required)           the file of the initial values (JSON), e.g. /w/initial.json
+//   REFRESH_FILE                       when set, the newest refresh token of the session is written there for writes.js: the
+//                                      token it started with expires 15 min after it was issued, the renewed session lives on.
+//                                      Never in the snapshot, the output or the log.
 //   WRITE_RATE, WRITE_SAMPLE, WRITE_UNSTOCKED_SHARE, WRITE_PRICE_PROBES, WRITE_DISCOVER_PRODUCTS   as in writes.js
 //   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN   lib/admin.js
 //
 // Exit code (k6): 0 the file written; 107 not (no or a refused token, not an administrator, the API not answering, an empty
 // sample, a variant whose state cannot be read or changed while it was read). The session is not logged out: writes.js goes on
-// with the same refresh token.
+// with its newest refresh token (REFRESH_FILE).
 import { PanelSession } from './lib/admin.js';
 import { number, text } from './lib/env.js';
 import { readStates } from './lib/restore.js';
@@ -20,6 +23,7 @@ import { requireAdministrator, sampleSettings, sampleVariants } from './lib/writ
 const settings = sampleSettings();
 const rate = number('WRITE_RATE');
 const snapshotFile = text('SNAPSHOT_FILE');
+const refreshFile = __ENV.REFRESH_FILE || '';
 
 export const options = {
   scenarios: { snapshot: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: '1m' } },
@@ -56,18 +60,20 @@ export function setup() {
     throw new Error(`the initial values are not complete: ${invalid.join('; ')}`);
   }
   console.log(`snapshot: ${variants.length} variants of the run ${runId} in ${((Date.now() - started) / 1000).toFixed(1)} s`);
-  return snapshot;
+  // Only handleSummary sees the setup data: the token goes to REFRESH_FILE there and is cut from the snapshot.
+  return { snapshot, refresh: session.refreshToken };
 }
 
 export default function () {}
 
 export function handleSummary(summary) {
-  const snapshot = summary.setup_data;
+  const snapshot = summary.setup_data && summary.setup_data.snapshot;
   if (!snapshot || !Array.isArray(snapshot.variants)) {
     return { stdout: '\nSnapshot: NOT written (the setup failed, the reason is above)\n' };
   }
   return {
     stdout: `\nSnapshot: ${snapshot.variants.length} variants of the run ${snapshot.runId} written to ${snapshotFile}\n`,
     [snapshotFile]: JSON.stringify(snapshot, null, 2),
+    ...(refreshFile ? { [refreshFile]: summary.setup_data.refresh } : {}),
   };
 }
