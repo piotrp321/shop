@@ -1,7 +1,5 @@
 .PHONY: e2e e2e-check e2e-agent lighthouse
 
-CI_AFTER_E2E += lighthouse
-
 # Extra `docker compose run` flags for the e2e targets; CI passes -T (no terminal).
 E2E_FLAGS ?=
 # `--build` keeps the e2e image in step with e2e/package-lock.json (cached when nothing changed). CI builds the image

@@ -42,8 +42,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/store <cel>`:
 - `check-isr-memory-cache` – na buildzie produkcyjnym z danymi (`make seed`) odwiedza strony produktów i unikalne
   nieistniejące slugi, aż wpisy przepełnią limit cache ISR (`scripts/check-isr-memory-cache.mjs`, ok. 1–2 min); kod 1,
   gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik albo najstarszy wpis nie został wypchnięty, kod 2,
-  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). CI
-  uruchamia go po E2E (`CI_AFTER_E2E`).
+  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). Nie biegnie
+  w standardowym CI: `make store-checks` (`store-checks.yml`) przed wdrożeniem i na żądanie.
 
 Klienta API generuje `make api-client` z katalogu głównego.
 

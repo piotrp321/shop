@@ -125,6 +125,13 @@ artefaktów brakuje albo są niekompletne, CI używa statycznych wag z repozytor
 podsumowaniu. Nowy plik bez historii dostaje medianę. Wagi statyczne są aktualizowane skryptem; test sprawdza, że
 nieaktualne wagi dają ostrzeżenie w raporcie, nie błąd.
 
+D12. **Lighthouse i `check-isr-memory-cache` poza standardowym CI (decyzja właściciela).** Oba sprawdzenia biegły po testach
+E2E na shardzie 4 (ok. 114 s i 75 s z 221 s kroku `ci-after-e2e`). Biegną teraz tylko przed wdrożeniem i na żądanie:
+workflow `store-checks.yml` (`workflow_call` z `deploy.yml`, od którego zależy `deploy`, i `workflow_dispatch`), który stawia
+stos z buildem produkcyjnym, sieje dane i woła `make store-checks`. Bez wykrywania zakresu zmian. K6 smoke, trasy robots
+i sitemap, testy `init-env.sh` i audyty zależności zostają w standardowym CI. Przyjęte: regresja wyniku SEO albo cache ISR
+wychodzi dopiero przed wdrożeniem albo przy ręcznym uruchomieniu.
+
 D10. **Wykrywanie regresji: jeden skrypt, bez nowej usługi.**
 - `.github/scripts/ci-budget.py` (testy: `test_ci_budget.sh`, jak pozostałe skrypty w tym katalogu) działa w **osobnym,
   niewymaganym jobie `ci-report`** z `needs: [checks, e2e]` i `if: always()`; job `checks` czeka tylko na `scope` i
