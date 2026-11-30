@@ -19,7 +19,9 @@
 #   MEASURE_RATES="2 5 10 20 40"   requests per second of the open steps of the product pages (an address is used once); set but empty: no step
 #   MEASURE_LISTING_RATES="1 2 4 8 16"   the same for the listings of MEASURE_LISTING_KINDS; set but empty: no step
 #   MEASURE_LISTING_KINDS=leaf,leaf_filter   the kinds of listing of the open steps and of the background of the burst, comma separated, of the
-#                             kinds of load/baseline.py (home, home_deep, department, department_deep, leaf, leaf_filter, phrase, phrase_deep, phrase_filter)
+#                             kinds of load/baseline.py (home, home_deep, department, department_deep, leaf, leaf_filter, phrase, phrase_deep, phrase_filter);
+#                             a kind with few different addresses (home: 1, leaf and department: one per category) alone cannot fill a long
+#                             or fast step once the earlier lists took its addresses: the step then fails (no list of the size it needs)
 #   MEASURE_TARGET=           api (Varnish and the API alone) or store (the shop, which calls the API) for the open steps, the burst and its
 #                             background; empty: both, every address of a listing once through each (the default before the variable existed)
 #   MEASURE_BURST_KINDS=      the kinds of the addresses of the burst (the kinds above and product); empty: all, products included

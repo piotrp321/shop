@@ -8,9 +8,10 @@
 # only after the consent of the user in the conversation that names the operation and the host (no `tak`: nothing is lost).
 # Steps, each a failure with a message and exit code 1 when it does not hold:
 #   1. GET /_alias/products: the alias exists and is on exactly one index;
-#   2. GET /products/_stats/request_cache (read only): prints the counters of the request cache of the index since the last clear or
-#      the start of Elasticsearch (memory, evictions, hits, misses: the line `request_cache before the clear`), so a measurement run
-#      between two clears has the hits and misses of the request cache of its own requests; an answer without the counters is a failure;
+#   2. GET /products/_stats/request_cache (read only): prints the counters of the request cache of the index (the line `request_cache
+#      before the clear`): the memory in use, and the evictions, hits and misses counted since the shards of the index started, which a
+#      clear does not reset; the hits and misses of a measurement run between two clears are the difference of the two printouts. An
+#      answer without the counters is a failure;
 #   3. POST /products/_cache/clear?request=true: HTTP 200, no `error`, and in `_shards` a total above 0 and no failed shard.
 #
 # Usage: search-cache-clear.sh <user@address>      Environment: SSH_OPTS

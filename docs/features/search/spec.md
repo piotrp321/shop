@@ -671,8 +671,9 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
 
 - Odczyty: narzędzie PERF-0 (`load/baseline.py`: tryby `single`, `open`, `burst`) z mieszanką adresów zapisaną
   z wynikiem, ta sama przed i po. Zasoby i CPU usług z Grafana Cloud (metryki kontenerów), liczniki request cache
-  indeksu (pamięć, wyrzucenia, trafienia, chybienia od ostatniego opróżnienia) wypisuje cel opróżniania (niżej) przed
-  opróżnieniem. Bez nowego narzędzia pomiaru odczytów. Na worf.pl `make -C infra/k8s measure` (Job w klastrze, sklep
+  indeksu wypisuje cel opróżniania (niżej) przed opróżnieniem: pamięć oraz wyrzucenia, trafienia i chybienia liczone
+  od startu shardów indeksu (opróżnienie ich nie zeruje), więc trafienia i chybienia przebiegu to różnica dwóch
+  odczytów. Bez nowego narzędzia pomiaru odczytów. Na worf.pl `make -C infra/k8s measure` (Job w klastrze, sklep
   może być zamknięty): każda lista adresów przebiegu pomija adresy list wcześniejszych (`baseline.py urls --exclude`),
   bo adres przeczytany drugi raz byłby ciepły w Varnishu albo w request cache, czego nie pokazuje żaden nagłówek;
   `MEASURE_TARGET` mierzy osobno API (Varnish i API) i sklep przy tych samych rodzajach listingów
