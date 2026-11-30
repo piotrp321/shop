@@ -191,8 +191,9 @@ płatności demo.
   5 s na żądanie (`AbortSignal.timeout` w kliencie API), bez ponowień. Mapa strony go nie ma: czyta ją robot, mapa jest
   cała albo 503, a jej duże strony nie mieszczą się w budżecie strony.
 - Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
-- Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów:
-  nie JSON albo JSON bez `items`, `facets` i liczb strony) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
+- Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów
+  z kontraktu OpenAPI w polach, które listing renderuje: liczby strony, produkty ze zdjęciem albo `null`, fasety
+  kategorii, opcji, ceny i dostępności) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
   `unavailable` zamiast wyjątku. Strona wtedy:
   - renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest dostępne);
   - pokazuje w `aria-live` komunikat „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.”;
@@ -201,8 +202,9 @@ płatności demo.
   - ma status 200 (eksp. 5), bez `noindex`, z metadanymi z nazwą kategorii;
   - mieści się na ekranie 375 px;
   - jest dynamiczna, więc nie trafia do cache.
-- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state`: `ok` (lista z ofertami), `degraded` (lista bez
-  ofert po `read_failed`; strona wygląda jak dotąd: produkty bez cen, poziomów i przycisku) albo `unavailable`.
+- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state`: `ok` (lista z ofertami), `degraded` (`read_failed`:
+  brak ofert albo oferty niezgodnej z kontraktem dla choć jednego produktu strony, bo API odpowiada jedną ofertą na
+  każdy żądany produkt; produkty z poprawną ofertą ją pokazują, reszta jest bez ceny, poziomu i przycisku) albo `unavailable`.
   Odpowiedź zdegradowana nie jest sukcesem pomiaru (zasada 8 programu PERF).
 - Błąd drzewa kategorii i strony produktu bez zmian.
 
