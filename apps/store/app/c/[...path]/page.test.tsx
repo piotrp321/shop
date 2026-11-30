@@ -276,3 +276,34 @@ describe("generateMetadata of the category page", () => {
     await expect(generateMetadata(metaProps(["bieganie"]))).rejects.toThrow("STORE_URL");
   });
 });
+
+describe("the category page when the products cannot be loaded now", () => {
+  beforeEach(() => {
+    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+  });
+
+  it("keeps the title and the breadcrumbs, says it in a live region and links to the same address again", async () => {
+    const markup = await html(["bieganie", "buty"], { sort: "cena-rosnaco", page: "2" });
+    expect(markup).toContain('data-catalog-state="unavailable"');
+    expect(markup).toMatch(/<h1[^>]*>Buty<\/h1>/);
+    expect(markup).toContain('href="/c/bieganie"');
+    expect(markup).toMatch(/<p[^>]*role="status"[^>]*>Nie udało się teraz wczytać produktów\. Spróbuj ponownie za chwilę\.<\/p>/);
+    expect(markup).toContain('href="/c/bieganie/buty?sort=cena-rosnaco&amp;page=2"');
+    expect(markup).toContain(">Spróbuj ponownie</a>");
+  });
+
+  it("shows no list, no filters and no pagination", async () => {
+    const markup = await html(["bieganie", "buty"]);
+    expect(markup).not.toContain('data-catalog-state="ok"');
+    expect(markup).not.toContain("<form");
+    expect(markup).not.toContain("1 produkt");
+    expect(markup).not.toContain("<ul");
+  });
+
+  it("is a 200 with the metadata of the category, without noindex", async () => {
+    const metadata = await generateMetadata(metaProps(["bieganie", "buty"]));
+    expect(metadata.title).toBe("Buty | Worf");
+    expect(metadata.robots).toBeUndefined();
+    expect(metadata.alternates).toEqual({ canonical: "http://store.test/c/bieganie/buty" });
+  });
+});

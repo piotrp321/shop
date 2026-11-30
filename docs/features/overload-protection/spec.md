@@ -163,10 +163,12 @@ płatności demo.
 
 ### R2. API: odpowiedź i zdarzenia (D5)
 
-- `SearchUnavailable` → 503 z `Retry-After: 5` i problemem bez szczegółów technicznych. OpenAPI i klienci TS bez
-  zmian.
-- Ten 503 nie trafia do Sentry przy każdym żądaniu. W logu powstaje zdarzenie `search_unavailable` z przyczyną:
-  `timeout`, `connection`, `rejected` (429 Elasticsearcha), `no_slot` (R1) albo `error`. Pozostałe 5xx bez zmian.
+- `SearchUnavailable` listingu → 503 z `Retry-After: 5` i problemem z polskim `detail` („Lista produktów jest chwilowo
+  niedostępna. Spróbuj ponownie za chwilę.”), bez szczegółów technicznych. OpenAPI opisuje nagłówek `Retry-After`
+  odpowiedzi 503; kształt odpowiedzi i klienci TS bez zmian.
+- Ten 503 nie trafia do Sentry: wyjątki `TryAgainLater` (także 503 miejsc awaryjnych panelu) nie są zgłaszane. W logu
+  powstaje zdarzenie `search_unavailable` (`surface` `listing`) z przyczyną: `timeout`, `connection`, `rejected`
+  (429 Elasticsearcha), `unavailable`, `outdated_index`, `no_slot` (R1) albo `error`. Pozostałe 5xx bez zmian.
 
 ### R2a. Limit czasu Redisa limiterów (D15)
 
@@ -180,7 +182,9 @@ płatności demo.
 
 ### R3. Sklep (D4, D7)
 
-- Odczyty przez `API_CATALOG_URL` mają limit czasu (`AbortSignal.timeout`, kandydat 5 s), bez ponowień.
+- Odczyty stron przez `API_CATALOG_URL` (lista, oferty, drzewo, przekierowanie kategorii, produkt) mają limit czasu
+  5 s na żądanie (`AbortSignal.timeout` w kliencie API), bez ponowień. Mapa strony go nie ma: czyta ją robot, mapa jest
+  cała albo 503, a jej duże strony nie mieszczą się w budżecie strony.
 - Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
 - Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
   `unavailable` zamiast wyjątku. Strona wtedy:
@@ -255,7 +259,8 @@ płatności demo.
   w Loki:
   - `search_unavailable` (R2) z przyczyną, także `no_slot`;
   - odmowa miejsca panelu;
-  - w sklepie `catalog_degraded` z rodzajem `unavailable` albo `read_failed` i przyczyną.
+  - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
+    przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
 - Alert `CatalogDegraded` (warning): zdarzenia powyżej progu przez 5 min. Reguła idzie istniejącą synchronizacją;
   jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.

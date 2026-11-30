@@ -2726,9 +2726,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The search service is unavailable, or a token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

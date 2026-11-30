@@ -98,25 +98,28 @@ describe("loadCatalog", () => {
     });
 
     it.each([
-      ["a 503", () => problem(503)],
-      ["a 400", () => problem(400)],
-      ["a response that is not an offer list", () => json({ unexpected: true })],
-    ])("keeps the list without offers and logs the failure on %s", async (_name, failure) => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
+      ["a 503", () => problem(503), "status_503"],
+      ["a 400", () => problem(400), "status_400"],
+      ["a response that is not an offer list", () => json({ unexpected: true }), "body"],
+      [
+        "a request that cannot be sent",
+        () => {
+          throw new TypeError("fetch failed");
+        },
+        "network",
+      ],
+      [
+        "the limit of time",
+        () => {
+          throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+        },
+        "timeout",
+      ],
+    ])("keeps the list without offers and logs catalog_degraded read_failed on %s", async (_name, failure, cause) => {
+      const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi((url) => (url.pathname === "/api/v1/product-offers" ? failure() : okApi(url)));
       expect(await loadCatalog({})).toEqual({ kind: "ok", products: PAGE, offers: {} });
-      expect(log).toHaveBeenCalledOnce();
-      expect(String(log.mock.calls[0][0])).toContain("product-offers");
-    });
-
-    it("keeps the list without offers and logs when the offer request cannot be sent", async () => {
-      const log = vi.spyOn(console, "error").mockImplementation(() => {});
-      stubApi((url) => {
-        if (url.pathname === "/api/v1/product-offers") throw new TypeError("fetch failed");
-        return okApi(url);
-      });
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: PAGE, offers: {} });
-      expect(String(log.mock.calls[0][0])).toContain("fetch failed");
+      expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause, endpoint: "/api/v1/product-offers" }]);
     });
   });
 
@@ -182,16 +185,48 @@ describe("loadCatalog", () => {
     expect(await loadCatalog({ category: "00000000-0000-4000-8000-0000000000ff" })).toEqual({ kind: "unknown-category" });
   });
 
-  it("rethrows a 503 from the API", async () => {
-    stubApi(() => problem(503));
-    await expect(loadCatalog({})).rejects.toThrow(/503/);
+  // The event of the store log (docs/features/overload-protection/spec.md, R5): one JSON line per case.
+  const eventsOf = (log: { mock: { calls: unknown[][] } }) => log.mock.calls.map(([line]) => JSON.parse(String(line)) as Record<string, unknown>);
+
+  it.each([
+    ["a 503", () => problem(503), "status_503"],
+    ["a 500", () => problem(500), "status_500"],
+    ["a 502 of Varnish", () => new Response("<html>Bad Gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } }), "status_502"],
+    ["a 429", () => problem(429), "status_429"],
+    [
+      "a network error",
+      () => {
+        throw new TypeError("fetch failed");
+      },
+      "network",
+    ],
+    [
+      "the limit of time",
+      () => {
+        throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+      },
+      "timeout",
+    ],
+  ])("returns unavailable for %s of the product list, without offers, and logs catalog_degraded once", async (_name, failure, cause) => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = stubApi(failure);
+    expect(await loadCatalog({ q: "buty" })).toEqual({ kind: "unavailable" });
+    expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
+    expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause, endpoint: "/api/v1/products" }]);
   });
 
-  it("rethrows a network error", async () => {
-    stubApi(() => {
-      throw new TypeError("fetch failed");
-    });
-    await expect(loadCatalog({})).rejects.toThrow("fetch failed");
+  it.each([401, 403, 415])("still throws an unexpected %i of the product list (handled by app/error.tsx)", async (status) => {
+    stubApi(() => problem(status));
+    await expect(loadCatalog({})).rejects.toThrow(String(status));
+  });
+
+  it("sends every list read with a signal that is not aborted yet (the limit of time of the client)", async () => {
+    const fetchMock = stubApi(okApi);
+    await loadCatalog({});
+    for (const request of requestsOf(fetchMock)) {
+      expect(request.signal).toBeInstanceOf(AbortSignal);
+      expect(request.signal.aborted).toBe(false);
+    }
   });
 
   it("fails clearly when the catalog API address is not configured, without falling back to the direct one", async () => {

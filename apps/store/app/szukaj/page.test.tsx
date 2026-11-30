@@ -161,3 +161,23 @@ describe("the search page", () => {
     });
   });
 });
+
+describe("the search page when the products cannot be loaded now", () => {
+  beforeEach(() => {
+    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+  });
+
+  it("keeps the title with the phrase, says it in a live region and links to the same search again, without a list", async () => {
+    const markup = renderToStaticMarkup(await SearchPage(props({ q: "buty", kategoria: "bieganie" })));
+    expect(markup).toContain('data-catalog-state="unavailable"');
+    expect(markup).toContain("Wyniki dla „buty”");
+    expect(markup).toMatch(/role="status"[^>]*>Nie udało się teraz wczytać produktów\. Spróbuj ponownie za chwilę\./);
+    expect(markup).toContain('href="/szukaj?q=buty&amp;kategoria=bieganie"');
+    expect(markup).not.toContain("Nieprawidłowy filtr");
+    expect(markup).not.toContain("<form");
+  });
+
+  it("keeps the metadata of the search: titled with the phrase, noindex, follow", async () => {
+    expect(await generateMetadata(metaProps({ q: "buty" }))).toMatchObject({ title: "Wyniki dla „buty” | Worf", robots: { index: false, follow: true } });
+  });
+});

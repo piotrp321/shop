@@ -14,6 +14,8 @@ function pageAfterFirst(raw: string | undefined): number | undefined {
 
 const NOINDEX_FOLLOW = { index: false, follow: true } as const;
 
+const describe = (subject: string | undefined) => (subject ? `Produkty z kategorii ${subject} w sklepie ${STORE_NAME}.` : `Wszystkie produkty w sklepie ${STORE_NAME}.`);
+
 /**
  * Title, description, robots and canonical address shared by the listing pages. An invalid filter and an empty page
  * beyond the range are `noindex`. `subject` is the category name, or `undefined` for the whole catalogue. A refined
@@ -27,10 +29,17 @@ function listingMetadata(catalog: Listing, subject: string | undefined, canonica
     return { title: `Nieprawidłowy filtr | ${STORE_NAME}`, alternates, robots: { index: false } };
   }
 
+  if (catalog.kind === "unavailable") {
+    // The page of the listing that cannot load its products now (R3 of overload-protection): its own title and address,
+    // indexed like the listing, so a crawler that meets it keeps the page.
+    const metadata = { title: `${subject ?? "Wszystkie produkty"} | ${STORE_NAME}`, description: describe(subject), alternates };
+    return refined ? { ...metadata, robots: NOINDEX_FOLLOW } : metadata;
+  }
+
   const { page, items } = catalog.products;
   const metadata: Metadata = {
     title: `${subject ?? "Wszystkie produkty"}${page > 1 ? ` – strona ${page}` : ""} | ${STORE_NAME}`,
-    description: subject ? `Produkty z kategorii ${subject} w sklepie ${STORE_NAME}.` : `Wszystkie produkty w sklepie ${STORE_NAME}.`,
+    description: describe(subject),
     alternates,
   };
   if (refined) return { ...metadata, robots: NOINDEX_FOLLOW };
@@ -70,7 +79,7 @@ export function buildSearchMetadata(result: Listing | { kind: "short-phrase" }, 
   if (result.kind === "short-phrase" || phrase === undefined) {
     return { title: `Wyszukiwanie | ${STORE_NAME}`, robots: NOINDEX_FOLLOW };
   }
-  const { page } = result.products;
+  const page = result.kind === "ok" ? result.products.page : 1;
   return {
     title: `Wyniki dla „${phrase}”${page > 1 ? ` – strona ${page}` : ""} | ${STORE_NAME}`,
     description: `Wyniki wyszukiwania w sklepie ${STORE_NAME}.`,

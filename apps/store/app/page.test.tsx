@@ -307,3 +307,31 @@ describe("Home page", () => {
     });
   });
 });
+
+describe("Home page when the products cannot be loaded now", () => {
+  beforeEach(() => {
+    vi.mocked(loadCatalog).mockResolvedValue({ kind: "unavailable" });
+  });
+
+  it("keeps the hero and the title, says it in a live region and links to the same address again, without a list", async () => {
+    const markup = renderToStaticMarkup(await Home(props()));
+    expect(markup).toContain('data-catalog-state="unavailable"');
+    expect(markup).toContain("Wszystkie produkty");
+    expect(markup).toMatch(/role="status"[^>]*>Nie udało się teraz wczytać produktów\./);
+    expect(markup).toContain('href="/"');
+    expect(markup).not.toContain('data-catalog-state="ok"');
+    expect(markup).not.toContain("<form");
+    expect(loadMenu).toHaveBeenCalled();
+  });
+
+  it("keeps the filters of the address in the link that tries again", async () => {
+    const markup = renderToStaticMarkup(await Home(props({ sort: "cena-malejaco", dostepne: "1" })));
+    expect(markup).toContain('href="/?sort=cena-malejaco&amp;dostepne=1"');
+  });
+
+  it("is a 200 with the metadata of the home page, without noindex", async () => {
+    const metadata = await generateMetadata(metaProps());
+    expect(metadata.title).toBe("Wszystkie produkty | Worf");
+    expect(metadata.robots).toBeUndefined();
+  });
+});
