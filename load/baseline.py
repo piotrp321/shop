@@ -253,13 +253,20 @@ def run(args):
     if not entries:
         fail("no addresses of the given kinds and target")
     base = {"api": urls["api"], "store": urls["store"]}
-    lock, samples = threading.Lock(), []
+    # Counters instead of a list of the samples: a long open run (W9: 54 000 requests) must not keep every sample in memory nor
+    # rescan them at every send. The samples are only in the output file.
+    lock = threading.Lock()
+    counts = {"finished": 0, "failures": 0, "late": 0, "by_status": {}}
     meta = {"mode": args.mode, "started": now(), "planned": None, "sent": 0, "aborted": None, "rate": args.rate, "duration": args.duration}
     clock = time.monotonic()
 
     def record(sample):
+        key = str(sample["status"]) if sample.get("status") else f"error:{sample.get('error', 'unknown')[:40]}"
         with lock:
-            samples.append(sample)
+            counts["finished"] += 1
+            counts["failures"] += 0 if sample["ok"] else 1
+            counts["late"] += 1 if sample.get("late", 0) > 0.1 else 0
+            counts["by_status"][key] = counts["by_status"].get(key, 0) + 1
             out.write(json.dumps(sample, ensure_ascii=False) + "\n")
             out.flush()
 
@@ -281,8 +288,7 @@ def run(args):
                 at = start + i / args.rate
                 time.sleep(max(0.0, at - time.monotonic()))
                 with lock:
-                    failed = sum(1 for s in samples if not s["ok"])
-                    done_count = len(samples)
+                    failed, done_count = counts["failures"], counts["finished"]
                 if done_count >= 20 and failed > 0.2 * done_count:
                     print(f"baseline: stopped after {i} of {count} requests: {failed} of {done_count} finished ones failed (more than 20%)", file=sys.stderr)
                     meta["aborted"] = f"stopped after {i} of {count} requests: {failed} of {done_count} finished ones failed (more than 20%)"
@@ -290,7 +296,17 @@ def run(args):
                 thread = threading.Thread(target=lambda e=entry, a=at: record(fetch(base[e["target"]], e, f"open-{args.rate}", a)))
                 thread.start()
                 threads.append(thread)
-                meta["sent"] = len(threads)
+                meta["sent"] = i + 1
+                if len(threads) >= 200:
+                    # Join the finished ones as the run goes on: under Python 3.13 a finished thread that is never joined keeps
+                    # its stack (about 10 KB), which over a long run is most of the memory of the pod.
+                    alive = []
+                    for t in threads:
+                        if t.is_alive():
+                            alive.append(t)
+                        else:
+                            t.join()
+                    threads = alive
                 meta.setdefault("first_send", time.monotonic())
                 meta["last_send"] = time.monotonic()
             for thread in threads:
@@ -314,16 +330,13 @@ def run(args):
                     thread.join()
                 if round_no + 1 < args.rounds:
                     time.sleep(args.pause)
-    failures = sum(1 for s in samples if not s["ok"])
-    meta["finished"] = len(samples)
+    failures = counts["failures"]
+    meta["finished"] = counts["finished"]
     if args.mode != "open":
-        meta["sent"] = len(samples)
+        meta["sent"] = counts["finished"]
     meta["failures"] = failures
-    meta["by_status"] = {}
-    for s in samples:
-        key = str(s["status"]) if s.get("status") else f"error:{s.get('error', 'unknown')[:40]}"
-        meta["by_status"][key] = meta["by_status"].get(key, 0) + 1
-    meta["late_over_100ms"] = sum(1 for s in samples if s.get("late", 0) > 0.1)
+    meta["by_status"] = counts["by_status"]
+    meta["late_over_100ms"] = counts["late"]
     meta["wall_seconds"] = round(time.monotonic() - clock, 1)
     if meta.get("first_send") is not None and meta["sent"] > 1 and meta["last_send"] > meta["first_send"]:
         meta["achieved_send_rate"] = round((meta["sent"] - 1) / (meta["last_send"] - meta["first_send"]), 2)
@@ -333,7 +346,7 @@ def run(args):
         meta["aborted"] = f"sent {meta['sent']} of {meta['planned']} planned requests"
     with open(args.out + ".meta.json", "w") as file:
         json.dump(meta, file)
-    print(f"{len(samples)} samples, {failures} failures, written to {args.out}")
+    print(f"{counts['finished']} samples, {failures} failures, written to {args.out}")
     if meta["aborted"]:
         print(f"baseline: ABORTED: {meta['aborted']}")
     sys.exit(1 if failures or meta["aborted"] else 0)

@@ -548,3 +548,69 @@ class Exclusion(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OpenModeMemory(unittest.TestCase):
+    """baseline.py run --mode open keeps its memory flat over a long run: a finished request thread is joined while the run
+    goes on (under Python 3.13 an unjoined finished thread keeps its stack, about 10 KB each, so a W9 run of 54 000 requests
+    grew the pod to 0.9 of its 1 GiB limit), and the stop rule counts failures as they come instead of rescanning every sample
+    at every send (which made the late sends grow with the length of the run)."""
+
+    def load(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("baseline_under_test", REPO / "load/baseline.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    def test_finished_threads_are_joined_during_the_run_and_the_stop_rule_still_holds(self):
+        import argparse
+        import threading
+        baseline = self.load()
+        tracked, worst = [], [0]
+
+        class Tracked(threading.Thread):
+            def __init__(self, *args, **kwargs):
+                waiting = sum(1 for t in tracked if not t.is_alive() and not t.joined)
+                worst[0] = max(worst[0], waiting)
+                super().__init__(*args, **kwargs)
+                self.joined = False
+                tracked.append(self)
+
+            def join(self, timeout=None):
+                super().join(timeout)
+                self.joined = not self.is_alive()
+
+        baseline.threading.Thread = Tracked
+        fail_from = [None]
+
+        def fetch(base, entry, label, scheduled=None):
+            index = int(entry["path"].rsplit("=", 1)[1])
+            ok = fail_from[0] is None or index < fail_from[0]
+            return {"label": label, "kind": entry["kind"], "target": "api", "path": entry["path"], "headers": {}, "status": 200 if ok else 503,
+                    "late": 0.0, "total": 0.001, "ok": ok}
+
+        baseline.fetch = fetch
+        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        urls = tmp / "urls.json"
+        urls.write_text(json.dumps({"api": "http://api", "store": "http://store",
+                                    "entries": [{"kind": "leaf", "target": "api", "path": f"/x?i={i}"} for i in range(1500)]}))
+
+        def run(rate, duration, out):
+            args = argparse.Namespace(urls=str(urls), out=str(tmp / out), mode="open", rate=rate, duration=duration, kinds=None, target=None,
+                                      n=None, rounds=3, pause=0)
+            with self.assertRaises(SystemExit) as stop:
+                baseline.run(args)
+            return stop.exception.code, json.loads((tmp / (out + ".meta.json")).read_text())
+
+        code, meta = run(500, 3, "a.jsonl")
+        self.assertEqual(0, code)
+        self.assertEqual(1500, meta["finished"])
+        self.assertTrue(all(t.joined for t in tracked))
+        self.assertLess(worst[0], 300, "finished request threads wait for the end of the run to be joined")
+
+        fail_from[0] = 100  # every request from the 100th on fails: the run stops once more than 20% of the finished ones failed
+        code, meta = run(500, 3, "b.jsonl")
+        self.assertEqual(1, code)
+        self.assertIn("more than 20%", meta["aborted"])
+        self.assertLess(meta["sent"], 200)
