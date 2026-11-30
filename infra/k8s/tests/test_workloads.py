@@ -9,7 +9,7 @@ from support import (
 )
 
 STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
-STATELESS = {"api", "worker", "worker-commands", "worker-indexing", "store", "admin", "imgproxy", "varnish", "keycloak", "mailpit"}
+STATELESS = {"api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit"}
 WORKERS = ("worker", "worker-commands", "worker-indexing")
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
 
@@ -148,8 +148,8 @@ class WorkloadsTest(unittest.TestCase):
         self.assertNotIn("plugins", volumes)
 
     def test_application_images_use_the_revision_and_the_digest(self):
-        for name in ("api", "worker", "worker-commands", "worker-indexing", "store", "admin"):
-            app = "api" if name.startswith("worker") else name
+        for name in ("api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin"):
+            app = "api" if name.startswith("worker") else "store" if name == "store-checkout" else name
             image = containers(by_logical("prod", "Deployment")[name])[0]["image"]
             self.assertEqual(f"ghcr.io/piotrp321/shop/{app}:{REVISION}@{DIGESTS[app]}", image)
             image = containers(by_logical("ci", "Deployment")[name])[0]["image"]

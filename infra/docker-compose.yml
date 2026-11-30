@@ -467,7 +467,7 @@ services:
     env_file:
       - path: ./.env.local
         required: true
-    environment:
+    environment: &store-environment
       # `dev` (`next dev`, default) or `production` (`next build` + `next start`), see command.
       STORE_MODE: ${STORE_MODE:-dev}
       # The server calls the API over the compose network, never through the browser-facing port.
@@ -505,6 +505,41 @@ services:
       retries: 10
       # `npm ci` runs on first start and, in production, `next build` after it, both before the server is up.
       start_period: 600s
+
+  # The second server of the same build (docs/features/overload-protection/spec.md, R6): in the cluster it serves the
+  # cart, the checkout, the login and the JS chunks, so that a dead or overloaded `store` does not stop a purchase.
+  # Compose has no router, so the browser and the E2E tests use `store` for everything; the measurements of PERF-3 (K2,
+  # K5) send the cart and the checkout here (`CHECKOUT_URL` in load/lib/config.js). It starts only with the profile
+  # `checkout` and only with STORE_MODE=production: it runs `next start` on the `.next` that `store` has built (two
+  # `next dev` or `next build` on one `.next` would overwrite each other), so it waits until `store` is healthy.
+  store-checkout:
+    profiles: ["checkout"]
+    build:
+      context: ./apps/store
+    command:
+      - sh
+      - -c
+      - |
+        [ "$$STORE_MODE" = production ] || { echo "store-checkout needs STORE_MODE=production, not '$$STORE_MODE'" >&2; exit 1; }
+        exec npm run start -- -H 0.0.0.0
+    depends_on:
+      store:
+        condition: service_healthy
+    env_file:
+      - path: ./.env.local
+        required: true
+    environment: *store-environment
+    volumes:
+      - ./apps/store:/app
+      - store-node-modules:/app/node_modules
+    # No port on the host: k6 reaches it over the compose network (http://store-checkout:3000).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/favicon.ico"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
 
   admin:
     build:

@@ -325,6 +325,7 @@ resources:
   workerCommands: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } }
   store: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
+  storeCheckout: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
   admin: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
   imgproxy: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 768Mi } }
   varnish: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }

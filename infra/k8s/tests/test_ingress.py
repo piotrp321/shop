@@ -7,7 +7,7 @@ CLOUDFLARE_SAMPLE = {"173.245.48.0/20", "2400:cb00::/32"}
 
 
 # The ingresses that only add the limit of the body to a path of a host (L8): the ingress of the host is the other one.
-PATH_INGRESSES = {"store-api", "api-upload"}
+PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload"}
 BUFFERING = "shop-buffering@kubernetescrd"
 BUFFERING_UPLOAD = "shop-buffering-upload@kubernetescrd"
 MIB = 1024 * 1024
@@ -78,7 +78,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(7, len(ingresses))
+        self.assertEqual(9, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -114,7 +114,7 @@ class IngressTest(unittest.TestCase):
             self.assertFalse(headers.get("stsIncludeSubdomains", False), case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(7, len(ingresses), case)
+            self.assertEqual(9, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -151,11 +151,26 @@ class IngressTest(unittest.TestCase):
             self.assertEqual([("/", "Prefix", "store", 3000)], paths_of(ingresses["store"]), case)
             self.assertEqual(ingresses["store"]["spec"]["rules"][0]["host"], ingresses["store-api"]["spec"]["rules"][0]["host"], case)
 
+    def test_the_cart_the_checkout_the_login_and_the_js_chunks_go_to_store_checkout(self):
+        """R6 of docs/features/overload-protection/spec.md: a dead or overloaded `store` does not stop the cart and the checkout.
+        The pages and the RSC answers are streamed (no buffering); the routes of the BFF keep the limit of the body of `/api/`."""
+        for case in ("prod", "ci"):
+            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
+            host = ingresses["store"]["spec"]["rules"][0]["host"]
+            pages, api = ingresses["store-checkout"], ingresses["store-checkout-api"]
+            self.assertEqual({host}, {pages["spec"]["rules"][0]["host"], api["spec"]["rules"][0]["host"]}, case)
+            self.assertEqual(
+                [(path, "Prefix", "store-checkout", 3000) for path in ("/cart", "/checkout", "/auth", "/_next/static")], paths_of(pages), case,
+            )
+            self.assertNotIn(BUFFERING, middlewares_of(pages), case)
+            self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout", "/api/site")], paths_of(api), case)
+            self.assertIn(BUFFERING, middlewares_of(api), case)
+
     def test_only_the_routes_that_answer_json_are_buffered(self):
         """E4: the middleware buffers the response too, so no page, RSC response, panel, Keycloak and image goes through it."""
         for case in ("prod", "ci", "prod-domain", "load"):
             buffered = {name(i) for i in of_kind(case, "Ingress") if {BUFFERING, BUFFERING_UPLOAD} & set(middlewares_of(i))}
-            self.assertEqual({"api", "api-upload", "store-api"}, buffered, case)
+            self.assertEqual({"api", "api-upload", "store-api", "store-checkout-api"}, buffered, case)
 
     def test_the_limits_of_the_body_are_1_and_71_mib(self):
         for case in ("prod", "ci"):

@@ -252,6 +252,17 @@ płatności demo.
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
+- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m, `store-checkout` 100m. Scenariusz wdrożenia
+  fali 1 w teście budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) ma dziś równo 8 vCPU węzła,
+  więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
+  request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
+- **Rewalidacja.** API woła `POST /api/revalidate` tylko na `store`. Jedyna strona ISR na `store-checkout` to `/cart`
+  (menu z drzewa kategorii, `revalidate = 3600`), więc jej menu odświeża się po upływie tego czasu, a nie od razu po
+  zmianie kategorii. Strony kasy są dynamiczne.
+- **Compose.** Usługa `store-checkout` startuje tylko z profilem `checkout` i tylko przy `STORE_MODE=production`:
+  uruchamia `next start` na buildzie `store` (dwa `next dev` albo `next build` na jednym `.next` nadpisywałyby się), bez
+  portu na hoście. Compose nie ma routera, więc przeglądarka i E2E używają `store`; skrypty k6 kierują trasy kasy pod
+  `CHECKOUT_URL` (`http://store-checkout:3000`) według tej samej listy ścieżek co ingress.
 - **Pliki statyczne przy wdrożeniu.**
   - Nazwy paczek `/_next/static` zawierają skrót treści, a każdy pod ma tylko paczki swojej budowy.
   - Dziś, przy jednym Deploymencie (`maxSurge: 1`), stary i nowy pod są przez chwilę w tej samej usłudze. Strona

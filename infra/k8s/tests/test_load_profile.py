@@ -75,7 +75,7 @@ class LoadProfileTest(unittest.TestCase):
                 value = env_of(container).get("CLIENT_IP_HEADER")
                 if value is not None:
                     found[f"{logical(doc)}/{container['name']}"] = value
-        self.assertEqual({"api/api": HEADER, "store/store": HEADER}, found)
+        self.assertEqual({"api/api": HEADER, "store/store": HEADER, "store-checkout/store-checkout": HEADER}, found)
 
     def test_there_is_no_allow_list_and_no_tls_like_in_ci(self):
         for ingress in of_kind("load", "Ingress"):
