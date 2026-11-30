@@ -523,13 +523,12 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   NeverVerify` (plik w `kubelet.conf.d` węzła, sprawdzany po utworzeniu klastra): domyślnie kubelet pozwala użyć
   pobranego przez siebie obrazu tylko pod nazwą repozytorium, z którego go pobrał, więc ten sam obraz zaimportowany jako
   `shop-smoke-<klaster>/<app>:r2` kończyłby się `ErrImageNeverPull`.
-- CI (`deploy.yml`): `smoke` na `ubuntu-latest` dla PR zmieniających `infra/**`, `apps/*/Dockerfile`,
-  `apps/api/config/**`, `apps/api/bin/**`, `apps/api/composer.lock`, `apps/store/package-lock.json`,
-  `apps/admin/package-lock.json`, `apps/store/next.config.ts`, `apps/admin/vite.config.ts` oraz sam workflow i `deploy-ref.sh` (obrazy z cache GHA)
-  i na `workflow_dispatch` na innej gałęzi niż `main` (próba: tylko smoke, nic nie jest wypychane i `deploy` się nie
-  przesuwa), oraz zawsze przed wdrożeniem (`workflow_dispatch` na `main`: obrazy, smoke i obok nich `k8s-check`, potem `deploy`). Push do `main` nie
-  uruchamia `deploy.yml`. `workflow_dispatch` GitHub oferuje dopiero, gdy `deploy.yml` jest na gałęzi domyślnej (`main`);
-  wcześniej próbę daje zdarzenie `pull_request` (PR zmienia `deploy.yml`, który jest w filtrze ścieżek).
+- CI (`deploy.yml`): `smoke` na `ubuntu-latest` biegnie tylko na `workflow_dispatch`: na innej gałęzi niż `main` jako
+  próba (tylko smoke, obrazy z cache GHA, nic nie jest wypychane i `deploy` się nie przesuwa; `gh workflow run deploy.yml
+  --ref <gałąź>`) oraz zawsze przed wdrożeniem (`workflow_dispatch` na `main`: obrazy, smoke i obok nich `k8s-check`, potem
+  `deploy`). Żadne zdarzenie `pull_request` ani `push` nie uruchamia `deploy.yml`: zmianę obrazów i chartu sprawdzają
+  `quick`, kandydat `promote/*` (`docs/features/ci/spec.md`) i bramki przed wdrożeniem. `workflow_dispatch` GitHub
+  oferuje dopiero, gdy `deploy.yml` jest na gałęzi domyślnej (`main`).
   `smoke` nie jest wymaganym checkiem `main`.
 
 ## Scenariusze błędów
@@ -563,8 +562,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
    niezależnie od środowiska wdrożeniowego (compose nie używa etapów `prod` obrazów).
 5. Przełączniki sklepu: testy komponentów i `/api/site` (z flagami, bez nich, błąd odczytu) i smoke test na obrazie
    zbudowanym bez flag.
-6. `deploy.yml` przechodzi `actionlint`; uruchomiony w PR zmieniającym pliki z filtra ścieżek (zdarzenie `pull_request`; na
-   innej gałęzi niż `main` także `workflow_dispatch`) buduje obrazy i przechodzi smoke test, a bez sekretu deploy keya
+6. `deploy.yml` przechodzi `actionlint`; uruchomiony ręcznie na gałęzi innej niż `main` (`workflow_dispatch`) buduje obrazy i przechodzi smoke test, a bez sekretu deploy keya
    kończy się bez przesuwania `deploy` i `deploy-images`. Job `deploy` ma `environment: production`, a żaden plik w
    `.github/workflows` nie używa sekretu innego niż `GITHUB_TOKEN` poza jobem ze środowiskiem „tylko `main`” (test
    w `make -C infra/k8s check` z atrapami obejść). Przy wdrożeniu (`workflow_dispatch` na `main`) smoke test instaluje chart z plikiem digestów (obrazy z GHCR), a
