@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
 import { staff } from "./accounts";
 import { totp } from "./totp";
 import { urls } from "./urls";
@@ -6,15 +6,44 @@ import { urls } from "./urls";
 type StaffAccount = (typeof staff)[keyof typeof staff];
 
 const OTP_PERIOD_MS = 30_000;
+const REALM_COOKIE_PATH = "/realms/backoffice";
+
+type Cookies = Parameters<BrowserContext["addCookies"]>[0];
+
+// The Keycloak session cookies of each account after its first login in this worker (module state: one per Playwright worker, and
+// every shard has its own stack). A later login of the same account starts with them, so Keycloak signs the browser in without the
+// password and the OTP step, which would otherwise wait for the next 30 s window when the code of the account was used a moment ago.
+const sessions = new Map<string, Cookies>();
+
+const sendsBearerToken = (request: Request): boolean =>
+  request.url().includes("/api/v1/admin/") && (request.headers()["authorization"] ?? "").startsWith("Bearer ");
+
+/**
+ * Opens the panel with the cookies of an earlier login. Resolves "panel" when the panel then calls the admin API with a token
+ * (signed in), "form" when Keycloak shows the password form instead (the session is gone: logged out, expired, or another stack).
+ */
+async function openWithSession(page: Page, cookies: Cookies): Promise<"panel" | "form"> {
+  await page.context().addCookies(cookies);
+  const panel = page.waitForRequest(sendsBearerToken, { timeout: 20_000 }).then(() => "panel" as const);
+  const form = page.locator("#username").waitFor({ state: "visible", timeout: 20_000 }).then(() => "form" as const);
+  // The one that loses is left to time out; its rejection must not be reported as unhandled.
+  panel.catch(() => undefined);
+  form.catch(() => undefined);
+  await page.goto(urls.admin);
+  return Promise.any([panel, form]).catch(() => "form" as const);
+}
 
 /**
  * Opens the panel and logs in on the Keycloak page of the `backoffice` realm with the password and the TOTP code
  * of the fixed demo secret. Keycloak accepts a code once, so a second login of the same account within the same
  * 30 s window (e.g. two consecutive `make e2e` runs) is rejected: then the login waits for the next window and
- * submits the new code.
+ * submits the new code. The first login of an account in a worker keeps its Keycloak session cookies; the later ones reuse
+ * them and skip the form (a session that is gone shows the form, and the login goes on as the first one).
  */
 export async function loginStaff(page: Page, account: StaffAccount): Promise<void> {
-  await page.goto(urls.admin);
+  const session = sessions.get(account.username);
+  if (session && (await openWithSession(page, session)) === "panel") return;
+  if (!session) await page.goto(urls.admin);
   await page.locator("#username").fill(account.username);
   await page.locator("#password").fill(account.password);
   await page.locator("#kc-login").click();
@@ -30,7 +59,11 @@ export async function loginStaff(page: Page, account: StaffAccount): Promise<voi
       page.waitForURL(/^http:\/\/localhost:\d+\/(?!realms\/)/, { timeout: 15_000 }).then(() => true),
       rejection.waitFor({ timeout: 15_000 }).then(() => false),
     ]);
-    if (accepted) return;
+    if (accepted) {
+      const cookies = (await page.context().cookies()).filter((cookie) => cookie.path.startsWith(REALM_COOKIE_PATH));
+      if (cookies.length > 0) sessions.set(account.username, cookies);
+      return;
+    }
     // Rejected (reused code): the next code differs only in the next window.
     await page.waitForTimeout(OTP_PERIOD_MS - (Date.now() % OTP_PERIOD_MS) + 200);
   }
