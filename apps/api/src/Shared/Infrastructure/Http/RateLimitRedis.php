@@ -34,7 +34,7 @@ final class RateLimitRedis
         try {
             $redis = RedisAdapter::createConnection($dsn, ['lazy' => false]);
         } catch (\Exception $failure) {
-            $warnings->warning('No connection to the Redis of the rate limiters; a request with a limit passes without it.', ['exception' => $failure]);
+            $warnings->warning('No connection to the Redis of the rate limiters.', ['exception' => $failure]);
 
             throw RateLimitLockUnavailable::noConnection($failure);
         }
