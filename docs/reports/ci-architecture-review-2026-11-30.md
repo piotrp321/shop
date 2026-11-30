@@ -1,25 +1,35 @@
 # Przegląd architektury CI/CD i strategii gałęzi (2026-11-30)
 
-Stan: **kierunek do akceptacji właściciela, nic nie wdrożone.** Rewizja `main`: `5999f523`. Dane: GitHub Actions API,
-przebiegi `ci.yml` z 16–30.11.2026 (799 przebiegów). Realizacja planu CI-DURATION jest wstrzymana; zmergowane
-optymalizacje zostają.
+Stan: **rekomendacja do akceptacji właściciela, nic nie wdrożone.** Rewizja `main`: `5999f523`. Dane: GitHub Actions
+API, przebiegi `ci.yml` z 16–30.11.2026 (799 przebiegów). Realizacja planu CI-DURATION jest wstrzymana; zmergowane
+optymalizacje zostają. Kierunek (gałąź `develop` i trzy poziomy CI/CD) wskazał właściciel; ten dokument go
+uszczegóławia.
 
-## 1. Wniosek
+## 1. Rekomendacja
 
-Rekomenduję **trunk-based z dwoma poziomami CI przełączanymi stanem PR (draft → ready)**, bez gałęzi `develop`:
+| Poziom | Gdzie | Kiedy biegnie | Co sprawdza | Czas |
+|---|---|---|---|---|
+| 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja ASH 2.0 | bez GitHub Actions |
+| 1. `quick` | PR gotowy do merge'a do `develop` | otwarcie albo `gh pr ready`, push do gotowego PR | analiza statyczna, lint, testy jednostkowe, kontrakt, audyty | 4,7 min zmierzone |
+| 2. `checks` + `e2e` | kandydat do `main` (`promote/*`) | promocja na polecenie właściciela | wszystko z poziomu 1 oraz testy API, E2E i kontrole na stosie | 14–19 min |
+| 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | obrazy, smoke chartu, k8s, pełne demo-data, Lighthouse, ISR | bez zmian |
 
-1. **Poziom szybki** przy każdym pushu do PR: analiza statyczna, lint, testy jednostkowe, kontrakt, testy API tylko
-   przy zmianie API. Bez E2E.
-2. **Poziom pełny** raz, na kandydacie do merge'a: gdy PR do `main` przechodzi z draftu w „ready” (`gh pr ready`).
-   Dzisiejsze pełne CI bez zmian, wymagane checki `checks` i `e2e` bez zmian, rulesety bez zmian.
-3. **Po merge'u do `main`** pełne CI biegnie tylko wtedy, gdy zmergowane drzewo nie było jeszcze sprawdzone
-   (PR nie był aktualny względem `main`). Czerwony `main`: najpierw wycofanie zmiany.
-4. **Epiki** zostają jak dziś (`epic/*` to już gałęzie integracyjne): PR zadania do epiku dostaje poziom szybki,
-   PR epiku do `main` poziom pełny.
-5. **Wdrożenie**: bramki `deploy.yml` bez zmian.
+Zasady, które trzymają całość prostą:
 
-Model `develop` daje mniej pełnych przebiegów, ale w tym projekcie kupuje to za coś, co nic nie kosztuje (sekcja 4),
-a dokłada grupowe szukanie winnego, synchronizację gałęzi i zmianę rulesetów.
+1. **Kandydat do `main` to zamrożony commit `develop`**, wskazany gałęzią `promote/<data>`. Nikt do niej nie
+   commituje. `develop` przyjmuje w tym czasie kolejne epiki i nic nie unieważnia trwającej weryfikacji.
+2. **Poprawka regresji zawsze trafia do `develop`**, a po niej powstaje nowy kandydat. Nie ma poprawek „na
+   kandydacie”, więc nie ma czego synchronizować.
+3. **Epik wchodzi do `develop` squashem** (jeden commit na epik), **kandydat wchodzi do `main` merge commitem**.
+   Historia epików zostaje na `main`, a winnego regresji szuka się wśród kilku commitów.
+4. **Żadnego CI po merge'u do `develop`.** Na `main` pełne CI po merge'u biegnie tylko wtedy, gdy zmergowane drzewo
+   różni się od drzewa sprawdzonego kandydata (czyli po hotfixie).
+5. **Wymagane checki istnieją tylko tam, gdzie testy naprawdę biegną**: `quick` dla `develop`, `checks` i `e2e` dla
+   `main`, żadne dla `epic/*`.
+
+Zastrzeżenie, które właściciel powinien znać: `develop` nie ma testów integracyjnych, funkcjonalnych ani E2E, więc
+błąd zachowania API albo interfejsu wychodzi dopiero przy promocji, we wsadzie epików. Dane (sekcja 2) mówią, że to
+rzadkie; koszt ogranicza częsta promocja (sekcja 6).
 
 ## 2. Co pokazuje historia CI (16–30.11, 15 dni)
 
@@ -70,134 +80,182 @@ Wniosek z researchu: gałąź integracyjna utrzymuje się tam, gdzie sprawdzenie
 Przy takim CI normą jest trunk i poziomy testów. Nie zweryfikowano ze źródła pierwotnego: liczb Google o flaky,
 szczegółów Uber SubmitQueue, warunków darmowych planów Mergify i Aviator.
 
-## 4. Porównanie wariantów
+## 4. Macierz testów i kontroli
 
-Założenia rachunku (z sekcji 2): 41% PR-ów zmienia kod; 3,5 przebiegu na taki PR; pełny przebieg 73 runner-min;
-poziom szybki 24 runner-min w wariancie ostrożnym (job `apps` 7,5 min plus testy API 16 min przy każdym przebiegu);
-w B dwie promocje dziennie i 30% powtórek. To szacunek z historii, nie pomiar.
+Czasy z pełnego przebiegu `main` 46446107183 (po #1018). „Koszt” to czas kroku albo jobu na runnerze.
 
-| | A. Dziś | B. `develop` + promocja | **C. Trunk, draft → ready** | D. Trunk, pełne tylko po merge'u |
+| Kontrola | Koszt | Przeznaczenie | 0. Lokalnie | 1. `quick` (→ `develop`) | 2. Kandydat (→ `main`) | 3. Wdrożenie |
+|---|---|---|---|---|---|---|
+| `make check-code`: PHPStan, Deptrac, PHP CS Fixer, ESLint, tsc sklepu i panelu, digesty obrazów bazowych | w tle, do 131 s | błędy typów, granice modułów, styl | tak | **tak** | tak | |
+| Audyty zależności (`composer audit`, `npm audit`) | w `check-code` | znane podatności | tak | **tak** | tak | |
+| Testy jednostkowe API | 57 s | logika domeny i aplikacji | tak | **tak** | tak | |
+| Vitest sklepu i panelu | w tle, do 131 s | logika i komponenty frontów | tak | **tak** | tak | |
+| Świeżość kontraktu (OpenAPI i klienci TS) | 11 s | zgodność API i frontów | tak | **tak** | tak | |
+| Testy VCL (`varnish-test`) | 30 s | reguły cache Varnisha | przy zmianie | **tak** | tak | |
+| Testy skryptów CI i skilli | w tle | narzędzia repozytorium | przy zmianie | **tak** | tak | |
+| Kontrola typów testów E2E (`tsc`) | 16–23 s | testy E2E się kompilują | przy zmianie | **tak** (nowe w tym jobie) | tak | |
+| API functional i demo-data smoke | 231 s (job) | endpointy na usługach stosu | zmieniany obszar | nie | **tak** | |
+| API integration | 471 s (job) | baza, kolejki, wyszukiwarka, magazyn plików | zmieniany obszar | nie | **tak** | |
+| E2E Playwright, 4 shardy | 605–811 s na shard | całe ścieżki użytkownika na pełnym stosie | zmieniany obszar | nie | **tak** | |
+| `ci-after-e2e`: trasy dynamiczne sklepu, `init-env`, k6 smoke, ciasteczka i logika `load`, konfiguracja Postgresa | 158 s | kontrole na działającym stosie | przy zmianie | nie | **tak** | |
+| `make -C infra/k8s check` (chart, skrypty serwera, testy workflowów i sekretów) | 723 s | wdrożenie i bezpieczeństwo workflowów | przy zmianie | nie | **tak**, gdy kandydat zmienia `infra/k8s`, workflowy albo compose (jak dziś) | **tak, zawsze** |
+| Budowa i publikacja obrazów | | artefakty wdrożenia | | | | **tak** |
+| Smoke chartu na k3d | ok. 20 min | stos wstaje z obrazów produkcyjnych | | | | **tak** |
+| Pełne demo-data i demo-data-orders | do 45 min | generator danych demo | na żądanie | | | **tak** |
+| Lighthouse i pamięć ISR (`store-checks`) | 5,5 min | SEO i cache buildu produkcyjnego | na żądanie | | | **tak** |
+
+Uwagi:
+
+- Poziom 1 to dokładnie dzisiejszy job `apps` plus kontrola typów E2E. Zmierzony czas jobu: 282 s, na wolnym
+  runnerze 450 s. Limit 5 min jest więc spełniony w typowym przebiegu, ale nie w każdym; jeśli mediana po migracji
+  przekroczy 5 min, job dzieli się na dwa równoległe (analiza statyczna, testy). Tego nie robię z góry.
+- Poziom 2 powtarza poziom 1, bo sprawdza wynik połączenia z `main` (po hotfixie różny od `develop`) i kosztuje
+  niecałe 5 min z ok. 75 runner-min.
+- Zmiana wyłącznie dokumentacji albo narzędzi działa jak dziś (`scope.sh`): job naprawdę nie ma czego sprawdzać
+  i kończy się w kilkanaście sekund.
+- `k8s check` jest poza poziomem 1, bo trwa 12 min. Sesja zmieniająca `infra/k8s` albo workflowy uruchamia go lokalnie
+  (już dziś wymóg ASH); bramką są poziomy 2 i 3.
+- Ręcznie: `gh workflow run ci.yml --ref <gałąź>` uruchamia pełne CI na dowolnej gałęzi (istnieje), `demo-data.yml`
+  i `store-checks.yml` tak samo.
+- Żaden test nie jest usuwany. Każdy biegnie przed wejściem zmiany do `main`.
+
+## 5. Gałęzie, wymagane checki i ustawienia GitHuba
+
+| Gałąź | Skąd przyjmuje | Metoda merge'a | Wymagane checki | CI po merge'u |
 |---|---|---|---|---|
-| Informacja zwrotna po pushu | 15–19 min | 7,5 min (cel 5) | 7,5 min (cel 5) | 7,5 min (cel 5) |
-| Pełne przebiegi na PR z kodem | 4,5 | 0 (na promocję) | ok. 1,5 | ok. 1 |
-| Runner-min dziennie: 5 / 10 / 20 / 30 PR | 670 / 1350 / 2700 / 4040 | 360 / 530 / 880 / 1220 | 390 / 780 / 1570 / 2350 | 320 / 640 / 1290 / 1930 |
-| Stabilny `main` | tak (11% czerwieni z flaky) | tak | tak | nie: błąd wychodzi po merge'u |
-| Szukanie winnego | PR | wsad kilku epików, bisect po 15 min na krok | PR (squash = jeden commit) | commit na `main` |
-| Koszt naprawy regresji | niski | wysoki: `develop` czerwony blokuje wszystkich, naprawa po czasie i w cudzym kontekście | niski: naprawia sesja, która ma kontekst | średni: revert na `main` |
-| Równoległe sesje | czekają na E2E przy każdej poprawce | szybkie, ale dzielą ryzyko zepsutego `develop` | szybkie, niezależne | szybkie |
-| Złożoność | bazowa | trzecia warstwa gałęzi, back-merge, hotfixy, sesja integracyjna, promocja merge commitem | warunek w `ci.yml` i jedna komenda w procesie | mała, ale wdrożenie musi wybierać zielony commit |
-| Rulesety i uprawnienia | bez zmian | nowy ruleset `develop`, zmiana metody merge'a do `main` | bez zmian | zmiana wymaganych checków |
-| Migracja przy trwających PERF | brak | przepięcie wszystkich otwartych PR-ów i epików | brak: otwarte PR-y nie są draftami, działają jak dziś | średnia |
+| robocze, `epic/*` | commity i PR-y zadań | dowolna | brak | brak |
+| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` | squash; merge commit tylko dla synchronizacji | `quick` | brak |
+| `promote/<data>` | nic (wskaźnik na commit `develop`) | | | |
+| `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e` | tylko gdy drzewo różni się od sprawdzonego |
 
-Dlaczego nie B, mimo najmniejszej liczby runner-minut:
+**Bez fikcyjnych zielonych checków.** Workflow uruchamia się tylko dla PR-ów do `develop` i `main`. PR-y do `epic/*`
+nie mają żadnego przebiegu i żadnego wymaganego checku. Dla draftu PR do `develop` check `quick` nie może pojawić się
+jako zielony: implementacja ma to zapewnić (nazwa checku powstaje tylko wtedy, gdy testy biegną), a test workflowu
+sprawdza próbę obejścia. Najprościej sesja otwiera PR do `develop` dopiero po zakończeniu pracy.
 
-- Różnica B wobec C to 30–1100 runner-min dziennie, które w publicznym repozytorium kosztują 0. Zysk w czasie
-  informacji zwrotnej jest identyczny.
-- „Kolejne epiki korzystają ze zmian w `develop`” w C znaczy: korzystają ze zmian w `main` kwadrans później, już
-  sprawdzonych.
-- `develop` nie usuwa pracy, tylko ją odracza i skleja: regresję znajduje się po godzinach, we wsadzie, bisectem
-  z 15-minutowym krokiem. Dane mówią, że rzeczywistych regresji integracyjnych jest najwyżej kilka na dwa tygodnie,
-  więc nie ma czego grupować.
-- Wymaga tego, czego ograniczenia zakazują albo czego nie chcemy: zmiany rulesetów, nowej roli (sesja integracyjna),
-  odejścia od squasha przy promocji.
+**Zmiany ustawień GitHuba (wykonuje właściciel; ja ich nie wykonuję).** Pliki `tools/rulesets/*.json` i ich test
+zmienia PR, zastosowanie na GitHubie należy do właściciela (procedura: `docs/features/agent-security/spec.md`, R8):
 
-Dlaczego nie D: zdejmuje gwarancję „`main` gotowy do wdrożenia” i wymaga zmiany wymaganych checków.
+1. Utworzyć gałąź `develop` z aktualnego `main`.
+2. Nowy ruleset `develop` (cel `refs/heads/develop`): zakaz usunięcia i zakaz force-push.
+3. Nowy ruleset `develop-merge`: wymagany PR, 0 zatwierdzeń, metody `squash` i `merge`, wymagany check `quick`,
+   bez wymogu aktualności gałęzi, bez aktorów bypass.
+4. Ruleset `epic-merge`: usunąć regułę `required_status_checks` (`checks`, `e2e`). Reguła PR i ruleset `epic`
+   bez zmian.
+5. Ruleset `main-merge`: metody `merge` i `squash` (usunąć `rebase`). Wymagane `checks` i `e2e` bez zmian. Aktor
+   bypass `merge-override` bez zmian.
+6. Gałąź domyślna zostaje `main`. Uprawnienia, sekrety, środowiska `production` i `merge-override` bez zmian.
 
-Kolejka merge'a jest niedostępna. Gdyby liczba PR-ów z kodem przekroczyła pojemność (ok. 20 pełnych przebiegów
-dziennie to 5 h potoku), naturalnym wsadem jest istniejący epik: jeden pełny przebieg na PR epiku.
+Skutki pozostawienia `main` jako domyślnej: `gh pr create` wymaga `--base develop` (zasada w `CLAUDE.md`); słowa
+`Closes #N` zamykają zgłoszenie dopiero przy promocji, co jest właściwym momentem; `deploy.yml` i `merge-override`
+działają bez zmian. Dependabot dostaje `target-branch: develop` w pliku konfiguracji. Promocji nie merguje się
+z `--delete-branch` na `develop`; gałąź `promote/*` usuwa się po merge'u.
 
-## 5. Macierz testów
+## 6. Promocja, regresje, synchronizacja, hotfixy
 
-| Zestaw | PR draft i każdy push | PR zadania → `epic/*` | PR ready → `main` (także epik → `main`) | Push na `main` | Wdrożenie |
-|---|---|---|---|---|---|
-| Lint, analiza statyczna, tsc, Deptrac | tak | tak | tak | jeśli drzewo niesprawdzone | |
-| Testy jednostkowe API, Vitest sklepu i panelu, testy skryptów, VCL, kontrakt OpenAPI | tak | tak | tak | jw. | |
-| API functional, integration, demo-data smoke | przy zmianie `apps/api/**` albo infrastruktury testów | jw. | tak | jw. | |
-| `infra/k8s check` | przy zmianie k8s, workflowów, compose (jak dziś) | jw. | jw. | jw. | zawsze |
-| Audyty zależności | tak (bez zmian) | tak | tak | jw. | |
-| E2E, 4 shardy, i `ci-after-e2e` (w tym k6 smoke) | nie | nie | **tak** | jw. | |
-| Pełne demo-data, demo-data-orders, Lighthouse, ISR, smoke chartu, k8s-check | | | | | **tak, bez zmian** |
+**Promocja** (na polecenie właściciela, zalecana co najmniej raz dziennie przy aktywnej pracy, bo mały wsad to tania
+diagnoza). Wykonuje ją zwykła sesja Claude Code uruchomiona do tego zadania („sesja integracyjna”), bez nowego
+narzędzia:
 
-Zmiana wyłącznie dokumentacji albo narzędzi: jak dziś. Każdy test nadal biegnie przed wejściem zmiany do `main`;
-żaden nie jest usuwany.
+1. `git push origin origin/develop:refs/heads/promote/<data>` i PR `promote/<data>` → `main`.
+2. Pełne CI (poziom 2) na PR. `develop` w tym czasie przyjmuje kolejne epiki; kandydat się nie zmienia.
+3. Zielone: powiadomienie „gotowe do merge'a”, właściciel wydaje polecenie, merge commit, usunięcie `promote/*`.
+4. Na `main` przebieg po merge'u porównuje drzewo commita z drzewem sprawdzonego kandydata. Identyczne: koniec,
+   bez testów. Różne albo błąd ustalenia: pełne CI.
 
-## 6. Regresje i flaky
+**Czerwony kandydat:**
 
-- **Czerwony poziom pełny w PR.** Odpowiada sesja, która otworzyła PR. Ma kontekst, zmiana jest jedna, bisect
-  niepotrzebny. Dla PR epiku: sesja epiku; `git bisect` po commitach epiku tylko wtedy, gdy padający test nie wskazuje
-  zadania.
-- **Czerwony `main`.** Commit to jeden PR (squash), więc winny jest znany. Reguła: poprawka w przód, jeśli przyczyna
-  jest oczywista i mała; w pozostałych przypadkach revert przez PR i naprawa w gałęzi autora. Robi to sesja, która
-  merge wykonała, a gdy merge zrobił właściciel, przekazuje jej link do przebiegu. Pozostałe sesje pracują dalej:
-  ich poziom szybki nie zależy od stanu `main`, a poziom pełny pokaże ten sam błąd, co odsyła do zgłoszenia.
-- **Flaky czy regresja.** Jedno ponowienie padłych jobów (`gh run rerun --failed`). Przechodzi na tym samym commicie:
-  flaky, zgłoszenie z etykietą `flaky` i nazwą testu, bez osłabiania testu. Pada drugi raz: regresja. Czerwień na
-  drzewie identycznym z zielonym przebiegiem PR to z definicji flaky albo czynnik zewnętrzny.
-- **Sesja integracyjna** nie jest potrzebna: nie ma wspólnej gałęzi do pilnowania.
-- **Hotfix**: zwykły PR do `main`.
+| Krok | Reguła |
+|---|---|
+| Flaky czy regresja | jedno `gh run rerun --failed`. Przechodzi: flaky, zgłoszenie z etykietą `flaky` i nazwą testu, test nie jest osłabiany. Pada drugi raz: regresja |
+| Który epik | `git log --first-parent main..promote/<data>` daje listę epików (jeden commit na epik). Padający test zwykle wskazuje obszar i epik |
+| Kiedy `git bisect` | gdy test nie wskazuje epiku: bisect po commitach pierwszego rodzica, padający test uruchamiany lokalnie; przy kilku epikach to 2–3 kroki |
+| Poprawić czy wycofać | przyczyna oczywista i mała: poprawka przez PR do `develop`. W pozostałych przypadkach revert commita epiku na `develop` (PR, `quick`) i naprawa w gałęzi epiku |
+| Kto naprawia | sesja integracyjna, jeśli poprawka jest mała. Inaczej zakłada zgłoszenie z etykietą `integration-regression` (przebieg, test, commit epiku), a właściciel przekazuje je sesji epiku albo nowej sesji |
+| Co dalej | po poprawce albo revercie nowy kandydat z aktualnego `develop`; stary `promote/*` zamknięty i usunięty |
+| Development w tym czasie | bez przerwy: `develop` jest otwarty, `quick` nie zależy od stanu kandydata |
+
+**Zepsuty `develop`** (konflikt semantyczny dwóch PR-ów, widoczny w `quick` kolejnych PR-ów): revert ostatniej zmiany
+przez PR, potem naprawa w gałęzi autora. Wzorzec „revert to green” (LLVM, Chromium).
+
+**Synchronizacja.** W zwykłym trybie nie jest potrzebna: `main` zmienia się tylko promocją, a merge commit promocji
+nie niesie treści spoza `develop`. Jedyny przypadek to hotfix.
+
+**Hotfix:** gałąź z `main`, PR do `main` z pełnym CI (awaryjnie istniejący `merge-override`), squash. Zaraz potem PR
+`main` → `develop` z merge commitem i checkiem `quick`. Trwający kandydat jest po hotfixie testowany ponownie, bo
+zmieniła się baza.
 
 ## 7. Szacowane oszczędności
 
-Na danych z 15 dni (463 pełne przebiegi, ok. 34 tys. runner-min po dzisiejszym koszcie 73 min):
+Rachunek z historii (sekcja 2), nie pomiar. Założenia: 41% PR-ów zmienia kod; 1,3 przebiegu `quick` po 5 min na taki
+PR; dwie promocje dziennie i 30% powtórek po 73 runner-min.
 
-| Krok | Pełne przebiegi | Zmiana |
-|---|---|---|
-| Brak pełnego CI po merge'u sprawdzonego drzewa | −101 | pewne: te przebiegi niczego nie sprawdzają |
-| Brak pełnego CI po pushu na `epic/*` i w PR zadań do epików | do −58 | sprawdza je PR epiku do `main` |
-| Pełne CI raz na PR zamiast przy każdym pushu | ok. −170 (z 266 do ok. 95) | zależy od dyscypliny draftu |
-| Razem | z 463 do ok. 130–150 | ok. −70% pełnych przebiegów |
+| PR-ów dziennie | Dziś (runner-min) | Model docelowy | Pełne przebiegi dziennie: dziś → docelowo |
+|---|---|---|---|
+| 5 | ok. 670 | ok. 200 | 9 → 2–3 |
+| 10 | ok. 1350 | ok. 220 | 18 → 2–3 |
+| 20 | ok. 2700 | ok. 240 | 37 → 2–3 |
+| 30 | ok. 4040 | ok. 270 | 55 → 2–3 |
 
-Po doliczeniu poziomu szybkiego: ok. −40 do −50% runner-minut. Informacja zwrotna po pushu: z 15–19 min do 7,5 min
-bez dalszych zmian i do ok. 5 min po rozdzieleniu jobu `apps` na dwa. 2–3 min nie obiecuję: wymaga pomiaru kroków
-jobu `apps`. Mniej pełnych przebiegów to też mniej kolizji z limitem 20 jobów.
+Na danych z 15 dni: z 463 pełnych przebiegów do ok. 30–40 (−90% i więcej), z ok. 34 tys. do ok. 3–4 tys. runner-min.
+Koszt nie rośnie już z liczbą PR-ów, tylko z liczbą promocji. Informacja zwrotna dla sesji: lokalna w trakcie pracy,
+ok. 5 min przy wejściu do `develop`. Kilka równoległych epików nie konkuruje o limit 20 jobów: `quick` to jeden job,
+pełny przebieg biegnie jeden naraz.
 
-## 8. Migracja
+## 8. Plan migracji
 
-Trzy małe PR-y, każdy niezależnie odwracalny, bez zmiany gałęzi, rulesetów i uprawnień:
+Bez przerywania pracy; każdy krok odwracalny do kroku 3.
 
-1. **Poziomy w `ci.yml`**: zdarzenie `ready_for_review`, E2E i `ci-after-e2e` tylko poza draftem, testy API według
-   zakresu, poziom szybki dla PR do `epic/*`. Testy workflowu z próbami obejścia; do rozstrzygnięcia w projekcie:
-   wymagany check `e2e` nie może być zielony na drafcie w sposób, który pozwala zmergować PR w oknie między „ready”
-   a startem pełnego przebiegu.
-2. **Pełne CI na `main` tylko dla niesprawdzonego drzewa** oraz brak pełnego CI po pushu na `epic/*`. Błąd ustalania
-   daje pełne CI.
-3. **Flaky i szybki job**: procedura ponowienia i etykieta, rozdzielenie jobu `apps`, aktualizacja instrukcji.
+| # | Krok | Kto | Uwagi |
+|---|---|---|---|
+| 1 | PR do `main` (stare zasady): `ci.yml` z poziomami (`quick` dla PR-ów do `develop`, `checks` i `e2e` dla PR-ów do `main`, bez przebiegów po pushu na `epic/**` i `develop`, porównanie drzewa na `main`), pliki rulesetów i ich test, testy workflowu z próbami obejścia, Dependabot, `ci-wait.sh`, dokumentacja | sesja | do merge'a nic się nie zmienia w działaniu |
+| 2 | Utworzenie `develop` i zastosowanie rulesetów z sekcji 5 | właściciel | od tej chwili model obowiązuje |
+| 3 | Otwarte PR-y: `gh pr edit <nr> --base develop`; `develop` równa się `main`, więc bez rebase'u i konfliktów. Gałęzie `epic/*` zostają, ich PR końcowy celuje w `develop` | sesje, na polecenie | PR-y PERF blisko końca można zmergować do `main` przed krokiem 2 |
+| 4 | Pierwsza promocja jako próba generalna całej ścieżki, w tym czerwony kandydat na celowo zepsutej gałęzi testowej poza `develop` | sesja integracyjna | potwierdza brak powtórnego CI na `main` |
+| 5 | Aktualizacja instrukcji i skilli (sekcja 9); przepisanie `docs/features/ci-duration/spec.md` na nowy model i usunięcie planu | sesja | po akceptacji architektury |
 
-Trwające epiki PERF: otwarte PR-y nie są draftami, więc po kroku 1 działają jak dziś. Nowe PR-y sesje otwierają jako
-draft. Żadnego przepinania gałęzi. Efekt każdego kroku mierzę na naturalnych przebiegach.
+Epiki PERF: nie zmieniają gałęzi ani sposobu pracy; zmienia się tylko cel PR końcowego i moment pełnej weryfikacji.
+Pomiary PERF na hoście i worf.pl nie zależą od CI. Wdrożenia nadal idą wyłącznie z `main`, więc zmiana PERF trafia
+na serwer dopiero po promocji; kolejność wdrożeń PERF trzeba planować z promocjami.
 
 ## 9. Wpływ na ASH 2.0
 
 | Etap | Zmiana |
 |---|---|
-| Gałęzie i worktree, start epiku, zależności epików | bez zmian |
-| Implementacja | PR otwierany jako draft; poprawki dostają wynik w kilka minut |
-| Testowanie | lokalnie jak dziś; E2E dotkniętego obszaru lokalnie (`make e2e`) przed „ready” przy zmianie interfejsu |
-| Przegląd | `/code-review` i `verifier` na drafcie; `gh pr ready` dopiero po przeglądzie i poprawkach |
-| Merge | bez zmian: zielone `checks` i `e2e`, polecenie właściciela, squash |
-| Po merge'u | sesja sprawdza wynik `main`, jeśli pełne CI wystartowało; czerwień obsługuje według sekcji 6 |
-| Dokumentacja | akapit „CI” i „Kiedy praca jest skończona” w głównym `CLAUDE.md`, `e2e/CLAUDE.md`, skill `debugging` (flaky), specyfikacja ASH 2.0; po akceptacji |
-
-Bez nowych ról, skilli i warstw procesu.
+| Gałęzie i worktree | gałęzie od `develop`, nie od `main`; `/code-review` na `develop...<gałąź>` |
+| Start epiku, zależności | epik zależny startuje z `develop`, gdy poprzedni jest tam zmergowany; nie czeka na promocję |
+| Implementacja | commity i pushe bez CI; PR do `develop` otwierany po zakończeniu pracy |
+| Testowanie | lokalna weryfikacja staje się jedyną przed `develop` dla testów integracyjnych, funkcjonalnych i E2E zmienianego obszaru; opis PR podaje, co uruchomiono |
+| Przegląd | bez zmian (`/code-review`, `verifier`), przed otwarciem PR albo `gh pr ready` |
+| Merge | do `develop`: zielony `quick`, polecenie właściciela, squash. Do `main`: tylko promocja i hotfix |
+| Zamknięcie epiku | „zakończony” = w `develop`; „wydany” = po promocji (wtedy zamykają się zgłoszenia) |
+| Regresje integracyjne | sekcja 6; nowa etykieta `integration-regression`, bez nowej roli ani skilla |
+| Dokumenty do zmiany po akceptacji | główny `CLAUDE.md` („CI”, „Merge”, „Kiedy praca jest skończona”, „Serwer, GitHub…” o rulesetach), `e2e/CLAUDE.md`, `docs/features/ash-2/spec.md`, `docs/features/agent-security/spec.md` (R8), skille `debugging` (flaky, czerwony kandydat) i `testing` (co lokalnie przed `develop`) |
 
 ## 10. CI-DURATION: co zostaje
 
 | Element | Decyzja | Powód |
 |---|---|---|
 | Zmergowane: wariant C demo-data, wagi shardów, sesja Keycloaka, `store-checks`, raport `ci-report` | zostaje | działa |
-| 3.2 Rozdzielenie jobu `apps` | **realizować** | wyznacza czas poziomu szybkiego |
-| 1.6 Obraz produkcyjny sklepu raz na przebieg | realizować po pomiarze A3 | skraca każdy pełny przebieg i 4 shardy |
-| #1019 (race w smoke), procedura flaky | realizować | czerwień bez regresji to dziś główny koszt ponowień |
-| 1.3 k8s: tylko `-SI` i brak `execvp` | opcjonalnie | job biegnie tylko przy zmianach k8s |
-| Cel „pełne CI w 5 min”, etap 2 (`TEST_TOKEN`, konta per worker, projekt `global`), atrapa k8s w procesie | **zrezygnować** | pełne CI przestaje blokować iterację; duże ryzyko dla izolacji testów |
-| 0.2 `ci-timings`, D9 krok 2 (wagi automatyczne), 3.4 bramka blokująca budżetu | zrezygnować | nowe mechanizmy bez potrzeby; raport zostaje |
-| `docs/features/ci-duration/` | po akceptacji przepisać specyfikację na nowy model i usunąć plan | dokumentacja opisuje stan obecny |
+| #1019 (race w smoke), procedura flaky | realizować | czerwień bez regresji to główny koszt powtórek, a przy promocji każda powtórka to cały wsad |
+| 1.6 Obraz produkcyjny sklepu raz na przebieg | opcjonalnie, po pomiarze | skraca pełny przebieg, który biegnie już tylko kilka razy dziennie |
+| 3.2 Podział jobu `apps` | tylko gdy mediana `quick` przekroczy 5 min | |
+| Cel „pełne CI w 5 min”, etap 2 (`TEST_TOKEN`, konta per worker, projekt `global`), atrapa k8s w procesie, 1.3 | **zrezygnować** | pełne CI nie blokuje już pracy; ryzyko dla izolacji testów bez korzyści |
+| 0.2 `ci-timings`, D9 krok 2, 3.4 bramka budżetu | zrezygnować | nowe mechanizmy bez potrzeby; raport zostaje |
 
 ## 11. Ryzyka i czego nie sprawdzono
 
-- Merge na nieaktualnej bazie może zaczerwienić `main` po fakcie (dziś też; najwyżej 4 przypadki w 15 dni).
-  `deploy.yml` nie sprawdza sam zielonego CI wdrażanego commitu; warto to dodać jako warunek, do decyzji w projekcie.
-- Dyscyplina draftu: PR otwarty od razu jako „ready” działa jak dziś, czyli drożej, nie groźniej.
-- Błąd widoczny tylko w E2E wychodzi przy „ready”, a nie przy pierwszym pushu. Z historii: rzadko.
-- Szacunki z sekcji 4 i 7 to rachunek z historii. Udział przebiegów „na sprawdzonym drzewie” policzyłem z czasów
-  przebiegów, nie z porównania drzew gita.
+- **Późne wykrycie.** Błąd widoczny tylko w testach API albo E2E wychodzi przy promocji. Z historii: E2E brało udział
+  w 2,4% czerwonych przebiegów, ale wtedy testy integracyjne biegły przy każdym PR; po zmianie udział wzrośnie
+  i nie umiem go oszacować z danych. Ograniczenie: lokalna weryfikacja ASH i częsta promocja.
+- **`develop` bez CI po merge'u i bez wymogu aktualności** może się zepsuć po dwóch niezależnie zielonych PR-ach;
+  wychodzi w następnym `quick`.
+- **Wdrożenie.** `deploy.yml` nie sprawdza sam, że wdrażany commit `main` ma zielone CI; po zmianie każdy commit
+  `main` pochodzi z zielonego kandydata albo hotfixu, więc ryzyko maleje, ale warunek warto dodać.
+- **Szacunki** z sekcji 7 to rachunek z historii. Udział przebiegów „na sprawdzonym drzewie” policzyłem z czasów
+  przebiegów, nie z porównania drzew gita. Zachowanie checku `quick` na drafcie i porównanie drzew na `main` są do
+  zaprojektowania i przetestowania w kroku 1 migracji.
+- **Rozbieżność z researchem.** Przejrzane źródła odradzają gałąź integracyjną przy ciągłym dostarczaniu (sekcja 3).
+  Ten model świadomie wybiera mniejszą liczbę pełnych przebiegów i brak CI w trakcie pracy; zamrożony kandydat
+  i poprawki wyłącznie przez `develop` (wzorzec `staging-next` z nixpkgs i `next` z gita) usuwają większość kosztów
+  synchronizacji.
