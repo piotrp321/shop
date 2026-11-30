@@ -121,6 +121,11 @@ services:
             $longRoutes: '%app.database_timeouts.long_routes%'
             $testLongRoutes: '%app.database_timeouts.test_long_routes%'
 
+    # Persistent connections only for an HTTP request (docs/features/api-runtime/spec.md, R1): the console and the workers keep an ordinary one.
+    App\Shared\Infrastructure\Persistence\Timeout\TimeoutMiddleware:
+        arguments:
+            $web: '%kernel.runtime_mode.web%'
+
     app.s3_client:
         class: AsyncAws\S3\S3Client
         arguments:
