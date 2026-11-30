@@ -142,6 +142,8 @@ const writeSeconds = new Gauge('write_phase_seconds');
 // The window of the writes in ms since the epoch, from the first write to the last answer: the reads beside them are split by it.
 const windowStart = new Gauge('writes_window_start_ms');
 const windowEnd = new Gauge('writes_window_end_ms');
+// The end of the check and of the restore after the writes: the reads beside them are quiet only after it (writes.sh).
+const windowRestored = new Gauge('writes_window_restored_ms');
 
 // The writes, the check and the restore finish within this; the setup reads a bounded number of products.
 const maxSeconds =
@@ -576,12 +578,16 @@ class Run {
     this.endAt = start + settings.seconds * 1000;
     const probes = this.data.variants.filter((variant) => variant.part === 'price_probe');
     // A task that fails stops the others and is thrown only once every one of them ended: no write is in flight after go.
-    await settleAll([this.openModel(start), this.availabilityProbes(start), ...probes.map((variant) => this.priceProbe(variant))], (error) =>
-      this.stop(`a task of the run failed: ${error.message}`),
-    );
+    try {
+      await settleAll([this.openModel(start), this.availabilityProbes(start), ...probes.map((variant) => this.priceProbe(variant))], (error) =>
+        this.stop(`a task of the run failed: ${error.message}`),
+      );
+    } finally {
+      // Also after a failed task: the reads beside the writes are split by this window.
+      windowEnd.add(Date.now());
+    }
     // From the first write to the last answer (of a write or of a freshness query).
     writeSeconds.add((Date.now() - start) / 1000);
-    windowEnd.add(Date.now());
     this.rateFigures();
     await this.check();
     finished.add(1);
@@ -603,6 +609,7 @@ export default async function (data) {
       // writes alone, synchronously.
       if (settings.restore) {
         recordRestore(restoreAndCheck(run.session, snapshot, settings.checkTimeoutSeconds, settings.checkPollSeconds).counts);
+        windowRestored.add(Date.now());
       }
     } finally {
       if (settings.logout) {
@@ -680,7 +687,8 @@ export function handleSummary(summary) {
       duration: { price_change: trendOf(summary, 'http_req_duration{name:price_change}'), receipt: trendOf(summary, 'http_req_duration{name:receipt}') },
     },
     // null when the writes did not end (interrupted).
-    window: { started_at_ms: gauge(summary, 'writes_window_start_ms'), ended_at_ms: gauge(summary, 'writes_window_end_ms') },
+    window: { started_at_ms: gauge(summary, 'writes_window_start_ms'), ended_at_ms: gauge(summary, 'writes_window_end_ms'),
+      restored_at_ms: gauge(summary, 'writes_window_restored_ms') },
     freshness: {
       price: trendOf(summary, 'freshness_price'),
       availability: trendOf(summary, 'freshness_availability'),

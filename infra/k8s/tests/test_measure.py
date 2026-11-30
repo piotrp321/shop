@@ -31,6 +31,9 @@ class Validation(unittest.TestCase):
         for runs in (
             "mix:cart:100",
             "read:home:10,cart:5",
+            "read:home:10,",
+            "read:,home:10",
+            "read:home:10,,search:5",
             "read:product:50 write:cart_add:50",
             "read:search_filtered:10",
             "read:home:0",

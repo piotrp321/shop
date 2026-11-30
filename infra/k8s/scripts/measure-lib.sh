@@ -13,6 +13,8 @@ k6_runs_valid() {
     mix="${run#*:}"
     case "$name" in "" | *[!a-z0-9-]*) echo "measure: a k6 run needs a name of a-z, 0-9 and -: '$run'" >&2; return 1 ;; esac
     [ "$mix" != "$run" ] && [ -n "$mix" ] || { echo "measure: a k6 run looks like name:kind:share,kind:share, got '$run'" >&2; return 1; }
+    # The shell drops an empty last field, which k6 (lib/config.js) refuses: an empty kind is refused here.
+    case "$mix" in ,* | *, | *,,*) echo "measure: an empty kind in the k6 run '$run'" >&2; return 1 ;; esac
     old_ifs="$IFS"
     IFS=,
     # shellcheck disable=SC2086 # splitting on commas is the point

@@ -250,7 +250,8 @@ def csv_row(metric, second, value, name="product", status="200", scenario="read_
     return f"{metric},{second},{value},,,,true,,GET,{name},HTTP/1.1,{scenario},,{status},,,,,\n"
 
 
-# Reads of steady.js beside the writes of the window 1000-1010 s (in ms 1000000-1010000 of writes.json).
+# Reads of steady.js beside the writes of the window 1000-1010 s (in ms 1000000-1010000 of writes.json), the check and the restore
+# until 1020 s, then the quiet window after them.
 READS_CSV = CSV_HEAD + "".join((
     csv_row("http_req_duration", 990, 100), csv_row("http_req_failed", 990, 0),
     csv_row("http_req_duration", 999, 300, name="category"), csv_row("http_req_failed", 999, 0, name="category"),
@@ -260,9 +261,11 @@ READS_CSV = CSV_HEAD + "".join((
     csv_row("http_req_duration", 1008, 0, status="0"), csv_row("http_req_failed", 1008, 1, status="0"),
     csv_row("dropped_iterations", 1009, 2, name=""),
     csv_row("http_req_duration", 1012, 150), csv_row("http_req_failed", 1012, 0),
+    csv_row("http_req_duration", 1015, 400), csv_row("http_req_failed", 1015, 0),
+    csv_row("http_req_duration", 1025, 120), csv_row("http_req_failed", 1025, 0),
 ))
 WINDOWED = json.dumps({"verdict": {"passed": True, "reasons": []}, "changes": {"unanswered": 0},
-                       "window": {"started_at_ms": 1000000, "ended_at_ms": 1010000}})
+                       "window": {"started_at_ms": 1000000, "ended_at_ms": 1010000, "restored_at_ms": 1020000}})
 CONSISTENT = "##VERIFY exit=0\n [OK] the generated data is consistent\n"
 
 
@@ -441,11 +444,15 @@ class Z2(Cluster):
         self.assertLess(pod.index("##FAILED permit"), start, "the reads start only after the permit")
         self.assertIn("MIX=home:10,category:35,product:35,search:20", pod)
         self.assertIn("--out csv=/w/reads.csv.gz steady.js", pod[start:])
+        # Its own summary divides by STEADY_SECONDS (the deadline of the Job), not by the time it read: it stays in the pod.
+        self.assertIn("STEADY_RESULT=/tmp/reads.json", pod)
+        self.assertFalse(any("reads.json" in call for call in self.kubectl()), self.kubectl())
+        self.assertIn("STEADY_MAX_VUS=150", pod)
         self.assertLess(pod.index("sleep 90"), pod.index("k6 run --quiet writes.js"))
         self.assertLess(pod.index("k6 run --quiet writes.js"), pod.index("sleep 60"))
         self.assertLess(pod.index("sleep 60"), pod.index('kill -TERM "$reads"'))
         windows = json.loads((self.tmp / "out/reads-windows.json").read_text())
-        self.assertEqual([2, 3, 1], [windows[w]["requests"] for w in ("before", "during", "after")])
+        self.assertEqual([2, 3, 2, 1], [windows[w]["requests"] for w in ("before", "during", "check_restore", "after")])
         self.assertEqual({"failed": 2, "status_5xx": 1, "no_answer": 1, "dropped_iterations": 2},
                          {k: windows["during"][k] for k in ("failed", "status_5xx", "no_answer", "dropped_iterations")})
         self.assertIn("reads", (self.tmp / "out/run-parameters.txt").read_text())
@@ -459,7 +466,10 @@ class Z2(Cluster):
 
     def test_a_mix_of_reads_that_writes_or_a_wrong_setting_is_refused_before_anything_is_created(self):
         for variables in ({"READS_RATE": "15", "READS_MIX": "cart:10,product:90"}, {"READS_RATE": "15", "READS_MIX": "product"},
-                          {"READS_RATE": "x"}, {"READS_RATE": "15", "READS_BEFORE": "1.5"}):
+                          {"READS_RATE": "x"}, {"READS_RATE": "15", "READS_BEFORE": "1.5"}, {"READS_RATE": "15", "READS_MIX": "home:10,"},
+                          {"READS_RATE": "15", "READS_MIX": ",home:10"}, {"READS_RATE": "15", "READS_MIX": "home:10,,product:5"},
+                          # the token of the snapshot must reach writes.js within the idle time of the realm (900 s)
+                          {"READS_RATE": "15", "READS_BEFORE": "301"}):
             with self.subTest(variables=variables):
                 shutil.rmtree(self.tmp / "stub")
                 (self.tmp / "stub").mkdir()
@@ -475,7 +485,7 @@ class Z2(Cluster):
         self.assertIn("pod-x 120m 300Mi", top)
         self.assertIn("node-x 120m 300Mi", top)
         self.assertIn("indexing  3", (self.tmp / "out/queues.log").read_text())
-        self.assertIn("exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats", self.kubectl())
+        self.assertIn("exec deploy/worker-commands -- timeout 20 php -d memory_limit=128M bin/console messenger:stats", self.kubectl())
 
     def test_the_deadline_of_the_k6_job_covers_every_stage_of_its_pod(self):
         self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": WINDOWED, "reads.csv.gz": READS_CSV, "reads.json": "{}"})
@@ -818,7 +828,7 @@ class Boundaries(Cluster):
             if verb == "exec":
                 # Its own pods, and the reading of the queues in worker-commands only.
                 self.assertTrue(call.split()[1].startswith("job/perf-writes-")
-                                or call == "exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats", call)
+                                or call == "exec deploy/worker-commands -- timeout 20 php -d memory_limit=128M bin/console messenger:stats", call)
         for job in self.jobs():
             self.assertTrue(job["metadata"]["name"].startswith("perf-writes-"), job["metadata"]["name"])
 
@@ -953,22 +963,32 @@ class Check(unittest.TestCase):
                 self.assertIsNone(writes_check.unanswered_of(broken))
 
     def test_the_window_of_the_writes_is_read_or_unknown(self):
-        self.assertEqual((1000000, 1010000), writes_check.window_of(json.loads(WINDOWED)))
+        self.assertEqual((1000000, 1010000, 1020000), writes_check.window_of(json.loads(WINDOWED)))
+        # no end of the restore (it failed or never ran), or one before the end of the writes: no quiet window after them
+        unrestored = json.loads(WINDOWED)
+        for restored in (None, 1009999, True):
+            with self.subTest(restored=restored):
+                unrestored["window"]["restored_at_ms"] = restored
+                self.assertEqual((1000000, 1010000, None), writes_check.window_of(unrestored))
         for broken in ({}, {"window": {}}, {"window": {"started_at_ms": 5, "ended_at_ms": 4}},
                        {"window": {"started_at_ms": None, "ended_at_ms": 4}}, {"window": {"started_at_ms": True, "ended_at_ms": 4}}, []):
             with self.subTest(broken=broken):
                 self.assertIsNone(writes_check.window_of(broken))
 
     def test_the_reads_are_split_into_before_during_and_after_the_writes(self):
-        windows = writes_check.read_windows(READS_CSV.splitlines(keepends=True), 1000000, 1010000)
+        windows = writes_check.read_windows(READS_CSV.splitlines(keepends=True), 1000000, 1010000, 1020000)
         self.assertEqual({"requests": 2, "failed": 0, "seconds": 10}, {k: windows["before"][k] for k in ("requests", "failed", "seconds")})
         self.assertEqual({"product": {"requests": 1, "p95_ms": 100.0}, "category": {"requests": 1, "p95_ms": 300.0}},
                          windows["before"]["flows"])
         during = windows["during"]
         self.assertEqual({"p50": 200.0, "p95": 800.0, "p99": 800.0, "max": 800.0}, during["duration_ms"])
         self.assertEqual(0.3, during["per_second"])
-        self.assertEqual(1, windows["after"]["requests"])
-        empty = writes_check.read_windows(CSV_HEAD.splitlines(keepends=True), 1000000, 1010000)
+        self.assertEqual({"requests": 2, "seconds": 10.0}, {k: windows["check_restore"][k] for k in ("requests", "seconds")})
+        self.assertEqual({"requests": 1, "seconds": 5}, {k: windows["after"][k] for k in ("requests", "seconds")})
+        # Without the end of the restore everything after the writes is the check and the restore, never the quiet window.
+        unrestored = writes_check.read_windows(READS_CSV.splitlines(keepends=True), 1000000, 1010000, None)
+        self.assertEqual([3, 0], [unrestored[w]["requests"] for w in ("check_restore", "after")])
+        empty = writes_check.read_windows(CSV_HEAD.splitlines(keepends=True), 1000000, 1010000, 1020000)
         self.assertEqual({"requests": 0, "duration_ms": None, "per_second": None},
                          {k: empty["during"][k] for k in ("requests", "duration_ms", "per_second")})
 

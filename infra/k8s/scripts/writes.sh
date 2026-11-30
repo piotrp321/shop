@@ -116,6 +116,9 @@ case "$part" in
       reads_after="${READS_AFTER:-120}"
       reads_mix="${READS_MIX:-home:10,category:35,product:35,search:20}"
       for setting in reads_before reads_after; do eval "whole $setting \"\$$setting\""; done
+      # The renewed token of the snapshot waits through the permit and READS_BEFORE: past the idle time of the realm backoffice
+      # (900 s) writes.js could not log in and the run would be lost.
+      [ "$reads_before" -le 300 ] || usage "READS_BEFORE is at most 300 s (the token of the snapshot idles out after 900 s), not $reads_before"
       # The read kinds only (measure-lib.sh): a cart or a checkout would write to the shop.
       problem="$(k6_runs_valid "reads:$reads_mix" 2>&1)" || usage "READS_MIX: ${problem#measure: }"
     fi
@@ -342,7 +345,7 @@ sample() {
   if [ $((sp_now - sampled_queues)) -ge 30 ]; then
     sampled_queues="$sp_now"
     { echo "## $(date -u +%Y-%m-%dT%H:%M:%SZ)"
-      kc exec deploy/worker-commands -- php -d memory_limit=128M bin/console messenger:stats 2>&1; } < /dev/null >> "$out/queues.log" || true
+      kc exec deploy/worker-commands -- timeout 20 php -d memory_limit=128M bin/console messenger:stats 2>&1; } < /dev/null >> "$out/queues.log" || true
   fi
 }
 
@@ -462,7 +465,10 @@ case "$part" in
       if [ -n "${reads_rate:-}" ]; then
         # In the background, so $! is k6 itself: SIGTERM ends it gracefully (its CSV and summary are written, exit 105).
         echo "echo '##BEGIN reads'"
-        echo "MIX=$reads_mix STEADY_RATE=$reads_rate CHECKOUT_VUS=0 STEADY_SECONDS=$timeout STEADY_RESULT=/w/reads.json \\"
+        # STEADY_SECONDS is only an upper bound (SIGTERM ends the reads), so the summary of steady.js (requests per STEADY_SECONDS)
+        # is no result and stays in the pod; the result is reads-windows.json. STEADY_MAX_VUS bounds the memory of the pod, which
+        # holds writes.js too: an iteration that finds no free VU is a dropped iteration, counted in its window.
+        echo "MIX=$reads_mix STEADY_RATE=$reads_rate CHECKOUT_VUS=0 STEADY_SECONDS=$timeout STEADY_MAX_VUS=150 STEADY_RESULT=/tmp/reads.json \\"
         echo '  k6 run --quiet --out csv=/w/reads.csv.gz steady.js > /tmp/reads.out 2>&1 &'
         echo 'reads=$!'
         echo "sleep $reads_before"
@@ -481,7 +487,7 @@ case "$part" in
       pod_end
     } > "$script"
     if k6_job z2 "$script" "writes.js writes-snapshot.js${reads_rate:+ steady.js}" "--deadline $timeout --token"; then
-      wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json${reads_rate:+ /w/reads.json /w/reads.csv.gz}" || true
+      wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json${reads_rate:+ /w/reads.csv.gz}" || true
     else
       fail_with "the Job z2 could not be created: nothing was written"
     fi
@@ -491,8 +497,11 @@ case "$part" in
       if verdict_of restore.json "restore"; then restored=1; unanswered_hint; else restore_hint; fi
       # The reads are a measurement beside the writes: without them the run is no result, but the restore is not in question.
       if [ -n "${reads_rate:-}" ]; then
+        # window prints "<started> <ended> <restored>", restored "-" when the restore did not end (no quiet window after it).
+        rw_restored=
         if [ -s "$out/reads.csv.gz" ] && rw="$(py scripts/writes_check.py window < "$out/writes.json")" &&
-          py scripts/writes_check.py reads --started "${rw%% *}" --ended "${rw#* }" < "$out/reads.csv.gz" > "$out/reads-windows.json"; then
+          rw_rest="${rw#* }" && { [ "${rw_rest#* }" = - ] || rw_restored="${rw_rest#* }"; } &&
+          py scripts/writes_check.py reads --started "${rw%% *}" --ended "${rw_rest%% *}" ${rw_restored:+--restored "$rw_restored"} < "$out/reads.csv.gz" > "$out/reads-windows.json"; then
           echo "writes: the reads beside the writes are split into windows in $out/reads-windows.json" >&2
         else
           fail_with "the reads beside the writes have no result (reads.csv.gz or the window of the writes in writes.json is missing)"

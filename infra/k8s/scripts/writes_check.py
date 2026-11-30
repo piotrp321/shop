@@ -14,10 +14,13 @@ file outside the repository is not in that container. Standard library only; tes
   snapshot                   R4: the file of writes-snapshot.js on stdin; prints `<variants> <sha256>`, or the problem and exits 1
   unanswered                 writes.json on stdin: prints changes.unanswered (the writes without an answer, which the API may
                              still save after the restore), or exits 1 when it is not a count
-  window                     writes.json on stdin: prints `<started> <ended>`, the window of the writes in ms since the epoch
-                             (from the first write to the last answer), or exits 1
-  reads --started --ended    the gzipped CSV output of steady.js beside the writes on stdin: prints its requests split into the
-                             windows before, during and after the writes (JSON: count, rate, failures, 5xx, no answer, dropped
+  window                     writes.json on stdin: prints `<started> <ended> <restored>`, the window of the writes in ms since the
+                             epoch (from the first write to the last answer) and the end of the check and the restore after them
+                             (`-` when the restore did not end), or exits 1
+  reads --started --ended [--restored]
+                             the gzipped CSV output of steady.js beside the writes on stdin: prints its requests split into the
+                             windows before and during the writes, during the check and the restore after them (check_restore) and
+                             after the restore (after; none without --restored) (JSON: count, rate, failures, 5xx, no answer, dropped
                              iterations, percentiles of the duration, every flow). The CSV has whole seconds, so a request in the
                              second of a bound may fall into the window next to it.
   verdict                    a result of k6 (writes.json, restore.json, index-check.json) on stdin: prints `passed`, or `not passed:`
@@ -145,12 +148,16 @@ def unanswered_of(result):
 
 
 def window_of(result):
-    """The window of the writes of a result of writes.js, (started, ended) in ms since the epoch, or None."""
+    """The window of the writes of a result of writes.js, (started, ended, restored) in ms since the epoch, or None; restored (the
+    end of the check and the restore after the writes) is None when the restore did not end."""
+    def number(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and value > 0
     window = result.get("window") if isinstance(result, dict) else None
     bounds = (window.get("started_at_ms"), window.get("ended_at_ms")) if isinstance(window, dict) else (None, None)
-    if not all(isinstance(b, (int, float)) and not isinstance(b, bool) and b > 0 for b in bounds):
+    if not all(number(b) for b in bounds) or bounds[0] > bounds[1]:
         return None
-    return bounds if bounds[0] <= bounds[1] else None
+    restored = window.get("restored_at_ms")
+    return (*bounds, restored if number(restored) and restored >= bounds[1] else None)
 
 
 def nearest_rank(values, share):
@@ -158,18 +165,21 @@ def nearest_rank(values, share):
     return float(values[max(0, -(-len(values) * share // 100) - 1)])
 
 
-def read_windows(lines, started, ended):
-    """The requests of the scenario read_steady (k6 CSV rows) before, during and after the window of the writes [started, ended] in
-    ms. A failed request is one of http_req_failed (409 and 429 are expected answers of the shop, lib/http.js)."""
+def read_windows(lines, started, ended, restored):
+    """The requests of the scenario read_steady (k6 CSV rows) before and during the window of the writes [started, ended] in ms, during
+    the check and the restore after it (until restored) and after the restore; without restored (the restore did not end) everything
+    after the writes is check_restore, never the quiet window. A failed request is one of http_req_failed (409 and 429 are expected
+    answers of the shop, lib/http.js)."""
     windows = {name: {"durations": [], "failed": 0, "status_5xx": 0, "no_answer": 0, "dropped_iterations": 0, "flows": {}, "seconds": []}
-               for name in ("before", "during", "after")}
+               for name in ("before", "during", "check_restore", "after")}
     for row in csv.DictReader(lines):
         try:
             at = int(float(row["timestamp"])) * 1000
             value = float(row["metric_value"])
         except (KeyError, TypeError, ValueError):
             continue
-        window = windows["before" if at < started else "during" if at <= ended else "after"]
+        window = windows["before" if at < started else "during" if at <= ended else
+                         "check_restore" if restored is None or at <= restored else "after"]
         metric = row.get("metric_name")
         if metric == "dropped_iterations":
             window["dropped_iterations"] += int(value)
@@ -188,9 +198,11 @@ def read_windows(lines, started, ended):
                 window["no_answer"] += 1
     result = {}
     for name, window in windows.items():
+        last = max(window["seconds"]) if window["seconds"] else None
         seconds = {"before": (started // 1000 - min(window["seconds"])) if window["seconds"] else 0,
                    "during": (ended - started) / 1000,
-                   "after": (max(window["seconds"]) - ended // 1000) if window["seconds"] else 0}[name]
+                   "check_restore": (restored - ended) / 1000 if restored is not None else (last - ended // 1000) if last else 0,
+                   "after": (last - restored // 1000) if last and restored is not None else 0}[name]
         durations = sorted(window["durations"])
         result[name] = {
             "seconds": seconds,
@@ -290,6 +302,7 @@ def main():
     reads = sub.add_parser("reads")
     reads.add_argument("--started", type=int, required=True)
     reads.add_argument("--ended", type=int, required=True)
+    reads.add_argument("--restored", type=int)
     k6 = sub.add_parser("k6-job")
     k6.add_argument("--name", required=True)
     k6.add_argument("--config", required=True)
@@ -314,7 +327,7 @@ def main():
     if args.command == "reads":
         try:
             with gzip.open(sys.stdin.buffer, "rt", newline="") as lines:
-                print(json.dumps(read_windows(lines, args.started, args.ended), indent=2))
+                print(json.dumps(read_windows(lines, args.started, args.ended, args.restored), indent=2))
         except (OSError, EOFError, csv.Error) as error:
             fail(f"the reads are not a gzipped CSV of k6: {error}")
         return
@@ -340,7 +353,7 @@ def main():
         window = window_of(document)
         if window is None:
             fail("the result of the writes has no window of the writes")
-        print(f"{int(window[0])} {int(window[1])}")
+        print(f"{int(window[0])} {int(window[1])} {int(window[2]) if window[2] is not None else '-'}")
         return
     if args.command == "identities":
         problems = identity_problems(document["items"])
