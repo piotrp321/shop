@@ -12,14 +12,14 @@ use Symfony\Component\Console\Tester\CommandTester;
 /**
  * rate-limit:check on a real Redis (spec: docs/features/abuse-limits/spec.md, L12, D16): with the Redis of the limiters it
  * is exit code 0 and changes no key; against a Redis that refuses connections or does not answer it ends with a code other
- * than 0 within the timeouts of the DSN of the limiters (1 s to connect, 1 s to read).
+ * than 0 within the timeouts of the DSN of the limiters (50 ms to connect, 50 ms to read).
  */
 final class RateLimitCheckCommandRedisTest extends WebTestCase
 {
     private const int ORDER_LIMIT = 10;
 
     /** Connect and read timeouts of the DSN, in seconds. */
-    private const float DSN_TIMEOUT = 1.0;
+    private const float DSN_TIMEOUT = 0.05;
 
     private ?string $redisHost = null;
 

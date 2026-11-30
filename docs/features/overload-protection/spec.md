@@ -1,262 +1,412 @@
 # PERF-3: odporność na przeciążenie i izolacja ścieżek
 
-Epik PERF-3 programu wydajności (`docs/features/performance-program/plan.md`). Przeciążenie i awaria wyszukiwarki mają
-przestać być awarią całego sklepu: nadmiar listingów czeka w krótkiej kolejce albo jest szybko odrzucany, koszyk,
-zamówienia i `/health` mają wolne wątki, a błąd wyszukiwarki nie daje HTTP 500 strony.
+Epik programu wydajności (`docs/features/performance-program/plan.md`).
 
-Podstawa: audyt `docs/reports/performance-audit-2026-11-25.md` (P2, P3, część P8, Varnish w „Średnie i niskie”), linia
-bazowa `docs/reports/server-profile-baseline-worf-2026-11-26.md` (§5–7: 22–33% zimnych listingów to 503 w API i 500
-w sklepie, w skoku W8 strony produktów 6–7 s). Twierdzenia o kodzie dotyczą `main` `7fd4d9d2` (model R z PERF-2B).
+**Cel:** przeciążenie albo awaria wyszukiwarki i ciężkie zapytania panelu nie zatrzymują koszyka, składania zamówień
+ani `/health`, a błąd wyszukiwarki nie daje HTTP 500 strony sklepu.
 
-Zamyka: W12; zatrzymanie Elasticsearcha nie daje 500 i nie zatrzymuje zamówień; P4 przeciążeniowe PERF-7 (K8, K9). Każda odpowiedź z kopii, zdegradowana
-(także 200 z komunikatem zamiast listy) albo odrzucona jest w W1–W12 niepowodzeniem (zasada 8 programu). Mechanizmy
-epiku chronią użytkownika i resztę sklepu, nie poprawiają wyniku benchmarku. Niespełnione kryterium K1–K9 oznacza, że
-epik nie jest przyjęty; raport zapisuje wynik, dalszy krok wybiera właściciel.
+**Źródła**
 
-**Stan: decyzje D1–D9 czekają na akceptację właściciela. Implementacja dopiero po jego decyzji o kolejnych epikach
-programu.**
+- audyt `docs/reports/performance-audit-2026-11-25.md` (P2, P3, część P8);
+- raport PERF-7 `docs/reports/admin-queries-final-2026-11-29.md` (§6 P4 przeciążeniowe, §7, §9);
+- raport PERF-1 `docs/reports/runtime-config-tuning-worf-2026-11-29.md`;
+- eksperymenty `docs/reports/overload-protection-experiments-2026-11-30.md` (E1–E9, plany licznika i koszt magazynów
+  miejsc).
 
-## Granice
+Twierdzenia o kodzie dotyczą `main` `ca64acce`.
 
-| Poza PERF-3 | Epik |
+**Zasady przyjęcia**
+
+- Epik zamyka K4 (zatrzymany Elasticsearch), K5 i K7 (zawieszony), K8 (P4 przeciążeniowe PERF-7) i część W12
+  o koszyku i zamówieniach (D16).
+- Odpowiedź zdegradowana (także 200 z komunikatem zamiast listy) albo odrzucona jest w W1–W12 niepowodzeniem
+  (zasada 8 programu).
+- Mechanizmy epiku chronią resztę sklepu, nie poprawiają wyniku benchmarku.
+- Niespełnione kryterium K1–K10: epik nie jest przyjęty, raport zapisuje wynik, a dalszy krok wybiera właściciel.
+
+**Stan:** właściciel 2026-11-30 przyjął D1–D18. Specyfikacja jest gotowa do implementacji według planu.
+
+Lokalny profil `server`, jeden przebieg na wariant, ruch bezpośrednio do API (sklep w trybie `dev`, bez Varnisha).
+Szczegóły i ograniczenia są w raporcie eksperymentów.
+
+| Ryzyko | Wynik | Wniosek |
+|---|---|---|
+| przeciążenie zimnymi listingami (W12), wątki PHP | 40/s bez błędów, koszyk p95 29 ms. 80/s: 9,8% odpowiedzi 503 z bezpiecznika pamięci Elasticsearcha (429), w milisekundach; koszyk p95 34 ms (E1) | po PERF-2B przeciążenie wyszukiwarki nie trzyma wątków PHP. Zostają: 500 sklepu dla każdego 503 (P3 audytu, kod) i niższy próg bezpiecznika przy stercie 1 GiB na worf.pl (niezmierzony) |
+| zawieszony Elasticsearch | przy 15 listingach/s koszyk i `/health` odpowiadały do 20 s przez całą 60-sekundową pauzę; powrót 10 s po wznowieniu (E2) | **potwierdzone**: brak izolacji. Listing trzyma wątek do 3 s (połączenie i żądanie), czyli potrzeba λ × 3 s wątków wobec N = 16, a kolejka FrankenPHP rośnie bez limitu. Gotowość pod traci dopiero po około 100 s, więc sonda tego nie ujawnia: użytkownik czeka |
+| zatrzymany Elasticsearch | API odpowiada 503 w około 20 ms i nie trzyma wątku (E3) | ryzyko tylko w sklepie (500 strony) i w Sentry (każde 503 wysyłane synchronicznie) |
+| zawieszony Elasticsearch, mechanizmy w API | miejsca wykonań wyszukiwania w podzie (`flock`, S = 8, bez czekania) w scenariuszu E2: koszyk bezpośredni p95 15 ms, maks. 33 ms; zamówienia przez sklep produkcyjny maks. 190 ms, 0 błędów, przez całą pauzę. Bez miejsc: koszyk p95 17,5 s, zamówienia maks. 17,6 s, o 25% mniej złożonych (E7). Najgorszy budżet wątków (S + A + F = 12 zawieszonych naraz) bez czekania przy 40/s: koszyk maks. 77 ms, zamówienia maks. 102 ms (E10) | **izolacja potwierdzona** bez fazy wykrycia. Bezpiecznik nie zadziała przed pierwszym przekroczeniem limitu (3 s), a wątki kończą się po około 1 s (E2), więc sam nie izoluje (E6) |
+| skok W8 z miejscami | 100 jednoczesnych zimnych listingów: S = 8 bez czekania odrzuca 58 i 65; S = 8 z czekaniem 500 ms: 100 pełnych, najwolniejszy 0,85 i 0,97 s; bez miejsc 100 i 99 pełnych (E8). Czekanie tylko przy obrocie miejsc (M): 300 z 300; tylko po niedawnym szybkim sukcesie (H): 199 z 200 (E10) | bez czekania W8 na jednym podzie nie przechodzi |
+| czekanie na miejsce przy awarii | M przy zawieszeniu i 40/s: koszyk 0,64–0,78 s w każdym 5-sekundowym przedziale pauzy, bo zwolnienie po limicie klienta wygląda jak obrót. H: pierwsza sekunda pauzy do 0,7 s, potem w normie; przy spowolnieniu Elasticsearcha (0,5 rdzenia, 40/s) koszyk p95 186 ms, maks. 584 ms przez całą degradację. Bez czekania w tych samych scenariuszach: maks. 39–77 ms przy prawie tej samej liczbie odrzuconych listingów (1760 wobec 1783) (E10) | **czekanie w wątkach PHP łamie izolację** w każdej zmierzonej regule: przy działającej, ale wolnej wyszukiwarce nie da się go odróżnić od zdrowego skoku (D18) |
+| koszt miejsc na zdrowej ścieżce | `flock` 2 µs na pobranie i zwolnienie, Redis 103–203 µs, PostgreSQL 0,2–3,3 ms; 40 listingów/s: różnica p95 w rozrzucie dwóch przebiegów bez miejsc (E9) | brak regresji zdrowego systemu dla każdego magazynu |
+| zawieszony Redis | limitery dodają do każdego żądania koszyka limit 1 s: koszyk p95 1012 ms przez całą pauzę. Miejsca w Redisie: listingi p95 7,3 s i koszyk p95 6,9 s (E9) | Redis odpada jako magazyn miejsc. Istniejący limit limiterów łamie W5 przy awarii Redisa (D15) |
+| opóźnienie Redisa limiterów bez awarii | 106 tys. wywołań jak w limiterze przy 40 listingach/s, koszykach i kasie, z `BGSAVE` w trakcie: p99,9 3,3 ms, maks. 8,6 ms, 0 powyżej 10 ms (E10) | limit 50 ms nie przepuściłby lokalnie żadnego wywołania; sieć klastra potwierdza K9 |
+| sklep rozdzielony (`store-checkout`) | kasa na osobnym procesie tej samej budowy: przy 169/s zamówienia p95 134 ms, przy 338/s p95 64 ms, 0% błędów, choć `store` w obu przebiegach zabił limit pamięci. `store-checkout`: 107–109 MiB w spoczynku, 201–218 MiB w szczycie (E10) | **izolacja potwierdzona** (D14) |
+| proces sklepu przy przeciążeniu | przepustowość ruchu mieszanego przez sklep produkcyjny około 169 iteracji/s; sklep zużywa 1,1–1,2 rdzenia (jeden proces), API 0,6–0,7, Elasticsearch 1,5. Przy 169/s zamówienia p50 1,4 s, p95 2,5 s; przy 338/s p95 4,1 s. Przy 338/s proces sklepu w 2 z 4 przebiegów zabity przez limit pamięci 1 GiB, a z nim koszyk i kasa (E5) | **potwierdzone**: BFF czeka w tej samej pętli zdarzeń co rendery i umiera razem z nimi. Mechanizmy w API tego nie zmienią (D14, D16) |
+| panel przy ruchu sklepu (K8) | 8 wątków najgorszych przypadków: koszyk p95 22 → 43 ms, listingi p95 180 → 214 ms, 0 błędów; D7 niespełnione, W1 i W5 w normie (E4) | pogorszenie przy około 10 z 16 zajętych wątków i przy CPU API 2,3 oraz PostgreSQL 2,6 rdzenia; jeden przebieg nie rozdziela udziału wątków, CPU i dysku |
+| odczyt PostgreSQL P4 (K9) | 94% z około 50 GB pochodzi z ograniczonego licznika pierwszej strony listy zamówień z frazą, około 60 MB na wywołanie (E4). Plany: częste krótkie fragmenty (`wojc`, `gąsi`, nazwisko) czytają przez indeks trygramowy 70–75 MB stron tabeli, żeby zebrać 10 001 pasujących wierszy (124–226 ms); fraza bez użytecznego trygramu (`a.b`) czyta całą tabelę, 144 MB (186 ms). Rzadkie fragmenty i strona listy: poniżej 25 ms (E4, plany) | **przypisane**. Koszt wynika z limitu 10 001 rozproszonych wierszy, nie z indeksu; tańszy licznik bez zmiany tego, co widzi operator, nie istnieje (D17). Na worf.pl to odczyt dysku wspólnego z koszykiem |
+| długie trzymanie wątku przez panel | `http_long` pozwala na 90 s na zapytanie listy zamówień i klientów; przerwane przez panel żądanie liczy dalej (eksp. 6) | kilka ciężkich żądań panelu może zająć większość z 16 wątków na dziesiątki sekund. Wniosek z kodu, niezmierzony |
+
+## Zweryfikowane założenia
+
+| Założenie | Stan |
 |---|---|
-| limity czasu bazy (`statement_timeout` 5 s dla API i pozostałe), 503 z `Retry-After` dla przerwanego zapytania, budżet pamięci, `num_threads` 16 i `VARNISH_SIZE` jawnie, metryki Postgresa i Elasticsearcha (D7 PERF-1) | PERF-1 |
-| model wyszukiwania, klient Elasticsearcha (limit 2 s bez ponowień zostaje) | PERF-2 |
-| tryb worker FrankenPHP, liczba wątków ponad 16 | PERF-4 |
-| repliki sklepu, API, Varnisha i Traefika; przy zmianie liczby replik PERF-5 przelicza limity PERF-3 regułą z „Budżet współbieżności” | PERF-5 |
-| grupowanie purge i rewalidacji, reindeks kategorii | PERF-6 |
-
-Pule wątków Elasticsearcha zostają domyślne: limit stoi przed nimi, a pomiar (K5) potwierdza pustą kolejkę `search`.
-
-## Stan wyjściowy (kod)
-
-| Obszar | Dziś |
-|---|---|
-| FrankenPHP | tryb klasyczny, 16 wątków wspólnych dla wszystkich tras, kolejka na wątek bez limitu (`Caddyfile`) |
-| Wejścia do API | (1) sklep → Varnish → API: odczyty katalogu przy renderze; (2) Traefik, host `api` → API: publiczne trasy (lista, produkt, oferty, drzewo, webhooki płatności), panel (`/api/v1/admin`), przesyłanie zdjęć; (3) BFF sklepu → `API_INTERNAL_URL`: koszyk, zamówienie, płatność, logowanie, konto; (4) sondy `/health`. Przeglądarka sklepu nie woła hosta `api`, Varnish nie ma ingressu |
-| Varnish | jeden backend `api` (Service) bez limitów połączeń i czasów; purge twardy; grace domyślne 10 s; po 503 z API (`private, no-store`) builtin VCL tworzy hit-for-miss na 120 s, więc przez 2 minuty nie łączy żądań o ten adres |
-| API | `ListProductsController` zamienia `SearchUnavailable` na 503 bez `Retry-After`; `ServerErrorReporter` wysyła każde 5xx synchronicznie do Sentry (limit 2 s) |
-| Sklep | listingi `/`, `/c/...`, `/szukaj` renderowane przy każdym żądaniu, odczyty listy i ofert `no-store` (bez cache Next); strona produktu ISR (`revalidate` 3600, tagi), jej odczyty i drzewo kategorii też przez Varnish; odczyty bez limitu czasu; `loadCatalog` rzuca dla każdego statusu poza 400 i 404, więc `app/error.tsx` daje 500; rewalidacja `revalidateTag(..., { expire: 0 })` dla każdego tagu |
-| Purge | tagi produktu (`product-<id>`, `product-slug-<slug>`) przy zmianie produktu (także statusu i publikacji), ceny, stanu i promocji (także jej początku i końca); `catalog` przy zmianie drzewa (`Created`, `Revised`, `Moved`, `Reordered`, `Deleted`) i w `storefront:cache:purge-all`. Listy niosą tagi swoich produktów. Zmiana drzewa purguje `catalog` dwa razy (zdarzenie i koniec reindeksu poddrzewa), oba potrzebne |
-| Obserwowalność | logi podów w Loki (Grafana Cloud), metryki kube-state-metrics i node-exporter; bez metryk Traefika, Varnisha i FrankenPHP; `WorkloadNotReady` widzi tylko gotowość podów, nie wolny albo odrzucający Elasticsearch |
-| Elasticsearch | jedyna publiczna ścieżka żądania z wyszukiwarką to `GET /api/v1/products`; koszyk, zamówienie, strona produktu, oferty i drzewo czytają Postgresa |
+| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2` |
+| `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
+| 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
+| przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |
+| wolna wyszukiwarka wymaga kolejki przed API, a nie odcięcia | nieaktualne: zdrowa wyszukiwarka przy przeciążeniu odrzuca szybko, a jedyny potwierdzony przypadek trzymania wątków (E2) ograniczają miejsca wykonań w API (E7) |
+| bezpiecznik izoluje koszyk od zawieszonej wyszukiwarki | nieaktualne: wykrycie wymaga pierwszych przekroczeń limitu (≥ 3 s), a wątki kończą się wcześniej (E6) |
+| nasycenie przy ruchu mieszanym wynika z API | nieaktualne lokalnie: wąskim gardłem jest jedyny proces sklepu (E5); na worf.pl wskazują na to dane PERF-1 |
+| miejsca wymagają wspólnego magazynu (Redis, PostgreSQL) | nieaktualne: chroniony zasób to wątki jednego poda, więc licznik w podzie (`flock`) wystarcza i nie ma zależności sieciowej (E9) |
+| blokady miejsc a trwałe połączenia PDO (PERF-4) | `flock` nie zależy od połączenia z bazą: system zwalnia blokadę przy zamknięciu uchwytu, także po błędzie krytycznym. Blokada sesji PostgreSQL przeżyłaby żądanie na trwałym połączeniu, więc PERF-4 przenosi `PostgresFallbackSlots` na blokadę transakcyjną we własnym PR |
+| anulowanie | rozłączony klient nie przerywa PHP (eksp. 6); Elasticsearch anuluje wyszukiwanie po zamknięciu połączenia (eksp. 8), więc limit klienta zwalnia wyszukiwarkę, ale wątek dopiero po swoim upływie |
+| unieważnianie cache | purge twardy; przy rekomendacji bez kopii (D2, D3) epik go nie zmienia |
 
 ## Zachowanie zależności (sprawdzone eksperymentem)
 
-Eksperymenty w kontenerach obrazów z repo, 2026-11-28; zadania zamieniają je w testy.
+Eksperymenty w kontenerach obrazów z repo, 2026-11-28; wersje bez zmian.
 
-1. Varnish 9.1.0: backend z `.max_connections`, `.wait_limit` i `.wait_timeout` trzyma nadmiar w kolejce Varnisha
-   (bez wątku PHP), a po zapełnieniu kolejki odpowiada od razu 503 (`MAIN.backend_wait`, `MAIN.backend_busy`). Parametry
-   `backend_wait_*` mają w 9.1 flagę „experimental”.
-2. `xkey.softpurge` z `req.grace = 0s`: następne żądanie po purge czeka na świeżą odpowiedź (tak jak po twardym
-   purge). 5xx z `return (abandon)` nie tworzy obiektu (brak hit-for-miss), a `restart` z dłuższym `req.grace` oddaje
-   zachowaną kopię.
-3. `return (abandon)` szereguje żądania czekające na ten sam adres (każde idzie do backendu po kolei).
-4. FrankenPHP 1.13.6, `max_wait_time` ogranicza tylko czekanie na wątek, nie wykonanie: po przekroczeniu 503
-   `text/plain` („maximum request handling time exceeded”), bez wpisu w logu; `handle_errors` Caddy go nie przechwytuje;
-   dotyczy każdej trasy, także `/health`.
-5. Next.js 16.4.6: strona ustawia tylko 404, 403 i 401 (oraz przekierowanie); wyjątek renderu to 500.
-6. FrankenPHP: klient rozłączony w trakcie wykonania nie przerywa PHP (skrypt 4 s doszedł do końca, wątek zajęty,
-   `connection_aborted()` 0); żądanie, którego klient rozłączył się w kolejce, nie zostaje wykonane.
-7. Varnish: po rozłączeniu klienta pobranie z backendu trwa dalej (miss i pass) i liczy się do `max_connections`
-   do odpowiedzi albo `first_byte_timeout`; obiekt z missu trafia do cache.
-8. Elasticsearch 9.4.0: zamknięcie połączenia HTTP anuluje wyszukiwanie (zadanie oznaczone `cancelled`, zniknęło
-   w ciągu 1 s, przy 4 s pozostałej pracy).
+1. **Varnish 9.1.0, kolejka backendu.**
+   - Backend z `.max_connections`, `.wait_limit` i `.wait_timeout` trzyma nadmiar w kolejce Varnisha, bez wątku PHP.
+   - Po zapełnieniu kolejki odpowiada od razu 503.
+   - Parametry `backend_wait_*` mają w wersji 9.1 flagę „experimental”.
+2. **Varnish, purge i kopia.**
+   - `xkey.softpurge` z `req.grace = 0s`: następne żądanie czeka na świeżą odpowiedź.
+   - 5xx z `return (abandon)` nie tworzy obiektu.
+   - `restart` z dłuższym `req.grace` oddaje kopię.
+3. **Varnish, `return (abandon)`.** Szereguje żądania czekające na ten sam adres.
+4. **FrankenPHP 1.13.6, `max_wait_time`.**
+   - Ogranicza tylko czekanie na wątek. Po przekroczeniu odpowiada 503 `text/plain`, bez wpisu w logu.
+   - `handle_errors` Caddy go nie przechwytuje.
+   - Dotyczy każdej trasy.
+5. **Next.js 16.4.6, status strony.** Strona ustawia tylko 404, 403 i 401 (oraz przekierowanie). Wyjątek renderu daje
+   500.
+6. **FrankenPHP, rozłączony klient.**
+   - Klient rozłączony w trakcie wykonania nie przerywa PHP.
+   - Żądanie rozłączone w kolejce nie zostaje wykonane.
+7. **Varnish, rozłączony klient.** Pobranie z backendu trwa dalej i liczy się do `max_connections`.
+8. **Elasticsearch 9.4.0, zamknięte połączenie.** Zamknięcie połączenia anuluje wyszukiwanie w ciągu 1 s.
 
 ## Budżet współbieżności
 
-Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie wejścia:
+Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie wejścia, także zagnieżdżone wywołanie
+płatności demo.
 
-| Wejście | Granica | Co trzyma limit |
-|---|---|---|
-| sklep → Varnish, `api_search` (`GET /api/v1/products`) | `max_connections` S | Varnish trzyma miejsce do odpowiedzi PHP, także po rozłączeniu sklepu (eksp. 7), o ile `first_byte_timeout` ≥ T; nadmiar w kolejce Varnisha, potem 503 bez wątku |
-| sklep → Varnish, `api` (pozostałe odczyty katalogu) | `max_connections` C | jak wyżej |
-| Traefik → `/api/v1/products` | `inFlightReq` I (globalny, `requestHost`) | do odpowiedzi; klient, który się rozłącza, zwalnia miejsce, a PHP pracuje dalej (eksp. 6): nadmiar ≤ tempo rozłączeń × T. `max_wait_time` tego nie ogranicza: dotyczy tylko żądań w kolejce, nie przerywa PHP, a gdy wątki się skończą, w kolejce czekają też koszyk i `/health`. Skutek mierzy K7 |
-| Traefik → pozostałe trasy hosta `api` (publiczne, panel, przesyłanie) | bez limitu współbieżności (D9); każde żądanie ograniczają `statement_timeout` i limitery; dla tras panelu D9 obowiązuje tylko, jeśli spełnia K8 | – |
-| BFF sklepu → `API_INTERNAL_URL` (koszyk, zamówienia, płatność, logowanie) | bez limitu: to chroniona reszta | – |
-| `/health` | sonda co 5 s, milisekundy | – |
+- **Prawo Little'a.** Zapotrzebowanie na wątki = tempo × czas trzymania.
+- **Zawieszona wyszukiwarka.** Czas trzymania to 3 s, więc 16 wątków kończy się przy około 5 listingach/s.
+- **Krótszy limit klienta.** Tylko przesuwa próg.
+- **Wniosek.** Trzeba ograniczyć albo liczbę równoczesnych wywołań wyszukiwarki, albo czas, przez który seria błędów
+  trzyma wątki.
 
-- Niezmiennik dla poda: `V × (S + C) + T_r × I ≤ N − Z`, gdzie V i T_r to liczby replik Varnisha i Traefika, a Z to
-  zapas (kandydat 4). Limity są lokalne dla instancji (Varnish liczy połączenia do Service `api`, Traefik w pamięci
-  repliki), a Service rozdziela połączenia, nie żądania, więc niezmiennik zakłada najgorszy przypadek: wszystkie
-  połączenia z limitem trafiają do jednego poda. Dziś V = T_r = 1. PERF-5 przelicza wartości przy replikach.
-- Gwarancja: ścieżki z limitem nigdy nie zajmują więcej niż `N − Z` wątków poda, dopóki ich klienci czekają na
-  odpowiedź. Zapas Z nie jest zarezerwowany dla koszyka: dzielą go BFF, `/health` i trasy bez limitu (D9).
-- Czas wykonania: T to oszacowanie budżetu wykonania trasy listy, nie gwarantowany limit czasu całego żądania PHP.
-  Żaden mechanizm nie kończy żądania po T: ograniczone są tylko wywołania z własnym limitem czasu, a czas CPU
-  i pozostała praca PHP nie. T = limit Elasticsearcha 2 s (klient zamyka połączenie, a Elasticsearch anuluje
-  wyszukiwanie, eksp. 8) + `statement_timeout` 5 s × liczba zapytań SQL trasy (pomiar w PERF-3-5) + zapas.
-  `first_byte_timeout(api_search)` ≥ T, więc Varnish nie zwalnia miejsca, gdy PHP jeszcze pracuje. Limit czasu sklepu
-  (R5) ogranicza tylko czekanie użytkownika: rozłączenie sklepu nie zwalnia miejsca w Varnishu (eksp. 7), a dokończone
-  pobranie zasila cache. `max_wait_time` ogranicza tylko czekanie w kolejce FrankenPHP.
+**Ograniczenia mechanizmów przed API**
 
-## Rozwiązanie
+- Kolejka Varnisha (D1, wariant b) i `inFlightReq` Traefika liczą połączenia klientów, nie wykonania PHP.
+  - Klient, który się rozłącza, zwalnia miejsce, a PHP liczy dalej (eksp. 6 i 7).
+  - Panel rozłącza się z założenia (`abort()`).
+- Niezmiennik dla kolejki Varnisha to `V × (S + C) + T_r × I ≤ N − Z`, gdzie Z to zapas.
+  - Przy N = 16 i Z = 4 zostawia S ≤ 5, bo każdy listing woła też oferty przez backend `api`.
+  - Wartości maleją z każdą repliką Varnisha i nie rosną z replikami API.
+  - `first_byte_timeout` musiałby wynosić co najmniej `max_wait_time` + połączenie + T, inaczej Varnish zwalnia miejsce,
+    zanim PHP skończy.
 
-### R1. Limit współbieżności w Varnishu (D1)
+**Mechanizmy w API**
 
-- Dwa backendy do tego samego `api:80`: `api_search` dla `GET /api/v1/products` i `api` dla pozostałych odczytów
-  katalogu z VCL. Każdy ma `.max_connections`, `.wait_limit`, `.wait_timeout`, `.connect_timeout` i
-  `.first_byte_timeout` według „Budżet współbieżności”.
-- S: współbieżność, przy której przepustowość zimnych listingów przestaje rosnąć, a p99 mieści się w W1 (kolano
-  krzywej z pomiaru), w granicy niezmiennika. `wait_limit(api_search)` mieści skok W8 (100) z tłem.
-- Nadmiar: 503 z Varnisha z `Retry-After: 1`, bez wątku PHP, a potem kopia (R2), jeśli wolno.
-- Wartości są w VCL (atrybuty backendu nie czytają zmiennych środowiska), takie same w compose i w chartcie.
+- Miejsca liczą wykonania w PHP, więc przerwanie po stronie klienta ich nie omija.
+- Niezmiennik wątków przy awarii wyszukiwarki: `S + A + F + λ × t_odmowy ≤ N − Z`.
+  - S to miejsca wyszukiwania, A miejsca panelu (R4).
+  - F to istniejące miejsca awaryjnej listy produktów panelu (`PostgresFallbackSlots`, dwa dla całego API, więc w podzie
+    najwyżej dwa). Przy awarii wyszukiwarki lista panelu przechodzi do bazy, a strona i licznik mają po 3 s
+    `statement_timeout`, więc F trzyma wątek do około 6 s.
+  - t_odmowy to czas odrzucenia listingu bez miejsca (około 20–50 ms, E3).
+  - Z to zapas dla koszyka, kasy, `/health` i zagnieżdżonej płatności demo (dwa wątki na jedno rozpoczęcie płatności).
+  - Przy S = 8, A = 2, F = 2 i 40 listingach/s zostają około 3 wątki. E10 sprawdził ten przypadek prototypem z 12
+    miejscami zawieszonymi naraz: koszyk maks. 77 ms, zamówienia maks. 102 ms przez całą pauzę przy 40/s.
+- Czekanie na miejsce psuje niezmiennik: czekający trzymają wątki (λ × T), a nadmiar ponad N stoi w kolejce FrankenPHP
+  razem z koszykiem. E10 sprawdził dwie reguły, które miały czekać tylko w zdrowym skoku. Żadna nie odróżnia skoku od
+  wyszukiwarki działającej, ale wolnej, i przy 40/s obie łamią W5: reguła M przy zawieszeniu, reguła H przy
+  spowolnieniu (D18).
+- Bezpiecznik zmniejsza liczbę wątków dopiero po wykryciu, a wykrycie trwa co najmniej limit klienta (3 s). Wątki
+  kończą się wcześniej (E2: około 1 s przy 15/s), więc bezpiecznik nie spełnia niezmiennika w fazie wykrycia.
+- Licznik w podzie (`flock`) chroni zasób, który jest w podzie (wątki). Z replikami API (PERF-5) liczba wywołań
+  wyszukiwarki rośnie z liczbą podów; tę liczbę przelicza PERF-5 razem z pozostałymi limitami.
 
-### R2. Kopia zapasowa tylko dla odczytów, których Next nie zapisuje (D2)
+## Rozwiązanie (wariant rekomendowany)
 
-- Obiekty katalogu mają `beresp.grace` = 1 h. Przy zdrowej odpowiedzi `req.grace = 0s`: Varnish nigdy nie oddaje
-  starej treści, gdy API działa, także po TTL (dziś do 10 s).
-- Kopię dostaje tylko żądanie z nagłówkiem `X-Allow-Stale: 1`. Wysyła go wyłącznie `loadCatalog` (lista i oferty
-  listingu: `no-store`, render przy każdym żądaniu, więc kopia nie trafia do żadnego cache sklepu). Odczyty z tagami
-  Next (strona produktu, drzewo, mapa strony) go nie wysyłają: przy błędzie dostają 503 i render ISR się nie udaje. Po
-  rewalidacji czasowej albo miękkiej (R3) Next zostawia wtedy ostatnią poprawną wersję i ponawia przy następnym wejściu
-  (dokumentacja Next). Po twardej rewalidacji produktu (`expire: 0`) stara wersja jest niedozwolona, więc wynik to
-  świeża strona albo błąd jak dziś. Oba przypadki sprawdza test awarii. Varnish usuwa nagłówek przed backendem.
-- 5xx z API albo błąd backendu (kolejka pełna, limit czasu) na trasie katalogu: `abandon` (bez hit-for-miss); z
-  nagłówkiem `restart` z `req.grace` = 1 h i kopia z `X-Cache: STALE`, bez kopii albo bez nagłówka 503 z `Retry-After`.
-- 400, 401 i 404 bez zmian.
+### R1. Miejsca wykonań wyszukiwania w podzie (D1)
 
-### R3. Purge twardy albo miękki według rodzaju zmiany (D3)
+- Każde wywołanie Elasticsearcha z gorących ścieżek wykonuje się w jednym z S miejsc poda:
+  - `GET /api/v1/products` (`ElasticsearchProductSearch`): brak miejsca daje `SearchUnavailable`, czyli 503 (R2);
+  - lista produktów panelu (`ElasticsearchBackofficeProductSource`, przez `IndexFirstBackofficeProductSource`): brak
+    miejsca działa jak błąd wyszukiwarki, czyli przejście na istniejącą ścieżkę awaryjną z jej dwoma miejscami.
+    Bez tego zawieszona wyszukiwarka trzyma do 3 s wątek każdego żądania listy panelu, bez limitu liczby.
+- Miejsce to blokada `flock(LOCK_EX | LOCK_NB)` na jednym z S plików w katalogu z konfiguracji (domyślnie w katalogu
+  tymczasowym poda, w testach osobny). Każde pobranie otwiera plik własnym `fopen`, bo `flock` wyklucza tylko osobne
+  otwarcia; zwolnienie w `finally`. Przy błędzie krytycznym (np. `memory_limit`) wątek FrankenPHP żyje dalej, a blokadę
+  zwalnia zamknięcie zasobów strumieni na końcu żądania PHP; potwierdza to test w zadaniu. Bez sieci, Redisa i bazy, więc
+  trwałe połączenia PDO tego nie dotyczą.
+- **Bez czekania (D18).** Gdy wszystkie miejsca są zajęte, żądanie dostaje odmowę od razu. Kandydat: S = 8.
+  Najgorszy budżet wątków (S + A + F) zmierzony w E10 mieści koszyk i kasę w W5 i W6.
+- **Skutek dla W8 (D18).** Na jednym podzie skok 100 jednoczesnych zimnych listingów daje 35–42 pełne odpowiedzi
+  (E8), a reszta dostaje stronę R3.
+  - To stan przejściowy, a nie docelowe zachowanie zdrowego sklepu. PERF-3 go dopuszcza, bo izolacja koszyka i kasy ma
+    pierwszeństwo, a czekanie w wątkach PHP jej nie zachowuje (E10).
+  - W8 bez obniżenia wymagań (100 pełnych odpowiedzi, najwolniejsza do 2 s) jest obowiązkowym kryterium akceptacji
+    PERF-5 (`docs/features/performance-program/plan.md`).
+  - Sposób spełnienia wybiera PERF-5 pomiarem. Same repliki API nie są założonym rozwiązaniem: każdy pod dzieli ten sam
+    Elasticsearch i te same rdzenie serwera.
+  - Kandydaci PERF-5: koszt zimnego listingu, liczba wątków i miejsc wobec CPU, HTML renderowany raz, repliki.
+- Wartości są w konfiguracji (zmienne środowiska), bo zależą od N i od PERF-5.
+- **Czego nie obejmuje:** innych tras i zależności. Zawieszony PostgreSQL trzyma wątki na wszystkich ścieżkach (Ryzyka).
+  Rzadkie odczyty stanu indeksu na pulpicie panelu (`ElasticsearchProductIndexStatus`, `ElasticsearchProbe`) zostają bez
+  miejsc i liczą się do Z.
+- **Interfejs:** dekoratory portów w infrastrukturze `Catalog`, bez zmiany aplikacji i Deptrac.
 
-- Twardy (usuwa kopię w Varnishu, `expire: 0` w Next) dla każdego tagu produktu: zmiana produktu, w tym statusu,
-  publikacji i wycofania, ceny, stanu i promocji. Stara treść łamałaby reguły (wycofany produkt, nieaktualna cena
-  albo dostępność), więc nie zostaje nawet na awarię. Twardy także dla `catalog` przy `Deleted` i w
-  `storefront:cache:purge-all`.
-- Miękki (`xkey.softpurge`, `revalidateTag(tag, "max")`) tylko dla `catalog` przy `Created`, `Revised`, `Moved`
-  i `Reordered`: zmiana nazw i układu drzewa. `Revised` to wyłącznie nowa nazwa i slug (`ReviseCategoryHandler`;
-  stary adres przekierowuje), a kategoria nie ma widoczności ani innego atrybutu, którego zmiana wymaga
-  natychmiastowego usunięcia danych. Zmiana, która taki atrybut wprowadzi, i każdy nowy rodzaj zmiany drzewa
-  dostają twardy purge; miękki tylko tam, gdzie stara treść nie łamie reguły biznesowej. Przy zdrowym API świeżość bez zmian (R2); kopia z poprzednimi nazwami
-  zostaje na awarię, a produkty w niej nadal pilnują twarde purge ich tagów. Strona ISR po takiej zmianie raz
-  oddaje poprzednią wersję i renderuje się w tle.
-- Rodzaj wybiera API (`StorefrontCache`): VCL przyjmuje `xkey-purge` (twardy) i `xkey-softpurge` (miękki) z tym samym
-  tokenem i ACL, a `POST /api/revalidate` sklepu dostaje `{ tags, mode }` z opcjonalnym `mode: "soft"` (brak = twardy,
-  inna wartość = 400; kontrakt API → sklep, obie strony w epiku). Liczba purge przy zmianie drzewa bez zmian.
+### R2. API: odpowiedź i zdarzenia (D5)
 
-### R4. API (D5)
+- `SearchUnavailable` listingu → 503 z `Retry-After: 5` i problemem z polskim `detail` („Lista produktów jest chwilowo
+  niedostępna. Spróbuj ponownie za chwilę.”), bez szczegółów technicznych. OpenAPI opisuje nagłówek `Retry-After`
+  odpowiedzi 503; kształt odpowiedzi i klienci TS bez zmian.
+- Ten 503 nie trafia do Sentry: wyjątki `TryAgainLater` (także 503 miejsc awaryjnych panelu) nie są zgłaszane. W logu
+  powstaje zdarzenie `search_unavailable` (`surface` `listing`) z przyczyną: `timeout`, `connection`, `rejected`
+  (429 Elasticsearcha), `unavailable` albo `no_slot` (R1). Lista panelu (`surface` `admin_products`) ma też
+  `outdated_index` i `error`. Pozostałe 5xx bez zmian (trwały błąd indeksu listingu: 500 i zdarzenie Sentry).
+- Zdarzenie `search_unavailable` (listing i lista panelu, która wróciła do bazy z odpowiedzią 200) ma własny kanał logu
+  `search_availability`, w `prod` zapisywany zawsze, poza buforem `fingers_crossed`. Framework loguje wyjątek
+  `TryAgainLater` (także opakowany przez szynę) na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
+  odrzuconym żądaniem.
 
-- `SearchUnavailable` → 503 z `Retry-After: 5` i problemem bez szczegółów technicznych. OpenAPI i klienci TS bez
-  zmian (nagłówek nie zmienia kształtu odpowiedzi).
-- Ten 503 nie trafia do Sentry przy każdym żądaniu: zdarzenie `search_unavailable` w logu (R7) z przyczyną
-  (`timeout`, `connection`, `rejected` dla 429 Elasticsearcha, `error`). Pozostałe 5xx bez zmian.
-- `max_wait_time` FrankenPHP ogranicza tylko czekanie w kolejce na wątek: długie czekanie zamienia w 503, a nie chroni
-  przed pracą PHP po rozłączeniu klienta ani nie skraca wykonania. Kandydat 2 s (powyżej p99 W6), wartość z pomiaru. Odpowiedź po jego
-  przekroczeniu to 503 `text/plain` (eksp. 4); jawny wyjątek od formatu problemu, bo żaden klient nie pokazuje treści
-  503 z API (sklep i panel mapują status).
-- `/health` zostaje w PHP.
+### R2a. Limit czasu Redisa limiterów (D15)
 
-### R5. Sklep (D4, D7)
+- Połączenie i odczyt Redisa limiterów (`rate_limiter.yaml`): limit 1 s → kandydat 50 ms. Pierwsze dodanie do
+  koszyka przez BFF to dwa wywołania API z limiterem (`apps/store/src/cart/api.ts`), więc przy 100 ms zawieszony Redis
+  dodałby około 200 ms, powyżej p95 W5 (E9: 1 s przy dzisiejszym limicie). Przy awarii nadal przepuszcza.
+- Za krótki limit wyłączałby limitery przy chwilowo wolnym Redisie bez awarii. Lokalnie najwolniejsze ze 106 tys.
+  wywołań przy zdrowym ruchu z `BGSAVE` trwało 8,6 ms (E10), więc 50 ms ma ponad pięciokrotny zapas. K9 mierzy oba
+  skutki w sieci klastra: rozkład według operacji i odsetek przepuszczeń bez awarii (wymagane: 0 przy 2 × K1).
+  Połączenie na żądanie (#992, PERF-4) zostaje poza epikiem; K9 mierzy stan z `main`.
 
-- Odczyty przez `API_CATALOG_URL` mają limit czasu (`AbortSignal.timeout`, kandydat 5 s). Bez ponowień. Zapisy
-  i odczyty BFF przez `API_INTERNAL_URL` bez limitu po stronie sklepu: przerwanie zapisu, który może się zatwierdzić,
-  dałoby fałszywy błąd; czekanie na wątek ogranicza `max_wait_time`, zapytania SQL `statement_timeout` (PERF-1).
-- Lista nieosiągalna (5xx, 429, limit czasu, sieć) na `/`, `/c/...` i `/szukaj`: `loadCatalog` zwraca `unavailable`
-  zamiast wyjątku. Strona renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest), komunikat w `aria-live`
-  „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.” i odnośnik ponowienia osiągalny klawiaturą; bez
-  listy, filtrów i stronicowania. Status 200 (eksp. 5), bez `noindex`, metadane z nazwą kategorii, ekran 375 px. Strona
-  jest dynamiczna (`Cache-Control` bez zapisu), więc żaden cache jej nie utrwala; następne wejście po powrocie API
-  dostaje pełną listę.
-- Znacznik dla pomiarów: element listingu ma `data-catalog-state` = `ok`, `stale` (lista z kopii Varnisha) albo
-  `unavailable`. Strona nie ustawia nagłówków odpowiedzi, więc znacznik jest w HTML.
-- Błąd drzewa kategorii i strony produktu bez zmian (R2).
+### R3. Sklep (D4, D7)
 
-### R6. Wejście bezpośrednie na API (D1)
+- Odczyty stron przez `API_CATALOG_URL` (lista, oferty, drzewo, przekierowanie kategorii, produkt) mają limit czasu
+  5 s na żądanie (`AbortSignal.timeout` w kliencie API), bez ponowień. Mapa strony go nie ma: czyta ją robot, mapa jest
+  cała albo 503, a jej duże strony nie mieszczą się w budżecie strony.
+- Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
+- Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów
+  z kontraktu OpenAPI w polach, które listing renderuje: liczby strony, produkty ze zdjęciem albo `null`, fasety
+  kategorii, opcji, ceny i dostępności) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
+  `unavailable` zamiast wyjątku. Strona wtedy:
+  - renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest dostępne);
+  - pokazuje w `aria-live` komunikat „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.”;
+  - ma odnośnik ponowienia osiągalny klawiaturą;
+  - nie pokazuje listy, filtrów ani stronicowania;
+  - ma status 200 (eksp. 5), bez `noindex`, z metadanymi z nazwą kategorii;
+  - mieści się na ekranie 375 px;
+  - jest dynamiczna, więc nie trafia do cache.
+- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state`: `ok` (lista z ofertami), `degraded` (`read_failed`:
+  brak ofert albo oferty niezgodnej z kontraktem dla choć jednego produktu strony, bo API odpowiada jedną ofertą na
+  każdy żądany produkt; produkty z poprawną ofertą ją pokazują, reszta jest bez ceny, poziomu i przycisku) albo `unavailable`.
+  Odpowiedź zdegradowana nie jest sukcesem pomiaru (zasada 8 programu PERF).
+- Błąd drzewa kategorii i strony produktu bez zmian.
 
-- Osobny ingress hosta `api` dla ścieżki `/api/v1/products` (`Exact`) z middleware `inFlightReq` Traefika,
-  `sourceCriterion.requestHost` (limit globalny, nie per klient); kandydat 2. Nadmiar: 429 z Traefika. Ingress ma
-  middleware polityki hosta (allow list, HSTS, noindex, buffering) jak pozostałe.
+### R4. Miejsca dla drogich zapytań panelu (D11)
 
-### R7. Zbiorcza obserwowalność (D5)
+- Lista zamówień i lista klientów z frazą (strona i licznik pierwszej strony), czyli trasy `http_long`, wykonują
+  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2). Fraza to każde
+  `q` (numer, e-mail albo fragment); w miejscu biegnie osobno strona i osobno licznik pierwszej strony. A to
+  `PANEL_QUERY_SLOTS` (compose i chart, `search.panelQuerySlots`), pliki `panel-<i>.lock` w katalogu miejsc R1.
+- Brak miejsca daje 503 z `Retry-After: 5` i problemem po polsku („Lista jest chwilowo przeciążona. Spróbuj ponownie
+  za chwilę.”), bez zdarzenia Sentry. Panel pokazuje ten sam komunikat przy każdym 503 list zamówień, klientów
+  i produktów, w komunikacie błędu listy (`role="alert"`) z przyciskiem „Spróbuj ponownie”, także po zmianie filtra.
+- Miejsce trzyma wykonanie PHP, więc przerwanie żądania przez panel go nie zwalnia przedwcześnie.
+- `flock` nie zależy od połączenia PDO, więc trwałe połączenia (PERF-4) go nie dotyczą. `PostgresFallbackSlots`
+  przenosi na blokadę transakcyjną PERF-4 we własnym PR; epik ich nie zmienia.
+- A ustala pomiar K8 (przebiegi z A = 1, 2 i 4 według D10): najmniejsze A, przy którym K8 przechodzi, a odmowy panelu
+  przy mieszance PERF-7 nie przekraczają progu podanego w raporcie.
+- Listy bez frazy i pozostałe trasy panelu bez limitu.
+- Przy licznikach z D17 R4 ogranicza też odczyt PostgreSQL: najwyżej A naraz po 70–144 MB.
 
-- Jedno zdarzenie w logu (JSON, stała nazwa, przyczyna, ścieżka bez zapytania) na każdy przypadek, w istniejących
-  logach w Loki:
-  - API: `search_unavailable` (R4).
-  - Sklep: `catalog_degraded` z rodzajem `stale`, `unavailable` albo `read_failed` (także nieudany odczyt z tagami
-    i render ISR) i przyczyną (`rejected` dla 503 i 429, `timeout`, `network`, `error`). Sklep jest jedynym klientem
-    Varnisha, więc te zdarzenia obejmują odrzucenia Varnisha i `max_wait_time` na ścieżce katalogu.
-  - Traefik: dziennik dostępu tylko dla 429 i 5xx (filtr w `infra/k8s/argocd/install/traefik.yaml`), więc widać
-    odrzucenia wejścia bezpośredniego, `max_wait_time` na hoście `api` i 5xx sklepu.
-- Grafana: zapytania LogQL (zdarzenia na minutę według rodzaju i przyczyny) w runbooku, część „Eksploatacja”.
-- Alert `CatalogDegraded` (warning): zdarzenia z R7 powyżej progu przez 5 min. Wykrywa wolny i odrzucający
-  Elasticsearch, przeciążenie i kopie, których nie widzi `WorkloadNotReady`. Reguła idzie istniejącą synchronizacją
-  reguł do Grafana Cloud; jeśli ta nie przyjmuje reguły LogQL, licznik ze zdarzeń w istniejącym potoku logów Alloy
-  i reguła w `00-alerts.yaml`.
+### R6. Osobny Deployment BFF sklepu (D14)
 
-## Decyzje do akceptacji właściciela
+- Drugi Deployment tego samego obrazu sklepu (`store-checkout`), jedna replika, bez zmiany kodu, i ta sama usługa
+  w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
+- Do `store-checkout` idą:
+  - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
+  - `/_next/static` i `/api/site`, bo strony kasy są komponentami klienta bez `assetPrefix`, a `SiteSwitchesProvider`
+    czyta `/api/site` na każdej stronie. Bez tego martwy `store` zatrzymałby kasę mimo osobnego procesu.
+- Trasy `/api/` zachowują middleware `buffering` z dzisiejszego ingressu `store-api`.
+- Rendery listingów nie zajmują jego pętli zdarzeń ani pamięci, więc przeciążenie albo zabicie `store` przez limit
+  pamięci nie zatrzymuje koszyka i kasy. Za to pierwsza wizyta na każdej stronie pobiera paczki JS z `store-checkout`;
+  pliki są niezmienne i cache'owane przez przeglądarkę, a ich koszt mierzy K2.
+- **Pamięć (E10, profil `prod`).** Requesty odpowiadają zmierzonemu zużyciu, a limity chronią węzeł przed jednym
+  procesem.
 
-| ID | Decyzja | Rekomendacja | Alternatywa |
-|---|---|---|---|
-| D1 | miejsce limitu | kolejka w Varnishu (R1), `inFlightReq` na wejściu bezpośrednim (R6), `max_wait_time` jako granica czekania w kolejce, wartości z niezmiennika | semafor w API na Redisie: czekanie zajmuje wątek PHP, więc bez kolejki, a W8 (100 naraz) się nie mieści; wejście bezpośrednie przez Varnish: ścisły limit, ale publiczny ruch do Varnisha, którego purge chroni tylko token |
-| D2 | kopia zapasowa | najwyżej 1 h, tylko przy błędzie albo odrzuceniu i tylko dla odczytów listingu (`X-Allow-Stale`) | kopia dla wszystkich odczytów: ISR zapisałby ją jako świeżą na godzinę |
-| D3 | purge | twardy domyślnie i dla każdej zmiany produktu; miękki tylko dla zmian nazw i układu drzewa | miękki dla wszystkich (wycofany produkt albo stara cena w kopii) albo twardy dla wszystkich (cały sklep bez kopii po zmianie drzewa) |
-| D4 | strona bez listy | 200 z komunikatem, bez `noindex` | 200 z `noindex` (Google może usunąć adres do następnej wizyty robota) |
-| D5 | obserwowalność | zdarzenia w logu, zapytania w Grafanie, alert `CatalogDegraded`; 503 wyszukiwarki bez Sentry | każde 503 do Sentry (do 2 s na wątku, zalanie limitu przy awarii) |
-| D6 | weryfikacja | lokalny pełny profil `server` (K1–K6) i lokalny klaster k3d `load` dla obu wejść (K7); pomiar akceptacyjny na worf.pl w PERF-9 | – |
-| D7 | limit czasu w sklepie | tylko odczyty katalogu | także zapisy (fałszywe błędy przy zatwierdzonym zapisie) |
-| D8 | start | po decyzji właściciela o kolejnych epikach i po merge'u PERF-1 (wspólne `Caddyfile`, mapowanie 503, `values.yaml`) | – |
-| D9 | pozostałe trasy hosta `api` | bez limitu współbieżności: to odczyty Postgresa w milisekundach z `statement_timeout`, a zajęcie 16 wątków wymaga zalewu, którego nie zatrzyma limit w aplikacji | wspólny `inFlightReq` dla publicznych tras hosta `api` (bez panelu i webhooków) |
+  | Deployment | zużycie zmierzone (E10, E5) | request przed | request z R6 | limit przed | limit z R6 |
+  |---|---|---|---|---|---|
+  | `store` (rendery, ISR) | 748 MiB w spoczynku z pamięcią ISR po ruchu, szczyt 1015 MiB i OOM przy przeciążeniu | 512 Mi | 768 Mi | 1 Gi | 1 Gi |
+  | `store-checkout` (BFF, paczki JS) | 107–109 MiB w spoczynku, szczyt 201–218 MiB przy około 45 zamówieniach/s | – | 256 Mi | – | 512 Mi |
+  | razem | spoczynek około 0,85 GiB, szczyt około 1,2 GiB (przed: jeden proces do 1 GiB) | 512 Mi | 1 Gi | 1 Gi | 1,5 Gi |
+
+  - Request `store` rośnie do zmierzonego zużycia w spoczynku. Dzisiejsze 512 Mi jest poniżej niego, więc przy braku
+    pamięci węzła kubelet usuwałby najpierw sklep.
+  - Request `store-checkout` pokrywa zmierzony szczyt. Limit to jego dwukrotność, bo OOM tego procesu zatrzymuje
+    koszyk i kasę.
+  - Limit `store` zostaje 1 Gi: przeciążenie renderów i jego pamięć należą do PERF-5 (D16).
+  - Budżet węzła mieści zmianę bez zmiany serwera. Test `tests/budget.py` (`make -C infra/k8s check`) liczy requesty
+    każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
+    `store` do 2 Gi, a R6 dodaje 512 Mi.
+  - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
+- **Pliki statyczne przy wdrożeniu.**
+  - Nazwy paczek `/_next/static` zawierają skrót treści, a każdy pod ma tylko paczki swojej budowy.
+  - Dziś, przy jednym Deploymencie (`maxSurge: 1`), stary i nowy pod są przez chwilę w tej samej usłudze. Strona
+    z jednego może wtedy prosić o paczkę, której drugi nie ma (404); przeładowanie strony to naprawia.
+  - Z R6 HTML katalogu idzie z `store`, a paczki z `store-checkout`, więc niezgodność trwa też tyle, ile różnica między
+    końcami obu wdrożeń. Oba Deploymenty są w tej samej fali Argo CD i wdrażają się równolegle.
+  - Kierowanie `/_next/static` do obu Deploymentów nie pomaga: martwy `store` traci gotowość dopiero po około 100 s,
+    a część paczek kasy szłaby do niego.
+  - Etap demo dopuszcza krótką degradację przy wdrożeniu, więc epik nie dodaje wersjonowania paczek. Okno mierzy K10;
+    dłuższe od dopuszczonego wraca do właściciela przed scaleniem PR 3.
+
+### R5. Obserwowalność (D5)
+
+- Jedno zdarzenie w logu (JSON, stała nazwa, przyczyna, ścieżka bez zapytania) na przypadek, w istniejących logach
+  w Loki:
+  - `search_unavailable` (R2) z przyczyną, także `no_slot`;
+  - odmowa miejsca panelu: `panel_query_refused` z listą (`orders`, `customers`) i przyczyną `no_slot`, we własnym
+    kanale `panel_availability`, w `prod` zapisywanym zawsze, poza buforem `fingers_crossed`;
+  - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
+    przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
+- Zapytania LogQL w runbooku, w części „Eksploatacja”.
+- Alert `CatalogDegraded` (warning): zdarzenia powyżej progu przez 5 min. Reguła idzie istniejącą synchronizacją;
+  jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.
+
+### Odrzucone po pomiarach i przeglądzie
+
+- **Bezpiecznik wyszukiwarki (dawne R1, D1 a).**
+  - Wykrywa dopiero po przekroczeniach limitu (≥ 3 s), a wątki kończą się po około 1 s (E2), więc w fazie wykrycia
+    koszyk czeka tak jak bez ochrony (E6).
+  - Razem z miejscami tylko skraca czas odpowiedzi 503 listingu w czasie awarii (z 3 s do milisekund), czego
+    W1–W12 nie wymagają, i dodaje stan w Redisie.
+- **Miejsca w Redisie.** Zawieszony Redis zatrzymuje listingi i koszyk na sekundy (E9).
+- **Miejsca w PostgreSQL** (wzór `PostgresFallbackSlots`). Działają (E9), ale dodają do każdego listingu transakcję
+  w bazie wspólnej z koszykiem i chronią zasób globalny, gdy chroniony jest zasób poda.
+- **`max_wait_time` FrankenPHP.** Odrzuca też koszyk i kasę (eksp. 4); żaden zmierzony przypadek go nie wymaga po R1.
+
+- **Kopia zapasowa w Varnishu i miękki purge (dawne R2, R3; D2, D3).**
+  - Zatrzymany Elasticsearch daje 503 w 20 ms (E3), więc kopia nie chroni wątków.
+  - W W1–W12 kopia liczy się jako niepowodzenie.
+  - Strona R3 obsługuje użytkownika.
+  - Koszt: `abandon` i `restart` w VCL, nagłówek `X-Allow-Stale`, zmiana kontraktu `POST /api/revalidate`, cel awarii.
+- **Kolejka w Varnishu i `inFlightReq` dla listingów (dawne R1, R6, dawne D1).**
+  - Chronią przed przeciążeniem, które po PERF-2B kończy się szybkim odrzuceniem (E1).
+  - Przy zawieszonej wyszukiwarce wymagają S ≤ 5 i `first_byte_timeout` dłuższego niż suma czekania
+    i wykonania.
+  - Nie liczą wykonań PHP po rozłączeniu.
+  - Używają eksperymentalnych parametrów Varnisha.
+- **`inFlightReq` na `/api/v1/admin`.**
+  - Panel przerywa żądania (`abort()`), więc limit połączeń nie ogranicza wątków PHP.
+  - Wspólne 4 miejsca odrzucałyby zwykłe zapisy innych operatorów (formularz produktu wysyła około 5 żądań naraz).
+
+## Decyzje
+
+| ID | Decyzja | Stan | Rekomendacja | Alternatywa |
+|---|---|---|---|---|
+| D1 | ochrona wątków przed wyszukiwarką | przyjęta 2026-11-30 po E6–E9 | miejsca wykonań w podzie na `flock` dla listingów i listy produktów panelu (R1): izolacja zmierzona przez całą pauzę, koszt 2 µs, bez zależności. Czekanie na miejsce: D18 | (a) bezpiecznik w Redisie: nie izoluje w fazie wykrycia (E6); (a + R1): bez zysku dla kryteriów, dodaje Redis; miejsca w Redisie: awaria Redisa zatrzymuje sklep (E9); miejsca w PostgreSQL: transakcja na listing w bazie koszyka; (b) kolejka w Varnishu: S ≤ 5, nie liczy pracy po rozłączeniu |
+| D2 | kopia zapasowa listingu | przyjęta 2026-11-30 | bez kopii: strona R3 | kopia 1 h tylko dla listingu (`X-Allow-Stale`) |
+| D3 | purge | przyjęta 2026-11-30 | wyłącznie twardy, jak dziś | miękki dla nazw i układu drzewa (sens tylko z kopią) |
+| D4 | strona bez listy | przyjęta | 200 z komunikatem, bez `noindex` | 200 z `noindex` |
+| D5 | obserwowalność | przyjęta | zdarzenia w logu, zapytania, alert; 503 wyszukiwarki bez Sentry | każde 503 do Sentry |
+| D6 | weryfikacja | przyjęta | lokalny profil `server` z obrazem produkcyjnym sklepu; pomiar na worf.pl w PERF-9 | – |
+| D7 | limit czasu w sklepie | przyjęta | tylko odczyty katalogu | także zapisy |
+| D8 | start | przyjęta, spełniona | PERF-1 na `main` | – |
+| D10 | kryterium panelu (K8) | przyjęta 2026-11-30 | K8 z D7 PERF-7 bez zmian, mierzone z R4. Jeśli z R4 nadal niespełnione, raport rozdziela udział wątków, CPU i dysku (przebiegi z 2 i 8 wątkami), a właściciel wybiera między D13 i zmianą kryterium | K8 = W1, W5 i W6 w normie: dziś spełnione bez zmian (E4), więc kryterium niczego nie sprawdza |
+| D11 | ochrona przed drogimi zapytaniami panelu | przyjęta 2026-11-30 (liczba miejsc z pomiaru) | miejsca w podzie na `flock` jak R1, A z pomiaru K8 (R4): ten sam mechanizm, bez zależności od trwałych połączeń PDO | blokady transakcyjne PostgreSQL dla całego API: niezależne od liczby podów, ale wymagają transakcji wokół zapytania `http_long` i drugiego mechanizmu obok R1; osobny deployment API dla panelu (PERF-5): więcej infrastruktury |
+| D12 | P3 PERF-7 (plany całej macierzy na `server`) | przyjęta 2026-11-30 | poza PERF-3, jako dokończenie PERF-7: to koszt wszystkich klas, nie odporność | w PERF-3 |
+| D13 | koszt licznika listy zamówień z frazą | przyjęta 2026-11-30 | w PERF-3: `EXPLAIN (ANALYZE, BUFFERS)` licznika i strony na `server` przed implementacją R4. Jeśli tańszy wariant licznika istnieje bez zmiany tego, co widzi operator, wchodzi do epiku. Zmiana wyglądu (np. „ponad N” zamiast liczby) wraca do właściciela | całość poza epikiem: koszt odczytu wspólnego z koszykiem zostaje bez właściciela |
+| D14 | izolacja BFF sklepu od renderów | przyjęta 2026-11-30 po E5 | osobny Deployment tego samego obrazu dla koszyka, kasy, logowania i paczek JS (R6), także w compose, w PERF-3, budżet pamięci z R6 | `inFlightReq` na trasach renderów sklepu: chroni pamięć `store`, ale limit połączeń nie odróżnia kupującego od ruchu listingów; przeniesienie do PERF-5 (cykl zależności) |
+| D15 | zawieszony Redis limiterów | przyjęta 2026-11-30 | limit połączenia i odczytu 50 ms zamiast 1 s (R2a), w PERF-3, wartość potwierdzona w K9 | bez zmiany: przy awarii Redisa koszyk p95 około 1 s, poza W5; limitery bez Redisa (pamięć procesu): tryb klasyczny jej nie ma |
+| D16 | przepustowość renderów sklepu (W12, część K2) | przyjęta 2026-11-30 | w PERF-3 tylko część K2 o koszyku i zamówieniach (z R6); pełne odpowiedzi ≥ 80% i 0 restartów `store` przy 2 × K1 w PERF-5 (repliki, HTML raz) | w PERF-3 ograniczenie współbieżności renderów: nowy mechanizm, który PERF-5 i tak zastąpi |
+| D17 | licznik listy zamówień z frazą | przyjęta 2026-11-30 | bez zmiany licznika w PERF-3: ogranicza go R4 (A naraz), a zmiana tego, co widzi operator, idzie do backlogu jako osobne zgłoszenie | licznik z limitem 1000 („ponad 1000”) albo bez licznika dla fraz: 5–10 razy mniej odczytu, zmiana panelu i specyfikacji `admin-queries` |
+| D18 | czekanie na miejsce a W8 | przyjęta 2026-11-30 po E10 | bez czekania, odmowa od razu (R1). Odrzucanie listingów w zdrowym skoku to stan przejściowy: W8 bez obniżenia wymagań jest obowiązkowym kryterium PERF-5, bez założenia, że wystarczą repliki API. Izolacja koszyka i kasy zmierzona w każdej awarii: zawieszenie i spowolnienie przy 15 i 40/s, najgorszy budżet wątków | czekanie po niedawnym szybkim sukcesie (H): W8 199 z 200, ale przy spowolnionej wyszukiwarce i 40/s koszyk p95 186 ms przez całą degradację, a w pierwszej sekundzie zawieszenia do 0,7 s; czekanie przy obrocie miejsc (M): łamie W5 przy zawieszeniu i 40/s |
+
+## Eksperyment E5 (D14)
+
+Wynik w raporcie eksperymentów. Lokalny profil `server`, sklep `STORE_MODE=production`, `load/saturate.js`
+i `load/steady.js` z zamówieniami i rozpoczęciem płatności, `CLIENT_IP_HEADER` sklepu ustawione jak w chartcie.
+Przepustowość około 169 iteracji/s, wąskie gardło: jeden proces sklepu. Powtórzenia 2 × K1: 4 przebiegi (dwa z
+nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 
 ## Weryfikacja
 
-Na istniejącym lokalnym stosie z pełnym profilem `server` (generuje go sesja PERF-7), bez ponownego generowania danych
-i bez reindeksu (epik nie zmienia indeksu; indeks w wersji kodu według metodologii programu, „Wersja indeksu”), obraz produkcyjny sklepu (`STORE_MODE=production`). Narzędzia istniejące:
-`load/baseline.py` (`open`, `burst`), `load/steady.js` (listingi, koszyk, zamówienia) i `make -C infra/k8s load`
-(klaster k3d z Traefikiem). Oba skrypty `load` liczą jako niepowodzenie 429, 5xx, `data-catalog-state` inne niż `ok`,
-brak `data-catalog-state` w odpowiedzi listingu (także 200 z pełną listą) i `X-Cache: STALE`; raport dodaje liczbę zdarzeń `catalog_degraded` i `search_unavailable` z logów przebiegu. Przed
-i po na tej samej rewizji danych; trzy przebiegi, wynik środkowy z rozrzutem. Czasy lokalne to porównanie, nie wynik
-serwera.
+**Warunki pomiaru**
+
+- Istniejący lokalny stos z profilem `server`, bez generowania danych i bez reindeksu; indeks w wersji kodu.
+- Obraz produkcyjny sklepu.
+
+**Narzędzia**
+
+- `load/baseline.py`, `load/steady.js`, `load/panel.sh`.
+- Skrypty `load` liczą jako niepowodzenie: 429, 5xx, `data-catalog-state` inne niż `ok` i brak tego znacznika.
+- Raport dodaje liczby zdarzeń z R5.
+
+**Zasady**
+
+- Przed zmianą i po niej na tej samej rewizji danych.
+- Trzy przebiegi, wynik środkowy z rozrzutem.
+- Czasy lokalne to porównanie, nie wynik serwera.
 
 | ID | Kryterium |
 |---|---|
-| K1 | przepustowość zimnych listingów i ruchu mieszanego zmierzona przed zmianą (wejście W12) |
-| K2 | W12: tempo 2 × K1 przez 5 min z koszykiem i zamówieniami (`steady.js`): pełne odpowiedzi ≥ 80% K1, W5 i W6 w normie, powrót do normy w 60 s, 0 restartów i 0 utraty gotowości podów |
-| K3 | W8 bez regresji wobec stanu przed (kolejka nie odrzuca skoku 100) |
-| K4 | zatrzymany Elasticsearch przez 5 min ruchu: 0 odpowiedzi 500 sklepu, listingi z kopią albo stroną R5, zamówienia W6, W13 po przebiegu; po starcie Elasticsearcha powrót w 60 s |
-| K5 | w K2 i K4: połączenia Varnisha do backendów (`VBE.*.conn`) ≤ S i C, zadania wyszukiwania (`_tasks`) ≤ S + I, kolejka puli `search` bliska zeru; po limicie czasu sklepu brak zadań dłuższych niż T; najdłuższy zmierzony czas wykonania trasy listy w PHP ≤ T (inaczej T i `first_byte_timeout` są źle oszacowane) |
-| K6 | raport w `docs/reports/` z wartościami limitów i regułą każdej, pomiarem przed i po i komendami do powtórzenia |
-| K8 | P4 przeciążeniowe PERF-7 (`docs/features/admin-queries/spec.md`, „Wpływ na sklep”, kryterium D7) spełnione tym samym scenariuszem (`load/panel.sh`, tryb `p4`) na tych samych danych; wyjście: raport `docs/reports/admin-queries-final-2026-11-29.md`, sekcja 6 (przed zmianą niespełnione: listingi p95 378 ms, p99 693 ms, 0 błędów). Bez limitu tras panelu (D9), jeśli spełnia; inaczej sesja przynosi właścicielowi warianty izolacji (`inFlightReq` na `/api/v1/admin`, limit w API) z liczbami z K9 i niczego nie wybiera sama |
-| K9 | przyczyna ok. 55 GB odczytów PostgreSQL na przebieg P4 przeciążeniowego przypisana do zapytań (`pg_stat_statements`: `shared_blks_read`, `temp_blks_*` według zapytania, z resetem przed przebiegiem) i plany tych zapytań (`EXPLAIN (ANALYZE, BUFFERS)`); przy okazji P3 PERF-7 na `server` (plany przypadków macierzy z klasą kosztu, `admin-queries/spec.md`); wynik w raporcie K6 |
-| K7 | k3d `load`, dwa przebiegi: (a) jednoczesny ruch przez sklep (Varnish) i bezpośrednio na `/api/v1/products` (Traefik) ponad limity z koszykiem i zamówieniami: wejście bezpośrednie dostaje 429 ponad I, Varnish nie przekracza S i C; (b) to samo, a klienci wejścia bezpośredniego rozłączają się w trakcie wykonania (limit czasu klienta krótszy niż czas odpowiedzi), więc PHP pracuje dalej ponad I. W obu: koszyk i zamówienia W5 i W6 bez odpowiedzi 503, `/health` bez utraty gotowości, a raport podaje najwięcej zajętych wątków PHP. Rozłączenia ustawia parametr limitu czasu klienta w istniejących skryptach. Niespełnione (b) to niespełnione kryterium, nie wynik do opisania |
+| K1 | przepustowość zimnych listingów i ruchu mieszanego przez sklep produkcyjny, zmierzona przed zmianą (wejście W12) |
+| K2 | tempo 2 × K1 przez 5 min z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js`). Wymagane: koszyk i zamówienia w W5 i W6, 0 restartów i 0 utraty gotowości `store-checkout` i API, powrót do normy w 60 s. Pełne odpowiedzi i restarty `store` raport podaje, a wymaga ich (≥ 80% K1, 0 restartów) PERF-5 (D16) |
+| K3 | W8 przed zmianą i po niej, w raporcie: pełne odpowiedzi, odmowy ze stroną R3 i najwolniejsza odpowiedź. Według D18 bez wymogu pełnych odpowiedzi w PERF-3 (wymaga ich PERF-5). Wymagane: 0 odpowiedzi 5xx innych niż 503 miejsc, koszyk i zamówienia w W5 i W6 w czasie skoku |
+| K4 | zatrzymany Elasticsearch przez 5 min ruchu. Wymagane: 0 odpowiedzi 500 sklepu, listingi ze stroną R3, zamówienia w W6; po starcie Elasticsearcha powrót w 60 s |
+| K5 | zawieszony Elasticsearch (`docker pause`, 60 s) przy 15 listingach/s przez sklep (poniżej nasycenia sklepu z E5, żeby mierzyć wyszukiwarkę, a nie rendery), z koszykiem, zamówieniami i rozpoczęciem płatności (`steady.js` przez `store-checkout`) i z równoległym `load/panel.sh p4`. Wymagane przez całą pauzę, od pierwszej sekundy, bez wyjątku: koszyk i zamówienia w W5 i W6, 0 odpowiedzi 5xx i 0 niewysłanych iteracji kasy, liczba złożonych zamówień nie mniejsza niż 95% przebiegu bez pauzy; listingi 503 albo strona R3 najpóźniej po 3 s; po wznowieniu listingi pełne w 10 s. Raport podaje rozkład w 5-sekundowych przedziałach i maksimum, nie tylko percentyle przebiegu, oraz najwięcej zajętych wątków. Przed zmianą: koszyk do 20 s (E2), zamówienia do 17,6 s (E7) |
+| K6 | raport w `docs/reports/` z wartościami (S, A, limit Redisa limiterów, limit czasu sklepu, zasoby `store-checkout`) i regułą każdej, pomiarem przed i po, komendami do powtórzenia |
+| K7 | wejście bezpośrednie: K5 powtórzone z ruchem listingów bezpośrednio na API przy 15 i 40 listingach/s (40/s to najwyższe tempo bez błędów z E1), w każdym także z klientami, którzy rozłączają się po 1 s. Wymagane te same warunki co w K5 dla koszyka i zamówień |
+| K8 | P4 przeciążeniowe PERF-7 (`load/panel.sh p4`) według D10; wyjście: raport `admin-queries-final-2026-11-29.md`, §6, i E4; raport podaje odczyt PostgreSQL na przebieg według zapytań |
+| K9 | zawieszony Redis (`docker pause`, 45 s) przy 15 listingach/s i ruchu kasy: koszyk i zamówienia w W5 i W6 przez całą pauzę, rozkład według operacji; odsetek przepuszczeń limiterów bez awarii przy 2 × K1 (D15) |
+| K10 | wdrożenie nowej budowy sklepu przy ruchu, na k3d z obrazami produkcyjnymi i chartem `prod`, osobno przed R6 (jeden Deployment) i z R6, po trzy przebiegi. Dwie budowy różnią się treścią paczek JS, więc mają inne nazwy plików `/_next/static`; `helm upgrade` chartu z nowym obrazem zmienia `store` (i `store-checkout`) w jednym wydaniu, tak jak na k3d robią `load.sh` i `smoke.sh`; na serwerze Argo CD wdraża oba Deploymenty w tej samej fali. Przez cały czas, co 0,5 s, przez Traefika: strona katalogu i strona kasy, a dla każdej z nich wszystkie paczki z jej HTML; równolegle koszyk i zamówienia (`steady.js` przez `store-checkout`). Mierzone: okno niezgodności, czyli czas od pierwszej do ostatniej świeżo pobranej strony, której paczka daje 404; liczba takich stron; odpowiedzi 5xx koszyka i kasy. Wymagane: najdłuższe okno z R6 nie dłuższe niż najdłuższe przed R6 powiększone o 30 s; 0 stron z 404 od 10 s po zakończeniu `helm upgrade --wait`; 0 odpowiedzi 5xx i 0 niewysłanych iteracji koszyka i kasy. Stara karta przeglądarki z paczkami poprzedniej budowy jest poza kryterium: po wdrożeniu daje 404 tak samo jak dziś |
 
-Testy w zadaniach:
+**Testy w zadaniach**
 
-- `varnishtest`:
-  - każda reguła R1–R3 i miejsce trzymane po rozłączeniu klienta;
-  - kopia tylko z `X-Allow-Stale`;
-  - obejścia: inna kolejność parametrów, `HEAD`, adres spoza listy, purge bez tokenu.
-- Test integracyjny API z nieosiągalnym Elasticsearchem: 503, `Retry-After`, zdarzenie `search_unavailable` w logu,
-  brak zdarzenia Sentry. Testy rodzaju purge dla każdego zdarzenia.
-- Testy sklepu:
+- Miejsca (R1, R4; testy integracyjne na prawdziwym systemie plików):
+  - odmowa bez czekania, gdy S miejsc jest zajętych, i bez wołania Elasticsearcha;
+  - pobranie miejsca zwolnionego przez poprzednie żądanie;
+  - dwa równoległe żądania przy S = 1 przez FrankenPHP: drugie dostaje odmowę (osobne otwarcia pliku);
+  - zwolnienie po wyjątku wyszukiwarki i po błędzie krytycznym w FrankenPHP: żądanie z miejscem przekracza
+    `memory_limit`, następne pobiera to miejsce;
+  - lista produktów panelu bez miejsca przechodzi na ścieżkę awaryjną bez wołania Elasticsearcha.
+- API: 503 z `Retry-After`, zdarzenie z przyczyną, brak zdarzenia Sentry.
+- Limitery: DSN z limitem z D15 (test konfiguracji kontenera).
+- Miejsca panelu: odmowa przy zajętych miejscach, zwolnienie po błędzie i po przekroczeniu `statement_timeout`.
+- Sklep:
   - `unavailable` dla 5xx, 429, limitu czasu i sieci;
   - render strony i znacznik;
-  - nagłówek `X-Allow-Stale` tylko w `loadCatalog`;
-  - tryb rewalidacji według rodzaju.
-- Test awarii i odzyskania na buildzie produkcyjnym (`make store-catalog-outage`, w CI po E2E):
-  - zatrzymany Elasticsearch: listing daje znacznik `unavailable` i nagłówek bez zapisu, a strona produktu jest bez
-    zmian;
-  - zatrzymane API: po miękkiej rewalidacji `catalog` strona produktu to ostatnia poprawna wersja, a po twardej
-    rewalidacji tagu produktu nigdy jego stara wersja;
-  - po starcie usług: pełny listing w 60 s, a strona produktu odświeża się przy następnej rewalidacji;
-  - cel przywraca usługi także po błędzie.
-- Testy chartu:
-  - render ingressu z `inFlightReq`;
-  - filtr dziennika Traefika;
-  - reguła `CatalogDegraded` w testach alertów.
+  - limit czasu tylko dla `API_CATALOG_URL`.
+- Panel: komunikat przeciążenia w `aria-live` i ponowienie.
+- Chart: reguły Traefika `store-checkout` (render i test szablonu), reguła `CatalogDegraded`.
 
 ## Ryzyka
 
-- Flaga „experimental” kolejki backendu w Varnishu 9.1: aktualizacja Varnisha może zmienić zachowanie; pilnują go
-  testy `varnishtest`.
-- Klient, który celowo się rozłącza, przekracza `inFlightReq` (eksp. 6): każde rozłączenie zostawia pracę PHP do
-  końca żądania, a `max_wait_time` jej nie przerywa. Skalę sprawdza K7 (b); jeśli koszyk albo `/health` tracą, epik nie
-  jest przyjęty i decyzję podejmuje właściciel.
-- Wartości limitów z pomiaru lokalnego trzeba potwierdzić na serwerze (PERF-9); CPU serwera jest ok. 3 razy wolniejsze.
-- Szeregowanie po `abandon` (eksp. 3) przy wolnym błędzie gorącego adresu: ogranicza je limit czasu sklepu,
-  mierzy K2.
+- **W8 na jednym podzie.** Bez czekania skok 100 jednoczesnych zimnych listingów daje około 60% odmów (strona R3).
+  To stan przejściowy do spełnienia W8 w PERF-5 (D18).
+- **`store-checkout` serwuje paczki JS wszystkich stron.** Koszt dla jego pętli zdarzeń mierzy K2.
+- **Miejsca są w podzie.** Z replikami API liczba równoczesnych wywołań wyszukiwarki rośnie z podami; PERF-5 przelicza
+  S i A.
+- **Wartości lokalne trzeba potwierdzić na serwerze (PERF-9).** CPU serwera jest około 3 razy wolniejsze, a sterta
+  Elasticsearcha 1 GiB obniża próg bezpiecznika pamięci z E1.
+- **Zawieszony PostgreSQL trzyma wątki do `statement_timeout` także na ścieżce koszyka.** Epik tego nie izoluje, bo baza
+  jest wspólna dla wszystkich ścieżek.
+- **Budżet pamięci sklepu.** Requesty sklepu rosną z 512 Mi do 1 Gi, a limity z 1 Gi do 1,5 Gi (R6). Rzeczywiste użycie
+  rośnie o drugi proces Node, około 0,1–0,2 GiB, a test budżetu węzła ma zapas. `store` nadal pada przy przeciążeniu
+  renderów (D16, PERF-5).
+- **Niezgodne paczki JS przy wdrożeniu.** Okno niezgodności między Deploymentami mierzy K10; dłuższe okno wraca do
+  właściciela.
 
 ## Dokumentacja razem z kodem
 
-- `apps/store/CLAUDE.md` („Rewalidacja”), `docs/features/product-page/spec.md` (P5, Varnish),
-  `docs/features/isr-tag-limit/spec.md`: rodzaje purge i rewalidacji.
-- Komentarze `infra/varnish/default.vcl` i `Caddyfile`; runbook `infra/k8s/README.md` (alert, zapytania);
-  `docs/features/performance-program/plan.md` („Status”).
+- komentarze `Caddyfile`;
+- `docs/features/admin-queries/spec.md` (miejsca panelu);
+- `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
+- runbook `infra/k8s/README.md` (alert, zapytania);
+- `docs/features/performance-program/plan.md` („Status”).

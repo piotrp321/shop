@@ -39,10 +39,13 @@ export function CatalogListing({
   listing: Extract<CatalogResult, { kind: "ok" }>;
   intro?: ReactNode;
 }) {
-  const { products, offers } = listing;
+  const { products, offers, offersFailed } = listing;
   const Title = intro === undefined ? "h1" : "h2";
+  // `data-catalog-state` tells the measurements a listing with products (`ok`), the same listing without its offers
+  // (`degraded`: shown alike, a failure for the measurements) and the page of `CatalogUnavailable`
+  // (docs/features/overload-protection/spec.md, R3).
   const body = (
-    <>
+    <div data-catalog-state={offersFailed ? "degraded" : "ok"}>
       <div className={cn("flex flex-col gap-1.5", intro === undefined ? "mb-5 lg:mb-9" : "mb-6")}>
         {crumbs && <Breadcrumbs items={crumbs} />}
         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -71,7 +74,7 @@ export function CatalogListing({
           </div>
         </div>
       </ListingProvider>
-    </>
+    </div>
   );
   // The default home page has the hero and the tiles above; the listing is then a section with more air around it.
   const wrapper = cn("mx-auto max-w-content px-gutter", intro === undefined ? "pt-4 pb-14 lg:pt-6 lg:pb-24" : "pt-12 pb-18 lg:pt-18 lg:pb-28");

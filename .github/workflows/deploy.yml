@@ -15,17 +15,16 @@
 #                       environment production; without the secret it ends with a warning, not an error).
 #   workflow_dispatch   on any other branch: smoke only, on that branch; the images are built from the GitHub Actions
 #                       cache, nothing is pushed and `deploy` does not move. GitHub offers it only once this file is on the
-#                       default branch (main), so before the merge of the epic the rehearsal on the epic branch is the pull
-#                       request event (this file is in the paths below).
-#   pull request        smoke only, when the change touches the files that decide the images and the chart (paths
-#                       below); the images are built from the GitHub Actions cache and never pushed. Not a required check.
+#                       default branch (main), so a change of this file is rehearsed with it once it is on main.
+# Nothing starts on a pull request (into develop, epic/* or main): the smoke test is a gate of a deployment, and a
+# change of the images or the chart is checked by `quick`, the promotion candidate and, before every deployment, here.
 #
 # Source maps (docs/features/sentry/spec.md, P3, D10): the builds of the store and the admin in the job `images` upload
 # their source maps to Sentry, matched by debug ID, when the secret SENTRY_AUTH_TOKEN exists, and the maps never stay in the
 # image. The token is passed only as a build secret (the `secrets:` input of those two builds, read by the Dockerfile from a
 # secret mount); everywhere else the workflow compares it with the empty string and nothing more. The flag SENTRY_UPLOAD
 # is a build argument, so it is part of the cache key: a layer built without an upload (the smoke test, which builds without
-# the secret and the flag, also on a pull request) is never reused for one. The organisation and the projects are the
+# the secret and the flag, also on a rehearsal) is never reused for one. The organisation and the projects are the
 # repository variables SENTRY_ORG, SENTRY_PROJECT_STORE and SENTRY_PROJECT_ADMIN. Without the secret the upload is skipped
 # and the summary says so; with it, a failing upload fails the build of the image and nothing is deployed.
 #
@@ -38,23 +37,10 @@
 #
 # Runs for main are never cancelled: one runs, at most one waits, and a waiting one is replaced by the newer request, which
 # runs on the then latest commit, so the latest commit is deployed. A run for any other ref is superseded by the next one
-# for the same ref (the next push to the same PR).
+# for the same ref.
 name: Deploy
 
 on:
-  pull_request:
-    paths:
-      - 'infra/**'
-      - 'apps/*/Dockerfile'
-      - 'apps/api/config/**'
-      - 'apps/api/bin/**'
-      - 'apps/api/composer.lock'
-      - 'apps/store/package-lock.json'
-      - 'apps/admin/package-lock.json'
-      - 'apps/store/next.config.ts'
-      - 'apps/admin/vite.config.ts'
-      - '.github/workflows/deploy.yml'
-      - '.github/scripts/deploy-ref.sh'
   workflow_dispatch:
 
 concurrency:
@@ -85,6 +71,7 @@ jobs:
   # Builds and pushes the four production images with the tag <commit sha>. An image that is already in the registry
   # under that tag (a re-run of the same commit) is kept, not rebuilt, so one tag never gets two digests.
   images:
+    needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     # The environment `sentry`: no approval, branch policy "main only". SENTRY_AUTH_TOKEN is its secret, so a workflow on any
     # other branch cannot read it; the job runs only for a dispatch on main (infra/k8s/README.md).
@@ -283,9 +270,10 @@ jobs:
   # test run on the same images, loaded from the local daemon); otherwise it runs on images built here from the cache of
   # GitHub Actions.
   smoke:
-    needs: images
-    # `images` is skipped unless this is a dispatch on main; a failed or cancelled one stops the smoke test.
-    if: ${{ !cancelled() && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
+    needs: [images, ci-verified]
+    # `images` and `ci-verified` are skipped unless this is a dispatch on main; a failed or cancelled one stops the smoke test
+    # (a deployment without the evidence of the full CI builds nothing).
+    if: ${{ !cancelled() && (needs.ci-verified.result == 'success' || needs.ci-verified.result == 'skipped') && (needs.images.result == 'success' || needs.images.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -432,6 +420,7 @@ jobs:
   # The static checks of the chart (make -C infra/k8s check) on the commit being deployed, next to `images` and `smoke`;
   # `deploy` needs it, so a failed or cancelled check publishes nothing. No secret, no package access.
   k8s-check:
+    needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -445,11 +434,58 @@ jobs:
       - name: make -C infra/k8s check
         run: make -C infra/k8s check
 
-  # Publishes the version after a green smoke test and a green k8s-check (D4): checks the render of prod with the images
+  # The full test suites of the demo data generator (.github/workflows/demo-data.yml), which the standard CI does not run:
+  # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci/spec.md). It reads the
+  # registry only: an image that is missing there is built here and kept in this job (the push only warns).
+  demo-data:
+    needs: ci-verified
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/demo-data.yml
+    permissions:
+      contents: read
+      packages: read
+
+  # The Lighthouse measurement and the ISR cache check on the production build (.github/workflows/store-checks.yml), which the
+  # standard CI does not run: `deploy` needs them (docs/features/ci/spec.md). Same rules as `demo-data`.
+  store-checks:
+    needs: ci-verified
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/store-checks.yml
+    permissions:
+      contents: read
+      packages: read
+
+  # The commit being deployed has passed the full CI (.github/scripts/ci-verified.sh): the tree of the commit has the evidence
+  # that ci.yml records when a full run ends with `checks` and `e2e` green, so a commit that was only merged or never tested
+  # in full cannot be deployed. It is the first gate: `images`, `smoke`, `k8s-check`, `demo-data` and `store-checks` need it,
+  # so without the evidence nothing is built or pushed, and `deploy` needs it too. Without the evidence the job fails and says how to get it:
+  # `gh workflow run ci.yml --ref main` runs the full CI on main and records it. Reads Actions (artifacts and runs) only.
+  ci-verified:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The full CI has passed for the tree of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then
+            echo "::error::No full CI run is on record for the tree of $GITHUB_SHA. Run it with: gh workflow run ci.yml --ref main"
+            exit 1
+          fi
+
+  # Publishes the version after a green smoke test, a green k8s-check, green demo data suites, green store checks and the evidence of the full CI (D4): checks the render of prod with the images
   # values file, then one atomic push moves `deploy` to the commit by fast-forward and adds the snapshot to `deploy-images`.
   # Without the secret DEPLOY_KEY the job ends with a warning. A failed check or push publishes nothing.
   deploy:
-    needs: [images, smoke, k8s-check]
+    needs: [images, smoke, k8s-check, demo-data, store-checks, ci-verified]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

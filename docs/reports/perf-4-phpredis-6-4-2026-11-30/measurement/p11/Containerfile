@@ -1,0 +1,3 @@
+FROM n992-proto:persistent
+COPY zz_p11.yaml /app/config/packages/zz_p11.yaml
+RUN rm -rf /app/var/cache/prod && cd /app && SHOP_DB_HOST=warmup SHOP_DB_NAME=warmup SHOP_DB_USER=warmup SHOP_DB_PASSWORD=warmup php bin/console cache:warmup --env=prod >/dev/null && chown -R www-data:www-data /app/var 2>/dev/null || true

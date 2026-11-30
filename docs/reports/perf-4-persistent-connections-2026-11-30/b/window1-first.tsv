@@ -1,0 +1,15 @@
+08:50:37	classic-r1	product	N=1	req/s=149.2	it/s=149.2	p50=6.2	p95=8.9	p99=10.4	fails=0	cpu_api_ms=3.86	cpu_pg_ms=3.78	cpu_redis_ms=0.024	cpu_es_ms=0.03	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=2985 
+08:51:10	classic-r1	product	N=32	req/s=609.8	it/s=609.8	p50=51.7	p95=66.6	p99=74.6	fails=0	cpu_api_ms=8.95	cpu_pg_ms=3.90	cpu_redis_ms=0.005	cpu_es_ms=0.01	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=18320 
+08:51:32	classic-r1	cart_read	N=1	req/s=111.7	it/s=111.6	p50=8.5	p95=11.6	p99=13.2	fails=0	cpu_api_ms=5.08	cpu_pg_ms=4.96	cpu_redis_ms=0.031	cpu_es_ms=0.04	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=2248 
+08:52:05	classic-r1	cart_read	N=32	req/s=575.2	it/s=573.1	p50=53.8	p95=69.7	p99=79.2	fails=0	cpu_api_ms=8.73	cpu_pg_ms=4.64	cpu_redis_ms=0.006	cpu_es_ms=0.01	redis_conn_per_req=0.01	tw_peak_redis_pg=0 0	log_warn=0	n=17621 
+08:52:27	classic-r1	cart_write	N=1	req/s=82.3	it/s=82.2	p50=11.5	p95=16.7	p99=20.0	fails=0	cpu_api_ms=7.02	cpu_pg_ms=5.87	cpu_redis_ms=0.363	cpu_es_ms=0.06	redis_conn_per_req=2.00	tw_peak_redis_pg=0 0	log_warn=0	n=1648 
+08:53:00	classic-r1	cart_write	N=32	req/s=466.0	it/s=463.9	p50=66.0	p95=87.5	p99=101.2	fails=0	cpu_api_ms=10.27	cpu_pg_ms=5.60	cpu_redis_ms=0.195	cpu_es_ms=0.01	redis_conn_per_req=1.74	tw_peak_redis_pg=0 0	log_warn=1869	n=14334 
+08:53:22	classic-r1	listing	N=1	req/s=56.4	it/s=56.4	p50=17.8	p95=21.4	p99=23.7	fails=0	cpu_api_ms=9.51	cpu_pg_ms=4.64	cpu_redis_ms=0.067	cpu_es_ms=10.05	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=1130 
+08:53:54	classic-r1	listing	N=16	req/s=324.8	it/s=324.8	p50=46.7	p95=79.2	p99=102.7	fails=0	cpu_api_ms=10.48	cpu_pg_ms=4.00	cpu_redis_ms=0.012	cpu_es_ms=8.64	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=9755 
+classic-r1 pg_conns_from_p4_api=0
+08:54:30	persistent-r1	product	N=1	req/s=430.6	it/s=430.6	p50=2.1	p95=3.2	p99=4.4	fails=0	cpu_api_ms=1.86	cpu_pg_ms=0.45	cpu_redis_ms=0.008	cpu_es_ms=0.01	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=8612 
+08:55:02	persistent-r1	product	N=32	req/s=4311.0	it/s=4311.0	p50=7.0	p95=11.5	p99=15.1	fails=0	cpu_api_ms=1.51	cpu_pg_ms=0.28	cpu_redis_ms=0.001	cpu_es_ms=0.00	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=129363 
+08:55:24	persistent-r1	cart_read	N=1	req/s=295.7	it/s=295.6	p50=3.0	p95=4.8	p99=6.2	fails=0	cpu_api_ms=2.53	cpu_pg_ms=0.77	cpu_redis_ms=0.012	cpu_es_ms=0.02	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=5949 
+08:55:57	persistent-r1	cart_read	N=32	req/s=2602.8	it/s=2600.7	p50=11.4	p95=18.1	p99=24.3	fails=0	cpu_api_ms=2.36	cpu_pg_ms=0.59	cpu_redis_ms=0.002	cpu_es_ms=0.00	redis_conn_per_req=0.00	tw_peak_redis_pg=0 0	log_warn=0	n=79504 
+08:56:19	persistent-r1	cart_write	N=1	req/s=167.9	it/s=167.8	p50=5.4	p95=9.2	p99=11.6	fails=0	cpu_api_ms=4.30	cpu_pg_ms=1.13	cpu_redis_ms=0.299	cpu_es_ms=0.03	redis_conn_per_req=2.00	tw_peak_redis_pg=0 0	log_warn=0	n=3360 
+08:57:12	Error response from daemon: container 9ca75394e171203c4abf5d76247d9c6c6af335b3fd703c677b4104ea367e0fac is not running

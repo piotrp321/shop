@@ -11,6 +11,9 @@
 #   KUBE_DIR (required), KUBE_NETWORK (host), KUBE_NAMESPACE (shop)
 #   DEMO_PHOTOS_ENV_FILE    the read access of the photo pool (~/.config/shop/demo-photos.env), when the CronJob reads its Secret
 #   GENERATE_PROFILES_FILE  diskPeakGb of the profiles (apps/api/fixtures/demo-data/profiles.yaml)
+#   GENERATE_VERIFY         the command that checks that the full test suites of the generator passed for the deployed revision (the
+#                           tag of the image of the CronJob demo-data), called with the commit sha; default: sh
+#                           .github/scripts/demo-data-verified.sh (needs gh; docs/features/ci/spec.md)
 #   GENERATE_CLOSE_WAIT (120), GENERATE_OPEN_WAIT (300), GENERATE_POLL (30), GENERATE_PROBE_POLL (5)   seconds
 #
 # make generate and make open run one at a time (scripts/shop-closed.sh, the lock): the lock demo-data-lock is checked before the
@@ -110,16 +113,25 @@ container = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
 argument = lambda name: next((a.split("=", 1)[1] for a in container.get("command") or [] if a.startswith(name + "=")), "-")
 secret = next((((v.get("valueFrom") or {}).get("secretKeyRef") or {}).get("name", "-") for v in container.get("env") or []
                if v.get("name") == "DEMO_PHOTOS_ENDPOINT"), "-")
-print(str(spec.get("suspend") is True).lower(), argument("--profile"), argument("--min-free-gb"), secret)')" ||
+image = container.get("image") or ""
+tag = image.split("@")[0].rpartition(":")[2] if ":" in image.split("@")[0].rpartition("/")[2] else ""
+print(str(spec.get("suspend") is True).lower(), argument("--profile"), argument("--min-free-gb"), secret, tag or "-")')" ||
   refuse "cannot read the CronJob demo-data"
 # shellcheck disable=SC2086 # four words
 set -- $cron_fields
-cron_suspend="$1" cron_profile="$2" cron_min_free="$3" cron_secret="$4"
+cron_suspend="$1" cron_profile="$2" cron_min_free="$3" cron_secret="$4" cron_revision="$5"
 [ "$cron_secret" != - ] || cron_secret=""
 [ "$cron_suspend" = true ] || refuse "the CronJob demo-data is not suspended (the chart has it suspended)"
 [ "$profile" = seed ] || [ "$profile" = "$cron_profile" ] ||
   refuse "PROFILE=$profile is neither seed nor the profile $cron_profile of the CronJob demo-data (another one needs demoData.profile and a deployment)"
 case "$cron_min_free" in "" | *[!0-9]*) refuse "the CronJob demo-data has no --min-free-gb=<GB> in its command" ;; esac
+# The generator replaces the data: only the revision whose full suites passed (a deployment runs them, so a deployed revision
+# has). Not for the seed, which does not use the generator.
+if [ "$profile" != seed ]; then
+  # shellcheck disable=SC2086 # the command and its arguments, split on spaces
+  ${GENERATE_VERIFY:-sh "$TOOLS_REPO/.github/scripts/demo-data-verified.sh"} "$cron_revision" ||
+    refuse "the full demo data suites are not verified for the deployed revision '$cron_revision' (the image tag of the CronJob must be a commit sha; the message above says how)"
+fi
 
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (wait for them to finish)"

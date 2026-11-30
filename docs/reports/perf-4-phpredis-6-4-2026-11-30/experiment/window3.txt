@@ -1,0 +1,8 @@
+== start 16:47 IMG=perf4b-api-redis640:rc1
+perf4b-api-redis640:rc1 stale: ok client=11  [200] | no-timeout  [200] | ok client=11  [200] | ok client=11  [200] | sleep2 | ok client=11  [200] ||  [500] | ok client=11  [200] | ok client=11  [200] | sleep2 | ok client=11  [200] 
+  state=running maxexec=1
+perf4b-api-prod:ca64acce stale: ok client=12  [200] | timeout: read error on connection to redis:6379  [200] | ok client=14  [200] | ok client=15  [200] | sleep2 | ok client=16  [200] ||  [500] | ok client=18  [200] | ok client=19  [200] | sleep2 | ok client=20  [200] 
+  state=running maxexec=1
+control-lazy-pdo-persistent-2 | q=pdo=persistent&host=pg&m=both | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✓ closed; http_reqs......................: 719296 7991.318837/s;
+control-lazy-pdo-persistent-3 | q=pdo=persistent&host=pg&m=both | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✓ closed; http_reqs......................: 797477 8860.55565/s;
+== end 16:50

@@ -60,6 +60,7 @@ final class CatalogStepsTest extends KernelTestCase
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_category')), 'shop_test has catalog rows that are not the ones of this test.');
     }
 
+    #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
     public function testTheCatalogStepsOfTheSmallProfileEndWithCodeZeroAndFillTheTables(): void
     {
         $this->catalogSteps();

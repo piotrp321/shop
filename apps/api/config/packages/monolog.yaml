@@ -3,6 +3,8 @@ monolog:
     channels:
         - deprecation
         - search_rebuild
+        - search_availability
+        - panel_availability
     handlers:
         # The explicit logs of the application from `error` up are Sentry events (spec: docs/features/sentry/spec.md, P6
         # and D5), in every environment; without SENTRY_DSN nothing is sent. The channels of the framework repeat an
@@ -44,7 +46,7 @@ when@prod:
                 action_level: error
                 handler: stderr_json
                 excluded_http_codes: [404, 405]
-                channels: ['!event', '!cache', '!search_rebuild', '!security']
+                channels: ['!event', '!cache', '!search_rebuild', '!search_availability', '!panel_availability', '!security']
                 buffer_size: 50
             # A failing cache pool (Redis of the rate limits down: the limits are off, spec docs/features/hardening/
             # spec.md, D7) is logged by the pool as a warning and the request goes on; outside the buffer above, so
@@ -73,6 +75,23 @@ when@prod:
                 level: info
                 formatter: monolog.formatter.json
                 channels: ['search_rebuild']
+            # The event `search_unavailable` (a listing refused with 503, a list of the panel that fell back to the
+            # database with 200; spec docs/features/overload-protection/spec.md, R5) is counted by the queries of Loki,
+            # so it is written always, not only with the buffer of a failed request.
+            search_availability_stderr:
+                type: stream
+                path: php://stderr
+                level: warning
+                formatter: monolog.formatter.json
+                channels: ['search_availability']
+            # The event `panel_query_refused` (an expensive list of the panel refused with 503 for lack of a panel place;
+            # spec docs/features/overload-protection/spec.md, R5) is counted by the queries of Loki, so it is written always.
+            panel_availability_stderr:
+                type: stream
+                path: php://stderr
+                level: warning
+                formatter: monolog.formatter.json
+                channels: ['panel_availability']
             stderr_json:
                 type: stream
                 path: php://stderr

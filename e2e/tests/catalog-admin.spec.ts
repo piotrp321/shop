@@ -159,6 +159,46 @@ test("the upload of an image refuses a file over upload_max_filesize and a reque
   expect(await requestTooLarge.json()).toMatchObject({ detail: "Plik jest za duży." });
 });
 
+test("the panel refuses a photo over the limit of the API before sending it, and sends the others (#806)", async ({ page }) => {
+  test.setTimeout(120_000);
+  await loginStaff(page, staff.marketing);
+  await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
+  await page.getByTestId("add-product").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Nowy produkt" })).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/admin/product-images") sent.push(request.url());
+  });
+
+  // 72 MiB is over the 71 MiB of the proxies (their 413 has no CORS headers), 65 MiB only over the 64 MB of the API.
+  // The files are built in the page: Playwright takes a buffer over 50 MB only from a file on disk.
+  const chosen = [
+    { name: "over-proxy.png", size: 72 * MIB, bytes: null },
+    { name: "over-api.png", size: 65 * MIB, bytes: null },
+    { name: "ok.png", size: 0, bytes: Array.from(solidPng(20, 160, 90)) },
+  ];
+  await page.getByTestId("image-input").evaluate((element, files) => {
+    const input = element as HTMLInputElement;
+    const transfer = new DataTransfer();
+    for (const { name, size, bytes } of files) {
+      transfer.items.add(new File([bytes === null ? new Uint8Array(size) : new Uint8Array(bytes)], name, { type: "image/png" }));
+    }
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, chosen);
+
+  const entries = page.getByTestId("upload-entry");
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(2)).toContainText("Gotowe", { timeout: 30_000 });
+  for (const index of [0, 1]) {
+    const alert = entries.nth(index).getByRole("alert");
+    await expect(alert).toHaveText("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
+    await expect(entries.nth(index).getByTestId("upload-retry"), "the same file would be refused again").toHaveCount(0);
+  }
+  expect(sent, "only the photo within the limit goes to the API").toHaveLength(1);
+  await expect(page.getByTestId("image-row")).toHaveCount(1);
+});
+
 test("support sees the list of products and a read-only form", async ({ page }) => {
   await loginStaff(page, staff.support);
   await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");

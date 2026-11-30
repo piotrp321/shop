@@ -48,9 +48,11 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   `results` na starcie każdego przebiegu: potrzebne wyniki skopiuj wcześniej.
 - Każdy test ma nowy kontekst przeglądarki, więc czysty stan to osobny test. Kontekstu z `browser.newContext()`
   fixture nie obserwuje.
-- Kod TOTP pracownika jest jednorazowy w oknie 30 s: jedno logowanie konta na test, a scenariusze jednego konta
-  grupuj w jednym teście. `loginStaff` po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie; nieudanego
-  logowania sam nie ponawiaj. Token do żądań API panelu daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
+- Kod TOTP pracownika jest jednorazowy w oknie 30 s, więc `loginStaff` loguje konto formularzem raz na proces roboczy
+  Playwrighta (po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie), zapamiętuje ciasteczka sesji Keycloaka
+  i kolejne logowania tego konta otwierają panel bez formularza. Test nie zakłada więc czystej sesji Keycloaka: kto jej
+  potrzebuje, używa własnego kontekstu bez `loginStaff`. Nieudanego logowania sam nie ponawiaj. Token do żądań API panelu
+  daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
 - Szum, który nie jest błędem: `requestfailed` z `net::ERR_ABORTED` (przerwana nawigacja), drugi wpis konsoli
   „Failed to load resource” do tego samego zasobu, pusty `role=alert` Next.js (route announcer; zawężaj lokatory do
   `main`).
@@ -61,12 +63,15 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
 
 ## CI
 
+- E2E biegnie tylko w pełnym CI: w PR kandydata `promote/*` i hotfixu do `main` albo ręcznie
+  (`gh workflow run ci.yml --ref <gałąź>`); PR do `develop` ma tylko `quick`, które sprawdza typy pakietu `e2e`
+  (`make e2e-check`). Zmieniony obszar sesja przećwicza lokalnie przed PR (skill `testing`).
 - Zestaw biegnie w czterech jobach `e2e shard 1`…`4` (macierz `e2e-shard` w `ci.yml`), każdy na własnym
   runnerze z własnym, świeżo zasianym stosem, bo testy dzielą stan jednego stosu i działają po kolei (`workers: 1`).
   Część to całe pliki spec: test nie może zależeć od stanu, który zostawia inny plik, bo ten może być w innej części.
   Podział ustawiają wagi `E2E_SHARD_WEIGHTS` w kroku `make e2e`: to udziały testów na część, więc dodane testy
   biegną dokładnie raz bez zmiany wag. Zadanie ani epik nie zmienia wag i nie ma kryterium o granicach części.
-  Wyrównanie części to osobny, mały PR do `main`: wagi liczy się z czasów plików w logach części z kilku pełnych
+  Wyrównanie części to osobny, mały PR do `develop`: wagi liczy się z czasów plików w logach części z kilku pełnych
   zielonych przebiegów na `main`, nie z liczby testów (test panelu trwa kilka razy dłużej niż test sklepu), a każda
   granica zostaje w środku pliku z co najmniej 8 testami. Podział sprawdza się bez stosu: suma testów części równa
   się liczbie testów całego zestawu
@@ -76,8 +81,8 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
 - Wymagany check `e2e` to osobny, lekki job, który jest zielony tylko wtedy, gdy zakończył się sukcesem job `scope`
   i wszystkie części (także po błędzie albo anulowaniu jednej z nich czerwony, nie pominięty). Części nie nazywają się `e2e`.
 - Część z `after_e2e` (ostatnia, czwarta) po `make e2e` uruchamia `make ci-after-e2e`: każdy cel, który fragment `make/*.mk` dopisuje
-  do listy `CI_AFTER_E2E` (Lighthouse, trasy robots i sitemap, `make load-smoke`, testy `init-env.sh`). Nowe sprawdzenie
+  do listy `CI_AFTER_E2E` (trasy robots i sitemap, `make load-smoke`, testy `init-env.sh`). Nowe sprawdzenie
   na stosie trafia do swojego fragmentu, nie do `ci.yml`. Kolejność to kolejność plików fragmentów, więc żaden cel listy
   nie może od niej zależeć.
-- Lighthouse nie ma osobnego checka: niespełniony wynik SEO albo błąd pomiaru robi czerwony job `e2e shard 4`, a przez
-  niego wymagany `e2e`.
+- Lighthouse i `check-isr-memory-cache` nie biegną w standardowym CI: `make store-checks` uruchamia `store-checks.yml`
+  przed wdrożeniem (blokuje je) i na żądanie. Niespełniony wynik SEO albo błąd pomiaru robi czerwony job `store checks`.

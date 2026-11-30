@@ -4,8 +4,9 @@ import { categoryRedirectHref } from "@/catalog/category-redirect";
 import { loadCategoryTreeForRequest, loadMenuCategories } from "@/catalog/category-tree";
 import { findCategoryPath } from "@/catalog/category-path";
 import { CatalogListing } from "@/catalog/CatalogListing";
+import { CatalogUnavailable } from "@/catalog/CatalogUnavailable";
 import { InvalidFilter } from "@/catalog/InvalidFilter";
-import { defaultSort, invalidFilterExit, isRefined, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
+import { defaultSort, invalidFilterExit, isRefined, listingHref, type ListingState, readListingState, type SearchParams, toApiQuery } from "@/catalog/listing-query";
 import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
 import { buildCatalogMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
@@ -79,10 +80,13 @@ export default async function Home({ searchParams }: PageProps<"/">) {
   if (home.kind === "invalid-filter") {
     return <InvalidFilter exit={invalidFilterExit("/", home.state)} />;
   }
-  // The structured data of the store belongs to the listing the home page shows (with results or an empty one), not to the error pages above.
-  const storeUrl = readStoreUrl();
   // The tree is the header's (one read per request); a failure gives the hero without a link and no tiles.
   const intro = isDefaultState(home.state) ? <HomeIntro categories={await loadMenuCategories()} /> : undefined;
+  if (home.kind === "unavailable") {
+    return <CatalogUnavailable title="Wszystkie produkty" retryHref={listingHref("/", home.state, { page: home.state.page })} intro={intro} />;
+  }
+  // The structured data of the store belongs to the listing the home page shows (with results or an empty one), not to the error pages above.
+  const storeUrl = readStoreUrl();
   return (
     <>
       <CatalogListing title="Wszystkie produkty" basePath="/" state={home.state} mode="list" listing={home.listing} intro={intro} />

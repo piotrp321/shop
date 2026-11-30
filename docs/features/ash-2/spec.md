@@ -145,7 +145,9 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
 - **Kiedy praca jest skończona.** Wymagania są sprawdzalne i sprawdzone; testy przechodzą; zmiana zachowania
   przećwiczona na działającej aplikacji; nietrywialna zmiana przeszła niezależny przegląd całości; potwierdzona
   konkretna ścieżka błędu jest naprawiona, a ta sama wada wyszukana w całym kodzie; istotne założenie wydajności jest
-  zweryfikowane albo przyniesione właścicielowi; CI jest zielone.
+  zweryfikowane albo przyniesione właścicielowi; `quick` PR-a do `develop` jest zielone, a testy integracyjne,
+  funkcjonalne i E2E zmienianego obszaru uruchomiono lokalnie i opis PR podaje wynik (pełne CI sprawdza dopiero
+  kandydat do `main`, `docs/features/ci/spec.md`).
 - **Odstępstwa.** Sesja nie odracza sama potwierdzonego błędu ani nierozstrzygniętego ryzyka wydajności. Uzasadniony
   powód, by czegoś nie naprawiać, podaje właścicielowi w jednym zdaniu w PR.
 - **Dokumenty proporcjonalnie.** Proste zadanie bez dokumentu; większa funkcja z jednym dokumentem; złożona ze
@@ -208,13 +210,13 @@ Nie przy zadaniach sekwencyjnych, małych ani dzielących pliki.
 
 | Potrzeba | Mechanizm natywny |
 |---|---|
-| niezależny przegląd całej zmiany | `/code-review` na `main...<gałąź>`, poziom środkowy; wyższy przy zmianie ryzykownej |
+| niezależny przegląd całej zmiany | `/code-review` na `develop...<gałąź>`, poziom środkowy; wyższy przy zmianie ryzykownej |
 | uproszczenie kodu | `/simplify`, gdy zmiana jest duża albo przegląd zgłosił powtórzenia; potem testy |
 | decyzje właściciela przed pracą | tryb planowania |
 | szukanie i czytanie kodu | wbudowany subagent ze wskazanym tańszym modelem |
 | praca równoległa | wbudowany subagent ogólny z izolacją worktree |
 | kolejna część dużej funkcji | karta zadania po zmergowanym PR, gdy funkcja jest naturalnie podzielona |
-| oczekiwanie na CI | istniejący `ci-wait.sh` w tle i odczyt stanu PR z aplikacji |
+| oczekiwanie na CI | istniejący `ci-wait.sh` w tle i odczyt stanu PR z aplikacji (`quick` w PR do `develop`, pełne CI w PR kandydata) |
 | komputer nie zasypia | natywna blokada usypiania na czas pracy i oczekiwania, zwalniana po operacji |
 | powiadomienie | natywne powiadomienie aplikacji i telefonu |
 | ewaluacja skilla | `skill-creator` |
@@ -268,7 +270,8 @@ k6. Profil 1 mln nie zawsze wystarcza dla 10 mln. Opis PR ma jedną linię: czym
 „nie dotyczy”. Pomiary na jednym hoście idą po kolei; serwer tylko za zgodą właściciela.
 
 **Bezpieczeństwo.** Bez zmian względem ASH 1.0: bramka, rulesety, zasady serwera, merge i wdrożenie po stronie
-właściciela, uprawnienia GitHuba nietknięte. Naprawa CI nigdy nie osłabia testów ani zabezpieczeń.
+właściciela, uprawnienia GitHuba nietknięte. Naprawa CI nigdy nie osłabia testów ani zabezpieczeń. Gałęzie robocze
+  i `epic/*` nie mają CI, `develop` ma `quick`, a `main` pełne CI kandydata: `docs/features/ci/spec.md`.
 
 **Ocena ASH 2.0.** Na realnych funkcjach i na żądanie właściciela, nie w każdym PR: jakość, czas do gotowości,
 wartość tokenów, liczba wiadomości właściciela i poprawki po merge'u, z istniejącej telemetrii Claude Code, statystyk
@@ -281,9 +284,9 @@ aplikacji, GitHuba i transkryptów. Rekordy 15 epików ASH 1.0 są punktem odnie
 1. Sesja czyta zgłoszenie przez bramkę i kod. Bez dokumentu.
 2. Pisze test odtwarzający błąd, widzi, że pada, naprawia, test przechodzi. Szuka tej samej wady w innych endpointach.
 3. Testy celowane lokalnie, `/code-review` zmiany.
-4. PR, `ci-wait.sh` w tle, po zielonym CI powiadomienie „gotowe do merge'a”.
+4. PR do `develop` po zakończeniu pracy, `ci-wait.sh` w tle, po zielonym `quick` powiadomienie „gotowe do merge'a”.
 
-Właściciel: merge. Subagenci: tylko przegląd.
+Właściciel: merge do `develop`; do `main` zmiana trafia przy najbliższej promocji. Subagenci: tylko przegląd.
 
 **Standardowa funkcja: filtr zamówień po statusie płatności w panelu.**
 

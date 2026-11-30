@@ -120,6 +120,7 @@ final class AccountsStepTest extends KernelTestCase
         }
     }
 
+    #[\PHPUnit\Framework\Attributes\Group('demo-data-smoke')]
     public function testTheGeneratedAccountsAreDisabledMembersWithoutCredentialsWithComputedIdsAndTheRolesOfTheirNumbers(): void
     {
         $this->succeeds(5, 12);

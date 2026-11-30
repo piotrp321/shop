@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { createApiClient } from "@/api/client";
+import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { CATALOG_TAG, type NextCacheTag, nextCacheTagOf } from "./isr-tags";
 
@@ -29,7 +29,7 @@ function catalogClient(tags: NextCacheTag[]) {
   if (!baseUrl) {
     throw new Error("API_CATALOG_URL is not set.");
   }
-  return createApiClient({ baseUrl, tags });
+  return createApiClient({ baseUrl, tags, timeoutMs: CATALOG_READ_TIMEOUT_MS });
 }
 
 const isList = (value: unknown) => Array.isArray(value);
