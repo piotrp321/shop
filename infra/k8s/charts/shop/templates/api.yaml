@@ -38,6 +38,9 @@ The secrets come with envFrom (the .env.local of the compose file).
 # The products in one batch of the rebuild of the search index (SEARCH_INDEX_BATCH_SIZE of compose; the API checks the range 1 to 5000).
 - name: SEARCH_INDEX_BATCH_SIZE
   value: {{ .Values.search.indexBatchSize | quote }}
+# Searches at once in one pod of the API (SEARCH_SLOTS of compose; overload protection R1): one more is refused at once.
+- name: SEARCH_SLOTS
+  value: {{ .Values.search.slots | quote }}
 # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
 - name: KEYCLOAK_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "auth") | quote }}

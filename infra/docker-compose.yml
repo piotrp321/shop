@@ -282,6 +282,9 @@ services:
       # The products in one batch of the rebuild of the search index (catalog:reindex --async: one message and one bulk request; 1 to 5000,
       # checked by the API, which also defaults to 500). --batch-size of the command overrides it for one run.
       SEARCH_INDEX_BATCH_SIZE: ${SEARCH_INDEX_BATCH_SIZE:-500}
+      # Searches of the store listings and of the panel product list at once in one container of the API (overload protection R1,
+      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 8 too.
+      SEARCH_SLOTS: ${SEARCH_SLOTS:-8}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080

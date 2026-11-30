@@ -14,7 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
  * The rate limits on a real Redis (spec: docs/features/hardening/spec.md, D1 and D7; docs/features/abuse-limits/spec.md,
  * D1): the state is in Redis, not in the process; without Redis a request passes without a limit, and the failure is a
  * `warning` of the `cache` channel. The lock of the key is the first call to Redis: when it fails, the counter is not
- * called, so the request takes at most the timeouts of the DSN (1 s to connect, 1 s to read) longer. A Redis that goes
+ * called, so the request takes at most the timeouts of the DSN (50 ms to connect, 50 ms to read) longer. A Redis that goes
  * down while the lock is held fails the counter and the release, each a warning, and the request still passes. The
  * `test` limits (config/packages/rate_limiter.yaml).
  */
@@ -23,7 +23,7 @@ final class RedisRateLimitTest extends WebTestCase
     private const int ORDER_LIMIT = 10;
 
     /** Connect and read timeouts of the DSN, in seconds. */
-    private const float DSN_TIMEOUT = 1.0;
+    private const float DSN_TIMEOUT = 0.05;
 
     /** Something above the work of the request itself, in seconds. */
     private const float MARGIN = 0.5;

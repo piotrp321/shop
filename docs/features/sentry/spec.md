@@ -114,7 +114,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D5. Jeden kanał na źródło w api.**
   - HTTP: listener bundla (`register_error_listener`) wyłączony; własny listener `kernel.exception`
     (`ServerErrorReporter`, priorytet -99) tuż przed `ProblemDetailsSubscriber` (-100) zgłasza wyjątek tylko wtedy, gdy
-    odpowiedź, którą ustali `ProblemDetailsSubscriber`, ma status ≥ 500. Status pochodzi z mapowania
+    odpowiedź, którą ustali `ProblemDetailsSubscriber`, ma status ≥ 500, a wyjątek nie jest `TryAgainLater` (503
+    z `Retry-After` przy przeciążeniu albo chwilowej niedostępności: jego przyczyna to zdarzenie w logu,
+    `docs/features/overload-protection/spec.md`, R2). Status pochodzi z mapowania
     `ProblemDetailsSubscriber` (jedna funkcja `ExceptionStatus::of` w `Shared\Infrastructure\Http`), bez drugiej listy
     wyjątków w konfiguracji Sentry. Handler błędów PHP SDK (`register_error_handler`) jest wyłączony.
   - Konsola: listener konsoli bundla (nieobsłużony wyjątek komendy); `services.yaml` definiuje go jako zgłaszający, bo
