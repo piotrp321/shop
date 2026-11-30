@@ -151,8 +151,14 @@ Obserwacje:
   wziętego z puli i 1 s `read_timeout` kolejnej próby (nowe `pconnect` i `SELECT`), potem fail open. Wymaganie
   „nie później niż `classic` w tym samym scenariuszu” jest spełnione. 16 wątków zajętych po 2 s daje 14 żądań/s:
   awaria Redisa ogranicza wtedy całe API, a nie tylko trasy z limitem. Przed #992 (połączenie leniwe, nietrwałe)
-  żądanie czekało według weryfikatora ok. 1 s (nie mierzone na `server`); ograniczenie czasu tej ścieżki (np. krótszy
-  `timeout` zestawienia albo wyłączenie limitera po pierwszym błędzie) jest poza zakresem #992.
+  żądanie czekało tyle samo: porównanie niżej.
+- **Przed i po #992** (`measurement/cmp.sh`, `cmp.txt`, 20:38–21:09, host bez innych pomiarów): obraz `prod` z `main`
+  `a29e291f` (phpredis 6.3.0, połączenia leniwe, nietrwałe) wobec obrazu gałęzi (`classic`), po 2 przebiegi 60 s na
+  rodzaj awarii, na przemian. Zawieszenie i DROP: p50 2035–2040 ms przed, 2035–2045 ms po, 8 żądań/s w obu; p99
+  2063–2070 ms przed, 3070–3111 ms po (pierwsze żądanie wątku sprawdza połączenie z puli: ok. 16 z ok. 1000 żądań).
+  Odmowa: 453–507 i 473–523 żądań/s, p50 61–68 i 60–64 ms. Wszędzie 0 nie-200, proces bez restartu. Po powrocie
+  limit działał w każdym przebiegu po zmianie; przed zmianą raz nie zadziałał (`main drop 1`: 31 × 201). Regresji
+  czasu poza p99 pierwszego żądania wątku nie ma.
 - **Koszt na żądanie w stanie ustalonym:** połączenie z puli dodaje do każdego żądania z limitem `ECHO` (sprawdzenie
   połączenia przez phpredis) i `SELECT 0` (Symfony `RedisTrait`) obok poleceń blokady i licznika; nowych połączeń
   nie ma (weryfikator, `INFO commandstats`).
