@@ -638,10 +638,24 @@ class ExplicitSettingsTest(unittest.TestCase):
         return match.group(1)
 
     def test_the_threads_of_frankenphp_are_16(self):
+        self.assertEqual(16, self.api_threads())
+
+    def test_the_threads_of_frankenphp_are_the_api_share_of_the_budget_of_the_connections(self):
+        """Every thread of the API keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md, R5, P6): the share
+        of the API in the budget comment of values.yaml is num_threads, and nothing lets the pool grow past it."""
+        budget = re.search(r"# The budget of the connections .*?: the API (\d+) ", (REPO / "infra/k8s/charts/shop/values.yaml").read_text(), re.S)
+        self.assertIsNotNone(budget, "values.yaml has no budget of the connections with the share of the API")
+        self.assertEqual(self.api_threads(), int(budget.group(1)))
+        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
+        self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
+
+    def api_threads(self):
         caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
         block = re.search(r"^\tfrankenphp \{\n(.*?)^\t\}", caddyfile, re.M | re.S)
         self.assertIsNotNone(block, "the global block of the Caddyfile has no `frankenphp { ... }`")
-        self.assertRegex(block.group(1), r"(?m)^\t\tnum_threads 16$")
+        threads = re.search(r"(?m)^\t\tnum_threads (\d+)$", block.group(1))
+        self.assertIsNotNone(threads, "the Caddyfile has no num_threads")
+        return int(threads.group(1))
 
     def test_the_workers_of_imgproxy_are_the_same_in_the_chart_and_in_compose(self):
         expected = self.compose_environment("imgproxy", "IMGPROXY_WORKERS")
