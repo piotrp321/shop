@@ -93,7 +93,7 @@ serwera” i „Smoke test i check”).
   `perf-writes-token`) uruchamia wyłącznie właściciel w swoim terminalu: agent nie wpisuje loginu, hasła ani kodu TOTP i nie
   czyta Secretu. Z `WRITES_AUTH=account` `writes` i `writes-restore` zakładają po `tak` tymczasowego klienta `perf-writes`
   z kontem serwisowym i rolą `admin` w realmie `backoffice` i usuwają go na końcu, więc logowanie właściciela nie jest
-  potrzebne; zgoda na przebieg obejmuje tego klienta, a `writes-account-delete` (agent sam) usuwa klienta, który został.
+  potrzebne; zgoda na przebieg obejmuje tego klienta, a `writes-account-delete` (agent sam) usuwa klienta, który został (odmawia, dopóki działa Job `writes`).
   Cele tworzą tylko własne Joby z szablonów CronJobów `load`, `demo-data` i `queue-check` i własne ConfigMapy,
   usuwają je i Secret po sobie i niczego nie skalują ani nie łatają.
 - `load` z `LOAD_DATA` innym niż `seed` (`medium`, `server`, `full`) agent uruchamia tylko po zgodzie użytkownika

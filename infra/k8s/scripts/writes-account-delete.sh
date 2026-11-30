@@ -5,7 +5,8 @@
 #
 #   KUBE_DIR (required)   the directory with the kubeconfig (file 'config') of the cluster; KUBE_NETWORK, KUBE_NAMESPACE=shop
 #
-# Exit code: 0 there is no client perf-writes any more; 1 not confirmed; 2 wrong arguments.
+# Exit code: 0 there is no client perf-writes any more; 1 not confirmed, or a Job of make writes still runs (nothing changed);
+# 2 wrong arguments.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -20,5 +21,13 @@ KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
 secret=perf-writes-token
 : "$repo" "$namespace"
+# A Job of make writes that still runs renews its token with the client: it is deleted only once that Job ended.
+active="$(active_jobs < /dev/null)" || { echo "writes-account-delete: cannot read the Jobs of the namespace $namespace; nothing changed" >&2; exit 1; }
+case " $active" in
+  *" perf-writes-"*) echo "writes-account-delete: a Job of make writes still runs ($active): the client stays until it ended; nothing changed" >&2; exit 1 ;;
+esac
+trap 'account_pods_delete' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 kc delete secret "$secret" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
 account_delete

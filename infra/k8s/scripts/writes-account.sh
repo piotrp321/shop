@@ -11,19 +11,27 @@
 
 account_client=perf-writes
 : "${secret:=perf-writes-token}"
+# The account pods made so far: an interrupt between account_pod and account_pod_delete leaves them to account_pods_delete.
+account_pods=""
 
 # The script of the pod: create (prints the client secret alone) or delete. KC_CLI_PASSWORD carries the password of the
 # administrator, so it is never an argument.
 account_pod_script() {
   cat <<'EOF'
 set -eu
-kcadm=/opt/keycloak/bin/kcadm.sh
+kcadm="${KCADM:-/opt/keycloak/bin/kcadm.sh}"
 export HOME=/tmp
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server http://keycloak:8080 --realm master \
   --user "${KC_BOOTSTRAP_ADMIN_USERNAME:-admin}" > /dev/null
 existing() { "$kcadm" get clients -r backoffice -q clientId=perf-writes --fields id --format csv --noquotes; }
-for id in $(existing); do "$kcadm" delete "clients/$id" -r backoffice; done
-[ "$1" = create ] || exit 0
+# An assignment, so a failed listing ends the script (set -e) instead of deleting nothing and passing.
+ids="$(existing)"
+for id in $ids; do "$kcadm" delete "clients/$id" -r backoffice; done
+if [ "$1" != create ]; then
+  left="$(existing)"
+  [ -z "$left" ] || { echo "writes-account: the client perf-writes is still there after its deletion" >&2; exit 1; }
+  exit 0
+fi
 "$kcadm" create clients -r backoffice -f - > /dev/null <<'JSON'
 {
   "clientId": "perf-writes",
@@ -56,6 +64,7 @@ EOF
 
 # account_pod <name>: a pod of the image of Keycloak, ready once the administrator can log in to Keycloak from it.
 account_pod() {
+  account_pods="$account_pods $1"
   ap_image="$(kc get deployment keycloak -o 'jsonpath={.spec.template.spec.containers[0].image}' < /dev/null)" &&
     ap_secret="$(kc get deployment keycloak -o 'jsonpath={.spec.template.spec.containers[0].envFrom[0].secretRef.name}' < /dev/null)" &&
     [ -n "$ap_image" ] && [ -n "$ap_secret" ] || { echo "writes-account: the image or the secret of the Deployment keycloak cannot be read" >&2; return 1; }
@@ -72,6 +81,8 @@ metadata:
 spec:
   restartPolicy: Never
   activeDeadlineSeconds: 600
+  # Gone at once when deleted, so a create cut by an interrupt cannot make a client after account_delete listed the clients.
+  terminationGracePeriodSeconds: 0
   automountServiceAccountToken: false
   enableServiceLinks: false
   containers:
@@ -104,9 +115,18 @@ account_pod_delete() {
   kc delete configmap "$1" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
 }
 
+# account_pods_delete: deletes every account pod of this process (the trap of an interrupt; each one is deleted already otherwise).
+account_pods_delete() {
+  for apd_pod in $account_pods; do
+    account_pod_delete "$apd_pod"
+    kc wait --for=delete "pod/$apd_pod" --timeout=60s > /dev/null 2>&1 < /dev/null || true
+  done
+  account_pods=""
+}
+
 # account_create: the client perf-writes and the Secret with its client secret; 1 (with the Secret and the client deleted) when not.
 account_create() {
-  ac_pod="perf-writes-account-$(date -u +%Y%m%d%H%M%S)"
+  ac_pod="perf-writes-account-$(date -u +%Y%m%d%H%M%S)-$$-c"
   ac_state="$(mktemp -d)"
   kc delete secret "$secret" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
   if account_pod "$ac_pod"; then
@@ -132,7 +152,7 @@ account_create() {
 
 # account_delete: deletes the client perf-writes (no error when there is none); 1 when it cannot be confirmed.
 account_delete() {
-  ad_pod="perf-writes-account-$(date -u +%Y%m%d%H%M%S)-d"
+  ad_pod="perf-writes-account-$(date -u +%Y%m%d%H%M%S)-$$-d"
   ad_status=1
   if account_pod "$ad_pod" && kc exec "$ad_pod" -- /bin/sh /m/account.sh delete < /dev/null; then
     ad_status=0

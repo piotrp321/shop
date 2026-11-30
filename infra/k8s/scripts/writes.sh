@@ -253,6 +253,7 @@ cleanup() {
   if uses_token; then delete_secret; fi
   # The client of the service account goes with the run, unless a kept Job still writes or restores with it.
   if [ "$account_made" = 1 ]; then
+    account_pods_delete
     if [ "$kept_job" = 1 ]; then
       echo "writes: the temporary client $account_client stays for the kept Job $run-z2; once it ended: make -C infra/k8s writes-account-delete KUBE_DIR=<directory>" >&2
     else
@@ -463,7 +464,7 @@ queue_check queue-before || refuse "the queues are not healthy before the run (l
 if uses_token && [ "$auth" = account ]; then
   # The temporary service account (writes-account.sh), made only now that the run is confirmed and the queues are healthy.
   account_made=1
-  account_create || refuse "the temporary client $account_client could not be created"
+  account_create || { account_made=0; refuse "the temporary client $account_client could not be created"; }
 elif uses_token; then
   # The time since the Secret was made grows by the confirmation and the check of the queues: once more just before the pod.
   problem="$(token_problem)"

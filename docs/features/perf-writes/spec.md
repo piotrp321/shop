@@ -115,7 +115,8 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   (plik wartości początkowych w ConfigMapie), czyli przywrócenie, weryfikacja i wylogowanie, z kontrolą kolejek przed i po.
   Można go powtarzać.
 - `writes-account-delete` (agent): usuwa Secret `perf-writes-token` i klienta `perf-writes` po przebiegu, którego klient
-  został (D1a); bez klienta kończy się sukcesem.
+  został (D1a); bez klienta kończy się sukcesem, a dopóki działa Job `writes`, odmawia bez zmian. Sukces wymaga, by
+  ponowne listowanie po usunięciu nie znalazło klienta.
 - `writes WRITES_PART=z1` (agent, po zgodzie): sprawdza R9. Punkt odniesienia: Job z szablonu CronJoba `demo-data` (obraz
   i zmienne wdrożonej wersji, polecenie zastąpione) uruchamia `demo-data:verify` z profilem z polecenia CronJoba,
   `--no-accounts --only-orders --load-orders`, a Job z szablonu `queue-check` `app:messaging:check`. Job k6 uruchamia

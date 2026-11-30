@@ -212,6 +212,8 @@ if verb == "exec" and "/m/panel_token.py" in args:
 if verb == "exec" and args[1].startswith("perf-writes-account-"):
     action = args[-1]
     (state / f"account.{action}").touch()
+    if env("STUB_ACCOUNT") == f"{action}-slow":
+        time.sleep(3)
     if env("STUB_ACCOUNT") == f"{action}-fails":
         sys.stderr.write("writes-account: kcadm: 401 Unauthorized\n")
         sys.exit(1)
@@ -618,6 +620,80 @@ class Z2(Cluster):
         self.assertIn("the Secret perf-writes-token is deleted", result.stderr)
 
 
+# A kcadm of the account pod: the clients of the realm are lines of $FAKE/clients; FAKE_KCADM chooses a failure.
+FAKE_KCADM = r"""#!/bin/sh
+echo "$*" >> "$FAKE/calls"
+case "$1 $2" in
+  "config credentials") exit 0 ;;
+  "get clients")
+    [ "$FAKE_KCADM" != get-fails ] || { echo "HTTP 503" >&2; exit 1; }
+    cat "$FAKE/clients" 2> /dev/null; exit 0 ;;
+  "create clients") cat > /dev/null; echo id-new >> "$FAKE/clients"; exit 0 ;;
+  "add-roles -r") exit 0 ;;
+esac
+case "$1 $2" in
+  "delete clients/"*)
+    [ "$FAKE_KCADM" = delete-ignored ] || { grep -v "^${2#clients/}\$" "$FAKE/clients" > "$FAKE/left" || true; mv "$FAKE/left" "$FAKE/clients"; }
+    exit 0 ;;
+  "get clients/"*) printf 'S3CR3T\r\n'; exit 0 ;;
+esac
+echo "fake kcadm: unexpected $*" >&2
+exit 3
+"""
+
+
+class AccountPodScript(unittest.TestCase):
+    """The script of the account pod (writes-account.sh, account_pod_script) against a fake kcadm."""
+
+    def setUp(self):
+        self.tmp = pathlib.Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp)
+        script = subprocess.run(["sh", "-c", f". {SCRIPTS / 'writes-account.sh'}; account_pod_script"],
+                                capture_output=True, text=True, check=True).stdout
+        (self.tmp / "account.sh").write_text(script)
+        (self.tmp / "kcadm").write_text(FAKE_KCADM)
+        (self.tmp / "kcadm").chmod(0o755)
+
+    def run_pod(self, action, clients=(), failure=""):
+        (self.tmp / "clients").write_text("".join(c + "\n" for c in clients))
+        environment = {"PATH": os.environ["PATH"], "FAKE": str(self.tmp), "KCADM": str(self.tmp / "kcadm"),
+                       "FAKE_KCADM": failure, "KC_BOOTSTRAP_ADMIN_PASSWORD": "pw"}
+        return subprocess.run(["sh", str(self.tmp / "account.sh"), action], capture_output=True, text=True, env=environment)
+
+    def clients(self):
+        return (self.tmp / "clients").read_text().split()
+
+    def test_delete_removes_every_client_and_passes(self):
+        result = self.run_pod("delete", ["id-a", "id-b"])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], self.clients())
+
+    def test_delete_without_a_client_passes(self):
+        self.assertEqual(0, self.run_pod("delete").returncode)
+
+    def test_a_listing_that_fails_is_no_deletion(self):
+        for action in ("delete", "create"):
+            with self.subTest(action=action):
+                result = self.run_pod(action, ["id-a"], "get-fails")
+                self.assertNotEqual(0, result.returncode)
+                self.assertEqual("", result.stdout)
+
+    def test_a_client_still_there_after_its_deletion_fails(self):
+        result = self.run_pod("delete", ["id-a"], "delete-ignored")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("still there", result.stderr)
+
+    def test_create_replaces_an_old_client_and_prints_only_the_secret(self):
+        result = self.run_pod("create", ["id-old"])
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("S3CR3T", result.stdout)
+        self.assertEqual(["id-new"], self.clients())
+        calls = (self.tmp / "calls").read_text()
+        self.assertIn("delete clients/id-old -r backoffice", calls)
+        self.assertIn("add-roles -r backoffice --uusername service-account-perf-writes --rolename admin", calls)
+        self.assertNotIn("pw", calls, "the password only in KC_CLI_PASSWORD")
+
+
 class Account(Cluster):
     """WRITES_AUTH=account: a temporary client perf-writes instead of the owner's login."""
 
@@ -649,7 +725,7 @@ class Account(Cluster):
 
     def test_the_client_secret_is_never_written_anywhere(self):
         result = self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account")
-        self.assertNotIn(CLIENT_SECRET, self.everything(result).replace(CLIENT_SECRET, "", 0))
+        self.assertNotIn(CLIENT_SECRET, self.everything(result))
         visible = "\n".join([result.stdout, result.stderr] + self.calls() + self.given("apply") + self.given("create"))
         self.assertNotIn(CLIENT_SECRET, visible)
         self.assertNotIn(CLIENT_SECRET, "".join(p.read_text(errors="replace") for p in (self.tmp / "out").rglob("*") if p.is_file()))
@@ -680,6 +756,42 @@ class Account(Cluster):
         self.assertEqual(1, result.returncode)
         self.assertIn("make -C infra/k8s writes-account-delete", result.stderr)
 
+    def interrupted(self, when, **variables):
+        process = subprocess.Popen(["sh", str(SCRIPTS / "writes.sh")],
+                                   env=self.environment(WRITES_PART="z2", WRITE_RATE="2", WRITES_AUTH="account", **variables),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            process.stdin.write("tak\n")
+            process.stdin.flush()
+            deadline = time.time() + 60
+            while not (self.tmp / "stub/state" / when).exists() and time.time() < deadline:
+                time.sleep(0.1)
+            time.sleep(0.5)
+            process.send_signal(signal.SIGINT)
+            _, stderr = process.communicate(timeout=60)
+        finally:
+            process.kill()
+        self.assertNotEqual(0, process.returncode)
+        return stderr
+
+    def test_an_interrupt_while_the_client_is_made_deletes_the_client_its_pod_and_the_secret(self):
+        stderr = self.interrupted("account.create", STUB_ACCOUNT="create-slow")
+        calls = self.kubectl()
+        made = next(c.split()[1] for c in calls if c.startswith("exec perf-writes-account-") and c.endswith("create"))
+        self.assertIn(f"delete pod {made} --ignore-not-found --wait=false", calls)
+        self.assertIn(f"delete configmap {made} --ignore-not-found", calls)
+        self.assertTrue(any(c.startswith("exec perf-writes-account-") and c.endswith("delete") for c in calls), calls)
+        self.assertEqual(1, len(self.jobs()), "no k6 Job")
+        self.assertTrue(self.secret_deleted())
+        self.assertIn("the temporary client perf-writes is deleted", stderr)
+
+    def test_an_interrupt_after_the_permit_keeps_the_client_for_the_kept_job(self):
+        stderr = self.interrupted("permit", STUB_HOLD="-z2")
+        self.assertFalse(any(c.startswith("exec perf-writes-account-") and c.endswith("delete") for c in self.kubectl()), self.kubectl())
+        self.assertIn("the temporary client perf-writes stays for the kept Job", stderr)
+        self.assertIn("make -C infra/k8s writes-account-delete", stderr)
+        self.assertIn("make -C infra/k8s writes-restore WRITES_AUTH=account", stderr)
+
     def test_without_tak_or_with_a_wrong_mode_no_client_is_made(self):
         for answer, variables, code in (("nie\n", {}, 1), ("tak\n", {"WRITES_AUTH": "login"}, 2)):
             with self.subTest(answer=answer, **variables):
@@ -709,6 +821,14 @@ class Account(Cluster):
         failed = subprocess.run(["sh", str(SCRIPTS / "writes-account-delete.sh")], env=self.environment(STUB_ACCOUNT="delete-fails"),
                                 capture_output=True, text=True, timeout=120)
         self.assertEqual(1, failed.returncode)
+
+    def test_the_delete_target_refuses_while_a_job_of_writes_runs(self):
+        self.fixtures["jobs"] = {"items": [{"metadata": {"name": "perf-writes-z2-20261130220000-z2"}, "status": {"active": 1}}]}
+        result = subprocess.run(["sh", str(SCRIPTS / "writes-account-delete.sh")], env=self.environment(),
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("still runs", result.stderr)
+        self.assertFalse(any(c.startswith(("exec ", "delete ", "apply")) for c in self.kubectl()), self.kubectl())
 
 
 class Refusals(Cluster):
