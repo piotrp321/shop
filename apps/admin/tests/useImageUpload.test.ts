@@ -6,11 +6,24 @@ import { type FormImage, MAX_IMAGES, useImageUpload } from "@/products/useImageU
 
 type ImageUpload = components["schemas"]["ImageUploadResponse"];
 
-const mocks = vi.hoisted(() => ({ post: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
 
-vi.mock("@/api/client", () => ({ getApiClient: () => ({ POST: mocks.post }) }));
+vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mocks.post }) }));
 
 const UPLOAD = "/api/v1/admin/product-images";
+const LIMITS = "/api/v1/admin/product-images/limits";
+const MIB = 1024 * 1024;
+
+function limit(maxBytes: number) {
+  return { data: { maxBytes }, response: { status: 200 } };
+}
+
+/** A file that reports the given size without holding that many bytes. */
+function sized(name: string, size: number): File {
+  const sizedFile = file(name);
+  Object.defineProperty(sizedFile, "size", { value: size });
+  return sizedFile;
+}
 
 function stored(key: string): ImageUpload {
   return {
@@ -49,6 +62,8 @@ function statuses(upload: ReturnType<typeof useImageUpload>): [string, string][]
 describe("useImageUpload", () => {
   beforeEach(() => {
     mocks.post.mockReset();
+    mocks.get.mockReset();
+    mocks.get.mockResolvedValue(limit(64 * MIB));
   });
 
   it("sends the files one by one, in order, and adds each stored image with the product name as alt", async () => {
@@ -284,6 +299,81 @@ describe("useImageUpload", () => {
 
       expect(statuses(upload)).toEqual([["b.jpg", "done"]]);
       expect(images.value.map((image) => image.key)).toEqual(["originals/b.jpg"]);
+    });
+  });
+  describe("the size limit of the API (#806)", () => {
+    it("refuses a file above the limit without sending it, with a Polish message and no retry, and sends the others", async () => {
+      const { images, upload } = setup();
+      mocks.get.mockResolvedValue(limit(2 * MIB));
+      mocks.post.mockImplementation(async () => created(`originals/${mocks.post.mock.calls.length}.jpg`));
+
+      upload.addFiles([sized("duze.jpg", 2 * MIB + 1), sized("rowne.jpg", 2 * MIB), file("male.jpg")]);
+      await flushPromises();
+
+      expect(statuses(upload)).toEqual([["duze.jpg", "failed"], ["rowne.jpg", "done"], ["male.jpg", "done"]]);
+      expect(upload.entries.value[0]).toMatchObject({ message: "Plik jest za duży. Największy dopuszczalny rozmiar to 2 MB.", retryable: false });
+      expect(mocks.post).toHaveBeenCalledTimes(2);
+      expect(images.value).toHaveLength(2);
+    });
+
+    it("reads the limit from the API once for the files of the form", async () => {
+      const { upload } = setup();
+      mocks.post.mockImplementation(async () => created(`originals/${mocks.post.mock.calls.length}.jpg`));
+
+      upload.addFiles([file("a.jpg"), file("b.jpg")]);
+      await flushPromises();
+      upload.addFiles([file("c.jpg")]);
+      await flushPromises();
+
+      expect(mocks.get).toHaveBeenCalledTimes(1);
+      expect(mocks.get).toHaveBeenCalledWith(LIMITS);
+    });
+
+    it("shows the limit of 64 MB in whole megabytes", async () => {
+      const { upload } = setup();
+
+      upload.addFiles([sized("duze.jpg", 64 * MIB + 1)]);
+      await flushPromises();
+
+      expect(upload.entries.value[0]!.message).toBe("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
+      expect(mocks.post).not.toHaveBeenCalled();
+    });
+
+    it("leaves the decision to the API when the limit cannot be read, and asks for it again with the next file", async () => {
+      const { upload } = setup();
+      mocks.get.mockResolvedValueOnce(rejected(500)).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(limit(2 * MIB));
+      mocks.post.mockResolvedValueOnce(rejected(422, { detail: "Plik jest za duży." }));
+      mocks.post.mockImplementation(async () => created("originals/b.jpg"));
+
+      upload.addFiles([sized("a.jpg", 3 * MIB)]);
+      await flushPromises();
+      upload.addFiles([sized("b.jpg", 3 * MIB)]);
+      await flushPromises();
+      expect(statuses(upload)).toEqual([["a.jpg", "failed"], ["b.jpg", "done"]]);
+      upload.addFiles([sized("c.jpg", 3 * MIB)]);
+      await flushPromises();
+
+      expect(mocks.get).toHaveBeenCalledTimes(3);
+      expect(mocks.post).toHaveBeenCalledTimes(2);
+      expect(statuses(upload)).toEqual([["a.jpg", "failed"], ["c.jpg", "failed"]]);
+      expect(upload.entries.value[0]!.message).toBe("Plik jest za duży.");
+      expect(upload.entries.value[1]!.message).toBe("Plik jest za duży. Największy dopuszczalny rozmiar to 2 MB.");
+    });
+
+    it("throws away a file whose limit arrived after the form moved to another product", async () => {
+      const { images, upload } = setup();
+      let answer: (value: unknown) => void = () => {};
+      mocks.get.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+
+      upload.addFiles([file("a.jpg")]);
+      await flushPromises();
+      upload.abandon();
+      answer(limit(64 * MIB));
+      await flushPromises();
+
+      expect(mocks.post).not.toHaveBeenCalled();
+      expect(upload.entries.value).toEqual([]);
+      expect(images.value).toEqual([]);
     });
   });
 });

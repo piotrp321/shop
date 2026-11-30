@@ -1,4 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page, type Route } from "@playwright/test";
+import { writeFileSync } from "node:fs";
 import { staff } from "../support/accounts";
 import { createCategory, readToken, removeTestCategories, SLUG_PREFIX, testCategorySlugs } from "../support/categories";
 import { createDraftInPanel, newProduct, publishInPanel, receiveStockInPanel, solidPng, unpublishInPanel } from "../support/catalog-admin";
@@ -157,6 +158,39 @@ test("the upload of an image refuses a file over upload_max_filesize and a reque
   const requestTooLarge = await upload({ name: "enormous.png", mimeType: "image/png", buffer: new Uint8Array(70 * MIB) });
   expect(requestTooLarge.status()).toBe(422);
   expect(await requestTooLarge.json()).toMatchObject({ detail: "Plik jest za duży." });
+});
+
+test("the panel refuses a photo over the limit of the API before sending it, and sends the others (#806)", async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  await loginStaff(page, staff.marketing);
+  await openMenuItem(page, "Lista produktów", "Katalog", "Produkty");
+  await page.getByTestId("add-product").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Nowy produkt" })).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && new URL(request.url()).pathname === "/api/v1/admin/product-images") sent.push(request.url());
+  });
+
+  // 72 MiB is over the 71 MiB of the proxies (their 413 has no CORS headers), 65 MiB only over the 64 MB of the API.
+  // Playwright takes a buffer over 50 MB only from a file.
+  const write = (name: string, bytes: Uint8Array) => {
+    const path = testInfo.outputPath(name);
+    writeFileSync(path, bytes);
+    return path;
+  };
+  const files = [write("over-proxy.png", new Uint8Array(72 * MIB)), write("over-api.png", new Uint8Array(65 * MIB)), write("ok.png", solidPng(20, 160, 90))];
+  await page.getByTestId("image-input").setInputFiles(files);
+
+  const entries = page.getByTestId("upload-entry");
+  await expect(entries).toHaveCount(3);
+  await expect(entries.nth(2)).toContainText("Gotowe", { timeout: 30_000 });
+  for (const index of [0, 1]) {
+    const alert = entries.nth(index).getByRole("alert");
+    await expect(alert).toHaveText("Plik jest za duży. Największy dopuszczalny rozmiar to 64 MB.");
+    await expect(entries.nth(index).getByTestId("upload-retry"), "the same file would be refused again").toHaveCount(0);
+  }
+  expect(sent, "only the photo within the limit goes to the API").toHaveLength(1);
+  await expect(page.getByTestId("image-row")).toHaveCount(1);
 });
 
 test("support sees the list of products and a read-only form", async ({ page }) => {
