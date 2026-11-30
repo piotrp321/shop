@@ -4990,10 +4990,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled or a refused query). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };
@@ -5126,10 +5126,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled or a refused query). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

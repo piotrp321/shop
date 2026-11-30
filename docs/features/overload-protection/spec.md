@@ -211,9 +211,12 @@ płatności demo.
 ### R4. Miejsca dla drogich zapytań panelu (D11)
 
 - Lista zamówień i lista klientów z frazą (strona i licznik pierwszej strony), czyli trasy `http_long`, wykonują
-  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2).
-- Brak miejsca daje 503 z `Retry-After` i problemem po polsku. Panel pokazuje komunikat o chwilowym przeciążeniu
-  z ponowieniem, na liście i w filtrze, w `aria-live`.
+  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2). Fraza to każde
+  `q` (numer, e-mail albo fragment); w miejscu biegnie osobno strona i osobno licznik pierwszej strony. A to
+  `PANEL_QUERY_SLOTS` (compose i chart, `search.panelQuerySlots`), pliki `panel-<i>.lock` w katalogu miejsc R1.
+- Brak miejsca daje 503 z `Retry-After: 5` i problemem po polsku („Lista jest chwilowo przeciążona. Spróbuj ponownie
+  za chwilę.”), bez zdarzenia Sentry. Panel pokazuje ten sam komunikat przy każdym 503 list zamówień, klientów
+  i produktów, w komunikacie błędu listy (`role="alert"`) z przyciskiem „Spróbuj ponownie”, także po zmianie filtra.
 - Miejsce trzyma wykonanie PHP, więc przerwanie żądania przez panel go nie zwalnia przedwcześnie.
 - `flock` nie zależy od połączenia PDO, więc trwałe połączenia (PERF-4) go nie dotyczą. `PostgresFallbackSlots`
   przenosi na blokadę transakcyjną PERF-4 we własnym PR; epik ich nie zmienia.
@@ -268,7 +271,8 @@ płatności demo.
 - Jedno zdarzenie w logu (JSON, stała nazwa, przyczyna, ścieżka bez zapytania) na przypadek, w istniejących logach
   w Loki:
   - `search_unavailable` (R2) z przyczyną, także `no_slot`;
-  - odmowa miejsca panelu;
+  - odmowa miejsca panelu: `panel_query_refused` z listą (`orders`, `customers`) i przyczyną `no_slot`, we własnym
+    kanale `panel_availability`, w `prod` zapisywanym zawsze, poza buforem `fingers_crossed`;
   - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
     przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.

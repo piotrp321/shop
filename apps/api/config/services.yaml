@@ -50,6 +50,11 @@ parameters:
     env(SEARCH_SLOTS_DIRECTORY): '/tmp/shop-slots'
     app.search.slots: '%env(int:SEARCH_SLOTS)%'
     app.search.slots_directory: '%env(SEARCH_SLOTS_DIRECTORY)%'
+    # The panel places of a pod (docs/features/overload-protection/spec.md, R4, D11): at most PANEL_QUERY_SLOTS queries of
+    # the order list and the customer list with a search phrase at once, without waiting; lock files `panel-<i>.lock` in
+    # the same directory as the search places. The count (A) is set by the measurement K8 of PERF-3.
+    env(PANEL_QUERY_SLOTS): '2'
+    app.panel.query_slots: '%env(int:PANEL_QUERY_SLOTS)%'
     # An asynchronous rebuild run that has not moved (no batch counted, no beat of its producer, no stage of its
     # finalization) for this many seconds is stalled: catalog:reindex --wait gives up, catalog:reindex:abort needs no --force.
     app.search.rebuild_stall_seconds: 1800
@@ -253,6 +258,29 @@ services:
             $inner: '@App\Catalog\Infrastructure\Search\ElasticsearchProductSearch'
             $slots: '@app.search.execution_slots'
             $logger: '@monolog.logger.search_availability'
+
+    app.panel.execution_slots:
+        class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+        arguments:
+            $directory: '%app.search.slots_directory%'
+            $count: '%app.panel.query_slots%'
+            $name: 'panel'
+
+    # The expensive lists of the panel run their queries in a panel place (spec overload-protection, R4).
+    App\Ordering\Infrastructure\Concurrency\PanelQuerySlots:
+        arguments:
+            $slots: '@app.panel.execution_slots'
+            $logger: '@monolog.logger.panel_availability'
+
+    # The readers of the database behind the ports; the decorators below take their place (two classes implement each port).
+    App\Ordering\Application\Port\BackofficeOrderReader: '@App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader'
+    App\Ordering\Application\Port\BackofficeCustomerReader: '@App\Ordering\Infrastructure\Persistence\Doctrine\DbalCustomerReader'
+
+    App\Ordering\Infrastructure\Concurrency\SlottedBackofficeOrderReader:
+        decorates: App\Ordering\Application\Port\BackofficeOrderReader
+
+    App\Ordering\Infrastructure\Concurrency\SlottedBackofficeCustomerReader:
+        decorates: App\Ordering\Application\Port\BackofficeCustomerReader
 
     # The product list of the panel (spec admin-queries, "Zapytanie panelu" and D12, D14): the alias `products` (drafts too).
     App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource:
@@ -524,6 +552,14 @@ when@test: &test
                 $inner: '@App\Tests\Support\SwitchableProductSearch'
                 $slots: '@app.search.execution_slots'
                 $logger: '@monolog.logger.search_availability'
+        # Public, so a test holds every panel place of the API.
+        app.panel.execution_slots:
+            class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+            public: true
+            arguments:
+                $directory: '%app.search.slots_directory%'
+                $count: '%app.panel.query_slots%'
+                $name: 'panel'
         # Public, so a test holds every search place of the API.
         app.search.execution_slots:
             class: App\Shared\Infrastructure\Concurrency\ExecutionSlots

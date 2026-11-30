@@ -1262,9 +1262,15 @@
       "additionalProperties": false,
       "required": [
         "indexBatchSize",
-        "slots"
+        "slots",
+        "panelQuerySlots"
       ],
       "properties": {
+        "panelQuerySlots": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "PANEL_QUERY_SLOTS of the API: queries of the order and customer lists of the panel with a search phrase at once in one pod (docs/features/overload-protection/spec.md, R4)."
+        },
         "slots": {
           "type": "integer",
           "minimum": 1,
