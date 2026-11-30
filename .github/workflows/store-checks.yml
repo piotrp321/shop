@@ -1,6 +1,6 @@
 # The checks of the store on the full stack with the production build that the standard CI (ci.yml) does not run: the
 # Lighthouse measurement of three pages and the check that the ISR cache stays in memory (`make store-checks`,
-# docs/features/ci-duration/spec.md, D12).
+# docs/features/ci/spec.md).
 #
 #   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing check blocks the deployment.
 #   workflow_dispatch   on demand: gh workflow run store-checks.yml --ref <branch>.

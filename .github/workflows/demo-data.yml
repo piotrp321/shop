@@ -1,5 +1,5 @@
 # The full test suites of the demo data generator (the suites `demo-data` and `demo-data-orders` of apps/api/phpunit.dist.xml),
-# which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci-duration/spec.md, D1).
+# which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci/spec.md).
 #
 #   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing suite blocks the deployment.
 #   pull_request        only when this file changes (the rehearsal of the change itself).
