@@ -1,0 +1,124 @@
+# Zapisy równoległe na serwerze demo (Z1, Z2)
+
+Narzędzie do pomiarów z zapisami na worf.pl przy zamkniętym sklepie: zmiany cen i stanów przez API panelu (Z2: W13, W16,
+częściowo W11 i W17) oraz koszyk i zamówienia gości (Z1: W5, W6, W13, część W10). Wymagania W: `docs/features/performance-program/plan.md`;
+propozycja zakresu i ryzyka: `docs/reports/perf-2b-worf-2026-11-30.md`, sekcja 12. Narzędzie składa się z istniejących
+skryptów `load/` (k6), wzorca Joba z `infra/k8s/scripts/measure.sh` i istniejących kontroli (`demo-data:verify`,
+`make -C infra/k8s failed`). Nie dodaje usługi, frameworka ani zależności.
+
+Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która nazywa operację (`writes` z częścią Z1 albo Z2,
+`writes-restore`), host i zakres (tempo, czas, liczba wariantów). Zgoda na Z2 nie obejmuje Z1 i odwrotnie.
+
+## Wymagania
+
+| Nr | Wymaganie | Czym sprawdzone |
+|---|---|---|
+| R1 | Sklep zostaje zamknięty: Joby działają w przestrzeni `shop` i używają wyłącznie adresów wewnętrznych (`http://api`, `http://store:3000`, `http://keycloak:8080`); żaden cel nie otwiera sklepu ani nie zmienia NetworkPolicy | test skryptu (atrapa `kubectl`: brak `open`, `networkpolicy`, adresów publicznych w manifestach Joba) |
+| R2 | Bez zmian zasobów, timeoutów i limitów infrastruktury: cele tworzą tylko własne Joby, ConfigMapy i jeden tymczasowy Secret; nie skalują, nie łatają i nie edytują istniejących obiektów | test skryptu (lista wywołań `kubectl`: tylko `get`, `apply` własnych obiektów, `exec`, `logs`, `delete` własnych obiektów) |
+| R3 | Hasło i kod TOTP wpisuje właściciel w swoim terminalu bez echa; trafiają wyłącznie na standardowe wejście poda (`kubectl exec -i`), nigdy do argumentów, zmiennych, plików, ConfigMap ani logów. Logowanie wysyła żądania tylko na adres wewnętrzny: adres spoza publicznego adresu Keycloaka (np. akcja formularza innego hosta) kończy je przed wysłaniem. Token odświeżania przechodzi potokiem prosto do Secretu `perf-writes-token`, bez wypisania. Job bierze go przez `secretKeyRef`. Secret istnieje najkrócej, jak się da: `writes-token` usuwa poprzedni, każda odmowa `writes` go usuwa, a `writes` usuwa go, gdy pod już działa (zmienna jest wstrzyknięta przy starcie), w każdym razie przy wyjściu. Przebieg, który dochodzi do końca (także z błędem zapisów), wylogowuje sesję najnowszym tokenem. Po przerwaniu ważny token jest tylko w pamięci zabitego procesu, a sesja wygasa 15 min po ostatnim użyciu | testy skryptów: atrapa `kubectl` i atrapa logowania z charakterystycznymi wartościami; żadna nie występuje w wyjściu, w katalogu wyników ani w argumentach wywołań; Secret usunięty na ścieżce sukcesu, odmowy, błędu i przerwania; test logowania z akcją formularza obcego hosta (nic nie wysłane, kod 2) |
+| R4 | Z2: próba nie obejmuje wariantów z rezerwacją (`reserved` > 0) ani z ceną równą najwyższej dopuszczalnej. Przed pierwszym zapisem Job zapisuje wartości początkowe próby: wariant, produkt, cenę brutto i jej wersję, stan fizyczny i jego wersję, stan zarezerwowany i dostępność. Cel kopiuje je do katalogu wyników i sprawdza (poprawny JSON, liczba wariantów, skrót). Dopiero potem pod dostaje pozwolenie na zapisy; bez kopii żaden zapis nie startuje | test skryptu (kopia nieudana albo niepełna: brak pozwolenia, Job usunięty, kod błędu, 0 zapisów); test k6 na stosie lokalnym |
+| R5 | Z2: przebieg zapisów sprawdza na starcie, że stan każdego wariantu jest równy zapisanym wartościom początkowym, i bez tej zgodności nie zapisuje niczego | test lokalny (zmiana ceny między snapshotem a startem: kod 107, 0 zapisów) |
+| R6 | Z2: po kontroli zgodności ten sam proces przywraca cenę i stan fizyczny każdego wariantu do wartości początkowych: porównanie, potem zapis z bieżącą wersją, a przy 409 konfliktu wersji, braku odpowiedzi albo 5xx ponowny odczyt i ponowienie (najwyżej 5 prób). 409 `price-locked-by-promotion` (promocja, która zaczęła się w trakcie) i zmieniona rezerwacja to wariant „nie do przywrócenia przez scenariusz” z powodem, inne 4xx to wariant nieprzywrócony; oba kończą przebieg kodem błędu. Wariant równy wartościom początkowym nie dostaje zapisu, więc przywracanie można powtarzać | testy jednostkowe logiki przywracania; test lokalny: dwa kolejne przywrócenia, drugie bez zapisu |
+| R6a | Z2 zmienia cenę wyłącznie między ceną początkową a o 1 gr wyższą, nigdy poniżej początkowej, więc najniższa cena z 30 dni (Omnibus), którą sklep pokazuje przy późniejszej promocji wariantu, się nie zmienia. Kontrole indeksu sprawdzają nadal ceny ±1 gr | test jednostkowy (`nextPrice`) |
+| R7 | Z2: przywracanie da się wznowić po awarii w dowolnym miejscu (`writes-restore` z kopią wartości początkowych z R4 i nowym tokenem) | test lokalny: przebieg przerwany w trakcie zapisów, potem `writes-restore` przywraca wszystkie warianty |
+| R8 | Z2: weryfikacja końcowa każdego wariantu próby, z ponawianiem do `CHECK_TIMEOUT_SECONDS`. PostgreSQL przez API panelu: cena i stan fizyczny równe początkowym, dostępność równa początkowej. Elasticsearch przez zapytanie wariantu: produkt znaleziony przy cenie początkowej wtedy i tylko wtedy, gdy wariant jest dostępny, i nieznaleziony przy cenach ±1 gr. Potem `make -C infra/k8s failed` daje 0 wiadomości. Wynik w `restore.json` | testy jednostkowe porównań; test lokalny z celowo niezgodnym wariantem (niezgodność wykryta, kod błędu) |
+| R9 | Z1 używa wyłącznie tożsamości testowych: zamówienia gości z adresem `load-…@example.com` (domena zastrzeżona, RFC 2606), dostawa demo, płatność tylko rozpoczęta w symulatorze w API, e-mail do Mailpit w klastrze. Cel odmawia bez zmian, gdy w specyfikacji któregoś Deploymentu z obrazem API (`api` i workery, które wysyłają e-maile) `MAILER_DSN` nie jest dokładnie Mailpitem klastra albo `PAYMENT_PROVIDER_BASE_URL` nie jest `http://api`. Wartości czyta ze specyfikacji Deploymentu (sekrety są tam odwołaniem `$(…)`), nigdy ze środowiska poda, i nie wypisuje ich | test skryptu (atrapa Deploymentu workera z innym `MAILER_DSN` i atrapa z innym adresem płatności: odmowa przed utworzeniem czegokolwiek, wartość nie w wyjściu) |
+| R10 | Z1, W13: kontrola po fazie wygaśnięcia. Zamówienia scenariusza zostają nieopłacone i są anulowane po terminie płatności (30 min plus 5 min na powiadomienia), co zwalnia rezerwacje i zmienia dostępność. `demo-data:verify --no-accounts --only-orders --load-orders --wait-load-orders=<s>` w Jobie z obrazem API czeka, aż żadne zamówienie scenariusza nie ma statusu `new` (inaczej naruszenie), i sprawdza kontrole zamówień i stanów: liczba zamówień spoza scenariusza równa profilowi, stan zgodny z ruchami i z aktywnymi rezerwacjami, sumy zgodne z liniami, historia kończy się statusem, ceny linii wszystkich zamówień scenariusza (nie próbka). Kontrole katalogu i cen pomija (`--only-orders`), bo porównują dane z planem profilu, od którego żywe dane mogą się różnić z innych powodów. To samo polecenie bez czekania biegnie przed Z1, a wynikiem są naruszenia nowe względem tego punktu odniesienia. Kontrole płatności nie dotyczą Z1 (żadne zamówienie nie jest opłacone), a podwójne zamówienie wyklucza unikalny `idempotency_key` w bazie; raport podaje je jako „nie dotyczy” | testy PHP (`--load-orders`: zamówienie scenariusza poza liczbą profilu, zła cena linii zamówienia scenariusza spoza próbki, zamówienie scenariusza `new` po czasie oczekiwania; `--only-orders` bez kontroli katalogu); test skryptu (różnica przed i po) |
+| R11 | Z1, W13: po fazie wygaśnięcia indeks zgodny z bazą dla wszystkich wariantów produktów zamówionych w przebiegu: oferta z bazy (`/api/v1/product-offers`) wobec zapytania wariantu w indeksie, z ponawianiem do limitu. Kolejki: `app:messaging:check` przed i po; nowa wiadomość w `failed` albo stojąca kolejka to niezgodność. Sama pusta `failed` zaraz po przebiegu nic nie dowodzi, bo `events` ponawia do ok. 26 min | test jednostkowy porównania; test lokalny |
+| R12 | Okno pomiaru: cel odmawia bez zmian (poza usunięciem Secretu), gdy w przestrzeni działa inny Job niż CronJoby kontrolne (jak `measure`), i pyta o `tak` po wypisaniu zakresu. Z1 kończy się dopiero po fazie wygaśnięcia, więc fala anulowań nie trafia w następny pomiar | test skryptu |
+| R13 | Wyniki odtwarzalne: `run-parameters.txt` (rewizja, skróty skryptów, obrazy, wszystkie ustawienia, bez tokenu), pełny log Joba skopiowany z poda, `initial.json`, `writes.json`, `restore.json`, wynik `demo-data:verify` | test skryptu (pliki istnieją, brak tokenu) |
+
+## Decyzje
+
+- **D1. Token przez logowanie w klastrze, uruchamiane przez właściciela.** Cel `writes-token` uruchamia właściciel w swoim
+  terminalu. Cel pyta bez echa o login, hasło i aktualny kod TOTP i przekazuje je na standardowe wejście poda w klastrze.
+  Pod loguje się do Keycloaka po adresie wewnętrznym tak jak panel (`load/panel_token.py`: kod z PKCE, klient `admin` realmu
+  `backoffice`), a token odświeżania wraca potokiem do `kubectl create secret`. Panel i Keycloak są za zamkniętym sklepem, więc
+  dotychczasowy sposób z README (skopiowanie tokenu z narzędzi deweloperskich przeglądarki) nie działa. Odrzucone:
+  klient z kontem serwisowym (stałe uprawnienie administratora na serwerze i zmiana realmu); otwarcie sklepu na czas logowania
+  (wymaganie: sklep zamknięty). Konto, którym loguje się właściciel, to jego decyzja: własne konto administratora albo konto
+  testowe z `create-admin`. Zmiany zapisują się w historii pod tym kontem.
+- **D2. Przywracanie i weryfikacja w tym samym procesie k6 co zapisy.** Token odświeżania wygasa 15 min po wydaniu.
+  `revokeRefreshToken` realmu jest wyłączony, ale stary token traci ważność, choć sesja trwa. Ciągłość ma tylko proces, który
+  odnawia tokeny. Osobny Job przywracania służy wyłącznie do wznowienia po awarii, z nowym tokenem (R7). Odrzucone: przywracanie
+  w osobnym Jobie po każdym przebiegu (wymagałoby drugiego logowania właściciela przy każdym przebiegu dłuższym niż 15 min).
+- **D3. Wartości początkowe zapisywane osobnym krótkim przebiegiem k6 przed zapisami** (`writes-snapshot.js`). Pod czeka,
+  aż cel skopiuje plik (wzorzec `hold_results` z `measure-lib.sh`). Sam wiersz logu nie przetrwałby awarii serwera
+  i jednoczesnej utraty połączenia z hostem. Zapis tylko w `writes.json` na końcu przebiegu nie wystarcza, bo przerwany
+  przebieg go nie zostawia.
+- **D4. W13 dla Z1 przez istniejące `demo-data:verify`** z opcjami `--only-orders`, `--load-orders` i `--wait-load-orders`
+  zamiast nowego skryptu kontroli. Kontrole stanów, rezerwacji i sum już tam są. Liczba zamówień bez opcji jest porównywana
+  równością z profilem, więc zamówienia Z1 dałyby naruszenie. Ocena przez różnicę przed i po, bo profil i anchor z CronJoba
+  to konfiguracja, nie zapis tego, co wygenerowano, i żywe dane mogą już mieć naruszenia niezwiązane z Z1.
+- **D5. Z1 bez tokenu panelu.** Zamówienia składa gość przez BFF sklepu (`load/steady.js`, `checkout` w `load/lib/flows.js`),
+  a kontrola indeksu (R11) czyta publiczne `/api/v1/product-offers` i zapytanie wariantu. Odrzucone: kontrola przez listę
+  zamówień panelu (wymagałaby tokenu także dla Z1).
+- **D6. Skrypty z repozytorium, nie z wdrożonego `load-scripts`.** Job dostaje skrypty z lokalnej rewizji w ConfigMapie
+  (wzorzec etapu `k6` w `measure.sh`), a `run-parameters.txt` zapisuje rewizję i skróty. CronJob `load` zostaje bez zmian.
+
+## Przebieg celów
+
+- `writes-token` (właściciel): `KUBE_DIR`, `HOST`. Usuwa poprzedni Secret. Tworzy pod logowania (obraz `python` z `tools.sh`, skrypt
+  w ConfigMapie, bez tokenu Kubernetes) i czeka na jego gotowość. Pyta o login, hasło i kod. `kubectl exec -i` uruchamia
+  `panel_token.py --credentials-stdin --refresh-only` z adresem wewnętrznym i nagłówkiem hosta publicznego. Wyjście trafia do
+  `kubectl create secret generic perf-writes-token --from-file=refresh=/dev/stdin`. Pod i ConfigMap są usuwane zawsze.
+  Secret ma etykietę z czasem utworzenia.
+- `writes WRITES_PART=z2` (agent, po zgodzie): sprawdza, że Secret istnieje i ma mniej niż 5 min (token odświeżania
+  traci ważność 15 min po wydaniu, a drugi proces k6 startuje z tym samym tokenem po zapisie wartości początkowych); inaczej
+  odmawia, usuwa Secret i prosi o nowy token. Tworzy Job k6 z `writes-snapshot.js`, czeka na `initial.json`, kopiuje go, sprawdza i daje pozwolenie.
+  Gdy pod działa, cel usuwa Secret. Ten sam pod uruchamia `writes.js` z `WRITE_SNAPSHOT=/w/initial.json` i `WRITE_RESTORE=1`: zapisy, kontrola zgodności,
+  przywrócenie, weryfikacja końcowa, wylogowanie. Cel kopiuje log i wyniki, usuwa Job, ConfigMap i Secret.
+  Przy niepełnym przywróceniu kończy się kodem błędu i komunikatem: nowy `writes-token`, potem `writes-restore`.
+- `writes-restore WRITES_INITIAL=<initial.json>` (agent, po zgodzie): Job k6 z `writes-restore.js`, czyli przywrócenie
+  i weryfikacja z pliku. Można go powtarzać.
+- `writes WRITES_PART=z1` (agent, po zgodzie): sprawdza R9. Punkt odniesienia: Job z szablonu CronJoba `demo-data` (obraz
+  i zmienne wdrożonej wersji, polecenie zastąpione) uruchamia `demo-data:verify` z profilem z polecenia CronJoba,
+  `--no-accounts --only-orders --load-orders`, a Job z szablonu `queue-check` `app:messaging:check`. Job k6 uruchamia
+  `steady.js` z `STEADY_RATE`, `CHECKOUT_VUS` i `STEADY_SECONDS` z linii poleceń, a każde złożone zamówienie wypisuje
+  identyfikatory produktów do logu. Potem ta sama kontrola z `--wait-load-orders` (faza wygaśnięcia, limit 45 min),
+  `app:messaging:check` i `index-check.js` dla zamówionych produktów (R11). Wynik: naruszenia nowe względem punktu
+  odniesienia, w katalogu wyników.
+
+## Założenia
+
+Zweryfikowane:
+
+- Token odświeżania realmu `backoffice`: `ssoSessionIdleTimeout` 900 s, `ssoSessionMaxLifespan` 28 800 s, `revokeRefreshToken`
+  niewłączony (`infra/keycloak/realms/backoffice.json`).
+- Keycloak ma `KC_HOSTNAME` z adresem publicznym i `KC_HOSTNAME_BACKCHANNEL_DYNAMIC`
+  (`infra/k8s/charts/shop/templates/keycloak.yaml`), więc formularz logowania wskazuje adres publiczny, a token wydaje się
+  dla wystawcy publicznego. Logowanie z poda przepisuje adres formularza na wewnętrzny i wysyła nagłówek hosta publicznego.
+- Płatność Z1: `PAYMENT_PROVIDER_BASE_URL` i `PAYMENT_WEBHOOK_BASE_URL` to `http://api` (`templates/api.yaml`); dostawcy to tylko
+  `DemoCardProvider` i `DemoTransferProvider`; `steady.js` tylko rozpoczyna płatność (`redirectUrl`), więc zamówienia
+  zostają nieopłacone i wygasają (`order-expiry`), a rezerwacje wracają.
+- Poczta Z1: `orderMail: mailpit` w `environments/prod/values.yaml`.
+- Korekta stanu (`POST …/stock/corrections`) ustawia stan fizyczny na liczbę policzonych sztuk z wersją stanu, a przy
+  zmienionej wersji odpowiada 409 (`apps/api/openapi-admin.json`).
+
+- Cena zmieniona i przywrócona zostaje w historii cen, z której Pricing liczy najniższą cenę z 30 dni przed obniżką
+  (`OmnibusHistory`); stąd R6a.
+- `PUT …/price` odpowiada 409 także dla wariantu w aktywnej promocji, niezależnie od wersji (`SetVariantPriceHandler`,
+  `PriceLockedByPromotion::TYPE`); korekta poniżej rezerwacji to 422.
+- Lista cen i stanów panelu z `productId` czyta wprost z bazy, nie przez indeks (`ListBackofficeStockHandler::ofProduct`,
+  `ListBackofficePricesHandler::ofProduct`).
+- `ordering_order.idempotency_key` ma indeks unikalny, a `steady.js` nie ponawia złożenia zamówienia.
+
+Do sprawdzenia:
+
+- Logowanie przez adres wewnętrzny z przepisaniem adresu formularza: compose (Keycloak `start-dev`, host http) nie
+  odtwarza produkcji (tryb `start`, host https, ciasteczka `Secure`), więc test lokalny na compose sprawdza tylko przebieg,
+  a warunki produkcji atrapa w `load-panel-check` (ciasteczko `Secure`, nagłówki hosta) i pierwszy `writes-token` na
+  serwerze. Niepowodzenie kończy cel bez Secretu i bez zmian.
+- Czas zapisu wartości początkowych (odkrywanie próby na 10 mln produktów) wobec progu 5 min wieku tokenu: mierzony
+  lokalnie i podany w zakresie do akceptacji.
+- Czas `demo-data:verify` na pełnych danych worf.pl: nieznany. Job ma limit czasu, a raport podaje zmierzony czas.
+
+## Ograniczenia
+
+- Historia cen, ruchy magazynowe, zdarzenia i wersje dokumentów indeksu po Z2 zostają; przywracane są wartości, nie historia.
+- Zamówienia Z1 zostają w danych demo jako zamówienia gości `load-…@example.com` (decyzja właściciela 2026-11-30),
+  e-maile zostają w Mailpit klastra.
+- Promocja obejmująca warianty próby albo zamówienie klienta w trakcie Z2 blokują przywrócenie tych wariantów (R6)
+  i kończą przebieg kodem błędu. Sklep jest zamknięty, a Z1 i Z2 nie biegną równocześnie.
+- Zapis, którego odpowiedź nie dotarła w limicie klienta, może zostać zatwierdzony po przywróceniu. Weryfikacja końcowa
+  wykryje go jako niezgodność, a `writes-restore` go cofnie; przywracanie tego nie zapobiega.

@@ -144,6 +144,21 @@ export class PanelSession {
   }
 }
 
+// Ends the session of the panel in Keycloak (docs/features/perf-writes/spec.md, R3) with its newest refresh token: true when
+// Keycloak confirmed it. Without it the session ends 15 min after its last use. Never throws, the token is never logged.
+export function logout(session) {
+  const res = http.post(
+    `${keycloakUrl}/realms/backoffice/protocol/openid-connect/logout`,
+    { client_id: 'admin', refresh_token: session.refreshToken },
+    { headers: headersFor(keycloakHost, {}), tags: { name: 'logout' }, timeout: '30s' },
+  );
+  if (res.status !== 204 && res.status !== 200) {
+    console.warn(`the logout of the panel session failed (${res.status}): it ends 15 min after its last use`);
+    return false;
+  }
+  return true;
+}
+
 export function apiParams(name, extra, timeoutSeconds) {
   return { headers: headersFor(apiHost, extra || {}), tags: { name }, timeout: `${timeoutSeconds || 60}s` };
 }

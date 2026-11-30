@@ -5,8 +5,30 @@
 // the query at every price it may get has its total in the window. The reads are bounded by WRITE_DISCOVER_PRODUCTS, not by the
 // size of the catalog.
 import { getJson } from './admin.js';
+import { number } from './env.js';
 import { findSync } from './variant-query.js';
 import { RESULT_WINDOW, allowedPrices, chooseSample, ineligibility } from './write-state.js';
+
+function share(name, fallback) {
+  const value = number(name, fallback);
+  if (value > 1) {
+    throw new Error(`${name} must be between 0 and 1, got ${value}`);
+  }
+  return value;
+}
+
+// The settings of the sample (writes.js, header): WRITE_SAMPLE, WRITE_UNSTOCKED_SHARE, WRITE_PRICE_PROBES, WRITE_DISCOVER_PRODUCTS.
+export function sampleSettings() {
+  const size = Math.floor(number('WRITE_SAMPLE', 40));
+  return {
+    size,
+    unstockedShare: share('WRITE_UNSTOCKED_SHARE', 0.1),
+    priceProbes: Math.floor(number('WRITE_PRICE_PROBES', 3)),
+    discoverProducts: Math.floor(number('WRITE_DISCOVER_PRODUCTS', Math.max(60, 3 * size))),
+  };
+}
+
+export { share };
 
 const OFFERS_AT_ONCE = 48;
 const STOCK_PAGE = 100;
@@ -126,6 +148,14 @@ function verify(candidate, session, skipped) {
   const listed = prices.length > 0 ? prices[0].variants.find((variant) => variant.variantId === candidate.variantId) : undefined;
   if (!listed || !listed.price || listed.price.gross !== candidate.initialPrice || listed.price.vatRateOutdated) {
     count(skipped, 'the price of the panel differs from the offer');
+    return null;
+  }
+  // A reservation (an order not paid yet) is released or committed by the shop during the run, which the restore of the initial
+  // values cannot tell from a change of the scenario (docs/features/perf-writes/spec.md, R4).
+  const stock = getJson(`/api/v1/admin/stock?productId=${candidate.productId}`, session).items;
+  const stocked = stock.length > 0 ? stock[0].variants.find((variant) => variant.variantId === candidate.variantId) : undefined;
+  if (stocked && stocked.stock && stocked.stock.reserved > 0) {
+    count(skipped, 'a reservation at the start');
     return null;
   }
   const atStart = findSync(candidate, candidate.initialPrice);

@@ -64,11 +64,12 @@ function prices() {
     'the prices are the initial one and 1 grosz either side': () => same(allowedPrices(5000), [4999, 5000, 5001]),
     'no price below 1 grosz': () => same(allowedPrices(1), [1, 2]),
     'no price above the highest gross': () => same(allowedPrices(99999999), [99999998, 99999999]),
-    'the next price is never the current one': () => [0, 0.49, 0.5, 0.99].every((rnd) => nextPrice(5000, 5001, rnd) !== 5001),
-    'the next price stays within 1 grosz of the initial one': () =>
-      [5000, 4999, 5001].every((current) => [0, 0.5, 0.99].every((rnd) => Math.abs(nextPrice(5000, current, rnd) - 5000) <= 1)),
-    'from the initial price both neighbours can be chosen': () => nextPrice(5000, 5000, 0) === 4999 && nextPrice(5000, 5000, 0.99) === 5001,
-    'at 1 grosz the only other price is 2 grosze': () => nextPrice(1, 1, 0.99) === 2,
+    'the next price is never the current one': () => [5000, 5001].every((current) => nextPrice(5000, current) !== current),
+    'a change sets the initial price or 1 grosz above, never below (the lowest price of 30 days, Omnibus)': () =>
+      [5000, 5001].every((current) => [5000, 5001].includes(nextPrice(5000, current))),
+    'from the initial price the change is 1 grosz above, from there back': () =>
+      nextPrice(5000, 5000) === 5001 && nextPrice(5000, 5001) === 5000,
+    'at 1 grosz the change is to 2 grosze': () => nextPrice(1, 1) === 2,
   });
 }
 
@@ -133,6 +134,8 @@ function eligibility() {
       ineligibility([], [], { ...offer, gross: 4000, promotion: { endsAt: '2026-12-01T00:00:00+00:00' } }) !== null &&
       ineligibility([], [], { ...offer, gross: 4000, regularGross: 5000 }) !== null,
     'a variant without an offer is not': () => ineligibility([], [], undefined) !== null,
+    'a variant at the highest gross is not (no price above it to change to)': () =>
+      ineligibility([], [], { ...offer, gross: 99999999, regularGross: 99999999 }) !== null,
     'values that do not match the axes are not': () => ineligibility(['Kolor'], [], offer) !== null,
   });
 }

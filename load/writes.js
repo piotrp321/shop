@@ -39,7 +39,7 @@ import { Counter, Gauge, Trend } from 'k6/metrics';
 import { PanelSession, apiParams, apiUrl, getJson } from './lib/admin.js';
 import { number, text } from './lib/env.js';
 import { find } from './lib/variant-query.js';
-import { INDEX_DIFFERS, discoverSample } from './lib/write-sample.js';
+import { INDEX_DIFFERS, discoverSample, sampleSettings, share } from './lib/write-sample.js';
 import {
   afterPriceChange,
   afterReceipt,
@@ -60,20 +60,10 @@ import {
   writeOutcome,
 } from './lib/write-state.js';
 
-function share(name, fallback) {
-  const value = number(name, fallback);
-  if (value > 1) {
-    throw new Error(`${name} must be between 0 and 1, got ${value}`);
-  }
-  return value;
-}
-
 const settings = {
   rate: number('WRITE_RATE'),
   seconds: number('WRITE_SECONDS', 60),
-  size: Math.floor(number('WRITE_SAMPLE', 40)),
-  unstockedShare: share('WRITE_UNSTOCKED_SHARE', 0.1),
-  priceProbes: Math.floor(number('WRITE_PRICE_PROBES', 3)),
+  ...sampleSettings(),
   priceShare: share('WRITE_PRICE_SHARE', 0.5),
   maxInFlight: Math.max(1, Math.floor(number('WRITE_MAX_IN_FLIGHT', 100))),
   pollMs: number('FRESHNESS_POLL_MS', 250),
@@ -87,7 +77,6 @@ settings.sendToleranceMs = settings.rate > 0 ? sendTolerance(toleranceSetting ==
 const tolerance = settings.sendToleranceMs;
 const stallSetting = text('WRITE_STALL_TOLERANCE_MS', '');
 settings.stallToleranceMs = stallTolerance(stallSetting === '' ? undefined : number('WRITE_STALL_TOLERANCE_MS'));
-settings.discoverProducts = Math.floor(number('WRITE_DISCOVER_PRODUCTS', Math.max(60, 3 * settings.size)));
 const resultFile = text('WRITES_RESULT', '');
 
 const sent = new Counter('writes_sent');
@@ -365,7 +354,7 @@ class Run {
       if (record.uncertain) {
         return;
       }
-      const price = nextPrice(record.initialPrice, record.prices[0], Math.random());
+      const price = nextPrice(record.initialPrice, record.prices[0]);
       const write = await this.changePrice(variant, price, 'price_probe');
       if (write === null || write.outcome !== 'confirmed' || !(await this.seen(variant, price, write.at, freshnessPrice, 'price'))) {
         return;
@@ -403,7 +392,7 @@ class Run {
       }
       const variant = free[Math.floor(Math.random() * free.length)];
       const record = this.records.get(variant.variantId);
-      return this.changePrice(variant, nextPrice(record.initialPrice, record.prices[0], Math.random()), 'open', due);
+      return this.changePrice(variant, nextPrice(record.initialPrice, record.prices[0]), 'open', due);
     }
     const stocked = this.data.variants.filter((variant) => variant.part !== 'unstocked' && usable(variant));
     if (stocked.length === 0) {

@@ -7,15 +7,16 @@ export const RESULT_WINDOW = 10000;
 // The highest gross price the panel accepts (ChangePriceRequest).
 export const MAX_GROSS = 99999999;
 
-// The prices a variant may have during a run: its price at the start and 1 grosz either side, within the limits of a price.
+// The prices the checks of the index query: the price at the start and 1 grosz either side, within the limits of a price.
 export function allowedPrices(initial) {
   return [initial - 1, initial, initial + 1].filter((price) => price >= 1 && price <= MAX_GROSS);
 }
 
-// The price of the next change: one of the allowed prices other than the current one, chosen by rnd (0 <= rnd < 1).
-export function nextPrice(initial, current, rnd) {
-  const choices = allowedPrices(initial).filter((price) => price !== current);
-  return choices[Math.min(choices.length - 1, Math.floor(rnd * choices.length))];
+// The price of the next change: the price at the start or 1 grosz above it, the other one than the current. Never below the price
+// at the start: the history of the prices stays, and Pricing shows the lowest price of the 30 days before a promotion from it
+// (Omnibus), so a lower price set and restored would show in the store for 30 days (docs/features/perf-writes/spec.md, R6a).
+export function nextPrice(initial, current) {
+  return current === initial ? initial + 1 : initial;
 }
 
 // What a write did: confirmed (2xx), refused (4xx: the API changed nothing) or unanswered (no answer or a 5xx: it may have been
@@ -81,6 +82,9 @@ export function ineligibility(axes, values, offer) {
   }
   if (offer.promotion || offer.regularGross !== offer.gross) {
     return 'in a promotion';
+  }
+  if (offer.gross >= MAX_GROSS) {
+    return 'at the highest price';
   }
   if (axes.some((axis) => axis.includes(':'))) {
     return 'an axis with a colon';
