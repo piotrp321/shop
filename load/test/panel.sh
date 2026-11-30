@@ -125,6 +125,63 @@ expect "P4 D7: +4 ms p50 and +8 ms p95 and p99 are within the noise" 0 "10% of t
 expect "P4 the spread alone calls the same differences too large" 0 "(difference of the medians within the spread without the panel) not met" -- python3 -I "$load/panel_report.py" "$work/d7small" p4
 expect "P4 D7: +15 ms p95 is not within the noise" 0 "not met: shop listings p95_ms, shop carts p95_ms" -- python3 -I "$load/panel_report.py" "$work/d7large" p4
 
+# The login inside the cluster (make -C infra/k8s writes-token, docs/features/perf-writes/spec.md, D1): the requests go to the address
+# of --via with the host of the public address, the credentials come on the standard input, only the refresh token is printed, and
+# no credential is ever on the standard error. The fake Keycloak (fake_keycloak.py) serves the form actions of the public address.
+public="https://auth.example.test"
+python3 -I "$here/fake_keycloak.py" "$public" https://admin.example.test operator 'S3cret-Pass!word' 424242 R-THE-REFRESH-TOKEN > "$work/kc.port" 2> "$work/kc.log" &
+kc_pid=$!
+trap 'kill "$kc_pid" 2> /dev/null; rm -rf "$work"' EXIT
+tries=0
+until [ -s "$work/kc.port" ] || [ "$tries" -ge 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+via="http://127.0.0.1:$(head -n 1 "$work/kc.port")"
+token() {
+  printf '%s' "$1" | python3 -I "$load/panel_token.py" --keycloak "$public" --via "$via" --admin-url https://admin.example.test --credentials-stdin --refresh-only
+}
+# One case of a credential that must not leak: the exit code, the output and no secret on the standard error.
+expect_login() {
+  name="$1" want="$2" text="$3" input="$4"
+  token "$input" > "$work/login.out" 2> "$work/login.err"
+  code=$?
+  if [ "$code" -eq "$want" ] && grep -qF -- "$text" "$work/login.out" "$work/login.err" \
+    && ! grep -qF -e 'S3cret-Pass!word' -e 'wrong-Pass' -e 424242 -e 111111 "$work/login.err"; then
+    echo "ok   $name (exit $code)"
+  else
+    echo "FAIL $name: exit $code (wanted $want), wanted '$text'; out: $(cat "$work/login.out"); err: $(cat "$work/login.err")"
+    failed=1
+  fi
+}
+expect_login "login via the internal address prints the refresh token alone" 0 "R-THE-REFRESH-TOKEN" "$(printf 'operator\nS3cret-Pass!word\n424242\n')"
+if [ "$(cat "$work/login.out")" = "R-THE-REFRESH-TOKEN" ]; then
+  echo "ok   the output is the refresh token and nothing else"
+else
+  echo "FAIL the output is not the refresh token alone: $(cat "$work/login.out")"
+  failed=1
+fi
+expect_login "a wrong password is refused without echo" 2 "was refused" "$(printf 'operator\nwrong-Pass\n424242\n')"
+expect_login "a wrong one-time code is refused once, without echo" 2 "one-time code of operator was refused" "$(printf 'operator\nS3cret-Pass!word\n111111\n')"
+expect_login "credentials need three lines" 2 "three lines" "$(printf 'operator\nS3cret-Pass!word\n')"
+expect_login "a code is six digits" 2 "six digits" "$(printf 'operator\nS3cret-Pass!word\n12ab56\n')"
+expect "without --via the Host of the public address is missing" 2 "was not served" -- sh -c "printf 'operator\nS3cret-Pass!word\n424242\n' | python3 -I '$load/panel_token.py' --keycloak '$via' --admin-url https://admin.example.test --credentials-stdin --refresh-only"
+expect "--via needs an address" 2 "--via" -- python3 -I "$load/panel_token.py" --keycloak "$public" --via ftp://x --credentials-stdin --refresh-only
+# A form of another host (an action that is not of the public address) stops the login before the credentials are sent: the second
+# fake serves a form whose action is the address of the first one, which then must not get a single request.
+python3 -I "$here/fake_keycloak.py" "$public" https://admin.example.test operator 'S3cret-Pass!word' 424242 R-THE-REFRESH-TOKEN "$via" > "$work/kc2.port" 2> "$work/kc2.log" &
+kc2_pid=$!
+trap 'kill "$kc_pid" "$kc2_pid" 2> /dev/null; rm -rf "$work"' EXIT
+tries=0
+until [ -s "$work/kc2.port" ] || [ "$tries" -ge 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+before="$(wc -l < "$work/kc.log")"
+printf 'operator\nS3cret-Pass!word\n424242\n' | python3 -I "$load/panel_token.py" --keycloak "$public" --via "http://127.0.0.1:$(head -n 1 "$work/kc2.port")" \
+  --admin-url https://admin.example.test --credentials-stdin --refresh-only > "$work/login.out" 2> "$work/login.err"
+code=$?
+if [ "$code" -eq 2 ] && grep -qF "outside" "$work/login.err" && [ "$(wc -l < "$work/kc.log")" -eq "$before" ] && ! grep -qF 'S3cret-Pass!word' "$work/login.err"; then
+  echo "ok   a form of another host stops the login before anything is sent there (exit $code)"
+else
+  echo "FAIL a form of another host: exit $code (wanted 2), requests to the other host $(($(wc -l < "$work/kc.log") - before)); err: $(cat "$work/login.err")"
+  failed=1
+fi
+
 # k6: the script stops before the first request when its input is missing or broken.
 if command -v docker > /dev/null 2>&1; then
   printf '{}' > "$work/empty.json"
