@@ -68,6 +68,7 @@ import {
   stallTolerance,
   windowStats,
   startRecord,
+  settleAll,
   writeOutcome,
 } from './lib/write-state.js';
 
@@ -570,7 +571,10 @@ class Run {
     this.start = start;
     this.endAt = start + settings.seconds * 1000;
     const probes = this.data.variants.filter((variant) => variant.part === 'price_probe');
-    await Promise.all([this.openModel(start), this.availabilityProbes(start), ...probes.map((variant) => this.priceProbe(variant))]);
+    // A task that fails stops the others and is thrown only once every one of them ended: no write is in flight after go.
+    await settleAll([this.openModel(start), this.availabilityProbes(start), ...probes.map((variant) => this.priceProbe(variant))], (error) =>
+      this.stop(`a task of the run failed: ${error.message}`),
+    );
     // From the first write to the last answer (of a write or of a freshness query).
     writeSeconds.add((Date.now() - start) / 1000);
     this.rateFigures();
@@ -590,7 +594,8 @@ export default async function (data) {
     await run.go();
   } finally {
     try {
-      // Every write of the run has its answer here (go awaits them), so the restore reads and writes alone, synchronously.
+      // Every write of the run has its answer here (go settles all its tasks, also after a failure), so the restore reads and
+      // writes alone, synchronously.
       if (settings.restore) {
         recordRestore(restoreAndCheck(run.session, snapshot, settings.checkTimeoutSeconds, settings.checkPollSeconds).counts);
       }

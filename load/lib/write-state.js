@@ -267,3 +267,25 @@ export function isCatchUp(dueMs, sentMs, rate, stallMs) {
 export function catchUpStats(perWindow) {
   return { writes: perWindow.reduce((sum, n) => sum + n, 0), maxInWindow: perWindow.reduce((max, n) => Math.max(max, n), 0) };
 }
+
+// Waits for every task of a run, also after one of them failed: onError(error) at the first failure (the run stops its other
+// tasks), then that error is thrown once all of them ended, so no write of the run is in flight afterwards (the restore of
+// writes.js reads and writes alone).
+export async function settleAll(tasks, onError) {
+  let failed = false;
+  let first;
+  await Promise.all(
+    tasks.map((task) =>
+      Promise.resolve(task).catch((error) => {
+        if (!failed) {
+          failed = true;
+          first = error;
+          onError(error);
+        }
+      }),
+    ),
+  );
+  if (failed) {
+    throw first;
+  }
+}
