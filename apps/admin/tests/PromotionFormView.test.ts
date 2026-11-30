@@ -200,6 +200,8 @@ describe("PromotionFormView", () => {
 
       expect(wrapper.get("h1").text()).toBe("Jesień w górach");
       expect(input(wrapper, "name-input").value).toBe("Jesień w górach");
+      // Twice the 100 code points of the API: the browser counts UTF-16 units.
+      expect(input(wrapper, "name-input").getAttribute("maxlength")).toBe("200");
       expect(input(wrapper, "percent-input").value).toBe("20");
       expect(input(wrapper, "starts-input").value).toBe("2026-11-11T00:00");
       expect(input(wrapper, "ends-input").value).toBe("2026-11-21T00:00");

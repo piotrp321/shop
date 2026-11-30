@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-vue-next";
 import { nextTick, ref, useId } from "vue";
 import FormSection from "@/components/FormSection.vue";
@@ -109,13 +110,13 @@ async function move(index: number, direction: -1 | 1): Promise<void> {
         <div class="flex min-w-0 flex-1 basis-40 flex-col gap-1">
           <Input
             data-testid="parameter-name"
+            :maxlength="utf16MaxLength(60)"
             :model-value="parameter.name"
             :readonly="readOnly"
             :aria-label="`Nazwa parametru ${index + 1}`"
             :aria-invalid="invalid(index, 'name')"
             :aria-describedby="describedBy(index, 'name')"
             placeholder="Nazwa"
-            maxlength="60"
             @update:model-value="emit('set', index, 'name', String($event ?? ''))"
           />
           <p
@@ -142,13 +143,13 @@ async function move(index: number, direction: -1 | 1): Promise<void> {
         <div class="flex min-w-0 flex-1 basis-40 flex-col gap-1">
           <Input
             data-testid="parameter-value"
+            :maxlength="utf16MaxLength(200)"
             :model-value="parameter.value"
             :readonly="readOnly"
             :aria-label="`Wartość parametru ${index + 1}`"
             :aria-invalid="invalid(index, 'value')"
             :aria-describedby="describedBy(index, 'value')"
             placeholder="Wartość"
-            maxlength="200"
             @update:model-value="emit('set', index, 'value', String($event ?? ''))"
           />
           <p

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { utf16MaxLength } from "@/lib/textLimit";
 import { Copy } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
 import { RouterLink, useRoute } from "vue-router";
@@ -973,8 +974,8 @@ function statusName(status: string | undefined): string {
             ref="noteInput"
             v-model="note"
             data-testid="change-note"
+            :maxlength="utf16MaxLength(500)"
             :readonly="statusSending"
-            maxlength="500"
             autocomplete="off"
             :aria-invalid="noteError !== null ? 'true' : undefined"
             :aria-describedby="noteError !== null ? 'change-note-error' : undefined"

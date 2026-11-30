@@ -629,8 +629,33 @@ describe("ProductFormView", () => {
       expect((document.getElementById("product-long-description") as HTMLTextAreaElement).labels?.[0]?.textContent?.trim()).toBe("Opis");
       const order = [...wrapper.element.querySelectorAll("[data-testid=name], [data-testid=brand], [data-testid=short-description], [data-testid=description]")].map((element) => element.getAttribute("data-testid"));
       expect(order).toEqual(["name", "brand", "short-description", "description"]);
-      expect(wrapper.get("[data-testid=brand]").attributes("maxlength")).toBe("60");
-      expect(wrapper.get("[data-testid=description]").attributes("maxlength")).toBe("5000");
+      // Twice the API limit: the browser counts UTF-16 units, the API code points, and an emoji takes two units.
+      expect(wrapper.get("[data-testid=brand]").attributes("maxlength")).toBe("120");
+      expect(wrapper.get("[data-testid=short-description]").attributes("maxlength")).toBe("1000");
+      expect(wrapper.get("[data-testid=description]").attributes("maxlength")).toBe("10000");
+    });
+
+    it("limits free text to twice the API limit in code points, and only the fields of ASCII codes to the limit itself", async () => {
+      mounted = await mountForm("/products/p-1");
+
+      const limits = Object.fromEntries([...mounted.wrapper.element.querySelectorAll("input, textarea")].filter((element) => element.hasAttribute("data-testid")).map((element) => [element.getAttribute("data-testid"), element.getAttribute("maxlength")]));
+      expect(limits).toMatchObject({
+        name: "400", brand: "120", "short-description": "1000", description: "10000", "image-alt": "400",
+        "parameter-name": "120", "parameter-value": "400", "axis-name": "60", "variant-value": "80",
+        slug: "200", "variant-sku": "40", "variant-ean": "14",
+      });
+    });
+
+    it("sends a brand of 40 emoji whole, since the limit of 60 counts code points", async () => {
+      mounted = await mountForm("/products/p-1");
+      const emoji = "😀".repeat(40);
+
+      await mounted.wrapper.get("[data-testid=brand]").setValue(emoji);
+      mocks.put.mockResolvedValue({ data: view({ version: 4, brand: emoji }), response: { status: 200 } });
+      await mounted.wrapper.get("[data-testid=save]").trigger("click");
+      await flushPromises();
+
+      expect(mocks.put.mock.calls[0]![1].body.brand).toBe(emoji);
     });
 
     it("counts the characters of the description against 5000", async () => {
