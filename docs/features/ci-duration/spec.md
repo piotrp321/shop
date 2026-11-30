@@ -15,6 +15,28 @@ Stan: projekt do akceptacji (nic nie wdrożone). Pomiary i przyczyny: `docs/repo
 - Żadna obecna wartość (czas przygotowania, układ jobów, organizacja testów) nie jest przyjęta za ograniczenie
   fundamentalne bez pomiaru. Stan wiedzy: raport, sekcja 3.
 
+## Kolejność projektowa (decyzja właściciela)
+
+Przed każdą optymalizacją ustalamy, czy operacja jest potrzebna, czy musi biec z obecną częstotliwością i czy można ją
+bezpiecznie wyeliminować albo przenieść. Kolejność wyboru: (1) eliminacja zbędnej pracy, (2) uproszczenie istniejącego
+rozwiązania, (3) optymalizacja istniejącego, (4) nowy mechanizm wyłącznie w ostateczności; architektury nie rozbudowuje
+się, gdy problem usuwa prostsza decyzja projektowa. Zastosowanie do pracy z raportu:
+
+| Praca | 1. Eliminacja albo przeniesienie | 2. Uproszczenie | 3. Optymalizacja | 4. Nowy mechanizm (tylko po pomiarze) |
+|---|---|---|---|---|
+| Demo-data (30 runner-min) | poza standardowym CI, tylko smoke (D1) | | | szablony baz odrzucone |
+| Logowania E2E (ok. 450 s) | zamówienia i konta przez API tam, gdzie logowanie nie jest testowane (D5) | sesja z pamięci (D5) | | |
+| Stałe oczekiwania E2E (130–200 s) | test limitu ciała żądania bez 60 s oczekiwania, jeśli limit da się ustawić w teście (D5) | | | |
+| Nierówne shardy (840 s vs 282 s) | | wagi statyczne policzone raz z kilku przebiegów (D9, krok 1) | | automatyczne z historii (D9, krok 2) tylko gdy wagi się starzeją |
+| Przygotowanie jobów (110/186 s) | `next build` raz na przebieg zamiast w każdym shardzie, o ile A3 się potwierdzi (D6) | | równoległy start usług, obrazy w GHCR (D6) | |
+| k8s (923 s) | | `-SI`, brak `execvp` (D7) | podział plików, jeden kontener (D7) | atrapa w procesie (D7) tylko gdy pomiar wykaże |
+| API integration (424 s szeregowo) | | | | procesy z `TEST_TOKEN` (D3) tylko gdy po etapie 1 ściana API przekracza budżet |
+| E2E szeregowe | | | | workery i projekt `global` (D4) tylko gdy po D5, D6 i D9 ściana E2E przekracza budżet |
+| `ci-after-e2e` (ok. 200 s) i audyty zależności w `apps` | **do zbadania w etapie 0 (Z1, Z2):** które kroki muszą biec przy każdym PR, a które przy wdrożeniu albo na żądanie; decyzja wraca do właściciela z czasami kroków | | | |
+
+D3 i D4 są więc nowymi mechanizmami warunkowymi: wchodzą do realizacji dopiero po etapie 1 i tylko jeśli pomiar
+pokaże, że tańsze kroki nie wystarczą do budżetu (cel 5 min).
+
 ## Stan wyjściowy i dolne granice (z pomiarów)
 
 88,6 runner-min na pełny przebieg, 16–17 min ściany. Struktura pracy: api 2020 s, e2e 2998 s, apps 298 s, k8s
@@ -24,22 +46,30 @@ z kodu i logów, a każdy etap kończy się pomiarem na pełnym przebiegu `main`
 
 ## Decyzje
 
-D1. **Dane testowe demo-data raz na przebieg, nie na test.** Szablon powstaje poza PHPUnitem: cel Makefile generuje
-profil `small` procesem `bin/console --env=test` (bez DAMA) do bazy `shop_demo_template`, z `ANALYZE`. Klasy tylko do
-odczytu i z uszkodzeniami (`VerifyStepTest`, `OrderVerifyTest`, część `PricingStepsTest` i `OrderStepsTest`) biegną
-osobnym przebiegiem PHPUnit na kopii bazy (`SHOP_DB_NAME` wskazuje kopię; DAMA wycofuje transakcję po każdym teście), więc
-żaden proces nie przełącza baz w trakcie działania. Testy, które same sprawdzają generację albo wymagają pustej bazy
-(`CatalogStepsTest`, `RunsDemoDataSteps`, determinizm, kotwice, podział na workery, `--products`, idempotencja,
-`ProcessCountDeterminismTest`), zostają na pustej `shop_test` jak dziś. `CREATE DATABASE … TEMPLATE` wykonuje krok
-Makefile jako superużytkownik Postgresa (rola `shop` nie ma `CREATEDB`: `infra/postgres/init/10-create-databases.sh`);
-bez zmiany ról. Przy D3 każdy token dostaje własną kopię. Odrzucone: przełączanie baz w procesie, generacja w
-`setUpBeforeClass`, mniejszy fixture (profil wyznacza liczby w asercjach). Szacunek: demo-data 680 → ok. 250 s,
-orders 290 → ok. 90 s. Pierwszy krok: pomiar czasu kroków generatora i eksperyment E1, bo przyczyna wzrostu 9 → 18,5 s
-nie jest do końca rozstrzygnięta.
+D1. **Pełne testy generatora demo-data poza standardowym CI (wariant C właściciela).** Demo-data to funkcja pomocnicza:
+tworzy dane demo na worf.pl (`generate`) i dane w skali do pomiarów (`seed-scale`); `make seed` i E2E go nie używają.
+Zestawy `demo-data` i `demo-data-orders` (ok. 30 z 88,6 runner-min, dziś najdłuższy job: 23,5 min) uruchamiają się
+wyłącznie (a) w `deploy.yml` przed wdrożeniem, gdzie job wdrożenia ich wymaga, więc błąd blokuje wdrożenie, i (b) na
+żądanie (`workflow_dispatch` ręcznie albo z `deploy.yml`). Standardowe CI (PR, push) uruchamia tylko **smoke**: 3–4
+istniejące testy oznaczone grupą `demo-data-smoke` (po jednym na rodzinę kroków: katalog, ceny, zamówienia, konta; wybór
+po pomiarze czasu, cel ≤ 60 s), w jobie API obok `functional`. Żaden test nie jest usunięty. Mechanizm wyboru to
+wejście przebiegu (nowy `scope` `demo` w `ci.yml`, wywoływany z `deploy.yml` przez `workflow_call` albo ręcznie), a nie
+reguła ścieżek: **brak** nocnego CI, brak wykrywania zależności generatora, brak nowych reguł w `scope.sh`. Przebieg
+`demo` uruchamia tylko części demo-data i nie uruchamia pozostałych. Świadomie akceptowane ryzyko (decyzja właściciela):
+regresja generatora spoza zasięgu smoke wychodzi dopiero przed wdrożeniem albo przed `generate`/`seed-scale`, a nie w PR.
+Odrzucone: szablony baz (dodatkowy mechanizm i zależności testów dla funkcji pomocniczej), nocne pełne CI, zakres z
+domknięcia importów (utrzymywana lista zależności).
 
-D2. **Test z 56 s dostaje `analyze()`** (jak opisuje komentarz w `RunsDemoDataSteps`): ok. −50 s.
+D2. **Weryfikacja generatora przed `generate` i `seed-scale`.** Obie operacje wymagają pozytywnej weryfikacji pełnych
+zestawów demo-data dla **tej samej rewizji kodu**: skrypt `.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko,
+gdy w jakimkolwiek przebiegu Actions tej rewizji (wdrożenie albo przebieg na żądanie) oba joby demo-data zakończyły się
+sukcesem; w przeciwnym razie kod ≠ 0 i komunikat podaje, jak uruchomić weryfikację
+(`gh workflow run ci.yml --ref <gałąź> -f scope=demo`). `make seed-scale` woła go z `HEAD` (niezacommitowane zmiany w
+`apps/api` albo brak rewizji w repozytorium zdalnym = odmowa); `make -C infra/k8s generate` z rewizją wdrożoną na serwerze
+(`deploy`), więc po zwykłym wdrożeniu jest zielone bez dodatkowej pracy. Brak sieci albo błąd `gh` to odmowa, nie
+przepuszczenie. Skrypt ma testy (rewizja zweryfikowana, niezweryfikowana, nieudana, brak danych, błąd `gh`).
 
-D3. **Jeden job API z kilkoma procesami PHPUnit zamiast czterech jobów.** Każdy proces ma własne zasoby wskazane przez
+D3. **(Warunkowo, etap 2) Jeden job API z kilkoma procesami PHPUnit zamiast osobnych jobów.** Każdy proces ma własne zasoby wskazane przez
 `TEST_TOKEN` (format bez wiodącego `_`, bo `orphans()` w `ElasticsearchSearchIndexMaintenance` szuka po wzorcu
 `<alias>_*` i alias `test_products` skasowałby indeksy `test_products_1`): baza `shop_test<token>` kopiowana z szablonu po
 migracjach, alias ES `test_products<token>` (5 testów z twardym aliasem czyta parametr), vhost albo kolejka RabbitMQ
@@ -49,11 +79,11 @@ funkcjonalny `ExpireOverdueOrdersCommandTest`) opróżnia i liczy wspólną kole
 chronią. Redis i Mailpit zostają wspólne (limitery testowe mają `InMemoryStorage`, Mailpit filtruje po odbiorcy).
 Zasób, którego izolacji nie da się tanio rozdzielić, kwalifikuje klasę do grupy szeregowej. Zysk wynika z zapełnienia
 bezczynnych rdzeni (PHPUnit używa ≤ 1 vCPU) i jednego przygotowania zamiast czterech. Odrzucone: ParaTest (decyzja
-właściciela), testy API na runnerze E2E (zaburzają Playwrighta i Lighthouse). Testy czasowe (`KeycloakImportDurationTest`,
-`DemoPhotosDownloadDurationTest`, `DashboardTimingTest`, limity czasu bazy, `ProcessCountDeterminismTest`) trafiają do
-grupy szeregowej uruchamianej po pozostałych; to mierzy etap 2.
+właściciela), testy API na runnerze E2E (zaburzają Playwrighta i Lighthouse). Zestawy demo-data nie biegną w tym jobie (D1), więc ich testy czasowe i zasoby nie są tu
+problemem. Testy czasowe, które zostają (`DashboardTimingTest`, limity czasu bazy), trafiają do grupy szeregowej
+uruchamianej po pozostałych; to mierzy etap 2.
 
-D4. **E2E: równoległość wewnątrz shardu zamiast kolejnych shardów, jeśli pomiar to potwierdzi.** Szeregowość nie jest
+D4. **(Warunkowo, etap 2) E2E: równoległość wewnątrz shardu zamiast kolejnych shardów, jeśli pomiar po D5, D6 i D9 to uzasadni.** Szeregowość nie jest
 ograniczeniem technicznym (raport, sekcja 3). Zmiany: konta pracowników i klientów per worker zakładane lokalnie
 w `globalSetup` (przez `partialImport` Keycloaka z ustalonymi sekretami TOTP; nie w realmach w `infra/keycloak/realms`,
 bo trafiłyby do chartu i na worf.pl), wybór konta po `testInfo.parallelIndex`; projekt `global` dla specyfikacji
@@ -88,7 +118,7 @@ liczące wywołania przed i po.
 D8. **Zakres kontroli nie jest dalej zawężany.** 80 z 200 PR-ów to sama dokumentacja i już kosztuje ok. 0,5 min;
 dalsze zawężanie według ścieżek ryzykuje przepuszczenie błędu na styku aplikacji.
 
-D9. **Podział na shardy i części z historii.** `scope` oblicza przydział plików E2E (i, gdy potrzeba, klas API)
+D9. **Podział na shardy i części z historii (krok 1: wagi statyczne policzone z kilku przebiegów; krok 2 tylko gdy się starzeją).** `scope` oblicza przydział plików E2E (i, gdy potrzeba, klas API)
 z mediany czasów z ostatnich 5 pełnych przebiegów `main` (nie z jednego), algorytmem „najdłuższe najpierw”. Czasy
 pochodzą z małego artefaktu `ci-timings` (JSON: plik/klasa → sekundy) dołączanego przez każdy job testowy. Gdy
 artefaktów brakuje albo są niekompletne, CI używa statycznych wag z repozytorium (jak dziś) i to jest widoczne w
@@ -127,10 +157,9 @@ między przebiegi. Model: czas ściany przebiegu = max(ścieżka krytyczna, suma
 
 | Układ docelowy (etap 3, nie zmierzony) | Jobów | Runner-min | Ściana: 1 przebieg | 2 przebiegi | 3 przebiegi |
 |---|---|---|---|---|---|
-| scope, apps, api (1 job), E2E 4 shardy, `checks`, `e2e` (+ k8s warunkowo) | 9 (+1) | 45–50 (szacunek z rachunku poniżej) | 5–6 min tylko jeśli stały koszt jobów ≤ ok. 90 s | jw. | ok. 8–9 min |
+| scope, apps, api (1 job), E2E 4 shardy, `checks`, `e2e` (+ k8s warunkowo) | 9 (+1) | ok. 40–46 (szacunek z rachunku poniżej) | 5–6 min tylko jeśli stały koszt jobów ≤ ok. 90 s | jw. | ok. 8–9 min |
 
-Rachunek z liczb tej specyfikacji (nie pomiar): E2E 4 × 186 s + (1950 − 400) s / 1,6 ≈ 1700 s; API ok. 1010 s pracy po
-D1–D3 plus ok. 110 s przygotowania; apps ok. 300 s: razem ok. 52 min przed zyskiem z D6. R2 (≤ 44 min) i 5 min zależą więc
+Rachunek z liczb tej specyfikacji (nie pomiar): E2E 4 × 186 s + (1950 − 400) s / 1,6 ≈ 1700 s; API ok. 650 s pracy (integration, functional, smoke) plus ok. 110 s przygotowania; apps ok. 300 s: razem ok. 46 min przed zyskiem z D6. R2 (≤ 44 min) i 5 min zależą więc
 od stałego kosztu jobów (D6) i od `ci-after-e2e` (160–200 s po Playwrighcie w ostatnim shardzie: lokalna sekwencja
 `make/*.mk`, w tym Lighthouse, którego nie uruchamia się obok workerów), dlatego **D6 i A3 przechodzą do etapu 1**, a 5. shard
 E2E nie wchodzi, dopóki pomiar nie pokaże, że runner-minuty spadają. Waga ostatniego shardu w D9 zawiera czas
@@ -146,6 +175,8 @@ w etapie 3 z pomiaru. Obecny układ ma 13 jobów (do 14 z k8s).
 |---|---|---|
 | R1 | Pełne CI: mediana ≤ 10 min ściany po etapie 2, ≤ 5 min po etapie 3 (gdy pomiar to wykaże) | mediana 10 pełnych przebiegów `main` z API, raport etapu |
 | R2 | Runner-minuty pełnego przebiegu ≤ 50% linii bazowej (≤ 44 min) po etapie 3 | suma czasów jobów, ta sama metoda co linia bazowa |
+| R9 | Pełne demo-data blokuje wdrożenie: job wdrożenia wymaga ich zielonego wyniku; standardowe CI uruchamia tylko smoke (≤ 60 s) | test `test_deploy_workflow.py` (`needs`) z próbą psującą, czas smoke w podsumowaniu |
+| R10 | `generate` i `seed-scale` odmawiają bez weryfikacji tej rewizji | testy `demo-data-verified.sh`, próba na rewizji niezweryfikowanej |
 | R3 | Liczba i identyfikatory testów bez zmian | porównanie `phpunit --list-tests`, `playwright test --list` i testów k8s przed i po etapie; zero usuniętych, zero osłabionych asercji |
 | R4 | Izolacja: testy przechodzą w dowolnej kolejności i w obu trybach (seria, równolegle) | 3 przebiegi z losową kolejnością plików; zero flaky w 30 przebiegach |
 | R5 | Bramka budżetu nie blokuje przy zmiennej wydajności GitHuba | kryteria z D10 przed włączeniem blokowania |
@@ -160,18 +191,16 @@ w etapie 3 z pomiaru. Obecny układ ma 13 jobów (do 14 z k8s).
 - A1: runner API jest w połowie bezczynny (mierzyć `vmstat`/`docker stats` w jobie testowym). Bez tego D3 jest hipotezą.
 - A2: 2 workery na 4 vCPU z pełnym stosem dają ok. 1,6× (nie zmierzone) i nie psują testów czasowych ani Lighthouse.
 - A3: `next build` w każdym shardzie to znaczna część ok. 100 s `make up`.
-- A4: koszt jednego testu demo-data: ile z 9 → 18,5 s to indeks SKU (E1).
+- A4: dobór testów smoke (cel ≤ 60 s) i potwierdzenie, że `ci.yml` wywołany z `deploy.yml` przez `workflow_call` działa z
+  uprawnieniami i grupą współbieżności wywołującego; jeśli nie, część demo-data przenosi się do osobnego pliku
+  workflowu z tym samym zestawem kroków przygotowania. Przyczyna wzrostu 9 → 18,5 s (E1) nie blokuje niczego w
+  standardowym CI; eksperyment E1 jest opcjonalny i biegnie przebiegiem `scope=demo`.
 - A5: atrapa k8s jako proces w teście jest równoważna wobec sygnałów i grup procesów (testy sygnałów zabijają grupy
   procesów; atrapa nie może być zabijana razem ze skryptem). Sprawdza ją uruchomienie liczące wywołania i ten sam
   zestaw wyników testów przed i po.
-- A6: obecny blok `permissions` (`contents: read`, `packages: write`; `actions` = none) pozwala czytać joby i artefakty
-  innych przebiegów w repozytorium publicznym. Sprawdza próba w PR roboczym (`gh api …/actions/runs/<id>/jobs`, pobranie
-  artefaktu przebiegu `main`). Jeśli nie pozwala, to jest zmiana uprawnień wykluczona przez właściciela: wtedy `ci-report`
-  i D9 czytają dane z gałęzi `main` po fakcie (osobny przebieg planowany po zakończeniu `ci.yml` na `main`) albo `scope`
-  zostaje przy wagach statycznych; decyzja wraca do właściciela z wynikiem próby.
-
-## Ryzyka
-
+- A6 (zweryfikowane 2026-11-30, PR #1015, przebieg 46393506735): obecny blok `permissions` (`actions` = none) wystarcza, żeby
+  job `ci-report` w repozytorium publicznym odczytał joby tego przebiegu i ostatnich przebiegów `main`. Zmiana uprawnień
+  nie jest potrzebna.
 - Równoległość E2E na jednym runnerze: wysycenie CPU zmieni zachowanie testów czasowych; zabezpieczenie: pomiar (E2),
   `--workers=2`, nie 3.
 - Szablonowa baza danych: `CREATE DATABASE … TEMPLATE` wymaga uprawnienia `CREATEDB` roli `shop` w CI albo wykonania
