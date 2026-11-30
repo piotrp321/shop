@@ -49,10 +49,11 @@ gh api -X PUT repos/piotrp321/shop/rulesets/27257292 --input tools/rulesets/main
 Co się zmienia:
 
 - `develop` (nowy): zakaz usunięcia i force-push gałęzi `develop`, bez aktora bypass.
-- `develop-merge` (nowy): tylko przez PR, 0 zatwierdzeń, metody `squash` i `merge`, wymagany check `quick`, gałąź
-  aktualna względem `develop`, bez aktora bypass.
-- `main-merge` (id 27257292): metody `merge` i `squash` zamiast `merge`, `squash`, `rebase`. Wymagane `checks`
-  i `e2e` oraz jedyny aktor bypass (GitHub App `merge-override`) bez zmian.
+- `develop-merge` (nowy): tylko przez PR, 0 zatwierdzeń, metody `squash` i `merge`, wymagany check `quick` z aplikacji
+  GitHub Actions, gałąź aktualna względem `develop`, bez aktora bypass.
+- `main-merge` (id 27257292): metody `merge` i `squash` zamiast `merge`, `squash`, `rebase`; wymagane `checks` i `e2e`
+  przyjmują wynik tylko od aplikacji GitHub Actions (`integration_id` 15368; dziś ruleset przyjmuje status o tej
+  nazwie z dowolnego źródła). Jedyny aktor bypass (GitHub App `merge-override`) bez zmian.
 
 Bez zmian: gałąź domyślna (`main`), rulesety `main`, `epic`, `epic-merge`, `deploy`, `deploy-push`, środowiska
 `production` i `merge-override`, sekrety i uprawnienia.
