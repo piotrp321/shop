@@ -275,7 +275,7 @@ class SmokeValues(unittest.TestCase):
 
 class Deploy(unittest.TestCase):
     def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks"], jobs["deploy"]["needs"])
+        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
         self.assertNotIn("continue-on-error", jobs["smoke"])
         self.assertNotIn("continue-on-error", jobs["deploy"])
 
@@ -1175,3 +1175,85 @@ class StoreChecks(unittest.TestCase):
         ci = (RENDER / "workflows" / "ci.yml.json").read_text()
         self.assertNotIn("lighthouse", ci.lower())
         self.assertNotIn("store-isr-memory-cache", ci)
+
+
+def full_ci_gate_problems(deploy):
+    """What lets a deployment go ahead for a commit without the evidence of the full CI (.github/scripts/ci-verified.sh):
+    `deploy` not waiting for the job that checks it, a job that does not call the script for the commit being deployed or
+    swallows its failure, a job that can be skipped on a deployment, or a status function that lets `deploy` run after a
+    failed one."""
+    found = []
+    jobs_ = deploy["jobs"]
+    job = jobs_.get("ci-verified")
+    if job is None:
+        return ["the job ci-verified is missing"]
+    if "ci-verified" not in jobs_["deploy"].get("needs", []):
+        found.append("deploy does not need ci-verified")
+    if re.search(r"always\(|failure\(|cancelled\(|success\(|result", jobs_["deploy"].get("if", "")):
+        found.append("deploy has a status function in its condition")
+    if "continue-on-error" in job or "continue-on-error" in jobs_["deploy"]:
+        found.append("continue-on-error")
+    if job.get("if") != ON_MAIN:
+        found.append("ci-verified does not run on exactly a deployment")
+    if job.get("permissions") != {"contents": "read", "actions": "read"}:
+        found.append("ci-verified needs exactly contents: read and actions: read")
+    if "environment" in job or "uses" in job:
+        found.append("ci-verified has an environment or calls a workflow")
+    calls = [step for step in job.get("steps", []) if "ci-verified.sh" in step.get("run", "")]
+    if len(calls) != 1:
+        found.append("ci-verified does not call ci-verified.sh exactly once")
+    else:
+        call = calls[0]
+        text = call["run"]
+        if 'sh .github/scripts/ci-verified.sh "$GITHUB_SHA"' not in text:
+            found.append("ci-verified does not check the commit being deployed ($GITHUB_SHA)")
+        if "if" in call or "continue-on-error" in call or re.search(r"\|\||;\s*true|\bexit 0\b|set \+e", text):
+            found.append("the check of ci-verified can fail without failing the job")
+        if "gh workflow run ci.yml --ref main" not in text:
+            found.append("the message does not say how to get the verification")
+        if "exit 1" not in text:
+            found.append("the failure of the script does not fail the step")
+    if any(step.get("if") for step in job.get("steps", []) if "checkout" in step.get("uses", "")):
+        found.append("the checkout of ci-verified can be skipped")
+    return found
+
+
+class FullCi(unittest.TestCase):
+    """A commit that has not passed the full CI (no `ci-verified-<tree>` artifact of a green run of ci.yml) cannot be deployed."""
+
+    def test_the_gate_is_intact(self):
+        self.assertEqual([], full_ci_gate_problems(workflow))
+
+    def test_a_deployment_without_the_gate_is_refused(self):
+        for name, spoil in {
+            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("ci-verified"),
+            "job missing": lambda w: w["jobs"].pop("ci-verified"),
+            "continue-on-error": lambda w: w["jobs"]["ci-verified"].update({"continue-on-error": True}),
+            "continue-on-error on deploy": lambda w: w["jobs"]["deploy"].update({"continue-on-error": True}),
+            "always on deploy": lambda w: w["jobs"]["deploy"].update(**{"if": "always() && " + w["jobs"]["deploy"]["if"]}),
+            "skipped": lambda w: w["jobs"]["ci-verified"].update(**{"if": "false"}),
+            "other commit": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_REF"\n# gh workflow run ci.yml --ref main\nexit 1'),
+            "script not called": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run="echo ok"),
+            "swallowed": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA" || true # gh workflow run ci.yml --ref main'),
+            "swallowed 2": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; true # gh workflow run ci.yml --ref main'),
+            "step skipped": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(**{"if": "false"}),
+            "step continue-on-error": lambda w: w["jobs"]["ci-verified"]["steps"][1].update({"continue-on-error": True}),
+            "no hint": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='if ! sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then exit 1; fi'),
+            "no exit": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA" || echo gh workflow run ci.yml --ref main'),
+            "wider permissions": lambda w: w["jobs"]["ci-verified"]["permissions"].update({"packages": "write"}),
+            "no actions read": lambda w: w["jobs"]["ci-verified"]["permissions"].pop("actions"),
+            "on pull requests too": lambda w: w["jobs"]["ci-verified"].update(**{"if": "github.ref == 'refs/heads/main'"}),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual([], full_ci_gate_problems(variant(spoil)))
+
+    def test_the_job_only_reads_and_runs_on_a_deployment(self):
+        self.assertEqual({"contents": "read", "actions": "read"}, jobs["ci-verified"]["permissions"])
+        self.assertNotIn("environment", jobs["ci-verified"])
+        self.assertNotIn("needs", jobs["ci-verified"])
+        checkout = next(s for s in steps("ci-verified") if uses(s, "actions/checkout"))
+        self.assertIs(False, checkout["with"]["persist-credentials"])
+
+    def test_the_failure_message_says_how_to_get_the_verification(self):
+        script = (REPO / ".github/scripts/ci-verified.sh").read_text()
+        self.assertIn("gh workflow run ci.yml --ref main", script)

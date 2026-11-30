@@ -464,11 +464,36 @@ jobs:
       contents: read
       packages: read
 
-  # Publishes the version after a green smoke test, a green k8s-check, green demo data suites and green store checks (D4): checks the render of prod with the images
+  # The commit being deployed has passed the full CI (.github/scripts/ci-verified.sh): the tree of the commit has the evidence
+  # that ci.yml records when a full run ends with `checks` and `e2e` green, so a commit that was only merged or never tested
+  # in full cannot be deployed. `deploy` needs it. Without the evidence the job fails and says how to get it:
+  # `gh workflow run ci.yml --ref main` runs the full CI on main and records it. Reads Actions (artifacts and runs) only.
+  ci-verified:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: The full CI has passed for the tree of this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then
+            echo "::error::No full CI run is on record for the tree of $GITHUB_SHA. Run it with: gh workflow run ci.yml --ref main"
+            exit 1
+          fi
+
+  # Publishes the version after a green smoke test, a green k8s-check, green demo data suites, green store checks and the evidence of the full CI (D4): checks the render of prod with the images
   # values file, then one atomic push moves `deploy` to the commit by fast-forward and adds the snapshot to `deploy-images`.
   # Without the secret DEPLOY_KEY the job ends with a warning. A failed check or push publishes nothing.
   deploy:
-    needs: [images, smoke, k8s-check, demo-data, store-checks]
+    needs: [images, smoke, k8s-check, demo-data, store-checks, ci-verified]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
