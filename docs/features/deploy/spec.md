@@ -252,7 +252,9 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 
 ## Wdrożenie nowej wersji
 
-1. Merge PR do `main` niczego nie wdraża. Wdrożenie uruchamia na życzenie użytkownika
+1. Merge PR do `main` niczego nie wdraża. Wdrożyć można tylko commit, którego drzewo ma potwierdzenie pełnego CI
+   (job `ci-verified`, pierwszy w przebiegu; `docs/features/ci/spec.md`, D4): bez potwierdzenia przebieg kończy się
+   błędem przed budową obrazów, a odblokowuje go pełny przebieg `gh workflow run ci.yml --ref main`. Wdrożenie uruchamia na życzenie użytkownika
    `gh workflow run deploy.yml --ref main` (zdarzenie `workflow_dispatch` na `main`: `.github/workflows/deploy.yml`
    wdraża wtedy bieżący commit `main`). Grupa `concurrency` bez anulowania trwającego runu `main`: działa jeden, czeka
    najwyżej jeden, pośrednie są pomijane, więc wdraża się najnowszy commit.

@@ -67,7 +67,8 @@ wyłącznie prawdziwy pełny przebieg: `gh workflow run ci.yml --ref main`.
 **D5. Wymagany check istnieje tylko tam, gdzie testy naprawdę biegły.** GitHub liczy job pominięty warunkiem `if`
 jako spełniony wymagany check, a wynik checku należy do commita, nie do PR. Dlatego job bramki nosi nazwę wymaganego
 checku (`quick`, `checks`, `e2e`) tylko w przebiegu, w którym jego testy biegły albo w którym raportuje błąd;
-w pozostałych ma inną nazwę. Skutki:
+w pozostałych wykonuje się pod inną nazwą i niczego nie sprawdza (nie jest pomijany, bo nazwa pominiętego joba
+z wyrażeniem nie jest udokumentowana). Skutki:
 
 - PR do `develop` nie ma na commicie checków `checks` ani `e2e`, więc zmiana bazy takiego PR na `main` nie spełnia
   wymagań `main`. Zmiana bazy nie uruchamia przebiegu; uruchamia go kolejny push albo zamknięcie i ponowne otwarcie PR.
@@ -75,11 +76,15 @@ w pozostałych ma inną nazwę. Skutki:
   `gh pr ready` uruchamia właściwy przebieg. Sesja otwiera PR do `develop` po zakończeniu pracy.
 - Po pushu na `main` z potwierdzonym drzewem commit nie dostaje wyniku `checks` ani `e2e`.
 
-**D9. Czemu ufa potwierdzenie.** Dowodem jest przebieg (plik workflowu, repozytorium, wynik), a nie treść artefaktu.
-Gałąź, która zmienia `ci.yml`, może zapisać artefakt bez testów, tak samo jak może zmienić znaczenie wymaganych
-checków; chroni przed tym przegląd zmian workflowów i zatwierdzenie wdrożenia przez właściciela w środowisku
-`production`, nie skrypt. Potwierdzenie wymaga zakończonego przebiegu, więc merge kandydata następuje po zakończeniu
-całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na `main`.
+**D9. Czemu ufa potwierdzenie.** Dowodem jest przebieg, a nie treść artefaktu, i liczy się tylko przebieg, który
+wykonał `ci.yml` potwierdzanego drzewa: przebieg zdarzenia `push` albo `workflow_dispatch` musi dotyczyć commita o tym
+samym drzewie, a przebieg `pull_request` musi mieć na głowie PR ten sam plik `ci.yml` co potwierdzany commit. Gałąź ze
+zmienionym `ci.yml` nie potwierdzi więc cudzego drzewa. Zostaje to samo zaufanie, na którym stoi wymagany check: wynik
+przebiegu PR nie mówi, z jaką bazą GitHub połączył głowę. Przed nadużyciem tego chroni przegląd i zatwierdzenie
+wdrożenia przez właściciela w środowisku `production`. Wymagane checki w rulesetach przyjmują wynik tylko od GitHub
+Actions (`integration_id`), nie status wystawiony tokenem. Potwierdzenie wymaga zakończonego przebiegu, więc merge
+kandydata następuje po zakończeniu całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na
+`main`.
 
 **D6. `develop` wymaga gałęzi aktualnej względem bazy, `main` nie.** Po merge'u do `develop` nie ma CI, więc tylko
 wymóg aktualności gwarantuje, że drzewo każdego commita `develop` przeszło `quick`; bez niego dwa niezależnie zielone
