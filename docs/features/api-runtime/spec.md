@@ -59,7 +59,7 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | Z8 | API trzyma najwyżej jedno połączenie na wątek | tak: 16 połączeń przy `num_threads 16` po każdym przebiegu, wszystkie `idle` między żądaniami | §5 |
 | Z9 | przepustowość strony produktu i koszyka rośnie co najmniej 3 razy | produkt i odczyt koszyka tak (N=32: ×7,6 i ×5,1); zapis koszyka na granicy: ×2,97 i ×3,20 w powtórzeniach, z `tcp_tw_reuse` i przed #992; łączny CPU API i PostgreSQL na zapis spada ×3,1 przy N=32, ale ×2,3 przy N=1; przy N=1 ×3,6 / ×2,8 / ×2,1; zamówienia ×2,7; listing ×1,4 | §5, §6.3 |
 | Z10 | trwałe połączenia nie psują idempotencji zamówień ani spójności rezerwacji przy równoległych żądaniach | tak w próbie: 2923 zamówienia z podwójnym `Idempotency-Key`, 0 rozbieżności sum, linii i rezerwacji, 0 `failed` | §6.3 |
-| Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów | §6.2 |
+| Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów. Odtworzone skryptem z samych zależności: wyzwalaczem jest nieudane **leniwe** połączenie Symfony z Redisem (`lazy: true`) w procesie ze stanem między żądaniami; bez `lazy` 0 awarii w 857 tys. żądań; tryb worker pada tak samo (2 z 2) | §6.2 |
 | Z12 | limiter koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) | nie: 2 nowe połączenia na każdy zapis koszyka (blokada limitu i pula); przy ok. 470 zapisach/s w trybie klasycznym kończą się porty efemeryczne i limit przepuszcza bez liczenia; `persistent=1` w DSN Redisa tego nie usuwa | §6.2 |
 
 ## Rozwiązanie
@@ -99,12 +99,12 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 
 - Warunek wejścia A: zapis koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) i przyczyna awarii
   `zend_mm_heap corrupted` z Z11 jest ustalona i usunięta albo wykluczona testem, który ją odtwarza (P10).
-- Hipoteza przyczyny dotyczy listy zasobów trwałych w ZTS, więc ten sam warunek obejmuje każdą nieudaną próbę
-  połączenia pod ruchem: także PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch (P10).
-- Jeśli przyczyny nie da się ustalić ani usunąć po stronie aplikacji, A się nie wdraża, a decyzja wraca do
-  właściciela z pomiarem trybu worker przy tych samych awariach (D5).
-- Do czasu ustalenia przyczyny zakres rozwiązania #992 (jedno połączenie na wątek dla limitera i blokady, połączenie
-  trwałe phpredis albo zmiana ustawień `RedisTrait`) wybiera osobny PR po odtworzeniu awarii (⟨wynik odtworzenia⟩).
+- Wyzwalacz jest odtworzony (Z11): leniwe połączenie z Redisem limitera. Pierwsza próba: połączenia limitera bez
+  `lazy`, najlepiej jedno połączenie na wątek dla blokady i licznika, co usuwa też #992. Przyczyna w PHP albo
+  phpredis nie jest ustalona, więc ten sam warunek obejmuje każdą nieudaną próbę połączenia pod ruchem: także
+  PostgreSQL niedostępny dłużej niż jedno zerwanie i Elasticsearch (P10).
+- Jeśli P10 nie przejdzie po tej zmianie, A się nie wdraża, a decyzja wraca do właściciela. Tryb worker nie jest
+  obejściem: pada tak samo.
 - `tcp_tw_reuse` i zakres portów w podzie API nie są rozwiązaniem: ukrywają #992 i nie chronią przed odmową
   połączenia (awaria Redisa).
 
@@ -137,9 +137,18 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | D2 | czy PERF-4 kontynuować wariantem A | tak, warunkowo (D6): produkt ×7,6, odczyt koszyka ×5,1; zapis koszyka ×3,1 średnio, ale ×2,97 i ×3,20 w powtórzeniach, czyli na granicy, do potwierdzenia po #992 (P1); poprawność zamówień zachowana w próbie | rezygnacja z PERF-4: koszt połączenia to 60–70% czasu żądania i 3–5 ms CPU PostgreSQL na żądanie |
 | D3 | reset sesji | `DISCARD ALL` przy każdym zestawieniu żądania z jednym ponownym połączeniem (R2); 0,06 ms | reset tylko wybranych ustawień: każde nowe `SET` albo blokada sesyjna w kodzie stałaby się ukrytym wyciekiem między żądaniami |
 | D4 | blokady `PostgresFallbackSlots` | transakcyjne, w PR PERF-4 (R3) | sesyjne z `finally`: błąd krytyczny zostawia blokadę na wątku do jego końca |
-| D5 | tryb worker | poza PERF-4, gdy D6 usunie przyczynę awarii; po wdrożeniu A pomiar W10 i wtedy decyzja (dałby jeszcze ok. ×2). Gdy D6 jej nie usunie, worker wraca do PERF-4 jako droga do ×3: nie używa trwałego PDO i nie otwiera połączeń z Redisem na żądanie | worker teraz: wymaga resetu usług i stanu Symfony między żądaniami, a A wystarcza, jeśli D6 się uda |
-| D6 | kolejność | najpierw osobny PR: odtworzenie i usunięcie awarii z Z11 oraz #992 (R4, P9, P10); dopiero potem PR wariantu A. Bez ustalonej przyczyny A się nie wdraża | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
+| D5 | tryb worker | poza PERF-4, gdy D6 usunie przyczynę awarii; po wdrożeniu A pomiar W10 i wtedy decyzja (dałby jeszcze ok. ×2). Worker nie jest obejściem awarii z Z11 (pada tak samo przy niedostępnym Redisie) | worker teraz: wymaga resetu usług i stanu Symfony między żądaniami, ma tę samą awarię, a kryterium da A |
+| D6 | kolejność | najpierw osobny PR (#992): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z testem awarii z Z11 i P9, P10 na trybie z trwałym PDO; dopiero potem PR wariantu A. Gdy P10 nie przejdzie, A się nie wdraża i decyzja wraca do właściciela | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
 | D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server` i tej samej rewizji, z tą samą topologią CPU: PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. To zmiana sformułowania z planu programu („względem linii bazowej”) | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
+
+## Kolejność PR
+
+Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
+
+1. #992 (D6): połączenia limitera z Redisem bez `lazy`, jedno na wątek; test odtwarzający awarię z Z11 (skrypt
+   `r/r2.php` raportu jako wzór), P9, P10 dla Redisa na obrazie z trwałym PDO. Bez zmiany trybu API.
+2. Wariant A (R1–R5): middleware trwałego połączenia i resetu, `PostgresFallbackSlots` na blokadach transakcyjnych,
+   P1–P8, P10 dla PostgreSQL i Elasticsearcha.
 
 ## Założenia do sprawdzenia
 

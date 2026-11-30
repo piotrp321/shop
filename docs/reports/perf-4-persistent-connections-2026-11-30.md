@@ -14,10 +14,11 @@ Raport rozdziela **potwierdzone** (zmierzone albo odczytane z kodu i zależnośc
 - Wariant A z resetem sesji (`DISCARD ALL`) i jednym ponownym połączeniem na pełnym profilu `server`: strona produktu
   ×7,6, odczyt koszyka ×5,1, zapis koszyka ×3,1 średnio (×2,97 i ×3,20, na granicy kryterium), zamówienia ×2,7; trzyma dokładnie
   16 połączeń na pod; po zerwaniu połączeń 0 błędów; idempotencja i spójność zamówień w próbie zachowane (§5, §6).
-- **Blokada:** z trwałymi połączeniami PDO proces FrankenPHP pada z `zend_mm_heap corrupted`, gdy połączenia
-  z Redisem się nie udają (awaria Redisa albo wyczerpanie portów przez #992); w trybie klasycznym ten sam ruch nie
-  kładzie procesu (§6.2). A nie może wejść przed usunięciem tej przyczyny i #992.
-- Tryb worker daje kolejne ok. ×2, ale do kryterium PERF-4 nie jest potrzebny.
+- **Blokada:** z trwałymi połączeniami PDO (i tak samo w trybie worker) proces FrankenPHP pada z `zend_mm_heap
+  corrupted`, gdy nie udaje się leniwe połączenie Symfony z Redisem (awaria Redisa albo wyczerpanie portów przez #992);
+  odtworzone skryptem z samych zależności, bez leniwości awaria nie występuje; tryb klasyczny nie pada (§6.2).
+  A nie może wejść przed usunięciem tego wyzwalacza i #992.
+- Tryb worker daje kolejne ok. ×2, ale do kryterium PERF-4 nie jest potrzebny i ma tę samą awarię.
 
 ## 2. Warunki
 
@@ -179,13 +180,30 @@ Pierwszy przebieg okna (08:50–08:57, bez `tcp_tw_reuse`, `out/window1-first.ts
   wszystkie żądania w toku) po kilku do kilkudziesięciu tysięcy nieudanych połączeń phpredis 6.3.0, także bez kodu
   prototypu (sam `persistent: true`). Tryb classic przy 130 tys. nieudanych połączeń w 4 przebiegach nie padł ani
   razu. Bez nieudanych połączeń trwałe PDO przeszło 192 tys. zapisów bez awarii.
-- **Hipoteza:** uszkodzenie sterty powstaje w ZTS na styku listy zasobów trwałych (`pdo_pgsql`) i ścieżki błędu
-  połączenia phpredis wywoływanej przez `RedisTrait` Symfony. Minimalny skrypt (sam PDO trwały i `Redis::connect` do
-  zamkniętego portu, 16 wątków, 684 tys. nieudanych połączeń) **nie** odtworzył awarii, więc potrzebny jest jeszcze
-  inny element ścieżki aplikacji; ⟨wynik odtworzenia⟩.
+- **Odtworzenie (okno 12:01–12:14, `b/window3.sh`, `r/r2.php`).** Skrypt bez aplikacji, tylko z jej zależności:
+  połączenie PDO z PostgreSQL i dwa połączenia z Redisem tak jak limiter koszyka (`RedisAdapter::createConnection`
+  z `lazy: true` dla blokady `RedisStore` i dla puli `RedisAdapter`), Redis z odmową połączenia, 16 wątków, N=32, 90 s:
+
+  | Przebieg | żądań | proces |
+  |---|---|---|
+  | PDO trwałe, Redis leniwy (blokada i pula) | 9 365 | **padł** (`zend_mm_heap corrupted`, 133) |
+  | to samo, powtórzenie | 4 128 | **padł** (133) |
+  | PDO trwałe, Redis bez `lazy` (`createConnection` od razu łączy i rzuca wyjątek) | 856 955 | działa |
+  | PDO zwykłe, Redis leniwy (blokada i pula) | 98 428 | działa |
+  | tryb worker całej aplikacji (bez trwałego PDO), zapis koszyka, Redis z odmową, 180 s | ok. 102 tys. błędów Redisa | **padł** (139, `SIGSEGV`) |
+  | to samo, powtórzenie | ok. 121 tys. błędów Redisa | **padł** (`zend_mm_heap corrupted`, 133) |
+
+- **Potwierdzone:** awarię wywołuje nieudane połączenie przez **leniwe** połączenie Symfony z Redisem
+  (`lazy: true`), gdy proces zachowuje stan między żądaniami wątku: trwałe PDO albo tryb worker. Bez leniwości
+  (856 tys. nieudanych połączeń) i bez stanu między żądaniami (tryb klasyczny 130 tys., zwykłe PDO 98 tys. żądań)
+  proces nie padł. Tryb worker nie jest więc obejściem.
+- **Hipoteza:** błąd w ZTS na ścieżce wyjątku z inicjalizacji leniwego obiektu opakowującego wewnętrzną klasę `Redis`
+  (PHP 8.5, phpredis 6.3.0, FrankenPHP 1.13.6), ujawniany przez stan zachowany między żądaniami; przyczyny w kodzie
+  PHP ani phpredis nie ustalono. Do sprawdzenia w PR z D6: połączenia limitera bez `lazy` (albo jedno trwałe
+  połączenie na wątek, co naprawia też #992) i P10 na całej aplikacji.
 - **Skutek dla wariantu A:** w obecnej postaci niedostępność Redisa albo wyczerpanie portów przy ruchu zapisu kładzie
-  API zamiast przepuścić żądania bez limitu. To blokuje wdrożenie A do czasu usunięcia przyczyny albo nieudanych
-  połączeń z Redisem (spec, D6).
+  API zamiast przepuścić żądania bez limitu. To blokuje wdrożenie A (i trybu worker) do czasu usunięcia wyzwalacza
+  (spec, D6).
 
 ### 6.3 Zamówienia z podwójnym kluczem idempotencji i spójność (10:04–10:06)
 
@@ -211,5 +229,5 @@ wariantów scenariusza i zamówień od początku przebiegu.
    z Redisem na każde żądanie). Bez tego A pogarsza stabilność (awaria procesu zamiast limitu, który przepuszcza).
 3. Reset sesji (`DISCARD ALL`) z jednym ponownym połączeniem przed pierwszą instrukcją żądania; blokady
    `PostgresFallbackSlots` transakcyjne.
-4. Tryb worker daje dalsze ×2 (produkt ×15, zapis koszyka ×6), ale nie jest potrzebny do kryterium PERF-4 i niesie
-   koszty z raportu 2026-11-28 §4; decyzja tylko po pomiarze W10 po A.
+4. Tryb worker daje dalsze ×2 (produkt ×15, zapis koszyka ×6), ale nie jest potrzebny do kryterium PERF-4, ma tę
+   samą awarię przy niedostępnym Redisie i niesie koszty z raportu 2026-11-28 §4; decyzja tylko po pomiarze W10 po A.

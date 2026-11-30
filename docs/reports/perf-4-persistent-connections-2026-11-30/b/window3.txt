@@ -1,0 +1,28 @@
+== window3 12:01
+ checks_total.......: 9365 98.836925/s
+ checks_succeeded...: 82.10% 7689 out of 9365
+ checks_failed......: 17.89% 1676 out of 9365
+ http_reqs......................: 9365 98.836925/s
+sym-both-persistent q=pdo=persistent&m=both state=exited 133 zend_mm_heap=1
+ checks_total.......: 4128 45.540128/s
+ checks_succeeded...: 45.03% 1859 out of 4128
+ checks_failed......: 54.96% 2269 out of 4128
+ http_reqs......................: 4128 45.540128/s
+sym-both-persistent q=pdo=persistent&m=both state=exited 133 zend_mm_heap=1
+ checks_total.......: 856955 9521.395383/s
+ checks_succeeded...: 100.00% 856955 out of 856955
+ checks_failed......: 0.00% 0 out of 856955
+ http_reqs......................: 856955 9521.395383/s
+sym-raw-persistent q=pdo=persistent&m=raw state=running 0 zend_mm_heap=0
+ checks_total.......: 98428 1093.114008/s
+ checks_succeeded...: 44.35% 43662 out of 98428
+ checks_failed......: 55.64% 54766 out of 98428
+ http_reqs......................: 98428 1093.114008/s
+sym-both-plain q=pdo=plain&m=both state=running 0 zend_mm_heap=0
+p4-api worker ready
+Error response from daemon: container 4559d32fea570afc555308c5bcb49960a1203f16786d2df3d7efa950efcb03c4 is not running
+worker-refused-1 state=exited 139 restarts=0 zend_mm_heap=0 redis_errors=102384
+p4-api worker ready
+Error response from daemon: container cca3b8e451eed6b3c176c70050edb304208dfb146f685ea422e213f7aa471a43 is not running
+worker-refused-2 state=exited 133 restarts=0 zend_mm_heap=1 redis_errors=120736
+== end 12:14
