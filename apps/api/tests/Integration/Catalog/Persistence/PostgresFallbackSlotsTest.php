@@ -155,6 +155,46 @@ final class PostgresFallbackSlotsTest extends KernelTestCase
         self::assertGreaterThanOrEqual(1, $busy->retryAfterSeconds());
     }
 
+    public function testThePlaceIsHeldInATransactionOfTheWorkAndLeavesNoLockOnTheSession(): void
+    {
+        $session = $this->other();
+        $inTransaction = null;
+
+        $this->slots($session)->run(static function () use ($session, &$inTransaction): void {
+            $inTransaction = $session->isTransactionActive();
+        });
+
+        self::assertTrue($inTransaction, 'the lock lives and ends with the transaction that covers the work');
+        self::assertFalse($session->isTransactionActive());
+        self::assertSame(0, $this->advisoryLocksOf($session), 'a persistent connection of the next request has none');
+
+        try {
+            $this->slots($session)->run(static function (): void {
+                throw new \RuntimeException('failed');
+            });
+        } catch (\RuntimeException) {
+        }
+        self::assertFalse($session->isTransactionActive());
+        self::assertSame(0, $this->advisoryLocksOf($session));
+    }
+
+    public function testThePlaceIsFreeAfterTheTransactionIsRolledBackWithoutTheWorkEndingNormally(): void
+    {
+        $session = $this->other();
+        // What a fatal error or PDO's rollback does: the transaction ends, no code of the class runs.
+        $session->beginTransaction();
+        self::assertSame(true, $session->fetchOne('SELECT pg_try_advisory_xact_lock(?, 1)', [PostgresFallbackSlots::LOCK_NAMESPACE]));
+        self::assertSame(1, $this->advisoryLocksOf($session));
+        $session->rollBack();
+
+        self::assertSame(0, $this->advisoryLocksOf($session));
+    }
+
+    private function advisoryLocksOf(Connection $session): int
+    {
+        return (int) $session->fetchOne("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND pid = pg_backend_pid()");
+    }
+
     private function slots(Connection $connection): PostgresFallbackSlots
     {
         return new PostgresFallbackSlots($connection);
