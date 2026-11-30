@@ -2,7 +2,8 @@
 // docs/features/performance-program/plan.md): price changes and stock receipts through the API of the panel at a given rate
 // (open model) on a sample of variants chosen at the start, the freshness of the index (W16: the time from the answer of a write
 // to the moment the variant query sees it) and, after the writes, the consistency of the index with the confirmed writes (W13).
-// Run by load/writes.sh (load/README.md, "Scenariusz zapisów"). The effects stay: nothing is undone.
+// Run by load/writes.sh (load/README.md, "Scenariusz zapisów"). The effects stay unless WRITE_RESTORE sets the variants back to
+// their initial values (docs/features/perf-writes/spec.md, Z2 on the demo server).
 //
 // One virtual user drives everything with asynchronous requests, so the state of every variant (its version, the prices and the
 // availability it may have) is in one place: the open model sends a write every 1/WRITE_RATE s whatever the answers, up to
@@ -25,6 +26,13 @@
 //   WRITE_SEND_TOLERANCE_MS (1000)     the error threshold of the generator: a write of the open model later than this is late
 //   WRITE_STALL_TOLERANCE_MS (100)     the stall of the open model that keeps the rate (lib/write-state.js, stallTolerance)
 //   WRITES_RESULT                     the file of the result (JSON), e.g. /out/writes.json
+//   WRITE_SNAPSHOT                    the initial values of writes-snapshot.js (e.g. /w/initial.json): the sample is theirs, and the
+//                                     run writes nothing unless every variant still has them (docs/features/perf-writes/spec.md, R5)
+//   WRITE_RESTORE (0)                 1: after the check, set every variant back to the initial values of WRITE_SNAPSHOT and check the
+//                                     database and the index (R6, R8; lib/restore.js), the result in RESTORE_RESULT
+//   RESTORE_RESULT                    the file of the result of the restore (JSON), e.g. /out/restore.json
+//   WRITE_LOGOUT (0)                  1: log the panel session out at the end (R3); not for a token copied from a browser, whose
+//                                     session it would end
 //   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN   lib/admin.js
 //
 // Exit code (k6): 0 a measurement at the rate whose check passed; 99 no such measurement (lib/write-state.js, runVerdict: a write
@@ -33,13 +41,16 @@
 // a refused write; a mismatch of the index; an error of the run such as a variant query beyond the window or through a cache or a
 // token that cannot be renewed; a consistency check that did not finish); 107 the run could not start (no or a refused token, the
 // API or Keycloak not answering, an empty sample, settings out of range); 105 interrupted. Every case says why, and the result has
-// the verdict with its reasons.
+// the verdict with its reasons. With WRITE_RESTORE the restore runs also after a failed run, and a restore that is not complete
+// (restore_passed) is 99 too; the variants left and why are in the log and RESTORE_RESULT, and writes-restore.js resumes it.
 import http from 'k6/http';
 import { Counter, Gauge, Trend } from 'k6/metrics';
-import { PanelSession, apiParams, apiUrl, getJson } from './lib/admin.js';
+import { PanelSession, apiParams, apiUrl, logout } from './lib/admin.js';
 import { number, text } from './lib/env.js';
+import { loadSnapshot, readStates, recordRestore, restoreAndCheck, restoreBudgetSeconds, restorePending, restoreResult } from './lib/restore.js';
+import { differences } from './lib/restore-state.js';
 import { find } from './lib/variant-query.js';
-import { INDEX_DIFFERS, discoverSample, sampleSettings, share } from './lib/write-sample.js';
+import { INDEX_DIFFERS, requireAdministrator, sampleSettings, sampleVariants, share } from './lib/write-sample.js';
 import {
   afterPriceChange,
   afterReceipt,
@@ -78,6 +89,22 @@ const tolerance = settings.sendToleranceMs;
 const stallSetting = text('WRITE_STALL_TOLERANCE_MS', '');
 settings.stallToleranceMs = stallTolerance(stallSetting === '' ? undefined : number('WRITE_STALL_TOLERANCE_MS'));
 const resultFile = text('WRITES_RESULT', '');
+const flag = (name) => {
+  const value = text(name, '0');
+  if (value !== '0' && value !== '1') {
+    throw new Error(`${name} must be 0 or 1, got '${value}'`);
+  }
+  return value === '1';
+};
+const snapshotFile = text('WRITE_SNAPSHOT', '');
+// Read in the init context (open): a file that is missing or not complete stops the run before it starts.
+const snapshot = snapshotFile === '' ? null : loadSnapshot(snapshotFile);
+settings.restore = flag('WRITE_RESTORE');
+settings.logout = flag('WRITE_LOGOUT');
+if (settings.restore && snapshot === null) {
+  throw new Error('WRITE_RESTORE=1 needs WRITE_SNAPSHOT: the initial values to restore');
+}
+const restoreFile = text('RESTORE_RESULT', '');
 
 const sent = new Counter('writes_sent');
 const changes = new Counter('changes_made');
@@ -112,8 +139,14 @@ const queryErrors = new Counter('query_errors');
 const finished = new Gauge('run_finished');
 const writeSeconds = new Gauge('write_phase_seconds');
 
-// The writes and the check finish within this; the setup reads a bounded number of products.
-const maxSeconds = settings.seconds + settings.freshnessTimeoutSeconds + settings.writeTimeoutSeconds + settings.checkTimeoutSeconds + 300;
+// The writes, the check and the restore finish within this; the setup reads a bounded number of products.
+const maxSeconds =
+  settings.seconds +
+  settings.freshnessTimeoutSeconds +
+  settings.writeTimeoutSeconds +
+  settings.checkTimeoutSeconds +
+  300 +
+  (settings.restore ? restoreBudgetSeconds(snapshot.variants.length, settings.checkTimeoutSeconds) : 0);
 
 export const options = {
   scenarios: { writes: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: `${maxSeconds}s` } },
@@ -146,27 +179,42 @@ export const options = {
     'token_renewals{kind:background}': [],
     'token_renewals{kind:blocking}': [],
     ...Object.fromEntries(LAG_BUCKET_NAMES.map((bucket) => [`send_lag_bucket{bucket:${bucket}}`, []])),
+    ...(settings.restore ? { restore_passed: ['value==1'] } : {}),
   },
 };
 
+// The variants of the snapshot as the sample, after the check that each still has its initial values (R5): anything else stops the
+// run before its first write.
+function snapshotSample(session) {
+  const states = readStates(session, snapshot.variants);
+  const problems = [];
+  const variants = snapshot.variants.map((variant) => {
+    const state = states.get(variant.variantId);
+    if (state.error) {
+      problems.push(`variant ${variant.variantId}: ${state.error}`);
+      return null;
+    }
+    const changed = differences(variant.initial, state);
+    if (changed.length > 0) {
+      problems.push(`variant ${variant.variantId}: ${changed.join(', ')} differ from the initial values`);
+    }
+    return { ...variant, initialPrice: variant.initial.gross, purchasable: variant.initial.purchasable, priceVersion: state.priceVersion };
+  });
+  if (problems.length > 0) {
+    throw new Error(`the sample no longer has its initial values, nothing written (take them again): ${problems.join('; ')}`);
+  }
+  console.log(`setup: the ${variants.length} variants of ${snapshotFile} (run ${snapshot.runId}) have their initial values`);
+  return variants;
+}
+
 export function setup() {
   const session = new PanelSession();
-  session.authorizationSync();
-  const me = getJson('/api/v1/admin/me', session);
-  if (!me.roles.includes('admin')) {
-    throw new Error(`the token is of '${me.username}' with the roles ${me.roles.join(', ') || '(none)'}: price changes need an administrator`);
+  requireAdministrator(session);
+  if (snapshot !== null) {
+    return { runId: snapshot.runId, variants: snapshotSample(session), skipped: {} };
   }
-  if (settings.rate > 0 && settings.size - Math.round(settings.size * settings.unstockedShare) <= settings.priceProbes) {
-    throw new Error('the open model needs purchasable variants beyond the price probes: raise WRITE_SAMPLE or lower WRITE_PRICE_PROBES');
-  }
-  const sample = discoverSample(session, settings);
-  const parts = [['price_probe', sample.probes], ['bulk', sample.bulk], ['unstocked', sample.unstocked]];
-  const variants = parts.flatMap(([part, list]) => list.map((variant) => ({ ...variant, part })));
-  console.log(
-    `setup: sample of ${variants.length} variants (${sample.bulk.length} bulk, ${sample.probes.length} price probes, ${sample.unstocked.length} without stock); left out: ${JSON.stringify(sample.skipped)}`,
-  );
-  console.log(`setup: sample ${JSON.stringify(variants.map((variant) => variant.variantId))}`);
-  return { runId: `writes-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`, variants, skipped: sample.skipped };
+  const { variants, skipped } = sampleVariants(session, settings, settings.rate);
+  return { runId: `writes-${Date.now().toString(36)}-${Math.floor(Math.random() * 1e6).toString(36)}`, variants, skipped };
 }
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(0, ms)));
@@ -532,9 +580,26 @@ class Run {
 }
 
 export default async function (data) {
-  // 0 until the check is done (threshold run_finished: a run cut off by maxDuration fails).
+  // 0 until the check is done (threshold run_finished: a run cut off by maxDuration fails), the same for the restore.
   finished.add(0);
-  await new Run(data).go();
+  if (settings.restore) {
+    restorePending();
+  }
+  const run = new Run(data);
+  try {
+    await run.go();
+  } finally {
+    try {
+      // Every write of the run has its answer here (go awaits them), so the restore reads and writes alone, synchronously.
+      if (settings.restore) {
+        recordRestore(restoreAndCheck(run.session, snapshot, settings.checkTimeoutSeconds, settings.checkPollSeconds).counts);
+      }
+    } finally {
+      if (settings.logout) {
+        logout(run.session);
+      }
+    }
+  }
 }
 
 const values = (summary, name) => (summary.metrics[name] ? summary.metrics[name].values : {});
@@ -654,6 +719,13 @@ export function handleSummary(summary) {
   const out = { stdout: text };
   if (resultFile !== '') {
     out[resultFile] = JSON.stringify(result, null, 2);
+  }
+  if (settings.restore) {
+    const restore = restoreResult(summary, snapshotFile, snapshot.runId);
+    out.stdout += `restore: ${restore.verdict.passed ? 'every variant at its initial values in the database and the index' : `NOT COMPLETE: ${restore.verdict.reasons.join('; ')}; resume it with writes-restore.js and a new token`}\n`;
+    if (restoreFile !== '') {
+      out[restoreFile] = JSON.stringify(restore, null, 2);
+    }
   }
   return out;
 }

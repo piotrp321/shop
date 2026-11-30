@@ -5,9 +5,10 @@
 // Synchronous requests: it runs when no write of the run is in flight.
 import { sleep } from 'k6';
 import http from 'k6/http';
+import { Gauge } from 'k6/metrics';
 import { apiParams, apiUrl, getJson } from './admin.js';
 import { findSync } from './variant-query.js';
-import { differences, indexAgreement, restoreSteps, variantState } from './restore-state.js';
+import { differences, indexAgreement, restoreSteps, restoreVerdict, snapshotProblems, variantState } from './restore-state.js';
 
 const OFFERS_AT_ONCE = 48;
 // The problem of a price change of a variant in an active promotion: 409 whatever the version (PriceLockedByPromotion::TYPE).
@@ -111,7 +112,13 @@ export function restoreVariant(session, variant, runId) {
       break;
     }
     for (const step of plan.steps) {
-      const res = send(session, variant, step, runId);
+      let res;
+      try {
+        res = send(session, variant, step, runId);
+      } catch (error) {
+        // The token cannot be renewed: no write can be sent any more.
+        return { outcome: 'failed', detail: `${step.action} not sent: ${error.message}` };
+      }
       if (res.status >= 200 && res.status < 300) {
         wrote = true;
         continue;
@@ -210,4 +217,65 @@ export function restoreAndCheck(session, snapshot, timeoutSeconds, pollSeconds) 
     `restore: ${counts.restored} restored, ${counts.unchanged} already at the initial values, ${counts.blocked} blocked, ${counts.failed} failed; check: ${counts.databaseMismatches} database and ${counts.indexMismatches} index mismatches, ${counts.errors} errors`,
   );
   return { counts, variants };
+}
+
+// The snapshot of writes-snapshot.js read from its file in the init context (open), or an error that says what is wrong with it.
+export function loadSnapshot(path) {
+  let content;
+  try {
+    content = open(path);
+  } catch (error) {
+    throw new Error(`the initial values ${path} cannot be read: ${error.message}`);
+  }
+  let snapshot;
+  try {
+    snapshot = JSON.parse(content);
+  } catch (error) {
+    throw new Error(`the initial values ${path} are not JSON: ${error.message}`);
+  }
+  const problems = snapshotProblems(snapshot);
+  if (problems.length > 0) {
+    throw new Error(`the initial values ${path} cannot be restored from: ${problems.join('; ')}`);
+  }
+  return snapshot;
+}
+
+// The time the restore and its check may take at most: the final check plus the attempts of every variant (their pauses add up to
+// 15 s) and its reads.
+export function restoreBudgetSeconds(variants, checkTimeoutSeconds) {
+  return checkTimeoutSeconds + 30 * variants;
+}
+
+// The counts of the restore (restore-state.js, restoreVerdict) as gauges, so handleSummary can write them; restore_passed is the
+// verdict (a threshold of the scripts that restore).
+const COUNTS = ['variants', 'restored', 'unchanged', 'blocked', 'failed', 'databaseMismatches', 'indexMismatches', 'errors'];
+const metricOf = (name) => `restore_${name.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`)}`;
+const gauges = Object.fromEntries(COUNTS.map((name) => [name, new Gauge(metricOf(name))]));
+const passed = new Gauge('restore_passed');
+
+export function recordRestore(counts) {
+  for (const name of COUNTS) {
+    gauges[name].add(counts[name]);
+  }
+  passed.add(restoreVerdict(counts).passed ? 1 : 0);
+}
+
+// Restore not done (the run ended before): restore_passed 0 from the start, so a run cut off fails its threshold.
+export function restorePending() {
+  passed.add(0);
+}
+
+// The result of the restore from the summary of k6: the counts, the verdict and the snapshot it was restored from; null counts when
+// the restore did not run to its end.
+export function restoreResult(summary, snapshotPath, runId) {
+  const metric = (name) => (summary.metrics[name] && summary.metrics[name].values.value !== undefined ? summary.metrics[name].values.value : undefined);
+  const counts = Object.fromEntries(COUNTS.map((name) => [name, metric(metricOf(name))]));
+  const ran = COUNTS.every((name) => counts[name] !== undefined);
+  return {
+    runId,
+    snapshot: snapshotPath,
+    finished: ran,
+    counts: ran ? counts : null,
+    verdict: ran ? restoreVerdict(counts) : { passed: false, reasons: ['the restore did not run to its end (interrupted, or the run stopped before it)'] },
+  };
 }

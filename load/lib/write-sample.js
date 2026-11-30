@@ -218,3 +218,27 @@ export function discoverSample(session, settings) {
   }
   return { ...chooseSample(candidates, settings, Math.random), skipped };
 }
+
+// Stops the run unless the token is of an administrator (price changes need one).
+export function requireAdministrator(session) {
+  const me = getJson('/api/v1/admin/me', session);
+  if (!me.roles.includes('admin')) {
+    throw new Error(`the token is of '${me.username}' with the roles ${me.roles.join(', ') || '(none)'}: price changes need an administrator`);
+  }
+}
+
+// The sample as one list of variants, each with its part (price_probe, bulk, unstocked), and the counts of the variants left out.
+// `rate` is WRITE_RATE: the open model needs purchasable variants beyond the price probes.
+export function sampleVariants(session, settings, rate) {
+  if (rate > 0 && settings.size - Math.round(settings.size * settings.unstockedShare) <= settings.priceProbes) {
+    throw new Error('the open model needs purchasable variants beyond the price probes: raise WRITE_SAMPLE or lower WRITE_PRICE_PROBES');
+  }
+  const sample = discoverSample(session, settings);
+  const parts = [['price_probe', sample.probes], ['bulk', sample.bulk], ['unstocked', sample.unstocked]];
+  const variants = parts.flatMap(([part, list]) => list.map((variant) => ({ ...variant, part })));
+  console.log(
+    `setup: sample of ${variants.length} variants (${sample.bulk.length} bulk, ${sample.probes.length} price probes, ${sample.unstocked.length} without stock); left out: ${JSON.stringify(sample.skipped)}`,
+  );
+  console.log(`setup: sample ${JSON.stringify(variants.map((variant) => variant.variantId))}`);
+  return { variants, skipped: sample.skipped };
+}
