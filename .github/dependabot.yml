@@ -1,3 +1,4 @@
+# Every update goes to `develop`, where `quick` gates it (a pull request into main is the promotion candidate only).
 # Version updates of the container images only, once a week, one grouped PR per ecosystem. Composer, npm and GitHub
 # Actions get no version updates: vulnerable packages and actions come from Dependabot alerts and security updates
 # (repository settings). The Playwright image of e2e/Dockerfile is not listed: its version must equal @playwright/test
@@ -6,6 +7,7 @@
 version: 2
 updates:
   - package-ecosystem: docker
+    target-branch: develop
     directories:
       - /apps/api
       - /apps/store
@@ -19,6 +21,7 @@ updates:
           - "*"
 
   - package-ecosystem: docker-compose
+    target-branch: develop
     directory: /infra
     schedule:
       interval: weekly
