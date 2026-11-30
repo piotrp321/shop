@@ -1,10 +1,10 @@
 # The checks of the store on the full stack with the production build that the standard CI (ci.yml) does not run: the
 # Lighthouse measurement of three pages and the check that the ISR cache stays in memory (`make store-checks`,
-# docs/features/ci-duration/spec.md, D12).
+# docs/features/ci/spec.md).
 #
 #   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing check blocks the deployment.
 #   workflow_dispatch   on demand: gh workflow run store-checks.yml --ref <branch>.
-#   pull_request        only when this file changes (the rehearsal of the change itself).
+#   Nothing starts on a pull request; a change of this file is rehearsed with the manual run.
 #
 # Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
 # It only reads the registry (a deployment must not need more): an image that is not there is built by compose in the job.
@@ -12,10 +12,6 @@
 name: Store checks
 
 on:
-  # A change of this file is rehearsed on its own pull request; no other change runs the checks.
-  pull_request:
-    paths:
-      - '.github/workflows/store-checks.yml'
   workflow_call:
   workflow_dispatch:
 

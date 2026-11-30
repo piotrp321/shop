@@ -360,6 +360,10 @@ publicznej, wejścia albo limitów.
   domyślną wartością `RateLimit::ROUTE_DEFAULT`, a klucz `RateLimit::KEY_ROUTE_DEFAULT`; nowa trasa z limitem ma 429
   w OpenAPI. Redis niedostępny: żądanie przechodzi bez limitu (fail open, D7). Adres klienta bierze wyłącznie
   `ClientIp::of(Request)`.
+  Blokady i liczniki mają jedno trwałe połączenie bez `lazy` (`rate_limiter.redis_connection`, jedno na wątek
+  FrankenPHP; `docs/features/api-runtime/spec.md`, R4). Nowe użycie Redisa w API bierze tę usługę albo ten sam DSN
+  (`rate_limiter.redis_dsn`), nigdy własny DSN trwały z innymi timeoutami: połączenie wzięte z puli phpredis ma
+  timeouty DSN, który je otworzył.
   Kontener testów ma `APP_DEBUG=0`, więc po zmianie konfiguracji lokalnie usuń `var/cache/test*`.
 - Każda nowa publiczna trasa zapisu bez logowania dostaje limiter (`RateLimit::ROUTE_DEFAULT`, wartości `prod`, `dev` i `test`) i test prób obejścia.
 - Nagłówki bezpieczeństwa API ustawia `SecurityHeadersSubscriber` na każdej odpowiedzi; HSTS należy do ingressu
@@ -405,7 +409,7 @@ publicznej, wejścia albo limitów.
 - Logi przez Monolog w JSON. Correlation ID: `docs/features/hardening/spec.md` (D9); źródłem prawdy jest kod w `src/Shared/Infrastructure/Observability`.
 - Sentry (`docs/features/sentry/spec.md`, `config/packages/sentry.yaml`):
   - Jeden kanał na źródło, jeden błąd to jedno zdarzenie: HTTP zgłasza `ServerErrorReporter` tylko dla statusu ≥ 500
-    z `ExceptionStatus`, konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
+    z `ExceptionStatus` i nigdy `TryAgainLater` (503 z `Retry-After`; przyczyna jest zdarzeniem w logu), konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
     jawne logi aplikacji od `error` handler `sentry` w `monolog.yaml`. Nowe zgłaszanie do Sentry idzie jednym z tych
     kanałów, nie obok.
   - Nowy format danych klienta w logach albo wyjątkach wymaga wzorca w `SentryEventFilter::MASKS` i w Alloy

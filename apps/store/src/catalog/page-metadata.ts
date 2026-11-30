@@ -14,23 +14,34 @@ function pageAfterFirst(raw: string | undefined): number | undefined {
 
 const NOINDEX_FOLLOW = { index: false, follow: true } as const;
 
+const pageSuffix = (page: number) => (page > 1 ? ` – strona ${page}` : "");
+
+const describe = (subject: string | undefined) => (subject ? `Produkty z kategorii ${subject} w sklepie ${STORE_NAME}.` : `Wszystkie produkty w sklepie ${STORE_NAME}.`);
+
 /**
  * Title, description, robots and canonical address shared by the listing pages. An invalid filter and an empty page
  * beyond the range are `noindex`. `subject` is the category name, or `undefined` for the whole catalogue. A refined
  * listing (a sort or a filter in the address) is `noindex, follow` and its canonical address is the plain listing, so
  * `canonical` is the address without the page then.
  */
-function listingMetadata(catalog: Listing, subject: string | undefined, canonical: string, refined: boolean): Metadata {
+function listingMetadata(catalog: Listing, subject: string | undefined, canonical: string, refined: boolean, requestedPage: number | undefined): Metadata {
   const alternates = { canonical };
 
   if (catalog.kind === "invalid-filter") {
     return { title: `Nieprawidłowy filtr | ${STORE_NAME}`, alternates, robots: { index: false } };
   }
 
+  if (catalog.kind === "unavailable") {
+    // The page of the listing that cannot load its products now (R3 of overload-protection): its own title and address,
+    // indexed like the listing, so a crawler that meets it keeps the page.
+    const metadata = { title: `${subject ?? "Wszystkie produkty"}${pageSuffix(requestedPage ?? 1)} | ${STORE_NAME}`, description: describe(subject), alternates };
+    return refined ? { ...metadata, robots: NOINDEX_FOLLOW } : metadata;
+  }
+
   const { page, items } = catalog.products;
   const metadata: Metadata = {
-    title: `${subject ?? "Wszystkie produkty"}${page > 1 ? ` – strona ${page}` : ""} | ${STORE_NAME}`,
-    description: subject ? `Produkty z kategorii ${subject} w sklepie ${STORE_NAME}.` : `Wszystkie produkty w sklepie ${STORE_NAME}.`,
+    title: `${subject ?? "Wszystkie produkty"}${pageSuffix(page)} | ${STORE_NAME}`,
+    description: describe(subject),
     alternates,
   };
   if (refined) return { ...metadata, robots: NOINDEX_FOLLOW };
@@ -46,7 +57,7 @@ export function buildCatalogMetadata(catalog: Listing, query: { category?: strin
   const refined = query.refined === true;
   const page = refined ? undefined : pageAfterFirst(query.page);
   const rejected = catalog.kind === "invalid-filter" && query.category ? `/?${new URLSearchParams({ category: query.category, ...(page ? { page: String(page) } : {}) })}` : null;
-  return listingMetadata(catalog, undefined, new URL(rejected ?? catalogHref({ page }), storeUrl).toString(), refined);
+  return listingMetadata(catalog, undefined, new URL(rejected ?? catalogHref({ page }), storeUrl).toString(), refined, page);
 }
 
 /**
@@ -56,7 +67,7 @@ export function buildCatalogMetadata(catalog: Listing, query: { category?: strin
  */
 export function buildCategoryMetadata(catalog: Listing, category: { name: string; path: string }, rawPage: string | undefined, storeUrl: string, refined = false): Metadata {
   const page = refined ? undefined : pageAfterFirst(rawPage);
-  return listingMetadata(catalog, category.name, new URL(categoryHref(category.path, page), storeUrl).toString(), refined);
+  return listingMetadata(catalog, category.name, new URL(categoryHref(category.path, page), storeUrl).toString(), refined, page);
 }
 
 /**
@@ -70,9 +81,9 @@ export function buildSearchMetadata(result: Listing | { kind: "short-phrase" }, 
   if (result.kind === "short-phrase" || phrase === undefined) {
     return { title: `Wyszukiwanie | ${STORE_NAME}`, robots: NOINDEX_FOLLOW };
   }
-  const { page } = result.products;
+  const page = result.kind === "ok" ? result.products.page : 1;
   return {
-    title: `Wyniki dla „${phrase}”${page > 1 ? ` – strona ${page}` : ""} | ${STORE_NAME}`,
+    title: `Wyniki dla „${phrase}”${pageSuffix(page)} | ${STORE_NAME}`,
     description: `Wyniki wyszukiwania w sklepie ${STORE_NAME}.`,
     robots: NOINDEX_FOLLOW,
   };
