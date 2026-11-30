@@ -128,11 +128,9 @@ case "$cron_min_free" in "" | *[!0-9]*) refuse "the CronJob demo-data has no --m
 # The generator replaces the data: only the revision whose full suites passed (a deployment runs them, so a deployed revision
 # has). Not for the seed, which does not use the generator.
 if [ "$profile" != seed ]; then
-  printf '%s\n' "$cron_revision" | grep -Eqx '[0-9a-f]{40}' ||
-    refuse "the image of the CronJob demo-data has no commit sha as its tag ('$cron_revision'): cannot tell which revision runs"
   # shellcheck disable=SC2086 # the command and its arguments, split on spaces
   ${GENERATE_VERIFY:-sh "$TOOLS_REPO/.github/scripts/demo-data-verified.sh"} "$cron_revision" ||
-    refuse "the full demo data suites are not verified for the deployed revision $cron_revision (the message above says how)"
+    refuse "the full demo data suites are not verified for the deployed revision '$cron_revision' (the image tag of the CronJob must be a commit sha; the message above says how)"
 fi
 
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"

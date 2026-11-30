@@ -100,8 +100,7 @@ jobs:
   #                    RabbitMQ, Elasticsearch, Keycloak, Redis and Mailpit; the step summary of each lists its slowest
   #                    tests and classes. `functional` also runs the group demo-data-smoke of the demo data generator;
   #                    its full suites (`demo-data`, `demo-data-orders`) run before a deployment and on demand
-  #                    (demo-data.yml)
-  #                    (.github/scripts/junit-slowest.py)
+  #                    (demo-data.yml); (.github/scripts/junit-slowest.py)
   # The parts are not named `checks`: the required check of that name is the job below. When the parts end far apart,
   # move work between them (the api parts by test directory: the suites of apps/api/phpunit.dist.xml).
   checks-part:

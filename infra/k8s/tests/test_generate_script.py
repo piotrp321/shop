@@ -492,7 +492,7 @@ class Refusals(Case):
         cluster = self.cluster()
         result = cluster.run(GENERATE_VERIFY="false")
         self.assert_unchanged(cluster, result)
-        self.assertIn("not verified for the deployed revision " + "a" * 40, result.stderr)
+        self.assertIn("not verified for the deployed revision '" + "a" * 40, result.stderr)
 
     def test_the_verification_gets_the_revision_of_the_image_of_the_cronjob(self):
         cluster = self.cluster()
@@ -507,9 +507,9 @@ class Refusals(Case):
         for image in ("ghcr.io/piotrp321/shop-api:latest", "ghcr.io/piotrp321/shop-api", "ghcr.io/piotrp321/shop-api@sha256:" + "b" * 64):
             with self.subTest(image=image):
                 cluster = self.cluster(cronjobs={**crons, "demo-data": dict(crons["demo-data"], image=image)})
-                result = cluster.run(GENERATE_VERIFY="true")
+                result = cluster.run(GENERATE_VERIFY=None)  # the real script: it refuses a tag that is not a commit
                 self.assert_unchanged(cluster, result)
-                self.assertIn("no commit sha as its tag", result.stderr)
+                self.assertIn("is not a full commit sha", result.stderr)
 
     def test_the_seed_does_not_need_the_verification(self):
         cluster = self.cluster()
