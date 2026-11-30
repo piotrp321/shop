@@ -6,6 +6,7 @@ namespace App\Catalog\UI\Http;
 
 use App\Catalog\Application\Query\ListProducts;
 use App\Catalog\Application\Query\ProductListItem;
+use App\Catalog\Application\Query\ProductListUnavailable;
 use App\Catalog\Application\Query\ProductPage;
 use App\Catalog\Application\Search\ProductSort;
 use App\Catalog\Application\Search\SearchUnavailable;
@@ -17,7 +18,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
@@ -95,8 +95,9 @@ final class ListProductsController
             ),
             new OA\Response(
                 response: 503,
-                description: 'The search service is unavailable, or a token was sent and the keys of its issuer cannot be fetched '
-                    .'(problem details without technical details).',
+                description: 'The search service is unavailable or busy (problem details with a `detail` for the client and '
+                    .'`Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).',
+                headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only when the search is unavailable or busy).', schema: new OA\Schema(type: 'integer', minimum: 1))],
                 content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
             ),
         ],
@@ -123,10 +124,11 @@ final class ListProductsController
                 null === $query->sort ? null : ProductSort::from($query->sort),
             ));
         } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; only a transient search failure becomes a 503.
+            // The sync bus wraps the handler's exception; only a transient search failure becomes a 503 with Retry-After
+            // (spec overload-protection, R2), already logged as `search_unavailable` by the search.
             $wrapped = $failure->getWrappedExceptions();
             if (1 === \count($wrapped) && reset($wrapped) instanceof SearchUnavailable) {
-                throw new ServiceUnavailableHttpException(previous: $failure);
+                throw new ProductListUnavailable($failure);
             }
 
             throw $failure;

@@ -1,0 +1,12 @@
+{
+	admin off
+	auto_https off
+	frankenphp {
+		num_threads 1
+		php_ini redis.pconnect.pooling_enabled 0
+	}
+}
+:80 {
+	root * /r
+	php_server
+}

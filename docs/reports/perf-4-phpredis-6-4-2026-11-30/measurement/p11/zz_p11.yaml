@@ -1,0 +1,4 @@
+# P11 only: a read timeout above max_execution_time (1 s, Caddyfile), so the fatal error ends the request while the
+# reply of Redis is pending (Redis paused).
+parameters:
+    rate_limiter.redis_dsn: 'redis://%env(REDIS_HOST)%:6379?timeout=1&read_timeout=5&persistent=1'

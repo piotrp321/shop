@@ -1,0 +1,25 @@
+== start 16:34 IMG=perf4b-api-redis640:rc1
+persist-raw: client=11 pooling=1 tid=1 zts=1
+persist-raw: client=11 pooling=1 tid=1 zts=1
+persist-raw: client=11 pooling=1 tid=1 zts=1
+persist-sym: client=11 pooling=1 tid=1 zts=1
+persist-sym: client=11 pooling=1 tid=1 zts=1
+persist-sym: client=11 pooling=1 tid=1 zts=1
+healthy-shared-rp1-pdo-persistent | q=pdo=persistent&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=17 clients_after=17 |  ✓ ok; ✓ closed; http_reqs......................: 447392 7456.194335/s;
+healthy-shared-rp1-pdo-persistent-b | q=pdo=persistent&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=17 clients_after=17 |  ✓ ok; ✓ closed; http_reqs......................: 470928 7848.338763/s;
+healthy-shared-rp0-pdo-persistent | q=pdo=persistent&host=redis&m=shared&rp=0 | state=running 0 zend_mm_heap=0 | redis_new_conns=28232 clients_after=1 |  ✓ ok; ✗ closed; ↳ 14% — ✓ 28231 / ✗ 168579; http_reqs......................: 196810 3279.689087/s;
+control-lazy-pdo-persistent | q=pdo=persistent&host=pg&m=both | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✓ closed; http_reqs......................: 583983 6488.498283/s;
+refused-shared-rp1-pdo-persistent-1 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 776654; http_reqs......................: 776654 8628.746913/s;
+refused-shared-rp1-pdo-persistent-2 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 687388; http_reqs......................: 687388 7637.17252/s;
+refused-shared-rp1-pdo-persistent-3 | q=pdo=persistent&host=pg&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=1 clients_after=1 |  ✓ ok; ✗ closed; ↳ 0% — ✓ 0 / ✗ 791490; http_reqs......................: 791490 8793.851337/s;
+use1: ok client=28296
+ [200]
+die:  [500]
+use2: ok client=28296
+ [200]
+use3: ok client=28296
+ [200]
+state=running log: 1
+restart-shared-rp1 | q=pdo=persistent&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=-28270 clients_after=17 |  ✓ ok; ✗ closed; ↳ 99% — ✓ 376767 / ✗ 259; http_reqs......................: 377026 6282.986494/s;
+pause-shared-rp1 | q=pdo=persistent&host=redis&m=shared&rp=1 | state=running 0 zend_mm_heap=0 | redis_new_conns=177 clients_after=17 |  ✓ ok; ✗ closed; ↳ 99% — ✓ 381513 / ✗ 149; http_reqs......................: 381662 6358.249815/s;
+== end 16:46
