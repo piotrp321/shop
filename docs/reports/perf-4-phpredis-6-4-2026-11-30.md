@@ -47,7 +47,7 @@ obrazie gałęzi). Raport rozdziela **obserwacje** (zmierzone albo odczytane z k
 
 ## 3. Eksperyment na izolowanym obrazie (przed zmianą zależności)
 
-Obraz prototypu PERF-4 (`ca64acce`) z podmienionym `redis.so` (`experiment/Dockerfile.phpredis-6.4.0RC1`), skrypty
+Obraz prototypu PERF-4 (`ca64acce`) z podmienionym `redis.so` (`experiment/Containerfile.phpredis-6.4.0RC1`), skrypty
 z samymi zależnościami (`experiment/r3.php`–`r8.php`), FrankenPHP 16 wątków albo 1 wątek. 16:13–16:52.
 
 | Przypadek | 6.3.0 | 6.4.0RC1 |
