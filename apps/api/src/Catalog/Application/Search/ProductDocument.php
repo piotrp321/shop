@@ -21,6 +21,10 @@ final readonly class ProductDocument
      * @param list<string>                         $categoryNames       the names of the product's categories and all their ancestors
      * @param list<VariantDocument>                $variants            in Catalog's order
      * @param int|null                             $fromGross           the "from" price of the offer in grosze, null without a purchasable variant
+     * @param int                                  $updatedAt           catalog_product.updated_at in microseconds since the epoch, the sort of the admin
+     *                                                                  list; 0 for a document read from an index built before the field existed
+     * @param int                                  $productVersion      catalog_product.version: rises with every write of the product, so a document with a
+     *                                                                  version not lower than that of a write contains it; 0 as for $updatedAt
      */
     public function __construct(
         public string $id,
@@ -37,6 +41,8 @@ final readonly class ProductDocument
         public array $variants,
         public ?int $fromGross,
         public ProductStatus $status,
+        public int $updatedAt = 0,
+        public int $productVersion = 0,
     ) {
     }
 }

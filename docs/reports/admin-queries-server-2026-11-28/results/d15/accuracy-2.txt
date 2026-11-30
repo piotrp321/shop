@@ -1,0 +1,41 @@
+'Świt'         pg   102787 | keyword   102787 =set ok | wildcard   102787 =set ok | ngram   102787 =set ok
+'świt'         pg   102787 | keyword   102787 =set ok | wildcard   102787 =set ok | ngram   102787 =set ok
+'ŚWIT'         pg   102787 | keyword   102787 =set ok | wildcard   102787 =set ok | ngram   102787 =set ok
+'Źr'           pg   103196 | keyword   103196 =set ok | wildcard   103196 =set ok | ngram   103196 =set ok
+'źr'           pg   103196 | keyword   103196 =set ok | wildcard   103196 =set ok | ngram   103196 =set ok
+'óg'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'ęż'           pg    43118 | keyword    43118 =set ok | wildcard    43118 =set ok | ngram    43118 =set ok
+'żo'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'Ża'           pg   145821 | keyword   145821 =set ok | wildcard   145821 =set ok | ngram   145821 =set ok
+'ńc'           pg    86157 | keyword    86157 =set ok | wildcard    86157 =set ok | ngram    86157 =set ok
+'ąż'           pg    86054 | keyword    86054 =set ok | wildcard    86054 =set ok | ngram    86054 =set ok
+'Ła'           pg   375718 | keyword   375718 = ok | wildcard   375718 = ok | ngram   375718 = ok
+'łą'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'ółk'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'ż '           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+' Ż'           pg   494102 | keyword   494102 = ok | wildcard   494102 = ok | ngram   494102 = ok
+'45'           pg   713807 | keyword   713807 = ok | wildcard   713807 = ok | ngram   713807 = ok
+'70'           pg   714491 | keyword   714491 = ok | wildcard   714491 = ok | ngram   714491 = ok
+'0 '           pg  2999825 | keyword  2999825 = ok | wildcard  2999825 = ok | ngram  2999825 = ok
+'a 4'          pg   412524 | keyword   412524 = ok | wildcard   412524 = ok | ngram   412524 = ok
+'ia 4'         pg    14611 | keyword    14611 =set ok | wildcard    14611 =set ok | ngram    14611 =set ok
+'Kwarc 4'      pg    14916 | keyword    14916 =set ok | wildcard    14916 =set ok | ngram    14916 =set ok
+'e K'          pg   216567 | keyword   216567 = ok | wildcard   216567 = ok | ngram   216567 = ok
+'ka K'         pg    53407 | keyword    53407 =set ok | wildcard    53407 =set ok | ngram    53407 =set ok
+'owe K'        pg   170453 | keyword   170453 =set ok | wildcard   170453 =set ok | ngram   170453 =set ok
+'Halmiten'     pg    29923 | keyword    29923 =set ok | wildcard    29923 =set ok | ngram    29923 =set ok
+'halmiten świt' pg      305 | keyword      305 =set ok | wildcard      305 =set ok | ngram      305 =set ok
+'Halmiten Świt' pg      305 | keyword      305 =set ok | wildcard      305 =set ok | ngram      305 =set ok
+'HALMITEN ŚWIT 700' pg       26 | keyword       26 =set ok | wildcard       26 =set ok | ngram       26 =set ok
+'Gogle narciarskie Halmiten Świt 700' pg        7 | keyword        7 =set ok | wildcard        7 =set ok | ngram        7 =set ok
+'narciarskie Halmiten Świt 7' pg       10 | keyword       10 =set ok | wildcard       10 =set ok | ngram       10 =set ok
+'Zapięcie rowerowe Sorroven' pg     2059 | keyword     2059 =set ok | wildcard     2059 =set ok | ngram     2059 =set ok
+'Wiosło kajakowe Kalnela Brzeg 450' pg        2 | keyword        2 =set ok | wildcard        2 =set ok | ngram        2 =set ok
+'iosło kajakowe Kalnela Brze' pg       29 | keyword       29 =set ok | wildcard       29 =set ok | ngram       29 =set ok
+'ee'           pg        2 | keyword        2 =set ok | wildcard        2 =set ok | ngram        2 =set ok
+'aaa'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'kaka'         pg    86232 | keyword    86232 =set ok | wildcard    86232 =set ok | ngram    86232 =set ok
+'anan'         pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+walk Zapięcie rowerowe Sorroven keyword: 80 pages, 2059 ids, 2059 distinct, pg 2059
+walk Zapięcie rowerowe Sorroven wildcard: 80 pages, 2059 ids, 2059 distinct, pg 2059
+walk Zapięcie rowerowe Sorroven ngram: 80 pages, 2059 ids, 2059 distinct, pg 2059

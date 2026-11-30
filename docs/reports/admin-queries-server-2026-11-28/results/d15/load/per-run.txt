@@ -1,0 +1,8 @@
+run 1 shop only cpu cores ES 0.60 API 0.37 store 0.00 PG 0.18 | ES psi cpu max 0.2% heap max 93% file max 5.20 GiB oom 0 | noise outside stack median 23.0% max 180.0%
+run 2 shop only cpu cores ES 0.78 API 0.38 store 0.01 PG 0.18 | ES psi cpu max 0.2% heap max 93% file max 5.20 GiB oom 0 | noise outside stack median 14.0% max 97.0%
+run 3 keyword   cpu cores ES 7.08 API 0.39 store 0.00 PG 0.19 | ES psi cpu max 29.0% heap max 80% file max 5.20 GiB oom 0 | noise outside stack median 22.0% max 128.0%
+run 4 shop only cpu cores ES 0.54 API 0.37 store 0.00 PG 0.18 | ES psi cpu max 0.1% heap max 94% file max 5.20 GiB oom 0 | noise outside stack median 21.0% max 178.0%
+run 5 wildcard  cpu cores ES 6.14 API 0.42 store 0.00 PG 0.22 | ES psi cpu max 25.9% heap max 77% file max 5.20 GiB oom 0 | noise outside stack median 40.0% max 178.0%
+run 6 shop only cpu cores ES 0.52 API 0.37 store 0.00 PG 0.19 | ES psi cpu max 0.1% heap max 94% file max 5.20 GiB oom 0 | noise outside stack median 16.0% max 145.0%
+run 7 ngram     cpu cores ES 5.88 API 0.41 store 0.00 PG 0.21 | ES psi cpu max 26.8% heap max 92% file max 5.20 GiB oom 0 | noise outside stack median 41.0% max 163.0%
+run 8 shop only cpu cores ES 0.53 API 0.36 store 0.00 PG 0.18 | ES psi cpu max 0.1% heap max 94% file max 5.20 GiB oom 0 | noise outside stack median 24.0% max 146.0%

@@ -173,7 +173,7 @@ panelu, eksportów, generatora, indeksowania ani zadań asynchronicznych i nie o
   przekracza limitu, a instrukcja czekająca na blokadę kończy się tym samym limitem.
 - Wartość 3 s: powyżej maksimum W7 z zapasem i powyżej 2,5 × najdłuższe `max_exec_time` ścieżek sklepu W3–W6 (≤ 4 ms na
   `medium`, [`runtime-config-baseline-2026-11-27.md`](../../reports/runtime-config-baseline-2026-11-27.md) §5.3). Wartość
-  wyjątku 90 s to limit jednej instrukcji, nie żądania: żądanie może wykonać kilka instrukcji z limitem (lista produktów
+  wyjątku 90 s to limit jednej instrukcji, nie żądania: żądanie może wykonać kilka instrukcji z limitem (lista zamówień
   wykonuje dwie, stronę i licznik), więc 90 s nie gwarantuje odpowiedzi przed limitem Cloudflare (100 s), a jedynie
   ogranicza czas, przez który jedna instrukcja zajmuje połączenie i wątek. Zapytanie, którego klient już nie czeka, biegnie
   w Postgresie do swojego limitu, więc limit 0 nie zwalnia połączenia.
@@ -208,11 +208,9 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 
 | Trasa | Wyjątek | Uzasadnienie |
 |---|---|---|
-| `catalog_backoffice_products` (`GET /api/v1/admin/products`) | tak | PM: mała kategoria z `sort=name` ZM 3,07 s / SZ ok. 31 s, frazy skorelowane z sortem ZM 2,4 s / SZ ok. 24 s, frazy bez trygramu ZM 1,5 s / SZ 6,5–15 s, pod obciążeniem W7 do 5,8 s. Do pomiaru po poprawkach PERF-7 |
-| `inventory_backoffice_stock` (`GET /api/v1/admin/stock`) | tak | K: bez `level` woła to samo `SearchBackofficeProducts` co lista produktów (`QueryBusProductDirectory`), więc ma ten sam koszt; tryb `level` idzie po indeksie, ale trasa jest jedna |
-| `pricing_backoffice_prices` (`GET /api/v1/admin/prices`) | tak | K: jak wyżej (`SearchBackofficeProducts`) |
-| `ordering_backoffice_orders` (`GET /api/v1/admin/orders`) | tak | PM: `q` bez trygramu (`#!#`, `---`) skanuje całą tabelę zamówień (ZM 0,3 s, SZ 1,2–1,5 s; pod mieszanką W7 ZM do 0,83 s), więc koszt rośnie z tabelą i SZ jest powyżej 1,2 s |
-| `ordering_backoffice_customers` (`GET /api/v1/admin/customers`) | tak | PM: fragment bez trygramu skanuje `ordering_customer` (ZM 25 ms, SZ 0,22 s); mieści się w 3 s, ale koszt rośnie z tabelą (880 tys. wierszy dziś) |
+| `catalog_backoffice_products` (`GET /api/v1/admin/products`), `inventory_backoffice_stock` (`GET /api/v1/admin/stock`), `pricing_backoffice_prices` (`GET /api/v1/admin/prices`) | nie | K: strona i licznik idą z indeksu wyszukiwania (`filter`, `search_after`, `track_total_hits` 10001), reszta zapytań po id strony (`summaries`, klasy VAT, warianty, ceny i stany wariantów strony) albo po indeksie częściowym (tryb `level` stanów: `inventory_stock_item_*_stock_idx`, strona i licznik z limitem). Ścieżka awaryjna do bazy (indeks niedostępny, wolny albo starszej definicji) ma najwyżej 2 jednoczesne zapytania na całe API i limit 3 s żądania; przerwane dają 503 z `Retry-After` (`docs/features/admin-queries/spec.md`, D14) |
+| `ordering_backoffice_orders` (`GET /api/v1/admin/orders`) | tak | PM: fragment bez liter i cyfr (`#!#`, `---`) bierze kandydatów z indeksu bigramów, a pozostałe fragmenty z indeksu trygramów; koszt rośnie z liczbą trafień i długością list pozycji (fragment gęsty, np. `a.b` licznik ZM 258 ms), nie z tabelą. Wyjątek zostaje do pomiaru PERF-7-7 na `server` (przed zmianą skan dla `#!#`: SZ 1,2–1,5 s) |
+| `ordering_backoffice_customers` (`GET /api/v1/admin/customers`) | tak | PM: fragment bez liter i cyfr bierze kandydatów z indeksów bigramów, pozostałe z indeksów trygramów; koszt rośnie z liczbą trafień, nie z tabelą (przed zmianą skan `ordering_customer`: ZM 25 ms, SZ 0,22 s). Wyjątek zostaje do pomiaru PERF-7-7 na `server` |
 | `catalog_sitemap_product_chunks` (`GET /api/v1/sitemap/product-chunks`) | tak | PM: granice porcji to okno po całej tabeli produktów (M0: ZM 0,23 s, SZ ok. 2,3 s); wynik jest w cache 1 h, ale zimne wyliczenie jest skanem |
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |

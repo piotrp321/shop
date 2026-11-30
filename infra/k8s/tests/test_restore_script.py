@@ -211,10 +211,11 @@ else:
 '''
 
 AUTOMATED = {"prune": True, "selfHeal": True}
-# The CronJobs of short checks (the Redis of the limiters: 60 s, the queues of messages: 120 s, the expiry of orders: 600 s): an active Job of
-# theirs is no reason for restore to refuse (it waits for it before it scales the applications down). Every other Job is.
-CHECKS = ("rate-limit-check", "queue-check", "order-expiry")
-CRONJOBS = ("cart-purge-expired", "backup", "rate-limit-check", "queue-check", "order-expiry")
+# The CronJobs of short checks (the Redis of the limiters: 60 s, the queues of messages: 120 s, the expiry of orders: 600 s, the cut of the
+# sitemap: 1800 s): an active Job of theirs is no reason for restore to refuse (it waits for it before it scales the applications down).
+# Every other Job is.
+CHECKS = ("rate-limit-check", "queue-check", "order-expiry", "sitemap-cut")
+CRONJOBS = ("cart-purge-expired", "backup", "rate-limit-check", "queue-check", "order-expiry", "sitemap-cut")
 
 
 def initial_state(argocd=False):
@@ -235,6 +236,7 @@ def initial_state(argocd=False):
             "rate-limit-check": {"suspend": False, "deadline": 60, "env": {}},
             "queue-check": {"suspend": False, "deadline": 120, "env": {}},
             "order-expiry": {"suspend": False, "deadline": 600, "env": {}},
+            "sitemap-cut": {"suspend": False, "deadline": 1800, "env": {}},
         },
         "outcomes": [["restore-check-", "Complete", CHECK_LOG], ["restore-list-", "Complete", LIST_LOG],
                      ["backup-pre-restore-", "Complete", f"backup: snapshot with the tag pre-restore\nsnapshot {PRE_RESTORE} saved\nbackup: done\n"]],
@@ -364,7 +366,7 @@ class RestoreScriptTest(unittest.TestCase):
         before = result.stdout.split("type tak")[0]
         for part in ("9e050a3d569735e3", "2026-11-11T03:00:05+01:00", "host 0b6f1d9e-4c3a", "nightly", "revision 0123abcd", "28 migrations",
                      "12 objects", "pre-restore", "shop", "keycloak", "product-images", "Redis", "RabbitMQ", "api, worker, worker-commands, worker-indexing, store and keycloak",
-                     "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "migrate", "keycloak-config", "catalog:reindex", "purge-caches"):
+                     "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-cut", "migrate", "keycloak-config", "catalog:reindex", "purge-caches"):
             self.assertIn(part, before)
 
     def test_the_check_job_is_from_the_cronjob_restore_in_the_mode_check_and_is_removed(self):
@@ -567,14 +569,14 @@ class RestoreScriptTest(unittest.TestCase):
                          {n: c["suspend"] for n, c in cluster.state()["cronjobs"].items()})
         self.assertEqual([
             "patch cronjob cart-purge-expired", "patch cronjob backup", "patch cronjob rate-limit-check",
-            "patch cronjob queue-check", "patch cronjob order-expiry",
+            "patch cronjob queue-check", "patch cronjob order-expiry", "patch cronjob sitemap-cut",
             "scale deployment api", "scale deployment worker", "scale deployment worker-commands", "scale deployment worker-indexing", "scale deployment store",
             "scale deployment keycloak",
             "scale deployment keycloak", "rollout status deployment/keycloak",
             "scale deployment api", "scale deployment worker", "scale deployment worker-commands", "scale deployment worker-indexing",
             "scale deployment store",
             "patch cronjob cart-purge-expired", "patch cronjob backup", "patch cronjob rate-limit-check",
-            "patch cronjob queue-check", "patch cronjob order-expiry",
+            "patch cronjob queue-check", "patch cronjob order-expiry", "patch cronjob sitemap-cut",
             "rollout status deployment/api", "rollout status deployment/worker", "rollout status deployment/worker-commands",
             "rollout status deployment/worker-indexing", "rollout status deployment/store",
         ], self.changing_calls(cluster))
@@ -603,9 +605,9 @@ class RestoreScriptTest(unittest.TestCase):
                          {n: c["suspend"] for n, c in cluster.state()["cronjobs"].items()})
 
     def test_a_cronjob_that_the_deployed_chart_does_not_have_stops_the_restore_before_the_applications_are_touched(self):
-        """The chart of a revision before the CronJobs queue-check and order-expiry: kubectl fails on the first patch that finds none, the
+        """The chart of a revision before the CronJobs queue-check, order-expiry and sitemap-cut: kubectl fails on the first patch that finds none, the
         applications are not scaled down, the CronJobs that were patched stay suspended and the message says where it stopped."""
-        for missing in ("queue-check", "order-expiry"):
+        for missing in ("queue-check", "order-expiry", "sitemap-cut"):
             cluster = self.stub()
             state = cluster.state()
             del state["cronjobs"][missing]
@@ -614,7 +616,7 @@ class RestoreScriptTest(unittest.TestCase):
             self.assertEqual(1, result.returncode, missing)
             self.assertIn("step 4", result.stderr)
             self.assertIn("were not scaled down yet", result.stderr)
-            self.assertIn("queue-check and order-expiry", result.stderr)
+            self.assertIn("order-expiry and sitemap-cut", result.stderr)
             after = cluster.state()
             self.assertEqual(initial_state()["deployments"], after["deployments"], missing)
             self.assertEqual([], [c for c in map(strip_namespace, cluster.calls()) if c[0] == "scale"], missing)

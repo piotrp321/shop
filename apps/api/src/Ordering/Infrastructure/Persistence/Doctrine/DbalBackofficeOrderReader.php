@@ -20,7 +20,10 @@ use Doctrine\DBAL\ParameterType;
  * serve the sort by placement with and without the status, (total_gross, id) and (status, total_gross, id) the sort by
  * the amount; both directions of a sort read the same index, forwards or backwards, because the id follows the
  * direction of the sorted column. The partial (refund_due_at, id) of the pending refunds serves their sort, and the overdue ones (due before a moment) as a range of it; the number
- * has its unique index and the email the index on lower(email), which the condition repeats as it is; the orders of a
+ * has its unique index and the email the index on lower(email), which the condition repeats as it is; the fragment is
+ * searched in the number, the email and the name together, through the trigram index (Version20261115140000) or, for a
+ * fragment from which pg_trgm extracts no trigram, the bigram index of the same expression (Version20261129100100, see
+ * FragmentRoute); the orders of a
  * customer the partial (customer_id, placed_at DESC, id DESC) of the orders of customers, whose condition is repeated. The cursor is a
  * row comparison of the columns of the sort in its direction, so it stays an index condition. The units of an order are
  * summed from its lines (index on order_id), only for the orders of the page.
@@ -36,8 +39,8 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
     private const string REFUND_DUE_BEFORE = 'o.refund_due_at < :refund_due_before';
     private const string NUMBER = 'o.number = :number';
     private const string EMAIL = 'lower(o.email) = lower(:email)';
-    /** The expression of the index ordering_order_search_trgm_idx, which the planner recognises as it is; U+001F separates the fields. */
-    private const string FRAGMENT = "lower(o.number || E'\\x1f' || o.email || E'\\x1f' || o.full_name) LIKE '%' || lower(:fragment) || '%'";
+    /** The expression of the indexes ordering_order_search_trgm_idx and ordering_order_search_bigrams_idx, which the planner recognises as it is; U+001F separates the fields. */
+    private const string SEARCH_TEXT = "lower(o.number || E'\\x1f' || o.email || E'\\x1f' || o.full_name)";
     private const string PLACED_FROM = 'o.placed_at >= :placed_from';
     private const string PLACED_BEFORE = 'o.placed_at < :placed_before';
     /** The condition of the partial index (customer_id, placed_at DESC, id DESC) WHERE owner_type = 'customer'. */
@@ -119,9 +122,10 @@ final readonly class DbalBackofficeOrderReader implements BackofficeOrderReader
             $parameters['email'] = $filter->email;
         }
         if (null !== $filter->fragment) {
-            $conditions[] = self::FRAGMENT;
-            // The escape character of LIKE is the backslash: the characters of the pattern mean themselves.
-            $parameters['fragment'] = strtr($filter->fragment, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_']);
+            // The trigram index gives the candidates of a fragment with a trigram, the bigram index those of one without.
+            $route = FragmentRoute::of($filter->fragment);
+            $conditions[] = $route->contains(self::SEARCH_TEXT);
+            $parameters += $route->parameters($filter->fragment);
         }
         if (null !== $filter->placedFrom) {
             $conditions[] = self::PLACED_FROM;

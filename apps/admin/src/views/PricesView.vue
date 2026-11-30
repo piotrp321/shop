@@ -3,6 +3,7 @@ import { History, Pencil, TriangleAlert } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
@@ -21,7 +22,7 @@ import { useAuthStore } from "@/stores/auth";
 
 const categories = useCategoryTree();
 const list = usePriceList({ nodes: categories.nodes, loaded: categories.loaded });
-const { search, searchHint, query, filtered, items, rows, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total, changePrice } = list;
+const { search, searchHint, query, filtered, items, rows, loading, loaded, error, forbidden, degraded, hasPrevious, hasNext, pageNumber, range, total, changePrice } = list;
 
 // The Polish names of the tax classes for the row of a product; without them (a failed request) the row shows the code.
 const taxClasses = ref<TaxClass[]>([]);
@@ -119,6 +120,8 @@ function onAction(key: string, row: PriceRow, trigger: HTMLElement): void {
       >
         {{ categories.error.value }}
       </Alert>
+
+      <DegradedNotice :degraded="degraded" />
 
       <DataTable
         label="Lista cen"

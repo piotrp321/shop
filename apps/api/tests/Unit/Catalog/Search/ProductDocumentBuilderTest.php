@@ -40,6 +40,20 @@ final class ProductDocumentBuilderTest extends TestCase
         self::assertSame([self::ROOT, self::CHILD, self::LEAF, self::SIBLING, self::OTHER_ROOT], $document->categoryAncestorIds);
     }
 
+    public function testTheDocumentCarriesTheUpdateTimeOfTheSnapshotInMicroseconds(): void
+    {
+        $document = $this->build($this->snapshot(updatedAt: 1_764_417_296_123_456));
+
+        self::assertSame(1_764_417_296_123_456, $document->updatedAt);
+    }
+
+    public function testTheDocumentCarriesTheVersionOfTheProductOfTheSnapshot(): void
+    {
+        $document = $this->build($this->snapshot(productVersion: 12));
+
+        self::assertSame(12, $document->productVersion);
+    }
+
     public function testDocumentCarriesNoTaxClass(): void
     {
         $document = $this->build($this->snapshot(
@@ -204,6 +218,8 @@ final class ProductDocumentBuilderTest extends TestCase
         array $categoryNames = ['Kosmetyki'],
         array $variantAxes = [],
         array $variants = [['id' => self::BLACK_42, 'values' => []]],
+        int $updatedAt = 0,
+        int $productVersion = 1,
     ): ProductSearchSnapshot {
         return new ProductSearchSnapshot(
             '0198a1f0-0000-7000-8000-000000000001',
@@ -218,6 +234,8 @@ final class ProductDocumentBuilderTest extends TestCase
             $variantAxes,
             $variants,
             ProductStatus::Published,
+            $updatedAt,
+            $productVersion,
         );
     }
 }

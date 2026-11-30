@@ -121,7 +121,7 @@ export interface paths {
         };
         /**
          * Product list
-         * @description A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.
+         * @description A page of products, drafts included, sorted by name (by default) or by `sort`, then by id. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The list is read from the search index; when the index cannot answer it is read from the database (the same filters, order and cursors, but slower) and `degraded` is true. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.
          */
         get: operations["listBackofficeProducts"];
         put?: never;
@@ -172,6 +172,26 @@ export interface paths {
          * @description The tax classes a product can have, with Polish names for the product form. Every staff member may read them.
          */
         get: operations["listTaxClasses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/products/{id}/search-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the product list shows a change of the product
+         * @description Whether the search index, which the product list reads (Products, Prices, Stock), holds the product at the given `version` or a later one: the `version` that the command that changed the product (create, edit, publish, withdraw) answered with. The list shows the change once this is true, so the panel asks until it is, then refreshes the list. Read by a search only, so what a write has not made visible to a search yet does not count. Every staff member may read it.
+         */
+        get: operations["getProductSearchStatus"];
         put?: never;
         post?: never;
         delete?: never;
@@ -297,7 +317,7 @@ export interface paths {
         };
         /**
          * Stock list
-         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. With `level` the page is of the products at that stock level and the first page has the `total` of them.
+         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the stock of each variant (null when it has no stock record). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. Without `level` the products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true. With `level` the page is of the products at that stock level and the first page has the `total` of them.
          */
         get: operations["listStock"];
         put?: never;
@@ -517,7 +537,7 @@ export interface paths {
         };
         /**
          * Price list
-         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive.
+         * @description A page of products sorted by name (by default) or by `sort`, then by id, each with its variants in presentation order and the price of each variant (null when it has none). Every staff member may read it. The page size counts products, each with all its variants. Page with the opaque `next` cursor as `after`, with the same filters and sort (a cursor of another sort is a 400); the first page (without `after`) also has the `total` of the matching products, counted up to 10 000. The category filter includes the subcategories and the products that have the category as an additional one; an unknown category gives 404. The search term is a literal part of the name, case-insensitive. The products are read from the search index; when it cannot answer they are read from the database (the same filters, order and cursors, but slower) and `degraded` is true.
          */
         get: operations["listPrices"];
         put?: never;
@@ -1388,6 +1408,14 @@ export interface components {
              */
             images: "none" | null;
         };
+        ProductSearchStatusQuery: {
+            /**
+             * The version the validation has accepted.
+             * @default null
+             * @example 3
+             */
+            version: number | null;
+        };
         /** @description The version of the product the action is based on. */
         PublicationRequest: {
             /**
@@ -2077,6 +2105,8 @@ export interface components {
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
             total: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description The list was read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
+            degraded: boolean;
         };
         /** @description A parameter of a product in the edit view: a name and a value. */
         ProductParameterResponse: {
@@ -2183,6 +2213,11 @@ export interface components {
              * @example Książki drukowane
              */
             name: string;
+        };
+        /** @description Whether the search index, which the product list of the panel reads, holds the product at the given version. */
+        ProductSearchStatusResponse: {
+            /** @description The index holds the product at the given version or a later one, so a search sees that change and the list shows it. False until then. */
+            indexed: boolean;
         };
         /** @description A preview of an uploaded original: the `thumbnail` size with signed URLs of its variants. */
         ImagePreviewResponse: {
@@ -2325,6 +2360,8 @@ export interface components {
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
             total: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
+            degraded: boolean;
         };
         /** @description The stock of a product variant after a receipt or a correction, in whole units; all computed by the API. */
         StockStateResponse: {
@@ -2625,6 +2662,8 @@ export interface components {
             next: string | null;
             /** @description How many products match the filters, up to 10 000; on the first page (no `after`) only, null on the next ones. */
             total: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
+            degraded: boolean;
         };
         /** @description A discount code. Times in UTC (RFC 3339), whole seconds; the code is valid in [startsAt, endsAt). */
         DiscountCodeResponse: {
@@ -3506,10 +3545,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query or a refused fallback). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };
@@ -3785,6 +3824,73 @@ export interface operations {
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getProductSearchStatus: {
+        parameters: {
+            query: {
+                /**
+                 * @description The version of the product (a positive integer) to look for in the index.
+                 * @example 3
+                 */
+                version: number;
+            };
+            header?: never;
+            path: {
+                /** @description Product id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Whether the index holds the product at that version or a later one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProductSearchStatusResponse"];
+                };
+            };
+            /** @description The `version` is missing or is not a positive integer (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such product, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot be reached (`Retry-After` tells the seconds to wait), or the keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    /** @description Seconds to wait before the next attempt (only when the index cannot be reached). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -4409,10 +4515,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query or a refused fallback). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };
@@ -5313,10 +5419,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled query or a refused fallback). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };

@@ -1,0 +1,67 @@
+P-default.name p1: first 50.3 ms, max 50.3 ms, ['200']
+P-cat-small.name p1: first 665.5 ms, max 665.5 ms, ['200']
+P-cat-mid.name p1: first 993.4 ms, max 993.4 ms, ['200']
+P-cat-big-early.name p1: first 1229.5 ms, max 1229.5 ms, ['200']
+P-cat-big-late.name p1: first 976.5 ms, max 976.5 ms, ['200']
+P-cat-department.name p1: first 127.4 ms, max 127.4 ms, ['200']
+P-cat-mostly-additional.name p1: first 62.8 ms, max 62.8 ms, ['200']
+P-term-none.name p1: first 52.8 ms, max 52.8 ms, ['200']
+P-term-rare.name p1: first 1594.5 ms, max 1594.5 ms, ['200']
+P-term-termos.name p1: first 9564.5 ms, max 22835.9 ms, ['200']
+P-term-very-common-a.name p1: first 176.0 ms, max 215.4 ms, ['200']
+P-term-very-common-b.name p1: first 117.5 ms, max 227.7 ms, ['200']
+P-term-two-rare.name p1: first 27.3 ms, max 29.0 ms, ['200']
+P-term-two-other.name p1: first 27.5 ms, max 27.5 ms, ['200']
+P-term-two-common.name p1: first 57.4 ms, max 57.4 ms, ['200']
+P-term-punct-1.name p1: first 28.9 ms, max 28.9 ms, ['200']
+P-term-punct-2.name p1: first 27.2 ms, max 30.5 ms, ['200']
+P-term-punct-3.name p1: first 27.2 ms, max 30.3 ms, ['200']
+P-term-punct-4.name p1: first 22.9 ms, max 26.6 ms, ['200']
+P-term-type-early.name p1: first 813.0 ms, max 813.0 ms, ['200']
+P-term-type-late.name p1: first 3586.1 ms, max 3586.1 ms, ['200']
+P-term-brand-common.name p1: first 19976.9 ms, max 19976.9 ms, ['200']
+P-term-brand-mid.name p1: first 11741.1 ms, max 11741.1 ms, ['200']
+P-term-polish-lower.name p1: first 429.2 ms, max 429.2 ms, ['200']
+P-term-polish-upper.name p1: first 86.1 ms, max 90.7 ms, ['200']
+P-term-polish-title.name p1: first 87.7 ms, max 95.7 ms, ['200']
+P-term-word-correlated.name p1: first 7968.9 ms, max 7968.9 ms, ['200']
+P-combo-small-cat+common.name p1: first 10241.8 ms, max 10241.8 ms, ['200']
+P-combo-small-cat+drafts.name p1: first 94.7 ms, max 94.7 ms, ['200']
+P-combo-late-leaf+type.name p1: first 3463.9 ms, max 3463.9 ms, ['200']
+P-combo-mid-cat+brand.name p1: first 8133.2 ms, max 8579.2 ms, ['200']
+P-combo-drafts.name p1: first 38.7 ms, max 38.7 ms, ['200']
+P-combo-published.name p1: first 25.2 ms, max 25.2 ms, ['200']
+P-combo-no-images.name p1: first 130.0 ms, max 130.0 ms, ['200']
+Traceback (most recent call last):
+  File "/Users/pp/Development/claude/shop/.claude/worktrees/perf-7-implementation-bc3101/docs/reports/admin-queries-server-2026-11-28/scripts/p2-http.py", line 224, in <module>
+    sys.exit(main())
+  File "/Users/pp/Development/claude/shop/.claude/worktrees/perf-7-implementation-bc3101/docs/reports/admin-queries-server-2026-11-28/scripts/p2-http.py", line 220, in main
+    run(args.cases, args.token_file, args.api, args.out, args.repeats, args.only)
+  File "/Users/pp/Development/claude/shop/.claude/worktrees/perf-7-implementation-bc3101/docs/reports/admin-queries-server-2026-11-28/scripts/p2-http.py", line 189, in run
+    page1, cursor = measure(api, case["path"], repeats)
+  File "/Users/pp/Development/claude/shop/.claude/worktrees/perf-7-implementation-bc3101/docs/reports/admin-queries-server-2026-11-28/scripts/p2-http.py", line 169, in measure
+    status, ms, body = api.get(path)
+  File "/Users/pp/Development/claude/shop/.claude/worktrees/perf-7-implementation-bc3101/docs/reports/admin-queries-server-2026-11-28/scripts/p2-http.py", line 158, in get
+    with urllib.request.urlopen(request, timeout=60) as response:
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 214, in urlopen
+    return opener.open(url, data, timeout)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 517, in open
+    response = self._open(req, data)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 534, in _open
+    result = self._call_chain(self.handle_open, protocol, protocol +
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 494, in _call_chain
+    result = func(*args)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 1375, in http_open
+    return self.do_open(http.client.HTTPConnection, req)
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/urllib/request.py", line 1350, in do_open
+    r = h.getresponse()
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/http/client.py", line 1349, in getresponse
+    response.begin()
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/http/client.py", line 316, in begin
+    version, status, reason = self._read_status()
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/http/client.py", line 277, in _read_status
+    line = str(self.fp.readline(_MAXLINE + 1), "iso-8859-1")
+  File "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/lib/python3.9/socket.py", line 704, in readinto
+    return self._sock.recv_into(b)
+socket.timeout: timed out
+rc=1

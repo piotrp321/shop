@@ -23,13 +23,13 @@ use Doctrine\DBAL\ParameterType;
  * cursor of a descending sort is `column <= value AND (column < value OR customer_id > id)`, whose first part is an
  * index condition, and the one of the name a row comparison. The fragment is the expressions of the trigram indexes
  * (Version20261116090100IndexCustomerSearch), lower(email) and lower(full_name), each as it is, so the planner joins
- * two bitmap scans. The addresses are read from the last orders of the customer on the partial index
+ * two bitmap scans; for a fragment from which pg_trgm extracts no trigram the bigram indexes of the same two expressions
+ * (Version20261129100200IndexCustomerSearchBigrams, see FragmentRoute) give the candidates the same way. The addresses are read from the last orders of the customer on the partial index
  * (customer_id, placed_at DESC, id DESC) of the orders of customers.
  */
 final readonly class DbalCustomerReader implements BackofficeCustomerReader
 {
     private const string COLUMNS = 'c.customer_id, c.email, c.full_name, c.order_count, c.paid_gross, c.last_order_at, lower(c.full_name) AS sort_name';
-    private const string FRAGMENT = "(lower(c.email) LIKE '%' || lower(:fragment) || '%' OR lower(c.full_name) LIKE '%' || lower(:fragment) || '%')";
     /** The sorted expression of every sort, by the key of the sort, and the type of the value its cursor holds. */
     private const array SORT_COLUMNS = [
         '-lastOrderAt' => ['c.last_order_at', 'timestamptz'],
@@ -140,8 +140,10 @@ final readonly class DbalCustomerReader implements BackofficeCustomerReader
             return [[], []];
         }
 
-        // The escape character of LIKE is the backslash: the characters of the pattern mean themselves.
-        return [[self::FRAGMENT], ['fragment' => strtr($fragment, ['\\' => '\\\\', '%' => '\\%', '_' => '\\_'])]];
+        // The trigram indexes give the candidates of a fragment with a trigram, the bigram indexes those of one without.
+        $route = FragmentRoute::of($fragment);
+
+        return [['('.$route->contains('lower(c.email)').' OR '.$route->contains('lower(c.full_name)').')'], $route->parameters($fragment)];
     }
 
     /**

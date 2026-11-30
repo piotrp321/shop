@@ -1,0 +1,8 @@
+catalog_product | nurkowania | name ASC, id ASC | cold | page  | count 353.880 ms | 
+catalog_product | nurkowania | name ASC, id ASC | repeated | page  | count 391.642 ms | 
+catalog_product | nurkowania | updated_at DESC, id DESC | cold | page  | count 343.541 ms | 
+catalog_product | nurkowania | updated_at DESC, id DESC | repeated | page  | count 354.301 ms | 
+catalog_product | rowerowa | name ASC, id ASC | cold | page  | count 557.072 ms | 
+catalog_product | rowerowa | name ASC, id ASC | repeated | page  | count 709.966 ms | 
+catalog_product | rowerowa | updated_at DESC, id DESC | cold | page  | count 545.611 ms | 
+catalog_product | rowerowa | updated_at DESC, id DESC | repeated | page  | count 844.421 ms | 

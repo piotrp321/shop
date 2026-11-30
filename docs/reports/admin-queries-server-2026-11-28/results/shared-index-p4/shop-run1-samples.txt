@@ -1,0 +1,166 @@
+1795942501
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 8.60% 345.3MiB / 2GiB
+ct perf-server-api-1 11.71% 321.3MiB / 2GiB
+ct perf-server-elasticsearch-1 1.91% 3.026GiB / 4GiB
+1795942509
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 25.12% 346.5MiB / 2GiB
+ct perf-server-api-1 45.83% 321.3MiB / 2GiB
+ct perf-server-elasticsearch-1 10.65% 3.026GiB / 4GiB
+1795942518
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 18.61% 345.6MiB / 2GiB
+ct perf-server-api-1 59.26% 321MiB / 2GiB
+ct perf-server-elasticsearch-1 0.75% 3.048GiB / 4GiB
+1795942526
+pg active - 1
+pg idle Client 4
+ct perf-server-postgres-1 48.65% 349.1MiB / 2GiB
+ct perf-server-api-1 110.27% 325.2MiB / 2GiB
+ct perf-server-elasticsearch-1 76.00% 3.074GiB / 4GiB
+1795942534
+pg active - 1
+pg idle Client 3
+ct perf-server-postgres-1 26.02% 348MiB / 2GiB
+ct perf-server-api-1 75.34% 321.6MiB / 2GiB
+ct perf-server-elasticsearch-1 34.12% 3.738GiB / 4GiB
+1795942542
+pg active - 1
+pg idle Client 3
+pg idle in transaction - 1
+ct perf-server-postgres-1 32.18% 347.1MiB / 2GiB
+ct perf-server-api-1 61.84% 323.3MiB / 2GiB
+ct perf-server-elasticsearch-1 35.26% 3.121GiB / 4GiB
+1795942550
+pg active - 2
+pg idle Client 3
+ct perf-server-postgres-1 62.37% 349.2MiB / 2GiB
+ct perf-server-api-1 118.44% 323.2MiB / 2GiB
+ct perf-server-elasticsearch-1 120.54% 3.122GiB / 4GiB
+1795942558
+pg active - 1
+pg idle Client 4
+ct perf-server-postgres-1 39.77% 345.9MiB / 2GiB
+ct perf-server-api-1 36.98% 321.8MiB / 2GiB
+ct perf-server-elasticsearch-1 34.70% 2.876GiB / 4GiB
+1795942566
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 19.27% 347MiB / 2GiB
+ct perf-server-api-1 45.75% 324.1MiB / 2GiB
+ct perf-server-elasticsearch-1 53.43% 2.736GiB / 4GiB
+1795942573
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 24.29% 347MiB / 2GiB
+ct perf-server-api-1 59.10% 322.1MiB / 2GiB
+ct perf-server-elasticsearch-1 16.62% 2.883GiB / 4GiB
+1795942581
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 26.46% 351MiB / 2GiB
+ct perf-server-api-1 60.01% 324.4MiB / 2GiB
+ct perf-server-elasticsearch-1 38.53% 2.892GiB / 4GiB
+1795942589
+pg active - 1
+pg idle Client 3
+ct perf-server-postgres-1 42.32% 347.6MiB / 2GiB
+ct perf-server-api-1 42.00% 322.7MiB / 2GiB
+ct perf-server-elasticsearch-1 33.71% 2.751GiB / 4GiB
+1795942597
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 16.59% 347.2MiB / 2GiB
+ct perf-server-api-1 34.32% 323.5MiB / 2GiB
+ct perf-server-elasticsearch-1 15.73% 2.896GiB / 4GiB
+1795942603
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 17.65% 345.8MiB / 2GiB
+ct perf-server-api-1 42.40% 323.7MiB / 2GiB
+ct perf-server-elasticsearch-1 21.35% 2.738GiB / 4GiB
+1795942611
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 19.79% 346.2MiB / 2GiB
+ct perf-server-api-1 45.18% 322.7MiB / 2GiB
+ct perf-server-elasticsearch-1 26.16% 3.71GiB / 4GiB
+1795942619
+pg active - 2
+pg idle Client 3
+ct perf-server-postgres-1 38.93% 348.8MiB / 2GiB
+ct perf-server-api-1 61.12% 326.7MiB / 2GiB
+ct perf-server-elasticsearch-1 49.29% 2.783GiB / 4GiB
+1795942626
+pg active - 1
+pg idle Client 4
+ct perf-server-postgres-1 18.36% 346.3MiB / 2GiB
+ct perf-server-api-1 42.54% 322.8MiB / 2GiB
+ct perf-server-elasticsearch-1 25.13% 2.967GiB / 4GiB
+1795942634
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 16.45% 346.8MiB / 2GiB
+ct perf-server-api-1 34.64% 323.6MiB / 2GiB
+ct perf-server-elasticsearch-1 21.78% 3.11GiB / 4GiB
+1795942642
+pg active - 1
+pg idle Client 3
+ct perf-server-postgres-1 27.06% 350.5MiB / 2GiB
+ct perf-server-api-1 70.66% 324.7MiB / 2GiB
+ct perf-server-elasticsearch-1 44.50% 3.43GiB / 4GiB
+1795942650
+pg active - 1
+pg idle Client 3
+pg idle in transaction Client 1
+ct perf-server-postgres-1 23.97% 345.6MiB / 2GiB
+ct perf-server-api-1 80.13% 322.6MiB / 2GiB
+ct perf-server-elasticsearch-1 36.61% 3.404GiB / 4GiB
+1795942657
+pg active - 1
+pg idle Client 2
+pg idle in transaction Client 1
+ct perf-server-postgres-1 43.49% 348.2MiB / 2GiB
+ct perf-server-api-1 83.61% 325.5MiB / 2GiB
+ct perf-server-elasticsearch-1 89.40% 3.533GiB / 4GiB
+1795942665
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 47.96% 348MiB / 2GiB
+ct perf-server-api-1 66.67% 323.4MiB / 2GiB
+ct perf-server-elasticsearch-1 54.59% 3.407GiB / 4GiB
+1795942673
+pg active - 1
+pg idle Client 3
+ct perf-server-postgres-1 31.07% 349.8MiB / 2GiB
+ct perf-server-api-1 66.64% 321.4MiB / 2GiB
+ct perf-server-elasticsearch-1 32.46% 3.157GiB / 4GiB
+1795942681
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 25.59% 345.9MiB / 2GiB
+ct perf-server-api-1 62.56% 322.1MiB / 2GiB
+ct perf-server-elasticsearch-1 41.17% 3.184GiB / 4GiB
+1795942689
+pg active - 1
+pg idle Client 3
+ct perf-server-postgres-1 33.12% 350.2MiB / 2GiB
+ct perf-server-api-1 73.28% 323.7MiB / 2GiB
+ct perf-server-elasticsearch-1 74.58% 3.105GiB / 4GiB
+1795942696
+pg active - 1
+pg active IO 1
+pg idle Client 2
+ct perf-server-postgres-1 27.83% 347.6MiB / 2GiB
+ct perf-server-api-1 84.81% 321.7MiB / 2GiB
+ct perf-server-elasticsearch-1 42.36% 2.951GiB / 4GiB
+1795942704
+pg active - 1
+pg idle Client 2
+ct perf-server-postgres-1 11.03% 345.1MiB / 2GiB
+ct perf-server-api-1 0.00% 319.9MiB / 2GiB
+ct perf-server-elasticsearch-1 0.45% 3.055GiB / 4GiB

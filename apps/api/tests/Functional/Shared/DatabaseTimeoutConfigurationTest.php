@@ -39,7 +39,7 @@ final class DatabaseTimeoutConfigurationTest extends KernelTestCase
         self::assertEquals(new Timeouts(0, 0, 0), $timeouts->current(), 'a command of the console');
         $timeouts->startRequest('catalog_product_list');
         self::assertEquals(new Timeouts(3, 60, 0), $timeouts->current(), 'an HTTP request');
-        $timeouts->startRequest('catalog_backoffice_products');
+        $timeouts->startRequest('ordering_backoffice_orders');
         self::assertEquals(new Timeouts(90, 60, 0), $timeouts->current(), 'an endpoint with the exception');
         $timeouts->endRequest();
         $timeouts->useBase(DatabaseTimeouts::WORKER);
@@ -62,6 +62,24 @@ final class DatabaseTimeoutConfigurationTest extends KernelTestCase
             self::assertNotNull($routes->getRouteCollection()->get($name), \sprintf('the route "%s" of the exceptions does not exist', $name));
             self::assertStringStartsNotWith('test_', $name);
         }
+    }
+
+    public function testTheListsOfTheProductSourceHaveNoExceptionBecauseTheirQueriesAreBounded(): void
+    {
+        self::bootKernel();
+        $longRoutes = self::getContainer()->getParameter('app.database_timeouts.long_routes');
+        \assert(\is_array($longRoutes));
+        $timeouts = self::getContainer()->get(DatabaseTimeouts::class);
+        \assert($timeouts instanceof DatabaseTimeouts);
+
+        // The product list, the prices and the stock read the page and the count from the index (the fallback to the database
+        // is held by two places and the limit of the request, docs/features/admin-queries/spec.md, D14), the rest by id.
+        foreach (['catalog_backoffice_products', 'pricing_backoffice_prices', 'inventory_backoffice_stock'] as $route) {
+            self::assertNotContains($route, $longRoutes);
+            $timeouts->startRequest($route);
+            self::assertEquals(new Timeouts(3, 60, 0), $timeouts->current(), $route);
+        }
+        $timeouts->endRequest();
     }
 
     public function testACommandOfTheConsoleSeesNoLimit(): void

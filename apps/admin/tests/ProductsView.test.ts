@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import type { components } from "@/api/schema";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
+import { DEGRADED_MESSAGE } from "@/components/list/DegradedNotice.vue";
 import { Select } from "@/components/ui/select";
 import { SEARCH_DEBOUNCE_MS } from "@/products/useProductList";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
@@ -111,6 +112,23 @@ describe("ProductsView", () => {
   const imagesSelect = () => wrapper!.findAllComponents(Select)[1]!;
   const sortSelect = () => wrapper!.findAllComponents(Select)[2]!;
   const perPageSelect = () => wrapper!.findAllComponents(Select)[3]!;
+
+  describe("a list read from the database", () => {
+    it("says in a live region that the list comes from the database when the API says it degraded, and says nothing otherwise", async () => {
+      serve({ "": { items: [item("Buty")], next: null } });
+      wrapper = await mountView();
+      expect(wrapper.get("[data-testid=degraded-notice]").text()).toBe("");
+      wrapper.unmount();
+
+      serve({ "": { items: [item("Buty")], next: null, degraded: true } });
+      wrapper = await mountView();
+
+      const notice = wrapper.get("[data-testid=degraded-notice]");
+      expect(notice.text()).toBe(DEGRADED_MESSAGE);
+      expect(notice.attributes("aria-live")).toBe("polite");
+      expect(wrapper.findAll("[data-testid=product-row]")).toHaveLength(1);
+    });
+  });
 
   describe("the filter of the images", () => {
     const one = { "": { items: [item("Buty")], next: null } };

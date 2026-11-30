@@ -16,8 +16,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   argumenty PHPUnit w `PHPUNIT_ARGS`, np. `make -C apps/api test-unit PHPUNIT_ARGS='--filter CartTest'`.
   CI uruchamia suity `unit`, `integration`, `demo-data`, `demo-data-orders` i `functional` z `phpunit.dist.xml` po
   nazwie, w osobnych częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi
-- `init` – migracje bazy deweloperskiej i `catalog:search-index:setup` (alias `products` i indeks, jeśli ich nie ma);
-  idempotentny, wywołuje go `make up` po starcie usług
+- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
+  i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
   kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
   rośnie z liczbą produktów (pomiar: `docs/reports/perf-2b-medium-2026-11-27.md`, sekcja 8); w `prod` jej nie ma
@@ -377,7 +377,10 @@ publicznej, wejścia albo limitów.
   trasy i unieważnianie po zmianie danych (zdarzenie i konsument wołający `StorefrontCache`). Bez tego zmiana danych
   nie będzie widoczna w sklepie przed końcem `max-age`/`s-maxage`.
 - Indeks wyszukiwania (Elasticsearch, alias `products`) należy do Catalog (`docs/features/search/spec.md`). Szkic
-  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Zapis dokumentu robi
+  zostaje w indeksie jako dokument `draft`, a każde zapytanie sklepu filtruje `status: published`. Sklep czyta wyłącznie
+  wyszukiwaniem (`_msearch`, `_search`, `_count`) przez alias `products-published` z filtrem na status (odczyt po
+  identyfikatorze go omija); klasa z klientem Elasticsearcha jest na liście `ElasticsearchClientUsersTest`, a czytelnik,
+  który musi widzieć szkice, zostaje na `products` (`docs/features/search/spec.md`, M9). Zapis dokumentu robi
   tylko `ProductIndexing::reindex` z wersją zewnętrzną (`external_gte`, znacznik czasu pobrany przed odczytem), więc
   zapis starszego odczytu po nowszym nic nie zmienia. Catalog nie importuje Cart, Pricing ani Inventory.
 - Pliki (zdjęcia produktów) przez Flysystem na Garage, prywatny bucket. Nigdy na lokalny dysk kontenera.
@@ -460,7 +463,15 @@ publicznej, wejścia albo limitów.
   indeksem nie. Zapytanie przerwane limitem (`57014`) to 503 z `Retry-After`, nigdy 500. `CONCURRENTLY` w migracji
   a `lock_timeout`: skill `persistence`.
 - Wyszukiwanie produktów po nazwie w panelu używa rozszerzenia PostgreSQL `pg_trgm` (indeks GIN tworzony migracją).
-  Rozszerzenie musi być dostępne w bazie, każda baza przechodzi przez migracje.
+  Wyszukiwanie zamówień i klientów ma dodatkowo indeksy GIN bigramów na własnej funkcji IMMUTABLE
+  `ordering_text_bigrams(text)` z migracji (jej treść nie zmienia się po zbudowaniu indeksu). Rozszerzenie musi być
+  dostępne w bazie, każda baza przechodzi przez migracje.
+- Lista produktów panelu (port `BackofficeProductSource`: Produkty, Ceny, Stany, wybór wariantów promocji) czyta indeks
+  wyszukiwania (`IndexFirstBackofficeProductSource`), a przy jego awarii bazę przez najwyżej 2 miejsca awaryjne na całe API
+  (`docs/features/admin-queries/spec.md`, D12 i D14). Środowisko `test` wiąże port z bazą (`SwitchableBackofficeProductSource`),
+  bo testy funkcjonalne tworzą produkty tylko w PostgreSQL: test indeksu albo ścieżki awaryjnej kieruje aplikację na
+  prawdziwe źródło przez `App\Tests\Support\ProductListFallback`. Nowy czytelnik indeksu z klientem Elasticsearcha
+  dopisuje się do `ElasticsearchClientUsersTest` z uzasadnieniem.
 - Profilowanie: SPX (php-spx) jest tylko w obrazie deweloperskim (target `dev` w Dockerfile), nigdy w obrazie produkcyjnym.
   Przy problemie z wydajnością najpierw zmierz w SPX, potem optymalizuj.
 - Obraz Docker (`apps/api/Dockerfile`): etap `prod` bez Composera, gita, SPX, pakietów dev i entrypointu instalującego

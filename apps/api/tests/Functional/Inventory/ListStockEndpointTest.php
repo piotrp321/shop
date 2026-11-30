@@ -9,10 +9,16 @@ use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Inventory\StockFixture;
+use App\Tests\Support\ProductListFallback;
+use App\Tests\Support\Search\FaultingHttpClient;
 use App\Tests\Support\Security\TestTokenFactory;
+use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 use Zenstruck\Foundry\Test\Factories;
@@ -111,9 +117,49 @@ final class ListStockEndpointTest extends WebTestCase
         self::assertNull($second['next']);
     }
 
+    public function testWhileTheIndexFailsTheListComesFromTheDatabaseAndSaysSo(): void
+    {
+        $this->client->disableReboot();
+        $kayak = $this->saveProduct('Kajak');
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
+
+        $body = $this->get('');
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([$kayak->id()->toString()], array_column($this->items($body), 'productId'));
+        self::assertTrue($body['degraded']);
+        $this->assertKeysMatchSchema($body, 'StockListResponse');
+    }
+
+    public function testWhenTheIndexFailsAndTheTwoPlacesOfTheFallbackAreTakenTheListIsUnavailableWithRetryAfter(): void
+    {
+        $this->client->disableReboot();
+        ProductListFallback::over(self::getContainer(), FaultingHttpClient::REFUSED);
+        $connection = self::getContainer()->get('doctrine.dbal.default_connection');
+        \assert($connection instanceof Connection);
+        /** @var array{driver: 'pdo_pgsql', host: string, dbname: string, user: string, password: string} $params */
+        $params = $connection->getParams();
+        $first = DriverManager::getConnection($params, new DbalConfiguration());
+        $second = DriverManager::getConnection($params, new DbalConfiguration());
+
+        try {
+            new PostgresFallbackSlots($first)->run(function () use ($second): void {
+                new PostgresFallbackSlots($second)->run(function (): void {
+                    $this->get('');
+                });
+            });
+        } finally {
+            $first->close();
+            $second->close();
+        }
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertGreaterThanOrEqual(1, (int) $this->client->getResponse()->headers->get('Retry-After'));
+    }
+
     public function testEmptyCatalogGivesAnEmptyList(): void
     {
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false]], $this->get(''));
+        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $this->get(''));
         self::assertResponseStatusCodeSame(200);
     }
 
@@ -228,7 +274,7 @@ final class ListStockEndpointTest extends WebTestCase
         $body = $this->get('productId=0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99');
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false]], $body);
+        self::assertSame(['items' => [], 'next' => null, 'total' => ['value' => 0, 'capped' => false], 'degraded' => false], $body);
     }
 
     /**

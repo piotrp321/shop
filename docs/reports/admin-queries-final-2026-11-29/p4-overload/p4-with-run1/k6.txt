@@ -1,0 +1,52 @@
+time="2026-11-29T21:08:54Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 164 purchasable variants, 70 options, 3 price windows" source=console
+time="2026-11-29T21:08:55Z" level=info msg="setup: 160 variants with at least 2 available units for the cart scenario" source=console
+
+W7 / P4 run
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+panel (mix)           951       5.28     67       382.3    576.5    0%       0      0
+worst threads         19902     110.57   46.7     204.4    450.4    0%       0      0
+shop listings         2700      15       77.3     377.8    692.8    0%       0      0
+shop carts            3604      20.02    41.2     86.8     149.2    0%       0      0
+
+by class
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429
+products_default      88        0.49     162.7    511.9    618      0%       0      0
+products_deep         38        0.21     306.2    602.6    724.5    0%       0      0
+products_phrase_none  22        0.12     35.1     104.2    111.4    0%       0      0
+products_phrase_type  2753      15.29    59       121.9    169.1    0%       0      0
+products_phrase_brand 24        0.13     119.1    239.7    251.1    0%       0      0
+products_phrase_common30        0.17     149.2    324.7    465.9    0%       0      0
+products_phrase_twochar3008      16.71    50.3     211.5    282.4    0%       0      0
+products_phrase_punct 2809      15.61    30.6     64       99.2     0%       0      0
+products_phrase_polish18        0.1      102.2    227.7    235.5    0%       0      0
+products_category_small2916      16.2     46       88       128.8    0%       0      0
+products_category_medium35        0.19     56.1     99       109.4    0%       0      0
+products_category_big 35        0.19     79.3     156.7    171.4    0%       0      0
+products_category_department16        0.09     76.2     137.6    162.1    0%       0      0
+products_combo        2816      15.64    52.5     108      172.1    0%       0      0
+products_drafts       20        0.11     66.6     232.1    247.5    0%       0      0
+products_no_images    24        0.13     90.7     194.8    327.7    0%       0      0
+prices                36        0.2      259.4    519.3    576.3    0%       0      0
+stock                 35        0.19     84.5     425.9    547.4    0%       0      0
+orders_default        54        0.3      48.4     89.8     166.1    0%       0      0
+orders_status         34        0.19     59       120.3    268.2    0%       0      0
+orders_deep           19        0.11     55.8     108      118.4    0%       0      0
+orders_fragment       30        0.17     255.1    442      461.6    0%       0      0
+orders_punct          2954      16.41    46.8     474.4    619.5    0%       0      0
+orders_number_email   14        0.08     51.4     86.2     113.1    0%       0      0
+orders_range          25        0.14     46       67.2     69.9     0%       0      0
+orders_refunds        7         0.04     49.7     91.4     102      0%       0      0
+customers_default     27        0.15     49.3     79       100.4    0%       0      0
+customers_deep        9         0.05     60.3     101.2    108.8    0%       0      0
+customers_fragment    23        0.13     173.5    701.6    998.4    0%       0      0
+customers_punct       2809      15.61    42.4     132.3    185.7    0%       0      0
+discount_codes        16        0.09     62.8     103.2    103.6    0%       0      0
+promotions            12        0.07     48.3     68.1     69.4     0%       0      0
+dashboard             28        0.16     63.4     145.5    167.7    0%       0      0
+categories_counts     11        0.06     57.1     69.1     70.2     0%       0      0
+shop_listing          2700      15       77.3     377.8    692.8    0%       0      0
+shop_cart_create      901       5.01     35.1     78       140.1    0%       0      0
+shop_cart_add         901       5.01     49       102.8    172      0%       0      0
+shop_cart_get         901       5.01     34.7     67       138.9    0%       0      0
+shop_cart_change      901       5.01     45.1     90.9     155.2    0%       0      0
+boundaries            7         0.04     46.6     57.4     58.9     0%       0      0

@@ -1,0 +1,39 @@
+'zzqqxx'       pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'ravotar'      pg    30141 | keyword    30141 = ok | wildcard    30141 = ok | ngram    30141 = ok
+'termos'       pg   129661 | keyword   129661 = ok | wildcard   129661 = ok | ngram   129661 = ok
+'pro'          pg  1193265 | keyword  1193265 = ok | wildcard  1193265 = ok | ngram  1193265 = ok
+'ka'           pg  4592377 | keyword  4592377 = ok | wildcard  4592377 = ok | ngram  4592377 = ok
+'qx'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'zx'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'er'           pg  2594334 | keyword  2594334 = ok | wildcard  2594334 = ok | ngram  2594334 = ok
+'#!#'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'---'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'a.b'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'ab-cd'        pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'bagażnik'     pg    86443 | keyword    86443 = ok | wildcard    86443 = ok | ngram    86443 = ok
+'zupa'         pg    86235 | keyword    86235 = ok | wildcard    86235 = ok | ngram    86235 = ok
+'rowerowa'     pg   602568 | keyword   602568 = ok | wildcard   602568 = ok | ngram   602568 = ok
+'treningowe'   pg   172907 | keyword   172907 = ok | wildcard   172907 = ok | ngram   172907 = ok
+'skała'        pg   103072 | keyword   103072 = ok | wildcard   103072 = ok | ngram   103072 = ok
+'SKAŁA'        pg   103072 | keyword   103072 = ok | wildcard   103072 = ok | ngram   103072 = ok
+'Skała'        pg   103072 | keyword   103072 = ok | wildcard   103072 = ok | ngram   103072 = ok
+'nurkowania'   pg   129826 | keyword   129826 = ok | wildcard   129826 = ok | ngram   129826 = ok
+'ŻÓŁ'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'Łą'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'%%'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'_a'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'a_'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'\\\\'         pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'a*b'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'?'            pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'  '           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'pro '         pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+' pro'         pg  1193265 | keyword  1193265 = ok | wildcard  1193265 = ok | ngram  1193265 = ok
+'0,5'          pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'1+'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+': '           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'-2'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+'x-'           pg        0 | keyword        0 =set ok | wildcard        0 =set ok | ngram        0 =set ok
+walk zzqqxx keyword: 1 pages, 0 ids, 0 distinct, pg 0
+walk zzqqxx wildcard: 1 pages, 0 ids, 0 distinct, pg 0
+walk zzqqxx ngram: 1 pages, 0 ids, 0 distinct, pg 0

@@ -12,6 +12,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ProductFacetTokens;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
+use App\Catalog\Infrastructure\Search\ProductNameOrder;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
 
@@ -58,6 +59,142 @@ final class ProductIndexDefinitionTest extends TestCase
         $mapping = self::esClient()->indices()->getMapping(['index' => $index]);
         \assert($mapping instanceof Elasticsearch);
         self::assertSame(['type' => 'keyword', 'index' => false], self::at($mapping->asArray(), $index, 'mappings', 'properties', 'sort_path'));
+    }
+
+    public function testTheMappingHasTheFieldsOfTheAdminListAndTheSubstringSubfield(): void
+    {
+        $this->maintenance()->setup();
+        $index = $this->maintenance()->activeIndex();
+
+        $mapping = self::esClient()->indices()->getMapping(['index' => $index]);
+        \assert($mapping instanceof Elasticsearch);
+        $properties = self::at($mapping->asArray(), $index, 'mappings', 'properties');
+
+        self::assertSame(['type' => 'keyword', 'index' => false], self::at($properties, 'name_order'));
+        self::assertSame(['type' => 'long'], self::at($properties, 'updated_at'));
+        self::assertSame(['type' => 'boolean'], self::at($properties, 'has_images'));
+        // The version of the product: only its doc values are read (docvalue_fields), never searched.
+        self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
+        // The sort reads the doc values, so the key is not kept in the _source that every hit of the store would carry.
+        self::assertSame(['name_order'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        $ngram = self::at($properties, 'name', 'fields', 'ng');
+        self::assertIsArray($ngram);
+        self::assertSame('text', $ngram['type'] ?? null);
+        self::assertFalse($ngram['norms'] ?? null);
+        self::assertSame('name_ngram', $ngram['analyzer'] ?? null);
+
+        $settings = self::esClient()->indices()->getSettings(['index' => $index]);
+        \assert($settings instanceof Elasticsearch);
+        $analysis = self::at($settings->asArray(), $index, 'settings', 'index', 'analysis');
+        $tokenizer = self::at($analysis, 'tokenizer', 'name_ngram');
+        self::assertIsArray($tokenizer);
+        self::assertSame('ngram', $tokenizer['type'] ?? null);
+        self::assertSame('2', $tokenizer['min_gram'] ?? null);
+        self::assertSame('3', $tokenizer['max_gram'] ?? null);
+        // Every character is a token character: the setting is empty or absent.
+        self::assertSame([], $tokenizer['token_chars'] ?? []);
+        self::assertSame(['lowercase'], self::at($analysis, 'analyzer', 'name_ngram', 'filter'));
+    }
+
+    public function testTheSubstringSubfieldTurnsTheNameIntoLowerCaseGramsOfTwoAndThreeCharacters(): void
+    {
+        $this->maintenance()->setup();
+
+        // Every character is a token character: the space, the punctuation and the Polish characters take part.
+        self::assertSame(['ab', 'ab ', 'b ', 'b .', ' .'], $this->tokens('name.ng', 'Ab .'));
+        self::assertSame(['żó', 'żół', 'ół', 'ółć', 'łć'], $this->tokens('name.ng', 'ŻÓŁć'));
+        self::assertSame(['a%', 'a%b', '%b'], $this->tokens('name.ng', 'a%b'));
+        self::assertSame([], $this->tokens('name.ng', 'a'));
+    }
+
+    public function testTheDefinitionHashIsNotTheOneOfTheDefinitionWithoutTheAdminListFields(): void
+    {
+        // An index built from the earlier definition is outdated: setup reports it and only a rebuild replaces it.
+        self::assertNotSame('e0905545b52a436d17bcc5aca9b74f49881be27328a03c172284e90a6987e48e', new ProductIndexDefinition(0)->hash());
+    }
+
+    public function testTheAdminListFieldsAreStoredAndTheSortKeyOrdersTheDocuments(): void
+    {
+        $this->maintenance()->setup();
+        $this->indexer()->index(self::document(name: 'Żel', id: self::ID, updatedAt: 1_764_417_296_123_456));
+        $this->indexer()->index(self::document(name: 'ab', id: '0198a1f0-0000-7000-8000-000000000002', mainImage: ['key' => 'originals/a.jpg', 'alt' => 'A']));
+        $this->indexer()->index(self::document(name: 'Ab', id: '0198a1f0-0000-7000-8000-000000000003'));
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        $stored = self::esClient()->get(['index' => $this->alias(), 'id' => self::ID]);
+        \assert($stored instanceof Elasticsearch);
+        $source = $stored['_source'];
+        \assert(\is_array($source));
+        self::assertArrayNotHasKey('name_order', $source, 'The sort key is kept in the doc values only.');
+        self::assertSame(1_764_417_296_123_456, $source['updated_at']);
+        self::assertFalse($source['has_images']);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => ['sort' => [['name_order' => 'asc'], ['id' => 'asc']], '_source' => ['name']]]);
+        \assert($response instanceof Elasticsearch);
+        $hits = self::at($response->asArray(), 'hits', 'hits');
+        \assert(\is_array($hits));
+        self::assertSame(['ab', 'Ab', 'Żel'], array_map(static fn (mixed $hit): mixed => \is_array($hit) ? self::at($hit, '_source', 'name') : null, $hits));
+        self::assertSame(
+            1,
+            $this->countMatching(['bool' => ['filter' => [['term' => ['has_images' => true]]]]]),
+        );
+    }
+
+    public function testTheLongestNamesWithTheWidestKeysAreIndexedAndTheirKeysFitTheLimitOfADocValue(): void
+    {
+        $this->maintenance()->setup();
+        // The names of the maximal length (ProductName::MAX_LENGTH) of the characters that make the keys longest: U+FDFA
+        // expands to eighteen letters, a character of four bytes has the widest bytes of the name, and the Hangul syllable
+        // and the CJK extension have implicit weights.
+        $names = [
+            str_repeat("\u{FDFA}", 200),
+            str_repeat("\u{1F600}", 200),
+            str_repeat("\u{20000}", 200),
+            str_repeat("\u{AC00}", 200),
+            str_repeat('Ż', 200),
+        ];
+        foreach ($names as $position => $name) {
+            self::assertSame(200, mb_strlen($name));
+            $this->indexer()->index(self::document(name: $name, id: \sprintf('0198a1f0-0000-7000-8000-%012d', $position + 1)));
+        }
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
+            '_source' => false,
+            'docvalue_fields' => ['name_order'],
+            'sort' => [['name_order' => 'asc'], ['id' => 'asc']],
+        ]]);
+        \assert($response instanceof Elasticsearch);
+        $hits = self::at($response->asArray(), 'hits', 'hits');
+        \assert(\is_array($hits));
+        self::assertCount(\count($names), $hits);
+        $keys = array_map(static fn (mixed $hit): mixed => \is_array($hit) ? self::at($hit, 'fields', 'name_order', '0') : null, $hits);
+        foreach ($keys as $key) {
+            self::assertIsString($key);
+            // The limit of a term and of a value of the doc values of Lucene is 32766 bytes.
+            self::assertLessThan(32_766, \strlen($key));
+        }
+        $sorted = array_map(static fn (mixed $key): string => \is_string($key) ? $key : '', $keys);
+        $inOrder = $sorted;
+        sort($inOrder, \SORT_STRING);
+        self::assertSame($inOrder, $sorted);
+        self::assertEqualsCanonicalizing(array_map(ProductNameOrder::of(...), $names), $keys);
+    }
+
+    public function testTheVersionOfTheProductIsReadFromTheDocValues(): void
+    {
+        $this->maintenance()->setup();
+        $this->indexer()->index(self::document(productVersion: 7));
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+
+        $response = self::esClient()->search(['index' => $this->alias(), 'body' => [
+            '_source' => false,
+            'docvalue_fields' => ['product_version'],
+            'query' => ['ids' => ['values' => [self::ID]]],
+        ]]);
+        \assert($response instanceof Elasticsearch);
+
+        self::assertSame([7], self::at($response->asArray(), 'hits', 'hits', '0', 'fields', 'product_version'));
     }
 
     public function testThePathOfTheMainCategoryIsStoredAsTheSortKeyAndReadBack(): void
@@ -338,21 +475,22 @@ final class ProductIndexDefinitionTest extends TestCase
     }
 
     /**
-     * @param list<VariantDocument>|null $variants
+     * @param list<VariantDocument>|null           $variants
+     * @param array{key: string, alt: string}|null $mainImage
      */
-    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published): ProductDocument
+    private static function document(?int $fromGross = 19_900, ?array $variants = null, ProductStatus $status = ProductStatus::Published, string $name = 'Kurtka puchowa', string $id = self::ID, int $updatedAt = 0, ?array $mainImage = null, int $productVersion = 0): ProductDocument
     {
         return new ProductDocument(
-            id: self::ID,
+            id: $id,
             version: 1_762_400_000_123_456,
-            name: 'Kurtka puchowa',
+            name: $name,
             slug: 'kurtka-puchowa',
             shortDescription: 'Ciepła kurtka na zimę',
             mainCategoryId: 'c',
             mainCategoryPath: 'p/c',
             categoryIds: ['c'],
             categoryAncestorIds: ['p', 'c'],
-            mainImage: null,
+            mainImage: $mainImage,
             categoryNames: ['Odzież', 'Kurtki'],
             variants: $variants ?? [
                 new VariantDocument(18_900, false, ["Kolor\u{1F}czarne", "Rozmiar\u{1F}42"]),
@@ -361,6 +499,8 @@ final class ProductIndexDefinitionTest extends TestCase
             ],
             fromGross: $fromGross,
             status: $status,
+            updatedAt: $updatedAt,
+            productVersion: $productVersion,
         );
     }
 }

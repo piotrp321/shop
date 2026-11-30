@@ -8,9 +8,9 @@ Podstawa: audyt `docs/reports/performance-audit-2026-11-25.md` (P2, P3, część
 bazowa `docs/reports/server-profile-baseline-worf-2026-11-26.md` (§5–7: 22–33% zimnych listingów to 503 w API i 500
 w sklepie, w skoku W8 strony produktów 6–7 s). Twierdzenia o kodzie dotyczą `main` `7fd4d9d2` (model R z PERF-2B).
 
-Zamyka: W12; zatrzymanie Elasticsearcha nie daje 500 i nie zatrzymuje zamówień. Każda odpowiedź z kopii, zdegradowana
+Zamyka: W12; zatrzymanie Elasticsearcha nie daje 500 i nie zatrzymuje zamówień; P4 przeciążeniowe PERF-7 (K8, K9). Każda odpowiedź z kopii, zdegradowana
 (także 200 z komunikatem zamiast listy) albo odrzucona jest w W1–W12 niepowodzeniem (zasada 8 programu). Mechanizmy
-epiku chronią użytkownika i resztę sklepu, nie poprawiają wyniku benchmarku. Niespełnione kryterium K1–K7 oznacza, że
+epiku chronią użytkownika i resztę sklepu, nie poprawiają wyniku benchmarku. Niespełnione kryterium K1–K9 oznacza, że
 epik nie jest przyjęty; raport zapisuje wynik, dalszy krok wybiera właściciel.
 
 **Stan: decyzje D1–D9 czekają na akceptację właściciela. Implementacja dopiero po jego decyzji o kolejnych epikach
@@ -72,7 +72,7 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 | sklep → Varnish, `api_search` (`GET /api/v1/products`) | `max_connections` S | Varnish trzyma miejsce do odpowiedzi PHP, także po rozłączeniu sklepu (eksp. 7), o ile `first_byte_timeout` ≥ T; nadmiar w kolejce Varnisha, potem 503 bez wątku |
 | sklep → Varnish, `api` (pozostałe odczyty katalogu) | `max_connections` C | jak wyżej |
 | Traefik → `/api/v1/products` | `inFlightReq` I (globalny, `requestHost`) | do odpowiedzi; klient, który się rozłącza, zwalnia miejsce, a PHP pracuje dalej (eksp. 6): nadmiar ≤ tempo rozłączeń × T. `max_wait_time` tego nie ogranicza: dotyczy tylko żądań w kolejce, nie przerywa PHP, a gdy wątki się skończą, w kolejce czekają też koszyk i `/health`. Skutek mierzy K7 |
-| Traefik → pozostałe trasy hosta `api` (publiczne, panel, przesyłanie) | bez limitu współbieżności (D9); każde żądanie ograniczają `statement_timeout` i limitery | – |
+| Traefik → pozostałe trasy hosta `api` (publiczne, panel, przesyłanie) | bez limitu współbieżności (D9); każde żądanie ograniczają `statement_timeout` i limitery; dla tras panelu D9 obowiązuje tylko, jeśli spełnia K8 | – |
 | BFF sklepu → `API_INTERNAL_URL` (koszyk, zamówienia, płatność, logowanie) | bez limitu: to chroniona reszta | – |
 | `/health` | sonda co 5 s, milisekundy | – |
 
@@ -199,7 +199,7 @@ Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie we
 ## Weryfikacja
 
 Na istniejącym lokalnym stosie z pełnym profilem `server` (generuje go sesja PERF-7), bez ponownego generowania danych
-i bez reindeksu (epik nie zmienia indeksu), obraz produkcyjny sklepu (`STORE_MODE=production`). Narzędzia istniejące:
+i bez reindeksu (epik nie zmienia indeksu; indeks w wersji kodu według metodologii programu, „Wersja indeksu”), obraz produkcyjny sklepu (`STORE_MODE=production`). Narzędzia istniejące:
 `load/baseline.py` (`open`, `burst`), `load/steady.js` (listingi, koszyk, zamówienia) i `make -C infra/k8s load`
 (klaster k3d z Traefikiem). Oba skrypty `load` liczą jako niepowodzenie 429, 5xx, `data-catalog-state` inne niż `ok`,
 brak `data-catalog-state` w odpowiedzi listingu (także 200 z pełną listą) i `X-Cache: STALE`; raport dodaje liczbę zdarzeń `catalog_degraded` i `search_unavailable` z logów przebiegu. Przed
@@ -214,6 +214,8 @@ serwera.
 | K4 | zatrzymany Elasticsearch przez 5 min ruchu: 0 odpowiedzi 500 sklepu, listingi z kopią albo stroną R5, zamówienia W6, W13 po przebiegu; po starcie Elasticsearcha powrót w 60 s |
 | K5 | w K2 i K4: połączenia Varnisha do backendów (`VBE.*.conn`) ≤ S i C, zadania wyszukiwania (`_tasks`) ≤ S + I, kolejka puli `search` bliska zeru; po limicie czasu sklepu brak zadań dłuższych niż T; najdłuższy zmierzony czas wykonania trasy listy w PHP ≤ T (inaczej T i `first_byte_timeout` są źle oszacowane) |
 | K6 | raport w `docs/reports/` z wartościami limitów i regułą każdej, pomiarem przed i po i komendami do powtórzenia |
+| K8 | P4 przeciążeniowe PERF-7 (`docs/features/admin-queries/spec.md`, „Wpływ na sklep”, kryterium D7) spełnione tym samym scenariuszem (`load/panel.sh`, tryb `p4`) na tych samych danych; wyjście: raport `docs/reports/admin-queries-final-2026-11-29.md`, sekcja 6 (przed zmianą niespełnione: listingi p95 378 ms, p99 693 ms, 0 błędów). Bez limitu tras panelu (D9), jeśli spełnia; inaczej sesja przynosi właścicielowi warianty izolacji (`inFlightReq` na `/api/v1/admin`, limit w API) z liczbami z K9 i niczego nie wybiera sama |
+| K9 | przyczyna ok. 55 GB odczytów PostgreSQL na przebieg P4 przeciążeniowego przypisana do zapytań (`pg_stat_statements`: `shared_blks_read`, `temp_blks_*` według zapytania, z resetem przed przebiegiem) i plany tych zapytań (`EXPLAIN (ANALYZE, BUFFERS)`); przy okazji P3 PERF-7 na `server` (plany przypadków macierzy z klasą kosztu, `admin-queries/spec.md`); wynik w raporcie K6 |
 | K7 | k3d `load`, dwa przebiegi: (a) jednoczesny ruch przez sklep (Varnish) i bezpośrednio na `/api/v1/products` (Traefik) ponad limity z koszykiem i zamówieniami: wejście bezpośrednie dostaje 429 ponad I, Varnish nie przekracza S i C; (b) to samo, a klienci wejścia bezpośredniego rozłączają się w trakcie wykonania (limit czasu klienta krótszy niż czas odpowiedzi), więc PHP pracuje dalej ponad I. W obu: koszyk i zamówienia W5 i W6 bez odpowiedzi 503, `/health` bez utraty gotowości, a raport podaje najwięcej zajętych wątków PHP. Rozłączenia ustawia parametr limitu czasu klienta w istniejących skryptach. Niespełnione (b) to niespełnione kryterium, nie wynik do opisania |
 
 Testy w zadaniach:

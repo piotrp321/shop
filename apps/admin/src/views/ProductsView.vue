@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ExternalLink, Image as ImageIcon, Pencil, Plus } from "lucide-vue-next";
-import { computed, nextTick, ref, useId } from "vue";
+import { computed, nextTick, ref, useId, watch } from "vue";
 import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
 import ListToolbar from "@/components/list/ListToolbar.vue";
@@ -21,12 +22,22 @@ import { readUrl } from "@/config";
 import { formatDateTime } from "@/prices/format";
 import { canManageProducts } from "@/products/permissions";
 import { thumbnailSources } from "@/products/thumbnail";
+import { useIndexingConfirmation } from "@/products/useIndexingConfirmation";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type ProductListItem, type ProductStatus, useProductList } from "@/products/useProductList";
 import { useAuthStore } from "@/stores/auth";
 
 const categories = useCategoryTree();
 const list = useProductList({ nodes: categories.nodes, loaded: categories.loaded });
-const { search, searchHint, query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+const { search, searchHint, query, filtered, items, loading, loaded, error, forbidden, degraded, hasPrevious, hasNext, pageNumber, range, total } = list;
+
+// The list reads the search index: a product the staff member has just written shows once the index has it (spec D12).
+const indexing = useIndexingConfirmation(() => list.refresh());
+// A page read from the database already shows the writes: the list does not wait for the index.
+watch(degraded, (fromDatabase) => {
+  if (fromDatabase) {
+    indexing.settleFromDatabase();
+  }
+});
 
 // Only hides the action: the API checks the permission. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
@@ -75,9 +86,16 @@ function dateAndTime(moment: string): { date: string; time: string | null } {
   return { date, time: time ?? null };
 }
 
+// „Wyczyść filtry” goes away with the filters, so the focus goes to the search field.
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
 
-// „Wyczyść filtry” goes away with the filters, so the focus goes to the search field.
+// „Odśwież listę” goes away with the message, so the focus goes to the search field.
+async function refreshByHand() {
+  await indexing.refreshNow();
+  await nextTick();
+  toolbar.value?.focusSearch();
+}
+
 async function clearFilters() {
   list.clearFilters();
   await nextTick();
@@ -196,6 +214,28 @@ async function clearFilters() {
       >
         {{ categories.error.value }}
       </Alert>
+
+      <DegradedNotice :degraded="degraded" />
+
+      <div
+        data-testid="indexing-notice"
+        role="status"
+        aria-live="polite"
+        class="flex flex-wrap items-center gap-3 text-sm [&:not(:empty)]:mx-4 [&:not(:empty)]:my-3"
+      >
+        <template v-if="indexing.message.value">
+          <span>{{ indexing.message.value }}</span>
+          <Button
+            v-if="indexing.state.value === 'late'"
+            data-testid="indexing-refresh"
+            variant="outline"
+            size="sm"
+            @click="refreshByHand"
+          >
+            Odśwież listę
+          </Button>
+        </template>
+      </div>
 
       <DataTable
         label="Lista produktów"

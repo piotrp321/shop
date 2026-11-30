@@ -48,12 +48,12 @@ final readonly class ListBackofficePricesHandler
 
         $page = $this->products->page($query->term, $query->categoryId, $query->after, $query->perPage, $query->sort);
         if ([] === $page->items) {
-            return new PriceList([], $page->next, $page->total);
+            return new PriceList([], $page->next, $page->total, $page->degraded);
         }
 
         $variants = $this->products->variantsOf(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items));
 
-        return new PriceList($this->listed($page->items, $variants), $page->next, $page->total);
+        return new PriceList($this->listed($page->items, $variants), $page->next, $page->total, $page->degraded);
     }
 
     /**

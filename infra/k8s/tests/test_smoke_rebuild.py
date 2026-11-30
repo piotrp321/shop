@@ -4,7 +4,7 @@
   - A: worker-indexing at zero replicas, catalog:reindex --async --batch-size 1 (one batch per product waits in the queue), the chart
     upgraded to a new revision, its Job migrate completes while the run is active, two replicas take the batches and the run succeeds with
     the alias on the new index and a document per product;
-  - B: the index of the run gets _meta.document_version 2; while the run still waits in the queue, catalog:search-index:setup (the command of
+  - B: the index of the run gets _meta.document_version 99; while the run still waits in the queue, catalog:search-index:setup (the command of
     the Job migrate) refuses the deployment as incompatible; then one replica takes the batches: the run fails, the alias stays on the
     previous index and the index of the run is deleted.
 
@@ -223,7 +223,7 @@ class Phase(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         stopped = self.index("scale deployment/worker-indexing --replicas=0")
         started = self.index("catalog:reindex --async --batch-size 1", stopped)
-        changed = self.index("es_set_document_version products-new 2", started)
+        changed = self.index("es_set_document_version products-new 99", started)
         refused = self.index("exec deployment/api -- bin/console catalog:search-index:setup", changed)
         one = self.index("scale deployment/worker-indexing --replicas=1", refused)
         self.assertGreater(self.index("SELECT status FROM catalog_search_rebuild_run", one), one)
@@ -262,7 +262,7 @@ class Phase(unittest.TestCase):
     def test_a_mapping_that_cannot_be_changed_fails_the_phase_before_the_replica_is_started(self):
         result = self.other_version(STUB_FINAL="failed", STUB_SET_VERSION_FAILS="1")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("_meta.document_version of products-new could not be set to 2", result.stderr)
+        self.assertIn("_meta.document_version of products-new could not be set to 99", result.stderr)
         self.assertEqual(0, self.count("--replicas=1"))
 
     # Where the phases stand in smoke.sh

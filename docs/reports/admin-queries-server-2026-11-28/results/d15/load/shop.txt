@@ -1,0 +1,18 @@
+shop alone: 8 runs, 15 listings/s and 5 carts/s for 180 s
+                             requests  failed  dropped   p50 ms   p95 ms   p99 ms   max ms
+listings run 1                   2701       0        0     24.1    126.9    212.6    586.9
+carts run 1                      3600       0        0     16.6     24.5     30.3     57.2
+listings run 2                   2701       0        0     23.5      127    246.1    561.6
+carts run 2                      3604       0        0     16.6     24.5       31     42.9
+listings run 3                   2701       0        0       45    192.7    379.5    929.2
+carts run 3                      3604       0        0     26.9     46.2       56     83.2
+listings run 4                   2700       0        0     24.1    119.8    217.5    501.4
+carts run 4                      3604       0        0     16.7     24.5     30.2     43.7
+listings run 5                   2701       0        0     37.9    151.5    276.8    633.5
+carts run 5                      3604       0        0     25.6     39.7     48.5     75.5
+listings run 6                   2701       0        0     23.9    110.1    226.3      558
+carts run 6                      3604       0        0     16.6     24.4     30.4     59.2
+listings run 7                   2700       0        0     39.3    171.5    361.1    651.8
+carts run 7                      3604       0        0     25.4       39     46.9     83.2
+listings run 8                   2701       0        0     25.3    128.6    240.1      582
+carts run 8                      3604       0        0     17.5     26.2     32.5     76.3

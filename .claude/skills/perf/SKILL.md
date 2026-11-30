@@ -45,6 +45,13 @@ Wybierz najniższy, który rozstrzyga założenie.
 - `medium` nie rozstrzyga o 10 mln tam, gdzie koszt nie rośnie liniowo: agregacje i facety, głęboka paginacja,
   sortowanie bez indeksu, indeks większy niż pamięć, liczba shardów, współczynnik trafień cache, zaległość kolejki.
   Wtedy potrzebny jest szczebel 2 na 10 mln albo pomiar na serwerze, a nie ekstrapolacja.
+- Wspólny lokalny profil `server` (stos `perf-server`) zostaje między epikami. Przed pomiarem, który czyta wyszukiwarkę,
+  sprawdź, że indeks aliasu `products` jest w wersji kodu mierzonej rewizji: `bin/console catalog:search-index:setup`
+  bez ostrzeżenia o indeksie nieaktualnym, a `_meta.definition_hash` i `_meta.document_version` z `GET /products/_mapping`
+  równe `ProductIndexDefinition`. Rewizja z inną definicją albo wersją dokumentu wymaga najpierw przebudowy
+  (`catalog:reindex --async --no-debug`, 10 mln ok. 40 min lokalnie); przebieg na starym indeksie nie jest wynikiem, bo
+  zapisy produktów do niego są odrzucane (mapping `strict`), a lista panelu idzie ścieżką awaryjną. Raport podaje nazwę
+  indeksu, skrót i wersję.
 - Wynik opisuje maszynę i dane, na których powstał. Nie pisz, że system spełnia wymaganie, którego nie potwierdził
   pomiar.
 

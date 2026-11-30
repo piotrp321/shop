@@ -1,0 +1,2055 @@
+[
+ {
+  "id": "O-frag-qqzzxx",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=qqzzxx",
+  "fragment": "qqzzxx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 32.4
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 16.6
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 16.4
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 23.3
+   },
+   {
+    "status": 200,
+    "ms": 24.8
+   },
+   {
+    "status": 200,
+    "ms": 19.3
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 16.5
+   },
+   {
+    "status": 200,
+    "ms": 17.5
+   },
+   {
+    "status": 200,
+    "ms": 17.3
+   },
+   {
+    "status": 200,
+    "ms": 18.3
+   },
+   {
+    "status": 200,
+    "ms": 17.7
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   }
+  ],
+  "first": 32.4,
+  "median": 17.4,
+  "max": 32.4,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag-#!#",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=%23%21%23",
+  "fragment": "#!#",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 17.6
+   },
+   {
+    "status": 200,
+    "ms": 19.3
+   },
+   {
+    "status": 200,
+    "ms": 19.2
+   },
+   {
+    "status": 200,
+    "ms": 18.3
+   },
+   {
+    "status": 200,
+    "ms": 18.6
+   },
+   {
+    "status": 200,
+    "ms": 18.5
+   },
+   {
+    "status": 200,
+    "ms": 18.7
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 18.1
+   },
+   {
+    "status": 200,
+    "ms": 18.2
+   },
+   {
+    "status": 200,
+    "ms": 17.3
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 17.5
+   },
+   {
+    "status": 200,
+    "ms": 17.1
+   },
+   {
+    "status": 200,
+    "ms": 17.1
+   },
+   {
+    "status": 200,
+    "ms": 17.1
+   },
+   {
+    "status": 200,
+    "ms": 17.7
+   },
+   {
+    "status": 200,
+    "ms": 18.7
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 16.5
+   }
+  ],
+  "first": 17.6,
+  "median": 17.9,
+  "max": 19.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag----",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=---",
+  "fragment": "---",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 21.0
+   },
+   {
+    "status": 200,
+    "ms": 22.7
+   },
+   {
+    "status": 200,
+    "ms": 20.1
+   },
+   {
+    "status": 200,
+    "ms": 20.6
+   },
+   {
+    "status": 200,
+    "ms": 21.0
+   },
+   {
+    "status": 200,
+    "ms": 21.1
+   },
+   {
+    "status": 200,
+    "ms": 21.5
+   },
+   {
+    "status": 200,
+    "ms": 20.9
+   },
+   {
+    "status": 200,
+    "ms": 21.9
+   },
+   {
+    "status": 200,
+    "ms": 21.8
+   },
+   {
+    "status": 200,
+    "ms": 21.3
+   },
+   {
+    "status": 200,
+    "ms": 22.4
+   },
+   {
+    "status": 200,
+    "ms": 21.8
+   },
+   {
+    "status": 200,
+    "ms": 20.4
+   },
+   {
+    "status": 200,
+    "ms": 19.9
+   },
+   {
+    "status": 200,
+    "ms": 20.9
+   },
+   {
+    "status": 200,
+    "ms": 21.6
+   },
+   {
+    "status": 200,
+    "ms": 21.3
+   },
+   {
+    "status": 200,
+    "ms": 21.4
+   },
+   {
+    "status": 200,
+    "ms": 21.8
+   }
+  ],
+  "first": 21.0,
+  "median": 21.3,
+  "max": 22.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag-a.b",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=a.b",
+  "fragment": "a.b",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 300.4
+   },
+   {
+    "status": 200,
+    "ms": 288.3
+   },
+   {
+    "status": 200,
+    "ms": 294.2
+   },
+   {
+    "status": 200,
+    "ms": 300.5
+   },
+   {
+    "status": 200,
+    "ms": 292.9
+   },
+   {
+    "status": 200,
+    "ms": 288.7
+   },
+   {
+    "status": 200,
+    "ms": 283.1
+   },
+   {
+    "status": 200,
+    "ms": 297.8
+   },
+   {
+    "status": 200,
+    "ms": 280.7
+   },
+   {
+    "status": 200,
+    "ms": 285.2
+   },
+   {
+    "status": 200,
+    "ms": 287.2
+   },
+   {
+    "status": 200,
+    "ms": 294.6
+   },
+   {
+    "status": 200,
+    "ms": 301.4
+   },
+   {
+    "status": 200,
+    "ms": 282.8
+   },
+   {
+    "status": 200,
+    "ms": 290.2
+   },
+   {
+    "status": 200,
+    "ms": 292.9
+   },
+   {
+    "status": 200,
+    "ms": 302.6
+   },
+   {
+    "status": 200,
+    "ms": 289.5
+   },
+   {
+    "status": 200,
+    "ms": 302.5
+   },
+   {
+    "status": 200,
+    "ms": 291.4
+   }
+  ],
+  "first": 300.4,
+  "median": 292.1,
+  "max": 302.6,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-a.b",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=a.b",
+  "fragment": "a.b",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 23.5
+   },
+   {
+    "status": 200,
+    "ms": 20.8
+   },
+   {
+    "status": 200,
+    "ms": 19.0
+   },
+   {
+    "status": 200,
+    "ms": 20.6
+   },
+   {
+    "status": 200,
+    "ms": 21.4
+   },
+   {
+    "status": 200,
+    "ms": 19.5
+   },
+   {
+    "status": 200,
+    "ms": 19.4
+   },
+   {
+    "status": 200,
+    "ms": 19.1
+   },
+   {
+    "status": 200,
+    "ms": 19.0
+   },
+   {
+    "status": 200,
+    "ms": 18.3
+   },
+   {
+    "status": 200,
+    "ms": 17.8
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 17.5
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 18.9
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 17.3
+   },
+   {
+    "status": 200,
+    "ms": 17.7
+   },
+   {
+    "status": 200,
+    "ms": 17.7
+   }
+  ],
+  "first": 23.5,
+  "median": 18.6,
+  "max": 23.5,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-ab-cd",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=ab-cd",
+  "fragment": "ab-cd",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 16.2
+   },
+   {
+    "status": 200,
+    "ms": 15.8
+   },
+   {
+    "status": 200,
+    "ms": 18.9
+   },
+   {
+    "status": 200,
+    "ms": 15.5
+   },
+   {
+    "status": 200,
+    "ms": 15.8
+   },
+   {
+    "status": 200,
+    "ms": 15.8
+   },
+   {
+    "status": 200,
+    "ms": 15.4
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 15.7
+   },
+   {
+    "status": 200,
+    "ms": 16.6
+   },
+   {
+    "status": 200,
+    "ms": 17.5
+   },
+   {
+    "status": 200,
+    "ms": 19.3
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 16.2
+   },
+   {
+    "status": 200,
+    "ms": 15.2
+   },
+   {
+    "status": 200,
+    "ms": 15.3
+   },
+   {
+    "status": 200,
+    "ms": 15.1
+   },
+   {
+    "status": 200,
+    "ms": 15.5
+   },
+   {
+    "status": 200,
+    "ms": 16.4
+   },
+   {
+    "status": 200,
+    "ms": 16.3
+   }
+  ],
+  "first": 16.2,
+  "median": 16.0,
+  "max": 19.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag-ąęś",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=%C4%85%C4%99%C5%9B",
+  "fragment": "ąęś",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 15.2
+   },
+   {
+    "status": 200,
+    "ms": 15.1
+   },
+   {
+    "status": 200,
+    "ms": 15.7
+   },
+   {
+    "status": 200,
+    "ms": 16.0
+   },
+   {
+    "status": 200,
+    "ms": 16.0
+   },
+   {
+    "status": 200,
+    "ms": 17.6
+   },
+   {
+    "status": 200,
+    "ms": 18.3
+   },
+   {
+    "status": 200,
+    "ms": 16.5
+   },
+   {
+    "status": 200,
+    "ms": 16.3
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 18.1
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 17.8
+   },
+   {
+    "status": 200,
+    "ms": 16.1
+   },
+   {
+    "status": 200,
+    "ms": 17.2
+   },
+   {
+    "status": 200,
+    "ms": 16.8
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 16.2
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 16.8
+   }
+  ],
+  "first": 15.2,
+  "median": 16.7,
+  "max": 18.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag-kowal",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kowal",
+  "fragment": "kowal",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 339.9
+   },
+   {
+    "status": 200,
+    "ms": 349.7
+   },
+   {
+    "status": 200,
+    "ms": 406.7
+   },
+   {
+    "status": 200,
+    "ms": 395.4
+   },
+   {
+    "status": 200,
+    "ms": 391.6
+   },
+   {
+    "status": 200,
+    "ms": 397.2
+   },
+   {
+    "status": 200,
+    "ms": 401.9
+   },
+   {
+    "status": 200,
+    "ms": 369.8
+   },
+   {
+    "status": 200,
+    "ms": 377.0
+   },
+   {
+    "status": 200,
+    "ms": 361.1
+   },
+   {
+    "status": 200,
+    "ms": 342.2
+   },
+   {
+    "status": 200,
+    "ms": 344.5
+   },
+   {
+    "status": 200,
+    "ms": 339.0
+   },
+   {
+    "status": 200,
+    "ms": 383.7
+   },
+   {
+    "status": 200,
+    "ms": 405.3
+   },
+   {
+    "status": 200,
+    "ms": 386.2
+   },
+   {
+    "status": 200,
+    "ms": 397.5
+   },
+   {
+    "status": 200,
+    "ms": 417.8
+   },
+   {
+    "status": 200,
+    "ms": 402.7
+   },
+   {
+    "status": 200,
+    "ms": 371.2
+   }
+  ],
+  "first": 339.9,
+  "median": 384.9,
+  "max": 417.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-kowal",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kowal",
+  "fragment": "kowal",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 20.6
+   },
+   {
+    "status": 200,
+    "ms": 19.1
+   },
+   {
+    "status": 200,
+    "ms": 21.8
+   },
+   {
+    "status": 200,
+    "ms": 19.7
+   },
+   {
+    "status": 200,
+    "ms": 18.8
+   },
+   {
+    "status": 200,
+    "ms": 19.0
+   },
+   {
+    "status": 200,
+    "ms": 19.4
+   },
+   {
+    "status": 200,
+    "ms": 18.7
+   },
+   {
+    "status": 200,
+    "ms": 18.6
+   },
+   {
+    "status": 200,
+    "ms": 18.4
+   },
+   {
+    "status": 200,
+    "ms": 18.4
+   },
+   {
+    "status": 200,
+    "ms": 18.5
+   },
+   {
+    "status": 200,
+    "ms": 18.9
+   },
+   {
+    "status": 200,
+    "ms": 18.3
+   },
+   {
+    "status": 200,
+    "ms": 18.7
+   },
+   {
+    "status": 200,
+    "ms": 19.8
+   },
+   {
+    "status": 200,
+    "ms": 19.4
+   },
+   {
+    "status": 200,
+    "ms": 18.5
+   },
+   {
+    "status": 200,
+    "ms": 19.5
+   },
+   {
+    "status": 200,
+    "ms": 19.4
+   }
+  ],
+  "first": 20.6,
+  "median": 18.9,
+  "max": 21.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-ann",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=ann",
+  "fragment": "ann",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 123.4
+   },
+   {
+    "status": 200,
+    "ms": 101.6
+   },
+   {
+    "status": 200,
+    "ms": 97.6
+   },
+   {
+    "status": 200,
+    "ms": 100.7
+   },
+   {
+    "status": 200,
+    "ms": 98.1
+   },
+   {
+    "status": 200,
+    "ms": 97.9
+   },
+   {
+    "status": 200,
+    "ms": 97.3
+   },
+   {
+    "status": 200,
+    "ms": 98.5
+   },
+   {
+    "status": 200,
+    "ms": 100.2
+   },
+   {
+    "status": 200,
+    "ms": 98.9
+   },
+   {
+    "status": 200,
+    "ms": 98.5
+   },
+   {
+    "status": 200,
+    "ms": 103.0
+   },
+   {
+    "status": 200,
+    "ms": 106.7
+   },
+   {
+    "status": 200,
+    "ms": 110.7
+   },
+   {
+    "status": 200,
+    "ms": 103.4
+   },
+   {
+    "status": 200,
+    "ms": 105.3
+   },
+   {
+    "status": 200,
+    "ms": 106.3
+   },
+   {
+    "status": 200,
+    "ms": 97.8
+   },
+   {
+    "status": 200,
+    "ms": 98.3
+   },
+   {
+    "status": 200,
+    "ms": 95.7
+   }
+  ],
+  "first": 123.4,
+  "median": 99.6,
+  "max": 123.4,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-ann",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=ann",
+  "fragment": "ann",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 16.6
+   },
+   {
+    "status": 200,
+    "ms": 17.4
+   },
+   {
+    "status": 200,
+    "ms": 17.9
+   },
+   {
+    "status": 200,
+    "ms": 19.9
+   },
+   {
+    "status": 200,
+    "ms": 18.7
+   },
+   {
+    "status": 200,
+    "ms": 19.1
+   },
+   {
+    "status": 200,
+    "ms": 23.4
+   },
+   {
+    "status": 200,
+    "ms": 19.6
+   },
+   {
+    "status": 200,
+    "ms": 20.1
+   },
+   {
+    "status": 200,
+    "ms": 19.2
+   },
+   {
+    "status": 200,
+    "ms": 21.5
+   },
+   {
+    "status": 200,
+    "ms": 21.0
+   },
+   {
+    "status": 200,
+    "ms": 20.9
+   },
+   {
+    "status": 200,
+    "ms": 19.7
+   },
+   {
+    "status": 200,
+    "ms": 19.9
+   },
+   {
+    "status": 200,
+    "ms": 19.4
+   }
+  ],
+  "first": 18.0,
+  "median": 19.3,
+  "max": 23.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-example",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=example",
+  "fragment": "example",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 27.7
+   },
+   {
+    "status": 200,
+    "ms": 28.0
+   },
+   {
+    "status": 200,
+    "ms": 27.6
+   },
+   {
+    "status": 200,
+    "ms": 28.1
+   },
+   {
+    "status": 200,
+    "ms": 26.8
+   },
+   {
+    "status": 200,
+    "ms": 27.9
+   },
+   {
+    "status": 200,
+    "ms": 27.0
+   },
+   {
+    "status": 200,
+    "ms": 28.6
+   },
+   {
+    "status": 200,
+    "ms": 27.6
+   },
+   {
+    "status": 200,
+    "ms": 30.7
+   },
+   {
+    "status": 200,
+    "ms": 27.8
+   },
+   {
+    "status": 200,
+    "ms": 27.0
+   },
+   {
+    "status": 200,
+    "ms": 26.4
+   },
+   {
+    "status": 200,
+    "ms": 26.7
+   },
+   {
+    "status": 200,
+    "ms": 26.2
+   },
+   {
+    "status": 200,
+    "ms": 26.2
+   },
+   {
+    "status": 200,
+    "ms": 29.5
+   },
+   {
+    "status": 200,
+    "ms": 40.7
+   },
+   {
+    "status": 200,
+    "ms": 34.3
+   },
+   {
+    "status": 200,
+    "ms": 30.7
+   }
+  ],
+  "first": 27.7,
+  "median": 27.8,
+  "max": 40.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-example",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=example",
+  "fragment": "example",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 19.4
+   },
+   {
+    "status": 200,
+    "ms": 18.9
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 18.8
+   },
+   {
+    "status": 200,
+    "ms": 17.3
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 17.5
+   },
+   {
+    "status": 200,
+    "ms": 18.1
+   },
+   {
+    "status": 200,
+    "ms": 18.6
+   },
+   {
+    "status": 200,
+    "ms": 16.9
+   },
+   {
+    "status": 200,
+    "ms": 18.0
+   },
+   {
+    "status": 200,
+    "ms": 16.7
+   },
+   {
+    "status": 200,
+    "ms": 16.2
+   },
+   {
+    "status": 200,
+    "ms": 16.8
+   },
+   {
+    "status": 200,
+    "ms": 17.0
+   },
+   {
+    "status": 200,
+    "ms": 16.1
+   },
+   {
+    "status": 200,
+    "ms": 18.5
+   },
+   {
+    "status": 200,
+    "ms": 19.8
+   },
+   {
+    "status": 200,
+    "ms": 20.3
+   }
+  ],
+  "first": 19.4,
+  "median": 18.0,
+  "max": 20.3,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-kaczmarek",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kaczmarek",
+  "fragment": "kaczmarek",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 180.5
+   },
+   {
+    "status": 200,
+    "ms": 137.6
+   },
+   {
+    "status": 200,
+    "ms": 143.0
+   },
+   {
+    "status": 200,
+    "ms": 168.4
+   },
+   {
+    "status": 200,
+    "ms": 157.7
+   },
+   {
+    "status": 200,
+    "ms": 156.8
+   },
+   {
+    "status": 200,
+    "ms": 140.2
+   },
+   {
+    "status": 200,
+    "ms": 154.5
+   },
+   {
+    "status": 200,
+    "ms": 138.9
+   },
+   {
+    "status": 200,
+    "ms": 152.6
+   },
+   {
+    "status": 200,
+    "ms": 160.6
+   },
+   {
+    "status": 200,
+    "ms": 162.3
+   },
+   {
+    "status": 200,
+    "ms": 169.3
+   },
+   {
+    "status": 200,
+    "ms": 154.6
+   },
+   {
+    "status": 200,
+    "ms": 162.7
+   },
+   {
+    "status": 200,
+    "ms": 139.2
+   },
+   {
+    "status": 200,
+    "ms": 130.0
+   },
+   {
+    "status": 200,
+    "ms": 128.5
+   },
+   {
+    "status": 200,
+    "ms": 132.2
+   },
+   {
+    "status": 200,
+    "ms": 151.5
+   }
+  ],
+  "first": 180.5,
+  "median": 153.6,
+  "max": 180.5,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-kaczmarek",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kaczmarek",
+  "fragment": "kaczmarek",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 128.3
+   },
+   {
+    "status": 200,
+    "ms": 130.6
+   },
+   {
+    "status": 200,
+    "ms": 133.2
+   },
+   {
+    "status": 200,
+    "ms": 136.9
+   },
+   {
+    "status": 200,
+    "ms": 129.3
+   },
+   {
+    "status": 200,
+    "ms": 109.3
+   },
+   {
+    "status": 200,
+    "ms": 109.1
+   },
+   {
+    "status": 200,
+    "ms": 120.6
+   },
+   {
+    "status": 200,
+    "ms": 115.9
+   },
+   {
+    "status": 200,
+    "ms": 103.4
+   },
+   {
+    "status": 200,
+    "ms": 106.9
+   },
+   {
+    "status": 200,
+    "ms": 104.6
+   },
+   {
+    "status": 200,
+    "ms": 105.4
+   },
+   {
+    "status": 200,
+    "ms": 106.0
+   },
+   {
+    "status": 200,
+    "ms": 105.7
+   },
+   {
+    "status": 200,
+    "ms": 102.1
+   },
+   {
+    "status": 200,
+    "ms": 104.5
+   },
+   {
+    "status": 200,
+    "ms": 100.7
+   },
+   {
+    "status": 200,
+    "ms": 105.2
+   },
+   {
+    "status": 200,
+    "ms": 113.5
+   }
+  ],
+  "first": 128.3,
+  "median": 108.0,
+  "max": 136.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-kopczyński",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kopczy%C5%84ski",
+  "fragment": "kopczyński",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 57.4
+   },
+   {
+    "status": 200,
+    "ms": 59.6
+   },
+   {
+    "status": 200,
+    "ms": 71.5
+   },
+   {
+    "status": 200,
+    "ms": 54.4
+   },
+   {
+    "status": 200,
+    "ms": 50.1
+   },
+   {
+    "status": 200,
+    "ms": 48.5
+   },
+   {
+    "status": 200,
+    "ms": 52.3
+   },
+   {
+    "status": 200,
+    "ms": 51.4
+   },
+   {
+    "status": 200,
+    "ms": 49.6
+   },
+   {
+    "status": 200,
+    "ms": 46.1
+   },
+   {
+    "status": 200,
+    "ms": 48.9
+   },
+   {
+    "status": 200,
+    "ms": 49.2
+   },
+   {
+    "status": 200,
+    "ms": 46.4
+   },
+   {
+    "status": 200,
+    "ms": 55.5
+   },
+   {
+    "status": 200,
+    "ms": 51.0
+   },
+   {
+    "status": 200,
+    "ms": 51.1
+   },
+   {
+    "status": 200,
+    "ms": 49.5
+   },
+   {
+    "status": 200,
+    "ms": 48.8
+   },
+   {
+    "status": 200,
+    "ms": 49.1
+   },
+   {
+    "status": 200,
+    "ms": 51.3
+   }
+  ],
+  "first": 57.4,
+  "median": 50.5,
+  "max": 71.5,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 1499,
+   "capped": false
+  }
+ },
+ {
+  "id": "O-frag-kopczyński",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kopczy%C5%84ski",
+  "fragment": "kopczyński",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 34.9
+   },
+   {
+    "status": 200,
+    "ms": 36.3
+   },
+   {
+    "status": 200,
+    "ms": 35.8
+   },
+   {
+    "status": 200,
+    "ms": 35.2
+   },
+   {
+    "status": 200,
+    "ms": 34.8
+   },
+   {
+    "status": 200,
+    "ms": 34.4
+   },
+   {
+    "status": 200,
+    "ms": 34.9
+   },
+   {
+    "status": 200,
+    "ms": 35.6
+   },
+   {
+    "status": 200,
+    "ms": 36.5
+   },
+   {
+    "status": 200,
+    "ms": 40.8
+   },
+   {
+    "status": 200,
+    "ms": 39.7
+   },
+   {
+    "status": 200,
+    "ms": 34.5
+   },
+   {
+    "status": 200,
+    "ms": 37.8
+   },
+   {
+    "status": 200,
+    "ms": 35.4
+   },
+   {
+    "status": 200,
+    "ms": 35.7
+   },
+   {
+    "status": 200,
+    "ms": 38.5
+   },
+   {
+    "status": 200,
+    "ms": 39.6
+   },
+   {
+    "status": 200,
+    "ms": 37.1
+   },
+   {
+    "status": 200,
+    "ms": 38.3
+   },
+   {
+    "status": 200,
+    "ms": 36.7
+   }
+  ],
+  "first": 34.9,
+  "median": 36.0,
+  "max": 40.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-909",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=909",
+  "fragment": "909",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 140.1
+   },
+   {
+    "status": 200,
+    "ms": 101.5
+   },
+   {
+    "status": 200,
+    "ms": 114.7
+   },
+   {
+    "status": 200,
+    "ms": 121.2
+   },
+   {
+    "status": 200,
+    "ms": 108.2
+   },
+   {
+    "status": 200,
+    "ms": 106.3
+   },
+   {
+    "status": 200,
+    "ms": 109.9
+   },
+   {
+    "status": 200,
+    "ms": 108.7
+   },
+   {
+    "status": 200,
+    "ms": 127.2
+   },
+   {
+    "status": 200,
+    "ms": 118.8
+   },
+   {
+    "status": 200,
+    "ms": 106.8
+   },
+   {
+    "status": 200,
+    "ms": 105.3
+   },
+   {
+    "status": 200,
+    "ms": 98.0
+   },
+   {
+    "status": 200,
+    "ms": 100.3
+   },
+   {
+    "status": 200,
+    "ms": 99.1
+   },
+   {
+    "status": 200,
+    "ms": 114.5
+   },
+   {
+    "status": 200,
+    "ms": 131.2
+   },
+   {
+    "status": 200,
+    "ms": 124.2
+   },
+   {
+    "status": 200,
+    "ms": 120.0
+   },
+   {
+    "status": 200,
+    "ms": 110.6
+   }
+  ],
+  "first": 140.1,
+  "median": 110.2,
+  "max": 140.1,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-909",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=909",
+  "fragment": "909",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 84.6
+   },
+   {
+    "status": 200,
+    "ms": 104.1
+   },
+   {
+    "status": 200,
+    "ms": 106.2
+   },
+   {
+    "status": 200,
+    "ms": 85.4
+   },
+   {
+    "status": 200,
+    "ms": 101.8
+   },
+   {
+    "status": 200,
+    "ms": 87.8
+   },
+   {
+    "status": 200,
+    "ms": 82.7
+   },
+   {
+    "status": 200,
+    "ms": 87.8
+   },
+   {
+    "status": 200,
+    "ms": 84.6
+   },
+   {
+    "status": 200,
+    "ms": 86.4
+   },
+   {
+    "status": 200,
+    "ms": 88.3
+   },
+   {
+    "status": 200,
+    "ms": 85.4
+   },
+   {
+    "status": 200,
+    "ms": 79.7
+   },
+   {
+    "status": 200,
+    "ms": 90.5
+   },
+   {
+    "status": 200,
+    "ms": 103.6
+   },
+   {
+    "status": 200,
+    "ms": 89.2
+   },
+   {
+    "status": 200,
+    "ms": 84.6
+   },
+   {
+    "status": 200,
+    "ms": 99.3
+   },
+   {
+    "status": 200,
+    "ms": 101.0
+   },
+   {
+    "status": 200,
+    "ms": 91.7
+   }
+  ],
+  "first": 84.6,
+  "median": 88.0,
+  "max": 106.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "O-frag-kaczmarek+delivered",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kaczmarek&status=delivered",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 177.0
+   },
+   {
+    "status": 200,
+    "ms": 149.4
+   },
+   {
+    "status": 200,
+    "ms": 168.3
+   },
+   {
+    "status": 200,
+    "ms": 148.5
+   },
+   {
+    "status": 200,
+    "ms": 147.6
+   },
+   {
+    "status": 200,
+    "ms": 172.2
+   },
+   {
+    "status": 200,
+    "ms": 142.4
+   },
+   {
+    "status": 200,
+    "ms": 146.0
+   },
+   {
+    "status": 200,
+    "ms": 154.6
+   },
+   {
+    "status": 200,
+    "ms": 150.5
+   },
+   {
+    "status": 200,
+    "ms": 142.6
+   },
+   {
+    "status": 200,
+    "ms": 139.5
+   },
+   {
+    "status": 200,
+    "ms": 169.8
+   },
+   {
+    "status": 200,
+    "ms": 158.8
+   },
+   {
+    "status": 200,
+    "ms": 160.0
+   },
+   {
+    "status": 200,
+    "ms": 168.8
+   },
+   {
+    "status": 200,
+    "ms": 164.7
+   },
+   {
+    "status": 200,
+    "ms": 153.8
+   },
+   {
+    "status": 200,
+    "ms": 172.8
+   },
+   {
+    "status": 200,
+    "ms": 156.3
+   }
+  ],
+  "first": 177.0,
+  "median": 155.4,
+  "max": 177.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "O-frag-kaczmarek+delivered",
+  "group": "orders",
+  "path": "/api/v1/admin/orders?q=kaczmarek&status=delivered",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 120.6
+   },
+   {
+    "status": 200,
+    "ms": 117.9
+   },
+   {
+    "status": 200,
+    "ms": 129.8
+   },
+   {
+    "status": 200,
+    "ms": 124.9
+   },
+   {
+    "status": 200,
+    "ms": 116.4
+   },
+   {
+    "status": 200,
+    "ms": 110.3
+   },
+   {
+    "status": 200,
+    "ms": 109.2
+   },
+   {
+    "status": 200,
+    "ms": 104.0
+   },
+   {
+    "status": 200,
+    "ms": 103.8
+   },
+   {
+    "status": 200,
+    "ms": 107.9
+   },
+   {
+    "status": 200,
+    "ms": 121.1
+   },
+   {
+    "status": 200,
+    "ms": 130.4
+   },
+   {
+    "status": 200,
+    "ms": 124.3
+   },
+   {
+    "status": 200,
+    "ms": 114.5
+   },
+   {
+    "status": 200,
+    "ms": 126.8
+   },
+   {
+    "status": 200,
+    "ms": 109.7
+   },
+   {
+    "status": 200,
+    "ms": 127.1
+   },
+   {
+    "status": 200,
+    "ms": 117.4
+   },
+   {
+    "status": 200,
+    "ms": 108.9
+   },
+   {
+    "status": 200,
+    "ms": 106.1
+   }
+  ],
+  "first": 120.6,
+  "median": 116.9,
+  "max": 130.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ }
+]

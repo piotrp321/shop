@@ -92,6 +92,7 @@ final class SearchIndexRebuildTest extends KernelTestCase
         $current = $this->maintenance->activeIndex();
         self::assertNotSame($previous, $current);
         self::assertFalse($this->indexExists($previous), 'The previous index was not deleted.');
+        self::assertSame([$current], $this->aliasTargetsOf('test_products-published'), 'The published alias moved with the alias.');
         $versions = $this->indexedVersions();
         self::assertSame($ids, array_keys($versions));
         // One version per batch: the time taken before its reads.
@@ -420,6 +421,17 @@ final class SearchIndexRebuildTest extends KernelTestCase
         sort($targets);
 
         return $targets;
+    }
+
+    /**
+     * @return list<string> the indexes the alias points to
+     */
+    private function aliasTargetsOf(string $alias): array
+    {
+        $response = $this->client()->indices()->getAlias(['name' => $alias]);
+        \assert($response instanceof Elasticsearch);
+
+        return array_map(strval(...), array_keys($response->asArray()));
     }
 
     private function indexExists(string $index): bool

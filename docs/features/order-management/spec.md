@@ -168,7 +168,9 @@ Decyzje użytkownika:
     domena z kropką i ostatnim członem co najmniej 2 znaki, do 254 znaków); porównanie obu dokładne bez względu na
     wielkość liter (P9); inny tekst 3–100 znaków (także „jan@gm”) to fragment numeru, e-maila albo imienia i nazwiska
     bez względu na wielkość liter, `%` i `_` znaczą siebie (jeden indeks GIN trigram na `lower(number || U+001F || email ||
-    U+001F || full_name)`, więc fragment nie przechodzi przez granicę pól); inaczej (krótszy, dłuższy, bez znaku widocznego, znak
+    U+001F || full_name)`, więc fragment nie przechodzi przez granicę pól; fragment, z którego pg_trgm nie wyciąga żadnego
+    trygramu (np. `#!#`, `---`, `a--`), bierze kandydatów z indeksu GIN bigramów tego samego wyrażenia, a warunek
+    dokładny zostaje; `a.b`, `ab-cd` i `@wp.pl` mają trygram i idą przez indeks trygramów); inaczej (krótszy, dłuższy, bez znaku widocznego, znak
     niedozwolony reguły tekstu) 400 przy `q`;
   - `placedFrom`, `placedTo` (`YYYY-MM-DD`, dni `Europe/Warsaw`, oba końce włącznie, zamieniane na chwile UTC; dzień zmiany
     czasu ma 23 albo 25 godzin); `placedFrom` po `placedTo` to 400 przy `placedTo`; łączą się ze `status`, `q` i sortem po

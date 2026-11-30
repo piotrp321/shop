@@ -86,12 +86,27 @@ final class OrderingSchemaTest extends KernelTestCase
         );
 
         self::assertSame([
+            'ordering_customer_email_bigrams_idx' => 'CREATE INDEX ordering_customer_email_bigrams_idx ON public.ordering_customer USING gin (ordering_text_bigrams(lower((email)::text)))',
             'ordering_customer_email_trgm_idx' => 'CREATE INDEX ordering_customer_email_trgm_idx ON public.ordering_customer USING gin (lower((email)::text) gin_trgm_ops)',
             'ordering_customer_last_order_at_idx' => 'CREATE INDEX ordering_customer_last_order_at_idx ON public.ordering_customer USING btree (last_order_at DESC, customer_id)',
+            'ordering_customer_name_bigrams_idx' => 'CREATE INDEX ordering_customer_name_bigrams_idx ON public.ordering_customer USING gin (ordering_text_bigrams(lower((full_name)::text)))',
             'ordering_customer_name_idx' => 'CREATE INDEX ordering_customer_name_idx ON public.ordering_customer USING btree (lower((full_name)::text), customer_id)',
             'ordering_customer_name_trgm_idx' => 'CREATE INDEX ordering_customer_name_trgm_idx ON public.ordering_customer USING gin (lower((full_name)::text) gin_trgm_ops)',
             'ordering_customer_order_count_idx' => 'CREATE INDEX ordering_customer_order_count_idx ON public.ordering_customer USING btree (order_count DESC, customer_id)',
             'ordering_customer_paid_gross_idx' => 'CREATE INDEX ordering_customer_paid_gross_idx ON public.ordering_customer USING btree (paid_gross DESC, customer_id)',
+        ], $indexes);
+    }
+
+    public function testTheOrderSearchHasItsTrigramAndBigramIndexesOnTheSameExpression(): void
+    {
+        $indexes = $this->entityManager()->getConnection()->fetchAllKeyValue(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'ordering_order' AND indexname LIKE 'ordering_order_search_%' ORDER BY indexname",
+        );
+        $text = "lower((((((number)::text || '\x1f'::text) || (email)::text) || '\x1f'::text) || (full_name)::text))";
+
+        self::assertSame([
+            'ordering_order_search_bigrams_idx' => "CREATE INDEX ordering_order_search_bigrams_idx ON public.ordering_order USING gin (ordering_text_bigrams({$text}))",
+            'ordering_order_search_trgm_idx' => "CREATE INDEX ordering_order_search_trgm_idx ON public.ordering_order USING gin ({$text} gin_trgm_ops)",
         ], $indexes);
     }
 

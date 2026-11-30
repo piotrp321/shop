@@ -3,6 +3,7 @@ import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult, type WriteOutcome } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
+import { ownWrites } from "./ownWrites";
 import { normalizeContentText, normalizeEan, normalizeSku, upperAscii } from "./contentText";
 import { type FormImage, useImageUpload } from "./useImageUpload";
 import { fetchTaxClasses, type TaxClass } from "./taxClasses";
@@ -514,6 +515,8 @@ export function useProductForm(options: ProductFormOptions) {
       onSuccess: (data) => {
         const created = view.value === null;
         apply(data);
+        // The list reads the search index: it waits for the index to have this version (useIndexingConfirmation).
+        ownWrites.record(data.id, data.version);
         message.value = created ? CREATED_MESSAGE : success;
         if (created) {
           options.onCreated(data.id);

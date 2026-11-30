@@ -1,0 +1,3623 @@
+[
+ {
+  "id": "P-default.name",
+  "group": "lists",
+  "path": "/api/v1/admin/products?sort=name",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 63.3
+   },
+   {
+    "status": 200,
+    "ms": 23.6
+   },
+   {
+    "status": 200,
+    "ms": 22.6
+   }
+  ],
+  "first": 63.3,
+  "median": 23.6,
+  "max": 63.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-default.name",
+  "group": "lists",
+  "path": "/api/v1/admin/products?sort=name",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 23.0
+   },
+   {
+    "status": 200,
+    "ms": 22.2
+   },
+   {
+    "status": 200,
+    "ms": 22.3
+   }
+  ],
+  "first": 23.0,
+  "median": 22.3,
+  "max": 23.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-small.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=70134891-dc80-5215-9109-23f8f80ad40a&sort=name",
+  "category": "Biwak",
+  "size": 20,
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3040.4
+   },
+   {
+    "status": 503,
+    "ms": 3044.8
+   },
+   {
+    "status": 503,
+    "ms": 3051.4
+   }
+  ],
+  "first": 3040.4,
+  "median": 3044.8,
+  "max": 3051.4,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-mid.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&sort=name",
+  "category": "Pompki do pontonów",
+  "size": 58268,
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3033.7
+   },
+   {
+    "status": 503,
+    "ms": 3031.6
+   },
+   {
+    "status": 503,
+    "ms": 3031.0
+   }
+  ],
+  "first": 3033.7,
+  "median": 3031.6,
+  "max": 3033.7,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-big-early.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=name",
+  "category": "Bagażniki rowerowe",
+  "size": 192467,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1476.2
+   },
+   {
+    "status": 200,
+    "ms": 612.4
+   },
+   {
+    "status": 200,
+    "ms": 706.5
+   }
+  ],
+  "first": 1476.2,
+  "median": 706.5,
+  "max": 1476.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-big-early.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=name",
+  "category": "Bagażniki rowerowe",
+  "size": 192467,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 34.2
+   },
+   {
+    "status": 200,
+    "ms": 24.4
+   },
+   {
+    "status": 200,
+    "ms": 24.1
+   }
+  ],
+  "first": 34.2,
+  "median": 24.4,
+  "max": 34.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-big-late.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=name",
+  "category": "Termosy i butelki",
+  "size": 238766,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 514.8
+   },
+   {
+    "status": 200,
+    "ms": 415.2
+   },
+   {
+    "status": 200,
+    "ms": 405.3
+   }
+  ],
+  "first": 514.8,
+  "median": 415.2,
+  "max": 514.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-big-late.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=name",
+  "category": "Termosy i butelki",
+  "size": 238766,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 52.5
+   },
+   {
+    "status": 200,
+    "ms": 60.9
+   },
+   {
+    "status": 200,
+    "ms": 64.0
+   }
+  ],
+  "first": 52.5,
+  "median": 60.9,
+  "max": 64.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-department.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=name",
+  "category": "Turystyka",
+  "size": 2069962,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1481.8
+   },
+   {
+    "status": 200,
+    "ms": 314.8
+   },
+   {
+    "status": 200,
+    "ms": 272.3
+   }
+  ],
+  "first": 1481.8,
+  "median": 314.8,
+  "max": 1481.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-department.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=name",
+  "category": "Turystyka",
+  "size": 2069962,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 30.2
+   },
+   {
+    "status": 200,
+    "ms": 22.9
+   },
+   {
+    "status": 200,
+    "ms": 24.4
+   }
+  ],
+  "first": 30.2,
+  "median": 24.4,
+  "max": 30.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-mostly-additional.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=name",
+  "category": "Kompasy",
+  "size": 66430,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1184.9
+   },
+   {
+    "status": 200,
+    "ms": 1965.0
+   },
+   {
+    "status": 200,
+    "ms": 925.8
+   }
+  ],
+  "first": 1184.9,
+  "median": 1184.9,
+  "max": 1965.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-mostly-additional.name",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=name",
+  "category": "Kompasy",
+  "size": 66430,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 53.6
+   },
+   {
+    "status": 200,
+    "ms": 47.8
+   },
+   {
+    "status": 200,
+    "ms": 48.0
+   }
+  ],
+  "first": 53.6,
+  "median": 48.0,
+  "max": 53.6,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-none.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zzqqxx&sort=name",
+  "phrase": "zzqqxx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 25.2
+   },
+   {
+    "status": 200,
+    "ms": 21.9
+   },
+   {
+    "status": 200,
+    "ms": 21.7
+   }
+  ],
+  "first": 25.2,
+  "median": 21.9,
+  "max": 25.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-term-rare.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ravotar&sort=name",
+  "phrase": "ravotar",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 860.7
+   },
+   {
+    "status": 200,
+    "ms": 185.6
+   },
+   {
+    "status": 200,
+    "ms": 180.5
+   }
+  ],
+  "first": 860.7,
+  "median": 185.6,
+  "max": 860.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-rare.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ravotar&sort=name",
+  "phrase": "ravotar",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 156.4
+   },
+   {
+    "status": 200,
+    "ms": 145.1
+   },
+   {
+    "status": 200,
+    "ms": 150.5
+   }
+  ],
+  "first": 156.4,
+  "median": 150.5,
+  "max": 156.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-termos.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=termos&sort=name",
+  "phrase": "termos",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3033.9
+   },
+   {
+    "status": 503,
+    "ms": 3037.0
+   },
+   {
+    "status": 503,
+    "ms": 3034.8
+   }
+  ],
+  "first": 3033.9,
+  "median": 3034.8,
+  "max": 3037.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-very-common-a.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=pro&sort=name",
+  "phrase": "pro",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 113.9
+   },
+   {
+    "status": 200,
+    "ms": 99.1
+   },
+   {
+    "status": 200,
+    "ms": 99.9
+   }
+  ],
+  "first": 113.9,
+  "median": 99.9,
+  "max": 113.9,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-very-common-a.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=pro&sort=name",
+  "phrase": "pro",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.8
+   },
+   {
+    "status": 200,
+    "ms": 24.7
+   },
+   {
+    "status": 200,
+    "ms": 25.4
+   }
+  ],
+  "first": 29.8,
+  "median": 25.4,
+  "max": 29.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-very-common-b.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ka&sort=name",
+  "phrase": "ka",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 124.8
+   },
+   {
+    "status": 200,
+    "ms": 117.4
+   },
+   {
+    "status": 200,
+    "ms": 120.5
+   }
+  ],
+  "first": 124.8,
+  "median": 120.5,
+  "max": 124.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-very-common-b.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ka&sort=name",
+  "phrase": "ka",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 34.6
+   },
+   {
+    "status": 200,
+    "ms": 25.9
+   },
+   {
+    "status": 200,
+    "ms": 26.7
+   }
+  ],
+  "first": 34.6,
+  "median": 26.7,
+  "max": 34.6,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-rare.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=qx&sort=name",
+  "phrase": "qx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3027.8
+   },
+   {
+    "status": 503,
+    "ms": 3037.5
+   },
+   {
+    "status": 503,
+    "ms": 3029.2
+   }
+  ],
+  "first": 3027.8,
+  "median": 3029.2,
+  "max": 3037.5,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-other.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zx&sort=name",
+  "phrase": "zx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3028.9
+   },
+   {
+    "status": 503,
+    "ms": 3039.3
+   },
+   {
+    "status": 503,
+    "ms": 3034.9
+   }
+  ],
+  "first": 3028.9,
+  "median": 3034.9,
+  "max": 3039.3,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-common.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=er&sort=name",
+  "phrase": "er",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 83.7
+   },
+   {
+    "status": 200,
+    "ms": 62.8
+   },
+   {
+    "status": 200,
+    "ms": 59.3
+   }
+  ],
+  "first": 83.7,
+  "median": 62.8,
+  "max": 83.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-two-common.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=er&sort=name",
+  "phrase": "er",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 35.0
+   },
+   {
+    "status": 200,
+    "ms": 27.0
+   },
+   {
+    "status": 200,
+    "ms": 25.9
+   }
+  ],
+  "first": 35.0,
+  "median": 27.0,
+  "max": 35.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-1.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=%23%21%23&sort=name",
+  "phrase": "#!#",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3029.5
+   },
+   {
+    "status": 503,
+    "ms": 3037.8
+   },
+   {
+    "status": 503,
+    "ms": 3045.1
+   }
+  ],
+  "first": 3029.5,
+  "median": 3037.8,
+  "max": 3045.1,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-2.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=---&sort=name",
+  "phrase": "---",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3038.8
+   },
+   {
+    "status": 503,
+    "ms": 3030.8
+   },
+   {
+    "status": 503,
+    "ms": 3031.9
+   }
+  ],
+  "first": 3038.8,
+  "median": 3031.9,
+  "max": 3038.8,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-3.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=a.b&sort=name",
+  "phrase": "a.b",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3034.3
+   },
+   {
+    "status": 503,
+    "ms": 3039.5
+   },
+   {
+    "status": 503,
+    "ms": 3064.1
+   }
+  ],
+  "first": 3034.3,
+  "median": 3039.5,
+  "max": 3064.1,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-4.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ab-cd&sort=name",
+  "phrase": "ab-cd",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 45.2
+   },
+   {
+    "status": 200,
+    "ms": 21.3
+   },
+   {
+    "status": 200,
+    "ms": 21.4
+   }
+  ],
+  "first": 45.2,
+  "median": 21.4,
+  "max": 45.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-term-type-early.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=name",
+  "phrase": "bagażnik",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 2426.8
+   },
+   {
+    "status": 200,
+    "ms": 190.2
+   },
+   {
+    "status": 200,
+    "ms": 180.6
+   }
+  ],
+  "first": 2426.8,
+  "median": 190.2,
+  "max": 2426.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-type-early.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=name",
+  "phrase": "bagażnik",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 35.4
+   },
+   {
+    "status": 200,
+    "ms": 27.2
+   },
+   {
+    "status": 200,
+    "ms": 26.0
+   }
+  ],
+  "first": 35.4,
+  "median": 27.2,
+  "max": 35.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-type-late.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zupa&sort=name",
+  "phrase": "zupa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1792.2
+   },
+   {
+    "status": 200,
+    "ms": 414.6
+   },
+   {
+    "status": 200,
+    "ms": 389.5
+   }
+  ],
+  "first": 1792.2,
+  "median": 414.6,
+  "max": 1792.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-type-late.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zupa&sort=name",
+  "phrase": "zupa",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 42.6
+   },
+   {
+    "status": 200,
+    "ms": 28.2
+   },
+   {
+    "status": 200,
+    "ms": 25.6
+   }
+  ],
+  "first": 42.6,
+  "median": 28.2,
+  "max": 42.6,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-brand-common.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=rowerowa&sort=name",
+  "phrase": "rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3028.6
+   },
+   {
+    "status": 503,
+    "ms": 3033.1
+   },
+   {
+    "status": 503,
+    "ms": 3038.5
+   }
+  ],
+  "first": 3028.6,
+  "median": 3033.1,
+  "max": 3038.5,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-brand-mid.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=treningowe&sort=name",
+  "phrase": "treningowe",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3035.3
+   },
+   {
+    "status": 503,
+    "ms": 3041.3
+   },
+   {
+    "status": 503,
+    "ms": 3034.4
+   }
+  ],
+  "first": 3035.3,
+  "median": 3035.3,
+  "max": 3041.3,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-lower.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ska%C5%82a&sort=name",
+  "phrase": "skała",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 441.9
+   },
+   {
+    "status": 200,
+    "ms": 89.6
+   },
+   {
+    "status": 200,
+    "ms": 109.8
+   }
+  ],
+  "first": 441.9,
+  "median": 109.8,
+  "max": 441.9,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-lower.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ska%C5%82a&sort=name",
+  "phrase": "skała",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 33.7
+   },
+   {
+    "status": 200,
+    "ms": 24.6
+   },
+   {
+    "status": 200,
+    "ms": 25.0
+   }
+  ],
+  "first": 33.7,
+  "median": 25.0,
+  "max": 33.7,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-upper.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=name",
+  "phrase": "SKAŁA",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 89.6
+   },
+   {
+    "status": 200,
+    "ms": 89.7
+   },
+   {
+    "status": 200,
+    "ms": 89.7
+   }
+  ],
+  "first": 89.6,
+  "median": 89.7,
+  "max": 89.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-upper.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=name",
+  "phrase": "SKAŁA",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 25.9
+   },
+   {
+    "status": 200,
+    "ms": 26.5
+   },
+   {
+    "status": 200,
+    "ms": 23.9
+   }
+  ],
+  "first": 25.9,
+  "median": 25.9,
+  "max": 26.5,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-title.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=name",
+  "phrase": "Skała",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 99.4
+   },
+   {
+    "status": 200,
+    "ms": 92.6
+   },
+   {
+    "status": 200,
+    "ms": 90.6
+   }
+  ],
+  "first": 99.4,
+  "median": 92.6,
+  "max": 99.4,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-title.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=name",
+  "phrase": "Skała",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 32.9
+   },
+   {
+    "status": 200,
+    "ms": 26.4
+   },
+   {
+    "status": 200,
+    "ms": 26.4
+   }
+  ],
+  "first": 32.9,
+  "median": 26.4,
+  "max": 32.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-word-correlated.name",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=nurkowania&sort=name",
+  "phrase": "nurkowania",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3026.8
+   },
+   {
+    "status": 503,
+    "ms": 3045.2
+   },
+   {
+    "status": 503,
+    "ms": 3041.5
+   }
+  ],
+  "first": 3026.8,
+  "median": 3041.5,
+  "max": 3045.2,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-small-cat+common.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=70134891-dc80-5215-9109-23f8f80ad40a&q=pro",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3043.3
+   },
+   {
+    "status": 503,
+    "ms": 3050.3
+   },
+   {
+    "status": 503,
+    "ms": 3052.0
+   }
+  ],
+  "first": 3043.3,
+  "median": 3050.3,
+  "max": 3052.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-small-cat+drafts.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=70134891-dc80-5215-9109-23f8f80ad40a&status=draft",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3037.1
+   },
+   {
+    "status": 503,
+    "ms": 3035.5
+   },
+   {
+    "status": 503,
+    "ms": 3034.7
+   }
+  ],
+  "first": 3037.1,
+  "median": 3035.5,
+  "max": 3037.1,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-late-leaf+type.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 2003.8
+   },
+   {
+    "status": 200,
+    "ms": 675.4
+   },
+   {
+    "status": 200,
+    "ms": 657.9
+   }
+  ],
+  "first": 2003.8,
+  "median": 675.4,
+  "max": 2003.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 1061,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-combo-late-leaf+type.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 134.9
+   },
+   {
+    "status": 200,
+    "ms": 49.8
+   },
+   {
+    "status": 200,
+    "ms": 43.3
+   }
+  ],
+  "first": 134.9,
+  "median": 49.8,
+  "max": 134.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-mid-cat+brand.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3030.6
+   },
+   {
+    "status": 503,
+    "ms": 3042.1
+   },
+   {
+    "status": 503,
+    "ms": 3031.0
+   }
+  ],
+  "first": 3030.6,
+  "median": 3031.0,
+  "max": 3042.1,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-drafts.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=draft",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 52.9
+   },
+   {
+    "status": 200,
+    "ms": 24.5
+   },
+   {
+    "status": 200,
+    "ms": 24.6
+   }
+  ],
+  "first": 52.9,
+  "median": 24.6,
+  "max": 52.9,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-drafts.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=draft",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.2
+   },
+   {
+    "status": 200,
+    "ms": 24.1
+   },
+   {
+    "status": 200,
+    "ms": 26.7
+   }
+  ],
+  "first": 29.2,
+  "median": 26.7,
+  "max": 29.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-published.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=published",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 37.4
+   },
+   {
+    "status": 200,
+    "ms": 32.0
+   },
+   {
+    "status": 200,
+    "ms": 39.2
+   }
+  ],
+  "first": 37.4,
+  "median": 37.4,
+  "max": 39.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-published.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=published",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.5
+   },
+   {
+    "status": 200,
+    "ms": 23.2
+   },
+   {
+    "status": 200,
+    "ms": 24.6
+   }
+  ],
+  "first": 29.5,
+  "median": 24.6,
+  "max": 29.5,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 445.0
+   },
+   {
+    "status": 200,
+    "ms": 39.5
+   },
+   {
+    "status": 200,
+    "ms": 33.7
+   }
+  ],
+  "first": 445.0,
+  "median": 39.5,
+  "max": 445.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-no-images.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 36.3
+   },
+   {
+    "status": 200,
+    "ms": 30.1
+   },
+   {
+    "status": 200,
+    "ms": 27.4
+   }
+  ],
+  "first": 36.3,
+  "median": 30.1,
+  "max": 36.3,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+brand.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3033.4
+   },
+   {
+    "status": 503,
+    "ms": 3037.0
+   },
+   {
+    "status": 503,
+    "ms": 3032.1
+   }
+  ],
+  "first": 3033.4,
+  "median": 3033.4,
+  "max": 3037.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+rare.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none&q=ravotar",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 738.2
+   },
+   {
+    "status": 200,
+    "ms": 208.8
+   },
+   {
+    "status": 200,
+    "ms": 184.2
+   }
+  ],
+  "first": 738.2,
+  "median": 208.8,
+  "max": 738.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 689,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-combo-no-images+rare.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none&q=ravotar",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 141.0
+   },
+   {
+    "status": 200,
+    "ms": 130.8
+   },
+   {
+    "status": 200,
+    "ms": 122.0
+   }
+  ],
+  "first": 141.0,
+  "median": 130.8,
+  "max": 141.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+dept.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3036.0
+   },
+   {
+    "status": 200,
+    "ms": 845.4
+   },
+   {
+    "status": 200,
+    "ms": 288.1
+   }
+  ],
+  "first": 3036.0,
+  "median": 845.4,
+  "max": 3036.0,
+  "statuses": [
+   "200",
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-drafts+dept.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=draft&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 2684.1
+   },
+   {
+    "status": 200,
+    "ms": 326.0
+   },
+   {
+    "status": 200,
+    "ms": 356.5
+   }
+  ],
+  "first": 2684.1,
+  "median": 356.5,
+  "max": 2684.1,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-drafts+dept.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&status=draft&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 35.2
+   },
+   {
+    "status": 200,
+    "ms": 28.2
+   },
+   {
+    "status": 200,
+    "ms": 25.7
+   }
+  ],
+  "first": 35.2,
+  "median": 28.2,
+  "max": 35.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+brand-common.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3027.0
+   },
+   {
+    "status": 503,
+    "ms": 3031.1
+   },
+   {
+    "status": 503,
+    "ms": 3040.9
+   }
+  ],
+  "first": 3027.0,
+  "median": 3031.1,
+  "max": 3040.9,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+word-correlated.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=nurkowania",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3035.5
+   },
+   {
+    "status": 503,
+    "ms": 3038.5
+   },
+   {
+    "status": 503,
+    "ms": 3046.3
+   }
+  ],
+  "first": 3035.5,
+  "median": 3038.5,
+  "max": 3046.3,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+type-early.name",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=name&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=baga%C5%BCnik",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3045.1
+   },
+   {
+    "status": 503,
+    "ms": 3036.8
+   },
+   {
+    "status": 503,
+    "ms": 3031.0
+   }
+  ],
+  "first": 3045.1,
+  "median": 3036.8,
+  "max": 3045.1,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-default.-updatedAt",
+  "group": "lists",
+  "path": "/api/v1/admin/products?sort=-updatedAt",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 44.8
+   },
+   {
+    "status": 200,
+    "ms": 32.3
+   },
+   {
+    "status": 200,
+    "ms": 23.1
+   }
+  ],
+  "first": 44.8,
+  "median": 32.3,
+  "max": 44.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-default.-updatedAt",
+  "group": "lists",
+  "path": "/api/v1/admin/products?sort=-updatedAt",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 27.4
+   },
+   {
+    "status": 200,
+    "ms": 23.0
+   },
+   {
+    "status": 200,
+    "ms": 22.0
+   }
+  ],
+  "first": 27.4,
+  "median": 23.0,
+  "max": 27.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-small.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=70134891-dc80-5215-9109-23f8f80ad40a&sort=-updatedAt",
+  "category": "Biwak",
+  "size": 20,
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3027.5
+   },
+   {
+    "status": 503,
+    "ms": 3032.0
+   },
+   {
+    "status": 503,
+    "ms": 3044.5
+   }
+  ],
+  "first": 3027.5,
+  "median": 3032.0,
+  "max": 3044.5,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-mid.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&sort=-updatedAt",
+  "category": "Pompki do pontonów",
+  "size": 58268,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 979.1
+   },
+   {
+    "status": 200,
+    "ms": 1086.2
+   },
+   {
+    "status": 200,
+    "ms": 1145.0
+   }
+  ],
+  "first": 979.1,
+  "median": 1086.2,
+  "max": 1145.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-mid.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&sort=-updatedAt",
+  "category": "Pompki do pontonów",
+  "size": 58268,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 60.6
+   },
+   {
+    "status": 200,
+    "ms": 49.2
+   },
+   {
+    "status": 200,
+    "ms": 61.9
+   }
+  ],
+  "first": 60.6,
+  "median": 60.6,
+  "max": 61.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-big-early.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=-updatedAt",
+  "category": "Bagażniki rowerowe",
+  "size": 192467,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 453.0
+   },
+   {
+    "status": 200,
+    "ms": 437.5
+   },
+   {
+    "status": 200,
+    "ms": 447.6
+   }
+  ],
+  "first": 453.0,
+  "median": 447.6,
+  "max": 453.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-big-early.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=802a97c9-9558-5a47-aa2c-bd21da57e6cb&sort=-updatedAt",
+  "category": "Bagażniki rowerowe",
+  "size": 192467,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 52.9
+   },
+   {
+    "status": 200,
+    "ms": 60.9
+   },
+   {
+    "status": 200,
+    "ms": 60.4
+   }
+  ],
+  "first": 52.9,
+  "median": 60.4,
+  "max": 60.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-big-late.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=-updatedAt",
+  "category": "Termosy i butelki",
+  "size": 238766,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 423.3
+   },
+   {
+    "status": 200,
+    "ms": 1325.8
+   },
+   {
+    "status": 200,
+    "ms": 316.4
+   }
+  ],
+  "first": 423.3,
+  "median": 423.3,
+  "max": 1325.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-big-late.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=4b68d4ca-f126-562f-a142-65edd596cc0c&sort=-updatedAt",
+  "category": "Termosy i butelki",
+  "size": 238766,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 54.2
+   },
+   {
+    "status": 200,
+    "ms": 54.0
+   },
+   {
+    "status": 200,
+    "ms": 55.7
+   }
+  ],
+  "first": 54.2,
+  "median": 54.2,
+  "max": 55.7,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-department.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=-updatedAt",
+  "category": "Turystyka",
+  "size": 2069962,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1034.5
+   },
+   {
+    "status": 200,
+    "ms": 393.1
+   },
+   {
+    "status": 200,
+    "ms": 301.6
+   }
+  ],
+  "first": 1034.5,
+  "median": 393.1,
+  "max": 1034.5,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-department.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=d7c098d0-4bae-595e-a1e1-e4a923448956&sort=-updatedAt",
+  "category": "Turystyka",
+  "size": 2069962,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 32.6
+   },
+   {
+    "status": 200,
+    "ms": 23.5
+   },
+   {
+    "status": 200,
+    "ms": 22.8
+   }
+  ],
+  "first": 32.6,
+  "median": 23.5,
+  "max": 32.6,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-cat-mostly-additional.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=-updatedAt",
+  "category": "Kompasy",
+  "size": 66430,
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 868.0
+   },
+   {
+    "status": 200,
+    "ms": 864.9
+   },
+   {
+    "status": 200,
+    "ms": 964.7
+   }
+  ],
+  "first": 868.0,
+  "median": 868.0,
+  "max": 964.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-cat-mostly-additional.-updatedAt",
+  "group": "category",
+  "path": "/api/v1/admin/products?category=8732b1af-0cf9-5c92-8388-043c6a2a6a95&sort=-updatedAt",
+  "category": "Kompasy",
+  "size": 66430,
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 61.0
+   },
+   {
+    "status": 200,
+    "ms": 72.6
+   },
+   {
+    "status": 200,
+    "ms": 70.8
+   }
+  ],
+  "first": 61.0,
+  "median": 70.8,
+  "max": 72.6,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-none.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zzqqxx&sort=-updatedAt",
+  "phrase": "zzqqxx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 30.3
+   },
+   {
+    "status": 200,
+    "ms": 23.4
+   },
+   {
+    "status": 200,
+    "ms": 21.2
+   }
+  ],
+  "first": 30.3,
+  "median": 23.4,
+  "max": 30.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-term-rare.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ravotar&sort=-updatedAt",
+  "phrase": "ravotar",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 707.2
+   },
+   {
+    "status": 200,
+    "ms": 192.2
+   },
+   {
+    "status": 200,
+    "ms": 190.1
+   }
+  ],
+  "first": 707.2,
+  "median": 192.2,
+  "max": 707.2,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-rare.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ravotar&sort=-updatedAt",
+  "phrase": "ravotar",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 160.7
+   },
+   {
+    "status": 200,
+    "ms": 152.2
+   },
+   {
+    "status": 200,
+    "ms": 135.4
+   }
+  ],
+  "first": 160.7,
+  "median": 152.2,
+  "max": 160.7,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-termos.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=termos&sort=-updatedAt",
+  "phrase": "termos",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 415.1
+   },
+   {
+    "status": 200,
+    "ms": 102.2
+   },
+   {
+    "status": 200,
+    "ms": 107.1
+   }
+  ],
+  "first": 415.1,
+  "median": 107.1,
+  "max": 415.1,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-termos.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=termos&sort=-updatedAt",
+  "phrase": "termos",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 32.9
+   },
+   {
+    "status": 200,
+    "ms": 26.3
+   },
+   {
+    "status": 200,
+    "ms": 28.1
+   }
+  ],
+  "first": 32.9,
+  "median": 28.1,
+  "max": 32.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-very-common-a.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=pro&sort=-updatedAt",
+  "phrase": "pro",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 204.0
+   },
+   {
+    "status": 200,
+    "ms": 91.7
+   },
+   {
+    "status": 200,
+    "ms": 92.7
+   }
+  ],
+  "first": 204.0,
+  "median": 92.7,
+  "max": 204.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-very-common-a.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=pro&sort=-updatedAt",
+  "phrase": "pro",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.7
+   },
+   {
+    "status": 200,
+    "ms": 25.8
+   },
+   {
+    "status": 200,
+    "ms": 27.3
+   }
+  ],
+  "first": 29.7,
+  "median": 27.3,
+  "max": 29.7,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-very-common-b.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ka&sort=-updatedAt",
+  "phrase": "ka",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 143.4
+   },
+   {
+    "status": 200,
+    "ms": 118.6
+   },
+   {
+    "status": 200,
+    "ms": 116.9
+   }
+  ],
+  "first": 143.4,
+  "median": 118.6,
+  "max": 143.4,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-very-common-b.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ka&sort=-updatedAt",
+  "phrase": "ka",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 33.3
+   },
+   {
+    "status": 200,
+    "ms": 23.4
+   },
+   {
+    "status": 200,
+    "ms": 23.3
+   }
+  ],
+  "first": 33.3,
+  "median": 23.4,
+  "max": 33.3,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-rare.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=qx&sort=-updatedAt",
+  "phrase": "qx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3026.0
+   },
+   {
+    "status": 503,
+    "ms": 3030.0
+   },
+   {
+    "status": 503,
+    "ms": 3029.7
+   }
+  ],
+  "first": 3026.0,
+  "median": 3029.7,
+  "max": 3030.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-other.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zx&sort=-updatedAt",
+  "phrase": "zx",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3026.8
+   },
+   {
+    "status": 503,
+    "ms": 3027.8
+   },
+   {
+    "status": 503,
+    "ms": 3029.5
+   }
+  ],
+  "first": 3026.8,
+  "median": 3027.8,
+  "max": 3029.5,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-two-common.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=er&sort=-updatedAt",
+  "phrase": "er",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 112.6
+   },
+   {
+    "status": 200,
+    "ms": 62.5
+   },
+   {
+    "status": 200,
+    "ms": 57.3
+   }
+  ],
+  "first": 112.6,
+  "median": 62.5,
+  "max": 112.6,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-two-common.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=er&sort=-updatedAt",
+  "phrase": "er",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.8
+   },
+   {
+    "status": 200,
+    "ms": 27.0
+   },
+   {
+    "status": 200,
+    "ms": 22.2
+   }
+  ],
+  "first": 29.8,
+  "median": 27.0,
+  "max": 29.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-1.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=%23%21%23&sort=-updatedAt",
+  "phrase": "#!#",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3031.5
+   },
+   {
+    "status": 503,
+    "ms": 3078.2
+   },
+   {
+    "status": 503,
+    "ms": 3082.0
+   }
+  ],
+  "first": 3031.5,
+  "median": 3078.2,
+  "max": 3082.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-2.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=---&sort=-updatedAt",
+  "phrase": "---",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3047.7
+   },
+   {
+    "status": 503,
+    "ms": 3034.4
+   },
+   {
+    "status": 503,
+    "ms": 3029.9
+   }
+  ],
+  "first": 3047.7,
+  "median": 3034.4,
+  "max": 3047.7,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-3.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=a.b&sort=-updatedAt",
+  "phrase": "a.b",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3034.5
+   },
+   {
+    "status": 503,
+    "ms": 3032.1
+   },
+   {
+    "status": 503,
+    "ms": 3040.8
+   }
+  ],
+  "first": 3034.5,
+  "median": 3034.5,
+  "max": 3040.8,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-punct-4.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ab-cd&sort=-updatedAt",
+  "phrase": "ab-cd",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 29.7
+   },
+   {
+    "status": 200,
+    "ms": 21.2
+   },
+   {
+    "status": 200,
+    "ms": 21.1
+   }
+  ],
+  "first": 29.7,
+  "median": 21.2,
+  "max": 29.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 0,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-term-type-early.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=-updatedAt",
+  "phrase": "bagażnik",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 489.6
+   },
+   {
+    "status": 200,
+    "ms": 93.8
+   },
+   {
+    "status": 200,
+    "ms": 91.9
+   }
+  ],
+  "first": 489.6,
+  "median": 93.8,
+  "max": 489.6,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-type-early.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=baga%C5%BCnik&sort=-updatedAt",
+  "phrase": "bagażnik",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 221.7
+   },
+   {
+    "status": 200,
+    "ms": 40.1
+   },
+   {
+    "status": 200,
+    "ms": 38.5
+   }
+  ],
+  "first": 221.7,
+  "median": 40.1,
+  "max": 221.7,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-type-late.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zupa&sort=-updatedAt",
+  "phrase": "zupa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 1686.0
+   },
+   {
+    "status": 200,
+    "ms": 397.1
+   },
+   {
+    "status": 200,
+    "ms": 404.5
+   }
+  ],
+  "first": 1686.0,
+  "median": 404.5,
+  "max": 1686.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-type-late.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=zupa&sort=-updatedAt",
+  "phrase": "zupa",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 362.9
+   },
+   {
+    "status": 200,
+    "ms": 345.4
+   },
+   {
+    "status": 200,
+    "ms": 367.9
+   }
+  ],
+  "first": 362.9,
+  "median": 362.9,
+  "max": 367.9,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-brand-common.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=rowerowa&sort=-updatedAt",
+  "phrase": "rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3036.9
+   },
+   {
+    "status": 503,
+    "ms": 3031.4
+   },
+   {
+    "status": 200,
+    "ms": 2143.0
+   }
+  ],
+  "first": 3036.9,
+  "median": 3031.4,
+  "max": 3036.9,
+  "statuses": [
+   "200",
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-brand-mid.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=treningowe&sort=-updatedAt",
+  "phrase": "treningowe",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3050.0
+   },
+   {
+    "status": 503,
+    "ms": 3045.1
+   },
+   {
+    "status": 503,
+    "ms": 3043.4
+   }
+  ],
+  "first": 3050.0,
+  "median": 3045.1,
+  "max": 3050.0,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-lower.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ska%C5%82a&sort=-updatedAt",
+  "phrase": "skała",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 334.7
+   },
+   {
+    "status": 200,
+    "ms": 91.1
+   },
+   {
+    "status": 200,
+    "ms": 109.1
+   }
+  ],
+  "first": 334.7,
+  "median": 109.1,
+  "max": 334.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-lower.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=ska%C5%82a&sort=-updatedAt",
+  "phrase": "skała",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 102.8
+   },
+   {
+    "status": 200,
+    "ms": 34.2
+   },
+   {
+    "status": 200,
+    "ms": 29.5
+   }
+  ],
+  "first": 102.8,
+  "median": 34.2,
+  "max": 102.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-upper.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=-updatedAt",
+  "phrase": "SKAŁA",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 101.3
+   },
+   {
+    "status": 200,
+    "ms": 89.5
+   },
+   {
+    "status": 200,
+    "ms": 95.1
+   }
+  ],
+  "first": 101.3,
+  "median": 95.1,
+  "max": 101.3,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-upper.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=SKA%C5%81A&sort=-updatedAt",
+  "phrase": "SKAŁA",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 27.3
+   },
+   {
+    "status": 200,
+    "ms": 26.9
+   },
+   {
+    "status": 200,
+    "ms": 27.3
+   }
+  ],
+  "first": 27.3,
+  "median": 27.3,
+  "max": 27.3,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-polish-title.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=-updatedAt",
+  "phrase": "Skała",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 98.0
+   },
+   {
+    "status": 200,
+    "ms": 90.3
+   },
+   {
+    "status": 200,
+    "ms": 102.8
+   }
+  ],
+  "first": 98.0,
+  "median": 98.0,
+  "max": 102.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-polish-title.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=Ska%C5%82a&sort=-updatedAt",
+  "phrase": "Skała",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 28.8
+   },
+   {
+    "status": 200,
+    "ms": 27.3
+   },
+   {
+    "status": 200,
+    "ms": 27.1
+   }
+  ],
+  "first": 28.8,
+  "median": 27.3,
+  "max": 28.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-term-word-correlated.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=nurkowania&sort=-updatedAt",
+  "phrase": "nurkowania",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 741.0
+   },
+   {
+    "status": 200,
+    "ms": 136.1
+   },
+   {
+    "status": 200,
+    "ms": 137.5
+   }
+  ],
+  "first": 741.0,
+  "median": 137.5,
+  "max": 741.0,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-term-word-correlated.-updatedAt",
+  "group": "phrase",
+  "path": "/api/v1/admin/products?q=nurkowania&sort=-updatedAt",
+  "phrase": "nurkowania",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 84.4
+   },
+   {
+    "status": 200,
+    "ms": 33.3
+   },
+   {
+    "status": 200,
+    "ms": 28.5
+   }
+  ],
+  "first": 84.4,
+  "median": 33.3,
+  "max": 84.4,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-small-cat+common.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=70134891-dc80-5215-9109-23f8f80ad40a&q=pro",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3031.8
+   },
+   {
+    "status": 503,
+    "ms": 3034.9
+   },
+   {
+    "status": 503,
+    "ms": 3039.3
+   }
+  ],
+  "first": 3031.8,
+  "median": 3034.9,
+  "max": 3039.3,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-small-cat+drafts.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=70134891-dc80-5215-9109-23f8f80ad40a&status=draft",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3037.6
+   },
+   {
+    "status": 503,
+    "ms": 3060.7
+   },
+   {
+    "status": 503,
+    "ms": 3058.9
+   }
+  ],
+  "first": 3037.6,
+  "median": 3058.9,
+  "max": 3060.7,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-late-leaf+type.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 2027.7
+   },
+   {
+    "status": 200,
+    "ms": 691.4
+   },
+   {
+    "status": 200,
+    "ms": 687.2
+   }
+  ],
+  "first": 2027.7,
+  "median": 691.4,
+  "max": 2027.7,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 1061,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-combo-late-leaf+type.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=4b68d4ca-f126-562f-a142-65edd596cc0c&q=zupa",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 407.3
+   },
+   {
+    "status": 200,
+    "ms": 398.6
+   },
+   {
+    "status": 200,
+    "ms": 400.4
+   }
+  ],
+  "first": 407.3,
+  "median": 400.4,
+  "max": 407.3,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-mid-cat+brand.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=4d4ea9f8-7e78-507d-ac8b-df49d14e1913&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3035.1
+   },
+   {
+    "status": 503,
+    "ms": 3030.1
+   },
+   {
+    "status": 503,
+    "ms": 3035.6
+   }
+  ],
+  "first": 3035.1,
+  "median": 3035.1,
+  "max": 3035.6,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-drafts.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&status=draft",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 60.9
+   },
+   {
+    "status": 200,
+    "ms": 31.1
+   },
+   {
+    "status": 200,
+    "ms": 27.3
+   }
+  ],
+  "first": 60.9,
+  "median": 31.1,
+  "max": 60.9,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-drafts.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&status=draft",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 32.2
+   },
+   {
+    "status": 200,
+    "ms": 25.3
+   },
+   {
+    "status": 200,
+    "ms": 23.7
+   }
+  ],
+  "first": 32.2,
+  "median": 25.3,
+  "max": 32.2,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-published.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&status=published",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 46.9
+   },
+   {
+    "status": 200,
+    "ms": 38.6
+   },
+   {
+    "status": 200,
+    "ms": 36.5
+   }
+  ],
+  "first": 46.9,
+  "median": 38.6,
+  "max": 46.9,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-published.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&status=published",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 27.8
+   },
+   {
+    "status": 200,
+    "ms": 22.1
+   },
+   {
+    "status": 200,
+    "ms": 21.2
+   }
+  ],
+  "first": 27.8,
+  "median": 22.1,
+  "max": 27.8,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 158.8
+   },
+   {
+    "status": 200,
+    "ms": 35.2
+   },
+   {
+    "status": 200,
+    "ms": 30.8
+   }
+  ],
+  "first": 158.8,
+  "median": 35.2,
+  "max": 158.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-no-images.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 33.0
+   },
+   {
+    "status": 200,
+    "ms": 31.1
+   },
+   {
+    "status": 200,
+    "ms": 27.3
+   }
+  ],
+  "first": 33.0,
+  "median": 31.1,
+  "max": 33.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+brand.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3070.9
+   },
+   {
+    "status": 503,
+    "ms": 3079.4
+   },
+   {
+    "status": 503,
+    "ms": 3064.4
+   }
+  ],
+  "first": 3070.9,
+  "median": 3070.9,
+  "max": 3079.4,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+rare.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none&q=ravotar",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 748.8
+   },
+   {
+    "status": 200,
+    "ms": 194.9
+   },
+   {
+    "status": 200,
+    "ms": 184.9
+   }
+  ],
+  "first": 748.8,
+  "median": 194.9,
+  "max": 748.8,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 689,
+   "capped": false
+  }
+ },
+ {
+  "id": "P-combo-no-images+rare.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none&q=ravotar",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 130.1
+   },
+   {
+    "status": 200,
+    "ms": 127.8
+   },
+   {
+    "status": 200,
+    "ms": 127.8
+   }
+  ],
+  "first": 130.1,
+  "median": 127.8,
+  "max": 130.1,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-no-images+dept.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 1,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 2707.4
+   },
+   {
+    "status": 200,
+    "ms": 288.7
+   },
+   {
+    "status": 200,
+    "ms": 260.3
+   }
+  ],
+  "first": 2707.4,
+  "median": 288.7,
+  "max": 2707.4,
+  "statuses": [
+   "200"
+  ],
+  "total": {
+   "value": 10000,
+   "capped": true
+  }
+ },
+ {
+  "id": "P-combo-no-images+dept.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&images=none&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 2,
+  "runs": [
+   {
+    "status": 200,
+    "ms": 185.0
+   },
+   {
+    "status": 200,
+    "ms": 40.0
+   },
+   {
+    "status": 200,
+    "ms": 35.8
+   }
+  ],
+  "first": 185.0,
+  "median": 40.0,
+  "max": 185.0,
+  "statuses": [
+   "200"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-drafts+dept.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&status=draft&category=d7c098d0-4bae-595e-a1e1-e4a923448956",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3039.7
+   },
+   {
+    "status": 200,
+    "ms": 588.6
+   },
+   {
+    "status": 200,
+    "ms": 334.1
+   }
+  ],
+  "first": 3039.7,
+  "median": 588.6,
+  "max": 3039.7,
+  "statuses": [
+   "200",
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+brand-common.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=rowerowa",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3036.7
+   },
+   {
+    "status": 503,
+    "ms": 3036.7
+   },
+   {
+    "status": 503,
+    "ms": 3035.3
+   }
+  ],
+  "first": 3036.7,
+  "median": 3036.7,
+  "max": 3036.7,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+word-correlated.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=nurkowania",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3039.4
+   },
+   {
+    "status": 503,
+    "ms": 3034.3
+   },
+   {
+    "status": 503,
+    "ms": 3031.6
+   }
+  ],
+  "first": 3039.4,
+  "median": 3034.3,
+  "max": 3039.4,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ },
+ {
+  "id": "P-combo-dept+type-early.-updatedAt",
+  "group": "combination",
+  "path": "/api/v1/admin/products?sort=-updatedAt&category=d7c098d0-4bae-595e-a1e1-e4a923448956&q=baga%C5%BCnik",
+  "page": 1,
+  "runs": [
+   {
+    "status": 503,
+    "ms": 3044.3
+   },
+   {
+    "status": 503,
+    "ms": 3080.6
+   },
+   {
+    "status": 503,
+    "ms": 3076.6
+   }
+  ],
+  "first": 3044.3,
+  "median": 3076.6,
+  "max": 3080.6,
+  "statuses": [
+   "503"
+  ],
+  "total": null
+ }
+]

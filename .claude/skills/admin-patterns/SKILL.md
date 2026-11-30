@@ -49,6 +49,14 @@ ogólna weryfikacja interfejsu w skillu `ui`. Tu jest to, jak istniejące elemen
   zwykły link, nie `RouterLink` (router nie oznacza go `aria-current`), klik z modyfikatorem zostaje przeglądarce.
 - Lista cen (`src/prices/pricePage.ts`) i lista stanów (`src/inventory/stockPage.ts`, żądanie `GET /stock`) wysyłają
   `perPage` do API zawsze, bo domyślne API to 25, a te listy zaczynają od 10.
+- Listy produktów, cen, stanów i wybór wariantów promocji dostają z API `degraded: true`, gdy strona przyszła z bazy
+  zamiast z indeksu. Źródło strony przekazuje je w `PageResult` (`useCursorPager` zwraca `degraded`), a widok pokazuje
+  `DegradedNotice` (`src/components/list/`): region `role="status"` jest zawsze w stronie, zmienia się tylko tekst.
+- Czekanie listy produktów na własny zapis: akcja zmieniająca produkt woła `ownWrites.record(id, version)` z wersją
+  z odpowiedzi; `ProductsView` używa `useIndexingConfirmation(refresh)`, które pyta
+  `GET /products/{id}/search-status?version=` co `CHECK_INTERVAL_MS`, odświeża listę raz i po `GIVE_UP_AFTER_MS` albo
+  błędzie pokazuje przycisk ręcznego odświeżenia. Testy podmieniają zegar (`vi.useFakeTimers`) i czyszczą
+  `ownWrites.clear()` przed każdym testem (wzór: `tests/ProductsViewIndexing.test.ts`).
 
 ## Formularze
 

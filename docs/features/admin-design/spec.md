@@ -272,7 +272,12 @@ zamówienia): `DataTable` (na komponencie
 - `useCursorPager(fetchPage, query)`: jedyna implementacja stronicowania po kursorach standardu (stos kursorów, `latest`
   dla spóźnionych odpowiedzi, `retry`, `goNext`, `goPrevious`, powrót na pierwszą stronę przy zmianie zapytania),
   z `perPage`, czyszczeniem wierszy po błędzie, zakresem „Pokazano X–Y” i licznikiem `total` pierwszej strony (do zmiany zapytania). Używają jej composables wszystkich sześciu list
-  i wybór wariantów promocji. Każde zachowanie standardu jest testowane raz.
+  (oraz klientów, zamówień klienta i wyboru wariantów promocji). Każde zachowanie standardu jest testowane raz.
+  Każde żądanie ma własny `AbortController`: nowe zapytanie, zmiana strony, ponowienie, odświeżenie i odmontowanie widoku
+  przerywają żądanie w toku (`PageRequest.signal`, który każde `fetchPage` przekazuje klientowi `openapi-fetch`), więc
+  przeglądarka porzuca nieaktualne żądania. Przerwane żądanie nie zmienia stanu (wiersze, kursory, `total`, `loading`)
+  i nie pokazuje błędu, także w regionie `aria-live`; odpowiedź żądania już zakończonego nie jest przerywana.
+  Opóźnienie wyszukiwania (300 ms) zostaje.
 - `useNameSearch({ initial, apply })`: jedno miejsce reguł wyszukiwania po nazwie: fraza po przycięciu ma od 2 do 100
   znaków (punkty kodowe), po 300 ms przerwy w pisaniu trafia do `apply` (pusta, także same spacje, to `null`: brak filtra),
   a za krótka albo za długa nie jest stosowana i dostaje podpowiedź (`hint`). Zwraca pole (`search`), `tooShort`, `hint`,
@@ -339,6 +344,15 @@ do adresu trafia dopiero zastosowana fraza.
   Fokus po nieudanym ponowieniu zostaje na „Spróbuj ponownie”; gdy ten znika (403), przechodzi na komunikat błędu
   (`tabindex="-1"`), tabelę albo pusty stan, nigdy na `body` (#337). Lista produktów w razie 403 mówi „Nie masz dostępu
   do produktów.” i nie ma ponowienia.
+- **Lista czytana z bazy** (Produkty, Ceny, Stany, wybór wariantów promocji): gdy API odpowiada `degraded: true`
+  (indeks wyszukiwania nie mógł odpowiedzieć, lista idzie z bazy), nad tabelą jest komunikat „Wyszukiwarka jest chwilowo
+  niedostępna…” w regionie `role="status"` `aria-live="polite"`, który jest w stronie zawsze, a zmienia się tylko jego
+  tekst (`DegradedNotice`). Lista działa, więc to nie błąd.
+- **Własne zapisy produktu na liście Produkty**: lista czyta indeks, który ma zapis chwilę po bazie, więc po zapisie
+  produktu widok listy pokazuje w `aria-live` „Lista odświeży się po zaindeksowaniu zmiany.”, sprawdza co 1 s
+  (`search-status`) i raz odświeża listę po potwierdzeniu; po 30 s albo przy błędzie pokazuje „Zmiana pojawi się na
+  liście za chwilę.” z przyciskiem „Odśwież listę” (po jego użyciu fokus trafia w pole wyszukiwania). Szczegóły:
+  `docs/features/admin-queries/spec.md`, D12.
 - **Ładowanie**: szkielet wierszy przy pierwszym wczytaniu; przy kolejnych żądaniach tabela zostaje z `aria-busy`.
 - **Akcje wiersza**: kwadratowe przyciski z ikoną, nazwą dostępną zawierającą nazwę obiektu („Edytuj: Buty trailowe
   Norvane Grań 300”; zewnętrzny adres dopisuje „ (otwiera się w nowej karcie)”) i podpowiedzią (tooltip) z tą samą

@@ -320,9 +320,10 @@ final class RebuildAliasWritesTest extends TestCase
         self::assertSame('Written beside a rebuild of another version', $this->nameIn($new, self::IDS[0]));
     }
 
-    public function testASingleWriteReachesTheIndexOfARebuildStartedBeforeTheDocumentVersionExisted(): void
+    public function testASingleWriteReachesTheRebuildIndexWithoutADocumentVersionToo(): void
     {
-        // The first deployment of the document version: the index of a rebuild that runs has no document_version.
+        // An index without _meta.document_version holds version 1, not the current one, as in the test above: a single write
+        // does not read the version, and a batch or the finalization ends the run on this index.
         $previous = $this->maintenance()->activeIndex();
         $new = $this->maintenance()->createIndex();
         IndexMeta::setDocumentVersion(self::esClient(), $new, null);

@@ -2,6 +2,7 @@ import { flushPromises, mount } from "@vue/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defineComponent, ref } from "vue";
 import type { components } from "@/api/schema";
+import { ownWrites } from "@/products/ownWrites";
 import { useProductForm } from "@/products/useProductForm";
 
 type ProductEditView = components["schemas"]["ProductEditViewResponse"];
@@ -109,7 +110,53 @@ describe("useProductForm", () => {
     mocks.get.mockReset();
     mocks.post.mockReset();
     mocks.put.mockReset();
+    ownWrites.clear();
     serveReads();
+  });
+
+  describe("own writes for the list (the list shows them once the search index has them)", () => {
+    const recorded = () => ownWrites.list.value.map(({ id, version }) => ({ id, version }));
+
+    it("records the version of the product that a save answered with", async () => {
+      const { form } = await start();
+      mocks.put.mockResolvedValueOnce(ok(view({ version: 4 }))).mockResolvedValueOnce(ok(view({ version: 5 })));
+
+      await form.save();
+      expect(recorded()).toEqual([{ id: "p-1", version: 4 }]);
+      form.form.value.name = "Znowu";
+      await form.save();
+
+      expect(recorded()).toEqual([{ id: "p-1", version: 5 }]);
+    });
+
+    it("records a created product, a publication and a withdrawal", async () => {
+      const { form } = await start({ id: null });
+      form.form.value.name = "Buty biegowe";
+      form.form.value.mainCategoryId = "c-main";
+      form.form.value.taxClass = "standard";
+      form.form.value.images = [{ key: "originals/a.jpg", alt: "Przód", variants: preview.variants }];
+      mocks.post.mockResolvedValueOnce(ok(view({ version: 1 }), 201));
+      await form.save();
+      expect(recorded()).toEqual([{ id: "p-1", version: 1 }]);
+
+      mocks.post.mockResolvedValueOnce(ok(view({ version: 2, status: "published", firstPublishedAt: "2026-11-02T10:00:00+00:00", slugLocked: true })));
+      await form.publish();
+      expect(recorded()).toEqual([{ id: "p-1", version: 2 }]);
+
+      mocks.post.mockResolvedValueOnce(ok(view({ version: 3, status: "draft" })));
+      await form.unpublish();
+      expect(recorded()).toEqual([{ id: "p-1", version: 3 }]);
+    });
+
+    it("records nothing when the API refused the write or it is not known to have happened", async () => {
+      const { form } = await start();
+      mocks.put.mockResolvedValueOnce(conflict("product-modified"));
+      form.form.value.name = "Znowu";
+
+      await form.save();
+
+      expect(recorded()).toEqual([]);
+    });
   });
 
   describe("loading", () => {

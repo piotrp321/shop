@@ -20,6 +20,12 @@ final class RecordingConnection extends Connection
     /** @var list<array{string, array<int<0, max>|string, mixed>, array<int<0, max>|string, ArrayParameterType|ParameterType|Type|string>}> */
     public array $queries = [];
 
+    /** @var list<string> `begin`, `commit` and `rollback` in the order this connection did them */
+    public array $transactionEvents = [];
+
+    /** Called with the SQL of each query before it runs; it may inspect the session or throw. */
+    public ?\Closure $beforeQuery = null;
+
     public static function like(Connection $connection): self
     {
         return new self($connection->getParams(), $connection->getDriver(), $connection->getConfiguration());
@@ -28,8 +34,29 @@ final class RecordingConnection extends Connection
     public function executeQuery(string $sql, array $params = [], array $types = [], ?QueryCacheProfile $qcp = null): Result
     {
         $this->queries[] = [$sql, $params, $types];
+        if (null !== $this->beforeQuery) {
+            ($this->beforeQuery)($sql);
+        }
 
         return parent::executeQuery($sql, $params, $types, $qcp);
+    }
+
+    public function beginTransaction(): void
+    {
+        parent::beginTransaction();
+        $this->transactionEvents[] = 'begin';
+    }
+
+    public function commit(): void
+    {
+        $this->transactionEvents[] = 'commit';
+        parent::commit();
+    }
+
+    public function rollBack(): void
+    {
+        $this->transactionEvents[] = 'rollback';
+        parent::rollBack();
     }
 
     /**

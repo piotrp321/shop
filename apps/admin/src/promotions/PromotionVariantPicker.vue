@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, ChevronLeft, ChevronRight, Plus, PlusCircle, Search } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
+import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -42,7 +43,7 @@ const pager = useCursorPager(fetchPricePage, query);
 const search = name.search;
 const searchHint = name.hint;
 const rows = computed(() => priceRows(pager.items.value));
-const { loading, loaded, error, hasPrevious, hasNext, pageNumber, goNext, goPrevious, retry } = pager;
+const { loading, loaded, error, degraded, hasPrevious, hasNext, pageNumber, goNext, goPrevious, retry } = pager;
 
 const hintId = useId();
 const searchField = ref<InstanceType<typeof Input> | null>(null);
@@ -154,6 +155,8 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
         Zamknij wybór
       </Button>
     </div>
+
+    <DegradedNotice :degraded="degraded" />
 
     <Alert
       v-if="error"

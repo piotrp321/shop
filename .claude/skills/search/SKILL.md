@@ -40,6 +40,18 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 - Szkic ma dokument `draft` (trwały tombstone, dokumentów się nie usuwa). Filtr `status: published` (zasada:
   `apps/api/CLAUDE.md`, „Infrastruktura”) stoi w `query`, żeby widziały go wyniki, `total` i agregacje.
 
+## Aliasy `products` i `products-published`
+
+- Ten sam indeks ma dwa aliasy: `<alias>` i `<alias>-published` z filtrem `term` `status: published`
+  (`ElasticsearchSearchIndexMaintenance::publishedAliasOf()`; spec wyszukiwania, M9). Zasada, kto czyta przez który,
+  jest w `apps/api/CLAUDE.md`, „Infrastruktura”.
+- Filtr aliasu działa tylko przy wyszukiwaniu (`_msearch`, `_search`, `_count`); GET i `mget` po identyfikatorze go
+  omijają, więc czytelnik sklepu nie używa odczytu po id. Warunek `status: published` w zapytaniu zostaje mimo filtra.
+- Nowy indeks aliasu dostaje oba aliasy od początku, `setup` dodaje brakujący alias opublikowany, a przebudowa
+  (synchroniczna i `--async`) przepina oba w jednym żądaniu `_aliases`, żeby sklep nigdy nie czytał dwóch indeksów.
+- Nowa klasa z klientem Elasticsearcha dopisuje się z uzasadnieniem do
+  `tests/Unit/Catalog/Search/ElasticsearchClientUsersTest.php`; test pada przy klasie spoza listy.
+
 ## Zapytania i fasety
 
 - Listing to jedno `_msearch`: wyniki strony i grupy faset, każda grupa `size: 0` z własnym zestawem warunków

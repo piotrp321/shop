@@ -197,6 +197,8 @@ final class ProductIndexingTest extends TestCase
             [],
             [['id' => self::VARIANT_ID, 'values' => []]],
             status: $status,
+            updatedAt: 0,
+            productVersion: 1,
         );
     }
 }

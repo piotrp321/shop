@@ -392,7 +392,8 @@ unieważniania cache sklepu na tych samych zdarzeniach. Wariant nieznany Catalog
 Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
 
 **Indeksy i alias**
-- Aplikacja czyta i zapisuje przez alias (`products` w dev, `test_products` w testach, z parametru). Alias wskazuje
+- Aplikacja zapisuje przez alias (`products` w dev, `test_products` w testach, z parametru), a sklep czyta wyszukiwaniem
+  przez jego alias z filtrem `<alias>-published` (`docs/features/search/spec.md`, M9). Alias wskazuje
   dokładnie jeden fizyczny indeks `<alias>_<UTC rrrrmmddggmmssmmm>_<6 znaków hex>`, więc kolejne przebudowy nie
   kolidują nazwami.
 - `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie; `SEARCH_SHARDS` inne niż 1 jest odrzucane;
