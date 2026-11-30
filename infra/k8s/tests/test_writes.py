@@ -361,6 +361,33 @@ class Z2(Cluster):
         self.assertIn("restore: not passed: 2 variants differ from their initial values", result.stderr)
         self.assertIn("make -C infra/k8s writes-restore WRITES_INITIAL=" + str(self.tmp / "out/initial.json"), result.stderr)
 
+    def test_a_run_refused_before_any_write_says_the_restore_is_not_confirmed_not_that_writes_were_made(self):
+        # R5: the setup of writes.js throws before any write, so restore.json is missing; the hint must not claim changed values.
+        self.stub["STUB_RESULTS"] = json.dumps({k: v for k, v in RESULTS.items() if k != "restore.json"})
+        result = self.writes("z2", WRITE_RATE="2")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("the restore is not confirmed", result.stderr)
+        self.assertNotIn("the restore is not complete", result.stderr)
+        self.assertIn("make -C infra/k8s writes-restore WRITES_INITIAL=" + str(self.tmp / "out/initial.json"), result.stderr)
+
+    def test_an_unanswered_write_after_a_passed_restore_says_to_confirm_it_again_later(self):
+        # A write without an answer may still be saved by the API after the restore checked the sample.
+        unanswered = json.dumps({"verdict": {"passed": False, "reasons": ["1 writes without an answer or with a 5xx"]},
+                                 "changes": {"unanswered": 1}})
+        self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": unanswered})
+        result = self.writes("z2", WRITE_RATE="2")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("restore: passed", result.stderr)
+        self.assertIn("1 writes had no answer", result.stderr)
+        self.assertIn("make -C infra/k8s writes-restore WRITES_INITIAL=" + str(self.tmp / "out/initial.json"), result.stderr)
+
+    def test_a_passed_run_without_unanswered_writes_gives_no_hint(self):
+        self.stub["STUB_RESULTS"] = json.dumps({**RESULTS, "writes.json": json.dumps(
+            {"verdict": {"passed": True, "reasons": []}, "changes": {"unanswered": 0}})})
+        result = self.writes("z2", WRITE_RATE="2")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertNotIn("writes-restore WRITES_INITIAL", result.stderr)
+
     def test_the_deadline_of_the_k6_job_covers_every_stage_of_its_pod(self):
         # The bounds of the stages: the start, the setup and maxDuration of writes-snapshot.js, the permit, the setup and maxDuration
         # of writes.js with its restore (load/writes.js, lib/restore.js), hold_results.
@@ -820,6 +847,14 @@ class Check(unittest.TestCase):
         self.assertIn("api/api: MAILER_DSN is not the one of the cluster", brevo)
         self.assertIn("order-expiry/order-expiry: MAILER_DSN is not the one of the cluster", brevo)
         self.assertTrue(all(problem.endswith("MAILER_DSN is not the one of the cluster") for problem in brevo), brevo)
+
+    def test_the_unanswered_writes_of_a_result_are_counted_or_unknown(self):
+        self.assertEqual(3, writes_check.unanswered_of({"changes": {"unanswered": 3}}))
+        self.assertEqual(0, writes_check.unanswered_of({"changes": {"unanswered": 0}}))
+        for broken in ({}, {"changes": {}}, {"changes": {"unanswered": -1}}, {"changes": {"unanswered": "1"}},
+                       {"changes": {"unanswered": True}}, [], None):
+            with self.subTest(broken=broken):
+                self.assertIsNone(writes_check.unanswered_of(broken))
 
     def test_a_snapshot_is_summed_up_or_refused(self):
         self.assertEqual(f"2 {hashlib.sha256(SNAPSHOT).hexdigest()}", writes_check.snapshot_summary(SNAPSHOT)[0])

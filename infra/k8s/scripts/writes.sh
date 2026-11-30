@@ -380,11 +380,20 @@ verdict_of() {
   echo "writes: $2: $vo_verdict" >&2
 }
 
+# restore_hint [<why>]: how to set the sample back once more. The restore is only "not confirmed": a run refused before its first
+# write (R5) has no result of its restore either, and setting the initial values again changes nothing then.
 restore_hint() {
   [ "$hinted" = 0 ] || return 0
   [ -s "$out/initial.json" ] || [ "$part" = restore ] || return 0
   hinted=1
-  echo "writes: the restore is not complete; the owner runs make -C infra/k8s writes-token, then make -C infra/k8s writes-restore WRITES_INITIAL=${WRITES_INITIAL:-$out/initial.json} WRITES_OUT=<a new directory> (after consent)" >&2
+  echo "writes: ${1:-the restore is not confirmed (the sample may still have changed values)}; the owner runs make -C infra/k8s writes-token, then make -C infra/k8s writes-restore WRITES_INITIAL=${WRITES_INITIAL:-$out/initial.json} WRITES_OUT=<a new directory> (after consent)" >&2
+}
+
+# unanswered_hint: a write without an answer may still be saved by the API after the restore checked the sample, so a passed
+# restore is confirmed once more later; an unknown count is treated the same.
+unanswered_hint() {
+  uh_count="$(py scripts/writes_check.py unanswered < "$out/writes.json" 2> /dev/null)" || uh_count="an unknown number of"
+  [ "$uh_count" = 0 ] || restore_hint "$uh_count writes had no answer and the API may still save one after the restore: run the restore again later to confirm it"
 }
 
 queue_check queue-before || refuse "the queues are not healthy before the run (log: $out/queue-before.log)"
@@ -425,7 +434,7 @@ case "$part" in
     [ "$gate" = permitted ] || [ -n "$failures" ] || fail_with "the pod never wrote its initial values: nothing was written"
     if [ "$gate" = permitted ]; then
       verdict_of writes.json "writes (exit $(marker_exit "$out/z2.log" WRITES))" || true
-      if verdict_of restore.json "restore"; then restored=1; else restore_hint; fi
+      if verdict_of restore.json "restore"; then restored=1; unanswered_hint; else restore_hint; fi
     fi
     ;;
   restore)

@@ -84,7 +84,10 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   Gdy pod działa, cel usuwa Secret. Ten sam pod uruchamia `writes.js` z `WRITE_SNAPSHOT=/w/initial.json` i `WRITE_RESTORE=1`: zapisy, kontrola zgodności,
   przywrócenie, weryfikacja końcowa, wylogowanie. Cel kopiuje log i wyniki, uruchamia `app:messaging:check`, usuwa Job,
   ConfigMap i Secret.
-  Przy niepełnym przywróceniu kończy się kodem błędu i komunikatem: nowy `writes-token`, potem `writes-restore`.
+  Gdy przywrócenie nie jest potwierdzone (brak wyniku, także po odmowie R5 przed pierwszym zapisem, albo wynik niezgodny),
+  kończy się kodem błędu i komunikatem: nowy `writes-token`, potem `writes-restore`. Ten sam komunikat, z liczbą, dostaje
+  przebieg z zapisami bez odpowiedzi (`changes.unanswered` w `writes.json` większe od 0 albo nieznane) także po
+  potwierdzonym przywróceniu, z prośbą o powtórzenie go później (`test_writes.py`).
 - `writes-restore WRITES_INITIAL=<initial.json>` (agent, po zgodzie, z nowym `writes-token`): Job k6 z `writes-restore.js`
   (plik wartości początkowych w ConfigMapie), czyli przywrócenie, weryfikacja i wylogowanie, z kontrolą kolejek przed i po.
   Można go powtarzać.
@@ -141,5 +144,6 @@ Do sprawdzenia:
   e-maile zostają w Mailpit klastra.
 - Promocja obejmująca warianty próby albo zamówienie klienta w trakcie Z2 blokują przywrócenie tych wariantów (R6)
   i kończą przebieg kodem błędu. Sklep jest zamknięty, a Z1 i Z2 nie biegną równocześnie.
-- Zapis, którego odpowiedź nie dotarła w limicie klienta, może zostać zatwierdzony po przywróceniu. Weryfikacja końcowa
-  wykryje go jako niezgodność, a `writes-restore` go cofnie; przywracanie tego nie zapobiega.
+- Zapis, którego odpowiedź nie dotarła w limicie klienta, może zostać zatwierdzony po przywróceniu, także po jego
+  weryfikacji końcowej. Przywracanie tego nie zapobiega: cel podaje wtedy liczbę takich zapisów i polecenie
+  `writes-restore` do powtórzenia później, które wykryje niezgodność i ją cofnie.

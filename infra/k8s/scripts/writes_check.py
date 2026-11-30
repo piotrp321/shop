@@ -12,6 +12,8 @@ file outside the repository is not in that container. Standard library only; tes
                              line (public addresses, not secrets), or exits 1
   age <timestamp>            the seconds since an RFC 3339 time of the cluster (the creationTimestamp of the Secret)
   snapshot                   R4: the file of writes-snapshot.js on stdin; prints `<variants> <sha256>`, or the problem and exits 1
+  unanswered                 writes.json on stdin: prints changes.unanswered (the writes without an answer, which the API may
+                             still save after the restore), or exits 1 when it is not a count
   verdict                    a result of k6 (writes.json, restore.json, index-check.json) on stdin: prints `passed`, or `not passed:`
                              and the reasons of its verdict, and exits 1
   k6-job --name --config --deadline [--token] [--out]
@@ -127,6 +129,13 @@ def snapshot_summary(data):
     return f"{len(variants)} {hashlib.sha256(data).hexdigest()}", None
 
 
+def unanswered_of(result):
+    """changes.unanswered of a result of writes.js, or None when it is not a count."""
+    changes = result.get("changes") if isinstance(result, dict) else None
+    count = changes.get("unanswered") if isinstance(changes, dict) else None
+    return count if isinstance(count, int) and not isinstance(count, bool) and count >= 0 else None
+
+
 def own_job(job, name, deadline):
     meta = job["metadata"]
     meta["name"] = name
@@ -205,6 +214,7 @@ def main():
     age.add_argument("timestamp")
     sub.add_parser("snapshot")
     sub.add_parser("verdict")
+    sub.add_parser("unanswered")
     k6 = sub.add_parser("k6-job")
     k6.add_argument("--name", required=True)
     k6.add_argument("--config", required=True)
@@ -238,6 +248,12 @@ def main():
         reasons = verdict.get("reasons") if isinstance(verdict, dict) and isinstance(verdict.get("reasons"), list) else ["no verdict"]
         print("not passed: " + "; ".join(str(reason) for reason in reasons))
         sys.exit(1)
+    if args.command == "unanswered":
+        count = unanswered_of(document)
+        if count is None:
+            fail("the result of the writes has no count of the unanswered writes")
+        print(count)
+        return
     if args.command == "identities":
         problems = identity_problems(document["items"])
         for problem in problems:
