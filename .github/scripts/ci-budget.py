@@ -24,7 +24,14 @@ import sys
 from datetime import datetime
 
 SLOTS = 20
-GATE_JOBS = ("checks", "e2e", "ci-report")
+GATE_JOBS = ("checks", "e2e")
+# The report is not part of what it measures: neither in this run nor in the past runs of the history.
+REPORT_JOB = "ci-report"
+
+
+def counted(job):
+    """A finished job that belongs to the measurement."""
+    return bool(job.get("started_at") and job.get("completed_at") and job.get("conclusion") and job.get("name") != REPORT_JOB)
 
 
 def usage(message):
@@ -46,7 +53,7 @@ def read_jobs(path):
                     job = json.loads(line)
                 except ValueError:
                     continue
-                if isinstance(job, dict) and job.get("started_at") and job.get("completed_at") and job.get("conclusion"):
+                if isinstance(job, dict) and counted(job):
                     jobs.append(job)
     except OSError:
         return []
@@ -98,7 +105,7 @@ def fetch(repo, run_id, history_runs):
                 job = json.loads(line)
             except ValueError:
                 continue
-            if job.get("started_at") and job.get("completed_at") and job.get("conclusion"):
+            if counted(job):
                 jobs.append(job)
         return jobs
 

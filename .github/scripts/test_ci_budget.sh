@@ -49,6 +49,11 @@ job() {
     job scope 2026-01-01T09:00:00Z 2026-01-01T09:00:00Z 2026-01-01T09:00:10Z success checkout 2026-01-01T09:00:00Z 2026-01-01T09:00:05Z
     job "e2e shard 1" 2026-01-01T09:00:10Z 2026-01-01T09:00:10Z 2026-01-01T09:03:10Z success "make e2e" 2026-01-01T09:00:50Z 2026-01-01T09:03:10Z
 } > "$tmp/h1.jsonl"
+# A finished ci-report job (the report of a past run) must not count: it would stretch the wall time by its own run.
+{
+    cat "$tmp/h1.jsonl"
+    job "ci-report" 2026-01-01T09:03:10Z 2026-01-01T09:03:11Z 2026-01-01T09:13:11Z success x 2026-01-01T09:03:11Z 2026-01-01T09:13:11Z
+} > "$tmp/h2.jsonl"
 echo '{"mode":"report","wall_minutes":2,"runner_minutes":2,"history_runs":10}' > "$tmp/config.json"
 echo '{"mode":"enforce","wall_minutes":2,"runner_minutes":2,"history_runs":10}' > "$tmp/enforce.json"
 echo '{"mode":"enforce","wall_minutes":9,"runner_minutes":9,"history_runs":10}' > "$tmp/roomy.json"
@@ -74,6 +79,15 @@ check_absent "within budget no warning" "::" "$out"
 
 budget --config "$tmp/config.json" --history "$tmp/h1.jsonl" "$tmp/run.jsonl"
 check "history median is shown" 0 "median of 1" "$status" "$out"
+
+budget --config "$tmp/config.json" --history "$tmp/h2.jsonl" "$tmp/run.jsonl"
+check "ci-report of a past run is not counted in the median (3m 10s, not 13m 11s)" 0 "| wall time | 2m 10s | 2m 00s | 3m 10s |" "$status" "$out"
+{
+    cat "$tmp/run.jsonl"
+    job "ci-report" 2026-01-01T10:02:10Z 2026-01-01T10:02:11Z 2026-01-01T10:12:11Z success x 2026-01-01T10:02:11Z 2026-01-01T10:12:11Z
+} > "$tmp/run2.jsonl"
+budget --config "$tmp/config.json" "$tmp/run2.jsonl"
+check "ci-report of the current run is not counted" 0 "| wall time | 2m 10s |" "$status" "$out"
 
 # Error paths: a missing file, an empty file, a broken config, a broken line. In report mode none of them fails the job.
 budget --config "$tmp/config.json" "$tmp/missing.jsonl"
