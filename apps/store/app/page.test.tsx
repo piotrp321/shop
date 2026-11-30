@@ -19,6 +19,7 @@ const okPage = (page = 1, items = [makeProduct(1)]) => ({
   kind: "ok" as const,
   products: { items, page, perPage: 24, total: items.length, pageCount: 1, facets: EMPTY_FACETS },
   offers: { [makeProduct(1).id]: makeOffer(1) },
+  offersFailed: false,
 });
 
 beforeEach(() => {

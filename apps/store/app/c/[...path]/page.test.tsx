@@ -25,6 +25,7 @@ const okPage = (page = 1, total = 1) => ({
   kind: "ok" as const,
   products: { items: [makeProduct(1)], page, perPage: 24, total, pageCount: Math.ceil(total / 24), facets: EMPTY_FACETS },
   offers: { [makeProduct(1).id]: makeOffer(1) },
+  offersFailed: false,
 });
 const html = async (path: string[], query: Query = {}) => renderToStaticMarkup(await CategoryPage(props(path, query)));
 const ldOf = (markup: string) => [...markup.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)].map((match) => JSON.parse(match[1]));
@@ -305,5 +306,18 @@ describe("the category page when the products cannot be loaded now", () => {
     expect(metadata.title).toBe("Buty | Worf");
     expect(metadata.robots).toBeUndefined();
     expect(metadata.alternates).toEqual({ canonical: "http://store.test/c/bieganie/buty" });
+  });
+});
+
+describe("the category page when the offers cannot be loaded now", () => {
+  // docs/features/overload-protection/spec.md, R3: the products show without prices, as before, but the answer is
+  // degraded for the measurements.
+  it("shows the list and marks it degraded, not ok", async () => {
+    vi.mocked(loadCatalog).mockResolvedValue({ ...okPage(), offers: {}, offersFailed: true });
+    const markup = await html(["bieganie", "buty"]);
+    expect(markup).toContain('data-catalog-state="degraded"');
+    expect(markup).not.toContain('data-catalog-state="ok"');
+    expect(markup).toContain("Produkt 1");
+    expect(markup).not.toContain('data-catalog-state="unavailable"');
   });
 });

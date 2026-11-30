@@ -7,7 +7,7 @@ type ProductPage = components["schemas"]["ProductPage"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
 
 export type CatalogResult =
-  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer> }
+  | { kind: "ok"; products: ProductPage; offers: Record<string, ProductOffer>; offersFailed: boolean }
   | { kind: "invalid-filter" }
   | { kind: "unknown-category" }
   | { kind: "unavailable" };
@@ -47,8 +47,9 @@ function catalogClient() {
  * The offers of the products (variants, "from" price and level, all computed by the API), by product id, in one
  * request. They are an addition to the list, so a failure (status, network, limit of time, unexpected body) does not
  * fail the page: it is the event `read_failed` and the products show without prices, levels, variant choice and button.
+ * `null` is that failure: the listing is then a degraded answer (`data-catalog-state="degraded"`).
  */
-async function loadOffers(client: ReturnType<typeof catalogClient>, products: ProductPage["items"]): Promise<Record<string, ProductOffer>> {
+async function loadOffers(client: ReturnType<typeof catalogClient>, products: ProductPage["items"]): Promise<Record<string, ProductOffer> | null> {
   if (products.length === 0) {
     return {};
   }
@@ -60,21 +61,33 @@ async function loadOffers(client: ReturnType<typeof catalogClient>, products: Pr
     });
     if (data === undefined || !Array.isArray(data.items)) {
       logDegraded("read_failed", data === undefined ? `status_${response.status}` : "body", endpoint);
-      return {};
+      return null;
     }
     return Object.fromEntries(data.items.map((offer) => [offer.productId, offer]));
   } catch (error) {
     logDegraded("read_failed", causeOf(error), endpoint);
-    return {};
+    return null;
   }
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+
+/**
+ * The fields of a page that the listing reads before it renders: a 200 with JSON of another shape (a proxy, a broken
+ * upstream) is not a list, and rendering it would throw.
+ */
+const isProductPage = (value: unknown): value is ProductPage =>
+  isRecord(value) &&
+  Array.isArray(value.items) &&
+  isRecord(value.facets) &&
+  ["page", "perPage", "total", "pageCount"].every((field) => typeof value[field] === "number");
 
 /**
  * Loads one page of products, then the offers of that page. `category` is the id of the category (the page resolved it
  * in the category tree) or, on `/`, the raw `category` parameter; the other parameters are the phrase, the filters and
  * the sort, already in the words of the API (`toApiQuery`). A 400 for the filter becomes `invalid-filter` and a
  * 404 for the product list (the category does not exist) becomes `unknown-category`. A list that cannot be read now (5xx,
- * 429, the limit of time, the network) is `unavailable` and the event `catalog_degraded`: the page shows that the
+ * 429, the limit of time, the network, a 200 whose body is not a product page) is `unavailable` and the event `catalog_degraded`: the page shows that the
  * products cannot be loaded (docs/features/overload-protection/spec.md, R3). Any other status is thrown and handled by
  * `app/error.tsx`.
  */
@@ -105,22 +118,26 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
     return { kind: "unavailable" };
   }
 
-  if (products.data === undefined) {
-    const status = products.response.status;
-    if (status === 400) {
-      return { kind: "invalid-filter" };
-    }
-    if (status === 404) {
-      return { kind: "unknown-category" };
-    }
-    if (isTransient(status)) {
-      logDegraded("unavailable", `status_${status}`, endpoint);
+  if (products.response.ok) {
+    if (!isProductPage(products.data)) {
+      logDegraded("unavailable", "body", endpoint);
       return { kind: "unavailable" };
     }
-    throw new Error(`GET /api/v1/products failed with status ${status}.`);
+    const offers = await loadOffers(client, products.data.items);
+    return { kind: "ok", products: products.data, offers: offers ?? {}, offersFailed: offers === null };
   }
-  const offers = await loadOffers(client, products.data.items);
-  return { kind: "ok", products: products.data, offers };
+  const status = products.response.status;
+  if (status === 400) {
+    return { kind: "invalid-filter" };
+  }
+  if (status === 404) {
+    return { kind: "unknown-category" };
+  }
+  if (isTransient(status)) {
+    logDegraded("unavailable", `status_${status}`, endpoint);
+    return { kind: "unavailable" };
+  }
+  throw new Error(`GET /api/v1/products failed with status ${status}.`);
 }
 
 const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as ApiListQuery));

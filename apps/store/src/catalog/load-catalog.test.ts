@@ -50,6 +50,7 @@ describe("loadCatalog", () => {
       kind: "ok",
       products: PAGE,
       offers: { [OFFER_1.productId]: OFFER_1 },
+      offersFailed: false,
     });
   });
 
@@ -87,7 +88,7 @@ describe("loadCatalog", () => {
 
     it("does not ask for offers on an empty page", async () => {
       const fetchMock = stubApi(() => json({ ...PAGE, items: [], total: 0 }));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: { ...PAGE, items: [], total: 0 }, offers: {} });
+      expect(await loadCatalog({})).toEqual({ kind: "ok", products: { ...PAGE, items: [], total: 0 }, offers: {}, offersFailed: false });
       expect(urlsOf(fetchMock).some((url) => url.pathname === "/api/v1/product-offers")).toBe(false);
     });
 
@@ -115,10 +116,10 @@ describe("loadCatalog", () => {
         },
         "timeout",
       ],
-    ])("keeps the list without offers and logs catalog_degraded read_failed on %s", async (_name, failure, cause) => {
+    ])("keeps the list without offers, marks it offersFailed (a degraded answer) and logs catalog_degraded read_failed on %s", async (_name, failure, cause) => {
       const log = vi.spyOn(console, "warn").mockImplementation(() => {});
       stubApi((url) => (url.pathname === "/api/v1/product-offers" ? failure() : okApi(url)));
-      expect(await loadCatalog({})).toEqual({ kind: "ok", products: PAGE, offers: {} });
+      expect(await loadCatalog({})).toEqual({ kind: "ok", products: PAGE, offers: {}, offersFailed: true });
       expect(log.mock.calls.map(([line]) => JSON.parse(String(line)))).toEqual([{ event: "catalog_degraded", kind: "read_failed", cause, endpoint: "/api/v1/product-offers" }]);
     });
   });
@@ -214,6 +215,25 @@ describe("loadCatalog", () => {
     expect(await loadCatalog({ q: "buty" })).toEqual({ kind: "unavailable" });
     expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
     expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause, endpoint: "/api/v1/products" }]);
+  });
+
+  // A 200 with JSON of another shape (a proxy, a wrong upstream, a broken deploy) is not a list: rendering it would
+  // throw on `items` and show the error page as a 500.
+  it.each([
+    ["null", null],
+    ["a list instead of a page", [makeProduct(1)]],
+    ["a page without items", { ...PAGE, items: undefined }],
+    ["items that are not a list", { ...PAGE, items: "x" }],
+    ["a page without facets", { ...PAGE, facets: undefined }],
+    ["a page without the number of pages", { ...PAGE, pageCount: undefined }],
+    ["a page without the total", { ...PAGE, total: "1" }],
+    ["a page without its number", { ...PAGE, page: undefined }],
+  ])("returns unavailable for a 200 whose JSON is %s, without offers, and logs catalog_degraded body", async (_name, body) => {
+    const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchMock = stubApi(() => json(body));
+    expect(await loadCatalog({})).toEqual({ kind: "unavailable" });
+    expect(urlsOf(fetchMock).map((url) => url.pathname)).toEqual(["/api/v1/products"]);
+    expect(eventsOf(log)).toEqual([{ event: "catalog_degraded", kind: "unavailable", cause: "body", endpoint: "/api/v1/products" }]);
   });
 
   it.each([401, 403, 415])("still throws an unexpected %i of the product list (handled by app/error.tsx)", async (status) => {
