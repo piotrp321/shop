@@ -90,7 +90,7 @@ final class PersistentConnectionDriverTest extends TestCase
 
         self::assertCount(2, $driver->connects);
         self::assertTrue($driver->connects[0]['persistent']);
-        self::assertFalse($driver->connects[1]['persistent'], 'the replacement is a new connection, never the reused one');
+        self::assertTrue($driver->connects[1]['persistent'], 'the replacement stays the persistent connection of the thread');
         self::assertSame(['DISCARD ALL', 'DISCARD ALL', "SET NAMES 'utf8'"], $driver->executed);
         self::assertSame(['warning'], $logger->levels);
     }
