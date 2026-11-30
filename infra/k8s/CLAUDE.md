@@ -18,7 +18,7 @@ serwera” i „Smoke test i check”).
   w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`
   (`.github/scripts/scope.sh --k8s`), zawsze przed wdrożeniem z `main` (job `k8s-check` w `deploy.yml`, którego wymaga
   `deploy`) i lokalnie w głównym `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc
-  `checks` swojego PR; zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka
+  lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`); zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka
   `infra/k8s/**` ani workflowów, wychodzi dopiero przed wdrożeniem, które wtedy się nie odbywa.
   Nowy sekret (klucz w `infra/scripts/init-env.sh`) trafia do szablonu sekretu chartu i, gdy w repo jest certyfikat Sealed Secrets,
   zaszyfrowany `make -C infra/k8s seal-secrets` do `environments/prod/secrets/` w tym samym PR (pilnuje tego `check`). Zmiana wersji
@@ -28,7 +28,7 @@ serwera” i „Smoke test i check”).
   ręcznej. `check` tego nie porównuje z rejestrem (tagi są zmienne, a rejestr bywa niedostępny): sprawdza tylko równość
   tagów i format digestu.
 - PR Dependabota (cotygodniowe, zgrupowane aktualizacje obrazów: `.github/dependabot.yml`), który zmienia obraz
-  w compose, nie przechodzi `checks`, dopóki chart nie ma tego samego tagu i digestu: sesja uzupełnia `images.*`
+  w compose, przechodzi `quick` (PR celuje w `develop`), ale nie przejdzie `checks` kandydata, dopóki chart nie ma tego samego tagu i digestu: sesja uzupełnia `images.*`
   w `charts/shop/values.yaml` na polecenie użytkownika. Obraz Playwrighta (`e2e/Dockerfile`) nie jest aktualizowany
   przez Dependabota: jego wersja musi być równa `@playwright/test` z `e2e/package.json`, więc zmienia się je razem,
   ręcznie. Treść takiego PR agent czyta przez bramkę `tools/agent-security/github_trust.py`. Dwa wyjątki od

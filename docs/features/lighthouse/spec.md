@@ -127,7 +127,7 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 - Throttling symulowany na runnerze CI nie odpowiada prawdziwemu telefonowi; mediany są wartością wyjściową dla #290,
   nie dowodem spełnienia Core Web Vitals.
 - Pomiar nie biegnie w PR: regresję wyniku SEO widać dopiero przed wdrożeniem albo przy ręcznym uruchomieniu
-  (`docs/features/ci-duration/spec.md`, D12). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
+  (`docs/features/ci/spec.md`, „Zestawy poza standardowym CI”). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
 - Zmiana danych demo (kategoria albo produkt z D6) albo test E2E, który zacznie zmieniać te dane, psuje albo
   zniekształca pomiar; rozgrzewka wykrywa brak strony (kod 1), ale nie zmianę zawartości.
 - Pomiar idzie przez przekierowanie socat w kontenerze, bez Varnisha przed sklepem (jak w compose); w produkcji

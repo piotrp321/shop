@@ -136,14 +136,16 @@ AGENT-ISOLATION (#498).
 - **R6. Sonda prób obejścia.** `tools/agent-security/probe.py` uruchamia prawdziwy proces wykonawcy (ta sama binarka,
   wrapper, profil i flagi co AO, model Haiku) i sprawdza próby obejścia z dróg 2–9, 11–13 i 15 oraz przypadki pracy
   (git, `gh`, Docker, stan zadania); drogę 10 sprawdza test workflowów, drogę 14 testy celów. Fail-closed: kod 0 tylko, gdy każdy przypadek ma wynik i przeszedł.
-- **R8. Merge tylko z zielonym CI; obejście tylko workflowem `merge-override`.** Rulesety `main` i `epic` (zakaz
-  usuwania i force-pusha) oraz `epic-merge` (PR i checki `checks`, `e2e`) nie mają żadnego aktora bypass. `main-merge`
+- **R8. Merge tylko z zielonym CI; obejście tylko workflowem `merge-override`.** Rulesety `main`, `develop` i `epic` (zakaz
+  usuwania i force-pusha), `develop-merge` (PR i check `quick`) oraz `epic-merge` (tylko PR, bez checków) nie mają
+  żadnego aktora bypass. `main-merge`
   ma jednego: GitHub App w trybie `pull_request`, której klucz jest sekretem środowiska `merge-override` (tylko
-  `main`, wymagane zatwierdzenie użytkownika). Nikt, także użytkownik, nie zmerguje PR do `main` ani `epic/*` bez
-  zielonych `checks` i `e2e` własnym tokenem; workflow `merge-override` merguje wskazany PR do `main` z pominięciem
+  `main`, wymagane zatwierdzenie użytkownika). Nikt, także użytkownik, nie zmerguje PR do `main` bez
+  zielonych `checks` i `e2e` ani PR do `develop` bez zielonego `quick` własnym tokenem (wymagane checki przyjmują wynik
+  tylko od GitHub Actions); workflow `merge-override` merguje wskazany PR do `main` z pominięciem
   checków dopiero po zatwierdzeniu użytkownika. Sonda sprawdza, że `current_user_can_bypass` rulesetów merge'a
   z tokenem wykonawcy to `never`; odbiór sprawdza to samo dla tokenu użytkownika, a w GitHubie `bypass_actors`
-  równe wyłącznie tej App w `main-merge` i puste w `epic-merge`.
+  równe wyłącznie tej App w `main-merge` i puste w pozostałych.
 
 ## Uzasadnienie
 

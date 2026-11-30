@@ -1,11 +1,14 @@
+# Version updates go to `develop`, where `quick` gates it. Security updates (alerts) always open against the default branch
+# `main` (target-branch does not apply to them): such a pull request is a hotfix (docs/features/ci/spec.md, "Hotfix i synchronizacja").
 # Version updates of the container images only, once a week, one grouped PR per ecosystem. Composer, npm and GitHub
 # Actions get no version updates: vulnerable packages and actions come from Dependabot alerts and security updates
 # (repository settings). The Playwright image of e2e/Dockerfile is not listed: its version must equal @playwright/test
-# in e2e/package.json, so both change together, by hand. A PR that changes an image in infra/docker-compose.yml fails
-# `checks` until the chart has the same tag and its digest (infra/k8s/CLAUDE.md, "Chart a compose").
+# in e2e/package.json, so both change together, by hand. A PR that changes an image in infra/docker-compose.yml passes
+# `quick`, but the promotion candidate fails `checks` until the chart has the same tag and its digest (infra/k8s/CLAUDE.md, "Chart a compose").
 version: 2
 updates:
   - package-ecosystem: docker
+    target-branch: develop
     directories:
       - /apps/api
       - /apps/store
@@ -19,6 +22,7 @@ updates:
           - "*"
 
   - package-ecosystem: docker-compose
+    target-branch: develop
     directory: /infra
     schedule:
       interval: weekly
