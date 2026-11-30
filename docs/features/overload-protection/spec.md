@@ -283,8 +283,8 @@ płatności demo.
   - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
     przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
-- Alert `CatalogDegraded` (warning): zdarzenia powyżej progu przez 5 min. Reguła idzie istniejącą synchronizacją;
-  jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.
+- Alert `CatalogDegraded` (warning, zdarzenia powyżej progu przez 5 min) jest poza tym epikiem (#1034): synchronizacja
+  reguł przyjmuje tylko PromQL, a licznik zdarzeń z logów w Alloy da się sprawdzić dopiero na serwerze.
 
 ### Odrzucone po pomiarach i przeglądzie
 
@@ -391,7 +391,7 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
   - render strony i znacznik;
   - limit czasu tylko dla `API_CATALOG_URL`.
 - Panel: komunikat przeciążenia w `aria-live` i ponowienie.
-- Chart: reguły Traefika `store-checkout` (render i test szablonu), reguła `CatalogDegraded`.
+- Chart: reguły Traefika `store-checkout` (render i test szablonu).
 
 ## Ryzyka
 
@@ -415,5 +415,5 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - komentarze `Caddyfile`;
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
-- runbook `infra/k8s/README.md` (alert, zapytania);
+- runbook `infra/k8s/README.md` (zapytania);
 - `docs/features/performance-program/plan.md` („Status”).
