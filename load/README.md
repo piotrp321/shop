@@ -109,6 +109,9 @@ odświeżania sesji panelu wygasa po 15 min bez użycia i najpóźniej po 8 h; w
 
 - Lokalnie: `python3 load/admin-token.py` loguje konto demo `admin` (hasło i TOTP z `infra/keycloak/realms/backoffice.json`)
   tak jak panel (kod z PKCE) w Keycloaku stosu z `.env` i wypisuje token odświeżania.
+- Konto serwisowe: z `ADMIN_CLIENT_SECRET` zamiast `ADMIN_REFRESH_TOKEN` skrypt bierze tokeny grantem `client_credentials`
+  klienta `perf-writes`, którego `make -C infra/k8s writes WRITES_AUTH=account` zakłada na czas przebiegu
+  (`docs/features/perf-writes/spec.md`, D1a); zmiany zapisują się pod `service-account-perf-writes`.
 - Serwer (nie ma kont demo, sklep zamknięty): właściciel uruchamia w swoim terminalu `make -C infra/k8s writes-token
   KUBE_DIR=<katalog>` i wpisuje login, hasło i kod TOTP bez echa; logowanie odbywa się w podzie w klastrze, a token trafia
   potokiem do Secretu, który bierze `make -C infra/k8s writes` (`docs/features/perf-writes/spec.md`, D1).

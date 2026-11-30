@@ -42,6 +42,10 @@
 #         CHECK_TIMEOUT_SECONDS (300, of the index check)
 #
 #   KUBE_DIR (required)       the directory with the kubeconfig (file 'config') of the cluster; KUBE_NETWORK, KUBE_NAMESPACE=shop
+#   WRITES_AUTH (token)       z2 and restore: token, the Secret of make writes-token (the owner's login); account, a temporary client
+#                             perf-writes with a service account (role admin) that the target creates in the realm backoffice after the
+#                             word tak and the check of the queues and deletes at the end (writes-account.sh), so nobody logs in; its
+#                             client secret goes from Keycloak into the Secret and to the pod as ADMIN_CLIENT_SECRET, never out
 #   WRITES_OUT (required)     an existing directory outside the repository for the results
 #   WRITES_PERMIT_WAIT (300)  how long the pod of z2 waits for the copy of the initial values before it ends without a write
 #   WRITES_POLL (5)           seconds between two readings of a Job
@@ -64,6 +68,7 @@ repo="$(cd "$here/../../.." && pwd)"
 . "$here/shop-closed.sh"
 . "$here/measure-lib.sh"
 . "$here/writes-lib.sh"
+. "$here/writes-account.sh"
 
 KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
@@ -82,6 +87,10 @@ usage() {
 }
 
 case "$part" in z1 | z2 | restore) ;; *) usage "WRITES_PART is z1, z2 or restore, got '$part'" ;; esac
+auth="${WRITES_AUTH:-token}"
+case "$auth" in token | account) ;; *) usage "WRITES_AUTH is token or account, got '$auth'" ;; esac
+token_mode=refresh
+[ "$auth" = token ] || token_mode=account
 [ -n "${KUBE_DIR:-}" ] && [ -n "${WRITES_OUT:-}" ] ||
   usage "set KUBE_DIR (the kubeconfig of the cluster) and WRITES_OUT (an existing directory outside the repository)"
 [ -f "$KUBE_DIR/config" ] || { echo "writes: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
@@ -189,7 +198,7 @@ token_problem() {
   [ "$tp_age" -le "$token_max_age" ] || echo "the Secret $secret is $tp_age s old, more than $token_max_age s (the refresh token lives 15 min)"
 }
 
-if uses_token; then
+if uses_token && [ "$auth" = token ]; then
   problem="$(token_problem)"
   [ -z "$problem" ] || refuse "$problem" "a new token: make -C infra/k8s writes-token"
 fi
@@ -223,6 +232,8 @@ staging="$(mktemp -d)"
 gate=waiting
 restored=0
 hinted=0
+account_made=0
+kept_job=0
 cleanup() {
   status=$?
   trap '' HUP INT TERM
@@ -231,6 +242,7 @@ cleanup() {
   if [ "$part" = z2 ] && [ "$gate" = permitted ] && [ "$restored" = 0 ]; then
     if [ "$(kc get job "$run-z2" -o 'jsonpath={.status.active}' 2> /dev/null < /dev/null || true)" = 1 ]; then
       objects="$(printf '%s' "$objects" | sed "s| job/$run-z2 configmap/$run-z2||")"
+      kept_job=1
       echo "writes: the Job $run-z2 still writes and is kept: its pod sets the sample back itself at the end (at most $timeout s from its start); the result of its restore is not checked here" >&2
     fi
     restore_hint
@@ -239,6 +251,14 @@ cleanup() {
   # shellcheck disable=SC2086 # a list of objects
   [ -z "$objects" ] || kc delete $objects --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
   if uses_token; then delete_secret; fi
+  # The client of the service account goes with the run, unless a kept Job still writes or restores with it.
+  if [ "$account_made" = 1 ]; then
+    if [ "$kept_job" = 1 ]; then
+      echo "writes: the temporary client $account_client stays for the kept Job $run-z2; once it ended: make -C infra/k8s writes-account-delete KUBE_DIR=<directory>" >&2
+    else
+      account_delete || status=1
+    fi
+  fi
   rm -rf "$staging"
   exit "$status"
 }
@@ -429,7 +449,7 @@ restore_hint() {
   [ "$hinted" = 0 ] || return 0
   [ -s "$out/initial.json" ] || [ "$part" = restore ] || return 0
   hinted=1
-  echo "writes: ${1:-the restore is not confirmed (the sample may still have changed values)}; the owner runs make -C infra/k8s writes-token, then make -C infra/k8s writes-restore WRITES_INITIAL=${WRITES_INITIAL:-$out/initial.json} WRITES_OUT=<a new directory> (after consent)" >&2
+  echo "writes: ${1:-the restore is not confirmed (the sample may still have changed values)}; $(if [ "$auth" = token ]; then echo 'the owner runs make -C infra/k8s writes-token, then make -C infra/k8s writes-restore'; else echo 'make -C infra/k8s writes-restore WRITES_AUTH=account'; fi) WRITES_INITIAL=${WRITES_INITIAL:-$out/initial.json} WRITES_OUT=<a new directory> (after consent)" >&2
 }
 
 # unanswered_hint: a write without an answer may still be saved by the API after the restore checked the sample, so a passed
@@ -440,7 +460,11 @@ unanswered_hint() {
 }
 
 queue_check queue-before || refuse "the queues are not healthy before the run (log: $out/queue-before.log)"
-if uses_token; then
+if uses_token && [ "$auth" = account ]; then
+  # The temporary service account (writes-account.sh), made only now that the run is confirmed and the queues are healthy.
+  account_made=1
+  account_create || refuse "the temporary client $account_client could not be created"
+elif uses_token; then
   # The time since the Secret was made grows by the confirmation and the check of the queues: once more just before the pod.
   problem="$(token_problem)"
   [ -z "$problem" ] || refuse "$problem" "a new token: make -C infra/k8s writes-token"
@@ -457,7 +481,8 @@ case "$part" in
       echo 'SNAPSHOT_FILE=/w/initial.json REFRESH_FILE=/w/refresh k6 run --quiet writes-snapshot.js > /tmp/k6.out 2>&1'
       echo 'rc=$?; cat /tmp/k6.out; echo "##SNAPSHOT exit=$rc"'
       echo 'if [ "$rc" != 0 ] || [ ! -s /w/initial.json ]; then echo "##FAILED snapshot exit=$rc"; echo "##DONE"; return; fi'
-      echo '[ -s /w/refresh ] || { echo "##FAILED snapshot: no renewed refresh token, nothing written"; echo "##DONE"; return; }'
+      [ "$auth" = account ] ||
+        echo '[ -s /w/refresh ] || { echo "##FAILED snapshot: no renewed refresh token, nothing written"; echo "##DONE"; return; }'
       echo ': > /w/snapshot-ready'
       echo 'waited=0'
       echo "while [ ! -e /w/permit ] && [ ! -e /w/refused ] && [ \"\$waited\" -lt $permit_wait ]; do sleep 1; waited=\$((waited + 1)); done"
@@ -473,7 +498,8 @@ case "$part" in
         echo 'reads=$!'
         echo "sleep $reads_before"
       fi
-      echo 'ADMIN_REFRESH_TOKEN="$(cat /w/refresh)"; export ADMIN_REFRESH_TOKEN; rm -f /w/refresh'
+      # The service account has no refresh token: writes.js gets the client secret of the Secret, as the snapshot did.
+      [ "$auth" = account ] || echo 'ADMIN_REFRESH_TOKEN="$(cat /w/refresh)"; export ADMIN_REFRESH_TOKEN; rm -f /w/refresh'
       echo "echo '##BEGIN writes'"
       echo 'WRITE_SNAPSHOT=/w/initial.json WRITE_RESTORE=1 WRITE_LOGOUT=1 WRITES_RESULT=/w/writes.json RESTORE_RESULT=/w/restore.json \'
       echo '  k6 run --quiet writes.js > /tmp/k6.out 2>&1'
@@ -486,7 +512,7 @@ case "$part" in
       echo '}'
       pod_end
     } > "$script"
-    if k6_job z2 "$script" "writes.js writes-snapshot.js${reads_rate:+ steady.js}" "--deadline $timeout --token"; then
+    if k6_job z2 "$script" "writes.js writes-snapshot.js${reads_rate:+ steady.js}" "--deadline $timeout --token $token_mode"; then
       wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json${reads_rate:+ /w/reads.csv.gz}" || true
     else
       fail_with "the Job z2 could not be created: nothing was written"
@@ -523,7 +549,7 @@ case "$part" in
       pod_end
     } > "$script"
     cp "$WRITES_INITIAL" "$staging/initial.json"
-    if k6_job restore "$script" "writes-restore.js" "--deadline $timeout --token" "$staging/initial.json"; then
+    if k6_job restore "$script" "writes-restore.js" "--deadline $timeout --token $token_mode" "$staging/initial.json"; then
       wait_k6 restore "$timeout" "/w/restore.json" || true
     else
       fail_with "the Job restore could not be created"

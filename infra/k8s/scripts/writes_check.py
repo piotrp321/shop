@@ -25,11 +25,12 @@ file outside the repository is not in that container. Standard library only; tes
                              second of a bound may fall into the window next to it.
   verdict                    a result of k6 (writes.json, restore.json, index-check.json) on stdin: prints `passed`, or `not passed:`
                              and the reasons of its verdict, and exits 1
-  k6-job --name --config --deadline [--token] [--out]
+  k6-job --name --config --deadline [--token [refresh|account]] [--out]
                              a Job of the CronJob load (kubectl create job --from=cronjob/load --dry-run=client -o json) on stdin,
                              as a Job of this tool: its image, resources, init container and settings, the command sh /m/run.sh
                              of the ConfigMap --config, the volumes /w (and /out with --out) and, with --token, ADMIN_REFRESH_TOKEN
-                             from the Secret perf-writes-token
+                             (key refresh) or with --token account ADMIN_CLIENT_SECRET (key client-secret) from the Secret
+                             perf-writes-token
   verify-job --name --deadline [--wait <s>]
                              a Job of the CronJob demo-data on stdin, as a Job of this tool that runs demo-data:verify with the
                              profile and the anchor of the command of the CronJob, --no-accounts --only-orders --load-orders (and
@@ -247,8 +248,10 @@ def k6_job(job, name, config, deadline, token, out):
     k6.pop("args", None)
     k6["command"] = ["sh", "/m/run.sh"]
     if token:
-        k6["env"] = [item for item in k6.get("env") or [] if item["name"] != "ADMIN_REFRESH_TOKEN"] + [
-            {"name": "ADMIN_REFRESH_TOKEN", "valueFrom": {"secretKeyRef": {"name": TOKEN_SECRET, "key": "refresh"}}}
+        # The refresh token of the owner's login, or the client secret of the temporary service account (writes-account.sh).
+        variable, key = ("ADMIN_CLIENT_SECRET", "client-secret") if token == "account" else ("ADMIN_REFRESH_TOKEN", "refresh")
+        k6["env"] = [item for item in k6.get("env") or [] if item["name"] not in ("ADMIN_REFRESH_TOKEN", "ADMIN_CLIENT_SECRET")] + [
+            {"name": variable, "valueFrom": {"secretKeyRef": {"name": TOKEN_SECRET, "key": key}}}
         ]
     mounts = [{"name": "m", "mountPath": "/m", "readOnly": True}, {"name": "w", "mountPath": "/w"}]
     volumes = [{"name": "m", "configMap": {"name": config}}, {"name": "w", "emptyDir": {}}]
@@ -307,7 +310,7 @@ def main():
     k6.add_argument("--name", required=True)
     k6.add_argument("--config", required=True)
     k6.add_argument("--deadline", type=int, required=True)
-    k6.add_argument("--token", action="store_true")
+    k6.add_argument("--token", nargs="?", const="refresh", choices=("refresh", "account"))
     k6.add_argument("--out", action="store_true")
     verify = sub.add_parser("verify-job")
     verify.add_argument("--name", required=True)

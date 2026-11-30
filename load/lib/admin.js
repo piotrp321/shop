@@ -1,7 +1,7 @@
 // The API (public and panel) and the panel session of the writes scenario (writes.js). The session is the one of a staff member
 // logged in to the panel: its refresh token (public client `admin` of the realm backoffice) comes in ADMIN_REFRESH_TOKEN, and the
-// script exchanges it for access tokens at the token endpoint of Keycloak, in the background before every access token expires. No account
-// or client of its own (load/README.md, "Token").
+// script exchanges it for access tokens at the token endpoint of Keycloak, in the background before every access token expires
+// (load/README.md, "Token"). make -C infra/k8s writes uses instead the temporary service account it creates (ADMIN_CLIENT_SECRET).
 import http from 'k6/http';
 import { Counter } from 'k6/metrics';
 import { text } from './env.js';
@@ -42,6 +42,9 @@ function tokensOf(res) {
   if (res.status === 0) {
     throw new Error(`Keycloak does not answer at ${keycloakUrl} (${res.error}); is KEYCLOAK_URL right?`);
   }
+  if ((res.status === 400 || res.status === 401) && clientSecret !== '') {
+    throw new Error(`Keycloak refused the client credentials of the service account ${ACCOUNT_CLIENT} (${res.status} ${refusal(res)}): its client was deleted or replaced`);
+  }
   if (res.status === 400 || res.status === 401) {
     throw new Error(
       `Keycloak refused the refresh token (${res.status} ${refusal(res)}): it is not a refresh token of a panel session, it expired (15 min without use, 8 h at most) or the session was logged out; get a new one (load/README.md, "Token")`,
@@ -57,26 +60,34 @@ function tokensOf(res) {
   return { access: body.access_token, refresh: body.refresh_token || null, expiresAt: Date.now() + Number(body.expires_in || 60) * 1000 };
 }
 
+// The temporary service account of make writes (infra/k8s/scripts/writes-account.sh): a confidential client whose access tokens
+// come from the client credentials grant, with no refresh token and no session to end.
+export const ACCOUNT_CLIENT = 'perf-writes';
+const clientSecret = (__ENV.ADMIN_CLIENT_SECRET || '').trim();
+
 function refreshRequest(refreshToken) {
-  return [
-    `${keycloakUrl}${TOKEN_PATH}`,
-    { grant_type: 'refresh_token', client_id: 'admin', refresh_token: refreshToken },
-    { headers: headersFor(keycloakHost, {}), tags: { name: 'token_refresh' }, timeout: '30s' },
-  ];
+  const form =
+    clientSecret !== ''
+      ? { grant_type: 'client_credentials', client_id: ACCOUNT_CLIENT, client_secret: clientSecret }
+      : { grant_type: 'refresh_token', client_id: 'admin', refresh_token: refreshToken };
+  return [`${keycloakUrl}${TOKEN_PATH}`, form, { headers: headersFor(keycloakHost, {}), tags: { name: 'token_refresh' }, timeout: '30s' }];
 }
 
 // The session of the panel: an access token, renewed with the refresh token it came with (Keycloak may rotate the refresh token;
-// the newest one is kept). Never logged.
+// the newest one is kept), or, with ADMIN_CLIENT_SECRET, with the client credentials of the service account (refreshToken null).
+// Never logged.
 export class PanelSession {
   constructor() {
     const refreshToken = __ENV.ADMIN_REFRESH_TOKEN;
     if (keycloakUrl === '') {
       throw new Error('KEYCLOAK_URL is required for a panel session');
     }
-    if (refreshToken === undefined || refreshToken.trim() === '') {
-      throw new Error('ADMIN_REFRESH_TOKEN is required: the refresh token of a panel session of an administrator (load/README.md, "Token")');
+    if (clientSecret === '' && (refreshToken === undefined || refreshToken.trim() === '')) {
+      throw new Error(
+        'ADMIN_REFRESH_TOKEN (the refresh token of a panel session of an administrator) or ADMIN_CLIENT_SECRET (the service account of make writes) is required (load/README.md, "Token")',
+      );
     }
-    this.refreshToken = refreshToken.trim();
+    this.refreshToken = clientSecret !== '' ? null : refreshToken.trim();
     this.tokens = null;
     this.renewing = null;
     this.retryAt = 0;
@@ -85,7 +96,7 @@ export class PanelSession {
 
   keep(tokens) {
     this.tokens = tokens;
-    if (tokens.refresh) {
+    if (tokens.refresh && clientSecret === '') {
       this.refreshToken = tokens.refresh;
     }
   }
@@ -149,8 +160,12 @@ export class PanelSession {
 }
 
 // Ends the session of the panel in Keycloak (docs/features/perf-writes/spec.md, R3) with its newest refresh token: true when
-// Keycloak confirmed it. Without it the session ends 15 min after its last use. Never throws, the token is never logged.
+// Keycloak confirmed it. Without it the session ends 15 min after its last use. Never throws, the token is never logged. The service
+// account has no session: true at once (make writes deletes its client at the end).
 export function logout(session) {
+  if (session.refreshToken === null) {
+    return true;
+  }
   const res = http.post(
     `${keycloakUrl}/realms/backoffice/protocol/openid-connect/logout`,
     { client_id: 'admin', refresh_token: session.refreshToken },

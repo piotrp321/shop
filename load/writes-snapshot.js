@@ -7,9 +7,10 @@
 //   SNAPSHOT_FILE (required)           the file of the initial values (JSON), e.g. /w/initial.json
 //   REFRESH_FILE                       when set, the newest refresh token of the session is written there for writes.js: the
 //                                      token it started with expires 15 min after it was issued, the renewed session lives on.
-//                                      Never in the snapshot, the output or the log.
+//                                      Never in the snapshot, the output or the log. Nothing is written for the service account
+//                                      (ADMIN_CLIENT_SECRET), which has no refresh token.
 //   WRITE_RATE, WRITE_SAMPLE, WRITE_UNSTOCKED_SHARE, WRITE_PRICE_PROBES, WRITE_DISCOVER_PRODUCTS   as in writes.js
-//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN   lib/admin.js
+//   API_URL, API_HOST, KEYCLOAK_URL, KEYCLOAK_HOST, ADMIN_REFRESH_TOKEN or ADMIN_CLIENT_SECRET   lib/admin.js
 //
 // Exit code (k6): 0 the file written; 107 not (no or a refused token, not an administrator, the API not answering, an empty
 // sample, a variant whose state cannot be read or changed while it was read). The session is not logged out: writes.js goes on
@@ -74,6 +75,6 @@ export function handleSummary(summary) {
   return {
     stdout: `\nSnapshot: ${snapshot.variants.length} variants of the run ${snapshot.runId} written to ${snapshotFile}\n`,
     [snapshotFile]: JSON.stringify(snapshot, null, 2),
-    ...(refreshFile ? { [refreshFile]: summary.setup_data.refresh } : {}),
+    ...(refreshFile && summary.setup_data.refresh ? { [refreshFile]: summary.setup_data.refresh } : {}),
   };
 }

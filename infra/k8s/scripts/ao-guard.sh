@@ -1,7 +1,7 @@
 #!/bin/sh
 # Refuses, without any change, while an AO run or one of its executors is alive: `sh scripts/ao-guard.sh <make target>`. The
 # targets that write or mount KUBE_DIR (kubeconfig, rerun, create-admin, restore, generate, open, reindex, backups, measure, writes-token,
-# writes, writes-restore) call it first in the Makefile
+# writes, writes-restore, writes-account-delete) call it first in the Makefile
 # (docs/features/agent-security/spec.md, R5 and path 14). KUBE_DIR holds the kubeconfig of production, the credentials of the
 # cluster administrator, in a directory that the executors and their Docker can read, so it must not exist while one runs.
 #

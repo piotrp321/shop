@@ -38,9 +38,20 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   Pod loguje się do Keycloaka po adresie wewnętrznym tak jak panel (`load/panel_token.py`: kod z PKCE, klient `admin` realmu
   `backoffice`), a token odświeżania wraca potokiem do `kubectl create secret`. Panel i Keycloak są za zamkniętym sklepem, więc
   dotychczasowy sposób z README (skopiowanie tokenu z narzędzi deweloperskich przeglądarki) nie działa. Odrzucone:
-  klient z kontem serwisowym (stałe uprawnienie administratora na serwerze i zmiana realmu); otwarcie sklepu na czas logowania
-  (wymaganie: sklep zamknięty). Konto, którym loguje się właściciel, to jego decyzja: własne konto administratora albo konto
-  testowe z `create-admin`. Zmiany zapisują się w historii pod tym kontem.
+  stały klient z kontem serwisowym w realmie (stałe uprawnienie administratora na serwerze i zmiana realmu); otwarcie sklepu
+  na czas logowania (wymaganie: sklep zamknięty). Konto, którym loguje się właściciel, to jego decyzja: własne konto
+  administratora albo konto testowe z `create-admin`. Zmiany zapisują się w historii pod tym kontem.
+- **D1a. Tymczasowe konto serwisowe zamiast logowania (`WRITES_AUTH=account`, decyzja właściciela).** `writes`
+  i `writes-restore` z `WRITES_AUTH=account` nie potrzebują `writes-token`: po `tak` i zdrowej kontroli kolejek cel zakłada
+  w realmie `backoffice` poufnego klienta `perf-writes` z kontem serwisowym (rola realmu `admin`, mapper odbiorcy
+  `backoffice-api`), a na końcu go usuwa (`infra/k8s/scripts/writes-account.sh`). Klienta zakłada `kcadm` w podzie z obrazem
+  i sekretem Deploymentu `keycloak` (jak Job `keycloak-config`), bez tokenu Kubernetes; sekret klienta generuje Keycloak
+  i idzie potokiem prosto do Secretu `perf-writes-token` (klucz `client-secret`), nigdy do argumentu, pliku, wyjścia ani logu.
+  k6 bierze tokeny dostępu grantem `client_credentials` (`ADMIN_CLIENT_SECRET`), bez tokenu odświeżania i sesji do
+  wylogowania, więc nie ma limitu wieku tokenu ani sesji. Klient poprzedniego przebiegu jest usuwany przed założeniem nowego.
+  Gdy Job zostaje (przerwanie bez przywrócenia), zostaje też klient, a cel wskazuje `writes-restore WRITES_AUTH=account`
+  i `writes-account-delete`; nieudane usunięcie to kod 1 z tym samym poleceniem. Realm w repo i chart się nie zmieniają,
+  więc wdrożenie nie jest potrzebne. Zmiany zapisują się w historii pod kontem `service-account-perf-writes`.
 - **D2. Przywracanie i weryfikacja w tym samym procesie k6 co zapisy.** Token odświeżania wygasa 15 min po wydaniu.
   `revokeRefreshToken` realmu jest wyłączony, ale stary token traci ważność, choć sesja trwa. Ciągłość ma tylko proces, który
   odnawia tokeny. Dlatego `writes-snapshot.js` przekazuje `writes.js` w podzie swój najnowszy token odświeżania (`REFRESH_FILE`,
@@ -103,6 +114,8 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
 - `writes-restore WRITES_INITIAL=<initial.json>` (agent, po zgodzie, z nowym `writes-token`): Job k6 z `writes-restore.js`
   (plik wartości początkowych w ConfigMapie), czyli przywrócenie, weryfikacja i wylogowanie, z kontrolą kolejek przed i po.
   Można go powtarzać.
+- `writes-account-delete` (agent): usuwa Secret `perf-writes-token` i klienta `perf-writes` po przebiegu, którego klient
+  został (D1a); bez klienta kończy się sukcesem.
 - `writes WRITES_PART=z1` (agent, po zgodzie): sprawdza R9. Punkt odniesienia: Job z szablonu CronJoba `demo-data` (obraz
   i zmienne wdrożonej wersji, polecenie zastąpione) uruchamia `demo-data:verify` z profilem z polecenia CronJoba,
   `--no-accounts --only-orders --load-orders`, a Job z szablonu `queue-check` `app:messaging:check`. Job k6 uruchamia

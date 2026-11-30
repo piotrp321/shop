@@ -1,4 +1,4 @@
-.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure writes-token writes writes-restore backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure writes-token writes writes-restore writes-account-delete backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -175,7 +175,8 @@ writes-token:
 # Writes on the deployed shop from Jobs inside the cluster, with the shop closed (docs/features/perf-writes/spec.md): make -C infra/k8s
 # writes WRITES_PART=z2|z1 KUBE_DIR=<directory> WRITES_OUT=<directory outside the repository> with the rates and durations of the part.
 # Only after the consent of the user in the conversation that names the part, the host and the scope; a consent for Z2 is not one for Z1.
-# z2 changes prices and stock through the API of the panel (token of writes-token), copies the initial values first and sets every
+# z2 changes prices and stock through the API of the panel (token of writes-token, or with WRITES_AUTH=account a temporary
+# service account the target creates in Keycloak and deletes at the end, so no login), copies the initial values first and sets every
 # variant back at the end (a sample of about rate x 20 s variants, spec D8), with READS_RATE reads of the store beside the writes split
 # into windows before, during and after them, and kubectl top and the queues sampled; z1 places guest orders through the store and
 # checks the orders, the queues and the index after their expiry.
@@ -184,6 +185,12 @@ writes-token:
 writes:
 	@sh scripts/ao-guard.sh writes
 	sh scripts/writes.sh
+
+# Deletes the temporary client perf-writes of make writes WRITES_AUTH=account from the realm backoffice when the run could not
+# (a kept Job): make -C infra/k8s writes-account-delete KUBE_DIR=<directory>. No error without the client; changes nothing else.
+writes-account-delete:
+	@sh scripts/ao-guard.sh writes-account-delete
+	sh scripts/writes-account-delete.sh
 
 # Resumes the restore of a run of z2 from its initial values: make -C infra/k8s writes-restore WRITES_INITIAL=<initial.json>
 # KUBE_DIR=<directory> WRITES_OUT=<directory>, with a new token of writes-token. Only after the consent of the user in the conversation;

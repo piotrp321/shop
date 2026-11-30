@@ -91,7 +91,10 @@ serwera” i „Smoke test i check”).
   w rozmowie, która nazywa część (Z1, Z2 albo przywracanie), host i zakres (tempo, czas, próba); zgoda na Z2 nie obejmuje Z1.
   `tak` podaje dopiero po tej zgodzie. `writes-token` (logowanie do panelu w podzie, token potokiem do Secretu
   `perf-writes-token`) uruchamia wyłącznie właściciel w swoim terminalu: agent nie wpisuje loginu, hasła ani kodu TOTP i nie
-  czyta Secretu. Cele tworzą tylko własne Joby z szablonów CronJobów `load`, `demo-data` i `queue-check` i własne ConfigMapy,
+  czyta Secretu. Z `WRITES_AUTH=account` `writes` i `writes-restore` zakładają po `tak` tymczasowego klienta `perf-writes`
+  z kontem serwisowym i rolą `admin` w realmie `backoffice` i usuwają go na końcu, więc logowanie właściciela nie jest
+  potrzebne; zgoda na przebieg obejmuje tego klienta, a `writes-account-delete` (agent sam) usuwa klienta, który został.
+  Cele tworzą tylko własne Joby z szablonów CronJobów `load`, `demo-data` i `queue-check` i własne ConfigMapy,
   usuwają je i Secret po sobie i niczego nie skalują ani nie łatają.
 - `load` z `LOAD_DATA` innym niż `seed` (`medium`, `server`, `full`) agent uruchamia tylko po zgodzie użytkownika
   w rozmowie: generator działa godzinami, dane zajmują dziesiątki do setek GB dysku, a cel czyta dane dostępu do prywatnego
@@ -142,7 +145,7 @@ serwera” i „Smoke test i check”).
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
 - Te cele (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`, `writes-token`, `writes`,
-  `writes-restore`) i `kubeconfig` (cele, które zapisują albo montują
+  `writes-restore`, `writes-account-delete`) i `kubeconfig` (cele, które zapisują albo montują
   `KUBE_DIR`, czyli kubeconfig produkcji) wołają w Makefile najpierw `scripts/ao-guard.sh` i odmawiają (kod różny od 0,
   bez zmian), gdy działa AO albo żywy wykonawca; błąd `ps` też jest odmową, a żadna zmienna nie wyłącza sprawdzenia.
   Skrypty tych celów (`rerun.sh`, `create-admin.sh`, `restore.sh`, `backups.sh`, `generate.sh`, `open.sh`, `reindex.sh`, `measure.sh`,

@@ -30,6 +30,7 @@ import writes_check  # noqa: E402
 
 TOKEN = "REFRESH-TOKEN-7f3c9a1e5b"
 PASSWORD = "PASSWORD-q8w7e6r5"
+CLIENT_SECRET = "CLIENT-SECRET-3d9e1a7c"
 TOTP = "TOTP-904512"
 BREVO = "smtp://BREVO-SECRET-VALUE@smtp-relay.brevo.com:587"
 PRODUCT = "0198a3c4-7b2e-7d10-9f00-1234567890ab"
@@ -116,9 +117,15 @@ if args[:2] == ["-n", "shop"]:
     args = args[2:]
 fixtures = json.loads(os.environ["STUB_FIXTURES"])
 env = os.environ.get
-counter = state / "counter"
-n = int(counter.read_text()) + 1 if counter.exists() else 1
-counter.write_text(str(n))
+# Two calls of one pipe (kubectl exec | kubectl create secret) run at once: the counter is read and written under a lock.
+import fcntl
+with open(state / "counter", "a+") as counter:
+    fcntl.flock(counter, fcntl.LOCK_EX)
+    counter.seek(0)
+    n = int(counter.read() or 0) + 1
+    counter.seek(0)
+    counter.truncate()
+    counter.write(str(n))
 
 def done(text="", code=0):
     sys.stdout.write(text)
@@ -142,6 +149,10 @@ if verb == "delete":
     done()
 if verb == "get" and args[1] == "deployments,cronjobs":
     done(json.dumps(fixtures["deployments"]))
+if verb == "get" and args[1:3] == ["deployment", "keycloak"]:
+    if env("STUB_ACCOUNT") == "no-keycloak":
+        done("", 1)
+    done("quay.io/keycloak/keycloak:26.8.2" if ".image}" in args[-1] else "shop-secrets")
 if verb == "get" and args[1] == "deployment":
     done(json.dumps(fixtures["deployments"]["items"][0]))
 if verb == "get" and args[1] == "jobs":
@@ -198,6 +209,13 @@ if verb == "exec" and "/m/panel_token.py" in args:
         sys.stderr.write("panel_token: the login failed: invalid credentials\n")
         sys.exit(1)
     done(os.environ["STUB_TOKEN"] + "\n")
+if verb == "exec" and args[1].startswith("perf-writes-account-"):
+    action = args[-1]
+    (state / f"account.{action}").touch()
+    if env("STUB_ACCOUNT") == f"{action}-fails":
+        sys.stderr.write("writes-account: kcadm: 401 Unauthorized\n")
+        sys.exit(1)
+    done(os.environ["STUB_CLIENT_SECRET"] if action == "create" else "")
 if verb == "exec":
     name = args[1].split("/", 1)[1]
     command = args[args.index("--") + 1:]
@@ -303,6 +321,7 @@ class Cluster(unittest.TestCase):
             STUB_DIR=str(self.tmp / "stub"),
             STUB_K8S=str(K8S),
             STUB_TOKEN=TOKEN,
+            STUB_CLIENT_SECRET=CLIENT_SECRET,
             STUB_SNAPSHOT_JSON=SNAPSHOT.decode(),
             STUB_FIXTURES=json.dumps(self.fixtures),
             **self.stub,
@@ -597,6 +616,99 @@ class Z2(Cluster):
         self.assertEqual(2, len(deletions), calls)
         self.assertEqual(first_pod + 1, deletions[0])
         self.assertIn("the Secret perf-writes-token is deleted", result.stderr)
+
+
+class Account(Cluster):
+    """WRITES_AUTH=account: a temporary client perf-writes instead of the owner's login."""
+
+    def test_the_run_creates_the_client_after_tak_and_the_queues_and_deletes_it_at_the_end(self):
+        result = self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account", STUB_SECRET="none")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        calls = self.kubectl()
+        create = next(i for i, c in enumerate(calls) if c.startswith("exec perf-writes-account-") and c.endswith("create"))
+        delete = next(i for i, c in enumerate(calls) if c.startswith("exec perf-writes-account-") and c.endswith("delete"))
+        queues = next(i for i, c in enumerate(calls) if c.startswith("create -f"))
+        z2 = next(i for i, c in enumerate(calls) if c.startswith("create -f") and i > create)
+        self.assertLess(queues, create, "the client only after the check of the queues")
+        self.assertLess(create, z2)
+        self.assertLess(max(i for i, c in enumerate(calls) if c.startswith("get job")), delete, "deleted after the run")
+        self.assertEqual(CLIENT_SECRET, (self.tmp / "stub/state/secret").read_text())
+        self.assertIn("create secret generic perf-writes-token --from-file=client-secret=/dev/stdin", calls)
+        self.assertIn("the temporary client perf-writes is deleted", result.stderr)
+
+    def test_the_pod_gets_the_client_secret_and_no_refresh_token(self):
+        self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account")
+        container = self.jobs()[1]["spec"]["template"]["spec"]["containers"][0]
+        names = [e["name"] for e in container["env"]]
+        self.assertNotIn("ADMIN_REFRESH_TOKEN", names)
+        self.assertIn({"name": "ADMIN_CLIENT_SECRET", "valueFrom": {"secretKeyRef": {"name": "perf-writes-token", "key": "client-secret"}}},
+                      container["env"])
+        pod = (self.tmp / "out/z2-pod.sh").read_text()
+        self.assertNotIn("ADMIN_REFRESH_TOKEN", pod)
+        self.assertNotIn("[ -s /w/refresh ]", pod)
+
+    def test_the_client_secret_is_never_written_anywhere(self):
+        result = self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account")
+        self.assertNotIn(CLIENT_SECRET, self.everything(result).replace(CLIENT_SECRET, "", 0))
+        visible = "\n".join([result.stdout, result.stderr] + self.calls() + self.given("apply") + self.given("create"))
+        self.assertNotIn(CLIENT_SECRET, visible)
+        self.assertNotIn(CLIENT_SECRET, "".join(p.read_text(errors="replace") for p in (self.tmp / "out").rglob("*") if p.is_file()))
+
+    def test_the_account_pod_has_no_token_of_the_cluster_and_the_admin_password_only_from_the_secret(self):
+        self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account")
+        pods = [m for m in self.given("apply") if "kind: Pod" in m and "perf-writes-account-" in m]
+        self.assertTrue(pods)
+        for pod in pods:
+            self.assertIn("automountServiceAccountToken: false", pod)
+            self.assertIn("secretRef: {name: shop-secrets}", pod)
+            self.assertIn("image: quay.io/keycloak/keycloak:26.8.2", pod)
+        script = next(m for m in self.given("apply") if "account.sh: |" in m)
+        self.assertIn('"serviceAccountsEnabled": true', script)
+        self.assertIn('"included.custom.audience": "backoffice-api"', script)
+        self.assertIn("--rolename admin", script)
+
+    def test_a_client_that_cannot_be_created_refuses_before_any_write_and_is_deleted(self):
+        result = self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account", STUB_ACCOUNT="create-fails")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("could not be created", result.stderr)
+        self.assertEqual(1, len(self.jobs()), "only the check of the queues, no k6 Job")
+        self.assertTrue(any(c.startswith("exec perf-writes-account-") and c.endswith("delete") for c in self.kubectl()))
+        self.assertTrue(self.secret_deleted())
+
+    def test_a_deletion_that_is_not_confirmed_fails_the_run_and_says_how_to_delete(self):
+        result = self.writes("z2", WRITE_RATE="2", WRITES_AUTH="account", STUB_ACCOUNT="delete-fails")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("make -C infra/k8s writes-account-delete", result.stderr)
+
+    def test_without_tak_or_with_a_wrong_mode_no_client_is_made(self):
+        for answer, variables, code in (("nie\n", {}, 1), ("tak\n", {"WRITES_AUTH": "login"}, 2)):
+            with self.subTest(answer=answer, **variables):
+                for path in (self.tmp / "stub").rglob("*"):
+                    if path.is_file():
+                        path.unlink()
+                result = self.writes("z2", answer=answer, WRITE_RATE="2", **{"WRITES_AUTH": "account", **variables})
+                self.assertEqual(code, result.returncode, result.stderr)
+                self.assertFalse(any("perf-writes-account-" in c for c in self.kubectl()), self.kubectl())
+
+    def test_the_restore_uses_the_account_too(self):
+        initial = self.tmp / "initial.json"
+        initial.write_bytes(SNAPSHOT)
+        result = self.writes("restore", WRITES_INITIAL=str(initial), WRITES_AUTH="account", STUB_SECRET="none")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = next(j for j in self.jobs() if j["metadata"]["name"].endswith("-restore"))
+        container = job["spec"]["template"]["spec"]["containers"][0]
+        self.assertIn("ADMIN_CLIENT_SECRET", [e["name"] for e in container["env"]])
+        self.assertTrue(any(c.startswith("exec perf-writes-account-") and c.endswith("delete") for c in self.kubectl()))
+
+    def test_the_delete_target_deletes_the_client_and_the_secret(self):
+        result = subprocess.run(["sh", str(SCRIPTS / "writes-account-delete.sh")], env=self.environment(),
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue(self.secret_deleted())
+        self.assertTrue(any(c.startswith("exec perf-writes-account-") and c.endswith("delete") for c in self.kubectl()))
+        failed = subprocess.run(["sh", str(SCRIPTS / "writes-account-delete.sh")], env=self.environment(STUB_ACCOUNT="delete-fails"),
+                                capture_output=True, text=True, timeout=120)
+        self.assertEqual(1, failed.returncode)
 
 
 class Refusals(Cluster):
