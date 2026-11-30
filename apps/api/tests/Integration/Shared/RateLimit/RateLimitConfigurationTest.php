@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared\RateLimit;
 
 use App\Shared\Infrastructure\Http\RateLimitLockFactory;
+use App\Shared\Infrastructure\Http\RateLimitRedis;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -17,8 +18,8 @@ use Symfony\Component\DependencyInjection\Reference;
 /**
  * The limits and the pool as the `prod` and `dev` containers are built from config/ (spec:
  * docs/features/hardening/spec.md, D1, D5 and D7; docs/features/abuse-limits/spec.md, D1 and D3): sliding windows with
- * the values of the specifications, each locking its key in the Redis of the counters, the pool on Redis with
- * timeouts of 50 ms, high limits for the compose stack and the E2E tests (every request of the
+ * the values of the specifications, each locking its key in the Redis of the counters over the one connection of the
+ * limiters (docs/features/api-runtime/spec.md, D6) with timeouts of 50 ms, high limits for the compose stack and the E2E tests (every request of the
  * store comes from one address there), and in `prod` the warnings of the `cache` channel (a failing pool) on stderr
  * as JSON, outside the `fingers_crossed` buffer that keeps only the logs of failed requests.
  */
@@ -31,6 +32,7 @@ final class RateLimitConfigurationTest extends TestCase
     private const string POOL = 'cache.rate_limiter.traceable';
 
     private const string LOCK_FACTORY = 'rate_limiter.lock_factory';
+    private const string CONNECTION = 'rate_limiter.redis_connection';
     private const string DSN = 'redis://%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05';
 
     /** @var array<string, array<string, Definition>> */
@@ -76,27 +78,24 @@ final class RateLimitConfigurationTest extends TestCase
     }
 
     #[DataProvider('environmentsWithRedis')]
-    public function testTheLocksAreInTheRedisOfTheCountersAndWarnInTheCacheChannel(string $environment): void
+    public function testTheLocksAndTheCountersShareOneConnectionThatIsNotLazy(string $environment): void
     {
         $definitions = self::definitions($environment);
         $factory = $definitions[self::LOCK_FACTORY];
         self::assertSame(RateLimitLockFactory::class, $factory->getClass());
-        self::assertEquals([new Reference('rate_limiter.lock_connection'), new Reference('monolog.logger.cache')], $factory->getArguments());
-        self::assertSame([self::DSN, ['lazy' => true]], $definitions['rate_limiter.lock_connection']->getArguments(), 'the DSN and timeouts of the counters, a lazy connection');
-    }
+        self::assertEquals([new Reference(self::CONNECTION), new Reference('monolog.logger.cache')], $factory->getArguments(), 'the locks warn in the cache channel');
 
-    public function testThePoolIsOnRedisWithTimeoutsOfOneSecond(): void
-    {
-        $definitions = self::definitions('prod');
         $pool = $definitions[self::POOL.'.inner'];
         self::assertSame(RedisAdapter::class, $pool->getClass());
-        $connection = $pool->getArgument(0);
-        self::assertInstanceOf(Reference::class, $connection);
-        self::assertSame(
-            [self::DSN, ['lazy' => true]],
-            $definitions[(string) $connection]->getArguments(),
-            'a lazy connection: a Redis that is down fails the calls of the pool, which the pool logs, never the request',
-        );
+        self::assertEquals(new Reference(self::CONNECTION), $pool->getArgument(0), 'the counters use the connection of the locks, not one of their own');
+
+        // One connection created by RateLimitRedis (a failure of it is fail open), never the lazy proxy of Symfony
+        // (docs/features/api-runtime/spec.md, D6): no `lazy` option, no other service connecting to the DSN.
+        $connection = $definitions[self::CONNECTION];
+        self::assertSame([RateLimitRedis::class, 'connect'], $connection->getFactory());
+        self::assertEquals([self::DSN, new Reference('monolog.logger.cache')], $connection->getArguments(), 'the DSN and timeouts of the limiters');
+        $connectingToTheDsn = array_keys(array_filter($definitions, static fn (Definition $definition): bool => \in_array(self::DSN, $definition->getArguments(), true)));
+        self::assertSame([self::CONNECTION], $connectingToTheDsn, 'one service connects to the Redis of the limiters');
     }
 
     public function testTheDevelopmentLimitsAreHighEnoughForTheE2eTests(): void

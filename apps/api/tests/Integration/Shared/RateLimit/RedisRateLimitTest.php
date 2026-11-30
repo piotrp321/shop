@@ -138,6 +138,56 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
     }
 
+    public function testTheLockAndTheCounterOfARequestShareOneConnection(): void
+    {
+        $host = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
+        self::assertIsString($host);
+        $observer = new \Redis();
+        $observer->connect($host, 6379, 1.0);
+        $received = static function () use ($observer): int {
+            $stats = $observer->info('stats');
+            self::assertIsArray($stats);
+
+            return (int) $stats['total_connections_received'];
+        };
+        $client = $this->client();
+        $logs = $this->cacheLogs();
+
+        $before = $received();
+        self::assertSame(422, $this->placeFrom($client, self::randomAddress()));
+        $opened = $received() - $before;
+
+        self::assertSame([], $logs->getRecords(), 'the lock, the counter and the release worked');
+        // The lock, the read and the write of the counter and the release over one connection (none when the connection
+        // of an earlier kernel of this process is reused): two before (docs/features/api-runtime/spec.md, D6).
+        self::assertLessThanOrEqual(1, $opened, 'one connection for the lock and the counter');
+    }
+
+    public function testARouteThatSkipsItsLimitDoesNotConnectToRedis(): void
+    {
+        // Accepts connections (the backlog of the socket) and never answers: an accepted connection is a connection the
+        // API opened.
+        $server = @stream_socket_server('tcp://127.0.0.1:6379', $code, $message);
+        if (false === $server) {
+            self::fail(\sprintf('Port 6379 of the API container is taken: %s.', $message));
+        }
+        $this->silentRedis = $server;
+        $this->redisAt('127.0.0.1');
+        $client = $this->client();
+        $cart = '/api/v1/guest-carts/0194d2a0-0000-7000-8000-000000000000';
+
+        $client->request('GET', $cart, server: ['REMOTE_ADDR' => '198.51.100.1']);
+        $client->request('GET', '/health');
+
+        self::assertFalse(@stream_socket_accept($server, 0.1), 'the read of a cart without a discount code and the health check do not connect');
+
+        // The same route with the discount code takes its limit: the control that the server sees a connection.
+        $client->request('GET', $cart.'?discountCode=ANY', server: ['REMOTE_ADDR' => '198.51.100.1']);
+        $connection = @stream_socket_accept($server, 0.1);
+        self::assertNotFalse($connection, 'the route with its limit connects');
+        fclose($connection);
+    }
+
     private function client(): KernelBrowser
     {
         $client = static::createClient();

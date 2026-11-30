@@ -3,11 +3,11 @@
 # D2, D3). RateLimitSubscriber (src/Shared/Infrastructure/Http) applies the limiter that a route names in its
 # RateLimit::ROUTE_DEFAULT, before the controller. Sliding windows; the defaults are the production values.
 #
-# The state is in Redis (pool cache.rate_limiter). The connection is lazy and bounded by the timeouts of the DSN
-# (50 ms to connect, 50 ms to read; docs/features/overload-protection/spec.md, R2a and D15: a hanging Redis adds at most
-# that to each limited call, and a healthy one answered in at most 8.6 ms in the experiment E10): a Redis that is down
-# fails the calls of the pool, which the pool turns into a miss and a `warning` of the `cache` channel (monolog.yaml), so
-# the request passes without a limit (fail open, D7).
+# The state is in Redis (pool cache.rate_limiter), over the one connection of the limiters, shared with their locks
+# (rate_limiter.redis_connection, config/packages/lock.yaml; docs/features/api-runtime/spec.md, D6), bounded by the
+# timeouts of the DSN (50 ms to connect, 50 ms to read; docs/features/overload-protection/spec.md, R2a and D15). It comes
+# into being only on a route with a limit. A Redis that is down fails the connection or the lock, logged as a `warning`
+# of the `cache` channel (monolog.yaml), and the request passes without a limit (fail open, D7); a call of the pool that fails later is a miss and a warning as well.
 #
 # Every limiter of `prod` and `dev` locks its key in the same Redis (rate_limiter.lock_factory, config/packages/lock.yaml;
 # spec: docs/features/abuse-limits/spec.md, D1), so parallel requests pass at most the limit. The lock is the first
@@ -18,7 +18,8 @@ parameters:
 
 framework:
     cache:
-        default_redis_provider: '%rate_limiter.redis_dsn%'
+        # A service id, not a DSN: a DSN would get a lazy connection of its own (CachePoolPass).
+        default_redis_provider: rate_limiter.redis_connection
         pools:
             cache.rate_limiter:
                 adapter: cache.adapter.redis
