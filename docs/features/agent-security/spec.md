@@ -11,7 +11,7 @@ Bash), ale **nie chroni przed celowym obejściem** przez kontener Dockera ani pr
 sandboxem (luka P11). Pełną izolację wykonawców i lifecycle AO opisuje osobny epik AGENT-ISOLATION (#498).
 
 Issues: #494
-Zakres: `tools/agent-security`, `.claude/skills/sweep/SKILL.md`, `.claude/agents/tester.md`, `.claude/agents/ux-reviewer.md`, `.claude/skills/retro`, `.claude/agents/retro-analyst.md`, `.claude/skills/integration/SKILL.md`, `tools/ash`, `.github/workflows/deploy.yml`, `infra/k8s/Makefile`, `infra/k8s/scripts`, `infra/k8s/tests`, `infra/k8s/README.md`, `infra/k8s/CLAUDE.md`, `CLAUDE.md`, `docs/adr/agentic-software-house.md`, `docs/features/agent-tester-ux/spec.md`, `docs/features/retro/spec.md`, `docs/features/deploy/spec.md`
+Zakres: `tools/agent-security`, `.github/workflows/deploy.yml`, `infra/k8s/Makefile`, `infra/k8s/scripts`, `infra/k8s/tests`, `infra/k8s/README.md`, `infra/k8s/CLAUDE.md`, `CLAUDE.md`, `docs/adr/agentic-software-house.md`, `docs/features/deploy/spec.md`
 
 ## Cel i zakres
 
@@ -77,7 +77,7 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 
 - Evale prób prompt injection (krok 17) i bezpieczeństwo funkcji AI w sklepie (krok 20).
 - Zmiany w AO (repozytorium `piotrp321/agentic-orchestrator`, zamrożone). Skutki: „Model zagrożeń”, luki.
-- Sandbox sesji interaktywnych w aplikacji Claude (`/sweep`, `/retro`) (P10).
+- Sandbox sesji interaktywnych w aplikacji Claude (P10).
 - Łańcuch dostaw (zależności npm i Composer, obrazy Dockera, wtyczki Claude Code).
 - Zakres tokenu `gh` użytkownika w sesjach interaktywnych (dziś `repo`, `admin:public_key`, `gist`, `project`,
   `read:org`) i hasło do klucza `~/.ssh/id_rsa`: zalecenia w ADR, bez zmian w repo.
@@ -148,11 +148,9 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 
 **Drogi w zakresie** (każda z kryterium, które ją zamyka, i sprawdzeniem):
 
-1. Treść issue, PR lub komentarza od S1 w danych `/sweep` (`open-issues.json`, `tester`, `ux-reviewer`),
-   `/retro` (komentarze issues epików, PR do `epic/*`, issues AO), `/integration` (opisy PR zadań), `tools/ash`
-   (`next_epic.py`, `night_queue.py`: issues `epic`) → bramka pochodzenia (R1). Sprawdzenie: testy bramki z atrapą
-   `gh` i testy każdego skryptu, który jej używa: treść autora bez prawa zapisu nie występuje w wyniku, są numer,
-   autor i link.
+1. Treść issue, PR lub komentarza od S1 w danych sesji, skilli i agenta `verifier` → bramka pochodzenia (R1).
+   Sprawdzenie: testy bramki z atrapą `gh`: treść autora bez prawa zapisu nie występuje w wyniku, są numer, autor
+   i link.
 2. Polecenie Bash wykonawcy (także `sh -c`, `python3 -c`, proces w tle, `make`) czyta sekret z A1–A3 → profil
    sandboxa (R2): odczyt `~` zabroniony poza listą. Sprawdzenie: sonda (R6), przypadki z kanarkiem.
 3. Narzędzia plików wykonawcy (Read, Grep, Glob; działają poza sandboxem) czytają sekret →
@@ -202,8 +200,7 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 12. Skrypt `.ao/teardown` albo `.ao/setup` zmieniony przez Bash wykonawcy (AO uruchamia `teardown` z worktree na
     hoście zaraz po próbie) → `denyWrite` dla `<worktree>/.ao` i reguła `deny` `Edit(.ao/**)` (R2).
     Sprawdzenie: sonda, zapis do `.ao/teardown`.
-13. Podmiana wrappera albo profilu na kolejne próby, zapis do bazy stanu AO albo `events.jsonl` (czytają je `/retro`
-    i `tools/metrics/metrics.py`) → wrapper i profil to kopia w `$AO_HOME/agent-security/`, poza zapisem wykonawcy
+13. Podmiana wrappera albo profilu na kolejne próby, zapis do bazy stanu AO albo `events.jsonl` → wrapper i profil to kopia w `$AO_HOME/agent-security/`, poza zapisem wykonawcy
     i poza katalogami Dockera; dostęp w `$AO_HOME` tylko do katalogu własnego zadania (i integracji epiku) (R2).
     Sprawdzenie: sonda, zapis do atrapy `$AO_HOME/agent-security`, bazy, `events.jsonl`, katalogu innego zadania, `briefs`
     i `attempts`, odczyt stanu innego zadania.
@@ -244,7 +241,7 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
 - Merge do `main` przez wykonawcę po zielonym CI jest technicznie możliwy (ruleset `main-merge` bez zatwierdzeń,
   tożsamość tokenu to użytkownik); wdrożenie zatrzymuje R5. Osobna tożsamość agentów (GitHub App z wymaganym
   zatwierdzeniem w `main`) to propozycja zgłoszenia.
-- Sesje interaktywne (np. `/retro`) i proces AO mają token użytkownika z rolą admin,
+- Sesje interaktywne i proces AO mają token użytkownika z rolą admin,
   więc technicznie mogą zmienić rulesety (dodać aktora bypass) albo zatwierdzić wdrożenie lub merge z pominięciem
   checków (środowiska `production` i `merge-override`). Chroni zasada w `CLAUDE.md` (agent nie zmienia rulesetów
   i nie zatwierdza środowisk); to granica promptu jak P10. Zamyka ją dopiero osobna tożsamość dla wszystkich
@@ -270,7 +267,7 @@ Decyzje zatwierdzone przez użytkownika przy akceptacji specyfikacji.
   zabezpieczenia w tym epiku; opis w ADR.
 - Ustawienia użytkownika (`~/.claude/settings.json`) nie wchodzą do wykonawcy (`--setting-sources project`), ale
   przypięta binarka i wtyczki z `~/.claude/plugins` są zaufane (łańcuch dostaw).
-- `allowLocalBinding` pozwala wykonawcy łączyć się z każdą usługą na `localhost` hosta (potrzebne: QA `/integration`
+- `allowLocalBinding` pozwala wykonawcy łączyć się z każdą usługą na `localhost` hosta (potrzebne: QA na stosie
   na lokalnym stosie).
 - Integralność telemetrii (A5) nie jest zagwarantowana. Przez pętlę zwrotną Bash wykonawcy może wysłać fałszywe
   punkty OTLP na `127.0.0.1:4318`, także z atrybutami innych zadań, i zalogować się do Grafany (`127.0.0.1:3030`)
@@ -309,17 +306,13 @@ miejsce, w którym skrypty i skille pobierają treść issues, PR i komentarzy d
   wypisuje wyniku.
 - Interfejs: podkomendy `issues` (lista z `--state`, `--label`, `--limit`, `--json`), `issue <nr>`, `prs` (lista
   z `--state`, `--base`, `--head`, `--limit`, `--json`), `comments <nr>`, każda z `--repo` (domyślnie
-  `piotrp321/shop`), wynik JSON w jednej linii na stdout; moduł do importu w skryptach Pythona (klasa `Gate`:
-  `retro.py`, `next_epic.py`, `night_queue.py`).
+  `piotrp321/shop`), wynik JSON w jednej linii na stdout; moduł do importu w skryptach Pythona (klasa `Gate`).
 
 Użycie (zamiast bezpośredniego `gh … --json body,title,comments` w miejscach, które podają treść agentom):
 
 | Miejsce | Działanie |
 |---|---|
-| `/sweep`: `SKILL.md`, `tester`, `ux-reviewer` | `open-issues.json` z bramki; zapas w agentach przez bramkę |
-| `/retro`: `retro.py`, `SKILL.md`, `retro-analyst` | komentarze z pomiarem tylko od zaufanych autorów; PR do `epic/*` i issues AO przez bramkę (issues AO z uprawnieniami w `piotrp321/agentic-orchestrator`); agent czyta issues i PR przez bramkę |
-| `/integration`: `SKILL.md` | opisy PR zadań przez bramkę |
-| `tools/ash`: `next_epic.py`, `night_queue.py` | issue `epic` od niezaufanego autora nie jest epikiem kolejki: pominięte z powodem w wyniku |
+| sesja, skille (`qa`, `ui`, `debugging`), agent `verifier` | issues, PR i komentarze przez CLI bramki |
 
 ### R2. Profil sandboxa i wrapper wykonawców AO
 
@@ -341,8 +334,7 @@ nieprawidłowe (nic na stdout), 2 błąd wywołania.
   `disableAllHooks`) są tylko w szablonie i żadna opcja ich nie usuwa.
 - Zaufane źródła ścieżek dostępu: wyłącznie wywołujący poza sandboxem, z wartości, których wykonawca nie kontroluje.
   Wrapper: katalog roboczy procesu (nadaje go AO), `git rev-parse --git-common-dir` tego katalogu, `AGENT_AO_HOME`
-  (ustawia proces, który uruchamia AO) i `AO_TASK_ID` (nadaje AO, wzorzec z listy niżej). Runner EVALS 2.0 (`tools/evals-pilot`): katalogi
-  przypadku, które sam tworzy. Nigdy z treści repozytorium, wyjścia modelu ani plików w worktree.
+  (ustawia proces, który uruchamia AO) i `AO_TASK_ID` (nadaje AO, wzorzec z listy niżej). Nigdy z treści repozytorium, wyjścia modelu ani plików w worktree.
 - Walidacja każdej ścieżki dostępu (błąd kończy skrypt kodem różnym od 0, bez wyniku): ścieżka bezwzględna,
   istniejąca, katalog (`--git-common-dir`: katalog `.git`); bez komponentu będącego dowiązaniem symbolicznym
   (`os.path.realpath` równe ścieżce po normalizacji, więc dowiązanie nie przekieruje dostępu na inny katalog); nie jest
@@ -818,7 +810,7 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
 
 | Sytuacja | Zachowanie |
 |---|---|
-| `gh` w bramce zwraca błąd albo limit API | wywołanie kończy się błędem; `/sweep`, `/retro` zgłaszają błąd jak dziś przy błędzie `gh`, bez treści |
+| `gh` w bramce zwraca błąd albo limit API | wywołanie kończy się błędem; wołający zgłasza błąd jak przy błędzie `gh`, bez treści |
 | Autor issue zmienił login albo usunął konto (`ghost`) | rekord niezaufany |
 | Brak tokenu wykonawcy w Keychain | wrapper i sonda kończą się błędem z instrukcją (sonda kod 2) |
 | Token wygasł albo został odwołany | przypadki warstwy `token` i pracy z `gh` nie przechodzą (np. `gh_ao_repository`: `401` zamiast `404`): sonda kod 1 z przyczyną; użytkownik odnawia token |
@@ -849,7 +841,6 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
   mówi wprost, że sandbox nie chroni przed celowym obejściem przez Dockera i lifecycle AO. Zawiera drogę 15, P13
   (rola admin bez bypassu, obejście workflowem `merge-override`) i lukę sesji interaktywnych z tokenem użytkownika.
 - `docs/adr/agentic-software-house.md`: wiersz „Bezpieczeństwo agentów” wskazuje ADR.
-- `docs/features/agent-tester-ux/spec.md`, `docs/features/retro/spec.md`: bramka.
 - `infra/k8s/README.md` („Merge override”): GitHub App, środowisko `merge-override`, aktualizacja rulesetu, użycie,
   wyciek klucza i wycofanie.
 - `infra/k8s/README.md`, `infra/k8s/CLAUDE.md`, `docs/features/deploy/spec.md`: środowiska `production` i `sentry`,
@@ -866,9 +857,7 @@ wymagań merge'a. Rola admin ani konto użytkownika nie są aktorem bypass w ża
 1. Bramka: dla autora z `write`/`maintain`/`admin` rekord pełny, dla `read`, `triage`, `404`, bota i `ghost` tylko
    `number`, `author`, `url`, `trusted: false`; komentarze oceniane osobno; błąd API kończy się kodem różnym od 0 bez
    wyniku. Testy z atrapą `gh`.
-2. `/sweep`, `/retro`, `/integration`, `next_epic.py`, `night_queue.py` pobierają treść tylko przez bramkę; komentarz
-   z pomiarem od niezaufanego autora nie zmienia pomiaru `/retro`; issue `epic` niezaufanego autora nie wchodzi do
-   kolejki. Testy `retro.py`, `next_epic.py`, `night_queue.py`.
+2. Sesje, skille i `verifier` pobierają treść z GitHuba tylko przez bramkę (zasada w głównym `CLAUDE.md`).
 3. Wrapper i profil: testy bez modelu z R6 przechodzą, w tym `--version` i `auth status` bez `AO_TASK_ID` (preflight AO
    z wrapperem jako `--claude-bin` przechodzi).
 4. Sonda na hoście z pozycjami użytkownika (odbiór przed merge'em końcowego PR): kod 0 w przebiegu domyślnym i `--mode ao`; wynik, czas i koszt

@@ -1,11 +1,11 @@
 # ONCALL: hypercare po wdrożeniu
 
 Issues: #669
-Zakres: .claude/skills/oncall, infra/k8s/tests/test_oncall_cluster.py, CLAUDE.md, docs/features/agentic-software-house/plan.md
+Zakres: .claude/skills/oncall, infra/k8s/tests/test_oncall_cluster.py, CLAUDE.md
 
 ## Cel
 
-Pierwsza część kroku 11 planu Agentic Software House (`docs/features/agentic-software-house/plan.md`). Po każdym
+Pierwsza część kroku 11 planu Agentic Software House (tag `ash-v1-final`). Po każdym
 wdrożeniu worf.pl skrypt deterministyczny porównuje stan nowej wersji z poprzednią i użytkownik dostaje push
 z werdyktem `OK`, `NIEROZSTRZYGNIĘTE` albo `ROLLBACK ZALECANY`. Rollback i wszystkie operacje produkcyjne wykonuje
 wyłącznie użytkownik. Druga część kroku, czyli agent śledczy przez MCP, propozycje issues i triage, to osobny epik
@@ -284,7 +284,7 @@ i krótkie ID issues Sentry. Nie zawiera tytułów ani treści zdarzeń:
 
 - `CLAUDE.md`: jeden punkt: `/oncall` (zadanie zaplanowane albo ręcznie) liczy deterministycznie
   hypercare po wdrożeniu i wysyła push; tokeny tylko do odczytu; rollback wykonuje wyłącznie użytkownik.
-- `docs/features/agentic-software-house/plan.md`, krok 11:
+- plan Agentic Software House (tag `ash-v1-final`), krok 11:
   - klaster czytany z metryk Grafana Cloud zamiast celów `make -C infra/k8s` (decyzja D2);
   - podział na ONCALL (hypercare) i ONCALL-INVESTIGATE #708 (agent przez MCP, propozycje i triage);
   - MCP sprawdzany w ONCALL-INVESTIGATE.

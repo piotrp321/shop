@@ -10,7 +10,8 @@ Zakres: `docs/features/ash-dashboard`, `docs/features/telemetry/spec.md`; w `age
 
 ## Źródło prawdy
 
-Źródłem prawdy są pliki METRICS (`docs/features/metrics/spec.md`, „Epik natywny”; `tools/metrics/README.md`):
+Źródłem prawdy są pliki METRICS (`tools/metrics` pod tagiem `ash-v1-final`). ASH 2.0 nie ma epików ani kroku pomiaru,
+więc nowych plików nie ma, a dashboard pokazuje historię epików ASH 1.0:
 
 - rekord epiku `~/.local/state/shop-metrics/epics/<epik>.json` (`metrics.py epic <epik>`), tylko `source: native`;
 - plik przebiegu `~/.local/state/shop-metrics/runs/<epik>.json` (`metrics.py start`, `done`, `pause`, `process`).

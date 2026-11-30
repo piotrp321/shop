@@ -64,8 +64,8 @@ Zmiana któregokolwiek z nich w stosie wymaga zmiany tu (`DEFAULT_GRAFANA`, `PRO
 
 - Każdy punkt z wykonawcy AO ma atrybuty `shop.source=ao`, `shop.epic`, `shop.task` i `shop.task_kind` (w Prometheusie
   i Lokim etykiety `shop_*`), a z sesji interaktywnej `shop.source=interactive`. Treści w stosie nie ma.
-- Wyniku zadania (merge, CI, rundy review) telemetria nie zawiera. Z rekordami METRICS (`tools/metrics`, z bazy AO) łączy
-  się ją po `shop.task` i czasie próby.
+- Wyniku zadania (merge, CI, rundy review) telemetria nie zawiera. Rekordy METRICS (narzędzie `tools/metrics`
+  pod tagiem `ash-v1-final`, rekordy w `~/.local/state/shop-metrics`) łączy się z nią po `shop.task` i czasie próby.
 - Dane stosu nie mają gwarancji integralności: wykonawca AO może przez pętlę zwrotną dopisać fałszywe punkty, a przez
   Dockera usunąć wolumeny stosu (model zagrożeń w specyfikacji). Dashboard to obraz pomocniczy, a źródłem prawdy o
   przebiegach epików zostaje METRICS.

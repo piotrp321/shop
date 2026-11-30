@@ -64,7 +64,7 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   autora i link. Nowe miejsce, które podaje agentom treść z GitHuba z pominięciem bramki, to błąd. Model zagrożeń:
   `docs/adr/agent-security.md`.
 - Backlog: GitHub Issues, kolejność ustala użytkownik na tablicy GitHub Projects „Backlog sklepu” (etykiety i pola
-  zgłoszeń: `docs/features/agentic-software-house/plan.md`, „Proces”, punkt 1).
+  zgłoszeń: `docs/features/ash-2/spec.md`, „Architektura”).
 
 ## Kontrakt API, obrazy, skala
 
@@ -190,9 +190,6 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   sesji. Główny checkout aktualizuje się tylko jawnie, `git -C <główny checkout> pull --ff-only` (nigdy `reset`,
   `checkout` ani `stash`), gdy jest czysty i stoi na `main`; przy lokalnych zmianach, innej gałęzi albo trwającej
   pracy innych sesji decyduje użytkownik.
-- Definicje agentów i skille ASH 1.0 (`developer`, `code-reviewer`, `architecture-reviewer`, `qa-adversarial`,
-  `ux-reviewer`, `tester`, `retro-analyst`; `/brainstorm`, `/planner`, `/integration`, `/sweep`, `/retro`) nie są
-  częścią tego sposobu pracy; zostają na dysku do ich usunięcia (`docs/features/ash-2/spec.md`, „Migracja”).
 
 ## Compact Instructions
 

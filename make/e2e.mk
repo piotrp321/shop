@@ -43,7 +43,7 @@ lighthouse:
 	mkdir -p e2e/lighthouse-results
 	docker compose --profile e2e run --rm $(E2E_BUILD) $(E2E_FLAGS) e2e lighthouse
 
-# Playwright scripts written by an agent, outside the repo (see docs/features/agent-tester-ux/spec.md). AGENT_DIR is the
+# Playwright scripts written by an agent, outside the repo (see e2e/CLAUDE.md, "Skrypty agenta"). AGENT_DIR is the
 # absolute path of an existing directory: scripts are read from $(AGENT_DIR)/tests, results go to $(AGENT_DIR)/results.
 # Extra Playwright arguments go in E2E_ARGS, e.g. E2E_ARGS="--project mobile". Needs the running stack.
 e2e-agent:
