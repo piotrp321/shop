@@ -52,6 +52,29 @@ listing_kinds_valid() {
   IFS="$old_ifs"
 }
 
+# listing_weights_kinds "<k1:w1,k2:w2,...>": every kind a kind of listing, once, with a positive decimal weight (digits, an optional
+# fraction: 34.4, 0.4); prints the kinds comma separated, or the reason to stderr and returns 1.
+listing_weights_kinds() {
+  [ -n "$1" ] || { echo "measure: an empty list of weights" >&2; return 1; }
+  case "$1" in *[!a-z_,:.0-9]* | ,* | *, | *,,*) echo "measure: weights are kind:weight separated by commas, got '$1'" >&2; return 1 ;; esac
+  lw_kinds=
+  old_ifs="$IFS"
+  IFS=,
+  for lw_part in $1; do
+    lw_kind="${lw_part%%:*}"
+    lw_weight="${lw_part#*:}"
+    case "$lw_part" in *:*) ;; *) IFS="$old_ifs"; echo "measure: '$lw_part' has no weight (kind:weight): '$1'" >&2; return 1 ;; esac
+    case "$lw_weight" in
+      "" | *[!0-9.]* | .* | *. | *.*.* | *:*) IFS="$old_ifs"; echo "measure: the weight of '$lw_kind' is not a decimal number: '$1'" >&2; return 1 ;;
+    esac
+    case "$lw_weight" in *[1-9]*) ;; *) IFS="$old_ifs"; echo "measure: the weight of '$lw_kind' is not positive: '$1'" >&2; return 1 ;; esac
+    lw_kinds="$lw_kinds${lw_kinds:+,}$lw_kind"
+  done
+  IFS="$old_ifs"
+  listing_kinds_valid "$lw_kinds" listing || return 1
+  printf %s "$lw_kinds"
+}
+
 # k6_outcome <name> <exit code of k6> <ramp.json>: the line the Job writes after a k6 run. Exit 0 (no threshold crossed) and 99
 # (a threshold crossed: the expected end of a ramp at saturation) with a non-empty ramp.json are a measurement; every other
 # exit code, or no result file, is a failure of the tool and the measurement is incomplete.

@@ -4,7 +4,8 @@
 Runs on the host (Python 3 standard library and curl), reads only, so it can point at worf.pl. One curl per request, a new
 connection every time, so every sample carries the same network cost.
 
-  baseline.py urls  API STORE OUT.json [--listings N] [--products N] [--kinds k1,k2] [--seed S] [--exclude EARLIER.json ...]
+  baseline.py urls  API STORE OUT.json [--listings N] [--products N] [--kinds k1,k2 | --weights k1:w1,k2:w2] [--deep-variants]
+                    [--seed S] [--exclude EARLIER.json ...]
   baseline.py run   URLS.json OUT.jsonl --mode single
   baseline.py run   URLS.json OUT.jsonl --mode open  --rate R --duration S [--kinds k1,k2]
   baseline.py run   URLS.json OUT.jsonl --mode burst --n N [--rounds 3] [--pause 90] [--kinds k1,k2]
@@ -18,7 +19,13 @@ seen in the report, never counted as cold. --exclude leaves out every address of
 measurement never share an address (a shared address would be warm in Varnish or in the request cache of Elasticsearch, which no
 header shows). --listings N and --products N are the numbers of addresses of each target: N different listings of the --kinds
 (all kinds when not given; none when the kinds name only product), taken in turn over the kinds, so a kind that runs out of
-different addresses (home has one, home_deep 199) leaves the rest to the others; fewer than N is an error and no list. Listings: the home page, departments and their deep pages
+different addresses (home has one, home_deep 199) leaves the rest to the others; fewer than N is an error and no list.
+--weights (instead of --kinds) gives each kind its share of the N listings (largest remainder); a kind that runs out of different
+addresses gives its rest to the other weighted kinds of its class (deep pages to deep pages, the others to the others) in proportion
+to their weights, so a heavy request is never replaced by a light one; a rest that no kind of its class can take is an error and no
+list. The list keeps the shares asked and made under "mix", and the moved rests are printed. --deep-variants gives every deep page
+(home_deep, department_deep, phrase_deep) a sort (none, price up, price down; also name on a phrase, whose default is relevance)
+and the availability filter or none, so the deep pages have the variants the store offers there. Listings: the home page, departments and their deep pages
 (2–200), leaves, phrases, filters (option, price, availability, sort) and deep pages, as store pages and as API calls;
 product pages as store pages and API calls. Reading the data touches only listings with perPage=48 (60 s in Varnish), the
 category tree and the sitemap (not cached), never a product page of the mix.
@@ -135,6 +142,19 @@ def build_urls(args):
         return base + ("&" if "?" in base else "?") + part
 
     def listing(kind):
+        store, api = shallow_or_deep(kind)
+        if not (args.deep_variants and kind.endswith("deep")):
+            return store, api
+        # The default sort of a category page and of the home page is the name: an explicit name sort would be the same search.
+        sorts = [None, "cena-rosnaco", "cena-malejaco"] + (["nazwa"] if kind == "phrase_deep" else [])
+        sort = rng.choice(sorts)
+        if sort:
+            store, api = join(store, f"sort={sort}"), join(api, f"sort={STORE_SORTS[sort]}")
+        if rng.random() < 0.5:
+            store, api = join(store, "dostepne=1"), join(api, "available=true")
+        return store, api
+
+    def shallow_or_deep(kind):
         page = (rng.randint(2, 5) if kind == "phrase_deep" else rng.randint(2, 200)) if kind.endswith("deep") else 1
         node = rng.choice(departments if kind.startswith("department") else leaves)
         if kind.startswith("home"):
@@ -167,7 +187,11 @@ def build_urls(args):
         return join(store, f"sort={sort}"), join(api, f"sort={STORE_SORTS[sort]}")
 
     kinds = ["home", "home_deep", "department", "department_deep", "leaf", "leaf_filter", "phrase", "phrase_deep", "phrase_filter"]
-    if args.kinds:
+    mix = None
+    if args.weights is not None:
+        mix = weighted_listings(args, kinds, listing, add)
+        kinds = []
+    elif args.kinds:
         asked = args.kinds.split(",")
         unknown = [k for k in asked if k not in kinds and k != "product"]
         if unknown:
@@ -203,12 +227,74 @@ def build_urls(args):
 
     rng.shuffle(entries)
     result = {"api": args.api, "store": args.store, "seed": args.seed, "created": now(), "entries": entries}
+    if mix is not None:
+        result["mix"] = mix
     with open(args.out, "w") as file:
         json.dump(result, file, indent=1)
     counts = {}
     for e in entries:
         counts[e["kind"]] = counts.get(e["kind"], 0) + 1
     print(f"{len(entries)} addresses: {counts}")
+
+
+def parse_weights(text, kinds):
+    """--weights "k1:w1,k2:w2": every kind a kind of listing, once, with a positive weight; otherwise exit 2."""
+    weights = {}
+    for part in (text or "").split(","):
+        kind, sep, value = part.partition(":")
+        try:
+            weight = float(value) if sep else 0.0
+        except ValueError:
+            weight = 0.0
+        if kind not in kinds or not weight > 0 or weight != weight or weight == float("inf") or kind in weights:
+            fail(f"--weights takes kinds of listing with a positive weight, each once (kind:weight,...), got '{text}' at '{part}'")
+        weights[kind] = weight
+    return weights
+
+
+def weighted_listings(args, kinds, listing, add):
+    """The listings of --weights: the share of each kind (largest remainder of --listings), the rest of a kind that ran out moved
+    to the kinds of its class; returns the shares asked and made."""
+    if args.kinds:
+        fail("--weights and --kinds exclude each other")
+    weights = parse_weights(args.weights, kinds)
+    total = sum(weights.values())
+    exact = {k: args.listings * w / total for k, w in weights.items()}
+    asked = {k: int(v) for k, v in exact.items()}
+    for k in sorted(exact, key=lambda k: (asked[k] - exact[k], kinds.index(k)))[:args.listings - sum(asked.values())]:
+        asked[k] += 1
+    made = {k: 0 for k in weights}
+    exhausted = set()
+
+    def fill(kind, count):
+        tries, limit = 0, count * 20
+        while count > 0 and tries < limit:
+            tries += 1
+            if add(kind, *listing(kind)):
+                made[kind] += 1
+                count -= 1
+        if count > 0:
+            exhausted.add(kind)
+        return count
+
+    rests = {k: fill(k, n) for k, n in asked.items()}
+    for kind in [k for k in weights if rests[k] > 0]:
+        rest = rests[kind]
+        deep = kind.endswith("deep")
+        while rest > 0:
+            takers = [k for k in weights if k.endswith("deep") == deep and k not in exhausted]
+            if not takers:
+                fail(f"the kind {kind} ran out with {rest} of its {asked[kind]} listings left and no other "
+                     f"{'deep' if deep else 'shallow'} weighted kind can take them (made: {made})")
+            share = sum(weights[k] for k in takers)
+            parts = {k: int(rest * weights[k] / share) for k in takers}
+            parts[max(takers, key=lambda k: weights[k])] += rest - sum(parts.values())
+            for k, n in parts.items():
+                if n:
+                    before = made[k]
+                    rest -= n - fill(k, n)
+                    print(f"{kind} ran out: {made[k] - before} of its listings went to {k}")
+    return {"weights": weights, "asked": asked, "made": made}
 
 
 def now():
@@ -430,6 +516,8 @@ def main():
     u.add_argument("--listings", type=int, default=300)
     u.add_argument("--products", type=int, default=150)
     u.add_argument("--kinds")
+    u.add_argument("--weights")
+    u.add_argument("--deep-variants", action="store_true")
     u.add_argument("--seed", type=int, default=int(time.time()))
     u.add_argument("--exclude", nargs="*", default=[])
     r = sub.add_parser("run")

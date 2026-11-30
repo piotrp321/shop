@@ -329,7 +329,10 @@ class ListingOptions(unittest.TestCase):
     def test_wrong_values_are_refused_with_exit_2_before_the_cluster(self):
         for variables in ({"MEASURE_LISTING_KINDS": "cart"}, {"MEASURE_LISTING_KINDS": "leaf,leaf"}, {"MEASURE_TARGET": "varnish"},
                           {"MEASURE_TARGET": "api;x"}, {"MEASURE_BURST_KINDS": "cart"}, {"MEASURE_BURST_BACKGROUND": "-1"},
-                          {"MEASURE_BURST_BACKGROUND": "015"}, {"MEASURE_BURST_BACKGROUND": "ten"}, {"MEASURE_LISTING_RATES": "0"}):
+                          {"MEASURE_BURST_BACKGROUND": "015"}, {"MEASURE_BURST_BACKGROUND": "ten"}, {"MEASURE_LISTING_RATES": "0"},
+                          {"MEASURE_LISTING_WEIGHTS": "cart:10"}, {"MEASURE_LISTING_WEIGHTS": "leaf:0"}, {"MEASURE_LISTING_WEIGHTS": "leaf:1,leaf:2"},
+                          {"MEASURE_LISTING_WEIGHTS": "leaf"}, {"MEASURE_LISTING_WEIGHTS": "leaf:1;x"}, {"MEASURE_LISTING_WEIGHTS": "leaf:.5"},
+                          {"MEASURE_LISTING_WEIGHTS": "leaf:1", "MEASURE_LISTING_KINDS": "leaf"}, {"MEASURE_DEEP_VARIANTS": "yes"}):
             with self.subTest(variables=variables):
                 result = self.refused(**variables)
                 self.assertEqual(2, result.returncode, result.stdout + result.stderr)
@@ -378,7 +381,8 @@ class GeneratedJob(unittest.TestCase):
         stub.chmod(0o755)
         environment = dict(os.environ, PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", STUB_DIR=str(tmp), STUB_FULL=str(tmp / "full.log"),
                            STUB_TAIL=str(tmp / "tail.log"), STUB_NO_EXEC="1", KUBE_DIR=str(tmp / "kube"), MEASURE_OUT=str(tmp / "out"),
-                           MEASURE_SEED="1000", MEASURE_RATES="2", MEASURE_LISTING_RATES="1 3", MEASURE_STEP_SECONDS="10", **variables)
+                           MEASURE_SEED="1000", MEASURE_RATES="2", MEASURE_LISTING_RATES="1 3", MEASURE_STEP_SECONDS="10")
+        environment.update(variables)
         subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True, timeout=60)
         return tmp, (tmp / "out/measure-job.sh").read_text()
 
@@ -435,6 +439,24 @@ class GeneratedJob(unittest.TestCase):
         self.assertIn("open-phrase-1.jsonl --mode open --rate 1 --duration 10 --kinds phrase,phrase_filter --target store;", job)
         self.assertIn("--mode burst --n 100 --rounds 3 --pause 90 --kinds leaf,phrase --target store;", job)
         self.assertIn("burst-bg.jsonl --mode open --rate 15 --duration 390 --kinds phrase,phrase_filter --target store", job)
+
+    def test_the_weights_and_the_deep_variants_reach_the_lists_of_listings_and_their_kinds_the_runs(self):
+        _, job = self.generate(MEASURE_STAGES="open burst", MEASURE_RATES="", MEASURE_LISTING_RATES="30", MEASURE_BURST_BACKGROUND="5",
+                               MEASURE_LISTING_WEIGHTS="leaf_filter:34.4,department_deep:28.7,home_deep:5.5", MEASURE_DEEP_VARIANTS="1")
+        weights = "--weights leaf_filter:34.4,department_deep:28.7,home_deep:5.5 --deep-variants"
+        urls = [line for line in job.splitlines() if "$B urls" in line and ("open-leaf_filter-30-urls.json --" in line or "burst-bg-urls.json --" in line)]
+        self.assertEqual(2, len(urls), urls)
+        for line in urls:
+            with self.subTest(urls=line):
+                self.assertIn(weights, line)
+                self.assertNotIn("--kinds", line)
+        self.assertIn("open-leaf_filter-30.jsonl --mode open --rate 30 --duration 10 --kinds leaf_filter,department_deep,home_deep;", job)
+        self.assertIn("--kinds leaf_filter,department_deep,home_deep >> burst-bg.out", job)
+        burst = next(line for line in job.splitlines() if "burst-urls.json" in line and "$B urls" in line)
+        self.assertNotIn("--weights", burst)
+        _, job = self.generate(MEASURE_STAGES="open")
+        self.assertNotIn("--weights", job)
+        self.assertNotIn("--deep-variants", job)
 
     def test_the_background_runs_around_the_burst_and_has_its_own_whole_section(self):
         tmp, job = self.generate(MEASURE_STAGES="burst", MEASURE_BURST_BACKGROUND="15")
@@ -572,6 +594,66 @@ class Exclusion(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(5, len(self.entries("n.json")))
         self.assertEqual([], [r for r in self.requests_list if "sitemap" in r])
+
+    def mix(self, name):
+        import json
+        return json.loads((self.tmp / name).read_text())["mix"]
+
+    def test_the_weights_give_each_kind_its_share_and_the_kinds_are_mixed_through_the_list(self):
+        result = self.urls("w.json", "--listings", "100", "--products", "0", "--weights", "leaf_filter:50,phrase_filter:30,leaf:20", "--seed", "5")
+        self.assertEqual(0, result.returncode, result.stderr)
+        entries = self.entries("w.json")
+        counts = {k: sum(e["kind"] == k for e in entries) for k in ("leaf_filter", "phrase_filter", "leaf")}
+        self.assertEqual({"leaf_filter": 50, "phrase_filter": 30, "leaf": 20}, counts)
+        self.assertEqual(100, len(entries))
+        self.assertGreater(len({e["kind"] for e in entries[:20]}), 1, "the kinds come in blocks, an open run would send one kind after another")
+        self.assertEqual({"leaf_filter": 50, "phrase_filter": 30, "leaf": 20}, self.mix("w.json")["made"])
+        self.assertEqual({"leaf_filter": 50, "phrase_filter": 30, "leaf": 20}, self.mix("w.json")["asked"])
+
+    def test_a_kind_that_runs_out_gives_its_rest_to_the_kinds_of_its_class(self):
+        # home_deep has 199 addresses here (pages 2-200): its rest goes to the other deep kind, never to a shallow one
+        result = self.urls("r.json", "--listings", "400", "--products", "0", "--weights", "home_deep:50,department_deep:25,leaf_filter:25", "--seed", "6")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual({"home_deep": 199, "department_deep": 101, "leaf_filter": 100}, self.mix("r.json")["made"])
+        self.assertEqual({"home_deep": 200, "department_deep": 100, "leaf_filter": 100}, self.mix("r.json")["asked"])
+        self.assertIn("home_deep", result.stdout + result.stderr)
+        self.assertEqual(400, len(self.entries("r.json")))
+
+    def test_a_rest_that_no_kind_of_its_class_can_take_is_an_error_and_no_list(self):
+        result = self.urls("x.json", "--listings", "500", "--products", "0", "--weights", "home_deep:50,leaf:50", "--seed", "7")
+        self.assertEqual(2, result.returncode, result.stdout)
+        self.assertIn("home_deep", result.stderr)
+        self.assertFalse((self.tmp / "x.json").exists())
+
+    def test_wrong_weights_are_refused(self):
+        for weights in ("cart:10", "leaf:0", "leaf:-1", "leaf:1,leaf:2", "leaf", "leaf:x", "product:5", "leaf:1,", ""):
+            with self.subTest(weights=weights):
+                result = self.urls("bad.json", "--listings", "5", "--products", "0", "--weights", weights)
+                self.assertEqual(2, result.returncode, result.stdout)
+                self.assertFalse((self.tmp / "bad.json").exists())
+        result = self.urls("bad.json", "--listings", "5", "--products", "0", "--weights", "leaf:1", "--kinds", "leaf")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("--weights", result.stderr)
+
+    def test_deep_variants_add_a_sort_and_the_availability_to_deep_pages_only(self):
+        import urllib.parse
+        self.assertEqual(2, self.urls("d0.json", "--listings", "300", "--products", "0", "--weights", "home_deep:100", "--seed", "8").returncode)
+        result = self.urls("d1.json", "--listings", "300", "--products", "0", "--weights", "home_deep:80,leaf_filter:20", "--deep-variants", "--seed", "8")
+        self.assertEqual(0, result.returncode, result.stderr)
+        store = self.entries("d1.json", "store")
+        api = self.entries("d1.json", "api")
+        deep = [urllib.parse.parse_qs(urllib.parse.urlparse(e["path"]).query) for e in store if e["kind"] == "home_deep"]
+        self.assertEqual(240, len(deep))
+        self.assertTrue(all(2 <= int(q["page"][0]) <= 200 for q in deep))
+        sorts = {q.get("sort", [""])[0] for q in deep}
+        self.assertEqual({"", "cena-rosnaco", "cena-malejaco"}, sorts)  # nazwa is the default of a category page: the same search as none
+        self.assertEqual({"", "1"}, {q.get("dostepne", [""])[0] for q in deep})
+        api_deep = [urllib.parse.parse_qs(urllib.parse.urlparse(e["path"]).query) for e in api if e["kind"] == "home_deep"]
+        self.assertEqual({"", "price_asc", "price_desc"}, {q.get("sort", [""])[0] for q in api_deep})
+        self.assertEqual({"", "true"}, {q.get("available", [""])[0] for q in api_deep})
+        # a filter of a leaf stays one filter (price is two parameters): the variants are only for deep pages
+        shallow = [urllib.parse.parse_qs(urllib.parse.urlparse(e["path"]).query) for e in store if e["kind"] == "leaf_filter"]
+        self.assertTrue(shallow and all(len(q) == 1 or set(q) == {"cena-od", "cena-do"} for q in shallow), shallow)
 
     def test_an_exclusion_that_cannot_be_read_is_an_error_and_no_list(self):
         (self.tmp / "bad.json").write_text("not json")

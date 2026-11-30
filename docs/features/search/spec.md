@@ -678,6 +678,10 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   bo adres przeczytany drugi raz byłby ciepły w Varnishu albo w request cache, czego nie pokazuje żaden nagłówek;
   `MEASURE_TARGET` mierzy osobno API (Varnish i API) i sklep przy tych samych rodzajach listingów
   (`MEASURE_LISTING_KINDS`), a skok W8 ma tło listingów o tempie `MEASURE_BURST_BACKGROUND` (etap `burst-bg`).
+  Mieszankę o udziałach rodzajów (np. rozkład W1 dla W9) daje `MEASURE_LISTING_WEIGHTS` (`baseline.py urls --weights`):
+  rodzaj, któremu zabraknie różnych adresów, oddaje resztę rodzajom swojej klasy (głębokie stronom głębokim), więc
+  ciężkie zapytania nie są zastępowane lekkimi, a `MEASURE_DEEP_VARIANTS=1` daje głębokim stronom sortowanie i filtr
+  dostępności, które sklep tam oferuje.
 - Zapisy (kryterium 3): scenariusz k6 w `load/` (rozszerzenie istniejącej biblioteki `load/lib`), uruchamiany jak
   pozostałe scenariusze przez `load/k6.sh` (lokalnie i wobec worf.pl), bez zmian w `make -C infra/k8s load`. Wysyła w modelu otwartym zadaną liczbę zmian
   na sekundę przez API panelu (`PUT /api/v1/admin/variants/{variantId}/price`, `POST …/stock/receipts`), więc przechodzi

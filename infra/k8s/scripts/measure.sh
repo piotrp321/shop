@@ -22,6 +22,12 @@
 #                             kinds of load/baseline.py (home, home_deep, department, department_deep, leaf, leaf_filter, phrase, phrase_deep, phrase_filter);
 #                             a kind with few different addresses (home: 1, leaf and department: one per category) alone cannot fill a long
 #                             or fast step once the earlier lists took its addresses: the step then fails (no list of the size it needs)
+#   MEASURE_LISTING_WEIGHTS=  kind:weight,... (kinds as above, positive decimal weights, e.g. the shares of the kinds of W1) instead of
+#                             MEASURE_LISTING_KINDS (both set: refused): the lists of the open listing steps and of the background of the
+#                             burst give each kind its share (baseline.py urls --weights: a kind that runs out gives its rest to the kinds
+#                             of its class, deep or not; the moves are in the TXT section); the runs take the weighted kinds
+#   MEASURE_DEEP_VARIANTS=0   1: the deep pages of those lists also get a sort and the availability filter or none (--deep-variants), so a
+#                             long step has enough different deep pages without replacing them by lighter kinds
 #   MEASURE_TARGET=           api (Varnish and the API alone) or store (the shop, which calls the API) for the open steps, the burst and its
 #                             background; empty: both, every address of a listing once through each (the default before the variable existed)
 #   MEASURE_BURST_KINDS=      the kinds of the addresses of the burst (the kinds above and product); empty: all, products included
@@ -74,6 +80,8 @@ namespace="${KUBE_NAMESPACE:-shop}"
 rates="${MEASURE_RATES-2 5 10 20 40}"
 listing_rates="${MEASURE_LISTING_RATES-1 2 4 8 16}"
 listing_kinds="${MEASURE_LISTING_KINDS:-leaf,leaf_filter}"
+listing_weights="${MEASURE_LISTING_WEIGHTS:-}"
+deep_variants="${MEASURE_DEEP_VARIANTS:-0}"
 target="${MEASURE_TARGET:-}"
 burst_kinds="${MEASURE_BURST_KINDS:-}"
 background="${MEASURE_BURST_BACKGROUND:-0}"
@@ -99,6 +107,15 @@ done
 case "$background" in "" | *[!0-9]* | 0?*) echo "measure: MEASURE_BURST_BACKGROUND is not 0 or a positive number: $background" >&2; exit 2 ;; esac
 case "$target" in "" | api | store) ;; *) echo "measure: MEASURE_TARGET is api, store or empty, not: $target" >&2; exit 2 ;; esac
 listing_kinds_valid "$listing_kinds" listing || exit 2
+case "$deep_variants" in 0 | 1) ;; *) echo "measure: MEASURE_DEEP_VARIANTS is 0 or 1, not: $deep_variants" >&2; exit 2 ;; esac
+# The lists of listings: the kinds (--kinds) or the weighted kinds (--weights), with the deep variants or not.
+listing_list_arg="--kinds $listing_kinds"
+if [ -n "$listing_weights" ]; then
+  [ -z "${MEASURE_LISTING_KINDS:-}" ] || { echo "measure: MEASURE_LISTING_WEIGHTS and MEASURE_LISTING_KINDS exclude each other" >&2; exit 2; }
+  listing_kinds="$(listing_weights_kinds "$listing_weights")" || exit 2
+  listing_list_arg="--weights $listing_weights"
+fi
+[ "$deep_variants" = 0 ] || listing_list_arg="$listing_list_arg --deep-variants"
 [ -z "$burst_kinds" ] || listing_kinds_valid "$burst_kinds" any || exit 2
 target_arg=
 [ -z "$target" ] || target_arg=" --target $target"
@@ -121,7 +138,7 @@ done
 cat <<EOF
 measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - a Job $job runs load/baseline.py (GET only) against http://varnish and http://store:3000 inside the cluster;
-  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings $listing_kinds), $step s each, burst of $burst x 3 (kinds: ${burst_kinds:-all}, background: $background req/s), target: ${target:-api and store};
+  - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings $listing_list_arg), $step s each, burst of $burst x 3 (kinds: ${burst_kinds:-all}, background: $background req/s), target: ${target:-api and store};
   - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;
   - results in $MEASURE_OUT.
 EOF
@@ -150,7 +167,7 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "python_image=$PYTHON_IMAGE"
   echo "stages=$stages seed=$seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
-  echo "listing_kinds=$listing_kinds target=${target:-both} burst_kinds=${burst_kinds:-all} burst_background=$background"
+  echo "listing_kinds=$listing_kinds listing_weights=${listing_weights:-none} deep_variants=$deep_variants target=${target:-both} burst_kinds=${burst_kinds:-all} burst_background=$background"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6; then echo "k6_image=$k6_image"; fi
 } > "$params"
@@ -212,7 +229,7 @@ script="$MEASURE_OUT/measure-job.sh"
         name="open-${group%%,*}-$r"
         expected="$expected $name"
         echo "echo '##BEGIN $name'"
-        if [ "$group" = product ]; then sizes="--listings 0 --products $count"; else sizes="--listings $count --kinds $group --products 0"; fi
+        if [ "$group" = product ]; then sizes="--listings 0 --products $count"; else sizes="--listings $count $listing_list_arg --products 0"; fi
         echo "\$B urls \$API \$STORE $name-urls.json $sizes $(urls_args) || true"
         next_list "$name-urls.json"
         echo "need_file $name $name-urls.json"
@@ -237,7 +254,7 @@ script="$MEASURE_OUT/measure-job.sh"
       # timeout of a request of baseline.py) and two pauses of 90 s. Its output goes to a file, so that it does not cut the section.
       bg_seconds=$((30 + 3 * 60 + 2 * 90))
       expected="$expected burst-bg"
-      echo "\$B urls \$API \$STORE burst-bg-urls.json --listings $((background * bg_seconds)) --kinds $listing_kinds --products 0 $(urls_args) > burst-bg.out 2>&1 || true"
+      echo "\$B urls \$API \$STORE burst-bg-urls.json --listings $((background * bg_seconds)) $listing_list_arg --products 0 $(urls_args) > burst-bg.out 2>&1 || true"
       next_list burst-bg-urls.json
       echo "\$B run burst-bg-urls.json burst-bg.jsonl --mode open --rate $background --duration $bg_seconds --kinds $listing_kinds$target_arg >> burst-bg.out 2>&1 &"
       echo "bg_pid=\$!; sleep 30"
