@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import pathlib
+import shutil
 import signal
 import subprocess
 import sys
@@ -153,7 +154,11 @@ if verb == "create" and args[1] == "secret":
     (state / "secret").write_bytes(sys.stdin.buffer.read())
     done()
 if verb == "create":
-    keep("create")
+    manifest = sys.stdin.buffer.read()
+    (state / f"{n:03d}-create").write_bytes(manifest)
+    if env("STUB_CREATE_FAIL") and json.loads(manifest)["metadata"]["name"].endswith(env("STUB_CREATE_FAIL")):
+        sys.stderr.write("error: the server is currently unable to handle the request\n")
+        sys.exit(1)
     done()
 if verb == "apply":
     keep("apply")
@@ -167,6 +172,10 @@ if verb == "get" and args[1] == "job" and "json" in args[3:]:
     done(json.dumps({"spec": {"activeDeadlineSeconds": 120}, "status": {"conditions": [{"type": condition, "status": "True"}]}}))
 if verb == "get" and args[1] == "job":
     name = args[2]
+    if "{.status.active}" in args[4]:
+        done("" if (state / f"fetched-{name}").exists() else "1")
+    if env("STUB_NOT_READY") and name.endswith(env("STUB_NOT_READY")):
+        done("1/")
     if (state / f"fetched-{name}").exists():
         done("/1" if env("STUB_K6") == "failed" else "1/")
     done("/")
@@ -176,6 +185,8 @@ if verb == "logs":
     name = args[1].split("/", 1)[1]
     if name.endswith("-verify-before"):
         done(env("STUB_VERIFY_BEFORE", "##VERIFY exit=0\n [OK] the generated data is consistent\n"))
+    if env("STUB_NOT_READY") and name.endswith(env("STUB_NOT_READY")):
+        done(json.loads(os.environ["STUB_RUN_LOGS"])[env("STUB_NOT_READY")])
     if name.endswith("-verify-after"):
         done(env("STUB_VERIFY_AFTER", "##VERIFY exit=0\n [OK] the generated data is consistent\n"))
     done("queues: healthy\n")
@@ -191,7 +202,8 @@ if verb == "exec":
     if command[:2] == ["test", "-e"]:
         if command[2] == "/w/snapshot-ready":
             done("", 0 if name.endswith("-z2") and env("STUB_SNAPSHOT") != "never" else 1)
-        done("", 0 if command[2] == "/w/ready" else 1)
+        never = any(env(v) and name.endswith(env(v)) for v in ("STUB_NOT_READY", "STUB_HOLD"))
+        done("", 0 if command[2] == "/w/ready" and not never else 1)
     if command[0] == "touch":
         (state / ("fetched-" + name if command[1] == "/w/fetched" else command[1].rsplit("/", 1)[1])).touch()
         done()
@@ -349,6 +361,90 @@ class Z2(Cluster):
         self.assertIn("restore: not passed: 2 variants differ from their initial values", result.stderr)
         self.assertIn("make -C infra/k8s writes-restore WRITES_INITIAL=" + str(self.tmp / "out/initial.json"), result.stderr)
 
+    def test_the_deadline_of_the_k6_job_covers_every_stage_of_its_pod(self):
+        # The bounds of the stages: the start, the setup and maxDuration of writes-snapshot.js, the permit, the setup and maxDuration
+        # of writes.js with its restore (load/writes.js, lib/restore.js), hold_results.
+        def bound(seconds=60, freshness=120, write=60, check=120, sample=40, permit=300):
+            return 300 + 900 + 60 + permit + 600 + (seconds + freshness + write + check + 300 + check + 30 * sample) + 600
+        for variables, expected in (
+            ({}, bound()),
+            ({"WRITE_SECONDS": "1800", "WRITE_SAMPLE": "100", "CHECK_TIMEOUT_SECONDS": "600", "FRESHNESS_TIMEOUT_SECONDS": "30.5",
+              "WRITE_TIMEOUT_SECONDS": "0.2", "WRITES_PERMIT_WAIT": "120"},
+             bound(seconds=1800, freshness=31, write=1, check=600, sample=100, permit=120)),
+        ):
+            with self.subTest(variables=variables):
+                for directory in ("out", "stub"):
+                    shutil.rmtree(self.tmp / directory)
+                    (self.tmp / directory).mkdir()
+                result = self.writes("z2", WRITE_RATE="2", **variables)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(expected, self.jobs()[1]["spec"]["activeDeadlineSeconds"])
+                self.assertGreater(expected, 3600, "above the former fixed limit")
+
+    def test_the_bounds_of_the_deadline_are_those_of_the_k6_scripts(self):
+        load = REPO / "load"
+        script = (SCRIPTS / "writes.sh").read_text()
+        for path, texts in (
+            ("writes.js", ["number('WRITE_SECONDS', 60)", "number('FRESHNESS_TIMEOUT_SECONDS', 120)", "number('CHECK_TIMEOUT_SECONDS', 120)",
+                           "Math.max(1, number('WRITE_TIMEOUT_SECONDS', 60))", "setupTimeout: '10m'",
+                           "settings.checkTimeoutSeconds +\n  300 +\n  (settings.restore ? restoreBudgetSeconds"]),
+            ("lib/write-sample.js", ["Math.floor(number('WRITE_SAMPLE', 40))"]),
+            ("writes-snapshot.js", ["setupTimeout: '15m'", "maxDuration: '1m'"]),
+            ("lib/restore.js", ["return checkTimeoutSeconds + 30 * variants;"]),
+            ("writes-restore.js", ["number('CHECK_TIMEOUT_SECONDS', 120)", "checkTimeoutSeconds) + 120}s"]),
+        ):
+            text = (load / path).read_text()
+            for expected in texts:
+                self.assertIn(expected, text, path)
+        self.assertNotIn("setupTimeout", (load / "writes-restore.js").read_text(), "the setup of k6 is 60 s")
+        for expected in ("setting_or WRITE_SECONDS 60", "setting_or FRESHNESS_TIMEOUT_SECONDS 120", "setting_or WRITE_TIMEOUT_SECONDS 60",
+                         "setting_or CHECK_TIMEOUT_SECONDS 120", "setting_or WRITE_SAMPLE 40"):
+            self.assertIn(expected, script)
+
+    def test_an_interrupt_after_the_permit_keeps_the_job_and_says_how_to_resume(self):
+        process = subprocess.Popen(["sh", str(SCRIPTS / "writes.sh")],
+                                   env=self.environment(WRITES_PART="z2", WRITE_RATE="2", STUB_HOLD="-z2"),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            process.stdin.write("tak\n")
+            process.stdin.flush()
+            deadline = time.time() + 60
+            while not (self.tmp / "stub/state/permit").exists() and time.time() < deadline:
+                time.sleep(0.1)
+            time.sleep(0.5)
+            process.send_signal(signal.SIGINT)
+            _, stderr = process.communicate(timeout=60)
+        finally:
+            process.kill()
+        self.assertNotEqual(0, process.returncode)
+        z2 = self.jobs()[1]["metadata"]["name"]
+        deletions = [c for c in self.kubectl() if c.startswith("delete ") and not c.startswith("delete secret")]
+        self.assertEqual(1, len(deletions), self.kubectl())
+        self.assertNotIn(z2, deletions[0])
+        self.assertIn("-queue-before", deletions[0])
+        self.assertIn(f"the Job {z2} still writes", stderr)
+        self.assertIn("make -C infra/k8s writes-restore WRITES_INITIAL=" + str(self.tmp / "out/initial.json"), stderr)
+        self.assertTrue(self.secret_deleted())
+
+    def test_an_interrupt_before_the_permit_deletes_everything_without_a_restore(self):
+        process = subprocess.Popen(["sh", str(SCRIPTS / "writes.sh")],
+                                   env=self.environment(WRITES_PART="z2", WRITE_RATE="2", STUB_HOLD="-z2", STUB_SNAPSHOT="never"),
+                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            process.stdin.write("tak\n")
+            process.stdin.flush()
+            deadline = time.time() + 60
+            while not any(c.startswith("get pods") for c in self.kubectl()) and time.time() < deadline:
+                time.sleep(0.1)
+            time.sleep(0.5)
+            process.send_signal(signal.SIGINT)
+            _, stderr = process.communicate(timeout=60)
+        finally:
+            process.kill()
+        z2 = self.jobs()[1]["metadata"]["name"]
+        self.assertTrue(any(c.startswith("delete ") and z2 in c for c in self.kubectl()), self.kubectl())
+        self.assertNotIn("writes-restore", stderr)
+
     def test_the_k6_job_is_the_template_of_load_with_a_reference_to_the_token(self):
         self.writes("z2", WRITE_RATE="2")
         job = self.jobs()[1]
@@ -462,6 +558,12 @@ class Restore(Cluster):
         self.assertIn("WRITE_SNAPSHOT=/tmp/l/load/initial.json", (self.tmp / "out/restore-pod.sh").read_text())
         self.assertFalse((self.tmp / "out/initial.json").exists(), "the initial values of a restore are not copied again")
 
+    def test_the_deadline_of_the_restore_job_covers_every_stage_of_its_pod(self):
+        result = self.writes("restore", WRITES_INITIAL=self.initial(), CHECK_TIMEOUT_SECONDS="600")
+        self.assertEqual(0, result.returncode, result.stderr)
+        # The start, the setup of k6 (60), maxDuration of writes-restore.js (lib/restore.js: check + 30 a variant, + 120), hold_results.
+        self.assertEqual(300 + 60 + (600 + 30 * 2 + 120) + 600, self.jobs()[1]["spec"]["activeDeadlineSeconds"])
+
     def test_initial_values_that_cannot_be_restored_from_are_refused(self):
         for content in (b"", b"{", b'{"runId": "x", "variants": [{"variantId": "v"}]}'):
             with self.subTest(content=content):
@@ -520,6 +622,25 @@ class Z1(Cluster):
         self.assertEqual(1, result.returncode)
         self.assertIn("steady.js is no measurement at the rate", result.stderr)
         self.assertTrue((self.tmp / "out/verify-after.log").is_file(), "the checks run whatever k6 did")
+
+    def test_a_log_of_steady_that_is_not_whole_fails_the_index_check_of_the_ordered_products(self):
+        result = self.writes("z1", STEADY_RATE="0.5", CHECKOUT_VUS="2", STUB_NOT_READY="steady")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("is not whole", result.stderr)
+        self.assertTrue((self.tmp / "out/verify-after.log").is_file(), "the checks still run")
+
+    def test_a_check_that_cannot_be_created_after_the_run_fails_it_and_the_other_checks_still_run(self):
+        for name in ("-verify-after", "-steady"):
+            with self.subTest(name=name):
+                for directory in ("out", "stub"):
+                    shutil.rmtree(self.tmp / directory)
+                    (self.tmp / directory).mkdir()
+                result = self.writes("z1", STEADY_RATE="0.5", CHECKOUT_VUS="2", STUB_CREATE_FAIL=name)
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                names = [json.loads(m)["metadata"]["name"] for m in self.given("create")]
+                self.assertTrue(any(n.endswith("-queue-after") for n in names), names)
+                self.assertTrue(any(n.endswith("-verify-after") for n in names), names)
+                self.assertIn("could not be created" if name == "-steady" else "demo-data:verify gave no result after the run", result.stderr)
 
     def test_without_the_test_identities_nothing_starts_and_no_value_is_printed(self):
         for env in ({"MAILER_DSN": BREVO}, {"PAYMENT_PROVIDER_BASE_URL": "https://secure.payu.com"}, {"PAYMENT_WEBHOOK_BASE_URL": None},

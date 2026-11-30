@@ -36,9 +36,13 @@
 #
 #   KUBE_DIR (required)       the directory with the kubeconfig (file 'config') of the cluster; KUBE_NETWORK, KUBE_NAMESPACE=shop
 #   WRITES_OUT (required)     an existing directory outside the repository for the results
-#   WRITES_TIMEOUT (3600)     the time limit of the k6 Job of z2 and restore
 #   WRITES_PERMIT_WAIT (300)  how long the pod of z2 waits for the copy of the initial values before it ends without a write
 #   WRITES_POLL (5)           seconds between two readings of a Job
+#
+# The time limit of the k6 Job of z2 and restore (its activeDeadlineSeconds and how long the target waits for it) is the sum of the
+# bounds of every stage of its pod, from the settings and the defaults of the k6 scripts, so that it never cuts a run, above all its
+# restore, short. An interrupt (Ctrl-C) after the permit of z2 leaves the Job of the writes running, as its pod sets the sample back
+# itself, and says how to check or resume the restore.
 #
 # Refuses, without any change but the deletion of the Secret, while a Job other than the CronJobs of the short checks is active in the
 # namespace or the queues are not healthy before the run, and asks for the word tak after the scope (R12). Writes run-parameters.txt
@@ -81,9 +85,8 @@ case "$out/" in "$repo"/*) usage "WRITES_OUT must be outside the repository" ;; 
 whole() { case "$2" in "" | *[!0-9]* | 0[0-9]*) usage "$1 must be a whole number, got '$2'" ;; esac; }
 decimal() { case "$2" in "" | *[!0-9.]* | *.*.* | .* | *.) usage "$1 must be a number, got '$2'" ;; esac; }
 poll="${WRITES_POLL:-5}"
-timeout="${WRITES_TIMEOUT:-3600}"
 permit_wait="${WRITES_PERMIT_WAIT:-300}"
-for setting in poll timeout permit_wait; do eval "whole $setting \"\$$setting\""; done
+for setting in poll permit_wait; do eval "whole $setting \"\$$setting\""; done
 [ "$poll" -gt 0 ] || usage "WRITES_POLL must be above 0"
 # The k6 settings, numbers only, so that a value can be written into the script of the pod as it is.
 settings=""
@@ -116,6 +119,26 @@ case "$part" in
     check_timeout="${CHECK_TIMEOUT_SECONDS:-300}"
     for setting in steady_seconds expiry_wait verify_timeout check_timeout; do eval "whole $setting \"\$$setting\""; done
     ;;
+esac
+
+# The time limit of the k6 Job of z2 and restore: the start (300: the init container waits for the API), the setup and maxDuration
+# of every k6 run of the pod with the defaults of its script (writes-snapshot.js: setup 15 min and 1 min; writes.js: setup 10 min
+# and seconds + freshness + write timeout + check + 300 + the restore of lib/restore.js, check + 30 a variant; writes-restore.js:
+# the setup of k6, 60, and the restore + 120), the wait for the permit (z2) and hold_results (600). tests/test_writes.py keeps the
+# defaults equal to those of the scripts.
+setting_or() { so_value="$(printenv "$1" || true)"; echo "${so_value:-$2}"; }
+case "$part" in
+  z2)
+    timeout="$(awk -v s="$(setting_or WRITE_SECONDS 60)" -v f="$(setting_or FRESHNESS_TIMEOUT_SECONDS 120)" \
+      -v w="$(setting_or WRITE_TIMEOUT_SECONDS 60)" -v c="$(setting_or CHECK_TIMEOUT_SECONDS 120)" -v n="$(setting_or WRITE_SAMPLE 40)" \
+      -v p="$permit_wait" 'function up(x) { return x == int(x) ? x : int(x) + 1 }
+      BEGIN { w = w < 1 ? 1 : w; printf "%d", 300 + 900 + 60 + p + 600 + up(s) + up(f) + up(w) + up(c) + 300 + up(c) + 30 * int(n) + 600 }')"
+    ;;
+  restore)
+    timeout="$(awk -v c="$(setting_or CHECK_TIMEOUT_SECONDS 120)" -v n="${initial_summary%% *}" 'function up(x) { return x == int(x) ? x : int(x) + 1 }
+      BEGIN { printf "%d", 300 + 60 + up(c) + 30 * n + 120 + 600 }')"
+    ;;
+  *) timeout=0 ;;
 esac
 
 stamp="$(date -u +%Y%m%d%H%M%S)"
@@ -175,10 +198,22 @@ read -r answer || true
 [ "$answer" = tak ] || refuse "not confirmed"
 
 staging="$(mktemp -d)"
+gate=waiting
+restored=0
+hinted=0
 cleanup() {
   status=$?
   trap '' HUP INT TERM
   trap - EXIT
+  # After the permit the pod of z2 writes and then sets the sample back itself: a Job still running is kept, not cut in its writes.
+  if [ "$part" = z2 ] && [ "$gate" = permitted ] && [ "$restored" = 0 ]; then
+    if [ "$(kc get job "$run-z2" -o 'jsonpath={.status.active}' 2> /dev/null < /dev/null || true)" = 1 ]; then
+      objects="$(printf '%s' "$objects" | sed "s| job/$run-z2 configmap/$run-z2||")"
+      echo "writes: the Job $run-z2 still writes and is kept: its pod sets the sample back itself at the end (at most $timeout s from its start); the result of its restore is not checked here" >&2
+    fi
+    restore_hint
+  fi
+  [ "$part" != restore ] || [ "$restored" = 1 ] || restore_hint
   # shellcheck disable=SC2086 # a list of objects
   [ -z "$objects" ] || kc delete $objects --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
   if uses_token; then delete_secret; fi
@@ -221,9 +256,14 @@ verify() {
   vf_job="$run-$1"
   objects="$objects job/$vf_job"
   vf_deadline=$((verify_timeout + ${2:-0}))
-  kc create job "$vf_job" --from=cronjob/demo-data --dry-run=client -o json < /dev/null |
-    py scripts/writes_check.py verify-job --name "$vf_job" --deadline "$vf_deadline" ${2:+--wait "$2"} > "$out/$1-job.json"
-  kc create -f - > /dev/null < "$out/$1-job.json"
+  # A failed call is no result (verified=error), never the end of the target: after Z1 the other checks still run.
+  if ! kc create job "$vf_job" --from=cronjob/demo-data --dry-run=client -o json < /dev/null |
+    py scripts/writes_check.py verify-job --name "$vf_job" --deadline "$vf_deadline" ${2:+--wait "$2"} > "$out/$1-job.json" ||
+    ! kc create -f - > /dev/null < "$out/$1-job.json"; then
+    echo "writes: $1: the Job of demo-data:verify could not be created" > "$out/$1.log"
+    verified=error
+    return 0
+  fi
   echo "writes: $1: demo-data:verify started at $(date -u +%H:%M:%S) UTC (at most $vf_deadline s)" >&2
   wait_job "$vf_job" < /dev/null || true
   kc logs "job/$vf_job" > "$out/$1.log" 2>&1 < /dev/null || true
@@ -237,10 +277,9 @@ k6_job() {
   kj_name="$1" kj_script="$2" kj_files="$3" kj_flags="$4"
   shift 4
   kj_job="$run-$kj_name"
-  rm -rf "$staging/load" && mkdir -p "$staging/load/lib"
-  cp "$repo"/load/lib/*.js "$staging/load/lib/"
-  for kj_file in $kj_files; do cp "$repo/load/$kj_file" "$staging/load/"; done
-  for kj_file in "$@"; do cp "$kj_file" "$staging/load/"; done
+  rm -rf "$staging/load" && mkdir -p "$staging/load/lib" && cp "$repo"/load/lib/*.js "$staging/load/lib/" || return 1
+  for kj_file in $kj_files; do cp "$repo/load/$kj_file" "$staging/load/" || return 1; done
+  for kj_file in "$@"; do cp "$kj_file" "$staging/load/" || return 1; done
   objects="$objects job/$kj_job configmap/$kj_job"
   {
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\n  labels: {app.kubernetes.io/name: perf-writes}\ndata:\n  run.sh: |\n' "$kj_job"
@@ -248,11 +287,11 @@ k6_job() {
     printf '  lib.sh: |\n'
     sed 's/^/    /' "$here/measure-lib.sh"
     printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$staging" load | base64 | tr -d '\n')"
-  } | kc apply -f - > /dev/null
+  } | kc apply -f - > /dev/null || return 1
   # shellcheck disable=SC2086 # the flags are words
   kc create job "$kj_job" --from=cronjob/load --dry-run=client -o json < /dev/null |
-    py scripts/writes_check.py k6-job --name "$kj_job" --config "$kj_job" $kj_flags > "$out/$kj_name-job.json"
-  kc create -f - > /dev/null < "$out/$kj_name-job.json"
+    py scripts/writes_check.py k6-job --name "$kj_job" --config "$kj_job" $kj_flags > "$out/$kj_name-job.json" || return 1
+  kc create -f - > /dev/null < "$out/$kj_name-job.json" || return 1
   echo "writes: $kj_name: Job $kj_job started at $(date -u +%H:%M:%S) UTC" >&2
 }
 
@@ -273,7 +312,6 @@ pod_end() {
 # during <job>: what the target does while a Job of the token runs: deletes the Secret once the pod runs (the variable is in the
 # container from its start), and in z2 copies and checks the initial values before the pod may write.
 secret_gone=0
-gate=waiting
 during() {
   if uses_token && [ "$secret_gone" = 0 ]; then
     dr_phase="$(kc get pods -l "job-name=$1" -o jsonpath='{.items[0].status.phase}' 2> /dev/null < /dev/null || true)"
@@ -328,6 +366,8 @@ wait_k6() {
   fi
   [ "$wk_outcome" = succeeded ] || { fail_with "the Job $wk_job ended as '$wk_outcome' (log: $out/$1.log)"; return 1; }
   wk_problem="$(log_problem "$out/$1.log")" || { fail_with "the Job $wk_job is incomplete: $wk_problem (log: $out/$1.log)"; return 1; }
+  # Only the end of the log: what the run printed earlier (the ordered products of steady.js) is lost, so it is no result.
+  [ "$wk_copied" = 1 ] || { fail_with "the log of the Job $wk_job is not whole: kubectl logs keeps only its end (log: $out/$1.log)"; return 1; }
 }
 
 # verdict_of <file> <what>: the verdict of a result file of k6; a failure when it did not pass or is missing.
@@ -341,7 +381,9 @@ verdict_of() {
 }
 
 restore_hint() {
+  [ "$hinted" = 0 ] || return 0
   [ -s "$out/initial.json" ] || [ "$part" = restore ] || return 0
+  hinted=1
   echo "writes: the restore is not complete; the owner runs make -C infra/k8s writes-token, then make -C infra/k8s writes-restore WRITES_INITIAL=${WRITES_INITIAL:-$out/initial.json} WRITES_OUT=<a new directory> (after consent)" >&2
 }
 
@@ -375,12 +417,15 @@ case "$part" in
       echo '}'
       pod_end
     } > "$script"
-    k6_job z2 "$script" "writes.js writes-snapshot.js" "--deadline $timeout --token"
-    wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json" || true
+    if k6_job z2 "$script" "writes.js writes-snapshot.js" "--deadline $timeout --token"; then
+      wait_k6 z2 "$timeout" "/w/writes.json /w/restore.json" || true
+    else
+      fail_with "the Job z2 could not be created: nothing was written"
+    fi
     [ "$gate" = permitted ] || [ -n "$failures" ] || fail_with "the pod never wrote its initial values: nothing was written"
     if [ "$gate" = permitted ]; then
       verdict_of writes.json "writes (exit $(marker_exit "$out/z2.log" WRITES))" || true
-      verdict_of restore.json "restore" || restore_hint
+      if verdict_of restore.json "restore"; then restored=1; else restore_hint; fi
     fi
     ;;
   restore)
@@ -397,9 +442,12 @@ case "$part" in
       pod_end
     } > "$script"
     cp "$WRITES_INITIAL" "$staging/initial.json"
-    k6_job restore "$script" "writes-restore.js" "--deadline $timeout --token" "$staging/initial.json"
-    wait_k6 restore "$timeout" "/w/restore.json" || true
-    verdict_of restore.json "restore" || restore_hint
+    if k6_job restore "$script" "writes-restore.js" "--deadline $timeout --token" "$staging/initial.json"; then
+      wait_k6 restore "$timeout" "/w/restore.json" || true
+    else
+      fail_with "the Job restore could not be created"
+    fi
+    if verdict_of restore.json "restore"; then restored=1; else restore_hint; fi
     ;;
   z1)
     verify verify-before
@@ -417,8 +465,12 @@ case "$part" in
       pod_end
     } > "$script"
     # From here on orders exist: every check after runs whatever the run of k6 did.
-    k6_job steady "$script" "steady.js" "--deadline $((steady_seconds + 1800)) --out"
-    wait_k6 steady "$((steady_seconds + 1800))" "/out/steady.json" || true
+    if k6_job steady "$script" "steady.js" "--deadline $((steady_seconds + 1800)) --out"; then
+      wait_k6 steady "$((steady_seconds + 1800))" "/out/steady.json" || true
+    else
+      fail_with "the Job steady could not be created (the checks after the run still run)"
+    fi
+    touch "$out/steady.log"
     ordered_products "$out/steady.log" > "$out/ordered.txt" || true
     echo "writes: $(wc -l < "$out/ordered.txt" | tr -d ' ') ordered products" >&2
     verify verify-after "$expiry_wait"
@@ -442,9 +494,12 @@ case "$part" in
         echo '}'
         pod_end
       } > "$script"
-      k6_job index-check "$script" "index-check.js" "--deadline $((check_timeout + 1800))" "$out/ordered.txt"
-      wait_k6 index-check "$((check_timeout + 1800))" "/w/index-check.json" || true
-      verdict_of index-check.json "index check" || true
+      if k6_job index-check "$script" "index-check.js" "--deadline $((check_timeout + 1800))" "$out/ordered.txt"; then
+        wait_k6 index-check "$((check_timeout + 1800))" "/w/index-check.json" || true
+        verdict_of index-check.json "index check" || true
+      else
+        fail_with "the Job index-check could not be created"
+      fi
     else
       fail_with "no ordered product in the log of steady.js: the index check could not run"
     fi
