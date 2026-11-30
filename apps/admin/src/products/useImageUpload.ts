@@ -36,14 +36,35 @@ function tooLargeMessage(maxBytes: number): string {
   return `Plik jest za duży. Największy dopuszczalny rozmiar to ${megabytes.format(maxBytes / (1024 * 1024))} MB.`;
 }
 
-/** The largest file the API accepts, or null when it cannot be read (the API still refuses a larger file). */
+/** How long the uploads wait for the limit before the file goes to the API without the check. */
+export const LIMIT_TIMEOUT_MS = 10_000;
+
+/**
+ * The largest file the API accepts, or null when it cannot be read within `LIMIT_TIMEOUT_MS` (the API still refuses a
+ * larger file): a read that does not answer must not hold the queue of uploads.
+ */
 async function readMaxBytes(): Promise<number | null> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<null>((resolve) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(null);
+    }, LIMIT_TIMEOUT_MS);
+  });
+  const read = async (): Promise<number | null> => {
+    try {
+      const result = await getApiClient().GET("/api/v1/admin/product-images/limits", { signal: controller.signal });
+      const maxBytes = result.data?.maxBytes;
+      return typeof maxBytes === "number" && maxBytes > 0 ? maxBytes : null;
+    } catch {
+      return null;
+    }
+  };
   try {
-    const result = await getApiClient().GET("/api/v1/admin/product-images/limits");
-    const maxBytes = result.data?.maxBytes;
-    return typeof maxBytes === "number" && maxBytes > 0 ? maxBytes : null;
-  } catch {
-    return null;
+    return await Promise.race([read(), timeout]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -71,7 +92,7 @@ function failureMessage(status: number, body: unknown): string {
  * second time. Files that do not fit in the free slots (counting the ones still waiting or being sent) are not sent.
  * A file above the size limit of the API is refused without being sent: above the limit of the proxies the request
  * would be answered without CORS headers and the browser would hide the answer (#806). The limit is read from the API
- * once per form; when it cannot be read, the file is sent and the API decides.
+ * once per form (again after `abandon()`); when it cannot be read, the file is sent and the API decides.
  *
  * `abandon()` is for a form that moves to another product: it drops the queue and the list, and the answer of a file
  * that was already being sent is thrown away, so a stored image never reaches a form it was not sent for.
@@ -179,6 +200,7 @@ export function useImageUpload(images: Ref<FormImage[]>, defaultAlt: () => strin
 
   function abandon(): void {
     generation++;
+    maxBytes = null;
     queue.length = 0;
     files.clear();
     entries.value = [];

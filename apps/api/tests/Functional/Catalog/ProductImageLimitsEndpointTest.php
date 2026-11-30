@@ -79,14 +79,25 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
         $this->assertPrivateAndNotStored();
     }
 
-    public function testTheLimitIsBelowTheLimitsOfPhp(): void
+    public function testAFileAtTheLimitReachesTheControllerThroughPhpAndCaddy(): void
     {
-        // Above upload_max_filesize the API could not answer the file with its own Polish 422 detail.
+        // A file at the limit, with the multipart framing, must stay under upload_max_filesize, post_max_size and the
+        // request_body limit of the upload route in Caddy (the ingress has the same 71 MiB, checked by the chart
+        // tests): above them the panel would let through a file the API answers without its Polish 422 detail, or
+        // the proxy answers without CORS headers (#806).
         $body = $this->api('GET', self::PATH);
+        self::assertIsInt($body['maxBytes']);
+        $margin = 1024 * 1024;
 
         $ini = parse_ini_file(\dirname(__DIR__, 3).'/docker/php/conf.d/app.ini', scanner_mode: \INI_SCANNER_RAW);
         self::assertIsArray($ini);
-        self::assertIsInt($body['maxBytes']);
         self::assertLessThanOrEqual(ini_parse_quantity(self::string($ini['upload_max_filesize'])), $body['maxBytes']);
+        self::assertLessThanOrEqual(ini_parse_quantity(self::string($ini['post_max_size'])), $body['maxBytes'] + $margin);
+
+        $caddy = (string) file_get_contents(\dirname(__DIR__, 3).'/docker/frankenphp/Caddyfile');
+        preg_match_all('/^\s*max_size\s+(\d+)MiB\s*$/m', $caddy, $sizes);
+        $largest = array_map(intval(...), $sizes[1]);
+        self::assertNotSame([], $largest, 'the Caddyfile has no request_body max_size in MiB');
+        self::assertLessThanOrEqual(max($largest) * 1024 * 1024, $body['maxBytes'] + $margin);
     }
 }

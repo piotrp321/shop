@@ -1,8 +1,8 @@
 import { flushPromises } from "@vue/test-utils";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ref } from "vue";
 import type { components } from "@/api/schema";
-import { type FormImage, MAX_IMAGES, useImageUpload } from "@/products/useImageUpload";
+import { type FormImage, LIMIT_TIMEOUT_MS, MAX_IMAGES, useImageUpload } from "@/products/useImageUpload";
 
 type ImageUpload = components["schemas"]["ImageUploadResponse"];
 
@@ -326,7 +326,53 @@ describe("useImageUpload", () => {
       await flushPromises();
 
       expect(mocks.get).toHaveBeenCalledTimes(1);
-      expect(mocks.get).toHaveBeenCalledWith(LIMITS);
+      expect(mocks.get).toHaveBeenCalledWith(LIMITS, expect.objectContaining({ signal: expect.any(AbortSignal) }));
+    });
+
+    it("reads the limit again for a form that moved to another product", async () => {
+      const { upload } = setup();
+      mocks.post.mockImplementation(async () => created(`originals/${mocks.post.mock.calls.length}.jpg`));
+
+      upload.addFiles([file("a.jpg")]);
+      await flushPromises();
+      upload.abandon();
+      upload.addFiles([file("b.jpg")]);
+      await flushPromises();
+
+      expect(mocks.get).toHaveBeenCalledTimes(2);
+    });
+
+    describe("a read of the limit that does not answer", () => {
+      afterEach(() => {
+        vi.useRealTimers();
+      });
+
+      it("holds the file only until the timeout, then sends it, aborts the read and asks again with the next file", async () => {
+        vi.useFakeTimers();
+        const { upload } = setup();
+        let signal: AbortSignal | undefined;
+        mocks.get.mockImplementationOnce((_path: string, init: { signal: AbortSignal }) => {
+          signal = init.signal;
+          return new Promise(() => {});
+        });
+        mocks.post.mockImplementation(async () => created(`originals/${mocks.post.mock.calls.length}.jpg`));
+
+        upload.addFiles([sized("a.jpg", 3 * MIB)]);
+        await vi.advanceTimersByTimeAsync(LIMIT_TIMEOUT_MS - 1);
+        expect(mocks.post).not.toHaveBeenCalled();
+        expect(statuses(upload)).toEqual([["a.jpg", "uploading"]]);
+
+        await vi.advanceTimersByTimeAsync(1);
+        expect(signal?.aborted).toBe(true);
+        expect(mocks.post).toHaveBeenCalledTimes(1);
+        expect(statuses(upload)).toEqual([["a.jpg", "done"]]);
+
+        mocks.get.mockResolvedValue(limit(2 * MIB));
+        upload.addFiles([sized("b.jpg", 3 * MIB)]);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mocks.get).toHaveBeenCalledTimes(2);
+        expect(statuses(upload)).toEqual([["b.jpg", "failed"]]);
+      });
     });
 
     it("shows the limit of 64 MB in whole megabytes", async () => {
