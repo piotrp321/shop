@@ -105,6 +105,7 @@ resources:
   workerCommands: { requests: { cpu: 20m, memory: 64Mi } }
   workerIndexing: { requests: { cpu: 50m, memory: 128Mi } }
   store: { requests: { cpu: 50m, memory: 128Mi } }
+  storeCheckout: { requests: { cpu: 20m, memory: 64Mi } }
   admin: { requests: { cpu: 10m, memory: 16Mi } }
   imgproxy: { requests: { cpu: 20m, memory: 64Mi } }
   varnish: { requests: { cpu: 10m, memory: 32Mi } }

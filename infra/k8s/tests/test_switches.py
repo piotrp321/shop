@@ -42,17 +42,22 @@ def secret_ref(entry):
     return entry.get("valueFrom", {}).get("secretKeyRef")
 
 
+STORE_DEPLOYMENTS = ("store", "store-checkout")
+
+
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
+        # Both Deployments of the store image: `/api/site`, which reads them, is served by store-checkout (overload-protection R6).
         for case, (demo, accounts, _, _) in SWITCHES.items():
-            env = env_of(containers(by_logical(case, "Deployment")["store"])[0])
-            self.assertEqual(str(demo).lower(), env.get("STORE_DEMO_NOTICE"), case)
-            self.assertEqual(str(accounts).lower(), env.get("STORE_CUSTOMER_ACCOUNTS"), case)
+            for deployment in STORE_DEPLOYMENTS:
+                env = env_of(containers(by_logical(case, "Deployment")[deployment])[0])
+                self.assertEqual(str(demo).lower(), env.get("STORE_DEMO_NOTICE"), f"{case} {deployment}")
+                self.assertEqual(str(accounts).lower(), env.get("STORE_CUSTOMER_ACCOUNTS"), f"{case} {deployment}")
 
     def test_the_switches_of_the_store_reach_no_other_workload(self):
         for case in SWITCHES:
             for doc in of_kind(case, *WORKLOADS):
-                if logical(doc) == "store":
+                if logical(doc) in STORE_DEPLOYMENTS:
                     continue
                 for container in all_containers(doc):
                     env = env_of(container)

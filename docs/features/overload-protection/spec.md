@@ -255,6 +255,20 @@ płatności demo.
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
+- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m, `store-checkout` 100m. Scenariusz wdrożenia
+  fali 1 w teście budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) ma dziś równo 8 vCPU węzła,
+  więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
+  request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
+- **Rewalidacja.** API woła `POST /api/revalidate` tylko na `store`. Jedyna strona ISR na `store-checkout` to `/cart`
+  (menu z drzewa kategorii, `revalidate = 60`): HTML z buildu nie ma menu, a strona starsza niż minuta jest podawana
+  od razu i renderowana ponownie w tle, więc menu pojawia się wkrótce po starcie, a zmiana kategorii dochodzi do niego
+  po minucie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne. Strona 404 adresów kierowanych do
+  `store-checkout` (np. `/checkout/<coś>`) nie dostaje rewalidacji tagu `catalog` i zostaje bez menu (rzadki adres,
+  przyjęte).
+- **Compose.** Usługa `store-checkout` startuje tylko z profilem `checkout` i tylko przy `STORE_MODE=production`:
+  uruchamia `next start` na buildzie `store` (dwa `next dev` albo `next build` na jednym `.next` nadpisywałyby się), bez
+  portu na hoście. Compose nie ma routera, więc przeglądarka i E2E używają `store`; skrypty k6 kierują trasy kasy pod
+  `CHECKOUT_URL` (`http://store-checkout:3000`) według tej samej listy ścieżek co ingress.
 - **Pliki statyczne przy wdrożeniu.**
   - Nazwy paczek `/_next/static` zawierają skrót treści, a każdy pod ma tylko paczki swojej budowy.
   - Dziś, przy jednym Deploymencie (`maxSurge: 1`), stary i nowy pod są przez chwilę w tej samej usłudze. Strona
@@ -276,8 +290,8 @@ płatności demo.
   - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
     przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
-- Alert `CatalogDegraded` (warning): zdarzenia powyżej progu przez 5 min. Reguła idzie istniejącą synchronizacją;
-  jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.
+- Alert `CatalogDegraded` (warning, zdarzenia powyżej progu przez 5 min) jest poza tym epikiem (#1034): synchronizacja
+  reguł przyjmuje tylko PromQL, a licznik zdarzeń z logów w Alloy da się sprawdzić dopiero na serwerze.
 
 ### Odrzucone po pomiarach i przeglądzie
 
@@ -384,7 +398,7 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
   - render strony i znacznik;
   - limit czasu tylko dla `API_CATALOG_URL`.
 - Panel: komunikat przeciążenia w `aria-live` i ponowienie.
-- Chart: reguły Traefika `store-checkout` (render i test szablonu), reguła `CatalogDegraded`.
+- Chart: reguły Traefika `store-checkout` (render i test szablonu).
 
 ## Ryzyka
 
@@ -408,5 +422,5 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - komentarze `Caddyfile`;
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
-- runbook `infra/k8s/README.md` (alert, zapytania);
+- runbook `infra/k8s/README.md` (zapytania);
 - `docs/features/performance-program/plan.md` („Status”).

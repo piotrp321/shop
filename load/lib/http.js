@@ -1,6 +1,6 @@
 import http from 'k6/http';
 import exec from 'k6/execution';
-import { apiHost, apiUrl, storeHost, storeOrigin, storeUrl } from './config.js';
+import { CHECKOUT_PATHS, apiHost, apiUrl, checkoutUrl, storeHost, storeOrigin, storeUrl } from './config.js';
 import { record } from './metrics.js';
 
 // The options every script shares. The url tag is left out of the system tags: /p/<slug> has a value per product.
@@ -40,7 +40,7 @@ export function newContext(pool, step) {
 const secureCookiesOverPlainHttp = storeUrl.startsWith('http:') && storeOrigin.startsWith('https:');
 
 // Puts the cookies of an answer of the store into the jar of the iteration without Secure, so that the next request sends them back.
-function keepSecureCookies(res, jar) {
+function keepSecureCookies(res, jar, base) {
   if (!secureCookiesOverPlainHttp) {
     return;
   }
@@ -51,7 +51,7 @@ function keepSecureCookies(res, jar) {
         if (cookie.max_age > 0) {
           options.max_age = cookie.max_age;
         }
-        jar.set(storeUrl, cookie.name, cookie.value, options);
+        jar.set(base, cookie.name, cookie.value, options);
       }
     }
   }
@@ -74,19 +74,26 @@ function send(method, base, host, ctx, path, flow, kind, body, extra) {
   const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}` }, timeout: '60s' };
   const res = method === 'GET' ? http.get(base + path, params) : http.post(base + path, body, params);
   record(res, tags);
-  keepSecureCookies(res, ctx.jar);
+  keepSecureCookies(res, ctx.jar, base);
   return res;
+}
+
+// The server of the store that answers a path: a prefix of CHECKOUT_PATHS (as a Prefix path of the ingress matches it: the
+// path itself or the path followed by `/` or `?`) goes to CHECKOUT_URL.
+export function storeBaseFor(path) {
+  const checkout = CHECKOUT_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`) || path.startsWith(`${prefix}?`));
+  return checkout ? checkoutUrl : storeUrl;
 }
 
 // A page or an endpoint of the store, as the browser asks for it.
 export function storeGet(ctx, path, flow, kind) {
-  return send('GET', storeUrl, storeHost, ctx, path, flow, kind, null, { Accept: 'text/html,application/xhtml+xml,application/json' });
+  return send('GET', storeBaseFor(path), storeHost, ctx, path, flow, kind, null, { Accept: 'text/html,application/xhtml+xml,application/json' });
 }
 
 // A write of the BFF of the store: JSON with the Origin of the store (it refuses any other).
 export function storePost(ctx, path, flow, kind, payload, extra) {
   const headers = { 'Content-Type': 'application/json', Origin: storeOrigin, ...extra };
-  return send('POST', storeUrl, storeHost, ctx, path, flow, kind, JSON.stringify(payload), headers);
+  return send('POST', storeBaseFor(path), storeHost, ctx, path, flow, kind, JSON.stringify(payload), headers);
 }
 
 function apiRequest(path) {
