@@ -32,12 +32,13 @@ def fail(message):
 
 
 def epoch(stamp):
-    # k6 writes RFC 3339 with nanoseconds and an offset; Python reads at most microseconds.
+    # k6 writes RFC 3339 with up to nine digits of the second (trailing zeros dropped) and an offset; the Python of the host
+    # (3.9) reads exactly three or six.
     head, _, rest = stamp.partition(".")
     if rest:
-        digits = "".join(c for c in rest if c.isdigit())
+        digits = rest[: len(rest) - len(rest.lstrip("0123456789"))]
         zone = rest[len(digits):]
-        stamp = f"{head}.{digits[:6]}{zone}"
+        stamp = f"{head}.{digits[:6].ljust(6, '0')}{zone}"
     return datetime.fromisoformat(stamp.replace("Z", "+00:00")).timestamp()
 
 

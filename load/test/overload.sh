@@ -70,6 +70,13 @@ expect "report: the fault figures" 0 '"listings_after_grace": 2, "listings_after
 expect "report: the order of the fault and its network error" 0 '"checkout": {"requests": 2, "p95_ms": 900, "max_ms": 900, "errors_5xx_or_network": 1}' -- python3 -I "$load/overload_report.py" "$work/points.json" "$work/events.json"
 expect "report: a bucket of the fault" 0 '    10 |    2   5000   5000   0 |    5     50     50   0 | -                      | unavailable 1' -- python3 -I "$load/overload_report.py" "$work/points.json" "$work/events.json"
 expect "report: a request of another name is not counted" 0 '"listing": {"requests": 6, "p95_ms": 5000, "max_ms": 5000, "errors_5xx_or_network": 0}' -- python3 -I "$load/overload_report.py" "$work/points.json" "$work/events.json"
+# k6 drops the trailing zeros of the second: 5 digits and an offset, or none at all.
+expect "report: the times of k6 with 5 digits, none and an offset" 0 "[1.5, 2.0, 3.0]" -- python3 -I -c "
+import sys
+sys.path.insert(0, '$load')
+import overload_report as r
+base = r.epoch('2026-12-01T08:41:41+00:00')
+print([round(r.epoch(t) - base, 3) for t in ('2026-12-01T08:41:42.5+00:00', '2026-12-01T08:41:43Z', '2026-12-01T09:41:44.000000123+01:00')])"
 expect "report: no points file" 2 "cannot read the points" -- python3 -I "$load/overload_report.py" "$work/none.json" "$work/events.json"
 : > "$work/empty.json"
 expect "report: no point of a request" 2 "has no point of a request" -- python3 -I "$load/overload_report.py" "$work/empty.json" "$work/events.json"
