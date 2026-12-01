@@ -12,7 +12,7 @@ WORKLOADS = ("Deployment", "StatefulSet", "Job", "CronJob")
 JOBS = ("garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill")
 # The revision and the digests of the images built by us that scripts/render.sh passes to the prod cases (ci: no digests).
 REVISION = "0123456789abcdef0123456789abcdef01234567"
-DIGESTS = {app: "sha256:" + letter * 64 for app, letter in (("api", "a"), ("store", "b"), ("admin", "c"), ("elasticsearch", "d"))}
+DIGESTS = {app: "sha256:" + letter * 64 for app, letter in (("api", "a"), ("store", "b"), ("admin", "c"), ("elasticsearch", "d"), ("profiler", "e"))}
 DIGEST = r"@sha256:[0-9a-f]{64}"
 
 _cache = {}

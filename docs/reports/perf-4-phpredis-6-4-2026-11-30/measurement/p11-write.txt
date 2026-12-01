@@ -1,0 +1,8 @@
+17:34:36 warm: 201 redis: id=2423468 age=0 
+17:34:41 round 1: killed request -> 500, fatal_in_log=2, redis after: id=2423468 age=5 
+17:34:41 round 1: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423468 age=6   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+17:34:47 round 2: killed request -> 500, fatal_in_log=2, redis after: id=2423468 age=11 
+17:34:47 round 2: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423468 age=12   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+17:34:53 round 3: killed request -> 500, fatal_in_log=2, redis after: id=2423468 age=17 
+17:34:53 round 3: next 31 creations from one address (same thread):  30 201 1 429   redis: id=2423468 age=18   warnings=2 status=running restarts=0 exit=0 oom=false heap=0
+{"level":"error","ts":1796056480.4682536,"logger":"http.handlers.php","msg":"PHP Fatal error:  Maximum execution time of 1 second exceeded in /app/vendor/symfony/lock/Store/RedisStore.php on line 238\nStack trace:\n#0 /app/vendor/symfony/lock/Store/RedisStore.php(238): Redis->evalsha()\n#1 /app/vendor/symfony/lock/Store/RedisStore.php(333): Symfony\\Component\\Lock\\Store\\RedisStore->evaluate()\n#2 /app/vendor/symfony/lock/Store/RedisStore.php(62): Symfony\\Component\\Lock\\Store\\RedisStore->getNowCode()\n#3 /app/vendor/symfony/lock/Lock.php(85): Symfony\\Component\\Lock\\Store\\RedisStore->

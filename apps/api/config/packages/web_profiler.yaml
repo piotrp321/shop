@@ -1,0 +1,29 @@
+# Symfony Profiler for the diagnosis of single requests (docs/features/performance-program/plan.md, "Proces"): never on
+# by default. A request is profiled only when it carries the query parameter `_profile` (any value), so the requests
+# around it pay nothing for the collectors; the profiles are read at /_profiler. Two environments have it: `dev` (the
+# local stack) and `profiler`, the configuration of `prod` with the profiler, run only by the Deployment `api-profiler`
+# of the cluster (no ingress, port-forward only; infra/k8s/CLAUDE.md). The profiles hold the headers of the request,
+# the bearer token included, and the serialized responses (the environment of the process, with the secrets of the pod, is
+# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay 48 h on the volume of that pod,
+# which nobody else reads.
+when@dev:
+    framework:
+        profiler:
+            collect: false
+            collect_parameter: _profile
+            collect_serializer_data: true
+    web_profiler:
+        toolbar: false
+
+when@profiler:
+    parameters:
+        env(PROFILER_DIR): '%kernel.project_dir%/var/profiler'
+    web_profiler:
+        toolbar: false
+    framework:
+        profiler:
+            collect: false
+            collect_parameter: _profile
+            collect_serializer_data: true
+            # A volume of its own in the cluster (PROFILER_DIR), kept 48 h (infra/k8s/scripts/profiler.sh).
+            dsn: 'file:%env(PROFILER_DIR)%'

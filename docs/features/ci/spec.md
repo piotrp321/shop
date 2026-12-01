@@ -142,6 +142,8 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 ## Hotfix i synchronizacja
 
 Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
+PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
+merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
 Gałąź `main` nie może być głową PR do `develop`: wymóg aktualności wymaga, żeby głowa zawierała czubek `develop`.
 
 ```bash
@@ -165,6 +167,24 @@ właściciela jak każdy merge.
 Job `ci-report` zapisuje w podsumowaniu przebiegu czasy jobów i kroków oraz porównanie z medianą ostatnich pełnych
 przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach nie jest pomiarem wydajności.
 
+Job `ci-report` (`.github/scripts/ci-budget.py`, testy `test_ci_budget.sh`) jest niewymaganym jobem z `needs: [checks, e2e]`
+i `if: always()`; nie wpływa na `checks` ani `e2e` i w trybie raportu nigdy nie kończy się błędem. Dane bierze z GitHub
+Actions API (czasy jobów bieżącego przebiegu i ostatnich 10 pełnych przebiegów `main`) i z `ci-timings`; budżety są
+w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podnosi. Bramki blokującej nie ma.
+
+## Zestawy poza standardowym CI
+
+- **Pełne testy generatora demo-data** (zestawy `demo-data` i `demo-data-orders`) nie biegną w standardowym CI, tylko
+  w `deploy.yml` przed wdrożeniem (job `deploy` ich wymaga) i na żądanie (`demo-data.yml`, `workflow_dispatch`). Standardowe
+  CI uruchamia smoke (grupa `demo-data-smoke`). Workflow nie nazywa jobów `checks` ani `e2e`. Regresja generatora spoza
+  smoke wychodzi dopiero przed wdrożeniem albo przed `generate` (przyjęte ryzyko).
+- **`make -C infra/k8s generate`** wymaga pozytywnej weryfikacji pełnych zestawów dla rewizji wdrożonej na serwerze:
+  `.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko, gdy w jakimkolwiek przebiegu Actions tej rewizji oba joby
+  zakończyły się sukcesem; brak sieci albo błąd `gh` to odmowa. Lokalny `make seed-scale` niczego nie weryfikuje.
+- **Lighthouse i `check-isr-memory-cache`** biegną w `store-checks.yml` (`workflow_call` z `deploy.yml`, od którego zależy
+  `deploy`, i `workflow_dispatch`), na stosie z buildem produkcyjnym. K6 smoke, trasy robots i sitemap, testy
+  `init-env.sh` i audyty zależności zostają w standardowym CI.
+
 ## Wymagania i sprawdzenie
 
 | # | Wymaganie | Czym sprawdzane |
@@ -178,12 +198,16 @@ przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
 | C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C10 | `ci.yml` nie ma wyzwalacza dla `epic/*` (PR tylko do `main` i `develop`, push tylko na `main`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
 
-Tych zachowań nie dowodzi test lokalny; potwierdza je pierwszy PR do `develop` i pierwsza promocja (`plan.md`):
+Potwierdzone na prawdziwych przebiegach: `quick` nie robi nic na szkicu (job `draft (no CI)`) i biegnie po `gh pr ready`;
+PR do `develop` ma wynik `quick` z części szybkiej; push na `main` z potwierdzonym drzewem nie uruchamia testów ponownie;
+odczyt artefaktów i przebiegów w `ci.yml` i `deploy.yml` działa z uprawnieniami tokenu przebiegu.
 
-- check `quick` nie pojawia się na szkicu i pojawia po `gh pr ready`;
-- uprawnienia tokenu przebiegu wystarczają do odczytu artefaktów i przebiegów w `ci.yml` i `deploy.yml`;
+Czeka na pierwszą promocję (kandydat `promote/<data>` → `main` merge commitem):
+
 - drzewo merge commita promocji jest równe drzewu testowanemu w PR, a przebieg na `main` kończy się bez testów;
-- artefakt potwierdzenia jest dostępny przez czas retencji dłuższy niż odstęp między promocją i wdrożeniem.
+- artefakt potwierdzenia jest dostępny przez czas retencji dłuższy niż odstęp między promocją i wdrożeniem;
+- próba czerwonego kandydata na gałęzi testowej (PR zamknięty bez merge'a) i synchronizacja `main` → `develop`.

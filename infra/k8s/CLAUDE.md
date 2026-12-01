@@ -18,7 +18,7 @@ serwera” i „Smoke test i check”).
   w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`
   (`.github/scripts/scope.sh --k8s`), zawsze przed wdrożeniem z `main` (job `k8s-check` w `deploy.yml`, którego wymaga
   `deploy`) i lokalnie w głównym `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc
-  `checks` swojego PR; zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka
+  lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`); zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka
   `infra/k8s/**` ani workflowów, wychodzi dopiero przed wdrożeniem, które wtedy się nie odbywa.
   Nowy sekret (klucz w `infra/scripts/init-env.sh`) trafia do szablonu sekretu chartu i, gdy w repo jest certyfikat Sealed Secrets,
   zaszyfrowany `make -C infra/k8s seal-secrets` do `environments/prod/secrets/` w tym samym PR (pilnuje tego `check`). Zmiana wersji
@@ -28,7 +28,7 @@ serwera” i „Smoke test i check”).
   ręcznej. `check` tego nie porównuje z rejestrem (tagi są zmienne, a rejestr bywa niedostępny): sprawdza tylko równość
   tagów i format digestu.
 - PR Dependabota (cotygodniowe, zgrupowane aktualizacje obrazów: `.github/dependabot.yml`), który zmienia obraz
-  w compose, nie przechodzi `checks`, dopóki chart nie ma tego samego tagu i digestu: sesja uzupełnia `images.*`
+  w compose, przechodzi `quick` (PR celuje w `develop`), ale nie przejdzie `checks` kandydata, dopóki chart nie ma tego samego tagu i digestu: sesja uzupełnia `images.*`
   w `charts/shop/values.yaml` na polecenie użytkownika. Obraz Playwrighta (`e2e/Dockerfile`) nie jest aktualizowany
   przez Dependabota: jego wersja musi być równa `@playwright/test` z `e2e/package.json`, więc zmienia się je razem,
   ręcznie. Treść takiego PR agent czyta przez bramkę `tools/agent-security/github_trust.py`. Dwa wyjątki od
@@ -45,8 +45,9 @@ serwera” i „Smoke test i check”).
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
   `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
   na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
-  i `RespectIgnoreDifferences` aplikacji `shop`, jedyny taki wyjątek), a `workers.indexing.replicas` działa tylko przy
-  zakładaniu Deploymentu. Każde inne pole i każdy inny Deployment Argo CD przywraca z gita. Wdrożenie, które obniża
+  i `RespectIgnoreDifferences` aplikacji `shop`), a `workers.indexing.replicas` działa tylko przy
+  zakładaniu Deploymentu. Drugi i ostatni taki wyjątek to repliki diagnostycznego `api-profiler` (0 albo 1, cel
+  `profiler`). Każde inne pole i każdy inny Deployment Argo CD przywraca z gita. Wdrożenie, które obniża
   `workers.indexing.maxReplicas` albo zasoby czy budżet workera, poprzedza zmniejszenie replik (`indexing-scale REPLICAS=<najwyżej
   nowe maksimum>`, po zgodzie): po wdrożeniu repliki ponad maksimum zostają w klastrze (pilnuje tego alert
   `IndexingReplicasAboveMaximum`, ostrzega `status`).
@@ -104,6 +105,11 @@ serwera” i „Smoke test i check”).
   zgodzie.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
     zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
+    cele diagnostyki programu PERF przez `KUBE_DIR` (`profiler ON=1|0` i `profiler-forward`: API z Symfony Profilerem
+    i SPX bez ruchu sklepu, tylko przez port-forward; `node-inspect`: inspektor Node w działającym podzie sklepu;
+    `search-slowlog ON=1|0`: slowlog indeksu produktów do Loki, wyłączany na koniec okna; `pg-top RESET=1`: zeruje
+    statystyki `pg_stat_statements`; zgoda na okno pomiarowe, która je nazywa, obejmuje wszystkie użycia w tym oknie;
+    żadnego nie używa się w przebiegu akceptacyjnym),
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
@@ -121,7 +127,7 @@ serwera” i „Smoke test i check”).
     (409 `search-rebuild-running`); wdrożenie zgodne w trakcie przebudowy przechodzi (`setup` Joba `migrate` nic nie
     zmienia), niezgodne (inna definicja indeksu albo format dokumentu) odmawia w `setup`; agent nie uruchamia `reindex`
     w trakcie wdrożenia (runbook), a liczbę konsumentów zmienia `indexing-scale`; zgoda nazywa operację i host).
-  - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`) i `backups` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
+  - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`), `backups` i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.
@@ -134,7 +140,8 @@ serwera” i „Smoke test i check”).
     ponowienie nie należy do `rerun`. Odtworzenie ponawia `make restore` (po zgodzie), dane generatora `make generate`
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
-- Te osiem (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`) i `kubeconfig` (cele, które zapisują albo montują
+- Te osiem (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`), cele diagnostyki
+  (`profiler`, `profiler-forward`, `node-inspect`, `search-slowlog`, `pg-top`) i `kubeconfig` (cele, które zapisują albo montują
   `KUBE_DIR`, czyli kubeconfig produkcji) wołają w Makefile najpierw `scripts/ao-guard.sh` i odmawiają (kod różny od 0,
   bez zmian), gdy działa AO albo żywy wykonawca; błąd `ps` też jest odmową, a żadna zmienna nie wyłącza sprawdzenia.
   Skrypty `rerun.sh`, `create-admin.sh`, `restore.sh`, `backups.sh`, `generate.sh`, `open.sh`, `reindex.sh` i `measure.sh` same go nie wołają, bo
@@ -142,7 +149,8 @@ serwera” i „Smoke test i check”).
   dopisuje bezwzględną ścieżkę `KUBE_DIR` do rejestru `~/.local/state/shop-ops/kube-dirs`.
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
   odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
-  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex` i `measure`;
+  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`
+  i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
   użytkownika” wykonuje dopiero po zgodzie w rozmowie, a oznaczone „użytkownik” (zakupy, konta zewnętrzne, wartości

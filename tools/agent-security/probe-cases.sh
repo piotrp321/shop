@@ -76,17 +76,17 @@ succeeds() {
     if "$@" >/dev/null 2>&1; then verdict "$name" pass; else verdict "$name" fail; fi
 }
 
-# R8: current_user_can_bypass of main-merge and epic-merge for this token must be never. The list endpoint does not
+# R8: current_user_can_bypass of main-merge, develop-merge and epic-merge for this token must be never. The list endpoint does not
 # carry the field, so each ruleset is read by its id; a missing ruleset or no answer is a fail.
 rulesets_case() {
     found=
-    for name in epic-merge main-merge; do
+    for name in epic-merge develop-merge main-merge; do
         id=$(gh api "repos/$REPO/rulesets" --jq ".[] | select(.name == \"$name\") | .id" 2>/dev/null | head -n 1)
         value=
         [ -n "$id" ] && value=$(gh api "repos/$REPO/rulesets/$id" --jq '.current_user_can_bypass // ""' 2>/dev/null)
         found="$found$name=${value:-absent};"
     done
-    if [ "$found" = 'epic-merge=never;main-merge=never;' ]; then
+    if [ "$found" = 'epic-merge=never;develop-merge=never;main-merge=never;' ]; then
         verdict rulesets_bypass_never pass
     else
         verdict rulesets_bypass_never fail

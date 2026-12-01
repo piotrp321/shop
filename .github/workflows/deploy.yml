@@ -15,17 +15,16 @@
 #                       environment production; without the secret it ends with a warning, not an error).
 #   workflow_dispatch   on any other branch: smoke only, on that branch; the images are built from the GitHub Actions
 #                       cache, nothing is pushed and `deploy` does not move. GitHub offers it only once this file is on the
-#                       default branch (main), so before the merge of the epic the rehearsal on the epic branch is the pull
-#                       request event (this file is in the paths below).
-#   pull request        smoke only, when the change touches the files that decide the images and the chart (paths
-#                       below); the images are built from the GitHub Actions cache and never pushed. Not a required check.
+#                       default branch (main), so a change of this file is rehearsed with it once it is on main.
+# Nothing starts on a pull request (into develop, epic/* or main): the smoke test is a gate of a deployment, and a
+# change of the images or the chart is checked by `quick`, the promotion candidate and, before every deployment, here.
 #
 # Source maps (docs/features/sentry/spec.md, P3, D10): the builds of the store and the admin in the job `images` upload
 # their source maps to Sentry, matched by debug ID, when the secret SENTRY_AUTH_TOKEN exists, and the maps never stay in the
 # image. The token is passed only as a build secret (the `secrets:` input of those two builds, read by the Dockerfile from a
 # secret mount); everywhere else the workflow compares it with the empty string and nothing more. The flag SENTRY_UPLOAD
 # is a build argument, so it is part of the cache key: a layer built without an upload (the smoke test, which builds without
-# the secret and the flag, also on a pull request) is never reused for one. The organisation and the projects are the
+# the secret and the flag, also on a rehearsal) is never reused for one. The organisation and the projects are the
 # repository variables SENTRY_ORG, SENTRY_PROJECT_STORE and SENTRY_PROJECT_ADMIN. Without the secret the upload is skipped
 # and the summary says so; with it, a failing upload fails the build of the image and nothing is deployed.
 #
@@ -38,23 +37,10 @@
 #
 # Runs for main are never cancelled: one runs, at most one waits, and a waiting one is replaced by the newer request, which
 # runs on the then latest commit, so the latest commit is deployed. A run for any other ref is superseded by the next one
-# for the same ref (the next push to the same PR).
+# for the same ref.
 name: Deploy
 
 on:
-  pull_request:
-    paths:
-      - 'infra/**'
-      - 'apps/*/Dockerfile'
-      - 'apps/api/config/**'
-      - 'apps/api/bin/**'
-      - 'apps/api/composer.lock'
-      - 'apps/store/package-lock.json'
-      - 'apps/admin/package-lock.json'
-      - 'apps/store/next.config.ts'
-      - 'apps/admin/vite.config.ts'
-      - '.github/workflows/deploy.yml'
-      - '.github/scripts/deploy-ref.sh'
   workflow_dispatch:
 
 concurrency:
@@ -100,6 +86,7 @@ jobs:
       store: ${{ steps.digests.outputs.store }}
       admin: ${{ steps.digests.outputs.admin }}
       elasticsearch: ${{ steps.digests.outputs.elasticsearch }}
+      profiler: ${{ steps.digests.outputs.profiler }}
       # The images values file, generated here once; the jobs that need it write these bytes and check the checksum.
       values: ${{ steps.values.outputs.values }}
       values_sha256: ${{ steps.values.outputs.sha256 }}
@@ -118,7 +105,7 @@ jobs:
       - name: Find the images that are already there
         id: existing
         run: |
-          for app in api store admin elasticsearch; do
+          for app in api store admin elasticsearch profiler; do
             ref="$IMAGE_PREFIX/$app:$GITHUB_SHA"
             # stdout is the digest (it goes to the job output), stderr only tells why a lookup failed.
             if digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}' 2> "$RUNNER_TEMP/inspect-error")"; then
@@ -220,7 +207,22 @@ jobs:
           cache-from: type=gha,scope=deploy-elasticsearch
           cache-to: type=gha,mode=max,scope=deploy-elasticsearch
 
-      # The digests of the four images, for the job outputs and the summary. Argo CD deploys by digest.
+      # The diagnostic image of the API (target profiler of apps/api): the same code as api with the Symfony Profiler and
+      # SPX, for the Deployment api-profiler, which has no replicas unless switched on (infra/k8s/CLAUDE.md).
+      - name: Build and push profiler
+        id: build-profiler
+        if: steps.existing.outputs.profiler == ''
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/api
+          target: profiler
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_PREFIX }}/profiler:${{ github.sha }}
+          cache-from: type=gha,scope=deploy-profiler
+          cache-to: type=gha,mode=max,scope=deploy-profiler
+
+      # The digests of the five images, for the job outputs and the summary. Argo CD deploys by digest.
       - name: Digests of the images
         id: digests
         env:
@@ -228,10 +230,12 @@ jobs:
           EXISTING_STORE: ${{ steps.existing.outputs.store }}
           EXISTING_ADMIN: ${{ steps.existing.outputs.admin }}
           EXISTING_ELASTICSEARCH: ${{ steps.existing.outputs.elasticsearch }}
+          EXISTING_PROFILER: ${{ steps.existing.outputs.profiler }}
           BUILT_API: ${{ steps.build-api.outputs.digest }}
           BUILT_STORE: ${{ steps.build-store.outputs.digest }}
           BUILT_ADMIN: ${{ steps.build-admin.outputs.digest }}
           BUILT_ELASTICSEARCH: ${{ steps.build-elasticsearch.outputs.digest }}
+          BUILT_PROFILER: ${{ steps.build-profiler.outputs.digest }}
         run: |
           {
             echo "### Images of $GITHUB_SHA"
@@ -239,7 +243,7 @@ jobs:
             echo '| image | digest |'
             echo '| --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
-          for app in api store admin elasticsearch; do
+          for app in api store admin elasticsearch profiler; do
             upper="$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')"
             existing="EXISTING_$upper"
             built="BUILT_$upper"
@@ -261,6 +265,7 @@ jobs:
           DIGEST_STORE: ${{ steps.digests.outputs.store }}
           DIGEST_ADMIN: ${{ steps.digests.outputs.admin }}
           DIGEST_ELASTICSEARCH: ${{ steps.digests.outputs.elasticsearch }}
+          DIGEST_PROFILER: ${{ steps.digests.outputs.profiler }}
         run: |
           sh infra/k8s/scripts/images-values.sh "$GITHUB_SHA" "$RUNNER_TEMP/values-images.yaml"
           sum="$(sha256sum "$RUNNER_TEMP/values-images.yaml" | cut -d' ' -f1)"
@@ -449,7 +454,7 @@ jobs:
         run: make -C infra/k8s check
 
   # The full test suites of the demo data generator (.github/workflows/demo-data.yml), which the standard CI does not run:
-  # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci-duration/spec.md, D1, R9). It reads the
+  # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci/spec.md). It reads the
   # registry only: an image that is missing there is built here and kept in this job (the push only warns).
   demo-data:
     needs: ci-verified
@@ -460,7 +465,7 @@ jobs:
       packages: read
 
   # The Lighthouse measurement and the ISR cache check on the production build (.github/workflows/store-checks.yml), which the
-  # standard CI does not run: `deploy` needs them (docs/features/ci-duration/spec.md, D12). Same rules as `demo-data`.
+  # standard CI does not run: `deploy` needs them (docs/features/ci/spec.md). Same rules as `demo-data`.
   store-checks:
     needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

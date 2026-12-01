@@ -240,6 +240,16 @@ describe("useProductList", () => {
     expect(list.error.value).toContain("HTTP 500");
   });
 
+  it("says that the list is overloaded for a 503 of the API (no free place, spec overload-protection R1, R4)", async () => {
+    const list = await start({ "": { items: [item("A")], next: "c1" } });
+
+    serve({}, 503);
+    await list.goNext();
+
+    expect(list.error.value).toBe("Lista jest chwilowo przeciążona. Spróbuj ponownie za chwilę.");
+    expect(list.items.value.map((product) => product.name)).toEqual(["A"]);
+  });
+
   it("keeps the page that is shown and explains a failure, then retries", async () => {
     const list = await start({ "": { items: [item("A")], next: "c1" } });
 

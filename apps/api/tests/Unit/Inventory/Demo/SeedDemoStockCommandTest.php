@@ -12,6 +12,7 @@ use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Unit\Inventory\InMemoryProductDirectory;
 use App\Tests\Unit\Inventory\InMemoryVariantsForInventory;
 use App\Tests\Unit\Inventory\SpyInventoryReset;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -112,9 +113,12 @@ final class SeedDemoStockCommandTest extends TestCase
         self::assertSame([], $this->bus->dispatched);
     }
 
-    public function testProdWithoutForceResetFailsBeforeAnyChange(): void
+    /** The image profiler of the cluster (APP_ENV=profiler) runs against the same data as prod. */
+    #[TestWith(['prod'])]
+    #[TestWith(['profiler'])]
+    public function testProdWithoutForceResetFailsBeforeAnyChange(string $environment): void
     {
-        $tester = $this->tester(self::STOCKED, environment: 'prod');
+        $tester = $this->tester(self::STOCKED, environment: $environment);
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('--force-reset', $tester->getDisplay());

@@ -33,8 +33,8 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza częścią kroku 6 oznaczoną inaczej.
 
-1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`, sekcja 7) pakiety `shop/api`, `shop/store`, `shop/admin`
-   i `shop/elasticsearch` ustaw na **publiczne** (Packages → pakiet → Package settings → Change visibility), żeby k3s
+1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`, sekcja 7) pakiety `shop/api`, `shop/store`, `shop/admin`,
+   `shop/elasticsearch` i `shop/profiler` (diagnostyczne `api-profiler`; obraz bez sekretów, jak `shop/api`) ustaw na **publiczne** (Packages → pakiet → Package settings → Change visibility), żeby k3s
    pobierało je bez `imagePullSecret`. Nie włączaj żadnej retencji ani czyszczenia wersji pakietów: obrazy z digestami, do
    których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji (workflow też niczego nie usuwa).
 2. Rulesety (każdy plik osobno; oba obejmują `deploy` i `deploy-images`):
@@ -531,6 +531,21 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   ```sh
   ssh <user>@<adres> 'sudo k3s kubectl -n shop delete pod <nazwa>-0'
   ```
+- **Przeciążenie wyszukiwarki i sklepu** (`docs/features/overload-protection/spec.md`, R5): każda odmowa i każda lista bez
+  danych to jedno zdarzenie w logach w Grafana Cloud (Explore, źródło logów stosu); alertu z treści logów nie ma, więc
+  sprawdza się je zapytaniami:
+  - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`: brak wolnego miejsca, `timeout`,
+    `connection`, `rejected`, `unavailable`):
+    `sum by (cause) (count_over_time({namespace="shop", container="api"} |= "search_unavailable" | json cause="context.cause" [5m]))`;
+  - odmowy list zamówień i klientów panelu (brak miejsca na wyszukiwanie):
+    `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
+  - strony katalogu sklepu bez produktów (`unavailable`) albo bez ofert (`read_failed`):
+    `sum by (kind, cause) (count_over_time({namespace="shop", container="store"} |= "catalog_degraded" | json [5m]))`.
+  Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej wyszukiwarce
+  to ruch ponad przepustowość (PERF-5); `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
+- **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
+  `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Rewalidację na żądanie dostaje tylko `store`.
 
 ## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
 
@@ -554,7 +569,7 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
   wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-cut`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
   na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker`,
-  `worker-commands`, `worker-indexing`, `store` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
+  `worker-commands`, `worker-indexing`, `store`, `store-checkout` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
   włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
   `pre-restore`. Sprawdzenie: `make -C infra/k8s status HOST=…` (aplikacje `Synced`/`Healthy`, pody `Running`), sklep i
   panel w przeglądarce (**użytkownik**: logowanie do panelu). Wynik (czas, snapshot, `pre-restore`) w komentarzu do #178.
@@ -587,8 +602,9 @@ Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli 
 bez ClusterRoli; RBAC operatora i kolektora jest w `extraObjects` manifestu, nie w chartach. Polityki dopuszczania z tego samego
 manifestu odrzucają w `monitoring` pody z dostępem do hosta (poza node-exporterem) albo z klasą priorytetu `system-*`, Service
 inne niż `ClusterIP` albo z `externalIPs` i sekrety z tokenami kont, także żądania administratora; `kubectl debug` poda
-node-exportera też jest odrzucany. Klaster nie ma stałej NetworkPolicy (jedyna, tymczasowa `shop-closed` zamyka sklep
-na czas generowania danych: sekcja 11), a Redis (sesje klientów) i Elasticsearch działają bez
+node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-no-ingress`, nie wpuszcza żadnego poda do diagnostycznego `api-profiler`
+(tymczasowa `shop-closed` zamyka sklep na czas generowania danych i pomiarów, sekcja 11, i wpuszcza wtedy pody przestrzeni
+`shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
 uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
 `docs/adr/backups-observability.md`).
 

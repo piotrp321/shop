@@ -10,7 +10,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   niepowodzenie scenariusza (odpowiedź inna niż oczekiwana, żądanie z błędem, checkout bez zamówienia i rozpoczętej płatności)
   kończy się kodem niezerowym (99; 108 – odrzucone zamówienie przerywa przebieg; 2 – stos nie działa). k6 biegnie
   w sieci stosu i woła `http://store:3000` oraz `http://api`; `Origin` zapisów to publiczny adres sklepu (`STORE_URL`
-  kontenera sklepu), którego BFF wymaga. CI uruchamia ten cel po testach E2E.
+  kontenera sklepu), którego BFF wymaga. CI uruchamia ten cel po testach E2E. Z `CHECKOUT_URL=http://store-checkout:3000`
+  (usługa profilu `checkout` przy `STORE_MODE=production`) koszyk, kasa, logowanie, `/api/site` i paczki JS idą do drugiego
+  serwera sklepu, jak w klastrze (`lib/config.js`, `docs/features/overload-protection/spec.md`, R6).
 - `make load-cookies` – test klienta k6 (`lib/http.js`) na serwerze, który ustawia ciasteczko z `Secure`, w Dockerze, bez stosu
   (`test/cookies.sh`). Sklep za ingressem z TLS (klaster) ustawia ciasteczka z `Secure`, a k6 woła go po `http://store:3000`, gdzie
   takich ciasteczek nie odsyła; gdy `STORE_URL` jest `http:`, a `STORE_ORIGIN` `https:`, klient odsyła je mimo to, jak przeglądarka.

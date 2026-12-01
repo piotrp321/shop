@@ -10,22 +10,28 @@ from support import by_logical, containers
 FIELDS = {"requests": "256Mi", "limits": "2Gi"}
 
 
-def store_resources(case):
-    (container,) = [c for c in containers(by_logical(case, "Deployment")["store"]) if c["name"] == "store"]
+# The second Deployment of the store image (docs/features/overload-protection/spec.md, R6) has the same writable layer.
+STORE_DEPLOYMENTS = ("store", "store-checkout")
+
+
+def store_resources(case, deployment="store"):
+    (container,) = [c for c in containers(by_logical(case, "Deployment")[deployment]) if c["name"] == deployment]
     return container["resources"]
 
 
 class StoreEphemeralStorageTest(unittest.TestCase):
     def test_prod_and_load_request_256mi_and_limit_2gi(self):
         for case in ("prod", "load"):
-            resources = store_resources(case)
-            for field, value in FIELDS.items():
-                self.assertEqual(value, resources[field].get("ephemeral-storage"), f"{case} {field}")
+            for deployment in STORE_DEPLOYMENTS:
+                resources = store_resources(case, deployment)
+                for field, value in FIELDS.items():
+                    self.assertEqual(value, resources[field].get("ephemeral-storage"), f"{case} {deployment} {field}")
 
     def test_ci_and_therefore_the_chart_defaults_have_no_ephemeral_storage(self):
-        resources = store_resources("ci")
-        for field in FIELDS:
-            self.assertNotIn("ephemeral-storage", resources.get(field, {}), f"ci {field}")
+        for deployment in STORE_DEPLOYMENTS:
+            resources = store_resources("ci", deployment)
+            for field in FIELDS:
+                self.assertNotIn("ephemeral-storage", resources.get(field, {}), f"ci {deployment} {field}")
 
 
 if __name__ == "__main__":

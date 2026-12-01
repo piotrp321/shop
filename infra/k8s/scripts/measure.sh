@@ -1,13 +1,14 @@
 #!/bin/sh
-# Measures the catalog path of the deployed shop from inside the cluster, GET only (docs/features/performance-program/plan.md,
-# PERF-0: W1-W4, W8 and the rise of the rate towards W9): make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory>.
+# Measures the deployed shop from inside the cluster (docs/features/performance-program/plan.md): the catalog path, GET only (PERF-0:
+# W1-W4, W8 and the rise of the rate towards W9), and the stage shop, the one scenario of the shop with its writes (load/shop.js):
+# make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host.
 #
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
 # through the Services varnish (the API) and store, so the shop can stay closed: the rule shop-closed lets the pods of the namespace
 # in, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
-# times are those of the server. It writes nothing to the shop (GET only; the data of the demo is not touched), changes no
-# configuration and no resource limit, and the Job is deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
+# times are those of the server. The stages but shop write nothing to the shop (GET only; the data of the demo is not touched); no
+# stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
 #
 # Stages (every one is written to MEASURE_OUT as <stage>.jsonl and <stage>.txt, the report of baseline.py; the log of the Job is
 # measure.log; top.log: kubectl top of the pods and the node every 15 s, the pod of the measurement included): single (every address once cold, at once again warm), then open at the rates of MEASURE_RATES (product pages) and
@@ -24,6 +25,20 @@
 #                             (iterations per second of the first step, the rise per step), MEASURE_K6_MAX_VUS=300, the CPU of the pod 2
 #                             Only the kinds home, category, product and search are accepted (cart POSTs): anything else is refused with exit 2
 #                             before the cluster is touched.
+#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://store:3000, http://api
+#   (the API itself, not Varnish) and http://keycloak:8080, with the public address of the store (the Origin the BFF accepts) read
+#   from the Deployment store. It WRITES: guest orders (load-<n>@example.com), prices +1 gr and receipts of 1 unit through the panel
+#   under the staff member of the token; W13 is checked after it (bin/console app:demo-data:verify). Its metrics go to Grafana
+#   (Alloy, k6 output experimental-prometheus-rw) under the label testid=<Job>; its result is shop.jsonl (the JSON of SHOP_RESULT),
+#   its log measure-shop.log. k6 exit 0 (every threshold held) and 99 (a threshold failed: the result says which) are a measurement.
+#   MEASURE_SHOP_PROFILE=nominal   the profile (nominal, capacity, overload, spike, soak)
+#   MEASURE_SHOP_ENV="NAME=value ..."   other settings of load/shop.js (its header), e.g. "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600";
+#                             a list in one value with commas (CAPACITY_SCALES=0.5,1); only those settings (SHOP_SETTINGS of
+#                             measure-lib.sh), anything else is refused (exit 2) before the cluster is touched. MEASURE_TIMEOUT
+#                             holds the run of the profile and 1800 s more (setup, result), or the stage is refused: soak needs 9000
+#   ADMIN_REFRESH_TOKEN       the refresh token of a panel session (load/README.md, "Token"), required when the writes or the freshness
+#                             run (the default); it reaches the cluster only as a Secret of the run, through the standard input of
+#                             kubectl, never a command line, the output or MEASURE_OUT, and the Secret is deleted at the end
 #   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
 #                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
 #   MEASURE_STEP_SECONDS=60   the length of an open step
@@ -32,7 +47,7 @@
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
 # Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
-# namespace (the generator, a reindex), or when the Services cannot be read. The word tak is asked for first.
+# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
 # it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
@@ -77,6 +92,8 @@ timeout="${MEASURE_TIMEOUT:-7200}"
 for n in $step $burst $listings $products $timeout $k6_steps $k6_start $k6_rate_step $k6_step_seconds $k6_max_vus; do
   case "$n" in "" | *[!0-9]* | 0*) echo "measure: not a positive number: $n" >&2; exit 2 ;; esac
 done
+shop_profile="${MEASURE_SHOP_PROFILE:-nominal}"
+shop_env="${MEASURE_SHOP_ENV:-}"
 for r in $rates $listing_rates; do
   case "$r" in "" | *[!0-9]* | 0*) echo "measure: a rate is not a positive number: $r" >&2; exit 2 ;; esac
 done
@@ -84,6 +101,19 @@ seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
 # Before anything is created in the cluster: only the scenarios that read (GET) may run, whatever the variable says.
 if has k6; then k6_runs_valid "$k6_runs" || exit 2; fi
+shop_token=0
+if has shop; then
+  case "$shop_profile" in nominal | capacity | overload | spike | soak) ;; *) echo "measure: an unknown MEASURE_SHOP_PROFILE: $shop_profile" >&2; exit 2 ;; esac
+  shop_env_valid "$shop_env" || exit 2
+  # The deadline of the Job and of the wait holds the run, its setup (up to 15 min), the wait for the API and the copy of the result.
+  shop_need=$(($(shop_seconds "$shop_profile" "$shop_env") + 1800))
+  [ "$timeout" -ge "$shop_need" ] || { echo "measure: the stage shop with the profile $shop_profile needs MEASURE_TIMEOUT of at least $shop_need s, got $timeout" >&2; exit 2; }
+  if shop_writes_panel "$shop_env"; then
+    shop_token=1
+    [ -n "${ADMIN_REFRESH_TOKEN:-}" ] || { echo "measure: the stage shop writes through the panel: set ADMIN_REFRESH_TOKEN (load/README.md, \"Token\")" >&2; exit 2; }
+    case "$ADMIN_REFRESH_TOKEN" in *[!A-Za-z0-9._-]*) echo "measure: ADMIN_REFRESH_TOKEN is not a token (A-Z a-z 0-9 . _ -)" >&2; exit 2 ;; esac
+  fi
+fi
 job="perf-measure-$(date -u +%Y%m%d%H%M%S)"
 config="$job-script"
 
@@ -92,9 +122,28 @@ if [ -n "$active" ]; then
   echo "measure: Jobs are active in the namespace $namespace: $active; nothing changed" >&2
   exit 1
 fi
-for svc in varnish store; do
+# The diagnostic API takes no traffic of a measurement, but its profiles cost the same databases: no measurement while it runs.
+profiler_replicas="$(kc get deployment api-profiler --ignore-not-found -o 'jsonpath={.spec.replicas}' < /dev/null)" ||
+  { echo "measure: cannot read the Deployment api-profiler of the namespace $namespace; nothing changed" >&2; exit 1; }
+if [ -n "$profiler_replicas" ] && [ "$profiler_replicas" != 0 ]; then
+  echo "measure: the diagnostic api-profiler runs ($profiler_replicas replica): stop it first (make -C infra/k8s profiler ON=0); nothing changed" >&2
+  exit 1
+fi
+services="varnish store"
+if has shop; then services="$services api keycloak"; fi
+for svc in $services; do
   kc get service "$svc" > /dev/null < /dev/null || { echo "measure: no Service $svc in the namespace $namespace; nothing changed" >&2; exit 1; }
 done
+store_origin=
+if has shop; then
+  store_origin="$(kc get deployment store -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="STORE_URL")].value}' < /dev/null)" ||
+    { echo "measure: cannot read the Deployment store of the namespace $namespace; nothing changed" >&2; exit 1; }
+  case "$store_origin" in
+    "" | *[!A-Za-z0-9.:/_-]*) echo "measure: the Deployment store has no plain STORE_URL (the public address the BFF accepts as Origin): '$store_origin'; nothing changed" >&2; exit 1 ;;
+    https://* | http://*) ;;
+    *) echo "measure: STORE_URL of the Deployment store is no http(s) address: $store_origin; nothing changed" >&2; exit 1 ;;
+  esac
+fi
 
 cat <<EOF
 measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
@@ -103,13 +152,20 @@ measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;
   - results in $MEASURE_OUT.
 EOF
+if has shop; then
+  cat <<EOF
+  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 (Origin $store_origin),
+    http://api and http://keycloak:8080; it WRITES guest orders, prices +1 gr and receipts of 1 unit (the staff member of the token);
+    metrics to Grafana under testid=$job-shop.
+EOF
+fi
 printf 'measure: type tak to go on: '
 answer=""
 read -r answer || true
 [ "$answer" = tak ] || { echo "measure: nothing changed"; exit 1; }
 
 k6_image=
-if has k6; then
+if has k6 || has shop; then
   # shellcheck disable=SC2016 # the pattern is for sed, not for the shell
   k6_image="$(sed -n 's/^K6_IMAGE="${K6_IMAGE:-\(.*\)}"$/\1/p' "$repo/load/k6.sh")"
   [ -n "$k6_image" ] || { echo "measure: no K6_IMAGE in load/k6.sh" >&2; exit 1; }
@@ -122,22 +178,24 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "job=$job namespace=$namespace"
   echo "revision=$(git -C "$repo" rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty_tools=$(git -C "$repo" status --porcelain -- load infra/k8s/scripts 2> /dev/null | wc -l | tr -d ' ') (files of load/ or infra/k8s/scripts changed against the revision)"
-  for f in load/baseline.py load/saturate.js load/lib/config.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
+  for f in load/baseline.py load/saturate.js load/shop.js load/lib/config.js load/lib/data.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"
   echo "stages=$stages seed=$seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
-  if has k6; then echo "k6_image=$k6_image"; fi
+  if has k6 || has shop; then echo "k6_image=$k6_image"; fi
+  if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop"; fi
 } > "$params"
 
 cleanup() {
   status=$?
   trap '' HUP INT TERM
   trap - EXIT
-  kc delete job "$job" "$job-k6" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
-  kc delete configmap "$config" "$config-k6" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
+  kc delete job "$job" "$job-k6" "$job-shop" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
+  kc delete configmap "$config" "$config-k6" "$config-shop" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
+  kc delete secret "$job-shop-token" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -370,6 +428,100 @@ spec:
 EOF
   echo "measure: Job $job-k6 started at $(date -u +%H:%M:%S) UTC"
   wait_job "$job-k6" measure-k6 /tmp/r "$expected_k6"
+fi
+
+if has shop; then
+  shop_script="$MEASURE_OUT/measure-shop-job.sh"
+  # shellcheck disable=SC2016 # the single-quoted lines are the script of the Job, expanded there
+  {
+    echo '. /m/lib.sh'
+    echo 'mkdir -p /tmp/r /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && cd load'
+    echo "stages() {"
+    echo "echo '##BEGIN shop'"
+    # While the shop is closed (shop-closed) the first connections of a pod that was just created are refused.
+    echo 'n=0; until wget -T 3 -qO /dev/null http://api/health; do n=$((n + 1)); [ "$n" -lt 60 ] || break; sleep 1; done'
+    echo "rm -f /out/shop.json"
+    # No pipe: the exit code of k6 is kept; its whole output follows (the setup, the timeouts of freshness, the summary).
+    echo "k6 run --quiet --out experimental-prometheus-rw --tag testid=$job-shop shop.js > /tmp/k6.out 2>&1"
+    echo 'rc=$?; cat /tmp/k6.out; k6_outcome shop $rc /out/shop.json'
+    echo "echo '##JSONL shop'; cat /out/shop.json 2>/dev/null; echo; echo '##END shop'"
+    echo "echo '##DONE'"
+    echo "}"
+    echo "stages 2>&1 | tee /tmp/r/measure.log"
+    echo "hold_results /tmp/r $hold"
+  } > "$shop_script"
+  token_env=
+  if [ "$shop_token" = 1 ]; then
+    # The token goes to kubectl on its standard input (a here-document), never in a command line.
+    kc apply -f - > /dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $job-shop-token
+  labels: {app.kubernetes.io/name: perf-measure}
+type: Opaque
+stringData:
+  token: "$ADMIN_REFRESH_TOKEN"
+EOF
+    token_env="
+            - {name: ADMIN_REFRESH_TOKEN, valueFrom: {secretKeyRef: {name: $job-shop-token, key: token}}}"
+  fi
+  {
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-shop\ndata:\n  run.sh: |\n' "$config"
+    sed 's/^/    /' "$shop_script"
+    printf '  lib.sh: |\n'
+    sed 's/^/    /' "$here/measure-lib.sh"
+    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/shop.js | base64 | tr -d '\n')"
+  } | kc apply -f - > /dev/null
+  extra_env=
+  for setting in $shop_env; do
+    extra_env="$extra_env
+            - {name: ${setting%%=*}, value: \"${setting#*=}\"}"
+  done
+  kc apply -f - > /dev/null <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: $job-shop
+  labels: {app.kubernetes.io/name: perf-measure}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: $timeout
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: perf-measure}
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: k6
+          image: $k6_image
+          command: [sh, /m/run.sh]
+          env:
+            - {name: STORE_URL, value: "http://store:3000"}
+            - {name: STORE_ORIGIN, value: "$store_origin"}
+            - {name: API_URL, value: "http://api"}
+            - {name: KEYCLOAK_URL, value: "http://keycloak:8080"}
+            - {name: SHOP_PROFILE, value: "$shop_profile"}
+            - {name: SHOP_RESULT, value: /out/shop.json}
+            - {name: HOME, value: /tmp}
+            - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"}
+            - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(50),p(95),p(99),max"}$token_env$extra_env
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: out, mountPath: /out}
+      volumes:
+        - name: m
+          configMap: {name: $config-shop}
+        - name: out
+          emptyDir: {}
+EOF
+  echo "measure: Job $job-shop started at $(date -u +%H:%M:%S) UTC"
+  wait_job "$job-shop" measure-shop /tmp/r shop
 fi
 
 [ "$failed_job" = 0 ] || exit 1

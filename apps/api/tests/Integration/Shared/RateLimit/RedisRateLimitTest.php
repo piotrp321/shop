@@ -29,6 +29,7 @@ final class RedisRateLimitTest extends WebTestCase
     private const float MARGIN = 0.5;
 
     private const string LOCK_FAILED = 'Failed to take the lock of the rate limit';
+    private const string CONNECTION_FAILED = 'No connection to the Redis of the rate limiters';
     private const string RELEASE_FAILED = 'Failed to release the lock of the rate limit';
 
     private ?string $redisHost = null;
@@ -84,7 +85,7 @@ final class RedisRateLimitTest extends WebTestCase
             self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, (hrtime(true) - $started) / 1e9);
         }
 
-        self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock warns');
+        self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'after a failed lock the counter is not read');
         self::assertFalse($logs->hasWarningThatContains('Failed to save key'), 'nor written');
         foreach ($logs->getRecords() as $record) {
@@ -110,7 +111,7 @@ final class RedisRateLimitTest extends WebTestCase
 
         self::assertGreaterThanOrEqual(self::DSN_TIMEOUT, $seconds, 'the read timeout was waited for');
         self::assertLessThan(2 * self::DSN_TIMEOUT + self::MARGIN, $seconds, 'at most the connect and the read timeout of the DSN, once');
-        self::assertTrue($logs->hasWarningThatContains(self::LOCK_FAILED));
+        self::assertTrue($logs->hasWarningThatContains(self::CONNECTION_FAILED), 'the connection warns');
         self::assertFalse($logs->hasWarningThatContains('Failed to fetch key'), 'the counter is not called');
         self::assertTrue($logs->hasRecordThatPasses(static fn ($record): bool => Level::Warning === $record->level && 'cache' === $record->channel, Level::Warning));
     }
@@ -136,6 +137,73 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertTrue($logs->hasWarningThatContains('Failed to fetch key'), 'the counter fails open');
         self::assertTrue($logs->hasWarningThatContains(self::RELEASE_FAILED), 'the release warns');
         self::assertFalse($logs->hasWarningThatContains(self::LOCK_FAILED), 'the lock itself was taken');
+    }
+
+    public function testTheLockAndTheCounterOfARequestShareOneConnection(): void
+    {
+        $host = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
+        self::assertIsString($host);
+        $observer = new \Redis();
+        $observer->connect($host, 6379, 1.0);
+        // Clients of Redis from the address of this process, by id: the healthcheck of compose (`redis-cli ping` in the
+        // Redis container) connects from another address, so it does not count.
+        $ownId = $observer->client('id');
+        $clients = static function () use ($observer, $ownId): array {
+            $list = $observer->client('list');
+            self::assertIsArray($list);
+            $ids = [];
+            $address = null;
+            foreach ($list as $entry) {
+                self::assertIsArray($entry);
+                self::assertIsString($entry['addr'] ?? null);
+                self::assertIsNumeric($entry['id'] ?? null);
+                [$ip] = explode(':', $entry['addr']);
+                $ids[(int) $entry['id']] = $ip;
+                if ((int) $entry['id'] === $ownId) {
+                    $address = $ip;
+                }
+            }
+            self::assertNotNull($address);
+
+            return array_keys(array_filter($ids, static fn (string $ip): bool => $ip === $address));
+        };
+        $client = $this->client();
+        $logs = $this->cacheLogs();
+
+        $before = max([0, ...$clients()]);
+        self::assertSame(422, $this->placeFrom($client, self::randomAddress()));
+        $opened = \count(array_filter($clients(), static fn (int $id): bool => $id > $before));
+
+        self::assertSame([], $logs->getRecords(), 'the lock, the counter and the release worked');
+        // The lock, the read and the write of the counter and the release over one connection (none when the connection
+        // of an earlier kernel of this process is reused): two before (docs/features/api-runtime/spec.md, D6).
+        self::assertLessThanOrEqual(1, $opened, 'one connection for the lock and the counter');
+    }
+
+    public function testARouteThatSkipsItsLimitDoesNotConnectToRedis(): void
+    {
+        // Accepts connections (the backlog of the socket) and never answers: an accepted connection is a connection the
+        // API opened.
+        $server = @stream_socket_server('tcp://127.0.0.1:6379', $code, $message);
+        if (false === $server) {
+            self::fail(\sprintf('Port 6379 of the API container is taken: %s.', $message));
+        }
+        $this->silentRedis = $server;
+        $this->redisAt('127.0.0.1');
+        $client = $this->client();
+        $cart = '/api/v1/guest-carts/0194d2a0-0000-7000-8000-000000000000';
+
+        $client->request('GET', $cart, server: ['REMOTE_ADDR' => '198.51.100.1']);
+        $client->request('GET', '/health');
+
+        $unexpected = @stream_socket_accept($server, 0.1);
+        self::assertFalse($unexpected, 'the read of a cart without a discount code and the health check do not connect');
+
+        // The same route with the discount code takes its limit: the control that the server sees a connection.
+        $client->request('GET', $cart.'?discountCode=ANY', server: ['REMOTE_ADDR' => '198.51.100.1']);
+        $connection = @stream_socket_accept($server, 0.1);
+        self::assertNotFalse($connection, 'the route with its limit connects');
+        fclose($connection);
     }
 
     private function client(): KernelBrowser

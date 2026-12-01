@@ -73,11 +73,12 @@ class Shop(unittest.TestCase):
         self.assertEqual("shop", spec["destination"]["namespace"])
         self.assertEqual("shop", source["helm"]["releaseName"])
 
-    def test_only_the_replicas_of_worker_indexing_are_left_to_the_cluster(self):
-        # make -C infra/k8s indexing-scale sets them; selfHeal keeps every other field equal to git.
+    def test_only_the_replicas_of_worker_indexing_and_api_profiler_are_left_to_the_cluster(self):
+        # make -C infra/k8s indexing-scale and profiler set them; selfHeal keeps every other field equal to git.
         spec = self.shop["spec"]
         self.assertEqual(
-            [{"group": "apps", "kind": "Deployment", "name": "worker-indexing", "namespace": "shop", "jsonPointers": ["/spec/replicas"]}],
+            [{"group": "apps", "kind": "Deployment", "name": "worker-indexing", "namespace": "shop", "jsonPointers": ["/spec/replicas"]},
+             {"group": "apps", "kind": "Deployment", "name": "api-profiler", "namespace": "shop", "jsonPointers": ["/spec/replicas"]}],
             spec["ignoreDifferences"])
         self.assertIn("RespectIgnoreDifferences=true", spec["syncPolicy"]["syncOptions"])
         self.assertEqual({"prune": True, "selfHeal": True}, spec["syncPolicy"]["automated"])
