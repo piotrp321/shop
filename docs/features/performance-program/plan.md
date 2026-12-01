@@ -72,6 +72,12 @@ PostgreSQL i Elasticsearcha, używany tylko wtedy, gdy porównanie go wymaga; pr
 Zapisy podnoszą cenę o 1 gr (nigdy poniżej ceny z początku, więc najniższa cena z 30 dni się nie zmienia) i przyjmują
 stan, bez wariantów z rezerwacją.
 
+Ustalenia z generatora zapisów #1025 (`perf-writes-z2-2026-12-01.md`), którego nie naprawiamy: przy 50/s wypuścił
+39,8/s (opóźnienie wysyłki p50 25 s) przez własny harmonogram i synchroniczne odczyty w jednej pętli VU, a wyniku nie
+dało się rozstrzygnąć bez danych. Scenariusz więc: tempo trzyma executor (`dropped_iterations`), zapisy mają własne
+tagi czasu odpowiedzi i powodu odrzucenia, sonda świeżości zapisuje stan z chwili porażki, a wątki API, połączenia
+i blokady Postgresa oraz kolejki RabbitMQ są w Grafanie z tego samego zakresu czasu.
+
 ## Rodzaje cache i zasady ich użycia
 
 | Rodzaj | Przykłady w projekcie | Zasada |
@@ -199,8 +205,8 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B1 | W1 API: p95 666 ms, strona główna dalsza p50 781 ms | `perf-2b-worf-2026-11-30.md` | koszt zapytań głębokiej paginacji i faset w ES |
 | B2 | sklep załamuje się między 20 a 30 listingami/s, proces ok. 1 rdzeń; W1–W3 sklepu niespełnione | jw. | pętla zdarzeń Node albo pula połączeń do API |
 | B3 | W8: najwolniejsza odpowiedź 1,4–3,5 s | jw. | 16 wątków PHP FrankenPHP |
-| B4 | W9: 503 przy 30/s | jw., `perf-writes-z2-2026-12-01.md` | limit współbieżności miejsc wyszukiwania |
-| B5 | W16: kolejka `events` ok. 4900, świeżość p95 131 s | `perf-writes-z2-2026-12-01.md` | przepustowość workerów `events` |
+| B4 | W9: 2 × 503 (PERF-2B), 10 × 503 przy 30 listingach/s i równoległych zapisach (Z2) | `perf-2b-worf-2026-11-30.md`, `perf-writes-z2-2026-12-01.md` | limit miejsc wyszukiwania albo wątków PHP; rozstrzygnie wykorzystanie wątków FrankenPHP i miejsc w Grafanie |
+| B5 | W16: kolejka `events` ok. 4900 przy 40 zapisach/s, świeżość indeksu p95 131 s (ceny) i 126 s (dostępność) | `perf-writes-z2-2026-12-01.md`, surowe: `perf-results/perf-writes-2026-12-01/` | workery `events` przetwarzają mniej niż 2 zdarzenia na zapis przy 40/s |
 | B6 | W19: pełny reindeks 63 min | `perf-2b-worf-2026-11-30.md` | tempo liniowe 333 dok./s na replikę |
 | B7 | W15: working set ES 87% limitu 8 GiB | jw. | sterta i cache plików |
 | B8 | tryb API: trwałe połączenia (wariant A, gałąź `claude/perf-4-variant-a`, 327640f4: kod po przeglądzie i weryfikacji; P1 ×3,2–7,5, W13 0 rozbieżności, odmowa i stop PostgreSQL bez utraty procesu) | `perf-4-persistent-connections-2026-11-30.md`, `STATE.md` gałęzi | wchodzi w pierwszą iterację: przed merge'em lokalnie P10 dla DROP PostgreSQL (czas trzymania wątku A wobec classic) i Elasticsearcha; W14 z profilu `soak` i kody po powrocie (0 × 5xx) z profilu `overload` na worf.pl |
