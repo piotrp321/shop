@@ -749,15 +749,12 @@ class ExporterConfig(unittest.TestCase):
         action, sources, regex = relabel_rules(extra_config(), "k6")[0]
         self.assertEqual(("keep", ["__name__"], "k6_.*"), (action, sources, regex))
         self.assertFalse({"url", "instance", "ip", "group", "error"} & K6_LABELS)
-        # k6 puts the URL in the label name of a request without a name: the rule makes one name of all of them.
+        # k6 puts the URL in the label name of a request without a name: its series are dropped, never kept or merged under one name.
         action, sources, regex = relabel_rules(extra_config(), "k6")[1]
-        self.assertEqual(("replace", ["name"]), (action, sources))
-        rule = re.findall(r"\n  rule \{(.*?)\n  \}", block(extra_config(), "prometheus.relabel", "k6"), re.S)[1]
-        self.assertRegex(rule, r'target_label\s*=\s*"name"')
-        self.assertRegex(rule, r'replacement\s*=\s*"url"')
-        for name, renamed in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
-                              ("product page", False), ("GET /api/v1/products/{slug}", False)):
-            self.assertEqual(renamed, re.fullmatch(regex, name) is not None, name)
+        self.assertEqual(("drop", ["name"]), (action, sources))
+        for name, dropped in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
+                              ("product page", False), ("GET /api/v1/products/{slug}", False), ("setup", False)):
+            self.assertEqual(dropped, re.fullmatch(regex, name) is not None, name)
 
     def test_only_the_named_labels_leave_and_none_is_the_text_of_a_query(self):
         for label, allowed in self.LABELS:
