@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\Ordering\Domain\OrderNumber;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -186,9 +187,187 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The history of an order does not end with its status: '.$number);
     }
 
-    private function assertViolation(string $expected): void
+    /**
+     * More violations of one kind than the line shows: the line says how many there are in all, so one more violation
+     * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/plan.md).
+     */
+    public function testALineOfMoreViolationsThanShownSaysHowManyThereAreInAll(): void
     {
-        $tester = $this->verify();
+        $this->allSteps();
+        $break = fn (int $count) => $this->connection()->executeStatement(
+            "DELETE FROM ordering_order_status_change WHERE to_status = 'delivered' AND order_id IN (SELECT id FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT ?)", [$count]);
+        $break(11);
+
+        $this->assertViolation('The history of an order does not end with its status: ');
+        $this->assertViolation(' and more; 11 in all.');
+        $before = $this->verify()->getDisplay();
+        $break(12);
+
+        $after = $this->verify()->getDisplay();
+        self::assertStringContainsString('and more; 12 in all.', preg_replace('/\s+/', ' ', $after) ?? '');
+        self::assertNotSame($before, $after);
+    }
+
+    public function testALineOfMoreLinePricesThanShownSaysHowManyThereAreInAll(): void
+    {
+        $this->allSteps();
+        $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 1 WHERE order_id IN (SELECT id FROM ordering_order ORDER BY number LIMIT 12)');
+
+        $this->assertViolation('The unit price of a line is not the effective price of its variant at the placement: ');
+        $this->assertViolation(' and more; 12 in all.');
+    }
+
+    public function testALineOfOneViolationSaysSoToo(): void
+    {
+        $this->allSteps();
+        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
+        $this->connection()->executeStatement("DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND to_status = 'delivered'", [$number]);
+
+        $this->assertViolation('The history of an order does not end with its status: '.$number.'; 1 in all.');
+    }
+
+    public function testAnOrderOfTheLoadScenarioIsOutsideTheCountOfTheProfileWithLoadOrders(): void
+    {
+        $this->allSteps();
+        $this->loadOrder();
+
+        $this->assertViolation('has 5000 orders of the generator, the table has 5001');
+        $tester = $this->verify(['--load-orders' => true]);
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('orders of the load scenario: 1 (cancelled 1)', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
+    }
+
+    /**
+     * @return iterable<string, array{string, string}> a guest order that is not of the load scenario: the email and the owner
+     */
+    public static function ordersOutsideTheLoadScenario(): iterable
+    {
+        yield 'another guest of example.com' => ['jan.kowalski@example.com', 'guest'];
+        yield 'the prefix not at the start' => ['x-load-1@example.com', 'guest'];
+        yield 'another domain' => ['load-1-1-1-1@example.net', 'guest'];
+        yield 'a customer with the address of the scenario' => ['load-1-1-1-1@example.com', 'customer'];
+    }
+
+    #[DataProvider('ordersOutsideTheLoadScenario')]
+    public function testAnOrderOutsideTheLoadScenarioStillCountsWithTheProfile(string $email, string $owner): void
+    {
+        $this->allSteps();
+        $this->loadOrder(email: $email, owner: $owner);
+
+        $this->assertViolation('has 5000 orders of the generator, the table has 5001', ['--load-orders' => true]);
+    }
+
+    public function testEveryOrderOfTheLoadScenarioHasTheUnitPricesOfItsLinesChecked(): void
+    {
+        $this->allSteps();
+        // --orders 1000000: one order in ten by its index is in the sample (the counts then differ, which is not what is looked at).
+        $number = $this->loadOrder(remainder: 3);
+        $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 100 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
+
+        self::assertStringNotContainsString('is not the effective price', $this->verify(['--orders' => 1_000_000])->getDisplay());
+        self::assertStringContainsString(
+            'is not the effective price of its variant at the placement: '.$number,
+            preg_replace('/\s+/', ' ', $this->verify(['--orders' => 1_000_000, '--load-orders' => true])->getDisplay()) ?? '',
+        );
+    }
+
+    public function testAnOrderOfTheLoadScenarioStillNewAfterTheWaitIsAViolation(): void
+    {
+        $this->allSteps();
+        $number = $this->loadOrder();
+        $this->connection()->executeStatement("UPDATE ordering_order SET status = 'new', cancelled_at = NULL, cancellation_reason = NULL WHERE number = ?", [$number]);
+        $this->connection()->executeStatement('DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND position > 0', [$number]);
+
+        $this->assertViolation('1 orders of the load scenario are still new after 0 s', ['--load-orders' => true, '--wait-load-orders' => 0]);
+    }
+
+    public function testWaitingForTheLoadScenarioEndsAtOnceWhenNoOrderOfItIsNew(): void
+    {
+        $this->allSteps();
+        $this->loadOrder();
+
+        $started = microtime(true);
+        $tester = $this->verify(['--load-orders' => true, '--wait-load-orders' => 60]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertLessThan(30, microtime(true) - $started);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function refusedWaits(): iterable
+    {
+        yield 'without --load-orders' => [['--wait-load-orders' => 10], '--wait-load-orders needs --load-orders'];
+        yield 'a negative time' => [['--load-orders' => true, '--wait-load-orders' => -1], '--wait-load-orders must be 0 or more seconds'];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    #[DataProvider('refusedWaits')]
+    public function testAWaitThatCannotBeDoneIsRefused(array $input, string $error): void
+    {
+        $this->allSteps();
+
+        $tester = $this->verify($input);
+
+        self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString($error, preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
+        self::assertStringNotContainsString('violation(s)', $tester->getDisplay());
+    }
+
+    public function testOnlyOrdersLeavesOutTheCatalogAndPriceChecks(): void
+    {
+        $this->allSteps();
+        $this->connection()->executeStatement("UPDATE catalog_product SET slug = 'bez-numeru' WHERE id = (SELECT id FROM catalog_product ORDER BY id LIMIT 1)");
+        self::assertSame(Command::FAILURE, $this->verify()->getStatusCode());
+
+        $tester = $this->verify(['--only-orders' => true]);
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+
+        $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = (SELECT number FROM ordering_order ORDER BY number LIMIT 1 OFFSET 10)');
+        $this->assertViolation('The lines of an order less its discount and with its delivery are not its total', ['--only-orders' => true]);
+    }
+
+    /**
+     * A copy of an unpaid cancelled order of the generator of that owner (a guest or a customer) as an order of the load
+     * scenario (or another one: the email), with its lines and history, under a new number after the last one; `remainder` picks the number by its index
+     * modulo 10 (the sample of the line prices with --orders 1000000). Returns the number.
+     */
+    private function loadOrder(string $email = 'load-1-1-1-1@example.com', string $owner = 'guest', ?int $remainder = null): string
+    {
+        $connection = $this->connection();
+        $source = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE paid_at IS NULL AND status = 'cancelled' AND discount_code IS NULL AND owner_type = ? ORDER BY number LIMIT 1", [$owner]));
+        $last = $this->text($connection->fetchOne('SELECT number FROM ordering_order ORDER BY CAST(substr(number, 3) AS bigint) DESC LIMIT 1'));
+        $index = (int) substr($last, 2) + 1;
+        while (null !== $remainder && ($index - OrderNumber::FIRST) % 10 !== $remainder) {
+            ++$index;
+        }
+        $number = substr($last, 0, 2).$index;
+        $id = $this->text($connection->fetchOne('SELECT gen_random_uuid()'));
+        foreach (['ordering_order' => 'id', 'ordering_order_line' => 'order_id', 'ordering_order_status_change' => 'order_id', 'ordering_order_delivery_vat' => 'order_id'] as $table => $key) {
+            $connection->executeStatement(\sprintf('CREATE TEMP TABLE clone AS SELECT * FROM %s WHERE %s = ?', $table, $key), [$source]);
+            $connection->executeStatement(\sprintf('UPDATE clone SET %s = ?', $key), [$id]);
+            if ('ordering_order' === $table) {
+                $connection->executeStatement('UPDATE clone SET number = ?, idempotency_key = ?, email = ?', [$number, $id, $email]);
+            }
+            if ('ordering_order_line' === $table) {
+                $connection->executeStatement('UPDATE clone SET id = gen_random_uuid()');
+            }
+            $connection->executeStatement(\sprintf('INSERT INTO %s SELECT * FROM clone', $table));
+            $connection->executeStatement('DROP TABLE clone');
+        }
+
+        return $number;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    private function assertViolation(string $expected, array $input = []): void
+    {
+        $tester = $this->verify($input);
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringContainsString($expected, preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
