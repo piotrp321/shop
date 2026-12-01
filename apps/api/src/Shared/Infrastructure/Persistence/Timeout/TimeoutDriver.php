@@ -24,6 +24,16 @@ use Psr\Log\LoggerInterface;
  */
 final class TimeoutDriver extends AbstractDriverMiddleware
 {
+    private const array LOST_MESSAGES = [
+        'server closed the connection',
+        'no connection to the server',
+        'connection to server was lost',
+        'could not receive data from server',
+        'could not send data to server',
+        'SSL SYSCALL error',
+        'SSL connection has been closed unexpectedly',
+    ];
+
     public function __construct(
         Driver $wrappedDriver,
         private readonly DatabaseTimeouts $timeouts,
@@ -73,9 +83,17 @@ final class TimeoutDriver extends AbstractDriverMiddleware
     private static function lost(Driver\Exception $e): bool
     {
         $state = (string) $e->getSQLState();
+        if (str_starts_with($state, '08') || str_starts_with($state, '57P')) {
+            return true;
+        }
 
-        return str_starts_with($state, '08') || str_starts_with($state, '57P')
-            || str_contains($e->getMessage(), 'server closed the connection')
-            || str_contains($e->getMessage(), 'no connection to the server');
+        // libpq reports a dead socket (closed, reset by the peer, a broken pipe, a TLS session gone) with SQLSTATE HY000.
+        foreach (self::LOST_MESSAGES as $message) {
+            if (str_contains($e->getMessage(), $message)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
