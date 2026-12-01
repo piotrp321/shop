@@ -179,6 +179,9 @@ echo "$@" >> "$STUB_DIR/docker.log"
 case "$*" in
   *" python -I "*) cat > /dev/null ;;
   *" get jobs -o json"*) echo '{"items": []}' ;;
+  *" get deployment api-profiler "*)
+    [ "${STUB_PROFILER:-}" != unreadable ] || exit 1
+    printf '%s' "${STUB_PROFILER:-0}" ;;
   *" get job perf-measure"*)
     if [ -e "$STUB_DIR/fetched" ] || [ -n "${STUB_NO_EXEC:-}" ]; then echo 1/; else echo /; fi ;;
   *" exec "*)
@@ -230,6 +233,17 @@ class Results(unittest.TestCase):
         )
         result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True, timeout=60)
         return result, tmp / "out"
+
+    def test_no_measurement_while_the_diagnostic_api_runs_or_cannot_be_read(self):
+        for state, reason in (("1", "api-profiler runs (1 replica)"), ("unreadable", "cannot read the Deployment api-profiler")):
+            result, out = self.measure(section("single") + "##DONE\n", "", STUB_PROFILER=state)
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertIn(reason, result.stderr)
+            self.assertIn("nothing changed", result.stderr)
+            self.assertNotIn(" apply ", (out.parent / "docker.log").read_text())
+        # Stopped (0) and missing (an older revision, empty) are no reason to refuse: the other tests run with 0.
+        result, _ = self.measure(section("single") + section("open-product-2") + section("open-leaf-1") + "##DONE\n", "", STUB_PROFILER="")
+        self.assertNotIn("api-profiler", result.stderr)
 
     def test_the_results_come_whole_from_the_pod_whatever_the_rotation_kept(self):
         full = "".join(section(stage) for stage in self.STAGES) + "##DONE\n"

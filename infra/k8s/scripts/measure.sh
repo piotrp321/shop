@@ -32,7 +32,7 @@
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
 # Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
-# namespace (the generator, a reindex), or when the Services cannot be read. The word tak is asked for first.
+# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
 # it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
@@ -90,6 +90,13 @@ config="$job-script"
 active="$(active_jobs < /dev/null)" || { echo "measure: cannot read the Jobs of the namespace $namespace; nothing changed" >&2; exit 1; }
 if [ -n "$active" ]; then
   echo "measure: Jobs are active in the namespace $namespace: $active; nothing changed" >&2
+  exit 1
+fi
+# The diagnostic API takes no traffic of a measurement, but its profiles cost the same databases: no measurement while it runs.
+profiler_replicas="$(kc get deployment api-profiler --ignore-not-found -o 'jsonpath={.spec.replicas}' < /dev/null)" ||
+  { echo "measure: cannot read the Deployment api-profiler of the namespace $namespace; nothing changed" >&2; exit 1; }
+if [ -n "$profiler_replicas" ] && [ "$profiler_replicas" != 0 ]; then
+  echo "measure: the diagnostic api-profiler runs ($profiler_replicas replica): stop it first (make -C infra/k8s profiler ON=0); nothing changed" >&2
   exit 1
 fi
 for svc in varnish store; do

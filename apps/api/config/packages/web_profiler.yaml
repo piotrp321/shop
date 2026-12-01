@@ -3,7 +3,9 @@
 # around it pay nothing for the collectors; the profiles are read at /_profiler. Two environments have it: `dev` (the
 # local stack) and `profiler`, the configuration of `prod` with the profiler, run only by the Deployment `api-profiler`
 # of the cluster (no ingress, port-forward only; infra/k8s/CLAUDE.md). The profiles hold the headers of the request,
-# the bearer token included: they stay on the volume of that pod, which nobody else reads.
+# the bearer token included, and the serialized responses (the environment of the process, with the secrets of the pod, is
+# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay on the volume of that pod, which nobody else reads, until
+# it is stopped.
 when@dev:
     framework:
         profiler:
@@ -23,5 +25,5 @@ when@profiler:
             collect: false
             collect_parameter: _profile
             collect_serializer_data: true
-            # A volume of its own in the cluster (PROFILER_DIR); FileProfilerStorage deletes profiles older than 2 days.
+            # A volume of its own in the cluster (PROFILER_DIR), emptied when the pod is stopped (infra/k8s/scripts/profiler.sh).
             dsn: 'file:%env(PROFILER_DIR)%'

@@ -224,7 +224,7 @@ storage:
   garageData: 20Gi
   # The volume of the backup: the mirror of the objects of Garage and the cache of restic.
   backupWork: 25Gi
-  # The profiles of api-profiler (Symfony Profiler and SPX); the Symfony Profiler deletes those older than 2 days.
+  # The profiles of api-profiler (Symfony Profiler and SPX), deleted by make -C infra/k8s profiler ON=0 (scripts/profiler.sh).
   profiler: 2Gi
 
 elasticsearch:

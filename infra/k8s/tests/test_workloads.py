@@ -82,6 +82,19 @@ class WorkloadsTest(unittest.TestCase):
                 continue  # its replicas are a value of the chart (tests/test_indexing.py)
             self.assertEqual(1, deployment["spec"]["replicas"], name)
 
+    def test_the_diagnostic_api_runs_the_environment_profiler_with_the_env_of_api(self):
+        # APP_ENV comes from a replacement in the text of the env of api: a change of that text must not leave it prod.
+        for case in ("prod", "ci"):
+            found = by_logical(case, "Deployment")
+            api, profiler = (containers(found[name])[0] for name in ("api", "api-profiler"))
+            names = [e["name"] for e in profiler["env"]]
+            self.assertEqual(1, names.count("APP_ENV"), case)
+            self.assertEqual("profiler", env_of(profiler)["APP_ENV"], case)
+            # Only port-forward reaches it, never the proxy in front of the cluster: it trusts no header with the address of the client.
+            expected = {k: v for k, v in env_of(api).items() if k != "CLIENT_IP_HEADER"}
+            self.assertEqual({**expected, "APP_ENV": "profiler", "PROFILER_DIR": "/var/profiler/symfony",
+                              "DIAGNOSTIC_FROM": "127.0.0.1/8 ::1"}, env_of(profiler), case)
+
     def test_keycloak_is_recreated_and_every_other_deployment_never_loses_capacity(self):
         # Keycloak does not support two versions on one database (its schema migrates at the start), so its old pod
         # stops before the new one starts; the other Deployments keep the old pod until the new one is ready.

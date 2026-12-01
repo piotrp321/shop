@@ -10,8 +10,8 @@
 	}
 
 	# The metrics of Caddy and FrankenPHP (busy threads, the queue of requests waiting for a thread, the times of the
-	# requests by code), served on the port 9180 below, which no Service publishes: Alloy reads it from the pod
-	# (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/plan.md, "Proces").
+	# requests by code), served on the port 9180 below: a port of the Service api in the cluster that the Ingress does not
+	# route, read by Alloy (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/plan.md, "Proces").
 	metrics
 
 	# Slow requests must not hold PHP threads (docs/features/abuse-limits/spec.md, L8 and D10): php_server gives a thread
@@ -35,6 +35,20 @@
 	# request, any method, is limited to 1 MiB (JSON is read by PHP whole). The path is compared as sent, with the
 	# case: unlike the path matcher, which cleans the path (//, /./, /../) and ignores the case, so that it would
 	# also give the large limit to requests that the application does not route to the upload.
+	# The Symfony Profiler of the diagnostic API in the cluster (APP_ENV profiler, templates/api-profiler.yaml) answers only the pod
+	# itself, where a kubectl port-forward arrives (127.0.0.1): DIAGNOSTIC_FROM of the chart. A NetworkPolicy alone does not hold it
+	# while the shop is closed (shop-closed lets every pod of the namespace in) nor against the node. Without DIAGNOSTIC_FROM every
+	# address passes: the API has no such routes, and the local profiler of compose is read from the host. The path matcher cleans
+	# the path and ignores the case, so a variant of the path is held back too.
+	@diagnosticFromOutside {
+		path /_profiler /_profiler/* /_wdt /_wdt/*
+		not remote_ip {$DIAGNOSTIC_FROM:0.0.0.0/0 ::/0}
+	}
+
+	handle @diagnosticFromOutside {
+		respond 404
+	}
+
 	@upload expression `{http.request.method} == 'POST' && {http.request.orig_uri.path} == '/api/v1/admin/product-images'`
 
 	handle @upload {

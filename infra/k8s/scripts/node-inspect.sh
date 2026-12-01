@@ -7,7 +7,7 @@
 # someone with access to the cluster reaches it; it stays open until the pod is made again (the next deploy). Recording slows the
 # server: never during an acceptance measurement. It changes the running pod, so the agent runs it only after the consent of the user
 # in the conversation that names the operation and the host.
-# Environment: KUBE_DIR (required), KUBE_NETWORK (host; the forward runs on the default bridge then), KUBE_NAMESPACE (shop),
+# Environment: KUBE_DIR (required), KUBE_NETWORK (host; the forward runs on a Docker network of its own then), KUBE_NAMESPACE (shop),
 # INSPECT_PORT (9229).
 # Exit codes: 0 done (Ctrl-C); 1 failure (no kubeconfig, the pod cannot be reached, the forward ended with an error); 2 wrong arguments.
 set -eu
@@ -31,13 +31,18 @@ namespace="${KUBE_NAMESPACE:-shop}"
 port="${INSPECT_PORT:-9229}"
 case "$port" in "" | *[!0-9]* | 0*) echo "node-inspect: INSPECT_PORT is not a positive number: $port" >&2; exit 2 ;; esac
 
-if ! kubectl -n "$namespace" exec "deployment/$app" -c "$app" -- sh -c 'kill -USR1 1'; then
-  echo "node-inspect: could not signal the Node of deployment/$app" >&2
+# One pod, named once: the signal and the forward must reach the same pod (during a rollout the Deployment has two).
+if ! pod="$(kubectl -n "$namespace" get pods -l "app.kubernetes.io/name=$app" --field-selector=status.phase=Running \
+  -o jsonpath='{.items[0].metadata.name}')" || [ -z "$pod" ]; then
+  echo "node-inspect: no running pod of $app" >&2
   exit 1
 fi
-network="$KUBE_NETWORK"
-[ "$network" = host ] && network=bridge
-echo "node-inspect: the inspector of $app on 127.0.0.1:$port (chrome://inspect, Configure) until Ctrl-C"
-docker run --rm -i -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$network" -p "127.0.0.1:$port:$port" \
+if ! kubectl -n "$namespace" exec "pod/$pod" -c "$app" -- sh -c 'kill -USR1 1'; then
+  echo "node-inspect: could not signal the Node of pod/$pod" >&2
+  exit 1
+fi
+forward_network
+echo "node-inspect: the inspector of pod/$pod on 127.0.0.1:$port (chrome://inspect, Configure) until Ctrl-C"
+docker run --rm -i --name "$forward_name" -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$forward_network" -p "127.0.0.1:$port:$port" \
   -v "$KUBE_DIR:/kube:ro" -e KUBECONFIG=/kube/config "$KUBECTL_IMAGE" \
-  -n "$namespace" port-forward --address 0.0.0.0 "deployment/$app" "$port:9229"
+  -n "$namespace" port-forward --address 0.0.0.0 "pod/$pod" "$port:9229"

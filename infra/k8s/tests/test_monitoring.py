@@ -710,7 +710,8 @@ API_SERIES = {"up": 1, "caddy_http_request_duration_seconds_count": CODES_METHOD
 RABBITMQ_LABELS = {"__name__", "job", "instance", "vhost", "queue"}
 REDIS_LABELS = {"__name__", "job", "instance", "db"}
 API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method"}
-K6_LABELS = {"__name__", "testid", "scenario", "name", "method", "status", "expected_response", "reason", "profile"}
+# flow, kind, step and action are the tags of load/shop.js (a fixed list of names, the step of the profile, the refused write).
+K6_LABELS = {"__name__", "testid", "scenario", "name", "method", "status", "expected_response", "reason", "profile", "flow", "kind", "step", "action"}
 # The names of the labels that the series may have, and the ones that must never be among them: the text of a query, the address of a
 # client (pg_stat_statements and pg_stat_activity have them; the collectors of the list do not read the text, and the list of the labels
 # is the second lock) and the address of a pod (a new series each time the pod is made again). usename, application_name, backend_type
@@ -748,6 +749,15 @@ class ExporterConfig(unittest.TestCase):
         action, sources, regex = relabel_rules(extra_config(), "k6")[0]
         self.assertEqual(("keep", ["__name__"], "k6_.*"), (action, sources, regex))
         self.assertFalse({"url", "instance", "ip", "group", "error"} & K6_LABELS)
+        # k6 puts the URL in the label name of a request without a name: the rule makes one name of all of them.
+        action, sources, regex = relabel_rules(extra_config(), "k6")[1]
+        self.assertEqual(("replace", ["name"]), (action, sources))
+        rule = re.findall(r"\n  rule \{(.*?)\n  \}", block(extra_config(), "prometheus.relabel", "k6"), re.S)[1]
+        self.assertRegex(rule, r'target_label\s*=\s*"name"')
+        self.assertRegex(rule, r'replacement\s*=\s*"url"')
+        for name, renamed in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
+                              ("product page", False), ("GET /api/v1/products/{slug}", False)):
+            self.assertEqual(renamed, re.fullmatch(regex, name) is not None, name)
 
     def test_only_the_named_labels_leave_and_none_is_the_text_of_a_query(self):
         for label, allowed in self.LABELS:
