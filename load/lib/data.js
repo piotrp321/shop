@@ -81,7 +81,11 @@ function readProducts(keys) {
     // A product that vanished since the sitemap was read is skipped.
     const details = apiGetOrNull(`/api/v1/products/${encodeURIComponent(slug)}`);
     if (details !== null) {
-      products.push({ id: details.id, slug: details.slug, name: details.name });
+      // The main category (the last crumb) and the values of the axes of every variant: what the variant query of shop.js needs.
+      const crumbs = details.breadcrumb || [];
+      const axes = details.variantAxes || [];
+      const options = Object.fromEntries((details.variants || []).map((variant) => [variant.variantId, axes.map((axis, i) => [axis, variant.values[i]])]));
+      products.push({ id: details.id, slug: details.slug, name: details.name, categoryId: crumbs.length > 0 ? crumbs[crumbs.length - 1].id : null, options });
     }
   }
   return products;
@@ -128,9 +132,9 @@ export function discover() {
   const keys = chunkKeys();
   const products = readProducts(keys);
 
-  const slugOf = {};
+  const productOf = {};
   for (const product of products) {
-    slugOf[product.id] = product.slug;
+    productOf[product.id] = product;
   }
   const variants = [];
   let variantCount = 0;
@@ -140,7 +144,17 @@ export function discover() {
       variantCount += offer.variants.length;
       for (const variant of offer.variants) {
         if (variant.purchasable) {
-          variants.push({ variantId: variant.variantId, productId: offer.productId, slug: slugOf[offer.productId] });
+          const product = productOf[offer.productId];
+          variants.push({
+            variantId: variant.variantId,
+            productId: offer.productId,
+            slug: product.slug,
+            gross: variant.gross,
+            // A variant in a promotion active now: its price is locked (409), so the writes of the price skip it.
+            promoted: Boolean(variant.promotion),
+            categoryId: product.categoryId,
+            options: product.options[variant.variantId] || [],
+          });
         }
       }
     }
@@ -150,6 +164,7 @@ export function discover() {
 
   const data = {
     categories,
+    categoryIds: nodes.map((node) => node.id),
     slugs: products.map((product) => product.slug),
     phrases: phrasesOf(products.map((product) => product.name)),
     options: facets.options,
