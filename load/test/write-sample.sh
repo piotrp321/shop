@@ -2,7 +2,7 @@
 # Part of make load-logic: the sample and the initial values of the writes scenario (load/lib/write-sample.js, restore.js,
 # variant-query.js, read several at once by getJsonAll and findAll) through writes-snapshot.js against fake_api.py, in Docker on a
 # network of its own (no stack). The snapshot must hold exactly the variants that fit (no reservation, the price of the panel equal
-# to the offer, every query in the window), the reads must go several at once, and an error of one read must stop the run.
+# to the offer, every query in the window), the reads must go several at once, the queries at the other prices read one page, and an error of one read must stop the run.
 # Exit code: 0 when every case passes, 99 when a case failed, 2 when the test could not run.
 set -u
 
@@ -81,6 +81,8 @@ if sum(v["part"] == "unstocked" for v in variants) != 4:
 at_once = stats["maxInFlight"]
 if at_once < 6:
     problems.append(f"at most {at_once} requests at once, the reads are not parallel")
+if stats["otherPricePages"] > 0:
+    problems.append("the queries at the other prices read past their first page")
 print("; ".join(problems) or "ok " + str(stats))
 sys.exit(1 if problems else 0)
 ' "$stats")"; then

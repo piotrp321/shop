@@ -90,7 +90,9 @@ Każde uruchomienie na serwerze wymaga zgody właściciela w rozmowie, która na
   zapisy pomijane dla zajętych wariantów, scalanie reindeksacji). Takiego rozkładu nie ma przy 10 mln produktów. Większa
   próba wydłuża snapshot, kontrolę R5 i przywracanie (około liniowo). Odczyty wyboru próby i stanów idą w `setup` po kilka
   naraz (`http.batch`, najwyżej 12 żądań, `SETUP_PARALLEL` w `load/lib/admin.js`), więc próba 1000 wariantów mieści się
-  w `setupTimeout` skryptów bez jego podnoszenia; przywracanie jest sekwencyjne i ma własny budżet w limicie czasu Joba.
+  w `setupTimeout` skryptów bez jego podnoszenia. Zapytanie o wariant przy cenie innej niż początkowa sprawdza tylko okno
+  wyników, więc czyta jedną stronę, a lista wariantów bez stanu z panelu jest czytana tylko wtedy, gdy mapa strony dała ich
+  za mało. Postęp wyboru próby jest w logu co minutę. Przywracanie jest sekwencyjne i ma własny budżet w limicie czasu Joba.
   Etap A: 5/s, 100 wariantów; etap B: 50/s przez 300 s, 1000 wariantów.
 
 ## Przebieg celów

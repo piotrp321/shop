@@ -48,10 +48,12 @@ function result(found, total) {
   return { found, total, beyondWindow: !found && total > RESULT_WINDOW };
 }
 
-// The variant query of each {variant, price} at once (http.batch, the options `batch` and `batchPerHost`): the results in order.
+// The variant query of each {variant, price, totalOnly} at once (http.batch, the options `batch` and `batchPerHost`): the results in
+// order. totalOnly reads the first page alone, for {total} (found is then whether the product is on that page): enough where only
+// the total counts, and a query whose product is not in the results is not read to its last page.
 export function findAll(queries) {
   const results = new Array(queries.length);
-  let pending = queries.map((query, i) => ({ variant: query.variant, price: query.price, i, page: 1 }));
+  let pending = queries.map((query, i) => ({ variant: query.variant, price: query.price, totalOnly: query.totalOnly === true, i, page: 1 }));
   while (pending.length > 0) {
     const responses = http.batch(pending.map((query) => ['GET', `${apiUrl}${path(query.variant, query.price, query.page)}`, null, apiParams('variant_query')]));
     const next = [];
@@ -61,7 +63,7 @@ export function findAll(queries) {
         results[query.i] = read;
       } else if (read.ids.includes(query.variant.productId)) {
         results[query.i] = result(true, read.total);
-      } else if (query.page >= read.pageCount) {
+      } else if (query.totalOnly || query.page >= read.pageCount) {
         results[query.i] = result(false, read.total);
       } else {
         next.push({ ...query, page: query.page + 1 });

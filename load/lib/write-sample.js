@@ -169,7 +169,8 @@ function verifyAll(candidates, session) {
     return { candidate, version: listed.price.version, prices };
   });
   const open = outcomes.filter((outcome) => outcome.reason === undefined);
-  const found = findAll(open.flatMap((outcome) => outcome.prices.map((price) => ({ variant: outcome.candidate, price }))));
+  // At the other prices only the total counts (the window), so the first page is enough.
+  const found = findAll(open.flatMap((outcome) => outcome.prices.map((price, k) => ({ variant: outcome.candidate, price, totalOnly: k > 0 }))));
   let at = 0;
   for (const outcome of open) {
     const results = found.slice(at, at + outcome.prices.length);
@@ -203,9 +204,16 @@ const VERIFY_AT_ONCE = 24;
 function verified(candidates, wanted, session, skipped) {
   const out = [];
   const order = shuffled(candidates);
+  const started = Date.now();
+  let logged = started;
   for (let from = 0; from < order.length && out.length < wanted; ) {
     const wave = order.slice(from, from + Math.min(VERIFY_AT_ONCE, wanted - out.length));
     from += wave.length;
+    // The progress once a minute, so a setup cut by its setupTimeout shows how far it got.
+    if (Date.now() - logged >= 60 * 1000) {
+      logged = Date.now();
+      console.log(`setup: ${out.length} of ${wanted} variants verified, ${from - wave.length} candidates checked in ${Math.round((logged - started) / 1000)} s`);
+    }
     for (const outcome of verifyAll(wave, session)) {
       if (out.length >= wanted) {
         break;
@@ -226,13 +234,18 @@ export function discoverSample(session, settings) {
   const skipped = {};
   const unstockedWanted = Math.round(settings.size * settings.unstockedShare);
   const stockedWanted = settings.size - unstockedWanted;
+  const discoveryStarted = Date.now();
   const fromSitemap = candidatesOf(sitemapProducts(settings.discoverProducts), skipped);
   let unstocked = fromSitemap.unstocked;
-  if (unstockedWanted > 0) {
+  // The stock list of the panel only when the sitemap gave too few candidates without stock (a few are left out when verified).
+  if (unstockedWanted > 0 && unstocked.length < 2 * unstockedWanted) {
     const known = new Set(unstocked.map((variant) => variant.variantId));
     const more = candidatesOf(outOfStockProducts(session, settings.discoverProducts), skipped).unstocked.filter((variant) => !known.has(variant.variantId));
     unstocked = [...unstocked, ...more];
   }
+  console.log(
+    `setup: ${fromSitemap.stocked.length} purchasable and ${unstocked.length} candidates without stock found in ${Math.round((Date.now() - discoveryStarted) / 1000)} s`,
+  );
   const candidates = {
     stocked: verified(fromSitemap.stocked, stockedWanted, session, skipped),
     unstocked: verified(unstocked, unstockedWanted, session, skipped),

@@ -5,8 +5,8 @@ PRODUCTS published products of one variant each, served on 0.0.0.0:8080 with a d
   fake_api.py <products> <delay ms> [<path of a request answered 500>]
 
 Product i (p0001 ...): purchasable unless i % 10 == 0; i % 7 == 3 has a reservation, i % 11 == 5 a price of the panel other than
-its offer, i % 13 == 6 a variant query beyond the window at its price + 1 grosz. GET /stats answers the number of requests and the
-most requests in flight at once; every other path is the API of load/lib (admin.js, write-sample.js, restore.js, variant-query.js).
+its offer, i % 13 == 6 a variant query beyond the window at its price + 1 grosz. GET /stats answers the number of requests, the
+most requests in flight at once and the pages after the first read by variant queries at another price than the offer; every other path is the API of load/lib (admin.js, write-sample.js, restore.js, variant-query.js).
 """
 import json
 import sys
@@ -19,7 +19,7 @@ products = int(sys.argv[1])
 delay = int(sys.argv[2]) / 1000
 failing = sys.argv[3] if len(sys.argv) > 3 else ''
 lock = threading.Lock()
-stats = {'requests': 0, 'inFlight': 0, 'maxInFlight': 0}
+stats = {'requests': 0, 'inFlight': 0, 'maxInFlight': 0, 'otherPricePages': 0}
 
 
 def pid(i):
@@ -117,6 +117,9 @@ class Handler(BaseHTTPRequestHandler):
             price = int(one('priceMin'))
             if i % 13 == 6 and price == gross(i) + 1:
                 return 200, {'total': 20000, 'pageCount': 209, 'items': []}
+            if price != gross(i) and one('page') != '1':
+                with lock:
+                    stats['otherPricePages'] += 1
             found = purchasable(i) and price == gross(i)
             # The product is on the second page, so the query reads more than one page.
             if one('page') == '1':
