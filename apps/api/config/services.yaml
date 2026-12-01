@@ -129,6 +129,7 @@ services:
     App\Shared\Infrastructure\Persistence\Timeout\TimeoutMiddleware:
         arguments:
             $web: '%app.database.persistent_connections%'
+            $logger: '@monolog.logger.database'
 
     app.s3_client:
         class: AsyncAws\S3\S3Client
