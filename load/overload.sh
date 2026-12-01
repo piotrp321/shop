@@ -9,7 +9,7 @@
 #
 # fault: none, es-pause (docker compose pause elasticsearch), es-stop (stop, then start), redis-pause (pause redis).
 # The settings of overload.js (SHOP_URLS, SHOP_URL_OFFSET, LISTING_TARGET, LISTING_RATE, LISTING_DROP_RATE, CHECKOUT_RATE,
-# OVERLOAD_SECONDS, CHECKOUT_URL: by default the store-checkout of the profile checkout, DISCOVER_*) are passed on; SHOP_URLS is a file on the host (copied into the results).
+# OVERLOAD_SECONDS, LOAD_IP_ROUND, CHECKOUT_URL: by default the store-checkout of the profile checkout, DISCOVER_*) are passed on; SHOP_URLS is a file on the host (copied into the results).
 # FAULT_AT (50) and FAULT_SECONDS (60) place the fault. OVERLOAD_WITH: a command run in the background for the time of the
 # run that ends by itself (e.g. the panel: "PANEL_RUNS=1 PANEL_SECONDS=180 sh load/panel.sh w7"); the script waits for it after
 # k6 (an interrupt stops only its shell, not the containers it started); its output goes to <results>/with.log.
@@ -75,7 +75,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 
 options=""
-for name in SHOP_URL_OFFSET LISTING_TARGET LISTING_RATE LISTING_DROP_RATE CHECKOUT_RATE CHECKOUT_URL DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS; do
+for name in LOAD_IP_ROUND SHOP_URL_OFFSET LISTING_TARGET LISTING_RATE LISTING_DROP_RATE CHECKOUT_RATE CHECKOUT_URL DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS; do
   value="$(printenv "$name" || true)"
   [ -z "$value" ] || options="$options -e $name=$value"
 done

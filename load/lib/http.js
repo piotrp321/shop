@@ -23,10 +23,13 @@ export function expectBusinessStatuses() {
 // scenario, so that the limits count by client address as in production and the test does not hit the limit of one. The
 // API and the store count an IPv6 address by its /64 prefix, so the address differs in the prefix: the pool (18 for reads,
 // 19 for the checkout) and the number of the iteration fill the third and the fourth hextet, and no address repeats
-// within 16 million iterations of a scenario.
+// within 16 million iterations of a scenario. LOAD_IP_ROUND (0-255, by default 0) shifts the pool by so many blocks of
+// 65536 iterations: runs repeated within the expiry of an unpaid order (35 min) give each a round of its own, or their
+// checkouts would hit the limit of unpaid orders of one address (409) left by the previous run.
+const ipRound = Number(__ENV.LOAD_IP_ROUND || 0);
 export function nextIp(pool) {
   const n = exec.scenario.iterationInTest;
-  return `2001:db8:${(pool * 256 + ((n >> 16) & 255)).toString(16)}:${(n & 65535).toString(16)}::1`;
+  return `2001:db8:${(pool * 256 + (((n >> 16) + ipRound) & 255)).toString(16)}:${(n & 65535).toString(16)}::1`;
 }
 
 // The state of one iteration: the address of the client, a cookie jar of its own (a new browser) and the step of the ramp.
