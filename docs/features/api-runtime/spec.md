@@ -71,16 +71,18 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
   trwałe PDO nic im nie daje.
 - Wybór według parametru frameworka `%kernel.runtime_mode.web%` (liczony z `PHP_SAPI`, nadpisywalny w teście)
   wstrzykiwanego do middleware sterownika, nie zmienną środowiska: komendy uruchamiane `exec` w kontenerze API
-  (migracje, `catalog:reindex`) mają to samo środowisko co serwer HTTP, a muszą dostać połączenie zwykłe. Istnienie
-  parametru w Symfony 8 z `composer.lock` sprawdza implementacja w `vendor/symfony/http-kernel/Kernel.php`; bez niego
-  middleware dostaje wartość `PHP_SAPI` jako argument, żeby test mógł ją podać.
+  (migracje, `catalog:reindex`) mają to samo środowisko co serwer HTTP, a muszą dostać połączenie zwykłe. Parametr
+  `app.database.persistent_connections` w `services.yaml` przyjmuje tę wartość, a w środowisku `test` jest `false`:
+  klient `WebTestCase` ustawia tryb web w procesie CLI, którego połączenie jest jedyną transakcją DAMA, a reset by ją
+  zakończył. Trwałe połączenie testują testy middleware i test na prawdziwym FrankenPHP.
 
 ### R2. Reset sesji przy zestawieniu połączenia (D3)
 
 - Middleware sterownika (pod middleware limitów czasu) przy każdym `connect()` żądania: najpierw `DISCARD ALL`, potem
   `SET NAMES` i limity PERF-1. `charset` nie idzie do sterownika PDO, bo ten wysyła `SET NAMES` przed resetem (Z7).
-- Błąd utraty połączenia (SQLSTATE klasy `08`, `57P0x`, komunikat libpq o zamkniętym połączeniu) przy resecie:
-  jedno ponowne zestawienie, ostrzeżenie w logu, reset na nowym połączeniu. Żadna instrukcja żądania jeszcze się nie
+- Błąd utraty połączenia (SQLSTATE klasy `08`, `57P0x`, komunikat libpq o zamkniętym, zresetowanym albo zerwanym gnieździe) przy resecie:
+  jedno ponowne zestawienie, ostrzeżenie w logu (kanał `database`, w `prod` zapisywany zawsze, poza buforem
+  `fingers_crossed`, bo żądanie potem się udaje), reset na nowym połączeniu. Żadna instrukcja żądania jeszcze się nie
   wykonała, więc nic nie jest powtarzane. Każdy inny błąd i drugi błąd z rzędu kończą żądanie błędem.
 - Inaczej niż dziś połączenie po takim błędzie nie znika z końcem żądania: jeśli libpq nie uzna go za martwe, wraca
   do następnego żądania wątku. Dlatego reset idzie przy każdym zestawieniu, a nie tylko po błędzie, i jest pierwszą
@@ -175,7 +177,7 @@ Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30.
 
 | # | Decyzja | Rekomendacja | Odrzucona alternatywa |
 |---|---|---|---|
-| D1 | jak włączyć trwałe połączenia tylko w serwerze HTTP | `PHP_SAPI` w middleware sterownika (R1) | zmienna środowiska: komendy `exec` w kontenerze API dostałyby trwałe połączenie |
+| D1 | jak włączyć trwałe połączenia tylko w serwerze HTTP | `%kernel.runtime_mode.web%` wstrzykiwany do middleware sterownika (R1) | zmienna środowiska: komendy `exec` w kontenerze API dostałyby trwałe połączenie |
 | D2 | czy PERF-4 kontynuować wariantem A | tak, warunkowo (D6): produkt ×7,6, odczyt koszyka ×5,1; zapis koszyka ×3,1 średnio, ale ×2,97 i ×3,20 w powtórzeniach, czyli na granicy, do potwierdzenia po #992 (P1); poprawność zamówień zachowana w próbie | rezygnacja z PERF-4: koszt połączenia to 60–70% czasu żądania i 3–5 ms CPU PostgreSQL na żądanie |
 | D3 | reset sesji | `DISCARD ALL` przy każdym zestawieniu żądania z jednym ponownym połączeniem (R2); 0,06 ms | reset tylko wybranych ustawień: każde nowe `SET` albo blokada sesyjna w kodzie stałaby się ukrytym wyciekiem między żądaniami |
 | D4 | blokady `PostgresFallbackSlots` | transakcyjne, w PR PERF-4 (R3) | sesyjne z `finally`: błąd krytyczny zostawia blokadę na wątku do jego końca |
