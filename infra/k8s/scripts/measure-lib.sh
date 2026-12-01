@@ -30,6 +30,36 @@ k6_runs_valid() {
   done
 }
 
+# shop_env_valid "<settings>": the settings of load/shop.js for the stage shop, NAME=value separated by spaces: a name of A-Z, 0-9 and _
+# that the stage does not set itself (the addresses, the token, the profile, the result, the output of k6: K6_*), a non-empty value of
+# A-Z, a-z, 0-9 and . , : _ - (several values in one: commas, e.g. CAPACITY_SCALES=0.5,1). Prints the reason to stderr and returns 1
+# on the first problem; creates nothing.
+shop_env_valid() {
+  for setting in $1; do
+    name="${setting%%=*}"
+    value="${setting#*=}"
+    [ "$name" != "$setting" ] || { echo "measure: a setting of MEASURE_SHOP_ENV looks like NAME=value, got '$setting'" >&2; return 1; }
+    case "$name" in "" | [!A-Z]* | *[!A-Z0-9_]*) echo "measure: not a name of a setting in MEASURE_SHOP_ENV: '$setting'" >&2; return 1 ;; esac
+    case "$name" in
+      STORE_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | K6_*)
+        echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, ADMIN_REFRESH_TOKEN from the environment): '$setting'" >&2
+        return 1
+        ;;
+    esac
+    case "$value" in "" | *[!A-Za-z0-9.,:_-]*) echo "measure: the value of $name in MEASURE_SHOP_ENV is empty or has a character other than A-Z a-z 0-9 . , : _ -" >&2; return 1 ;; esac
+  done
+}
+
+# shop_writes_panel "<settings>": returns 0 when the run writes through the panel (the scenario writes or freshness is on: all are by
+# default, SHOP_SCENARIOS=<a,b> of the settings picks), so it needs the token of a panel session.
+shop_writes_panel() {
+  scenarios="browse api_listing checkout writes freshness"
+  for setting in $1; do
+    case "$setting" in SHOP_SCENARIOS=*) scenarios="$(printf '%s' "${setting#SHOP_SCENARIOS=}" | tr ',' ' ')" ;; esac
+  done
+  case " $scenarios " in *" writes "* | *" freshness "*) return 0 ;; *) return 1 ;; esac
+}
+
 # k6_outcome <name> <exit code of k6> <ramp.json>: the line the Job writes after a k6 run. Exit 0 (no threshold crossed) and 99
 # (a threshold crossed: the expected end of a ramp at saturation) with a non-empty ramp.json are a measurement; every other
 # exit code, or no result file, is a failure of the tool and the measurement is incomplete.
