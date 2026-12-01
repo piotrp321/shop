@@ -877,14 +877,24 @@ class ExportersRun(unittest.TestCase):
         names = {s["labels"]["__name__"] for s in series}
         self.assertIn("alloy_build_info", names, "the other metrics stopped")
         up = {s["labels"]["job"]: s["value"] for s in series if s["labels"]["__name__"] == "up"}
-        # The embedded exporters of Postgres and Elasticsearch answer for themselves (1); the exporter of Redis and the plain scrapes
-        # of the API and RabbitMQ have no host to reach here (0), which is what a rule on up sees on the server too.
-        self.assertEqual({"integrations/postgres": 1.0, "integrations/elasticsearch": 1.0, "integrations/redis": 0.0,
+        # The embedded exporters of Postgres, Elasticsearch and Redis answer for themselves (1) whether or not their database answers
+        # (the exporter of Redis gives up on it before the scrape does: connection_timeout); the plain scrapes of the API and RabbitMQ
+        # have no host to reach here (0), which is what a rule on up sees on the server too.
+        self.assertEqual({"integrations/postgres": 1.0, "integrations/elasticsearch": 1.0, "integrations/redis": 1.0,
                           "shop/api": 0.0, "shop/rabbitmq": 0.0}, up)
         by_name = {s["labels"]["__name__"]: s["value"] for s in series}
         # The exporters say themselves that their database is not there: 0, which a rule can alert on.
         self.assertEqual(0.0, by_name["pg_up"])
         self.assertEqual(0.0, by_name["elasticsearch_node_stats_up"])
+        self.assertEqual(0.0, by_name["redis_up"])
+
+    def test_the_exporter_of_redis_gives_up_on_redis_before_the_scrape_ends(self):
+        # Otherwise a Redis that hangs makes the exporter itself look down (up 0 from the timeout of the scrape) instead of redis_up 0.
+        exporter = block(extra_config(), "prometheus.exporter.redis", "shop")
+        timeout = re.search(r'connection_timeout\s*=\s*"(\d+)s"', exporter)
+        self.assertIsNotNone(timeout, "the exporter of Redis sets connection_timeout (its default, 15 s, is longer than the scrape)")
+        scrape = re.search(r'scrape_timeout\s*=\s*"(\d+)s"', block(extra_config(), "prometheus.scrape", "shop_redis"))
+        self.assertLess(int(timeout.group(1)), int(scrape.group(1)) if scrape else 10)
 
     def test_only_the_named_labels_and_never_the_password_of_the_dsn(self):
         allowed = {"integrations/postgres": POSTGRES_LABELS, "integrations/elasticsearch": ELASTICSEARCH_LABELS}
