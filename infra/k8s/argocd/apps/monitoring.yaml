@@ -492,7 +492,7 @@ spec:
               }
 
               // The metrics of k6 (load/shop.js, its output experimental-prometheus-rw): the client side of a run, by scenario, by the name of
-              // the request and by status. Never the URL (a series per product; a request without a name is "url"), never the address of the client.
+              // the request and by status. Never the URL (a series per product; the series of a request without a name are dropped), never the address of the client.
               prometheus.receive_http "k6" {
                 http {
                   listen_address = "0.0.0.0"
@@ -507,13 +507,12 @@ spec:
                   regex         = "k6_.*"
                   action        = "keep"
                 }
-                // k6 names a request by its URL unless the script gives it a name: such a request counts under the one name "url".
+                // k6 names a request by its URL unless the script gives it a name: its series are dropped (merged under one name they would
+                // collide; load/shop.js names every request, the summary of k6 still counts an unnamed one).
                 rule {
                   source_labels = ["name"]
                   regex         = "[a-z]+://.*"
-                  target_label  = "name"
-                  replacement   = "url"
-                  action        = "replace"
+                  action        = "drop"
                 }
                 // flow, kind, step and action: the tags of load/shop.js (the path, read or write, the step of the profile, a refused write).
                 rule {
