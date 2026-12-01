@@ -30,7 +30,7 @@ done
 rev=0123456789abcdef0123456789abcdef01234567
 # The digests of the images built by us, which the profile prod requires.
 digest=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-digests="--set image.digests.api=$digest --set image.digests.store=$digest --set image.digests.admin=$digest --set image.digests.elasticsearch=$digest"
+digests="--set image.digests.api=$digest --set image.digests.store=$digest --set image.digests.admin=$digest --set image.digests.elasticsearch=$digest --set image.digests.profiler=$digest"
 work="$TOOLS_CACHE/render-$$"
 mkdir -p "$TOOLS_CACHE"
 rm -rf "$work"
@@ -229,11 +229,11 @@ do_images() {
   step "images values file (scripts/images-values.sh): the prod render with it, and without a digest or with a wrong one"
   digest_of() { printf 'sha256:%064d' 0 | tr 0 "$1"; }
   mkdir -p "$work"
-  DIGEST_API="$(digest_of 1)" DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" \
+  DIGEST_API="$(digest_of 1)" DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_PROFILER="$(digest_of 5)" \
     sh "$here/images-values.sh" "$rev" "$work/values-images.yaml"
   sh "$here/verify-images.sh" "$work/values-images.yaml" "$rev"
   # The generator refuses what the chart would refuse, and the chart refuses a file that lacks an image.
-  if DIGEST_API=latest DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" \
+  if DIGEST_API=latest DIGEST_STORE="$(digest_of 2)" DIGEST_ADMIN="$(digest_of 3)" DIGEST_ELASTICSEARCH="$(digest_of 4)" DIGEST_PROFILER="$(digest_of 5)" \
     sh "$here/images-values.sh" "$rev" "$work/bad.yaml" 2> /dev/null || [ -e "$work/bad.yaml" ]; then
     echo "images: the generator accepted a digest that is a tag" >&2
     return 1

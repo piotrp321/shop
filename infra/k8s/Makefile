@@ -1,4 +1,4 @@
-.PHONY: check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -164,6 +164,25 @@ measure:
 	@sh scripts/ao-guard.sh measure
 	sh scripts/measure.sh
 
+# Starts (ON=1) or stops (ON=0) the diagnostic API api-profiler of the cluster: the code of the deployed revision with the Symfony
+# Profiler and SPX, no traffic of the shop, reached only through profiler-forward. make -C infra/k8s profiler ON=1 KUBE_DIR=<directory>.
+# Only after the consent of the user in the conversation that names the operation and the host. The header of scripts/profiler.sh.
+profiler:
+	@sh scripts/ao-guard.sh profiler
+	sh scripts/profiler.sh "$(ON)"
+
+# The most expensive statements of Postgres of the cluster (pg_stat_statements; reads only): make -C infra/k8s pg-top KUBE_DIR=<directory>
+# [PG_TOP=20]; RESET=1 sets the statistics to zero at the start of a measured run (only within a measurement the user consented to).
+pg-top:
+	@sh scripts/ao-guard.sh pg-top
+	sh scripts/pg-top.sh
+
+# Forwards 127.0.0.1:PROFILER_PORT (8098) of this computer to api-profiler until Ctrl-C (/_profiler/, SPX); reads nothing else:
+# make -C infra/k8s profiler-forward KUBE_DIR=<directory>.
+profiler-forward:
+	@sh scripts/ao-guard.sh profiler-forward
+	sh scripts/profiler.sh forward
+
 # Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host. Refuses without changes when a Job of
 # the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut), make generate or make open holds
@@ -229,6 +248,20 @@ failed-retry:
 # make -C infra/k8s failed-remove HOST=<user>@<address> ID=<id>. Needs the consent of the user.
 failed-remove:
 	@sh scripts/failed-remove.sh "$$HOST" "$$ID"
+
+# The inspector of Node in a running pod of the shop, forwarded to 127.0.0.1 of this computer for CPU profiles and heap snapshots
+# (scripts/node-inspect.sh): make -C infra/k8s node-inspect APP=store|store-checkout KUBE_DIR=<directory>. Changes the running pod:
+# needs the consent of the user; never during an acceptance measurement.
+node-inspect:
+	@sh scripts/ao-guard.sh node-inspect
+	sh scripts/node-inspect.sh "$(APP)"
+
+# The search slowlog of the product index on or off (scripts/search-slowlog.sh: the threshold, where the lines go, what they hold):
+# make -C infra/k8s search-slowlog ON=1|0 KUBE_DIR=<directory> [SLOWLOG_THRESHOLD=500ms]. Part of a measurement on the server: needs the
+# consent of the user; switched off at the end of the window.
+search-slowlog:
+	@sh scripts/ao-guard.sh search-slowlog
+	sh scripts/search-slowlog.sh "$(ON)"
 
 # Empties the request cache of the product index in Elasticsearch over SSH (docs/features/search/spec.md, "Weryfikacja wydajności
 # (PERF-2 etap B)", "Zimny request cache"): make -C infra/k8s search-cache-clear HOST=<user>@<address>. Only POST /products/_cache/clear?request=true

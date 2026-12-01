@@ -12,6 +12,9 @@ STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
 STATELESS = {"api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit"}
 WORKERS = ("worker", "worker-commands", "worker-indexing")
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
+# Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
+# switched on, recreated because its volume of profiles is ReadWriteOnce.
+DIAGNOSTIC = {"api-profiler"}
 
 
 # A service line of the compose file: its name, and the anchor of a definition that others reuse (`worker: &worker`).
@@ -53,7 +56,7 @@ class WorkloadsTest(unittest.TestCase):
         expected = set(compose_services()) - {"rabbitmq-init", "e2e"}
         self.assertEqual(set(), expected - names)
         self.assertNotIn("rabbitmq-init", names)
-        self.assertEqual(STATEFUL | STATELESS, names - VERSION_JOBS)
+        self.assertEqual(STATEFUL | STATELESS, names - VERSION_JOBS - DIAGNOSTIC)
 
     def test_services_exist_for_the_compose_names(self):
         services = {s["metadata"]["name"] for s in of_kind("ci", "Service")}
@@ -70,8 +73,11 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_stateless_services_are_single_replica_deployments(self):
         found = by_logical("prod", "Deployment")
-        self.assertEqual(STATELESS, set(found))
+        self.assertEqual(STATELESS | DIAGNOSTIC, set(found))
         for name, deployment in found.items():
+            if name in DIAGNOSTIC:
+                self.assertEqual(0, deployment["spec"]["replicas"], name)
+                continue
             if name == "worker-indexing":
                 continue  # its replicas are a value of the chart (tests/test_indexing.py)
             self.assertEqual(1, deployment["spec"]["replicas"], name)
@@ -84,7 +90,7 @@ class WorkloadsTest(unittest.TestCase):
             self.assertIn("keycloak", found, case)
             for name, deployment in found.items():
                 strategy = deployment["spec"]["strategy"]
-                if name == "keycloak":
+                if name == "keycloak" or name in DIAGNOSTIC:
                     self.assertEqual({"type": "Recreate"}, strategy, f"{case}: {name}")
                 else:
                     self.assertEqual("RollingUpdate", strategy["type"], f"{case}: {name}")
@@ -113,7 +119,7 @@ class WorkloadsTest(unittest.TestCase):
         # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
-        self.assertEqual({"api", "store", "admin", "elasticsearch"}, {image.split("/")[-1].split(":")[0] for image in own})
+        self.assertEqual({"api", "store", "admin", "elasticsearch", "profiler"}, {image.split("/")[-1].split(":")[0] for image in own})
 
     def test_every_image_of_ci_is_pinned_but_ours_which_smoke_imports_by_tag(self):
         for workload in of_kind("ci", "Deployment", "StatefulSet", "Job", "CronJob"):

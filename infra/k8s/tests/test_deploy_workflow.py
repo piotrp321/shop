@@ -12,7 +12,10 @@ import unittest
 
 from support import REPO, RENDER
 
-APPS = ("api", "store", "admin", "elasticsearch")
+APPS = ("api", "store", "admin", "elasticsearch", "profiler")
+# The context and the stage of the Dockerfile each image is built from (the profiler: apps/api, target profiler).
+BUILDS = {"api": ("apps/api", "prod"), "store": ("apps/store", "prod"), "admin": ("apps/admin", "prod"),
+          "elasticsearch": ("infra/elasticsearch", None), "profiler": ("apps/api", "profiler")}
 PUSH_EVENT = re.compile(r"event_name\s*[!=]=\s*'push'|GITHUB_EVENT_NAME\"?\s*=\s*push")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
@@ -104,11 +107,11 @@ class Images(unittest.TestCase):
     def pushes(self):
         return [s for j in jobs for s in steps(j) if uses(s, "docker/build-push-action") and s["with"].get("push") is True]
 
-    def test_four_images_tagged_with_the_commit_sha_and_only_there(self):
+    def test_five_images_tagged_with_the_commit_sha_and_only_there(self):
         pushed = self.pushes()
-        self.assertEqual(4, len(pushed))
+        self.assertEqual(5, len(pushed))
         for app in APPS:
-            tags = [s["with"]["tags"] for s in pushed if s["with"]["context"].endswith(app if app != "elasticsearch" else "infra/elasticsearch")]
+            tags = [s["with"]["tags"] for s in pushed if (s["with"]["context"], s["with"].get("target")) == BUILDS[app]]
             self.assertEqual(["${{ env.IMAGE_PREFIX }}/%s:${{ github.sha }}" % app], tags)
         for step in pushed:
             self.assertIn(step, steps("images"), "an image is pushed outside the job images")
@@ -119,11 +122,10 @@ class Images(unittest.TestCase):
 
     def test_production_stages_as_the_smoke_test_builds_them(self):
         smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        for job in ("images", "smoke"):
+        # The smoke test never starts api-profiler (no replicas), so it builds only the four images of the shop.
+        for job, apps in (("images", APPS), ("smoke", APPS[:4])):
             built = [s["with"] for s in steps(job) if uses(s, "docker/build-push-action")]
-            self.assertEqual({"apps/api", "apps/store", "apps/admin", "infra/elasticsearch"}, {b["context"] for b in built})
-            for b in built:
-                self.assertEqual("prod" if b["context"].startswith("apps/") else None, b.get("target"))
+            self.assertEqual(sorted(BUILDS[a] for a in apps), sorted((b["context"], b.get("target")) for b in built), job)
         self.assertIn('--target prod -t "$registry/$app:r1" "$TOOLS_REPO/apps/$app"', smoke)
         self.assertIn('-t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch"', smoke)
 
@@ -133,7 +135,7 @@ class Images(unittest.TestCase):
         for app in APPS:
             self.assertEqual("steps.existing.outputs.%s == ''" % app, by_id["build-" + app]["if"])
 
-    def test_the_digests_of_all_four_images_and_the_values_file_are_job_outputs(self):
+    def test_the_digests_of_all_five_images_and_the_values_file_are_job_outputs(self):
         self.assertEqual(sorted(APPS) + ["values", "values_sha256"], sorted(jobs["images"]["outputs"]))
 
     def test_no_latest_tag(self):

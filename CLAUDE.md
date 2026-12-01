@@ -45,7 +45,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
   zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `reindex`, `create-admin`, `bootstrap`),
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate` i `open`) profil
-  danych. Co
+  danych. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
+  diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie; zatwierdzenia w środowisku `production` nie wykonuje. Kroki runbooka
   `infra/k8s/README.md` oznaczone „zgoda użytkownika” wykonuje po zgodzie w rozmowie, oznaczone „użytkownik” nigdy.

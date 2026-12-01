@@ -33,6 +33,13 @@ spec:
       namespace: shop
       jsonPointers:
         - /spec/replicas
+    # The diagnostic API: 0 replicas unless make -C infra/k8s profiler ON=1 starts one (templates/api-profiler.yaml).
+    - group: apps
+      kind: Deployment
+      name: api-profiler
+      namespace: shop
+      jsonPointers:
+        - /spec/replicas
   syncPolicy:
     automated:
       prune: true

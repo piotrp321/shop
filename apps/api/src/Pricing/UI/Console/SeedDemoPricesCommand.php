@@ -47,7 +47,7 @@ final readonly class SeedDemoPricesCommand
         #[Option(description: 'Allow the reset in prod, where it deletes all prices and their history')]
         bool $forceReset = false,
     ): int {
-        if ('prod' === $this->environment && !$forceReset) {
+        if (\in_array($this->environment, ['prod', 'profiler'], true) && !$forceReset) {
             $io->error('The seed deletes all prices and their history. In prod it needs --force-reset; nothing was changed.');
 
             return Command::FAILURE;

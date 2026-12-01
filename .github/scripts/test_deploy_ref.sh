@@ -41,7 +41,7 @@ git -C "$repo" checkout -q main
 # values <sha> <letter> <file>: the file the generator writes for the commit, with digests made of the letter.
 values() {
   digest="sha256:$(printf '%064d' 0 | tr 0 "$2")"
-  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" sh "$generator" "$1" "$3"
+  DIGEST_API="$digest" DIGEST_STORE="$digest" DIGEST_ADMIN="$digest" DIGEST_ELASTICSEARCH="$digest" DIGEST_PROFILER="$digest" sh "$generator" "$1" "$3"
 }
 values "$c1" a "$tmp/v1.yaml"
 values "$c3" b "$tmp/v3.yaml"
