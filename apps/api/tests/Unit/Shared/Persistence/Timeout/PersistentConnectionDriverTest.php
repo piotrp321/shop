@@ -77,6 +77,12 @@ final class PersistentConnectionDriverTest extends TestCase
         yield 'terminated by the administrator' => [new FakeDriverException('x', '57P01')];
         yield 'closed by the server' => [new FakeDriverException('server closed the connection unexpectedly', 'HY000')];
         yield 'no connection' => [new FakeDriverException('no connection to the server', 'HY000')];
+        // A reset by the peer or a broken socket: libpq reports it with SQLSTATE HY000 (PDO general error 7).
+        yield 'reset while reading' => [new FakeDriverException('SQLSTATE[HY000]: General error: 7 could not receive data from server: Connection reset by peer', 'HY000')];
+        yield 'broken pipe while sending' => [new FakeDriverException('SQLSTATE[HY000]: General error: 7 could not send data to server: Broken pipe', 'HY000')];
+        yield 'TLS socket gone' => [new FakeDriverException('SSL SYSCALL error: EOF detected', 'HY000')];
+        yield 'TLS closed' => [new FakeDriverException('SSL connection has been closed unexpectedly', 'HY000')];
+        yield 'lost' => [new FakeDriverException('connection to server was lost', 'HY000')];
     }
 
     #[DataProvider('lostConnections')]
