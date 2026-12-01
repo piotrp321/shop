@@ -444,7 +444,9 @@ spec:
 
               // Redis: memory, commands, the hits of the cache and the clients. No keys and no values (no check_keys, no scripts).
               prometheus.exporter.redis "shop" {
-                redis_addr = "redis.shop.svc.cluster.local:6379"
+                redis_addr         = "redis.shop.svc.cluster.local:6379"
+                // Below the timeout of the scrape (10 s): a Redis that hangs is redis_up 0, the exporter itself stays up 1.
+                connection_timeout = "3s"
               }
 
               prometheus.scrape "shop_redis" {
