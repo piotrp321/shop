@@ -520,8 +520,11 @@ all_ready() {
   jobs="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}={.status.succeeded}{"\n"}{end}')"
   [ "$(echo "$jobs" | grep -c .)" -ge 6 ] || return 1
   [ -z "$(echo "$jobs" | grep . | grep -v '=1$' || true)" ] || return 1
-  not_ready="$(kc get deployments -o jsonpath='{range .items[*]}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.status.replicas}{" "}{.status.updatedReplicas}{" "}{.status.readyReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' \
-    | awk 'NF != 6 || $1 != $2 || $3 != 1 || $4 != 1 || $5 != 1 || $6 != 1 {print}')"
+  # name generation observedGeneration spec.replicas status.replicas updatedReplicas readyReplicas availableReplicas. Every Deployment has
+  # the one replica of the chart, api-profiler none (make profiler switches it on; the smoke test never does). A Deployment with no
+  # replicas has no status counters: kubectl prints empty fields, which split on single spaces stay in place and count as 0.
+  not_ready="$(kc get deployments -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.replicas}{" "}{.status.updatedReplicas}{" "}{.status.readyReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' \
+    | awk -F'[ ]' '{ want = ($1 == "api-profiler") ? 0 : 1 } NF != 8 || $1 == "" || $2 != $3 || $4 != want || $5 + 0 != want || $6 + 0 != want || $7 + 0 != want || $8 + 0 != want {print}')"
   [ -z "$not_ready" ] || return 1
   not_ready="$(kc get statefulsets -o jsonpath='{range .items[*]}{.status.readyReplicas}{" "}{.status.updatedReplicas}{"\n"}{end}' | awk '$1 != 1 || $2 != 1 {print}')"
   [ -z "$not_ready" ]
