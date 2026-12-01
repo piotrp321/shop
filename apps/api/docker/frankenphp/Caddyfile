@@ -9,6 +9,11 @@
 		num_threads 16
 	}
 
+	# The metrics of Caddy and FrankenPHP (busy threads, the queue of requests waiting for a thread, the times of the
+	# requests by code), served on the port 9180 below, which no Service publishes: Alloy reads it from the pod
+	# (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/plan.md, "Proces").
+	metrics
+
 	# Slow requests must not hold PHP threads (docs/features/abuse-limits/spec.md, L8 and D10): php_server gives a thread
 	# to the request after the headers, and the thread waits for the body. read_body bounds the whole request read (the
 	# body included); the deadline is enforced by FrankenPHP 1.13.5 and later (GHSA-j45x-h238-h4xx), the version of the
@@ -55,4 +60,9 @@
 			respond `{"type":"about:blank","title":"Payload Too Large","status":413,"detail":"Treść żądania jest za duża."}` 413
 		}
 	}
+}
+
+# The metrics only, on a port of their own that is not that of the API.
+:9180 {
+	metrics
 }

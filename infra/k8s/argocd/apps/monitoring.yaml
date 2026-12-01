@@ -415,7 +415,111 @@ spec:
                 }
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]
               }
+
+              // The program of performance (docs/features/performance-program/plan.md, "Proces"): the queues of RabbitMQ, Redis, the threads
+              // of FrankenPHP and the metrics of k6. Each has an allow list of the metrics and of the names of the labels, as above.
+              // The queues of RabbitMQ: its own plugin (port 15692), the per-queue families only (a few queues of the shop).
+              prometheus.scrape "shop_rabbitmq" {
+                targets         = [{"__address__" = "rabbitmq.shop.svc.cluster.local:15692"}]
+                metrics_path    = "/metrics/detailed"
+                params          = {"family" = ["queue_coarse_metrics", "queue_consumer_count", "queue_delivery_metrics"]}
+                job_name        = "shop/rabbitmq"
+                scrape_interval = "15s"
+                scrape_timeout  = "10s"
+                forward_to      = [prometheus.relabel.shop_rabbitmq.receiver]
+              }
+
+              prometheus.relabel "shop_rabbitmq" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "up|rabbitmq_detailed_queue_consumers|rabbitmq_detailed_queue_messages_acked_total|rabbitmq_detailed_queue_messages_delivered_total|rabbitmq_detailed_queue_messages_ready|rabbitmq_detailed_queue_messages_redelivered_total|rabbitmq_detailed_queue_messages_unacked"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|job|instance|vhost|queue"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
+
+              // Redis: memory, commands, the hits of the cache and the clients. No keys and no values (no check_keys, no scripts).
+              prometheus.exporter.redis "shop" {
+                redis_addr = "redis.shop.svc.cluster.local:6379"
+              }
+
+              prometheus.scrape "shop_redis" {
+                targets         = prometheus.exporter.redis.shop.targets
+                job_name        = "shop/redis"
+                scrape_interval = "60s"
+                scrape_timeout  = "10s"
+                forward_to      = [prometheus.relabel.shop_redis.receiver]
+              }
+
+              prometheus.relabel "shop_redis" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "up|redis_up|redis_blocked_clients|redis_commands_processed_total|redis_connected_clients|redis_db_keys|redis_evicted_keys_total|redis_keyspace_hits_total|redis_keyspace_misses_total|redis_memory_max_bytes|redis_memory_used_bytes|redis_rejected_connections_total"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|job|instance|db"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
+
+              // FrankenPHP of the API (apps/api/docker/frankenphp/Caddyfile, port 9180 of the Service api): busy threads, the queue of the
+              // requests waiting for a thread, the requests in flight and their count and time by code (the sum and the count, no buckets).
+              prometheus.scrape "shop_api" {
+                targets         = [{"__address__" = "api.shop.svc.cluster.local:9180"}]
+                job_name        = "shop/api"
+                scrape_interval = "15s"
+                scrape_timeout  = "10s"
+                forward_to      = [prometheus.relabel.shop_api.receiver]
+              }
+
+              prometheus.relabel "shop_api" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "up|caddy_http_request_duration_seconds_count|caddy_http_request_duration_seconds_sum|caddy_http_requests_in_flight|frankenphp_busy_threads|frankenphp_queue_depth|frankenphp_total_threads"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|job|instance|server|handler|code|method"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
+
+              // The metrics of k6 (load/shop.js, its output experimental-prometheus-rw): the client side of a run, by scenario, by the name of
+              // the request and by status. Never the URL (a series per product), never the address of the client.
+              prometheus.receive_http "k6" {
+                http {
+                  listen_address = "0.0.0.0"
+                  listen_port    = 9091
+                }
+                forward_to = [prometheus.relabel.k6.receiver]
+              }
+
+              prometheus.relabel "k6" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "k6_.*"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|testid|scenario|name|method|status|expected_response|reason|profile"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
             alloy:
+              # The receiver of the metrics of k6 (prometheus.receive_http "k6" above), on the ClusterIP Service of Alloy.
+              extraPorts:
+                - name: k6
+                  port: 9091
+                  targetPort: 9091
+                  protocol: TCP
               resources:
                 requests: {cpu: 200m, memory: 384Mi}
                 limits: {cpu: "1", memory: 768Mi}
