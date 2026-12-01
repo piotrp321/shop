@@ -86,11 +86,26 @@ class ShopSettings(unittest.TestCase):
             "SHOP_PROFILE=soak", "SHOP_RESULT=/tmp/x", "HOME=/", "K6_PROMETHEUS_RW_SERVER_URL=http://x", "K6_NO_THRESHOLDS=true",
             "CAPACITY_SCALE", "=1", "lower=1", "1ABC=1", "CAPACITY_SCALE=",
             'CAPACITY_SCALE="1"', "CAPACITY_SCALE=1}", "CAPACITY_SCALE=$(id)", "CAPACITY_SCALE=1#x", "CAPACITY_SCALE=a\\nb",
+            # only the settings load/shop.js reads: never a variable of the process of the Job
+            "PATH=/x", "LD_PRELOAD=x", "TZ=UTC", "MIX=x",
+            # the length of the run is whole seconds, a step longer than the ramp of 10 s
+            "SHOP_SECONDS=10.5", "SHOP_SECONDS=0", "CAPACITY_STEP_SECONDS=abc", "CAPACITY_STEP_SECONDS=10",
         ):
             with self.subTest(env=env):
                 result = lib('shop_env_valid "$1"', env)
                 self.assertEqual(1, result.returncode)
                 self.assertIn("measure:", result.stderr)
+
+    def test_the_length_of_a_run_is_that_of_its_profile(self):
+        for profile, env, seconds in (
+            ("nominal", "", 600), ("spike", "", 600), ("nominal", "SHOP_SECONDS=120", 120),
+            ("capacity", "", 1080), ("capacity", "CAPACITY_SCALES=0.5,1 CAPACITY_STEP_SECONDS=60", 120), ("capacity", "CAPACITY_SCALE=0.8", 1800),
+            ("capacity", "CAPACITY_SCALE=0.8 SHOP_SECONDS=900", 900), ("overload", "CAPACITY_SCALE=1", 720),
+            ("soak", "CAPACITY_SCALE=0.8", 7200), ("soak", "CAPACITY_SCALE=0.8 SHOP_SECONDS=3600", 3600),
+        ):
+            with self.subTest(profile=profile, env=env):
+                result = lib('shop_seconds "$1" "$2"', profile, env)
+                self.assertEqual((0, str(seconds)), (result.returncode, result.stdout.strip()), result.stderr)
 
     def test_the_token_is_needed_when_the_writes_or_the_freshness_run(self):
         for env, needed in (("", True), ("CAPACITY_SCALE=1", True), ("SHOP_SCENARIOS=browse,writes", True), ("SHOP_SCENARIOS=freshness", True),
@@ -124,6 +139,9 @@ class ShopSettings(unittest.TestCase):
         self.assertIn("is not a token", self.refused(ADMIN_REFRESH_TOKEN='abc"\n  evil: x'))
         self.assertIn("unknown MEASURE_SHOP_PROFILE", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="stress"))
         self.assertIn("ADMIN_REFRESH_TOKEN is set by the stage", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_ENV="ADMIN_REFRESH_TOKEN=x"))
+        # The Job would be killed before k6 ends (7200 s of soak, its setup and the copy of the result): refused, not started.
+        self.assertIn("MEASURE_TIMEOUT of at least 9000", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="soak", MEASURE_SHOP_ENV="CAPACITY_SCALE=0.8"))
+        self.assertIn("MEASURE_TIMEOUT of at least 2400", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_TIMEOUT="2399"))
 
 
 class Outcome(unittest.TestCase):

@@ -30,10 +30,18 @@ k6_runs_valid() {
   done
 }
 
-# shop_env_valid "<settings>": the settings of load/shop.js for the stage shop, NAME=value separated by spaces: a name of A-Z, 0-9 and _
-# that the stage does not set itself (the addresses, the token, the profile, the result, the output of k6: K6_*), a non-empty value of
-# A-Z, a-z, 0-9 and . , : _ - (several values in one: commas, e.g. CAPACITY_SCALES=0.5,1). Prints the reason to stderr and returns 1
-# on the first problem; creates nothing.
+# The settings of load/shop.js and its libraries a run may give (its header); the stage sets the addresses, the token, the profile and
+# the result itself, and no variable of the process of the Job (PATH, K6_* and the like) is a setting.
+SHOP_SETTINGS="CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS FRESHNESS_POLL_MS \
+FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE SPIKE_AT WRITE_PRICE_SHARE \
+WRITE_VARIANTS"
+# The ramp between two parts of a profile in load/shop.js (RAMP_SECONDS): a step of the capacity is longer.
+SHOP_RAMP_SECONDS=10
+
+# shop_env_valid "<settings>": the settings of load/shop.js for the stage shop, NAME=value separated by spaces: a name of SHOP_SETTINGS
+# (the stage sets the addresses, the token, the profile and the result itself), a non-empty value of A-Z, a-z, 0-9 and . , : _ -
+# (several values in one: commas, e.g. CAPACITY_SCALES=0.5,1); SHOP_SECONDS whole seconds above 0, CAPACITY_STEP_SECONDS whole seconds
+# above the ramp. Prints the reason to stderr and returns 1 on the first problem; creates nothing.
 shop_env_valid() {
   for setting in $1; do
     name="${setting%%=*}"
@@ -46,8 +54,43 @@ shop_env_valid() {
         return 1
         ;;
     esac
+    case " $SHOP_SETTINGS " in
+      *" $name "*) ;;
+      *) echo "measure: $name is not a setting of load/shop.js (MEASURE_SHOP_ENV takes: $SHOP_SETTINGS)" >&2; return 1 ;;
+    esac
     case "$value" in "" | *[!A-Za-z0-9.,:_-]*) echo "measure: the value of $name in MEASURE_SHOP_ENV is empty or has a character other than A-Z a-z 0-9 . , : _ -" >&2; return 1 ;; esac
+    case "$name" in
+      SHOP_SECONDS | CAPACITY_STEP_SECONDS)
+        case "$value" in *[!0-9]* | 0*) echo "measure: $name is whole seconds above 0, got '$value'" >&2; return 1 ;; esac
+        if [ "$name" = CAPACITY_STEP_SECONDS ] && [ "$value" -le "$SHOP_RAMP_SECONDS" ]; then
+          echo "measure: CAPACITY_STEP_SECONDS is longer than the ramp of $SHOP_RAMP_SECONDS s between two steps, got $value" >&2
+          return 1
+        fi
+        ;;
+    esac
   done
+}
+
+# shop_seconds <profile> "<settings>": the length of the run of load/shop.js in seconds (its header: the parts of the profile), for
+# valid settings (shop_env_valid).
+shop_seconds() {
+  seconds='' step=180 scales=6 scale=
+  for setting in $2; do
+    case "$setting" in
+      SHOP_SECONDS=*) seconds="${setting#*=}" ;;
+      CAPACITY_STEP_SECONDS=*) step="${setting#*=}" ;;
+      CAPACITY_SCALE=*) scale="${setting#*=}" ;;
+      CAPACITY_SCALES=*) scales="$(printf '%s' "${setting#*=}" | tr ',' '\n' | grep -c .)" ;;
+    esac
+  done
+  case "$1" in
+    capacity)
+      if [ -n "$scale" ]; then echo "${seconds:-1800}"; else echo $((scales * step)); fi
+      ;;
+    overload) echo 720 ;;
+    soak) echo "${seconds:-7200}" ;;
+    *) echo "${seconds:-600}" ;;
+  esac
 }
 
 # shop_writes_panel "<settings>": returns 0 when the run writes through the panel (the scenario writes or freshness is on: all are by

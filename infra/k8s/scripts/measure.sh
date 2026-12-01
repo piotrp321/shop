@@ -33,8 +33,9 @@
 #   its log measure-shop.log. k6 exit 0 (every threshold held) and 99 (a threshold failed: the result says which) are a measurement.
 #   MEASURE_SHOP_PROFILE=nominal   the profile (nominal, capacity, overload, spike, soak)
 #   MEASURE_SHOP_ENV="NAME=value ..."   other settings of load/shop.js (its header), e.g. "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600";
-#                             a list in one value with commas (CAPACITY_SCALES=0.5,1); the addresses, the token, the profile, the
-#                             result and K6_* are refused (exit 2) before the cluster is touched
+#                             a list in one value with commas (CAPACITY_SCALES=0.5,1); only those settings (SHOP_SETTINGS of
+#                             measure-lib.sh), anything else is refused (exit 2) before the cluster is touched. MEASURE_TIMEOUT
+#                             holds the run of the profile and 1800 s more (setup, result), or the stage is refused: soak needs 9000
 #   ADMIN_REFRESH_TOKEN       the refresh token of a panel session (load/README.md, "Token"), required when the writes or the freshness
 #                             run (the default); it reaches the cluster only as a Secret of the run, through the standard input of
 #                             kubectl, never a command line, the output or MEASURE_OUT, and the Secret is deleted at the end
@@ -104,6 +105,9 @@ shop_token=0
 if has shop; then
   case "$shop_profile" in nominal | capacity | overload | spike | soak) ;; *) echo "measure: an unknown MEASURE_SHOP_PROFILE: $shop_profile" >&2; exit 2 ;; esac
   shop_env_valid "$shop_env" || exit 2
+  # The deadline of the Job and of the wait holds the run, its setup (up to 15 min), the wait for the API and the copy of the result.
+  shop_need=$(($(shop_seconds "$shop_profile" "$shop_env") + 1800))
+  [ "$timeout" -ge "$shop_need" ] || { echo "measure: the stage shop with the profile $shop_profile needs MEASURE_TIMEOUT of at least $shop_need s, got $timeout" >&2; exit 2; }
   if shop_writes_panel "$shop_env"; then
     shop_token=1
     [ -n "${ADMIN_REFRESH_TOKEN:-}" ] || { echo "measure: the stage shop writes through the panel: set ADMIN_REFRESH_TOKEN (load/README.md, \"Token\")" >&2; exit 2; }

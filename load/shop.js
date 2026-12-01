@@ -98,16 +98,21 @@ function plan() {
   }
 }
 const PLAN = plan();
-for (const [scale] of PLAN.parts) {
+PLAN.parts.forEach(([scale, seconds], i) => {
   if (!Number.isFinite(scale) || scale <= 0) {
     throw new Error(`a scale of the profile ${profile} is not a positive number: ${scale}`);
   }
-}
+  // A part after the first starts with the ramp from the previous rate, so it is longer than the ramp.
+  if (!Number.isInteger(seconds) || seconds <= (i === 0 ? 0 : RAMP_SECONDS)) {
+    throw new Error(`a part of the profile ${profile} lasts ${seconds} s: whole seconds above ${i === 0 ? 0 : RAMP_SECONDS}`);
+  }
+});
 const STEP_SECONDS = PLAN.parts.map(([, seconds]) => seconds);
 const TOTAL_SECONDS = STEP_SECONDS.reduce((a, b) => a + b, 0);
 const peakScale = Math.max(...PLAN.parts.map(([scale]) => scale));
 
-// The step of the plan the moment belongs to (by the time since the start of the scenario), or undefined without steps.
+// The step of the plan the moment belongs to (by the time since the start of the scenario), or undefined without steps and during the
+// ramp at the start of a step (the rate is between two steps then: it counts in no step).
 function stepNow() {
   if (!PLAN.steps) {
     return undefined;
@@ -115,12 +120,14 @@ function stepNow() {
   let elapsed = (Date.now() - exec.scenario.startTime) / 1000;
   for (let i = 0; i < STEP_SECONDS.length; i += 1) {
     if (elapsed < STEP_SECONDS[i]) {
-      return i;
+      return i > 0 && elapsed < RAMP_SECONDS ? undefined : i;
     }
     elapsed -= STEP_SECONDS[i];
   }
   return STEP_SECONDS.length - 1;
 }
+// The seconds a step holds its rate (the ramp at its start left out), the time its figures count.
+const heldSeconds = (i) => STEP_SECONDS[i] - (i > 0 ? RAMP_SECONDS : 0);
 
 // The rate per 10 s, a whole number (k6 takes no fraction of an iteration): 0.1 iteration per second is the finest step.
 const TIME_UNIT_SECONDS = 10;
@@ -199,7 +206,13 @@ for (const name of Object.keys(scenarios)) {
 }
 thresholds['write_refusals'] = [];
 thresholds['freshness_undecided'] = [];
+thresholds['rate_limited_429'] = [];
 if (PLAN.thresholds) {
+  // 409 and 429 are not in http_req_failed (expectBusinessStatuses): a refused write, a limited request or a probe without an answer
+  // means the required load was not served, so each fails the run.
+  thresholds['write_refusals'] = ['count==0'];
+  thresholds['freshness_undecided'] = ['count==0'];
+  thresholds['rate_limited_429'] = ['count==0'];
   for (const [flow, limit] of Object.entries(FLOW_LIMITS)) {
     thresholds[`http_req_duration{flow:${flow}}`] = LIMITS[limit];
   }
@@ -451,7 +464,8 @@ export function freshnessProbe(data) {
 
 export function handleSummary(summary) {
   const seconds = TOTAL_SECONDS;
-  const trend = summary.metrics.freshness_price ? summary.metrics.freshness_price.values : {};
+  // With thresholds the trend exists also without a probe: its zeros are no measurement.
+  const trend = summary.metrics.freshness_price && summary.metrics.freshness_price.values.count > 0 ? summary.metrics.freshness_price.values : {};
   const result = {
     profile,
     seconds,
@@ -460,7 +474,7 @@ export function handleSummary(summary) {
       Object.keys(scenarios).map((name) => [name, { ...figures(summary, `scenario:${name}`, seconds), dropped_iterations: counter(summary, 'dropped_iterations', `scenario:${name}`) }]),
     ),
     flows: Object.fromEntries(FLOWS.map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)])),
-    steps: PLAN.steps ? STEP_SECONDS.map((partSeconds, i) => ({ step: i, scale: PLAN.parts[i][0], ...figures(summary, `step:${i}`, partSeconds) })) : [],
+    steps: PLAN.steps ? STEP_SECONDS.map((_, i) => ({ step: i, scale: PLAN.parts[i][0], held_seconds: heldSeconds(i), ...figures(summary, `step:${i}`, heldSeconds(i)) })) : [],
     freshness: {
       probes: trend.count || 0,
       p50_ms: trend.med === undefined ? null : Math.round(trend.med),
@@ -483,10 +497,11 @@ export function handleSummary(summary) {
     : result.failed_thresholds.length === 0
       ? 'verdict: every threshold held (the rate held, W1, W3, W5, W6, W16)'
       : `verdict: FAILED ${result.failed_thresholds.join('; ')}`;
+  const limited = counter(summary, 'rate_limited_429');
   const report =
     table(`Shop, profile ${profile}, ${seconds} s`, rows) +
     (stepRows.length > 0 ? table('Steps', stepRows) : '') +
     `\nfreshness of the price: ${result.freshness.probes} probes, p50 ${result.freshness.p50_ms} ms, p95 ${result.freshness.p95_ms} ms, p99 ${result.freshness.p99_ms} ms, timeouts ${result.freshness.timeouts}, undecided ${result.freshness.undecided}` +
-    `\norders placed ${result.orders_placed}, refused writes ${result.write_refusals}\n${verdict}\n`;
+    `\norders placed ${result.orders_placed}, refused writes ${result.write_refusals}, rate limited (429) ${limited}\n${verdict}\n`;
   return { stdout: report, [text('SHOP_RESULT', '/out/shop.json')]: JSON.stringify(result, null, 2) };
 }
