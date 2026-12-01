@@ -28,7 +28,7 @@ const refreshFile = __ENV.REFRESH_FILE || '';
 
 export const options = {
   scenarios: { snapshot: { executor: 'per-vu-iterations', vus: 1, iterations: 1, maxDuration: '1m' } },
-  setupTimeout: '15m',
+  setupTimeout: '30m',
   userAgent: 'shop-load-k6',
   // The reads of setup several at once (lib/admin.js, getJsonAll): the sample and the initial values of a thousand variants.
   batch: SETUP_PARALLEL,

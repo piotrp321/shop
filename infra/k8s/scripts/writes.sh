@@ -161,7 +161,7 @@ case "$part" in
     timeout="$(awk -v s="$(setting_or WRITE_SECONDS 60)" -v f="$(setting_or FRESHNESS_TIMEOUT_SECONDS 120)" \
       -v w="$(setting_or WRITE_TIMEOUT_SECONDS 60)" -v c="$(setting_or CHECK_TIMEOUT_SECONDS 120)" -v n="$(setting_or WRITE_SAMPLE 40)" \
       -v p="$permit_wait" 'function up(x) { return x == int(x) ? x : int(x) + 1 }
-      BEGIN { w = w < 1 ? 1 : w; printf "%d", 300 + 900 + 60 + p + 600 + up(s) + up(f) + up(w) + up(c) + 300 + up(c) + 30 * int(n) + 600 }')"
+      BEGIN { w = w < 1 ? 1 : w; printf "%d", 300 + 1800 + 60 + p + 600 + up(s) + up(f) + up(w) + up(c) + 300 + up(c) + 30 * int(n) + 600 }')"
     # The reads beside the writes: their setup (setupTimeout of lib/http.js), the time before and after the writes, their stop.
     [ -z "${reads_rate:-}" ] || timeout=$((timeout + 300 + reads_before + reads_after + 60))
     ;;
