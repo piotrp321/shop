@@ -203,7 +203,7 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B5 | W16: kolejka `events` ok. 4900, świeżość p95 131 s | `perf-writes-z2-2026-12-01.md` | przepustowość workerów `events` |
 | B6 | W19: pełny reindeks 63 min | `perf-2b-worf-2026-11-30.md` | tempo liniowe 333 dok./s na replikę |
 | B7 | W15: working set ES 87% limitu 8 GiB | jw. | sterta i cache plików |
-| B8 | tryb API (trwałe połączenia, worker) | `perf-4-persistent-connections-2026-11-30.md`, gałąź `claude/perf-4-variant-a` (wariant A, raport ze `STATE.md`) | narzut startu kernela i połączeń na żądanie |
+| B8 | tryb API: trwałe połączenia (wariant A, gałąź `claude/perf-4-variant-a`, 327640f4: kod po przeglądzie i weryfikacji; P1 ×3,2–7,5, W13 0 rozbieżności, odmowa i stop PostgreSQL bez utraty procesu) | `perf-4-persistent-connections-2026-11-30.md`, `STATE.md` gałęzi | wchodzi w pierwszą iterację: przed merge'em lokalnie P10 dla DROP PostgreSQL (czas trzymania wątku A wobec classic) i Elasticsearcha; W14 z profilu `soak` i kody po powrocie (0 × 5xx) z profilu `overload` na worf.pl |
 | B9 | K1–K10 niezmierzone | `docs/features/overload-protection/plan.md`, PR 4 | – |
 | B10 | P4 przy przeciążeniu, 55 GB odczytów PG | `admin-queries-final-2026-11-29.md` | nieznane zapytania; `pg_stat_statements` przebiegu rozstrzygnie |
 | B11 | błędy CronJobów (`sitemap-cut`, `cart-purge`, „Connection refused” w starych podach) | `perf-writes-z2-2026-12-01.md` | – |
