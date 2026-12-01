@@ -671,3 +671,8 @@ when@test: &test
             decoration_priority: 0
 
 when@test_messaging: *test
+
+when@test_oidc:
+    parameters:
+        # Like `test`: the test clients of the outage tests set the web mode in the CLI process of PHPUnit.
+        app.database.persistent_connections: false
