@@ -4,8 +4,8 @@
 # local stack) and `profiler`, the configuration of `prod` with the profiler, run only by the Deployment `api-profiler`
 # of the cluster (no ingress, port-forward only; infra/k8s/CLAUDE.md). The profiles hold the headers of the request,
 # the bearer token included, and the serialized responses (the environment of the process, with the secrets of the pod, is
-# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay on the volume of that pod, which nobody else reads, until
-# it is stopped.
+# taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay 48 h on the volume of that pod,
+# which nobody else reads.
 when@dev:
     framework:
         profiler:
@@ -25,5 +25,5 @@ when@profiler:
             collect: false
             collect_parameter: _profile
             collect_serializer_data: true
-            # A volume of its own in the cluster (PROFILER_DIR), emptied when the pod is stopped (infra/k8s/scripts/profiler.sh).
+            # A volume of its own in the cluster (PROFILER_DIR), kept 48 h (infra/k8s/scripts/profiler.sh).
             dsn: 'file:%env(PROFILER_DIR)%'

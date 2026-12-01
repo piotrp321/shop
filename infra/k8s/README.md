@@ -604,7 +604,7 @@ manifestu odrzucają w `monitoring` pody z dostępem do hosta (poza node-exporte
 inne niż `ClusterIP` albo z `externalIPs` i sekrety z tokenami kont, także żądania administratora; `kubectl debug` poda
 node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-no-ingress`, nie wpuszcza żadnego poda do diagnostycznego `api-profiler`
 (tymczasowa `shop-closed` zamyka sklep na czas generowania danych i pomiarów, sekcja 11, i wpuszcza wtedy pody przestrzeni
-`shop` także do niego, więc jego `/_profiler` odpowiada tylko z poda), a Redis (sesje klientów) i Elasticsearch działają bez
+`shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
 uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
 `docs/adr/backups-observability.md`).
 

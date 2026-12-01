@@ -35,13 +35,13 @@
 	# request, any method, is limited to 1 MiB (JSON is read by PHP whole). The path is compared as sent, with the
 	# case: unlike the path matcher, which cleans the path (//, /./, /../) and ignores the case, so that it would
 	# also give the large limit to requests that the application does not route to the upload.
-	# The Symfony Profiler of the diagnostic API in the cluster (APP_ENV profiler, templates/api-profiler.yaml) answers only the pod
-	# itself, where a kubectl port-forward arrives (127.0.0.1): DIAGNOSTIC_FROM of the chart. A NetworkPolicy alone does not hold it
-	# while the shop is closed (shop-closed lets every pod of the namespace in) nor against the node. Without DIAGNOSTIC_FROM every
-	# address passes: the API has no such routes, and the local profiler of compose is read from the host. The path matcher cleans
-	# the path and ignores the case, so a variant of the path is held back too.
+	# The diagnostic API in the cluster (APP_ENV profiler, templates/api-profiler.yaml: the API, the Symfony Profiler and SPX) answers
+	# only the pod itself, where a kubectl port-forward arrives (127.0.0.1): DIAGNOSTIC_FROM of the chart. A NetworkPolicy alone does
+	# not hold it while the shop is closed (shop-closed lets every pod of the namespace in) nor against the node. The one exception is
+	# /health exactly as sent (the probes of the kubelet come from the node), so no variant of a path passes. Without DIAGNOSTIC_FROM
+	# (the API of the shop, the local stack) every address passes.
 	@diagnosticFromOutside {
-		path /_profiler /_profiler/* /_wdt /_wdt/*
+		not expression `{http.request.orig_uri.path} == '/health'`
 		not remote_ip {$DIAGNOSTIC_FROM:0.0.0.0/0 ::/0}
 	}
 

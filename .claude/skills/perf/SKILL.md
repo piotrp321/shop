@@ -82,10 +82,10 @@ Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej �
 | Błędy i ślady rozproszone | lokalny Sentry nie istnieje: logi | Sentry (bez płatnego Profiling) |
 
 - Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` nie dostaje
-  ruchu sklepu, ale pisze do tych samych baz; `/_profiler` odpowiada tylko z poda (port-forward), a `measure` odmawia,
-  gdy ma replikę. Profile zawierają tokeny i dane osobowe z odpowiedzi (środowisko procesu z sekretami jest z nich
-  usuwane): żyją tylko na jego wolumenie do `profiler ON=0`, który je kasuje, i nie trafiają do raportu w całości, tylko
-  wnioski i liczby.
+  ruchu sklepu, ale pisze do tych samych baz; odpowiada tylko z poda (port-forward, poza `/health`), a `measure`
+  odmawia, gdy ma replikę. Profile zawierają tokeny i dane osobowe z odpowiedzi (środowisko procesu z sekretami jest
+  z nich usuwane): leżą 48 h na jego wolumenie (`profiler ON=1|0` kasuje starsze, `CLEAN=1` wszystkie) i nie trafiają
+  do raportu w całości, tylko wnioski i liczby.
 - Liczba serii w Grafana Cloud jest ograniczona (darmowy plan): nowa metryka idzie przez listę dozwolonych metryk
   i etykiet w `monitoring.yaml` i tabelę serii w `infra/k8s/tests/test_monitoring.py`; nigdy URL ani tekst zapytania
   jako etykieta.
