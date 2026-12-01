@@ -695,6 +695,23 @@ ELASTICSEARCH_SERIES = {
     "elasticsearch_os_cpu_percent": NODES, "elasticsearch_thread_pool_active_count": POOLS * NODES,
     "elasticsearch_thread_pool_queue_count": POOLS * NODES, "elasticsearch_thread_pool_rejected_count": POOLS * NODES,
 }
+# The program of performance (docs/features/performance-program/plan.md): the two queues of RabbitMQ (events, indexing), Redis with its
+# one database, the API (one pod behind the Service; the requests by code and method: an estimate, 8 codes and 4 methods for 2 handlers)
+# and k6, whose series exist only during a run (an estimate of one run: 40 names of requests, 3 statuses, the trends as 5 stats).
+QUEUES, REDIS_DBS, CODES_METHODS_HANDLERS, K6_RUN = 2, 1, 8 * 4 * 2, 40 * 3 * 5
+RABBITMQ_SERIES = {"up": 1, **{f"rabbitmq_detailed_queue_{n}": QUEUES for n in (
+    "consumers", "messages_acked_total", "messages_delivered_total", "messages_ready", "messages_redelivered_total", "messages_unacked")}}
+REDIS_SERIES = {"up": 1, "redis_up": 1, "redis_blocked_clients": 1, "redis_commands_processed_total": 1, "redis_connected_clients": 1,
+                "redis_db_keys": REDIS_DBS, "redis_evicted_keys_total": 1, "redis_keyspace_hits_total": 1, "redis_keyspace_misses_total": 1,
+                "redis_memory_max_bytes": 1, "redis_memory_used_bytes": 1, "redis_rejected_connections_total": 1}
+API_SERIES = {"up": 1, "caddy_http_request_duration_seconds_count": CODES_METHODS_HANDLERS,
+              "caddy_http_request_duration_seconds_sum": CODES_METHODS_HANDLERS, "caddy_http_requests_in_flight": 2,
+              "frankenphp_busy_threads": 1, "frankenphp_queue_depth": 1, "frankenphp_total_threads": 1}
+RABBITMQ_LABELS = {"__name__", "job", "instance", "vhost", "queue"}
+REDIS_LABELS = {"__name__", "job", "instance", "db"}
+API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method"}
+# flow, kind, step and action are the tags of load/shop.js (a fixed list of names, the step of the profile, the refused write).
+K6_LABELS = {"__name__", "testid", "scenario", "name", "method", "status", "expected_response", "reason", "profile", "flow", "kind", "step", "action"}
 # The names of the labels that the series may have, and the ones that must never be among them: the text of a query, the address of a
 # client (pg_stat_statements and pg_stat_activity have them; the collectors of the list do not read the text, and the list of the labels
 # is the second lock) and the address of a pod (a new series each time the pod is made again). usename, application_name, backend_type
@@ -703,28 +720,49 @@ POSTGRES_LABELS = {"__name__", "job", "instance", "datname", "state", "usename",
 ELASTICSEARCH_LABELS = {"__name__", "job", "instance", "cluster", "name", "area", "gc", "type", "cache", "breaker", "color", "mount", "path"}
 QUERY_LABELS = {"query", "queryid", "query_id", "statement", "sql", "user", "client_addr", "client_hostname", "client_port", "relname", "schemaname",
                 "datid", "pid", "host"}
-# The new series against the 10 thousand of the free plan of Grafana Cloud: this test allows a tenth of it.
+# The new series against the 10 thousand of the free plan of Grafana Cloud: the exporters get a tenth of it, k6 during a run another.
 NEW_SERIES_BUDGET = 1000
+K6_SERIES_BUDGET = 1000
 POSTGRES_COLLECTORS = ["database", "stat_bgwriter", "stat_checkpointer", "stat_database", "wal", "long_running_transactions"]
 
 
 class ExporterConfig(unittest.TestCase):
     """The exporters of Postgres and Elasticsearch in the configuration of Alloy (docs/features/runtime-config/spec.md, D7)."""
 
+    TABLES = (("shop_postgres", POSTGRES_SERIES), ("shop_elasticsearch", ELASTICSEARCH_SERIES), ("shop_rabbitmq", RABBITMQ_SERIES),
+              ("shop_redis", REDIS_SERIES), ("shop_api", API_SERIES))
+    LABELS = (("shop_postgres", POSTGRES_LABELS), ("shop_elasticsearch", ELASTICSEARCH_LABELS), ("shop_rabbitmq", RABBITMQ_LABELS),
+              ("shop_redis", REDIS_LABELS), ("shop_api", API_LABELS), ("k6", K6_LABELS))
+
     def test_the_series_of_the_allow_lists_are_counted_and_few(self):
-        for label, counted in (("shop_postgres", POSTGRES_SERIES), ("shop_elasticsearch", ELASTICSEARCH_SERIES)):
+        for label, counted in self.TABLES:
             action, sources, regex = relabel_rules(extra_config(), label)[0]
             self.assertEqual(("keep", ["__name__"]), (action, sources), label)
             self.assertEqual(sorted(counted), sorted(regex.split("|")), f"the allow list of {label} and the table of this test differ")
-        total = sum(POSTGRES_SERIES.values()) + sum(ELASTICSEARCH_SERIES.values())
+        total = sum(sum(counted.values()) for _, counted in self.TABLES)
         self.assertLessEqual(total, NEW_SERIES_BUDGET, f"{total} new series")
-        print(f"\nthe exporters of the databases: {sum(POSTGRES_SERIES.values())} series of Postgres, {sum(ELASTICSEARCH_SERIES.values())} of "
-              f"Elasticsearch, {total} together of the 10000 of the free plan ({len(POSTGRES_SERIES)} + {len(ELASTICSEARCH_SERIES)} metrics)")
+        self.assertLessEqual(K6_RUN, K6_SERIES_BUDGET)
+        print(f"\nthe exporters: {', '.join(f'{label} {sum(c.values())}' for label, c in self.TABLES)} series, {total} together of the 10000 "
+              f"of the free plan; k6 up to {K6_SERIES_BUDGET} during a run")
+
+    def test_k6_sends_only_its_own_metrics_and_never_the_url(self):
+        action, sources, regex = relabel_rules(extra_config(), "k6")[0]
+        self.assertEqual(("keep", ["__name__"], "k6_.*"), (action, sources, regex))
+        self.assertFalse({"url", "instance", "ip", "group", "error"} & K6_LABELS)
+        # k6 puts the URL in the label name of a request without a name: the rule makes one name of all of them.
+        action, sources, regex = relabel_rules(extra_config(), "k6")[1]
+        self.assertEqual(("replace", ["name"]), (action, sources))
+        rule = re.findall(r"\n  rule \{(.*?)\n  \}", block(extra_config(), "prometheus.relabel", "k6"), re.S)[1]
+        self.assertRegex(rule, r'target_label\s*=\s*"name"')
+        self.assertRegex(rule, r'replacement\s*=\s*"url"')
+        for name, renamed in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
+                              ("product page", False), ("GET /api/v1/products/{slug}", False)):
+            self.assertEqual(renamed, re.fullmatch(regex, name) is not None, name)
 
     def test_only_the_named_labels_leave_and_none_is_the_text_of_a_query(self):
-        self.assertFalse(POSTGRES_LABELS & QUERY_LABELS)
-        self.assertFalse(ELASTICSEARCH_LABELS & QUERY_LABELS)
-        for label, allowed in (("shop_postgres", POSTGRES_LABELS), ("shop_elasticsearch", ELASTICSEARCH_LABELS)):
+        for label, allowed in self.LABELS:
+            self.assertFalse(allowed & QUERY_LABELS, label)
+        for label, allowed in self.LABELS:
             action, _, regex = relabel_rules(extra_config(), label)[-1]
             # The last rule: no rule after it can bring a label of another name.
             self.assertEqual("labelkeep", action, f"{label}: the last rule is not the list of the labels")
@@ -842,7 +880,10 @@ class ExportersRun(unittest.TestCase):
         names = {s["labels"]["__name__"] for s in series}
         self.assertIn("alloy_build_info", names, "the other metrics stopped")
         up = {s["labels"]["job"]: s["value"] for s in series if s["labels"]["__name__"] == "up"}
-        self.assertEqual({"integrations/postgres": 1.0, "integrations/elasticsearch": 1.0}, up)
+        # The embedded exporters of Postgres and Elasticsearch answer for themselves (1); the exporter of Redis and the plain scrapes
+        # of the API and RabbitMQ have no host to reach here (0), which is what a rule on up sees on the server too.
+        self.assertEqual({"integrations/postgres": 1.0, "integrations/elasticsearch": 1.0, "integrations/redis": 0.0,
+                          "shop/api": 0.0, "shop/rabbitmq": 0.0}, up)
         by_name = {s["labels"]["__name__"]: s["value"] for s in series}
         # The exporters say themselves that their database is not there: 0, which a rule can alert on.
         self.assertEqual(0.0, by_name["pg_up"])

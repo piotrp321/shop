@@ -67,8 +67,7 @@ Przy nasyceniu mieszanki odczytu k6 (ok. 35 iteracji/s) zapas był w każdej us�
 | Węzeł | dostępne co najmniej 13,7 GiB, PSI pamięci ≤ 0,07%, 0 OOM i restartów, CPU do 60% | – |
 
 p95 mieszanki odczytu rośnie od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła; przyczyna nie należy
-do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-program/plan.md`, „Ryzyka do rozstrzygnięcia
-pomiarem”).
+do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-program/plan.md`, „Backlog”).
 
 ### Budżet połączeń Postgresa
 

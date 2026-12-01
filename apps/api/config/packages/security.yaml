@@ -82,5 +82,8 @@ when@dev: &discovery
 
 when@prod: *discovery
 
+# The configuration of prod with the profiler (config/packages/web_profiler.yaml).
+when@profiler: *discovery
+
 # Functional tests of the discovery itself (KeycloakOutageTest).
 when@test_oidc: *discovery

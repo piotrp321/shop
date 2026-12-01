@@ -6,3 +6,11 @@ when@test:
     test_controllers:
         resource: ../tests/Support/
         type: attribute
+
+# The pages of the Symfony Profiler (config/packages/web_profiler.yaml); no toolbar, so no route of it.
+when@dev: &profiler
+    web_profiler_profiler:
+        resource: '@WebProfilerBundle/Resources/config/routing/profiler.php'
+        prefix: /_profiler
+
+when@profiler: *profiler

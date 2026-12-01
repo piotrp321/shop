@@ -423,4 +423,4 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
 - runbook `infra/k8s/README.md` (zapytania);
-- `docs/features/performance-program/plan.md` („Status”).
+- `docs/features/performance-program/plan.md` („Backlog”).

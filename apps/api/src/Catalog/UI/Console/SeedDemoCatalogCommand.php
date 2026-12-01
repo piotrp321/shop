@@ -43,7 +43,7 @@ final readonly class SeedDemoCatalogCommand
         #[Option(description: 'Allow the reset in prod, where it deletes the catalog, its images and the search index')]
         bool $forceReset = false,
     ): int {
-        if ('prod' === $this->environment && !$forceReset) {
+        if (\in_array($this->environment, ['prod', 'profiler'], true) && !$forceReset) {
             $io->error('The seed deletes the whole catalog, its images and the search index. In prod it needs --force-reset; nothing was changed.');
 
             return Command::FAILURE;

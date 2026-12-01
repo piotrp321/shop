@@ -38,7 +38,7 @@ when@test_messaging: *test
 
 when@test_oidc: *test
 
-when@prod:
+when@prod: &prod
     monolog:
         handlers:
             stderr:
@@ -97,3 +97,6 @@ when@prod:
                 path: php://stderr
                 level: debug
                 formatter: monolog.formatter.json
+
+# The configuration of prod with the profiler (config/packages/web_profiler.yaml).
+when@profiler: *prod

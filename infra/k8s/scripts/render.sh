@@ -17,7 +17,7 @@ rev2=89abcdef0123456789abcdef0123456789abcdef
 # digest <letter>: sha256: and the letter 64 times.
 digest() { printf 'sha256:%064d' 0 | tr 0 "$1"; }
 digests="--set image.digests.api=$(digest a) --set image.digests.store=$(digest b)"
-digests="$digests --set image.digests.admin=$(digest c) --set image.digests.elasticsearch=$(digest d)"
+digests="$digests --set image.digests.admin=$(digest c) --set image.digests.elasticsearch=$(digest d) --set image.digests.profiler=$(digest e)"
 
 # render <case> <environment> [helm arguments]
 render() {
@@ -56,7 +56,7 @@ render() {
 # Argo CD renders prod from the two values files only: the profile and the images file of the branch deploy-images,
 # which scripts/images-values.sh writes (no --set). The file is in the output directory, which the helm container
 # mounts as /cache/<name of the directory>.
-DIGEST_API="$(digest a)" DIGEST_STORE="$(digest b)" DIGEST_ADMIN="$(digest c)" DIGEST_ELASTICSEARCH="$(digest d)" \
+DIGEST_API="$(digest a)" DIGEST_STORE="$(digest b)" DIGEST_ADMIN="$(digest c)" DIGEST_ELASTICSEARCH="$(digest d)" DIGEST_PROFILER="$(digest e)" \
   sh "$here/images-values.sh" "$rev1" "$out/values-images.yaml"
 render prod-images-file prod -f "/cache/${out##*/}/values-images.yaml"
 render ci ci --set image.tag=$rev1

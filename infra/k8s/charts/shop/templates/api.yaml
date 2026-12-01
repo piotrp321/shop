@@ -132,6 +132,9 @@ env:
 ports:
   - name: http
     containerPort: 80
+  # The metrics of Caddy and FrankenPHP (docker/frankenphp/Caddyfile), read by Alloy; the Ingress routes only http.
+  - name: metrics
+    containerPort: 9180
 readinessProbe:
   httpGet:
     path: /health
@@ -164,7 +167,7 @@ readinessProbe:
   timeoutSeconds: 3
   failureThreshold: 6
 {{- end }}
-{{ include "shop.service" (dict "root" . "name" "api" "ports" (list (dict "name" "http" "port" 80))) }}
+{{ include "shop.service" (dict "root" . "name" "api" "ports" (list (dict "name" "http" "port" 80) (dict "name" "metrics" "port" 9180))) }}
 ---
 {{ include "shop.deployment" (dict "root" . "name" "api" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)

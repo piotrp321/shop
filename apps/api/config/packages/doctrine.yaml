@@ -68,7 +68,7 @@ when@test_messaging: *test
 
 when@test_oidc: *test
 
-when@prod:
+when@prod: &prod
     doctrine:
         orm:
             query_cache_driver:
@@ -85,3 +85,6 @@ when@prod:
                     adapter: cache.app
                 doctrine.system_cache_pool:
                     adapter: cache.system
+
+# The configuration of prod with the profiler (config/packages/web_profiler.yaml).
+when@profiler: *prod
