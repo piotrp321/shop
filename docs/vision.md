@@ -36,7 +36,8 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   i zawiera warianty produktów z cenami i dostępnością. Catalog bierze je przez port do oferty Cart
   (`ProductOfferFacts`), więc „możliwy do kupienia” i cena „od” liczą się tak samo jak na kafelku, a Catalog nie
   zależy od Pricing, Inventory ani Cart. Zmiany cen i stanów aktualizują indeks przez zdarzenia.
-- **Redis** – cache (odczyty katalogu), limity dla rate limitera.
+- **Redis** – sesje sklepu i limity rate limitera (`noeviction`); osobny Redis cache (`allkeys-lru`) trzyma cache ISR
+  sklepu, wspólny dla jego replik.
 - **RabbitMQ** – komunikaty asynchroniczne przez Symfony Messenger: zdarzenia domenowe między contextami,
   indeksowanie w ES, e-maile, rewalidacja stron sklepu.
 - **Keycloak** – tożsamość użytkowników w dwóch osobnych realmach (szczegóły w sekcji „Klienci i pracownicy”).
@@ -111,7 +112,7 @@ Trzy warstwy cache, każda z jasną rolą:
 
 | Warstwa | Co trzyma | Unieważnianie |
 |---|---|---|
-| Next.js (ISR) | HTML stron produktów | rewalidacja na żądanie po zdarzeniu domenowym |
+| Next.js (ISR) | HTML stron produktów, wspólny dla replik sklepu w osobnym Redisie cache (LRU, bez zapisu na dysk) | rewalidacja na żądanie po zdarzeniu domenowym |
 | Varnish | odpowiedzi publicznych endpointów `GET` katalogu i wyszukiwarki | purge po tagach (xkey) po zdarzeniu domenowym |
 | Cloudflare | obrazy z imgproxy, statyczne zasoby | adresy obrazów są niezmienne, więc bez unieważniania |
 
