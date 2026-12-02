@@ -87,7 +87,10 @@ sprawdzeniu.
 CI pobiera obrazy `api`, `store`, `admin` i `e2e` z GitHub Container Registry
 (`ghcr.io/piotrp321/shop-<obraz>`, pakiety publiczne). Tagiem jest skrót treści plików, z których obraz powstaje
 (`.github/scripts/ghcr-image.sh key`). Obraz, którego rejestr jeszcze nie ma, bo zmienił się jego Dockerfile albo
-lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Obraz `elasticsearch`
+lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Z rejestru pobiera wyłącznie
+przebieg PR do `develop` (`quick`): tag w rejestrze może wypchnąć każdy przebieg workflowu repozytorium, także kod PR, więc
+przebiegi, od których zależy `main` i wdrożenie (PR do `main`, push na `main`, przebieg ręczny, `demo-data.yml`
+i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obraz `elasticsearch`
 (oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) nie trafia do rejestru: oba joby budują go przez
 compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
 
@@ -167,7 +170,7 @@ są placeholderami podstawianymi przez Keycloak z env.
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
-| 2FA | brak | własny browser flow z formularzem OTP jako krok wymaganym; polityka TOTP: SHA1, 6 cyfr, 30 s; nowe konto dostaje wymaganą akcję `CONFIGURE_TOTP` |
+| 2FA | brak | własny browser flow z formularzem OTP jako krok wymaganym; polityka TOTP: SHA1, 6 cyfr, 30 s; nowe konto dostaje wymaganą akcję `CONFIGURE_TOTP`; przełącznik `BACKOFFICE_BROWSER_FLOW` przy imporcie realmu (`browser`: TOTP tylko od konta, które je ma) jest tylko na czas testów |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
 | Brute force detection | włączone | włączone |
 | Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
@@ -728,11 +731,9 @@ w tej kolejności:
     (komunikaty routera zawierają żądany adres),
   - `ValidationFailedException` (także w łańcuchu `previous`): 400 z `violations`. Komunikaty naruszeń (także
     własnych constraintów) nie zawierają wejścia użytkownika ani danych wewnętrznych,
-  - `HandlerFailedException` Messengera (szyna synchroniczna opakowuje wyjątek handlera): łańcuch takich wyjątków,
-    z których każdy opakowuje dokładnie jeden wyjątek (zagnieżdżone szyny), jest rozwijany do wyjątku wewnętrznego
-    i obowiązują dla niego powyższe reguły. Rozwijanie ma limit głębokości 10. To jedyny wyjątek od zasady, że łańcuch
-    `previous` nie jest przeglądany. Gdy któryś poziom opakowuje więcej niż jeden wyjątek albo limit zostanie
-    przekroczony: 500 bez `detail` i bez `violations`, także gdy pierwszy opakowany wyjątek to `ValidationFailedException`,
+  - wyjątek handlera szyny Messengera (szyny mają `unwrap_exceptions: true`): dispatch z aplikacji rzuca ten wyjątek,
+    więc obowiązują dla niego powyższe reguły. `HandlerFailedException`, który mimo to dotrze (opakowuje kilka
+    wyjątków): 500 bez `detail` i bez `violations`, także gdy pierwszy opakowany wyjątek to `ValidationFailedException`,
   - każdy inny wyjątek, także projektowy opakowany w wyjątek frameworka i frameworkowy opakowany w zwykły:
     pierwszy dostaje ogólny opis frameworka, drugi 500 bez `detail`,
   - 5xx nigdy nie ma `detail`.

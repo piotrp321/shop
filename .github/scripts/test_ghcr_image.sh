@@ -74,7 +74,7 @@ chmod +x "$bin/docker"
 # run <fail list> <args...>: runs the script with the fake docker; sets out, status and log.
 run() {
     : > "$tmp/docker.log"
-    out="$(PATH="$bin:$PATH" FAKE_DOCKER_LOG="$tmp/docker.log" FAKE_DOCKER_FAIL="$1" sh -c 'shift; sh "$0" "$@"' "$script" "$@" 2>&1)"
+    out="$(PATH="$bin:$PATH" GHCR_PULL="${PULL-true}" FAKE_DOCKER_LOG="$tmp/docker.log" FAKE_DOCKER_FAIL="$1" sh -c 'shift; sh "$0" "$@"' "$script" "$@" 2>&1)"
     status=$?
     log="$(cat "$tmp/docker.log")"
 }
@@ -91,6 +91,13 @@ tag $ref shop-worker"
 run "pull" pull "$ref" shop-api
 [ "$status" -eq 1 ] && [ "$log" = "pull --quiet $ref" ] && printf '%s' "$out" | grep -q "not in the registry" &&
     ok "a missing image exits 1 without tagging" || fail "pull missing" "status $status, out '$out', calls: $log"
+
+for PULL in "" false TRUE; do
+    run "" pull "$ref" shop-api
+    [ "$status" -eq 1 ] && [ -z "$log" ] && printf '%s' "$out" | grep -q "not pulled in this run" &&
+        ok "GHCR_PULL='$PULL': no pull, exits 1 so the job builds" || fail "GHCR_PULL='$PULL'" "status $status, calls: $log"
+done
+unset PULL
 
 run "tag" pull "$ref" shop-api
 [ "$status" -eq 2 ] && ok "a failed tag is an error" || fail "tag failure" "status $status"

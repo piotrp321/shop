@@ -22,7 +22,7 @@
   "otpPolicyDigits": 6,
   "otpPolicyPeriod": 30,
   "otpPolicyLookAheadWindow": 1,
-  "browserFlow": "browser-otp",
+  "browserFlow": "${BACKOFFICE_BROWSER_FLOW}",
   "authenticationFlows": [
     {
       "alias": "browser-otp",

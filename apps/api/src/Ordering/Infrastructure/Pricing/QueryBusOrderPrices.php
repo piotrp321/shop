@@ -18,7 +18,6 @@ use App\Ordering\Domain\OrderDiscountKind;
 use App\Ordering\Domain\PriceCopy;
 use App\Ordering\Domain\PromotionCopy;
 use App\Ordering\Domain\VariantId;
-use App\Ordering\Infrastructure\BusFailure;
 use App\Pricing\Application\Query\DeliveryCostShare;
 use App\Pricing\Application\Query\DeliveryCostShares;
 use App\Pricing\Application\Query\QuoteBasket;
@@ -26,7 +25,6 @@ use App\Pricing\Application\Query\QuoteBasketLine;
 use App\Pricing\Application\Query\QuotedBasket;
 use App\Pricing\Application\Query\SplitDeliveryCost;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -47,14 +45,10 @@ final class QueryBusOrderPrices implements OrderPrices
 
     public function quote(array $lines, ?string $discountCode): OrderQuote
     {
-        try {
-            $quoted = $this->handle(new QuoteBasket(
-                array_map(static fn (CartLineToOrder $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
-                $discountCode,
-            ));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $quoted = $this->handle(new QuoteBasket(
+            array_map(static fn (CartLineToOrder $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
+            $discountCode,
+        ));
         \assert($quoted instanceof QuotedBasket);
 
         $currency = Currency::tryFrom($quoted->currency);
@@ -86,11 +80,7 @@ final class QueryBusOrderPrices implements OrderPrices
 
     public function deliveryShares(int $costGross, array $goodsByRate): array
     {
-        try {
-            $split = $this->handle(new SplitDeliveryCost($costGross, $goodsByRate));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $split = $this->handle(new SplitDeliveryCost($costGross, $goodsByRate));
         \assert($split instanceof DeliveryCostShares);
 
         return array_map(

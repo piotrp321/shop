@@ -55,7 +55,9 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 ## Zapytania i fasety
 
 - Listing to jedno `_msearch`: wyniki strony i grupy faset, każda grupa `size: 0` z własnym zestawem warunków
-  w `query`; `post_filter` ma tylko listing z frazą, żeby tekst był dopasowany raz. Błąd którejkolwiek części to błąd całej odpowiedzi (503 albo 500), nigdy
+  w `query`; `post_filter` ma tylko listing z frazą, żeby tekst był dopasowany raz. Fraza pasuje najpierw dokładnie;
+  drugie `_msearch` z literówkami idzie tylko, gdy fraza nie pasuje dokładnie do żadnego produktu w kategorii (bez
+  warunków wariantu, żeby liczby faset zgadzały się z `total` po wyborze; spec, „Zapytanie”). Błąd którejkolwiek części to błąd całej odpowiedzi (503 albo 500), nigdy
   częściowe fasety.
 - `terms` po tokenach ma `size` 10 000, więc przy jednym shardzie liczby są dokładne. Grupa z przepełnieniem
   (`sum_other_doc_count` > 0) jest liczona dokładnie dalszymi `_msearch` (osie, potem wartości), nigdy ucięta.

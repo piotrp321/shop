@@ -308,7 +308,7 @@ final class DiscountCodeOrderEndpointTest extends WebTestCase
 
     private function adminActiveUses(DiscountCode $code): mixed
     {
-        $this->client->request('GET', '/api/v1/admin/discount-codes/'.$code->id()->toString(), server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+        $this->client->request('GET', '/api/v1/admin/discount-codes/'.$code->id()->toString(), server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['marketing'])]);
         self::assertResponseIsSuccessful();
         $body = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($body);

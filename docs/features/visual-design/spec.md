@@ -210,7 +210,11 @@ z tokenów i wspólnych komponentów.
   odpowiedników (spójność komponentów).
 - Nagłówek (`SiteHeader`, `MegaMenu`, `SearchBox`, `CartBadge`, `AccountMenu`) według makiety: znak słowny „Worf”
   (link do `/`), wyszukiwarka, koszyk, konto, mega menu działów. Zachowanie (otwieranie, zamykanie, klawiatura,
-  `aria-expanded`, linki w HTML przy zamkniętym menu) jest opisane w `apps/store/CLAUDE.md`; układ:
+  `aria-expanded`, linki działów w HTML przy zamkniętym menu, poziomy 2 i 3 ładowane przy pierwszym otwarciu) jest opisane
+  w `apps/store/CLAUDE.md`. Panel działu i lista „Menu” do czasu odpowiedzi pokazują „Wczytywanie kategorii…”, a po
+  błędzie „Nie udało się wczytać kategorii.” z przyciskiem „Spróbuj ponownie” (oba w regionie `aria-live`; ponowienie
+  przenosi fokus na pierwszy link panelu: „Wszystko z działu” albo pierwszy dział listy); link działu działa w każdym
+  stanie. Układ:
   - od 1024 px jeden wiersz (znak, działy, koszyk, konto, wyszukiwarka) o wysokości makiety (nie więcej niż 100 px),
     także po zalogowaniu, na 1024, 1280, 1366, 1440 i 1920 px, i panel mega menu na całą szerokość pod nagłówkiem.
     Pasek działów w danych demo mieści się w jednym rzędzie (tekst działów zostaje 15 px, cele 44 px); przy większej liczbie
@@ -224,7 +228,7 @@ z tokenów i wspólnych komponentów.
     Od 1280 px pole stoi w wierszu bez przycisku. Formularz jest w HTML raz;
   - poniżej 1024 px dwa rzędy: w pierwszym znak „Worf”, przycisk „Menu”, koszyk i konto, pod nim wyszukiwarka na
     pełną szerokość; lista działów otwiera się jako panel
-    pod nagłówkiem (przycisk „Menu” z `aria-expanded`, linki działów w HTML także przy zamkniętym panelu);
+    pod nagłówkiem (przycisk „Menu” z `aria-expanded`, linki działów w HTML także przy zamkniętym panelu, poziomy 2 i 3 po wczytaniu);
   - kolejność fokusu zgadza się z rzędami (znak, „Menu”, koszyk, konto, wyszukiwarka; wymaganie z „Wybranego
     kierunku”), bez zdublowanego formularza wyszukiwania; od 1024 px kolejność w dokumencie i na ekranie jest ta sama
     (znak, działy, koszyk, konto, wyszukiwarka).

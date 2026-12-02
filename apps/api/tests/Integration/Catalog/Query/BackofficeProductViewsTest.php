@@ -20,7 +20,6 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Zenstruck\Foundry\Test\Factories;
@@ -244,13 +243,7 @@ final class BackofficeProductViewsTest extends KernelTestCase
 
     private function ask(object $query): mixed
     {
-        try {
-            $stamp = $this->queryBus->dispatch($query)->last(HandledStamp::class);
-        } catch (HandlerFailedException $failure) {
-            $wrapped = array_values($failure->getWrappedExceptions());
-
-            throw 1 === \count($wrapped) ? $wrapped[0] : $failure;
-        }
+        $stamp = $this->queryBus->dispatch($query)->last(HandledStamp::class);
         self::assertNotNull($stamp);
 
         return $stamp->getResult();

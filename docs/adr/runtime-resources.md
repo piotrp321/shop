@@ -71,7 +71,7 @@ do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-p
 
 ### Budżet połączeń Postgresa
 
-Ok. 50 ze 100 (`max_connections` bez zmiany): API 16 (najwyżej jedno na wątek), workery 2, `worker-indexing` według
+Ok. 50 ze 100 (`max_connections` bez zmiany): API 16 (trwałe, jedno na wątek przez całe życie poda), workery 2, `worker-indexing` według
 liczby replik, CronJoby 3, reindeks albo generator 4, kopia 1, eksporter Alloy 1, Keycloak 20 (`KC_DB_POOL_MAX_SIZE`),
 rezerwa superużytkownika 3. Zmierzone szczyty: `shop` 6, `keycloak` 6 przy imporcie kont (raport §5.4).
 

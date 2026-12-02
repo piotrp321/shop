@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -49,7 +49,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    gałąź `main` (workflow z gałęzi zadania nie dostaje wtedy ani sekretu, ani zatwierdzenia). Środowisko trzeba skonfigurować
    **przed pierwszym przebiegiem** workflowu z `environment: production`: GitHub zakłada brakujące środowisko sam i bez żadnych
    zabezpieczeń. Settings → Environments → New environment `production`:
-   - **Required reviewers**: użytkownik (zatwierdza wdrożenie; agenci nie mają uprawnienia, a token wykonawców AO nie ma
+   - **Required reviewers**: użytkownik (zatwierdza wdrożenie; agenci tego nie mogą, bo ich token nie ma
      Deployments: write). **Prevent self-review** wyłączone: użytkownik uruchamia wdrożenie i sam je zatwierdza, a przy
      włączonej opcji nikt nie mógłby go zatwierdzić.
    - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
@@ -182,16 +182,9 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    rm -rf "$KUBE_DIR"
    ```
 
-   - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym: kontener
-     wykonawcy AO i jego Docker widzą te katalogi, a kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go
-     od nowa.
-   - `kubeconfig` zapisuje bezwzględną ścieżkę `KUBE_DIR` w rejestrze `~/.local/state/shop-ops/kube-dirs` (prywatny plik, jedna
-     ścieżka w wierszu).
-   - `kubeconfig`, `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają pracy (kod różny od 0, bez żadnych zmian), gdy
-     działa AO (`python3 -m orchestrator … run`) albo jego wykonawca (proces `claude-agent` albo runner AO): zatrzymaj AO albo
-     poczekaj na koniec przebiegu (wykonawca przeżywa śmierć AO, więc samo zatrzymanie AO nie zawsze wystarcza: poczekaj, aż
-     skończą się jego procesy). Błąd `ps` też jest odmową. Test dymny (`smoke`) tych odmów nie dotyczy. Słowo `tak` w
-     `create-admin`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+   - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym, bo
+     kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go od nowa.
+   - Słowo `tak` w `create-admin`, `otp-remove`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
 
 ## 3. Sekrety
 
@@ -545,7 +538,29 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   to ruch ponad przepustowość (PERF-5); `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
-  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Rewalidację na żądanie dostaje tylko `store`.
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. `store` ma w `prod` dwie repliki; cache ISR obu
+  Deploymentów jest w `redis-cache` (bez wolumenu, restart to pusty cache), więc rewalidacja wysłana do jednego poda
+  dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
+  unavailable` w kontenerach sklepu).
+
+### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
+
+Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
+stanu domyślnego.
+
+1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): `keycloak.backofficeOtp: conditional` w
+   `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia realmowi
+   `backoffice` wbudowany przepływ `browser`: TOTP podaje tylko konto, które ma je skonfigurowane. Powrót: wartość
+   `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto bez TOTP musi je skonfigurować.
+2. TOTP jednego konta (**zgoda użytkownika**, która nazywa login i host): `make -C infra/k8s otp-remove LOGIN=<login>
+   KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta, które potem loguje się samym hasłem. Przy `required` odmawia bez
+   zmian (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP
+   konfiguruje je przy następnym logowaniu.
+3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
+   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
+   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
+   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
+   w oknie prywatnym pokazuje logowanie Access (6.).
 
 ## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
 
@@ -834,8 +849,7 @@ czeka na L9. `open` zmienia serwer (otwiera sklep), więc też wymaga zgody, kt�
    `curl -sSI https://worf.pl/` i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla
    adresu operatora albo dla tych dwóch adresów ustawia w Cloudflare **użytkownik**.
 6. **agent** – `KUBE_DIR`: jak w sekcji 2, krok 6 (`kubeconfig`), ale katalog zostaje do końca przebiegu i ewentualnego
-   `open` (przebieg trwa godziny), a potem `rm -rf "$KUBE_DIR"`. Cele wołają `scripts/ao-guard.sh` i odmawiają, gdy
-   działa AO albo jego wykonawca.
+   `open` (przebieg trwa godziny), a potem `rm -rf "$KUBE_DIR"`.
 7. Stan kopii: kopie restic w klastrze są w `prod` wyłączone (`backup.enabled: false`). Nie zakładamy, że automatyczny
    backup VPS-a od OVH jest włączony, dopóki **użytkownik** tego nie potwierdzi; zabezpieczenia generowania na nim nie
    polegają: dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia złożone po generowaniu

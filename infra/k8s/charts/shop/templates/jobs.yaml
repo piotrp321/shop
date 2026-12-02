@@ -31,7 +31,7 @@ spec:
       env:
         - name: PATH
           value: /garage-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "garage-init") | nindent 8 }}
       volumeMounts:
         - name: garage-bin
           mountPath: /garage-bin
@@ -81,7 +81,7 @@ spec:
             secretKeyRef:
               name: {{ .root.Values.secrets.name }}
               key: POSTGRES_PASSWORD
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "postgres-setup") | nindent 8 }}
       volumeMounts:
         - name: postgres-init
           mountPath: /postgres-init
@@ -103,7 +103,7 @@ spec:
           bin/console catalog:sitemap:cut
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
   volumes:
@@ -145,7 +145,7 @@ spec:
               name: {{ .root.Values.brevo.secretName }}
               key: BREVO_SMTP_PASSWORD
         {{- end }}
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "keycloak-config") | nindent 8 }}
       volumeMounts:
         - name: scripts
           mountPath: /scripts
@@ -196,7 +196,7 @@ spec:
       command: ["sh", "/scripts/initialize.sh"]
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       volumeMounts:
         - name: scripts
           mountPath: /scripts
@@ -221,6 +221,8 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "varnish") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store") | nindent 4 }}
+    {{- /* The cache keys carry the build: a revalidation reaches only the pods of the new build. */}}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "store-checkout") | nindent 4 }}
   containers:
     - name: purge-caches
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -228,7 +230,7 @@ spec:
       command: ["bin/console", "storefront:cache:purge-all"]
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
   volumes:
@@ -258,7 +260,7 @@ spec:
       command: ["bin/console", "app:backfill"]
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
-      {{- include "shop.envFromSecret" .root | nindent 6 }}
+        {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
       resources:
         {{- include "shop.resources" (dict "root" .root "resources" "job") | nindent 8 }}
   volumes:
@@ -312,6 +314,6 @@ spec:
               command: ["bin/console", "cart:purge-expired"]
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
-              {{- include "shop.envFromSecret" . | nindent 14 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}

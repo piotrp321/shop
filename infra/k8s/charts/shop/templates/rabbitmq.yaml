@@ -2,7 +2,7 @@
 env:
   - name: RABBITMQ_DEFAULT_USER
     value: shop
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "rabbitmq") | nindent 2 }}
 ports:
   - name: amqp
     containerPort: 5672

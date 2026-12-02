@@ -104,15 +104,6 @@ final class TestErrorController
         throw new class('The provider is down.') extends \RuntimeException implements Unavailable {};
     }
 
-    /** What a sync bus throws when a handler fails with the Unavailable marker. */
-    #[Route('/_test/handler-unavailable', methods: ['GET'])]
-    public function handlerUnavailable(): Response
-    {
-        $unavailable = new class('The provider is down.') extends \RuntimeException implements Unavailable {};
-
-        throw new HandlerFailedException(new Envelope(new \stdClass()), [$unavailable]);
-    }
-
     #[Route('/_test/project-and-http', methods: ['GET'])]
     public function projectAndHttp(): Response
     {

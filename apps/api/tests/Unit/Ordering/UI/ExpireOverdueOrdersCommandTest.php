@@ -17,7 +17,6 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -93,7 +92,7 @@ final class ExpireOverdueOrdersCommandTest extends TestCase
                 $answer = ($this->answer)($message);
                 $envelope = new Envelope($message);
                 if ($answer instanceof \Throwable) {
-                    throw new HandlerFailedException($envelope, [$answer]);
+                    throw $answer;
                 }
 
                 return $envelope->with(new HandledStamp($answer, 'handler'));

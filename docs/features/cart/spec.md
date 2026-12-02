@@ -347,7 +347,7 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 | `ExpiredCarts::purgeBatch(now, limit)` | `DbalExpiredCarts` | usunięcie partii DBAL |
 | `Clock::now()` | `SystemClock` | |
 
-Adaptery zapytań nie wołają magistrali bez id i przekazują przyczynę błędu opakowanego przez magistralę (np. utracone
+Adaptery zapytań nie wołają magistrali bez id i przekazują błąd magistrali bez zmian (np. utracone
 połączenie). `QueryBusCartPrices` pomija cenę w walucie innej niż `PLN` (jak brak ceny), `QueryBusStockAvailability`
 obcina ujemną dostępność do 0.
 
@@ -742,8 +742,6 @@ W `apps/api/tests/Integration`:
 - `Cart/ProductOfferFactsTest`: fakty indeksu z ceną skuteczną wariantu w promocji, bez zapytań Omnibusa.
 - `Cart/GetProductOffersTest`: 48 produktów po 100 wariantów z wariantem w promocji to sześć zapytań (warianty, ceny,
   promocje aktywne, historia i promocje okna Omnibusa, stany).
-- `Cart/Persistence/CartLinesByVariantMigrationTest`: migracja na danych sprzed zmiany (linia zachowuje `id`, ilość
-  i koszyk, wskazuje wariant domyślny swojego produktu), unikalność `(cart_id, variant_id)`, `down`.
 - `Cart/MergeGuestCartTest`: wymuszony błąd w trakcie scalenia wycofuje całość (gość `open`, klient bez zmian, także
   przy pierwszym scaleniu klienta bez koszyka); **scalenie z wygasłym koszykiem klienta zapisanym w bazie: stare linie
   usunięte, zapisane tylko linie gościa, `expires_at` odnowione**.

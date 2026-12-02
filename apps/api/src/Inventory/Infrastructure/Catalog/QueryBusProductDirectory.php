@@ -22,7 +22,6 @@ use App\Inventory\Domain\Stock\ProductId;
 use App\Inventory\Domain\Stock\VariantId;
 use App\Shared\Domain\Exception\NotFound;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -44,16 +43,10 @@ final class QueryBusProductDirectory implements ProductDirectory
     {
         try {
             $page = $this->handle(new SearchBackofficeProducts($term, $categoryId, $after, $perPage, null, $sort));
-        } catch (HandlerFailedException $failure) {
-            // The bus wraps what the handler threw.
-            $wrapped = $failure->getWrappedExceptions();
-            $cause = 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-
-            throw match (true) {
-                $cause instanceof NotFound => new CategoryNotFound(),
-                $cause instanceof InvalidProductCursor => new InvalidStockListCursor(),
-                default => $cause,
-            };
+        } catch (NotFound) {
+            throw new CategoryNotFound();
+        } catch (InvalidProductCursor) {
+            throw new InvalidStockListCursor();
         }
         \assert($page instanceof BackofficeProductPage);
 
@@ -75,14 +68,8 @@ final class QueryBusProductDirectory implements ProductDirectory
 
     public function describe(array $productIds): array
     {
-        try {
-            // The panel lists drafts too: their prices and stock are set before the publication.
-            $lists = $this->handle(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $productIds), includeDrafts: true));
-        } catch (HandlerFailedException $failure) {
-            $wrapped = $failure->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-        }
+        // The panel lists drafts too: their prices and stock are set before the publication.
+        $lists = $this->handle(new ListProductVariants(array_map(static fn (ProductId $id): string => $id->toString(), $productIds), includeDrafts: true));
         \assert(\is_array($lists));
 
         $described = [];

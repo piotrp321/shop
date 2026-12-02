@@ -23,7 +23,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * A change from the demo seed is acked without any request: `make seed` ends with storefront:cache:purge-all, and an
  * invalidation per seeded stock would hold up the queue of the worker.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final class InvalidateStorefrontOnStockLevelChange
 {
     use HandleTrait;

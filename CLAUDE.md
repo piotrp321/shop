@@ -43,7 +43,7 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `reindex`, `create-admin`, `bootstrap`),
+  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `closed-rule`, `reindex`, `create-admin`, `bootstrap`),
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate` i `open`) profil
   danych. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co
@@ -152,7 +152,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   wtedy, gdy zmiana jest duża albo przegląd wskazał powtórzenia.
 - **Subagenci i modele.** Subagenta używa sesja, gdy daje to konkretną korzyść: obszerne wyjście (testy, logi,
   szerokie szukanie, dokumentacja), niezależna weryfikacja, praca równoległa bez wspólnych plików w osobnym worktree
-  z własnym stosem (`.ao/setup`, po pracy `.ao/teardown`), praca rutynowa na tańszym modelu. Nie przy zadaniach
+  z własnym stosem (osobny `.env` worktree, patrz „Środowisko”), praca rutynowa na tańszym modelu. Nie przy zadaniach
   małych, sekwencyjnych ani dzielących pliki. Zasobów Dockera innych sesji (sieci, kontenerów, wolumenów, także
   zatrzymanych projektów) nie usuwa ani sesja, ani subagent, także poleceniami `prune`. Model dobiera w zleceniu: tańszy do szukania i czytania, `opus` dla `verifier` przy pieniądzach,
   spójności danych, współbieżności, bezpieczeństwie i przeglądzie projektu. Modelu sesji nie zmienia się w trakcie.

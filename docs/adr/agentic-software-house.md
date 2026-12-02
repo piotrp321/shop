@@ -5,7 +5,7 @@
 Większość kodu sklepu piszą agenci Claude Code. Do 2026-11-29 pracę prowadził ASH 1.0: główna sesja jako
 orkiestrator epiku, siedem definicji agentów z rolami, skille proceduralne (`/brainstorm`, `/planner`,
 `/integration`, `/sweep`, `/retro`), opisany krok po kroku przebieg epiku i własny pomiar (`tools/metrics`).
-Wcześniej to samo robił zewnętrzny orkiestrator AO. Ostatnią rewizję ASH 1.0 oznacza tag `ash-v1-final`
+Ostatnią rewizję ASH 1.0 oznacza tag `ash-v1-final`
 (`docs/features/ash-2/spec.md`, „Migracja”).
 
 Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m.in.:
@@ -58,17 +58,6 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
     analizuje się z istniejącej telemetrii Claude Code, statystyk aplikacji, GitHuba i transkryptów. Żaden pomiar
     nie jest krokiem dostarczania ani sekcją opisu PR. Małe ewaluacje skilli natywnym narzędziem `skill-creator`
     robi się przy tworzeniu i istotnej zmianie skilla.
-
-## Stosy równoległej pracy
-
-`.ao/setup` i `.ao/teardown` to wykonywalne skrypty stosu Docker dla pracy w osobnym worktree, uruchamiane z tego worktree (zmienne
-`AO_COMPOSE_PROJECT` i `AO_PORT_BASE`, `AO_SETUP_READY_TIMEOUT` opcjonalnie). `setup` zapisuje `.env` (nazwa projektu
-i 7 kolejnych portów od `AO_PORT_BASE`), sprawdza, że porty są wolne, uruchamia `make up`, czyści pulę `cache.oidc` API
-(cache w `apps/api/var/cache` leży na bind mouncie worktree i przeżywa `teardown`, a nowy Keycloak ma nowe klucze),
-uruchamia `make seed`, po czym czeka na `/health` API. Nieudany `make up` ponawia raz. Każdy błąd po starcie stosu
-zapisuje `docker compose ps -a` i logi usług do `AO_SETUP_DIAG_DIR` (domyślnie `~/.local/state/ao-setup`, poza
-worktree). `teardown` jest idempotentny: `docker compose -p "$AO_COMPOSE_PROJECT" down -v --remove-orphans --rmi local`. Oba
-odmawiają pracy bez zmiennych albo bez Dockera. Testy: `python3 -m unittest discover -s .ao -p 'test_*.py'`.
 
 ## Uzasadnienie
 

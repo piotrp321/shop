@@ -24,7 +24,6 @@ use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -195,10 +194,12 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
     {
         try {
             $action();
-            self::fail('Expected '.$expected);
-        } catch (HandlerFailedException $failed) {
-            self::assertInstanceOf($expected, array_values($failed->getWrappedExceptions())[0]);
+        } catch (\Throwable $failed) {
+            self::assertInstanceOf($expected, $failed);
+
+            return;
         }
+        self::fail('Expected '.$expected);
     }
 
     /**

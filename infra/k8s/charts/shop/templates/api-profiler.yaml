@@ -22,7 +22,7 @@ env:
   # The Symfony Profiler answers only the pod itself (a port-forward), apps/api/docker/frankenphp/Caddyfile.
   - name: DIAGNOSTIC_FROM
     value: "127.0.0.1/8 ::1"
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}
 ports:
   - name: http
     containerPort: 80

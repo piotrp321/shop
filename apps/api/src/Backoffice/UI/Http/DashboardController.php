@@ -14,7 +14,6 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -79,14 +78,9 @@ final class DashboardController
                 $this->queueAccess(),
                 $this->authorization->isGranted(self::VIEW_SALES),
             ));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; a lost database connection is an outage, not a bug.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && $wrapped[array_key_first($wrapped)] instanceof ConnectionException) {
-                throw new ServiceUnavailableHttpException(previous: $failure);
-            }
-
-            throw $failure;
+        } catch (ConnectionException $cause) {
+            // A lost database connection is an outage, not a bug.
+            throw new ServiceUnavailableHttpException(previous: $cause);
         }
 
         $response = new JsonResponse(DashboardResponse::of($dashboard));

@@ -13,9 +13,7 @@ use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\StockReservations;
 use App\Ordering\Domain\InsufficientStockForOrder;
 use App\Ordering\Domain\OrderId;
-use App\Ordering\Infrastructure\BusFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -39,32 +37,20 @@ final readonly class CommandBusStockReservations implements StockReservations
             array_map(static fn (CartLineToOrder $line): ReserveStockLine => new ReserveStockLine($line->variantId->toString(), $line->quantity), $lines),
         );
         try {
+            /** @throws InsufficientStock the handler's failure, thrown by the bus as it is (`unwrap_exceptions`) */
             $this->commandBus->dispatch($command);
-        } catch (HandlerFailedException $failure) {
-            $cause = BusFailure::cause($failure);
-            if ($cause instanceof InsufficientStock) {
-                throw new InsufficientStockForOrder();
-            }
-
-            throw $cause;
+        } catch (InsufficientStock) {
+            throw new InsufficientStockForOrder();
         }
     }
 
     public function release(OrderId $orderId): void
     {
-        try {
-            $this->commandBus->dispatch(new ReleaseReservation($orderId->toString()));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $this->commandBus->dispatch(new ReleaseReservation($orderId->toString()));
     }
 
     public function commit(OrderId $orderId): void
     {
-        try {
-            $this->commandBus->dispatch(new CommitReservation($orderId->toString()));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $this->commandBus->dispatch(new CommitReservation($orderId->toString()));
     }
 }

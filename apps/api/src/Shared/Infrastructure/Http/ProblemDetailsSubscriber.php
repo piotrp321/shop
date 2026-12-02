@@ -23,9 +23,9 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  * A validation failure (also as the `previous` of an HTTP exception) lists its violations, each identical one once,
  * without `detail`; its status is 400, or 422 when the HTTP exception that wraps it is a 422 (a request payload).
  *
- * Only the thrown exception itself decides about `detail`, its `previous` chain is never inspected for it.
- * The one exception: a Messenger HandlerFailedException that wraps exactly one exception is replaced by that
- * exception, repeatedly for nested buses, because a sync bus wraps whatever a handler throws.
+ * Only the thrown exception itself decides about `detail`, its `previous` chain is never inspected for it. A dispatch
+ * on a bus throws the exception of the failing handler (`unwrap_exceptions`), so it is that exception; a Messenger
+ * HandlerFailedException that still arrives wraps several exceptions and is a 500.
  * The status of every document is {@see ExceptionStatus::of()}, the one mapping of exceptions to statuses.
  * - {@see ProblemException}: status by kind, message as `detail` (written for clients; none for
  *   a 5xx such as {@see Unavailable}), `type`
@@ -36,10 +36,9 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *   (router messages contain the requested URL),
  * - security exceptions that no firewall handled (thrown outside a firewall): AuthenticationException is a 401 with
  *   `WWW-Authenticate: Bearer`, AccessDeniedException a 403, both with the fixed text. The framework's ErrorListener
- *   usually turns them into HTTP exceptions first (their #[WithHttpStatus]); a handler's one arrives unwrapped from
- *   HandlerFailedException. Inside a firewall the security ExceptionListener handles them before this subscriber
- *   (and follows their `previous` chain, that is Symfony's rule): ProblemAuthenticationEntryPoint gives the 401,
- *   an AccessDeniedHttpException the 403,
+ *   usually turns them into HTTP exceptions first (their #[WithHttpStatus]). Inside a firewall the security
+ *   ExceptionListener handles them before this subscriber (and follows their `previous` chain, that is Symfony's
+ *   rule): ProblemAuthenticationEntryPoint gives the 401, an AccessDeniedHttpException the 403,
  * - {@see TryAgainLater}: a 503 with its message as `detail` (written for clients, in Polish) and `Retry-After`,
  * - a statement that the time limit of the database cancelled: a 503 with a Polish `detail` (a fixed text, not the message
  *   of the database) and `Retry-After`,
@@ -82,7 +81,7 @@ final class ProblemDetailsSubscriber implements EventSubscriberInterface
 
     public function onException(ExceptionEvent $event): void
     {
-        $exception = ExceptionStatus::unwrapHandlerFailure($event->getThrowable());
+        $exception = $event->getThrowable();
         $status = ExceptionStatus::of($exception);
 
         $validation = ExceptionStatus::validationFailure($exception);

@@ -3,10 +3,15 @@
 #   ghcr-image.sh key <path>...                 prints a 16-hex key of the tracked files under the paths (content,
 #                                               mode and path), so the tag changes exactly when the image inputs do
 #   ghcr-image.sh pull <ref> <local-tag>...     pulls <ref> and tags it with every local name; exits 1 when the
-#                                               registry does not have it (the job builds it then)
+#                                               registry does not have it (the job builds it then), and without
+#                                               pulling unless GHCR_PULL is `true`
 #   ghcr-image.sh push <ref>                    pushes <ref>; a failure (no permission, quota) only warns, the job
 #                                               keeps the image it built
 # Any other failure, and a usage error, exits 2.
+# GHCR_PULL: a tag here can be pushed by any run of the repository with `packages: write`, also by the code of a pull
+# request, so only the runs whose result gates nothing protected (pull requests into develop, the `quick` level) set it
+# to `true`. Every other run (into or on main, the gates of a deployment) builds the images from the GitHub Actions cache,
+# which runs of other branches cannot write (security audit 2026-12-02, N2).
 set -u
 
 usage() {
@@ -33,6 +38,10 @@ case "$action" in
         [ $# -ge 2 ] || usage
         ref="$1"
         shift
+        if [ "${GHCR_PULL:-}" != true ]; then
+            echo "ghcr-image.sh: $ref is not pulled in this run (GHCR_PULL is not true), it is built here"
+            exit 1
+        fi
         if ! docker pull --quiet "$ref" > /dev/null 2>&1; then
             echo "ghcr-image.sh: $ref is not in the registry"
             exit 1

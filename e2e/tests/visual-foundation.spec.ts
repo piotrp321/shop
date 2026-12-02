@@ -180,6 +180,8 @@ test.describe("the header on a desktop", () => {
     const panelBox = (await panel.boundingBox())!;
     expect(panelBox.x).toBeLessThanOrEqual(1);
     expect(panelBox.width).toBeGreaterThanOrEqual(DESKTOP.width - 2);
+    // The panels load on the first opening (docs/features/search/spec.md, S7): count the columns once the categories are there.
+    await expect(panel.locator(":scope > div > ul > li").first()).toBeVisible();
     const columns = await panel.locator(":scope > div > ul > li").evaluateAll((items) => new Set(items.map((item) => Math.round(item.getBoundingClientRect().left))).size);
     expect(columns).toBe(4);
   });

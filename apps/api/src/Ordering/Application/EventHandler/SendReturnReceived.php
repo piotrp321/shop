@@ -18,7 +18,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 /**
  * Sends the email "Zamówienie … wróciło do nas" of a returned order once, like SendOrderConfirmation.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SendReturnReceived
 {
     public function __construct(

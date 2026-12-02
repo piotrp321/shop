@@ -24,7 +24,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * invalidation per seeded price would hold up the queue of the worker. So is a tax reconciliation: it keeps the gross
  * price and the history, and the pages hold neither the rate nor the net.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final class InvalidateStorefrontOnPriceChange
 {
     use HandleTrait;

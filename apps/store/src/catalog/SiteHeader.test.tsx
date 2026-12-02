@@ -5,8 +5,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/", useSearchParams: () => new URLSearchParams() }));
 
+import { isValidElement } from "react";
 import { STORE_NAME } from "@/site";
 import { TREE } from "./fixtures";
+import { MegaMenu } from "./MegaMenu";
 import { SearchBox } from "./SearchBox";
 import { SiteHeader } from "./SiteHeader";
 
@@ -51,9 +53,29 @@ describe("SiteHeader", () => {
     expect(screen.getAllByRole("searchbox", { name: "Szukaj produktów" })).toHaveLength(1);
   });
 
-  it("keeps the department links in the HTML while the menu is closed", () => {
+  it("keeps the department links in the HTML while the menu is closed, without levels 2 and 3", () => {
     const html = renderToStaticMarkup(header());
-    expect(html).toContain('href="/c/bieganie/buty/trailowe"');
+    expect(html).toContain('href="/c/bieganie"');
+    expect(html).toContain('href="/c/rower"');
+    expect(html).not.toContain("/c/bieganie/buty");
+    expect(html).not.toContain("Trailowe");
+  });
+
+  it("gives the menu (a Client Component, so its props are in the RSC payload) only the departments, nothing of their subtrees", () => {
+    const found: unknown[] = [];
+    const walk = (value: unknown): void => {
+      if (Array.isArray(value)) return value.forEach(walk);
+      if (!isValidElement(value)) return;
+      if (value.type === MegaMenu) found.push((value.props as { departments: unknown }).departments);
+      walk((value.props as { children?: unknown }).children);
+    };
+    walk(SiteHeader({ categories: TREE, search: null }));
+    expect(found).toEqual([
+      [
+        { id: "bieganie", name: "Bieganie", path: "bieganie" },
+        { id: "rower", name: "Rower", path: "rower" },
+      ],
+    ]);
   });
 
   it("has no Menu button and no department links when the tree could not be read", () => {
