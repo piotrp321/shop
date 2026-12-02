@@ -60,9 +60,9 @@ final class TimeoutDriver extends AbstractDriverMiddleware
             if (!self::lost($e)) {
                 throw $e;
             }
-            $this->logger->warning('A dead persistent database connection was replaced.', ['exception' => $e]);
             $connection = parent::connect($params);
             $this->reset($connection, $charset);
+            $this->logger->warning('A dead persistent database connection was replaced.', ['exception' => $e]);
         }
 
         return new TimeoutConnection($connection, $this->timeouts);
@@ -87,7 +87,8 @@ final class TimeoutDriver extends AbstractDriverMiddleware
             return true;
         }
 
-        // libpq reports a dead socket (closed, reset by the peer, a broken pipe, a TLS session gone) with SQLSTATE HY000.
+        // libpq reports a dead socket (closed, reset by the peer, a broken pipe, a TLS session gone) with SQLSTATE HY000,
+        // in English while the API process has no LC_MESSAGES of another language (the image sets none).
         foreach (self::LOST_MESSAGES as $message) {
             if (str_contains($e->getMessage(), $message)) {
                 return true;

@@ -119,12 +119,14 @@ final class PersistentConnectionDriverTest extends TestCase
     {
         $driver = new RecordingDriver();
         $driver->failures = [new FakeDriverException('x', '08006'), new FakeDriverException('x', '08006')];
+        $logger = new RecordingLogger();
 
         $this->expectException(FakeDriverException::class);
         try {
-            $this->wrap($driver, true)->connect([]);
+            $this->wrap($driver, true, $logger)->connect([]);
         } finally {
             self::assertCount(2, $driver->connects, 'exactly one reconnect');
+            self::assertSame([], $logger->levels, 'a replacement that failed is not logged as replaced');
         }
     }
 
