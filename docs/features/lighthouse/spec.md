@@ -116,7 +116,7 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 
 - **Skrypt median:** `node --test` w obrazie `e2e` (`make e2e-check`), na spreparowanych `manifest.json` i plikach lhr.
 - **Cel i skrypt pomiaru:** komendy z kryteriów 1, 3, 4 i 5 na lokalnym stosie, na ścieżce poprawnej i ścieżkach
-  błędu. Stos AO startuje w trybie `dev` (`.ao/setup`), więc przed pomiarem trzeba uruchomić
+  błędu. Stos z `.ao/setup` startuje w trybie `dev`, więc przed pomiarem trzeba uruchomić
   `STORE_MODE=production make up` (pełny `next build`) i `make seed`.
 - **CI:** job `e2e` (kryterium 7); `actionlint` w `make check` sprawdza workflow.
 

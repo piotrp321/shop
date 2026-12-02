@@ -5,7 +5,7 @@
 Większość kodu sklepu piszą agenci Claude Code. Do 2026-11-29 pracę prowadził ASH 1.0: główna sesja jako
 orkiestrator epiku, siedem definicji agentów z rolami, skille proceduralne (`/brainstorm`, `/planner`,
 `/integration`, `/sweep`, `/retro`), opisany krok po kroku przebieg epiku i własny pomiar (`tools/metrics`).
-Wcześniej to samo robił zewnętrzny orkiestrator AO. Ostatnią rewizję ASH 1.0 oznacza tag `ash-v1-final`
+Ostatnią rewizję ASH 1.0 oznacza tag `ash-v1-final`
 (`docs/features/ash-2/spec.md`, „Migracja”).
 
 Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m.in.:
