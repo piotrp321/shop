@@ -64,6 +64,15 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the pages, so the menu item of the promotions stays active on a promotion.
             path: "promotions",
+            // Only admin and marketing open the promotions; the others land on the dashboard with a message. When /me cannot be
+            // read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManagePromotions(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
             children: [
               { path: "", name: "promotions", component: PromotionsView },
               {
@@ -85,6 +94,15 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
           {
             // One path for the list and the pages, so the menu item of the discount codes stays active on a code.
             path: "discount-codes",
+            // Only admin and marketing open the discount codes; the others land on the dashboard with a message. When /me cannot be
+            // read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManageDiscountCodes(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
             children: [
               { path: "", name: "discount-codes", component: DiscountCodesView },
               {

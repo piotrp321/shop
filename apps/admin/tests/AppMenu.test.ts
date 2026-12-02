@@ -114,6 +114,8 @@ const ADMIN_LINKS = [
 ];
 // What only the administrators see: the system status and the delivery methods.
 const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => label !== "Stan systemu" && label !== "Dostawa");
+// What only admin and marketing see: the promotions and the discount codes.
+const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
 
 describe("AppMenu: structure and roles", () => {
   it("is the navigation „Menu główne” with the sections Główne, Sklep, Marketing and System", async () => {
@@ -169,13 +171,13 @@ describe("AppMenu: structure and roles", () => {
   it("links the orders and the refunds to do but not the new product for support", async () => {
     const { wrapper: menu } = await mountMenu("/", ["support"]);
 
-    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Dodaj produkt"));
+    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt"));
   });
 
   it("links the list of the orders but neither the refunds to do nor the new product for warehouse", async () => {
     const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
 
-    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Klienci"));
   });
 
   it("links the refunds to do for a member with the role among others", async () => {
@@ -198,6 +200,22 @@ describe("AppMenu: structure and roles", () => {
     }
   });
 
+  it("links Promocje and Kody rabatowe for admin and marketing, also among other roles, and for no other role", async () => {
+    for (const roles of [["admin"], ["marketing"], ["support", "marketing"]] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(links(menu)).toContainEqual(["Promocje", "/promotions"]);
+      expect(links(menu)).toContainEqual(["Kody rabatowe", "/discount-codes"]);
+      menu.unmount();
+    }
+    for (const roles of [["support"], ["warehouse"], ["support", "warehouse"], []] as Role[][]) {
+      const { wrapper: menu } = await mountMenu("/", roles);
+      expect(menu.text()).not.toContain("Promocje");
+      expect(menu.text()).not.toContain("Kody rabatowe");
+      expect(menu.findAll("[data-testid=menu-section]").map((section) => section.text())).not.toContain("Marketing");
+      menu.unmount();
+    }
+  });
+
   it("hides what needs a role until the staff member is known, and keeps what every staff member may read", async () => {
     const { wrapper: menu } = await mountMenu("/", null);
 
@@ -207,8 +225,6 @@ describe("AppMenu: structure and roles", () => {
       ["Kategorie", "/categories"],
       ["Ceny", "/prices"],
       ["Stany magazynowe", "/inventory"],
-      ["Promocje", "/promotions"],
-      ["Kody rabatowe", "/discount-codes"],
     ]);
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });

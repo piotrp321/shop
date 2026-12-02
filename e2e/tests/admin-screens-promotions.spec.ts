@@ -3,6 +3,8 @@ import { documentWidths, expectControlsReachable, expectWithinWidth, settle, vie
 import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInPanelRoles, violationsOf } from "../support/panel-states";
 import { endActivePromotionsOf, PanelToken, toasts, warsawLocal } from "../support/promotions";
 import { waitForBearerToken } from "../support/staff-login";
+import { panelMenu } from "../support/panel-menu";
+import { urls } from "../support/urls";
 
 // The list and the form of the promotions of the panel (docs/features/admin-screens/spec.md, „Promocje i kody
 // rabatowe”): the look and the accessibility of the list, of the form with the choice of variants and the windows, the
@@ -711,20 +713,18 @@ test.describe("the form", () => {
     }
   });
 
-  test("shows the promotion read-only to a role without the right to change it, without the save bar and the actions", async () => {
+  test("a role other than admin and marketing has no item „Promocje” and lands on the dashboard with the message when it opens the address", async () => {
     test.setTimeout(60_000);
     const page = await newPanelPage("support", viewports.desktop);
     try {
-      await go(page, `/promotions/${activePromotionId}`);
-      await expect(page.getByTestId("read-only-note")).toBeVisible();
-      await expect(page.getByTestId("name-input")).toBeDisabled();
-      await expect(page.getByTestId("end-now")).toHaveCount(0);
-      await expect(page.getByTestId("open-picker")).toHaveCount(0);
-      await expect(page.getByRole("region", { name: "Zapis formularza" })).toHaveCount(0);
+      await go(page, "/");
+      await expect(panelMenu(page).getByRole("link", { name: "Promocje", exact: true })).toHaveCount(0);
 
-      await openList(page);
-      await expect(page.getByTestId("add-promotion")).toHaveCount(0);
-      await expect(page.getByTestId("action-edit")).toHaveCount(0);
+      for (const path of ["/promotions", "/promotions/new", `/promotions/${activePromotionId}`]) {
+        await page.goto(`${urls.admin}${path}`);
+        await expect(page.getByRole("alert").filter({ hasText: "Nie masz dostępu do tej strony." }), path).toBeVisible();
+        await expect(page).toHaveURL(`${urls.admin}/`);
+      }
     } finally {
       await page.close();
     }

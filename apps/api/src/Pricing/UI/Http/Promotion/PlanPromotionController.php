@@ -13,7 +13,6 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -73,8 +72,8 @@ final readonly class PlanPromotionController
                 $staffMember->id(),
                 $staffMember->username(),
             ));
-        } catch (HandlerFailedException $failure) {
-            throw PromotionWriteFailures::translate($failure, $promotion, $variantIds);
+        } catch (\Throwable $cause) {
+            throw PromotionWriteFailures::translate($cause, $promotion, $variantIds);
         }
 
         $response = $this->responder->respond($id, Response::HTTP_CREATED);

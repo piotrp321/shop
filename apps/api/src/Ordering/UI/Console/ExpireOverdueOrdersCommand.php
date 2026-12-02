@@ -15,7 +15,6 @@ use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -97,7 +96,7 @@ final readonly class ExpireOverdueOrdersCommand
     }
 
     /**
-     * @throws \Throwable what the expiry threw, unwrapped from the bus
+     * @throws \Throwable what the expiry threw
      */
     private function expire(string $orderId): bool
     {
@@ -113,13 +112,7 @@ final readonly class ExpireOverdueOrdersCommand
 
     private function dispatch(string $orderId): bool
     {
-        try {
-            $cancelled = $this->commandBus->dispatch(new ExpireOverdueOrder($orderId))->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failed) {
-            $wrapped = $failed->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failed;
-        }
+        $cancelled = $this->commandBus->dispatch(new ExpireOverdueOrder($orderId))->last(HandledStamp::class)?->getResult();
         \assert(\is_bool($cancelled));
 
         return $cancelled;

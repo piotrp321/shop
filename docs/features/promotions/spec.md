@@ -37,7 +37,7 @@ Decyzje użytkownika:
 
 | # | Decyzja |
 |---|---|
-| Q1 | Promocje zmienia rola `admin` albo `marketing`; każdy pracownik je widzi. |
+| Q1 | Promocje widzi i zmienia tylko rola `admin` albo `marketing`. |
 | Q2 | Promocja to jeden procent obniżki (1–90%) dla wszystkich jej wariantów. Cena promocyjna = cena katalogowa − `floor(cena × procent / 100)`. |
 | Q3 | Cel promocji: lista wariantów (1–1000), wybierana w panelu przez produkty i ich warianty. |
 | Q4 | Wariant jest najwyżej w jednej promocji w danej chwili: okresy promocji o wspólnym wariancie nie mogą się nakładać (409). |
@@ -225,8 +225,8 @@ Sklep (`apps/api/openapi.json`):
 - `GET /api/v1/product-offers`: wariant `regularGross`, `promotion {endsAt, lowestPriorGross: int | null} | null`;
   oferta `fromPromotion {lowestPriorGross: int | null} | null`. Nagłówki cache bez zmian.
 
-Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; zmiany: `admin` i `marketing`,
-pozostali 403; odczyt: każdy pracownik):
+Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `admin`
+i `marketing`, pozostali 403):
 
 | Endpoint | Odpowiedzi |
 |---|---|
@@ -326,7 +326,7 @@ pozostali 403; odczyt: każdy pracownik):
 4. Okresy promocji o wspólnym wariancie się nie nakładają; aktywnej promocji nie da się zmienić poza nazwą i końcem
    w przyszłości.
 5. Cena katalogowa wariantu w aktywnej promocji się nie zmienia (409); reconcile podatkowy działa.
-6. Promocje zmieniają tylko `admin` i `marketing`; każdy pracownik je widzi; Deptrac odrzuca próby obejścia.
+6. Promocje widzą i zmieniają tylko `admin` i `marketing`; Deptrac odrzuca próby obejścia.
 7. Po `make seed` sklep ma aktywne promocje z ceną Omnibus.
 8. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `check` i `test` sklepu i panelu oraz `make e2e`.
 

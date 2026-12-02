@@ -87,7 +87,10 @@ sprawdzeniu.
 CI pobiera obrazy `api`, `store`, `admin` i `e2e` z GitHub Container Registry
 (`ghcr.io/piotrp321/shop-<obraz>`, pakiety publiczne). Tagiem jest skrót treści plików, z których obraz powstaje
 (`.github/scripts/ghcr-image.sh key`). Obraz, którego rejestr jeszcze nie ma, bo zmienił się jego Dockerfile albo
-lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Obraz `elasticsearch`
+lock, CI buduje z cache GitHub Actions i wypycha, więc następny przebieg już go pobiera. Z rejestru pobiera wyłącznie
+przebieg PR do `develop` (`quick`): tag w rejestrze może wypchnąć każdy przebieg workflowu repozytorium, także kod PR, więc
+przebiegi, od których zależy `main` i wdrożenie (PR do `main`, push na `main`, przebieg ręczny, `demo-data.yml`
+i `store-checks.yml`), budują wszystkie obrazy z cache GitHub Actions (`GHCR_PULL` w `ghcr-image.sh`). Obraz `elasticsearch`
 (oficjalny obraz z wtyczką, `infra/elasticsearch/Dockerfile`) nie trafia do rejestru: oba joby budują go przez
 compose w tle, obok budowy obrazów aplikacji. Lokalnie `make up` nadal buduje obrazy samo.
 
@@ -728,11 +731,9 @@ w tej kolejności:
     (komunikaty routera zawierają żądany adres),
   - `ValidationFailedException` (także w łańcuchu `previous`): 400 z `violations`. Komunikaty naruszeń (także
     własnych constraintów) nie zawierają wejścia użytkownika ani danych wewnętrznych,
-  - `HandlerFailedException` Messengera (szyna synchroniczna opakowuje wyjątek handlera): łańcuch takich wyjątków,
-    z których każdy opakowuje dokładnie jeden wyjątek (zagnieżdżone szyny), jest rozwijany do wyjątku wewnętrznego
-    i obowiązują dla niego powyższe reguły. Rozwijanie ma limit głębokości 10. To jedyny wyjątek od zasady, że łańcuch
-    `previous` nie jest przeglądany. Gdy któryś poziom opakowuje więcej niż jeden wyjątek albo limit zostanie
-    przekroczony: 500 bez `detail` i bez `violations`, także gdy pierwszy opakowany wyjątek to `ValidationFailedException`,
+  - wyjątek handlera szyny Messengera (szyny mają `unwrap_exceptions: true`): dispatch z aplikacji rzuca ten wyjątek,
+    więc obowiązują dla niego powyższe reguły. `HandlerFailedException`, który mimo to dotrze (opakowuje kilka
+    wyjątków): 500 bez `detail` i bez `violations`, także gdy pierwszy opakowany wyjątek to `ValidationFailedException`,
   - każdy inny wyjątek, także projektowy opakowany w wyjątek frameworka i frameworkowy opakowany w zwykły:
     pierwszy dostaje ogólny opis frameworka, drugi 500 bez `detail`,
   - 5xx nigdy nie ma `detail`.

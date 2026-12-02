@@ -1,6 +1,8 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { documentWidths, expectControlsReachable, expectWithinWidth, settle, viewports, WCAG_TAGS } from "../support/panel-layout";
 import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInPanelRoles, violationsOf } from "../support/panel-states";
+import { panelMenu } from "../support/panel-menu";
+import { urls } from "../support/urls";
 
 // The list and the form of the discount codes of the panel (docs/features/admin-screens/spec.md, „Promocje i kody
 // rabatowe”): the look and the accessibility of the list, of the form with the window of unsaved changes and of the
@@ -339,20 +341,18 @@ test.describe("the form", () => {
     }
   });
 
-  test("a role without the right to change codes sees the list without „Dodaj kod” and „Edytuj”, and the code read-only, without the save bar", async () => {
+  test("a role other than admin and marketing has no item „Kody rabatowe” and lands on the dashboard with the message when it opens the address", async () => {
     test.setTimeout(60_000);
     const page = await newPanelPage("support", viewports.desktop);
     try {
-      await openList(page, `/discount-codes?q=${ACTIVE_CODE}`);
-      await expect(page.getByTestId("add-discount-code")).toHaveCount(0);
-      await expect(page.getByTestId("action-edit")).toHaveCount(0);
+      await go(page, "/");
+      await expect(panelMenu(page).getByRole("link", { name: "Kody rabatowe", exact: true })).toHaveCount(0);
 
-      await page.getByTestId("code-link").first().click();
-      await expect(page.getByRole("heading", { level: 1, name: ACTIVE_CODE })).toBeVisible();
-      await expect(page.getByTestId("read-only-note")).toBeVisible();
-      await expect(page.getByTestId("value-input")).toBeDisabled();
-      await expect(page.getByRole("switch", { name: "Aktywny" })).toBeDisabled();
-      await expect(page.getByRole("region", { name: "Zapis formularza" })).toHaveCount(0);
+      for (const path of ["/discount-codes", "/discount-codes/new", `/discount-codes/${activeCodeId}`]) {
+        await page.goto(`${urls.admin}${path}`);
+        await expect(page.getByRole("alert").filter({ hasText: "Nie masz dostępu do tej strony." }), path).toBeVisible();
+        await expect(page).toHaveURL(`${urls.admin}/`);
+      }
     } finally {
       await page.close();
     }

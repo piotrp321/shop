@@ -12,7 +12,6 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -55,8 +54,8 @@ final readonly class CreateCategoryController
         $id = Uuid::v7()->toRfc4122();
         try {
             $this->commandBus->dispatch(new CreateCategory($id, $category->name, $category->slug, $category->parentId));
-        } catch (HandlerFailedException $failure) {
-            throw CategoryResponder::translate($failure, $category);
+        } catch (\Throwable $cause) {
+            throw CategoryResponder::translate($cause, $category);
         }
 
         return $this->responder->respond($id, Response::HTTP_CREATED);

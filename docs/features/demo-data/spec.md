@@ -682,8 +682,8 @@ powtórzy DEMO-SCALE).
 - **Aktywa i strony.** Konta w Keycloak (logowanie i reset hasła) przed osobami z internetu; adresy e-mail osób
   przed wysyłką z demo; dane w klastrze przed przypadkowym zastąpieniem.
 - **Stan obecny (bez zmian w epiku).** Hasło administratora Keycloaka (`KC_BOOTSTRAP_ADMIN_PASSWORD`) jest we
-  wspólnym sekrecie, który dostają przez `envFrom` wszystkie pody api, worker i Joby (`templates/secret.yaml:20`,
-  `_helpers.tpl:49-53`). Job generatora korzysta z tego samego sekretu; epik nie dodaje nowej drogi do niego.
+  wspólnym sekrecie stosu, z którego czytają je tylko Keycloak, Job `keycloak-config` i Job generatora (zestawy kluczy
+  `shop.secretEnv` w `_helpers.tpl`); epik nie dodaje nowej drogi do niego.
 - **Drogi ataku w zakresie:**
   - logowanie na wygenerowane konta albo reset ich hasła: konta wyłączone i bez poświadczeń (P5); sprawdzenie: test
     integracyjny na Keycloaku (wygenerowany klient jest wyłączony, nie ma poświadczeń, logowanie i żądanie resetu

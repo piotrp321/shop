@@ -184,7 +184,7 @@ spec:
               env:
                 {{- include "shop.restore.modeEnv" . | nindent 16 }}
                 {{- include "shop.apiEnv" . | nindent 16 }}
-              {{- include "shop.envFromSecret" . | nindent 14 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts

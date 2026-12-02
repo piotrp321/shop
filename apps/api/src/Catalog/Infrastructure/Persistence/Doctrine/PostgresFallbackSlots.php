@@ -10,13 +10,16 @@ use Doctrine\DBAL\ParameterType;
 
 /**
  * The places of the fallback of the product list to the database (docs/features/admin-queries/spec.md, D14): at most
- * {@see SLOTS} queries at once for the whole API, whatever the number of its processes, held as session-level PostgreSQL
- * advisory locks (`pg_try_advisory_lock(namespace, slot)`), one per place, so no new service is needed. A place is never
- * waited for: with none free the work is refused ({@see ProductListBusy}), because the list is asked for when the index
- * is already failing, and a queue of slow queries would take the database down as well.
+ * {@see SLOTS} queries at once for the whole API, whatever the number of its processes, held as transaction-level
+ * PostgreSQL advisory locks (`pg_try_advisory_xact_lock(namespace, slot)`), one per place, so no new service is needed.
+ * A place is never waited for: with none free the work is refused ({@see ProductListBusy}), because the list is asked
+ * for when the index is already failing, and a queue of slow queries would take the database down as well.
  *
- * The place is given back in a `finally`, so a failing query (a statement cancelled by the time limit of the request
- * included) gives it back. When even that cannot be done (the connection is gone) the lock goes with the session.
+ * The work runs in the transaction that holds the place, and the place goes with its end: a commit, a rollback after a
+ * failing query (a statement cancelled by the time limit of the request included), a rollback by PDO or the loss of the
+ * connection. No code has to run for it, which matters with the persistent connection of an HTTP request
+ * (docs/features/api-runtime/spec.md, R3): a fatal error would leave a session-level lock on the connection of the thread
+ * for as long as the process lives. Inside an outer transaction the place is held until the outer one ends.
  */
 final readonly class PostgresFallbackSlots
 {
@@ -41,43 +44,28 @@ final readonly class PostgresFallbackSlots
      */
     public function run(\Closure $work): mixed
     {
-        $slot = $this->take();
+        return $this->connection->transactional(function () use ($work): mixed {
+            $this->take();
 
-        try {
             return $work();
-        } finally {
-            $this->giveBack($slot);
-        }
+        });
     }
 
     /**
      * @throws ProductListBusy
      */
-    private function take(): int
+    private function take(): void
     {
         for ($slot = 1; $slot <= $this->slots; ++$slot) {
             if (true === $this->connection->fetchOne(
-                'SELECT pg_try_advisory_lock(:namespace, :slot)',
+                'SELECT pg_try_advisory_xact_lock(:namespace, :slot)',
                 ['namespace' => self::LOCK_NAMESPACE, 'slot' => $slot],
                 ['namespace' => ParameterType::INTEGER, 'slot' => ParameterType::INTEGER],
             )) {
-                return $slot;
+                return;
             }
         }
 
         throw new ProductListBusy();
-    }
-
-    private function giveBack(int $slot): void
-    {
-        try {
-            $this->connection->fetchOne(
-                'SELECT pg_advisory_unlock(:namespace, :slot)',
-                ['namespace' => self::LOCK_NAMESPACE, 'slot' => $slot],
-                ['namespace' => ParameterType::INTEGER, 'slot' => ParameterType::INTEGER],
-            );
-        } catch (\Throwable) {
-            // A failure here must not hide the failure of the work. The connection is unusable, and the lock ends with its session.
-        }
     }
 }

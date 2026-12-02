@@ -1,0 +1,52 @@
+{{- /*
+The services of data take connections only from the pods that use them (security audit 2026-12-02, SA-06): a pod of this namespace
+that is not on the list of a service (the panel, Varnish, Mailpit, a pod of another namespace) cannot reach it, also where the service
+has no password (Redis, the cache Redis, Elasticsearch, Mailpit). The clients are named by app.kubernetes.io/name; $api are the pods of the image of
+the api (its environment reaches every one of these services). Alloy (namespace monitoring) reads the metrics port of four of them,
+with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools and smoke-backup-tools are the pods of the smoke
+test (scripts/smoke.sh); the server has none.
+*/ -}}
+{{- $api := list "api" "api-profiler" "worker" "worker-commands" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-cut" "demo-data" "restore" -}}
+{{- $services := list
+  (dict "name" "postgres" "clients" (concat $api (list "keycloak" "backup")) "metrics" 5432)
+  (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)
+  (dict "name" "redis-cache" "clients" (list "store" "store-checkout"))
+  (dict "name" "elasticsearch" "clients" (concat $api (list "smoke-tools")) "metrics" 9200)
+  (dict "name" "rabbitmq" "clients" $api "metrics" 15692)
+  (dict "name" "garage" "clients" (concat $api (list "garage" "garage-init" "imgproxy" "backup" "smoke-backup-tools")))
+  (dict "name" "mailpit" "clients" (concat $api (list "keycloak" "smoke-tools")))
+-}}
+{{- range $services }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .name }}-clients
+  labels:
+    {{- include "shop.labels" (dict "root" $ "name" .name) | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "shop.selector" (dict "root" $ "name" .name) | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: {{ toJson .clients }}
+    {{- with .metrics }}
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: alloy
+              app.kubernetes.io/instance: monitoring-alloy
+      ports:
+        - protocol: TCP
+          port: {{ . }}
+    {{- end }}
+{{- end }}

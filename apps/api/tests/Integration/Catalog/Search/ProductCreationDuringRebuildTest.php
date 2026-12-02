@@ -16,7 +16,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
@@ -70,10 +69,8 @@ final class ProductCreationDuringRebuildTest extends KernelTestCase
             try {
                 $this->create('buty-w-trakcie');
                 self::fail('Expected SearchIndexRebuildRunning.');
-            } catch (HandlerFailedException $failure) {
-                $wrapped = $failure->getWrappedExceptions();
-                self::assertCount(1, $wrapped);
-                self::assertInstanceOf(SearchIndexRebuildRunning::class, reset($wrapped));
+            } catch (SearchIndexRebuildRunning) {
+                $this->addToAssertionCount(1);
             }
         } finally {
             $rebuild->release();

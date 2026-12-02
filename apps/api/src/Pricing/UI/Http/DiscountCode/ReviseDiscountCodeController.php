@@ -14,7 +14,6 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -83,8 +82,8 @@ final readonly class ReviseDiscountCodeController
                 $staffMember->id(),
                 $staffMember->username(),
             ));
-        } catch (HandlerFailedException $failure) {
-            throw DiscountCodeWriteFailures::translate($failure, $body);
+        } catch (\Throwable $cause) {
+            throw DiscountCodeWriteFailures::translate($cause, $body);
         }
 
         return $this->responder->respond($id);

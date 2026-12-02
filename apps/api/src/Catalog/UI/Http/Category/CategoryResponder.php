@@ -10,7 +10,6 @@ use App\Catalog\Domain\Category\ParentCategoryNotFound;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Validator\ConstraintViolation;
@@ -39,16 +38,17 @@ final class CategoryResponder
         return new JsonResponse(BackofficeCategoryResponse::of($category), $status);
     }
 
-    public static function translate(HandlerFailedException $failure, object $body): \Throwable
+    /**
+     * @param \Throwable $cause what the write threw; returned as it is when it has no meaning of its own
+     */
+    public static function translate(\Throwable $cause, object $body): \Throwable
     {
-        $wrapped = $failure->getWrappedExceptions();
-        $cause = 1 === \count($wrapped) ? reset($wrapped) : null;
         if ($cause instanceof ParentCategoryNotFound) {
             return new UnprocessableEntityHttpException(previous: new ValidationFailedException($body, new ConstraintViolationList([
                 new ConstraintViolation($cause->getMessage(), null, [], $body, 'parentId', null),
             ])));
         }
 
-        return $failure;
+        return $cause;
     }
 }
