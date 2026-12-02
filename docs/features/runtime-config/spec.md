@@ -265,7 +265,7 @@ Zastosowania (kod `main`; cache OIDC i granic mapy strony są w puli plikowej AP
 | `session:<id>` | sklep, sesja klienta | czas życia refresh tokena | wylogowanie |
 | `login:<id>` | sklep, transakcja logowania | 600 s | nieudane logowanie w toku |
 | `login-rate:<klucz>`, blokada odświeżenia tokena | sklep | okno limitu, kilka sekund | otwarcie limitu logowań, podwójne odświeżenie |
-| liczniki limiterów (`cache.rate_limiter`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
+| liczniki limiterów (`cache.rate_limits`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
 | blokady limiterów | API | 5 s | równoległe żądania ponad limit |
 
 Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwarancję. Dlatego polityka usuwająca
