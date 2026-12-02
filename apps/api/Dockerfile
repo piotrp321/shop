@@ -11,7 +11,7 @@ ARG PHPREDIS_VERSION=6.4.0RC1
 # Pinned: FrankenPHP 1.13.6 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect dunglas/frankenphp:1.13.6-php8.5.13-trixie`, line "Digest"); change the tag and
 # the digest together.
-FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS php
+FROM dunglas/frankenphp:1.14.0-php8.5.13-trixie@sha256:b8e0919047838ea32771ef573d74df9a9128de1e908a999366e26c11bc6e7ba4 AS php
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).
@@ -61,7 +61,7 @@ CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]
 # Composer is a tool here, not a project dependency. It is a FROM stage (not COPY --from=image) because Dependabot
 # updates only FROM lines. Pinned: Composer 2.10.3, digest of the multi-arch index
 # (`docker buildx imagetools inspect composer:2.10.3`, line "Digest"); change the tag and the digest together.
-FROM composer:2.10.3@sha256:2cf275428757e5435a667bfc0d038b14520ca02be2b1b70d44a05c8c19e2de48 AS composer
+FROM composer:2.11.3@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 AS composer
 
 # Tools for installing dependencies: the development image and the build stage. Never in production.
 FROM runtime AS base
