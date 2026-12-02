@@ -12,8 +12,8 @@ than `always`, another rule next to `creation` and `update`, either of them miss
 `main-merge` (pull request and the required checks `checks` and `e2e`) and `epic-merge` (pull request only: epic branches
 have no automatic CI, so a required check would block every merge into them; the tests refuse one). No role and no account
 is a bypass actor of any of the four, so nobody, the repository owner included, can merge a pull request into main without
-green `checks` and `e2e` with a token of their own, push directly, delete the branch or force-push. `main-merge` has exactly one bypass
-actor: the GitHub App of the workflow merge-override (.github/workflows/merge-override.yml), in the mode `pull_request`
+green `checks` and `e2e` with a token of their own, push directly, delete the branch or force-push. `main-merge` (and
+`develop-merge`, below) has exactly one bypass actor: the GitHub App of the workflow merge-override (.github/workflows/merge-override.yml), in the mode `pull_request`
 (it can bypass when it merges a pull request, never with a direct push). Its key is a secret of the environment
 `merge-override`, so using it takes the approval of the user (docs/features/agent-security/spec.md, R8). The tests try
 the ways of adding another bypass actor (any actor type and mode, another app, a second actor, the app on `epic-merge`
@@ -21,8 +21,8 @@ or on a ruleset with the unconditional rules) and of weakening the rules.
 
 `develop` (the branch that pull requests of work branches go into; the promotion candidate `promote/<date>` is cut from it
 and goes into main) has the same split: `develop` (deletion and non-fast-forward) and `develop-merge` (pull request and the
-one required check `quick`, with the strict policy, so a branch must be up to date with develop). It has no bypass actor of
-any kind. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
+one required check `quick`, with the strict policy, so a branch must be up to date with develop). `develop` has no bypass
+actor; `develop-merge` has the same single actor as `main-merge`, the app of the workflow merge-override. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
 an extra bypass actor, a missing or extra required check, a wider ref pattern, `rebase` allowed and the strict policy off
 (develop and main).
 The required checks of `main-merge` and `develop-merge` are bound to the GitHub Actions app (`integration_id` 15368), so a commit status
@@ -54,11 +54,12 @@ GITHUB_ACTIONS_APP = 15368
 PINNED_BASES = ("main", "develop")
 BASES = ("main", "epic", "develop")
 # The GitHub App of the workflow merge-override (its App ID; infra/k8s/README.md, "Merge override"). Installed on this
-# repository only; the one actor that may merge a pull request into main past the required checks.
+# repository only; the one actor that may merge a pull request into main or develop past the required checks.
 MERGE_APP_ID = 5890224
 MERGE_APP_ACTOR = {"actor_id": MERGE_APP_ID, "actor_type": "Integration", "bypass_mode": "pull_request"}
-# The bypass actors of the merge ruleset of each branch ruleset, exactly: the app on main-merge, nobody on the others.
-MERGE_BYPASS = {"main": [MERGE_APP_ACTOR], "epic": [], "develop": []}
+# The bypass actors of the merge ruleset of each branch ruleset, exactly: the app on main-merge and develop-merge, nobody
+# on epic-merge.
+MERGE_BYPASS = {"main": [MERGE_APP_ACTOR], "epic": [], "develop": [MERGE_APP_ACTOR]}
 
 
 def load(name):
@@ -309,10 +310,10 @@ class MergeRulesets(unittest.TestCase):
         for base in BASES:
             self.assertEqual([], merge_problems(load(f"{base}.json"), load(f"{base}-merge.json")), base)
 
-    def test_only_the_merge_app_can_bypass_and_only_on_main_merge(self):
+    def test_only_the_merge_app_can_bypass_and_only_on_main_merge_and_develop_merge(self):
         self.assertEqual([MERGE_APP_ACTOR], load("main-merge.json")["bypass_actors"])
         self.assertEqual([], load("epic-merge.json")["bypass_actors"])
-        self.assertEqual([], load("develop-merge.json")["bypass_actors"])
+        self.assertEqual([MERGE_APP_ACTOR], load("develop-merge.json")["bypass_actors"])
         for base in BASES:
             self.assertEqual([], load(f"{base}.json")["bypass_actors"], base)
 
@@ -542,12 +543,18 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
         self.assertIn("the ref pattern is not exactly", " ".join(merge_problems(plain, merge)))
 
     def test_an_extra_bypass_actor_on_the_develop_rulesets(self):
-        for name, other in (("develop.json", "develop-merge.json"), ("develop-merge.json", "develop.json")):
-            for actor in self.BYPASS_ACTORS + (dict(MERGE_APP_ACTOR),):
-                changed = load(name)
-                changed["bypass_actors"] = [dict(actor)]
-                pair = (changed, load(other)) if name == "develop.json" else (load(other), changed)
-                self.assertTrue(merge_problems(*pair), (name, actor))
+        # develop.json: no actor at all, the merge app included (it would lift deletion and non-fast-forward for it).
+        for actor in self.BYPASS_ACTORS + (dict(MERGE_APP_ACTOR),):
+            plain = load("develop.json")
+            plain["bypass_actors"] = [dict(actor)]
+            self.assertTrue(merge_problems(plain, load("develop-merge.json")), actor)
+        # develop-merge.json: the merge app alone; any other actor in its place or next to it, or the app twice.
+        for actors in [[dict(actor)] for actor in self.BYPASS_ACTORS] + [
+            [dict(MERGE_APP_ACTOR), dict(actor)] for actor in self.BYPASS_ACTORS
+        ] + [[dict(MERGE_APP_ACTOR), dict(MERGE_APP_ACTOR)], []]:
+            merge = load("develop-merge.json")
+            merge["bypass_actors"] = actors
+            self.assertIn("develop-merge: wrong bypass actors", " ".join(merge_problems(load("develop.json"), merge)), actors)
 
     def test_missing_pull_request_rule(self):
         def change(merge):

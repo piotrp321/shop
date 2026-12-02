@@ -1,40 +1,50 @@
-# Merge override (docs/features/agent-security/spec.md, R8): merges one pull request into main although its required
-# checks (`checks`, `e2e`) are not green. For a broken CI, an outage of GitHub Actions or an urgent fix; a red test is
-# normally fixed with another commit.
+# Merge override (docs/features/agent-security/spec.md, R8): merges one pull request into main or develop although its
+# required checks (main: `checks`, `e2e`; develop: `quick`) are not green. For a broken CI, an outage of GitHub Actions or
+# an urgent fix; a red test is normally fixed with another commit.
 #
-#   gh workflow run merge-override.yml --ref main -f pr=<number> -f sha=<head commit> -f reason=<why>
+#   gh workflow run merge-override.yml --ref main -f pr=<number> -f base=main|develop -f sha=<head commit> -f reason=<why>
+#
+# or, without a terminal: Actions > Merge override > Run workflow (branch main), the same four fields.
 #
 # validate   no environment, no secret: checks the inputs and the pull request (open, not a draft, into main, not from a
-#            fork, the head commit is the given one, the required checks are not green) and writes what would be merged
-#            to the run summary. A refusal ends the run before anybody is asked to approve.
+#            fork, into the given base, the head commit is the given one, the required checks are not green) and writes
+#            what would be merged to the run summary. A refusal ends the run before anybody is asked to approve.
 # merge      waits in the environment `merge-override` until the user approves it (GitHub: the run page, the
-#            notification or the mobile app), then squash-merges the pull request pinned to the given head commit, deletes
-#            its branch and leaves a comment with the link of this run.
+#            notification or the mobile app), then merges the pull request pinned to the given head commit (squash; a
+#            merge commit for promote/* into main and sync/* into develop), deletes its branch and leaves a comment with
+#            the link of this run.
 #
-# Who may bypass: the ruleset `main-merge` (tools/rulesets/main-merge.json) has one bypass actor, a GitHub App installed
+# Who may bypass: the rulesets `main-merge` and `develop-merge` (tools/rulesets/) have one bypass actor, a GitHub App installed
 # on this repository only, in the mode "pull requests only". Its private key is the secret MERGE_APP_PRIVATE_KEY of the
 # environment `merge-override`, which admits main only and requires the approval of the user, so a workflow on any
 # other branch gets neither the key nor the approval, and no other job of any workflow may use that environment
 # (infra/k8s/README.md; tests/test_deploy_workflow.py). The role of the repository admin has no bypass, so no token of the
 # user's account merges past the checks by itself: it takes the approval of this environment.
 #
-# The title of the run names the pull request and the commit, so the request the user approves from a notification is
-# the one they mean. Two requests for one pull request do not cancel each other: both are pinned to their commit, and
+# The title of the run names the pull request, the base and the commit, so the request the user approves from a
+# notification is the one they mean; a pull request retargeted after the request is refused. Two requests for one pull request do not cancel each other: both are pinned to their commit, and
 # the one approved second ends with a refusal (already merged, or another head commit).
 #
 # The jobs run .github/scripts/merge-override.sh from main and only call the API of GitHub: the code of the pull request
 # is never checked out or run. The inputs reach the script through `env`, never through an expression inside a script.
 # The merge is made with the token of the app, not GITHUB_TOKEN, so the push to main starts the CI of main as usual.
 name: Merge override
-run-name: 'Merge override of #${{ inputs.pr }} at ${{ inputs.sha }}'
+run-name: 'Merge override of #${{ inputs.pr }} into ${{ inputs.base }} at ${{ inputs.sha }}'
 
 on:
   workflow_dispatch:
     inputs:
       pr:
-        description: 'Number of the pull request into main'
+        description: 'Number of the pull request'
         required: true
         type: string
+      base:
+        description: 'The branch the pull request goes into'
+        required: true
+        type: choice
+        options:
+          - main
+          - develop
       sha:
         description: 'Head commit of the pull request (full SHA)'
         required: true
@@ -76,6 +86,7 @@ jobs:
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
+          BASE: ${{ inputs.base }}
           REASON: ${{ inputs.reason }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sh .github/scripts/merge-override.sh validate
@@ -108,6 +119,7 @@ jobs:
         env:
           PR: ${{ inputs.pr }}
           SHA: ${{ inputs.sha }}
+          BASE: ${{ inputs.base }}
           REASON: ${{ inputs.reason }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MERGE_TOKEN: ${{ steps.app.outputs.token }}
