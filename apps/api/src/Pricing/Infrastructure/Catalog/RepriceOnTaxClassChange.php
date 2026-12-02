@@ -18,7 +18,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * Catalog now by RepriceProductPrices. The event only names the product, so the handling is idempotent and the order
  * of deliveries does not matter; a product Catalog does not know is handled without changes.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class RepriceOnTaxClassChange
 {
     public function __construct(private RepriceProductPrices $reprice)

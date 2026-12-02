@@ -3,7 +3,7 @@
 # D2, D3). RateLimitSubscriber (src/Shared/Infrastructure/Http) applies the limiter that a route names in its
 # RateLimit::ROUTE_DEFAULT, before the controller. Sliding windows; the defaults are the production values.
 #
-# The state is in Redis (pool cache.rate_limiter), over the one connection of the limiters, shared with their locks
+# The state is in Redis (pool cache.rate_limits), over the one connection of the limiters, shared with their locks
 # (rate_limiter.redis_connection, config/packages/lock.yaml; docs/features/api-runtime/spec.md, D6), bounded by the
 # timeouts of the DSN (50 ms to connect, 50 ms to read; docs/features/overload-protection/spec.md, R2a and D15). It comes
 # into being only on a route with a limit. A Redis that is down fails the connection or the lock, logged as a `warning`
@@ -23,8 +23,10 @@ framework:
     cache:
         # A service id, not a DSN: a DSN would get a lazy connection of its own (CachePoolPass).
         default_redis_provider: rate_limiter.redis_connection
+        # Not cache.rate_limiter, the default pool of the limiters: the rate limiter bundle defines that one after the
+        # pools of the cache bundle, replacing a definition of it here with one on the filesystem.
         pools:
-            cache.rate_limiter:
+            cache.rate_limits:
                 adapter: cache.adapter.redis
     rate_limiter:
         # Per guest address or customer account (guest:<address>, customer:<sub>).
@@ -33,30 +35,35 @@ framework:
             limit: 10
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
         # Per guest address or customer account, as above.
         payment_start:
             policy: sliding_window
             limit: 20
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
         # Per provider and address (<provider>:<address>).
         payment_webhook:
             policy: sliding_window
             limit: 300
             interval: '1 minute'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
         # The creation of a guest cart, per address (guest:<address>).
         guest_cart_create:
             policy: sliding_window
             limit: 30
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
         # Every change of the lines of a guest cart (add, change, remove; one counter), per address, whatever the cart.
         guest_cart_write:
             policy: sliding_window
             limit: 300
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
         # A read of the guest or the customer cart with a discount code to preview, per address on both routes, so
         # switching them does not reset it.
         discount_preview:
@@ -64,17 +71,18 @@ framework:
             limit: 20
             interval: '15 minutes'
             lock_factory: rate_limiter.lock_factory
+            cache_pool: cache.rate_limits
 
 # The compose stack and the E2E tests: every request of the store comes from the one address of its container.
 when@dev:
     framework:
         rate_limiter:
-            order_placement: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory }
-            payment_start: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory }
-            payment_webhook: { policy: sliding_window, limit: 10000, interval: '1 minute', lock_factory: rate_limiter.lock_factory }
-            guest_cart_create: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory }
-            guest_cart_write: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory }
-            discount_preview: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory }
+            order_placement: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            payment_start: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            payment_webhook: { policy: sliding_window, limit: 10000, interval: '1 minute', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            guest_cart_create: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            guest_cart_write: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
+            discount_preview: { policy: sliding_window, limit: 10000, interval: '15 minutes', lock_factory: rate_limiter.lock_factory, cache_pool: cache.rate_limits }
 
 # Small limits for the tests of the limits, above the requests of a kind that any other test makes from one address.
 # Their state is in memory, kept as long as the kernel of one test (an array pool would not do: the kernel resets it

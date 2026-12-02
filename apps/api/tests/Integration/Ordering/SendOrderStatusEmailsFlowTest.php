@@ -34,7 +34,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The emails about the payment, the shipment, the cancellation and the return on real infrastructure (the
- * `test_messaging` kernel): the command that changes the order → outbox (Postgres) → relay → RabbitMQ (`events`, vhost
+ * `test_messaging` kernel): the command that changes the order → outbox (Postgres) → RabbitMQ (`events`, vhost
  * `test`) → SendPaymentReceived, SendOrderShipped, SendOrderCancelled or SendReturnReceived → SMTP of Mailpit. Each test
  * reads Mailpit by an address of its own.
  */

@@ -272,7 +272,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
      w polityce `events`).
 - Skutek: dwie równoległe dostawy tego samego zdarzenia wysyłają jeden e-mail. Awaria procesu między wysyłką a
   `markSent` daje drugi e-mail po wygaśnięciu lease (co najmniej raz); limit czasu SMTP jest krótszy niż
-  lease (`MAILER_DSN` z `timeout`, `SmtpTimeoutTransportFactory`).
+  lease (`MAILER_DSN` z opcją `timeout` Symfony Mailer).
 - Migracja przenosi istniejące znaczniki (`confirmation_sent_at`, `payment_notification_sent_at`,
   `cancellation_notification_sent_at`) do tabeli i usuwa te kolumny z `ordering_order`. Handlery
   `SendOrderConfirmation`, `SendPaymentReceived`, `SendOrderCancelled` przechodzą na port; nie zapisują zamówienia.
