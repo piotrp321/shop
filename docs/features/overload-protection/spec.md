@@ -265,6 +265,9 @@ płatności demo.
   po minucie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne. Strona 404 adresów kierowanych do
   `store-checkout` (np. `/checkout/<coś>`) nie dostaje rewalidacji tagu `catalog` i zostaje bez menu (rzadki adres,
   przyjęte).
+- **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
+  `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
+  z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.
 - **Compose.** Usługa `store-checkout` startuje tylko z profilem `checkout` i tylko przy `STORE_MODE=production`:
   uruchamia `next start` na buildzie `store` (dwa `next dev` albo `next build` na jednym `.next` nadpisywałyby się), bez
   portu na hoście. Compose nie ma routera, więc przeglądarka i E2E używają `store`; skrypty k6 kierują trasy kasy pod
