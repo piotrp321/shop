@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type KeyboardEvent, type MouseEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, type KeyboardEvent, type MouseEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type AccountSession,
   type CartView,
@@ -30,6 +30,7 @@ import { GUEST_BUYER } from "./buyer";
 import { cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
 import type { PaymentProvider } from "./payment-api";
+import { clearPendingOrder, type PendingOrder, readPendingOrder, savePendingOrder } from "./pending-order";
 
 type Loaded =
   | { status: "loading" }
@@ -43,10 +44,7 @@ type FieldName = keyof Form;
 /** The refusals after which the checkout reads the cart and tells what changed (#852). */
 type ChangeReason = "cart_changed" | "total_changed";
 
-/** Why the checkout is out of date: a changed cart or total, or a changed buyer (the session and the cart are read). */
-type StaleReason = ChangeReason | "buyer_changed";
-
-/** Why the last order was not placed, or that it may have been; each is shown above the form (the UI table of the checkout spec). */
+/** Why the last order was not placed; each is shown above the form (the UI table of the checkout spec). */
 type Failure =
   | { kind: "conflict"; detail: string; offersCart: boolean }
   | { kind: "changed"; reason: ChangeReason; changes: string[] }
@@ -54,17 +52,7 @@ type Failure =
   | { kind: "buyer"; email: string | null }
   | { kind: "not_found" }
   | { kind: "unauthorized" }
-  | { kind: "message"; text: string }
-  /** The result of the order sent with `key` is uncertain (the answer was lost): it may have been placed. */
-  | { kind: "uncertain"; key: string }
-  /** A refusal told at the fields or at the code: above the form there is only the warning, when there is one. */
-  | { kind: "at_fields" };
-
-/**
- * What the screen shows above the form: a message, with `warns` when an attempt whose result was uncertain may have
- * placed an order, or that warning alone (`aboveTheForm`).
- */
-type AboveTheForm = { kind: "message"; failure: Failure; warns: boolean } | { kind: "warning" };
+  | { kind: "message"; text: string };
 
 const FIELDS: { name: FieldName; label: string; type: string; autoComplete: string }[] = [
   { name: "email", label: "E-mail", type: "email", autoComplete: "email" },
@@ -85,34 +73,23 @@ const PROVIDER_ID_PREFIX = "checkout-provider-";
 const PROVIDER_ERROR_ID = "checkout-provider-error";
 const NO_METHODS = "Nie możemy teraz przyjąć zamówienia: brak dostępnych sposobów dostawy. Spróbuj później.";
 const SUBMIT_FAILED = "Nie udało się złożyć zamówienia. Spróbuj ponownie.";
-/** The message of an uncertain result: a retry goes with the same key, so it never places a second order. */
-const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz.";
+/** The message of an uncertain result: the retry sends the same request with the same key, so it never places a second order. */
+const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spróbuj ponownie” wyśle to samo zamówienie: jeśli zostało złożone, nie złożymy go drugi raz.";
+const START_OVER_WARNING =
+  "„Zacznij od nowa” zaczyna nowe zamówienie: jeśli wcześniejsza próba je złożyła, będzie to drugie zamówienie. Zanim zaczniesz od nowa, sprawdź, czy w poczcie jest potwierdzenie zamówienia.";
 const RATE_LIMITED = "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut.";
 const CART_GONE = "Koszyk nie jest już dostępny.";
-/**
- * The start of the first paragraph of the message of a changed cart or total, followed by what it says of the order
- * (`placedSentence`); the API's `detail` is not shown.
- */
+/** The first paragraph of the message of a changed cart or total; the API's `detail` is not shown. */
 const CHANGED: Record<ChangeReason, string> = {
-  cart_changed: "Zawartość koszyka zmieniła się od wczytania kasy.",
-  total_changed: "Kwota zamówienia zmieniła się od wczytania kasy.",
+  cart_changed: "Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
+  total_changed: "Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
 };
 const CHANGED_LAST = "Sprawdź podsumowanie i zamów ponownie.";
-const CHANGES_NOT_READ = "Koszyk albo kwota zamówienia się zmieniły, ale nie udało się wczytać aktualnego podsumowania. Spróbuj ponownie.";
-/**
- * What a refusal of a changed cart, total or buyer says of the order: none was placed, or an attempt before may have
- * placed one (`placedSentence`). Every other message of the order adds `MAY_HAVE_PLACED` after its text while an
- * uncertain attempt is left (`FailureMessage`).
- */
-const PLACED_NOTHING = "Nie złożyliśmy zamówienia.";
-const MAY_HAVE_PLACED = "Wcześniejsza próba mogła złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.";
-const SIGNED_IN_AS = (email: string, placed: string) =>
-  `Od wczytania kasy zmieniło się konto: teraz to ${email}. ${placed} Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
-const SIGNED_OUT = (placed: string) => `Od wczytania kasy nastąpiło wylogowanie. ${placed} Podaj adres e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.`;
-const BUYER_NOT_READ = "Kupujący się zmienił, ale nie udało się wczytać kasy. Spróbuj ponownie.";
+const SIGNED_IN_AS = (email: string) =>
+  `Od wczytania kasy zmieniło się konto: teraz to ${email}. Nie złożyliśmy zamówienia. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
+const SIGNED_OUT = "Od wczytania kasy nastąpiło wylogowanie. Nie złożyliśmy zamówienia. Podaj adres e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.";
 const FIELD_ID_PREFIX = "checkout-";
 const FAILURE_ID = "checkout-failure";
-const UNCERTAIN_ID = "checkout-uncertain";
 const TITLE_ID = "checkout-title";
 const RETRY_ID = "checkout-retry";
 const LOAD_FAILED = "Nie udało się wczytać kasy";
@@ -139,6 +116,10 @@ type Preview =
   | { status: "ok"; cart: CartView; appliedCode: string | null; codeError: string | null }
   | { status: "unauthorized" }
   | { status: "failed" };
+type PreviewRead = Extract<Preview, { status: "ok" }>;
+
+/** One read of the whole checkout: the summary with a code and the session, both or nothing. */
+type CheckoutRead = { status: "ok"; preview: PreviewRead; session: AccountSession } | { status: "unauthorized" } | { status: "failed" };
 
 const emptyForm: Form = { email: "", fullName: "", phone: "", street: "", postalCode: "", city: "" };
 
@@ -178,22 +159,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // What the live region of the summary says about the delivery after the summary was read again (a code, a 409).
   const [summaryStatus, setSummaryStatus] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  // Whether the errors of the fields and of the provider of the last 422 are alerts: only when the focus did not go to
-  // the first wrong field, because the customer had moved it during the request (F2), so nothing else would say them.
-  const [errorsAnnounced, setErrorsAnnounced] = useState(false);
-  // "Spróbuj ponownie" reads the checkout again while the error stays (the button keeps the focus); `loaded` says
-  // "loading" only for the first read.
+  // "Spróbuj ponownie" of the page reads the checkout again while the error stays (the button keeps the focus);
+  // `loaded` says "loading" only for the first read.
   const [retrying, setRetrying] = useState(false);
-  // The summary is out of date: a refusal for a changed cart or total could not read the cart. Until the customer is
-  // told what changed against `shown`, the summary of the refused order, nothing is ordered: the next click on the
-  // order button reads the cart and tells the changes instead (`checking` is that read, with the form locked), and any
-  // other read of the summary (a code) tells them at once (`showCart`). The same after a refusal for a changed buyer
-  // whose reads failed: the next click reads the session and the cart (a read of a code reads no session, so it leaves
-  // the state). A ref, not a state: a read of a code, or a click, after the failed read but before its render must see it.
-  const outOfDate = useRef<{ reason: StaleReason; shown: CartView } | null>(null);
-  const [checking, setChecking] = useState(false);
-  // The discount code lives in this component only (D3): a reload of the page starts without one. `appliedCode` is the
-  // code the summary of `loaded` was priced with; `codeInput` is what the customer types.
+  // The discount code lives in this component only (D3): a reload of the page starts without one, unless an attempt
+  // whose result is uncertain carries it. `appliedCode` is the code the summary of `loaded` was priced with; `codeInput`
+  // is what the customer types.
   const [codeInput, setCodeInput] = useState("");
   const [appliedCode, setAppliedCode] = useState<string | null>(null);
   const [codeError, setCodeError] = useState<string | null>(null);
@@ -202,51 +173,42 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // The request on its way, read by the handlers: the order or a check of the code. One at a time; while the order runs
   // nothing of the form changes. The states above render the same, but a second event may come before they do.
   const running = useRef<"order" | "code" | null>(null);
-  // Where the focus goes after an answer: the message, a field, the code. Set only under the condition of F2
-  // (`focusStayed`), or at once when nothing was sent.
+  // Where the focus goes after an answer: the message, a field, the code.
   const [attention, setAttention] = useState<{ id: string; seq: number } | null>(null);
-  // The key of one logical attempt. Made on entry and kept for a retry of an uncertain result (a network error, 403,
-  // 5xx), after a 429 of the rate limit and after a 409 that leaves the request as it was. A new one for a new attempt: after every change of the
-  // form or of the delivery method, after `IdempotencyKeyReused`, `OrderTotalChanged` (the request now carries another
-  // total) and an unavailable delivery method, and when a code is applied or removed or refused (the request carries
-  // another code and total).
+  // The key of one logical attempt. Made on entry and kept after a 429 of the rate limit and after a 409 that leaves the
+  // request as it was. A new one for a new attempt: after every change of the form or of the delivery method, after
+  // `IdempotencyKeyReused`, a changed cart, total or buyer and an unavailable delivery method, when a code is applied or
+  // removed or refused (the request carries another code and total), and when the customer starts again after an
+  // uncertain result.
   const [idempotencyKey, setIdempotencyKey] = useState(newIdempotencyKey);
-  // The keys of the attempts that may have placed an order no answer told of: an uncertain result (`failed`: a network
-  // error, 403, 5xx, an answer without the order), or a 409 `IdempotencyKeyReused` (an order with the key exists). They
-  // stay for the life of the page: a new key settles nothing of them, and neither does a refusal, even of the API to the
-  // same key, which tells only that no order with it existed when it was checked (the uncertain request may still be on
-  // its way to place it). Only a success tells the result, and the page leaves after it. While one is left, the screen
-  // warns of it: the render decides that from this state (`aboveTheForm`), whatever set or took off the message. Only
-  // added to, with an update of the state as it is then, so a handler after an await adds to the latest set.
-  const [uncertainKeys, setUncertainKeys] = useState<ReadonlySet<string>>(() => new Set());
+  // The attempt whose result is uncertain (a network error, 403, 5xx, an answer without the order): it may have placed
+  // the order. Kept in the session storage of the tab too, so a reload shows it again. While it is left the form is
+  // locked and only its retry, with the same request and key, or a start again is offered.
+  const [pending, setPending] = useState<PendingOrder | null>(null);
 
-  /** Notes the key of an attempt that may have placed an order no answer told of. */
-  function markUncertain(key: string) {
-    setUncertainKeys((current) => new Set(current).add(key));
-  }
-
-  /** Starts a new attempt with a new key; the keys of uncertain attempts stay. */
+  /** Starts a new attempt with a new key. */
   function renewKey() {
     setIdempotencyKey(newIdempotencyKey());
   }
 
+  // The first read, an effect event so that it shows the read as `retry` does.
+  const showFirstRead = useEffectEvent(showPageRead);
+
   useEffect(() => {
     let active = true;
+    // Read here, not in the first render: the server renders no storage.
+    const saved = readPendingOrder();
     // A change given on the cart page of this tab while the navigation here was on its way is sent by that page after it
     // was left: the cart is read after it, with the page loading till then (docs/features/checkout/spec.md).
     void actionsFinished()
-      .then(loadCheckout)
-      .then((result) => {
+      .then(() => readCheckout(saved?.input.discountCode ?? null))
+      .then((read) => {
         if (!active) return;
-        setLoaded(result);
-        if (result.status === "unauthorized") announceSession(null);
-        if (result.status === "ready") {
-          announceSession(result.session);
-          setForm(prefilled(result.session));
-          // `chooseMethod`, spelled out: the effect runs once and depends on nothing of the render.
-          chosenMethod.current = onlyMethod(result.cart);
-          setDeliveryMethodId(chosenMethod.current);
+        if (saved !== null) {
+          setPending(saved);
+          setIdempotencyKey(saved.key);
         }
+        showFirstRead(read, saved);
       });
     return () => {
       active = false;
@@ -261,57 +223,55 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setAttention((current) => ({ id, seq: (current?.seq ?? 0) + 1 }));
   }
 
-  /** Moves the focus to `id` after an answer only when it stayed on `origin`, where the action came from, or was lost. */
-  function focusAfterAnswer(origin: Element | null, id: string) {
-    if (focusStayed(origin)) moveFocusTo(id);
+  /**
+   * Shows a read of the whole page: the first one, or one of „Spróbuj ponownie” of its error. With an uncertain attempt
+   * the form shows its request; otherwise it keeps what was typed (an empty form gets the name of the account) and the
+   * chosen delivery method while the summary offers it, or the only one.
+   */
+  function showPageRead(read: CheckoutRead, attempt: PendingOrder | null) {
+    if (read.status !== "ok") {
+      setLoaded({ status: read.status === "unauthorized" ? "unauthorized" : "error" });
+      if (read.status === "unauthorized") announceSession(null);
+      return;
+    }
+    const { preview, session } = read;
+    setLoaded({ status: "ready", cart: preview.cart, session });
+    announceSession(session);
+    setAppliedCode(preview.appliedCode);
+    setCodeError(preview.codeError);
+    if (attempt !== null) {
+      const { email = "", fullName, phone, street, postalCode, city } = attempt.input;
+      setForm({ email, fullName, phone, street, postalCode, city });
+      setProvider(attempt.input.provider);
+      setCodeInput(attempt.input.discountCode ?? "");
+      chooseMethod(attempt.input.deliveryMethodId);
+      return;
+    }
+    setForm((current) => (current === emptyForm ? prefilled(session) : current));
+    const chosen = chosenMethod.current;
+    chooseMethod(offers(preview.cart, chosen) ? chosen : onlyMethod(preview.cart));
   }
 
   async function retry() {
     if (retrying) return;
     setRetrying(true);
-    const result = await loadCheckout();
-    // The focus is moved only when it is still on the button the retry came from, or was lost with it (F2).
-    const keepsFocus = focusStayed(document.getElementById(RETRY_ID));
+    const read = await readCheckout(pending === null ? appliedCode : (pending.input.discountCode ?? null));
     setRetrying(false);
-    setLoaded(result);
-    if (result.status === "unauthorized") announceSession(null);
-    if (result.status === "ready") {
-      announceSession(result.session);
-      setForm(prefilled(result.session));
-      chooseMethod(onlyMethod(result.cart));
-    }
-    if (keepsFocus) moveFocusTo(result.status === "error" ? RETRY_ID : TITLE_ID);
+    showPageRead(read, pending);
+    moveFocusTo(read.status === "failed" ? RETRY_ID : TITLE_ID);
   }
 
   /**
    * Shows the summary read again. The chosen delivery method stays only while the new summary offers it (a method that
-   * is gone is not chosen again when it comes back), and a changed delivery is announced in the live region. Every
-   * read of the summary goes through here: one read while the summary is out of date comes with the message of what
-   * changed against the summary of the refused order, so a summary the customer was not told about is never ordered
-   * and the message of the failed read does not stay. The method of the announcement and of the list is the one chosen
-   * when the answer comes (`chosenMethod`), the one the summary and the next order have; the state out of date is the
-   * one at that moment too.
+   * is gone is not chosen again when it comes back), and a changed delivery is announced in the live region. The method
+   * of the announcement is the one chosen when the answer comes (`chosenMethod`), the one the summary and the next order
+   * have.
    */
   function showCart(next: CartView, session: AccountSession) {
     const chosen = chosenMethod.current;
     if (loaded.status === "ready") setSummaryStatus(deliveryAnnouncement(loaded.cart, next, chosen));
     setLoaded({ status: "ready", cart: next, session });
-    const stale = outOfDate.current;
-    if (stale !== null && stale.reason !== "buyer_changed") {
-      setFailure({ kind: "changed", reason: stale.reason, changes: cartChanges(stale.shown, next, chosen) });
-      outOfDate.current = null;
-    }
-    chooseMethod(next.delivery?.options.some((option) => option.methodId === chosen) ? chosen : null);
-  }
-
-  /**
-   * Takes off the message of the changes (`changed`) when the customer changed the summary after it (a code applied or
-   * removed, another delivery method): it tells the difference at the moment of the refused order and would contradict
-   * the summary next to it. Other messages stay, and so does the focus. Called before a read shows its summary, so that a
-   * read of a summary out of date still shows its own list (`showCart`); the message is the one at that moment.
-   */
-  function dismissChanges() {
-    setFailure((current) => (current?.kind === "changed" ? null : current));
+    chooseMethod(offers(next, chosen) ? chosen : null);
   }
 
   /** Chooses the delivery method (none: `null`); the only place that changes the choice. */
@@ -320,15 +280,20 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setDeliveryMethodId(methodId);
   }
 
+  /** Whether nothing of the form may change: the order is on its way, or an attempt whose result is uncertain is left. */
+  function formLocked() {
+    return running.current === "order" || pending !== null;
+  }
+
   function change(name: FieldName, value: string) {
-    if (running.current === "order") return;
+    if (formLocked()) return;
     setForm((current) => ({ ...current, [name]: value }));
     setFieldErrors((current) => ({ ...current, [name]: undefined }));
     renewKey();
   }
 
   /** Shows a summary read again and what the API says of its code. */
-  function showPreview(preview: Extract<Preview, { status: "ok" }>, session: AccountSession) {
+  function showPreview(preview: PreviewRead, session: AccountSession) {
     showCart(preview.cart, session);
     setAppliedCode(preview.appliedCode);
     setCodeError(preview.codeError);
@@ -351,52 +316,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   }
 
   /**
-   * Reads the cart, with the code applied, after a refusal for a changed cart or total, or for a click on a summary out
-   * of date, and only then shows the message: the changes between the summary `shown` (with the method `chosenId`) and
-   * the one read, and that summary, come in one render, and so does the end of the lock of the order. A read that
-   * fails, or answers 401, leaves the summary out of date against `shown`. Answers the id of the element that gets the
-   * focus.
-   */
-  async function readChanges(reason: ChangeReason, shown: CartView, chosenId: string | null, session: AccountSession): Promise<string> {
-    const preview = await loadPreview(appliedCode);
-    if (preview.status !== "ok") {
-      outOfDate.current = { reason, shown };
-      if (preview.status === "unauthorized") showExpired();
-      else setFailure({ kind: "message", text: CHANGES_NOT_READ });
-    } else {
-      showPreview(preview, session);
-      setFailure({ kind: "changed", reason, changes: cartChanges(shown, preview.cart, chosenId) });
-    }
-    unlockOrder();
-    return FAILURE_ID;
-  }
-
-  /**
-   * Reads the session and the cart, with the code applied, after a refusal for a changed buyer, or for a click on a
-   * checkout out of date for one, and only then shows the message: the buyer of the session read (the address of the
-   * account, or the e-mail field), the summary read and the message come in one render, and so does the end of the
-   * lock of the order. The form keeps what was typed; the next order carries `buyer` of this read. A read that fails
-   * (the session or the cart), or a 401 of the cart, leaves the checkout out of date. Answers the id of the element
-   * that gets the focus.
-   */
-  async function readBuyer(shown: CartView): Promise<string> {
-    const [preview, session] = await Promise.all([loadPreview(appliedCode), loadAccountSession()]);
-    if (preview.status === "ok" && session.status === "ok") {
-      outOfDate.current = null;
-      showPreview(preview, session.session);
-      setFailure({ kind: "buyer", email: session.session?.email ?? null });
-      // The header shows the buyer the checkout shows now, without a read of its own.
-      announceSession(session.session);
-    } else {
-      outOfDate.current = { reason: "buyer_changed", shown };
-      if (preview.status === "unauthorized") showExpired();
-      else setFailure({ kind: "message", text: BUYER_NOT_READ });
-    }
-    unlockOrder();
-    return FAILURE_ID;
-  }
-
-  /**
    * Shows the expired session: a 401 of the store means it ended the session (the cookie is gone), so the header is
    * told that nobody is signed in, as the message says.
    */
@@ -405,24 +324,21 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     announceSession(null);
   }
 
-  /** Ends the lock of the form taken for an order, or for the read of a summary out of date. */
+  /** Ends the lock of the form taken for an order. */
   function unlockOrder() {
     running.current = null;
     setSubmitting(false);
-    setChecking(false);
   }
 
   async function applyCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || running.current !== null) return;
+    if (loaded.status !== "ready" || running.current !== null || pending !== null) return;
     const code = codeInput.trim();
     if (code === "") {
       setCodeError(CODE_BLANK);
       moveFocusTo(CODE_INPUT_ID);
       return;
     }
-    // The button "Zastosuj", or the field Enter was pressed in.
-    const origin = document.activeElement;
     running.current = "code";
     setCodeBusy(true);
     setCodeError(null);
@@ -431,7 +347,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setCodeBusy(false);
     let target = CODE_INPUT_ID;
     if (preview.status === "ok") {
-      if (preview.appliedCode !== null) dismissChanges();
       showCart(preview.cart, loaded.session);
       setAppliedCode(preview.appliedCode);
       setCodeError(preview.codeError);
@@ -447,12 +362,11 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     } else {
       setCodeError(CODE_NOT_CHECKED);
     }
-    focusAfterAnswer(origin, target);
+    moveFocusTo(target);
   }
 
   async function removeCode() {
-    if (loaded.status !== "ready" || running.current !== null) return;
-    const origin = document.activeElement;
+    if (loaded.status !== "ready" || running.current !== null || pending !== null) return;
     running.current = "code";
     setCodeBusy(true);
     setCodeError(null);
@@ -461,7 +375,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setCodeBusy(false);
     let target = CODE_REMOVE_ID;
     if (preview.status === "ok") {
-      dismissChanges();
       showCart(preview.cart, loaded.session);
       setAppliedCode(null);
       setCodeInput("");
@@ -474,67 +387,47 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     } else {
       setCodeError(CODE_NOT_REMOVED);
     }
-    focusAfterAnswer(origin, target);
+    moveFocusTo(target);
   }
 
   function chooseDelivery(methodId: string) {
-    if (running.current === "order") return;
-    if (methodId !== chosenMethod.current) dismissChanges();
+    if (formLocked()) return;
     chooseMethod(methodId);
     setDeliveryError(null);
     renewKey();
   }
 
   function chooseProvider(code: string) {
-    if (running.current === "order") return;
+    if (formLocked()) return;
     setProvider(code);
     setProviderError(null);
   }
 
   function typeCode(value: string) {
-    if (running.current === "order") return;
+    if (formLocked()) return;
     setCodeInput(value);
     setCodeError(null);
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loaded.status !== "ready" || running.current !== null || providers === null || providers.length === 0) return;
+    if (loaded.status !== "ready" || running.current !== null || pending !== null || providers === null || providers.length === 0) return;
     if (offersNoMethods(loaded.cart)) return;
-    const stale = outOfDate.current;
-    if (stale !== null) {
-      // The summary shown may not be the cart any more: this click reads it and tells the changes, and orders nothing.
-      const origin = document.activeElement;
-      running.current = "order";
-      setSubmitting(true);
-      setChecking(true);
-      setFailure(null);
-      const target =
-        stale.reason === "buyer_changed"
-          ? await readBuyer(stale.shown)
-          : await readChanges(stale.reason, stale.shown, chosenMethod.current, loaded.session);
-      focusAfterAnswer(origin, target);
-      return;
-    }
     const delivery = chosenOption(loaded.cart, deliveryMethodId);
     // Both missing choices are told at once; the focus goes to the first group with a message.
     if (delivery === null || provider === null) {
       if (delivery === null) setDeliveryError(CHOOSE_DELIVERY);
       if (provider === null) setProviderError(CHOOSE_PROVIDER);
-      setErrorsAnnounced(false);
       const first = loaded.cart.delivery?.options[0];
       if (delivery !== null) moveFocusTo(`${PROVIDER_ID_PREFIX}${providers[0].code}`);
       else moveFocusTo(first === undefined ? DELIVERY_ERROR_ID : `${DELIVERY_ID_PREFIX}${first.methodId}`);
       return;
     }
-    // The button, or the field Enter was pressed in: the focus moves after a refusal only when it stayed there (F2).
-    const origin = document.activeElement;
     running.current = "order";
     setSubmitting(true);
     setProviderError(null);
     setFailure(null);
     setFieldErrors({});
-    setErrorsAnnounced(false);
     const { email, ...contact } = form;
     const input: PlaceOrderInput = {
       ...(loaded.session === null ? { email } : {}),
@@ -549,35 +442,78 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       buyer: loaded.session === null ? GUEST_BUYER : loaded.session.buyer,
     };
     // The key of this request: the one of the render the click came from, which nothing changes while the form is locked.
-    const key = idempotencyKey;
-    const result = await placeOrder(input, key);
+    const attempt = { key: idempotencyKey, input };
+    const result = await placeOrder(attempt.input, attempt.key);
     if (result.status === "ok") {
-      announceCartChange(0);
-      // The form stays locked: the page of the provider, or the confirmation page, is on its way.
-      if (result.redirectUrl === null) {
-        router.push("/checkout/confirmation");
-      } else {
-        navigateTo(result.redirectUrl);
-      }
+      leave(result);
       return;
     }
-    // Set with the errors themselves (the 422 is shown without waiting), so that they are rendered as alerts at once.
-    setErrorsAnnounced(result.status === "invalid" && !focusStayed(origin));
-    const target = await showFailure(result, key, loaded.session, loaded.cart, delivery.methodId);
-    running.current = null;
-    setSubmitting(false);
-    focusAfterAnswer(origin, target);
+    if (result.status === "failed") {
+      // The order may have been placed (the answer was lost): the attempt is kept for its retry with the same key.
+      savePendingOrder(attempt);
+      setPending(attempt);
+      unlockOrder();
+      moveFocusTo(FAILURE_ID);
+      return;
+    }
+    const target = await showFailure(result, loaded.session, loaded.cart, delivery.methodId);
+    unlockOrder();
+    moveFocusTo(target);
   }
 
   /**
-   * Shows why the order was not placed; answers the id of the element that gets the focus. `key` is the key the order
-   * was sent with, `shown` its summary and `chosenId` its delivery method.
+   * Sends the attempt whose result is uncertain again, the same request with the same key: the API answers the order
+   * it placed, or places it now. Uncertain again, the attempt stays; any other answer settles it and is shown as always.
+   */
+  async function retryPending() {
+    if (pending === null || running.current !== null) return;
+    running.current = "order";
+    setSubmitting(true);
+    const result = await placeOrder(pending.input, pending.key);
+    if (result.status === "failed") {
+      unlockOrder();
+      moveFocusTo(FAILURE_ID);
+      return;
+    }
+    clearPendingOrder();
+    setPending(null);
+    if (result.status === "ok") {
+      leave(result);
+      return;
+    }
+    const ready = loaded.status === "ready" ? loaded : null;
+    const target = await showFailure(result, ready?.session ?? null, ready?.cart ?? null, pending.input.deliveryMethodId);
+    unlockOrder();
+    moveFocusTo(target);
+  }
+
+  /** Starts again knowingly: forgets the attempt whose result is uncertain and unlocks the form with a new key. */
+  function startOver() {
+    if (pending === null || running.current !== null) return;
+    clearPendingOrder();
+    setPending(null);
+    renewKey();
+    moveFocusTo(TITLE_ID);
+  }
+
+  /** Goes on after a placed order; the form stays locked, as the page of the provider, or the confirmation, is on its way. */
+  function leave(result: Extract<PlaceOrderResult, { status: "ok" }>) {
+    announceCartChange(0);
+    if (result.redirectUrl === null) {
+      router.push("/checkout/confirmation");
+    } else {
+      navigateTo(result.redirectUrl);
+    }
+  }
+
+  /**
+   * Shows why the order was not placed; answers the id of the element that gets the focus. `shown` is the summary the
+   * order was sent with (none when the page has none) and `chosenId` its delivery method.
    */
   async function showFailure(
-    result: Exclude<PlaceOrderResult, { status: "ok" }>,
-    key: string,
+    result: Exclude<PlaceOrderResult, { status: "ok" | "failed" }>,
     session: AccountSession,
-    shown: CartView,
+    shown: CartView | null,
     chosenId: string,
   ): Promise<string> {
     switch (result.status) {
@@ -598,8 +534,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         setProviderError(providerMessage);
         if (others.length > 0 || (Object.keys(errors).length === 0 && providerMessage === null)) {
           setFailure({ kind: "message", text: others.length > 0 ? others.join(" ") : result.detail || SUBMIT_FAILED });
-        } else {
-          setFailure({ kind: "at_fields" });
         }
         const first = FIELDS.find((candidate) => errors[candidate.name]);
         if (first) return `${FIELD_ID_PREFIX}${first.name}`;
@@ -608,7 +542,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       case "conflict": {
         // Told by the type of the problem only. Nothing is ordered again by itself.
         const detail = result.detail || SUBMIT_FAILED;
-        if (result.reason === "key_reused") markUncertain(key);
         if (result.reason === "discount_code_rejected") {
           // The code does not work any more. It comes off, the summary is read without it, and nothing is ordered:
           // the customer sees the new total and clicks again. When the summary cannot be read, the screen stays as it
@@ -616,7 +549,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           renewKey();
           const read = await reloadPreview(null, session);
           if (read === "unauthorized") return FAILURE_ID;
-          setFailure({ kind: "at_fields" });
           if (read === "ok") {
             setCodeError(detail);
             return CODE_INPUT_ID;
@@ -635,21 +567,29 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setFailure({ kind: "conflict", detail, offersCart: false });
           return FAILURE_ID;
         }
-        if (result.reason === "buyer_changed") {
-          // This request placed nothing: the session is of another buyer than the one shown. An earlier attempt with an
-          // uncertain result may have placed an order, which the BFF, refusing before the API, cannot know: the message
-          // then says so (`uncertainKeys`). The form stays locked while the session and the cart are read; then the
-          // message tells who buys now. The request carries another buyer.
+        if (result.reason === "cart_changed" || result.reason === "total_changed" || result.reason === "buyer_changed") {
+          // This request placed nothing, and the next one carries other lines, another total or another buyer. The form
+          // stays locked while the summary and the session are read; then the message tells what changed, with what was
+          // read (#852, Z4). A read that fails leaves the error of the page with its „Spróbuj ponownie”.
           renewKey();
-          return readBuyer(shown);
-        }
-        if (result.reason === "cart_changed" || result.reason === "total_changed") {
-          // This request placed nothing, and from now on the request carries other lines or another total; an earlier
-          // attempt with an uncertain result may still have placed an order, and the message then says so
-          // (`uncertainKeys`). The form stays locked while the cart is read; then the message tells what changed, with
-          // the summary read (#852).
-          renewKey();
-          return readChanges(result.reason, shown, chosenId, session);
+          const read = await readCheckout(appliedCode);
+          if (read.status === "unauthorized") {
+            showExpired();
+            return FAILURE_ID;
+          }
+          if (read.status === "failed") {
+            setLoaded({ status: "error" });
+            return RETRY_ID;
+          }
+          showPreview(read.preview, read.session);
+          // The header shows the buyer the checkout shows now, without a read of its own.
+          announceSession(read.session);
+          setFailure(
+            result.reason === "buyer_changed"
+              ? { kind: "buyer", email: read.session?.email ?? null }
+              : { kind: "changed", reason: result.reason, changes: shown === null ? [] : cartChanges(shown, read.preview.cart, chosenId) },
+          );
+          return FAILURE_ID;
         }
         // Nothing was placed; the summary below has the methods available now (a method that is gone is no longer
         // chosen), so the next click is a new request.
@@ -673,21 +613,15 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         // Nothing was placed: the form stays, and so does the key for the retry in a few minutes.
         setFailure({ kind: "message", text: RATE_LIMITED });
         return FAILURE_ID;
-      case "failed":
-        // The order may have been placed (the answer was lost): the retry goes with the same key.
-        markUncertain(key);
-        setFailure({ kind: "uncertain", key });
-        return FAILURE_ID;
     }
   }
 
-  // The message above the form and the warning of an uncertain attempt, from the state of this render.
-  const above = aboveTheForm(failure, uncertainKeys, idempotencyKey);
   // The message that replaces the form has its own link to the cart, so a conflict does not add a second one.
   const showsForm = loaded.status === "ready" && loaded.cart.lines.length > 0 && !loaded.cart.hasExcludedLines;
   // The one status region of the screen says what the screen is doing; it is there in every state and only its text
   // changes, so that a screen reader announces the text each time it is set.
-  const operation = loaded.status === "loading" || retrying || checking ? LOADING : submitting ? PLACING : "";
+  const operation = loaded.status === "loading" || retrying ? LOADING : submitting ? PLACING : "";
+  const locked = submitting || pending !== null;
 
   return (
     <ScreenMain>
@@ -725,10 +659,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           </Button>
         </div>
       ) : null}
-      {above?.kind === "message" ? (
-        <FailureMessage failure={above.failure} warns={above.warns} cartLinkShown={showsForm} />
-      ) : above?.kind === "warning" ? (
-        <UncertainWarning />
+      {pending !== null ? (
+        <PendingOrderMessage busy={submitting} onRetry={() => void retryPending()} onStartOver={startOver} />
+      ) : failure !== null ? (
+        <FailureMessage failure={failure} cartLinkShown={showsForm} />
       ) : null}
       {loaded.status === "ready" ? (
         <CheckoutContent
@@ -736,7 +670,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           session={loaded.session}
           form={form}
           fieldErrors={fieldErrors}
-          errorsAnnounced={errorsAnnounced}
           providers={providers}
           provider={provider}
           providerError={providerError}
@@ -746,7 +679,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           offersLogin={switchesLoaded && customerAccounts}
           onDeliveryChange={chooseDelivery}
           pendingOrderNumber={pendingOrderNumber}
-          submitting={submitting}
+          locked={locked}
           code={{ input: codeInput, applied: appliedCode !== null, error: codeError, status: codeStatus, busy: codeBusy }}
           onCodeInput={typeCode}
           onApplyCode={(event) => void applyCode(event)}
@@ -759,6 +692,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     </ScreenMain>
   );
 }
+
 
 /**
  * The summary with the preview of `code` (none: the plain summary). A code the API refuses outright (400) leaves the
@@ -782,22 +716,13 @@ async function loadPreview(code: string | null): Promise<Preview> {
   return { status: "ok", cart: result.data, appliedCode: null, codeError: discount?.status === "rejected" ? discount.detail : CODE_BLANK };
 }
 
-/**
- * Whether the focus may be moved after an answer (F2): it is still on `origin`, the element the action came from (the
- * button, or the field Enter was pressed in), or it was lost with it. Moved by the customer meanwhile, it stays there.
- */
-function focusStayed(origin: Element | null): boolean {
-  const focused = document.activeElement;
-  return focused === null || focused === document.body || focused === origin;
-}
-
 /** The look of a field or a button blocked with `aria-disabled`: `disabled` would drop the keyboard focus. */
 const BLOCKED_FIELD = "aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground";
 const BLOCKED_BUTTON = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
 const BLOCKED_CHOICE = "cursor-not-allowed text-muted-foreground";
 
 /**
- * What a radio of a choice gets while the order is placed: `aria-disabled`, not `disabled` (which drops the focus), and
+ * What a radio of a choice gets while the form is locked: `aria-disabled`, not `disabled` (which drops the focus), and
  * no change of the choice by a click, a tap, the arrows or Space. A cancelled click leaves the browser's choice as it
  * was; the handler of the change ignores it too.
  */
@@ -822,6 +747,11 @@ function chosenOption(cart: CartView, methodId: string | null): DeliveryOption |
 /** The id of the method when the cart offers exactly one: the only one that is chosen for the customer. */
 function onlyMethod(cart: CartView): string | null {
   return cart.delivery?.options.length === 1 ? cart.delivery.options[0].methodId : null;
+}
+
+/** Whether the summary offers the method `methodId`. */
+function offers(cart: CartView, methodId: string | null): boolean {
+  return cart.delivery?.options.some((option) => option.methodId === methodId) ?? false;
 }
 
 /** A cart to buy that has no delivery method to choose: none is active, or the API is the one from before the delivery. */
@@ -854,11 +784,12 @@ function deliveryAnnouncement(before: CartView, after: CartView, chosenId: strin
   return sentences.join(" ");
 }
 
-async function loadCheckout(): Promise<Loaded> {
-  const [cart, session] = await Promise.all([loadCart(), loadAccountSession()]);
-  if (cart.status === "unauthorized") return { status: "unauthorized" };
-  if (cart.status !== "ok" || session.status !== "ok") return { status: "error" };
-  return { status: "ready", cart: cart.data, session: session.session };
+/** Reads the summary with `code` and the session together; a 401 of the summary first, then any failure. */
+async function readCheckout(code: string | null): Promise<CheckoutRead> {
+  const [preview, session] = await Promise.all([loadPreview(code), loadAccountSession()]);
+  if (preview.status === "unauthorized") return { status: "unauthorized" };
+  if (preview.status === "failed" || session.status !== "ok") return { status: "failed" };
+  return { status: "ok", preview, session: session.session };
 }
 
 /** A customer's name comes from the account; an account without a name has its e-mail as the name, which is not one. */
@@ -866,51 +797,32 @@ function prefilled(session: AccountSession): Form {
   return session === null || session.name === session.email ? emptyForm : { ...emptyForm, fullName: session.name };
 }
 
-/** What a message of a refusal says of the order: none was placed, or an attempt before may have placed one. */
-function placedSentence(mayHavePlaced: boolean): string {
-  return mayHavePlaced ? MAY_HAVE_PLACED : PLACED_NOTHING;
-}
-
-/** The message of a changed buyer: who buys now, and whether the order may have been placed by the attempt before. */
-function buyerMessage({ email }: Extract<Failure, { kind: "buyer" }>, mayHavePlaced: boolean): string {
-  const placed = placedSentence(mayHavePlaced);
-  return email === null ? SIGNED_OUT(placed) : SIGNED_IN_AS(email, placed);
-}
-
 /**
- * What the screen shows above the form. While an attempt whose result was uncertain is left (`uncertain`), exactly one
- * of: the message of the uncertain result of the attempt the next click retries (its key is still `currentKey`), with
- * the warning only when another attempt is uncertain too; another message with the warning; or the warning alone, when
- * there is no message (none yet, taken off, or the order on its way) or the message was of an uncertain result the next
- * click no longer retries. Without an uncertain attempt: the message, if any, and no warning.
+ * The message of an attempt whose result is uncertain, in place of every other message: the retry of the same request
+ * with the same key, and the start again, which may place a second order. Its buttons are blocked with `aria-disabled`
+ * while the retry is on its way.
  */
-function aboveTheForm(failure: Failure | null, uncertain: ReadonlySet<string>, currentKey: string): AboveTheForm | null {
-  const retried = failure?.kind === "uncertain" && failure.key === currentKey ? failure.key : null;
-  const warns = [...uncertain].some((key) => key !== retried);
-  if (failure === null || (failure.kind === "uncertain" && retried === null)) return warns ? { kind: "warning" } : null;
-  // A refusal told at the fields has nothing of its own above the form.
-  if (failure.kind === "at_fields" && !warns) return null;
-  return { kind: "message", failure, warns };
-}
-
-/**
- * The warning left alone above the form. It was told when it appeared (in the message, or as an answer); it is not an
- * alert, so a message taken off does not announce it again, and it never takes the focus.
- */
-function UncertainWarning() {
+function PendingOrderMessage({ busy, onRetry, onStartOver }: { busy: boolean; onRetry: () => void; onStartOver: () => void }) {
+  const blocked = busy ? true : undefined;
   return (
-    <Alert id={UNCERTAIN_ID} role="note" variant="destructive">
+    <Alert id={FAILURE_ID} variant="destructive" tabIndex={-1}>
       <AlertDescription className="wrap-anywhere">
-        <p>{MAY_HAVE_PLACED}</p>
+        <p>{UNCERTAIN_RESULT}</p>
+        <p>{START_OVER_WARNING}</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Button type="button" className={BLOCKED_BUTTON} aria-disabled={blocked} onClick={onRetry}>
+            Spróbuj ponownie
+          </Button>
+          <Button type="button" variant="outline" className={BLOCKED_BUTTON} aria-disabled={blocked} onClick={onStartOver}>
+            Zacznij od nowa
+          </Button>
+        </div>
       </AlertDescription>
     </Alert>
   );
 }
 
-function FailureMessage({ failure, warns, cartLinkShown }: { failure: Failure; warns: boolean; cartLinkShown: boolean }) {
-  // The messages of a changed cart, total or buyer say it instead of their sentence of the order; every other one
-  // adds it after its text.
-  const warning = warns && failure.kind !== "changed" && failure.kind !== "buyer" ? <p>{MAY_HAVE_PLACED}</p> : null;
+function FailureMessage({ failure, cartLinkShown }: { failure: Failure; cartLinkShown: boolean }) {
   return (
     <Alert id={FAILURE_ID} variant="destructive" tabIndex={-1}>
       {/* Texts of the data (an address, a product, a variant, a delivery method) can be one word longer than the screen:
@@ -918,24 +830,16 @@ function FailureMessage({ failure, warns, cartLinkShown }: { failure: Failure; w
           the width the text needs at least. */}
       <AlertDescription className="wrap-anywhere">
         {failure.kind === "unauthorized" ? (
-          <>
-            <p>
-              <SessionExpired returnTo="/checkout" />
-            </p>
-            {warning}
-          </>
-        ) : failure.kind === "message" || failure.kind === "uncertain" ? (
-          <>
-            <p>{failure.kind === "message" ? failure.text : UNCERTAIN_RESULT}</p>
-            {warning}
-          </>
-        ) : failure.kind === "at_fields" ? (
-          warning
+          <p>
+            <SessionExpired returnTo="/checkout" />
+          </p>
+        ) : failure.kind === "message" ? (
+          <p>{failure.text}</p>
         ) : failure.kind === "buyer" ? (
-          <p>{buyerMessage(failure, warns)}</p>
+          <p>{failure.email === null ? SIGNED_OUT : SIGNED_IN_AS(failure.email)}</p>
         ) : failure.kind === "changed" ? (
           <>
-            <p>{`${CHANGED[failure.reason]} ${placedSentence(warns)}`}</p>
+            <p>{CHANGED[failure.reason]}</p>
             {failure.changes.length > 0 ? (
               <ul className="list-disc pl-5 not-last:mb-4">
                 {/* Two lines without a known product can say the same: the position is the key. */}
@@ -954,7 +858,6 @@ function FailureMessage({ failure, warns, cartLinkShown }: { failure: Failure; w
         ) : (
           <>
             <p>{failure.kind === "conflict" ? failure.detail : CART_GONE}</p>
-            {warning}
             {failure.kind === "not_found" ? (
               <p>
                 <Link href="/">Wróć do sklepu</Link>
@@ -976,7 +879,6 @@ function CheckoutContent({
   session,
   form,
   fieldErrors,
-  errorsAnnounced,
   providers,
   provider,
   providerError,
@@ -986,7 +888,7 @@ function CheckoutContent({
   offersLogin,
   onDeliveryChange,
   pendingOrderNumber,
-  submitting,
+  locked,
   code,
   onCodeInput,
   onApplyCode,
@@ -999,8 +901,6 @@ function CheckoutContent({
   session: AccountSession;
   form: Form;
   fieldErrors: Partial<Record<FieldName, string>>;
-  /** Whether the errors of the fields and of the provider are alerts (see `errorsAnnounced` of the page). */
-  errorsAnnounced: boolean;
   providers: PaymentProvider[] | null;
   provider: string | null;
   providerError: string | null;
@@ -1011,7 +911,8 @@ function CheckoutContent({
   offersLogin: boolean;
   onDeliveryChange: (methodId: string) => void;
   pendingOrderNumber: string | null;
-  submitting: boolean;
+  /** Nothing of the form changes: the order is on its way, or an attempt whose result is uncertain is left. */
+  locked: boolean;
   code: CodeState;
   onCodeInput: (value: string) => void;
   onApplyCode: (event: FormEvent<HTMLFormElement>) => void;
@@ -1045,7 +946,7 @@ function CheckoutContent({
       <OrderSummary cart={cart} delivery={chosenOption(cart, deliveryMethodId)} status={summaryStatus} />
       <DiscountCode
         state={code}
-        locked={submitting}
+        locked={locked}
         onInput={onCodeInput}
         onApply={onApplyCode}
         onRemove={onRemoveCode}
@@ -1071,8 +972,7 @@ function CheckoutContent({
             {...field}
             value={form[field.name]}
             error={fieldErrors[field.name]}
-            announced={errorsAnnounced}
-            locked={submitting}
+            locked={locked}
             onChange={onChange}
           />
         ))}
@@ -1086,7 +986,7 @@ function CheckoutContent({
             value={chosenOption(cart, deliveryMethodId)?.methodId ?? null}
             error={deliveryError}
             currency={cart.totals.currency}
-            locked={submitting}
+            locked={locked}
             onChange={onDeliveryChange}
           />
         ) : null}
@@ -1100,8 +1000,7 @@ function CheckoutContent({
               providers={providers}
               value={provider}
               error={providerError}
-              announced={errorsAnnounced}
-              locked={submitting}
+              locked={locked}
               onChange={onProviderChange}
             />
             {/* A running request blocks with `aria-disabled`, not `disabled`: a disabled button loses the keyboard focus.
@@ -1110,7 +1009,7 @@ function CheckoutContent({
               type="submit"
               className={cn("self-end", BLOCKED_BUTTON)}
               disabled={offersNoMethods(cart)}
-              aria-disabled={submitting || code.busy ? true : undefined}
+              aria-disabled={locked || code.busy ? true : undefined}
             >
               Zamawiam z obowiązkiem zapłaty
             </Button>
@@ -1125,16 +1024,13 @@ function ProviderChoice({
   providers,
   value,
   error,
-  announced,
   locked,
   onChange,
 }: {
   providers: PaymentProvider[];
   value: string | null;
   error: string | null;
-  /** Whether the error is an alert (see `errorsAnnounced`). */
-  announced: boolean;
-  /** While the order is placed the choice does not change. */
+  /** While the form is locked the choice does not change. */
   locked: boolean;
   onChange: (code: string) => void;
 }) {
@@ -1166,7 +1062,7 @@ function ProviderChoice({
         </Label>
       ))}
       {error ? (
-        <p id={PROVIDER_ERROR_ID} role={announced ? "alert" : undefined} className="text-sm text-destructive">
+        <p id={PROVIDER_ERROR_ID} className="text-sm text-destructive">
           {error}
         </p>
       ) : null}
@@ -1190,7 +1086,7 @@ function DeliveryChoice({
   value: string | null;
   error: string | null;
   currency: string;
-  /** While the order is placed the choice does not change. */
+  /** While the form is locked the choice does not change. */
   locked: boolean;
   onChange: (methodId: string) => void;
 }) {
@@ -1246,7 +1142,6 @@ function FormField({
   autoComplete,
   value,
   error,
-  announced,
   locked,
   onChange,
 }: {
@@ -1256,9 +1151,7 @@ function FormField({
   autoComplete: string;
   value: string;
   error?: string;
-  /** Whether the error is an alert (see `errorsAnnounced`). */
-  announced: boolean;
-  /** While the order is placed the field keeps its value: read-only with `aria-disabled`, and it keeps the focus. */
+  /** While the form is locked the field keeps its value: read-only with `aria-disabled`, and it keeps the focus. */
   locked: boolean;
   onChange: (name: FieldName, value: string) => void;
 }) {
@@ -1281,7 +1174,7 @@ function FormField({
         onChange={(event) => onChange(name, event.target.value)}
       />
       {error ? (
-        <p id={errorId} role={announced ? "alert" : undefined} className="text-sm text-destructive">
+        <p id={errorId} className="text-sm text-destructive">
           {error}
         </p>
       ) : null}
@@ -1304,7 +1197,7 @@ function DiscountCode({
   onRemove,
 }: {
   state: CodeState;
-  /** While the order is placed the field keeps its value and the buttons send nothing. */
+  /** While the form is locked the field keeps its value and the buttons send nothing. */
   locked: boolean;
   onInput: (value: string) => void;
   onApply: (event: FormEvent<HTMLFormElement>) => void;

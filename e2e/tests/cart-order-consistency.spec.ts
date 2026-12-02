@@ -12,8 +12,8 @@ import { urls } from "../support/urls";
 // Stock (apps/api/fixtures/stock.yaml): R1 orders and pays 3 units of Buty trailowe Norvane Hala 500, R3, R4, R5 and
 // R7 1 unit each; R2, R6 and the narrow screens order nothing (the change is refused and the test ends there).
 //
-// R4 to R7 change the buyer in the other tab with the demo accounts Jan and Anna, which the whole suite shares:
-// each of them prepares the carts it needs, and both carts are emptied after it, also after a failure.
+// R4 to R6 change the buyer in the other tab with the demo accounts Jan and Anna, which the whole suite shares:
+// each of them, and R7 with Jan, prepares the carts it needs, and both carts are emptied after it, also after a failure.
 
 const SHOES = { name: "Buty trailowe Norvane Hala 500", slug: "buty-trailowe-norvane-hala-500" };
 // The longest product name of the demo data: the message must fit a narrow screen with it.
@@ -24,9 +24,7 @@ const PLACING = "Składamy zamówienie…";
 const CART_CHANGED = "Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.";
 const SIGNED_IN_AS = (email: string) =>
   `Od wczytania kasy zmieniło się konto: teraz to ${email}. Nie złożyliśmy zamówienia. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
-// The same after a retry of an uncertain result: the attempt before may have placed the order.
-const MAYBE_SIGNED_IN_AS = (email: string) =>
-  `Od wczytania kasy zmieniło się konto: teraz to ${email}. Wcześniejsza próba mogła złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie. Zamówienie będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.`;
+const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spróbuj ponownie” wyśle to samo zamówienie: jeśli zostało złożone, nie złożymy go drugi raz.";
 // 60 characters without a space or a hyphen: the address must wrap on a narrow screen. The demo accounts have short ones.
 const LONG_EMAIL = "bardzodlugiadresklientasklepunorvanetestowykonto@example.com";
 
@@ -529,18 +527,16 @@ test.describe("the buyer changed in another tab", () => {
     expect(await cartLinesOf(other)).toEqual([{ variantId: a.variantId, quantity: 1 }]);
   });
 
-  test("R7: Jan's checkout whose answer was lost, retried after another tab signs in as Anna, does not say that nothing was ordered: the lost attempt placed Jan's order", async ({ context, request }) => {
+  test("R7: Jan's checkout whose answer was lost keeps the attempt over a reload, and its retry with the same key goes on with the order placed, not a second one", async ({ context, request }) => {
     const [a] = await twoVariants(request, SHOES.slug);
     const page = await context.newPage();
-    await signInAs(page, customers.anna);
-    await emptyCart(page);
     await signInAs(page, customers.jan);
     await emptyCart(page);
     await addLines(page, [[a, 1]]);
     await customerCheckout(page, customers.jan);
 
     // The first order reaches the server, which places it and starts its payment, but its answer never reaches the
-    // page (the connection fails): an uncertain result, retried with the same key.
+    // page (the connection fails): an uncertain result.
     const keys: string[] = [];
     const statuses: number[] = [];
     const lost: { answer?: { number: string; redirectUrl: string | null } } = {};
@@ -556,25 +552,22 @@ test.describe("the buyer changed in another tab", () => {
       return route.fulfill({ response });
     });
     await orderButton(page).click();
-    await expect(orderMessage(page)).toHaveText("Nie wiemy, czy zamówienie zostało złożone. Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz.");
-
-    // Jan's order was placed: it is paid at once, in another tab, so the test leaves no unpaid order whatever follows.
-    // The retry below is refused before the API, so the payment does not change it.
+    await expect(orderMessage(page)).toContainText(UNCERTAIN_RESULT);
     const placed = lost.answer;
     if (placed?.redirectUrl == null) throw new Error("the lost attempt placed no order with a payment to decide");
-    const other = await context.newPage();
-    await other.goto(placed.redirectUrl);
-    await decideAtSimulator(other, "Zapłać");
 
-    await signInAs(other, customers.anna);
-    await orderButton(page).click();
+    // A reload shows the same attempt, the form locked, with the cart already ordered.
+    await page.reload();
+    await expect(orderMessage(page)).toContainText(UNCERTAIN_RESULT);
+    await expect(orderMessage(page)).toContainText("„Zacznij od nowa” zaczyna nowe zamówienie");
+    await expect(page.getByLabel("Telefon")).toHaveAttribute("aria-disabled", "true");
 
-    await expect(orderMessage(page)).toHaveText(MAYBE_SIGNED_IN_AS(customers.anna.email));
-    expect(statuses).toEqual([201, 409]);
+    // The retry sends the same request with the same key: the API answers the order it placed, with its payment.
+    await orderMessage(page).getByRole("button", { name: "Spróbuj ponownie" }).click();
+    await page.waitForURL(placed.redirectUrl);
+    expect(statuses).toEqual([201, 200]);
     expect(keys[1]).toBe(keys[0]);
-    // Anna's cart is empty: the checkout shows it instead of the form, so the next click cannot order anything.
-    await expect(page.getByText("Twój koszyk jest pusty.")).toBeVisible();
-    // The message is true: the lost attempt placed Jan's order.
+    await decideAtSimulator(page, "Zapłać");
     await waitForOrderEmail(customers.jan.email, placed.number);
     await waitForOrderEmail(customers.jan.email, placed.number, "payment");
   });
