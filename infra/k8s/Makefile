@@ -164,8 +164,8 @@ open:
 	@sh scripts/ao-guard.sh open
 	sh scripts/open.sh
 
-# Replaces the rule shop-closed of a closed shop with the current one (scripts/shop-closed.sh: the pods of the shop, Alloy on the ports of
-# its targets, Traefik on 8080 only, so the login of the panel works while the API and the store stay shut), without touching the data:
+# For a measurement window: replaces the rule shop-closed of a closed shop with the same rule and Traefik on 8080 only (scripts/shop-closed.sh:
+# the login of the panel works while the API and the store stay shut; make generate makes its rule without Traefik), without touching the data:
 # make -C infra/k8s closed-rule GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the
 # consent of the user in the conversation that names the operation and the host. Refuses without changes when the shop is open (no rule)
 # or the lock demo-data-lock is held; checks with the probe that the shop is still closed. The variables: the header of scripts/closed-rule.sh.

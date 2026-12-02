@@ -205,9 +205,9 @@ rule="$(kc get networkpolicy shop-closed --ignore-not-found -o name)" || fail "c
 # A rule left by an earlier run is replaced by this one: no deployment writes it, so the rule of an older version of this script
 # (without the ingress of Alloy) would stay until the shop opens.
 if [ -n "$rule" ]; then
-  printf '%s' "$closed_rule_manifest" | kc replace -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be replaced"
+  printf '%s' "$generate_rule_manifest" | kc replace -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be replaced"
 else
-  printf '%s' "$closed_rule_manifest" | kc create -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be made"
+  printf '%s' "$generate_rule_manifest" | kc create -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be made"
 fi
 stage=closed
 kubectl -n kube-system delete pods -l app.kubernetes.io/name=traefik --wait=true > /dev/null ||

@@ -440,9 +440,13 @@ monitoring_exporter_with_the_statements() { replace infra/k8s/argocd/apps/monito
 monitoring_exporter_with_the_dsn_in_the_config() { replace infra/k8s/argocd/apps/monitoring.yaml '.data["POSTGRES_EXPORTER_DSN"]]' '.data["POSTGRES_EXPORTER_DSN"], "postgresql://exporter:pw@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable"]'; }
 monitoring_exporter_with_the_query_label() { replace infra/k8s/argocd/apps/monitoring.yaml '|wait_event_type|wait_event"' '|wait_event_type|wait_event|query"'; }
 monitoring_postgres_labels_cut_to_the_database_and_the_state() { replace infra/k8s/argocd/apps/monitoring.yaml 'regex  = "__name__|job|instance|datname|state|usename|application_name|backend_type|wait_event_type|wait_event"' 'regex  = "__name__|job|instance|datname|state"'; }
-# The rule shop-closed of make generate: Alloy on every port, and every namespace.
-generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/generate.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
-generate_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/generate.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
+# The rules shop-closed (scripts/shop-closed.sh): Alloy on every port, and every namespace; Traefik of make closed-rule on every port, and
+# Traefik in the rule of make generate.
+generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
+generate_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/shop-closed.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
+closed_rule_for_traefik_on_every_port() { replace_after infra/k8s/scripts/shop-closed.sh "closed_rule_manifest='" '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
+# shellcheck disable=SC2016 # the texts are lines of the script
+generate_rule_with_traefik() { replace infra/k8s/scripts/generate.sh '"$generate_rule_manifest" | kc create' '"$closed_rule_manifest" | kc create'; }
 monitoring_without_the_rule_of_the_values_of_postgres() { replace infra/k8s/argocd/apps/monitoring.yaml '(?:ERROR|FATAL|PANIC|WARNING):' '(?:ERRORS|FATALS):'; }
 monitoring_stages_alloy_rejects() { replace infra/k8s/argocd/apps/monitoring.yaml 'drop_counter_reason = "postgres_detail_statement"' 'drop_counter_reason ='; }
 seal_secrets_looks_for_the_backup_in_another_file() { replace infra/k8s/scripts/seal-secrets.sh '  name=shop-backup' '  name=shop-backup-other'; }
@@ -593,6 +597,8 @@ run_case "exporter of Postgres with a label of the text of a query" "test_only_t
 run_case "exporter of Postgres with the labels cut to the database and the state" "test_the_sessions_of_every_group_arrive_and_add_up_to_the_sessions_of_postgres" "tests" monitoring_postgres_labels_cut_to_the_database_and_the_state
 run_case "rule shop-closed that lets Alloy through on every port" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" generate_rule_for_alloy_on_all_ports
 run_case "rule shop-closed that lets Alloy through from every namespace" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" generate_rule_for_alloy_of_every_namespace
+run_case "rule of make closed-rule that lets Traefik through on every port" "test_the_rule_of_a_closed_shop_is_replaced_with_the_current_one_and_the_shop_stays_closed" "tests" closed_rule_for_traefik_on_every_port
+run_case "rule of make generate that lets Traefik through" "test_the_pods_of_the_shop_still_reach_each_other_and_the_public_is_still_shut_out" "tests" generate_rule_with_traefik
 run_case "monitoring without the rule that masks the values of the errors of Postgres" "came out of Alloy" "tests=test_log_masking." monitoring_without_the_rule_of_the_values_of_postgres
 run_case "monitoring without the policy on the access to the host" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_without_the_host_policy
 run_case "monitoring without the binding of the policy on the tokens" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_without_the_token_binding

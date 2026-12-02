@@ -1410,17 +1410,11 @@ class ClosedShopAndMonitoring(Case):
         rule = self.rule()
         for port in (80, 3000, 5432, 6379, 8080, 9200):
             self.assertTrue(allowed(rule, "shop", self.API, self.POSTGRES, port))
-        # Traefik of kube-system (the ingress): only 8080 (Keycloak and the panel), never the API, the store or the databases: 502.
-        traefik = {"app.kubernetes.io/name": "traefik"}
-        for port in (80, 443, 3000, 5432, 6379, 9000, 9180, 9200, 8081, 8079):
-            with self.subTest(port=port):
-                self.assertFalse(allowed(rule, "kube-system", traefik, self.API, port))
-        self.assertTrue(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080))
-        self.assertFalse(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080, protocol="UDP"))
-        # The rest of the cluster, and the labels of Traefik in another namespace, get nothing.
-        for namespace, labels in (("kube-system", {}), ("kube-system", {"app.kubernetes.io/name": "metrics-server"}),
-                                  ("default", traefik), ("monitoring", traefik), ("shop-other", traefik)):
-            for port in (80, 3000, 8080, 5432):
+        # Traefik of kube-system (the ingress) gets nothing while make generate runs (Keycloak of the realm shop, the panel, the API, the
+        # store): every host answers 502.
+        for namespace, labels in (("kube-system", {"app.kubernetes.io/name": "traefik"}), ("kube-system", {}),
+                                  ("kube-system", {"app.kubernetes.io/name": "metrics-server"}), ("default", {})):
+            for port in (80, 443, 3000, 5432, 8080, 9180, 9200):
                 with self.subTest(namespace=namespace, labels=labels, port=port):
                     self.assertFalse(allowed(rule, namespace, labels, self.API, port))
 
@@ -1474,10 +1468,24 @@ class ClosedRule(Case):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertEqual(["replace NetworkPolicy shop-closed"], cluster.events())
         (replaced,) = [c["stdin"] for c in cluster.calls() if c["args"][-3:] == ["replace", "-f", "-"]]
-        self.assertEqual(json.loads(current), json.loads(replaced))
-        self.assertEqual(json.loads(current), cluster.state()["netpol"])
+        # The rule of make generate and one more entry: Traefik on 8080 only.
+        rule = json.loads(replaced)
+        self.assertEqual(json.loads(current)["spec"]["ingress"], rule["spec"]["ingress"][:-1])
+        self.assertEqual({k: v for k, v in json.loads(current).items() if k != "spec"}, {k: v for k, v in rule.items() if k != "spec"})
+        self.assertEqual(rule, cluster.state()["netpol"])
         self.assertIsNone(cluster.state()["lock"])
         self.assertIn("the shop is closed", result.stdout)
+        traefik = {"app.kubernetes.io/name": "traefik"}
+        self.assertTrue(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080))
+        self.assertFalse(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080, protocol="UDP"))
+        for port in (80, 443, 3000, 5432, 6379, 9000, 9180, 9200, 8081, 8079):
+            with self.subTest(port=port):
+                self.assertFalse(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "api"}, port))
+        for namespace, labels in (("kube-system", {}), ("kube-system", {"app.kubernetes.io/name": "metrics-server"}),
+                                  ("default", traefik), ("monitoring", traefik), ("shop-other", traefik)):
+            for port in (80, 3000, 8080, 5432):
+                with self.subTest(namespace=namespace, labels=labels, port=port):
+                    self.assertFalse(allowed(rule, namespace, labels, {"app.kubernetes.io/name": "api"}, port))
 
     def test_an_open_shop_is_refused_without_a_change(self):
         cluster = self.cluster()
