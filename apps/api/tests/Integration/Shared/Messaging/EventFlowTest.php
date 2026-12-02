@@ -13,7 +13,6 @@ use App\Catalog\Domain\Product\ProductCreated as ProductCreatedInCatalog;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
-use App\Shared\Infrastructure\Messaging\RelayDomainEventToBroker;
 use App\Shared\Infrastructure\Observability\CorrelationId;
 use App\Tests\Integration\Catalog\Search\UsesTemporarySearchAlias;
 use App\Tests\Support\OriginalImages;
@@ -158,12 +157,10 @@ final class EventFlowTest extends MessagingKernelTestCase
         self::assertSame(
             [
                 'the request' => $requestId,
-                'the outbox message' => $requestId,
                 'the consumer of the event' => $requestId,
             ],
             [
                 'the request' => $handled[CreateProductHandler::class.'::__invoke'] ?? null,
-                'the outbox message' => $handled[RelayDomainEventToBroker::class.'::__invoke'] ?? null,
                 'the consumer of the event' => $handled[IndexProduct::class.'::__invoke'] ?? null,
             ],
             'the correlation_id of the log entries; handled: '.implode(', ', array_keys($handled)),

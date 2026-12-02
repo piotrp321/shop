@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * the variants are read from Catalog now, so a repeated or reordered event ends as the last one. A product Catalog
  * does not have is a handled message without a change.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SyncStockRecordsOnProductChange
 {
     public function __construct(private StockRecordSync $records)
