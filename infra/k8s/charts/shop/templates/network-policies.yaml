@@ -1,7 +1,7 @@
 {{- /*
 The services of data take connections only from the pods that use them (security audit 2026-12-02, SA-06): a pod of this namespace
 that is not on the list of a service (the panel, Varnish, Mailpit, a pod of another namespace) cannot reach it, also where the service
-has no password (Redis, Elasticsearch, Mailpit). The clients are named by app.kubernetes.io/name; $api are the pods of the image of
+has no password (Redis, the cache Redis, Elasticsearch, Mailpit). The clients are named by app.kubernetes.io/name; $api are the pods of the image of
 the api (its environment reaches every one of these services). Alloy (namespace monitoring) reads the metrics port of four of them,
 with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools and smoke-backup-tools are the pods of the smoke
 test (scripts/smoke.sh); the server has none.
@@ -10,6 +10,7 @@ test (scripts/smoke.sh); the server has none.
 {{- $services := list
   (dict "name" "postgres" "clients" (concat $api (list "keycloak" "backup")) "metrics" 5432)
   (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)
+  (dict "name" "redis-cache" "clients" (list "store" "store-checkout"))
   (dict "name" "elasticsearch" "clients" (concat $api (list "smoke-tools")) "metrics" 9200)
   (dict "name" "rabbitmq" "clients" $api "metrics" 15692)
   (dict "name" "garage" "clients" (concat $api (list "garage" "garage-init" "imgproxy" "backup" "smoke-backup-tools")))

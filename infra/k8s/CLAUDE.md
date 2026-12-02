@@ -36,7 +36,7 @@ serwera” i „Smoke test i check”).
   zmienia się razem z wyjątkiem w `tests/test_workloads.py` (`test_images_are_those_of_compose`), nie w `images.*`;
   obraz powtórzony w `dockerfile_inline` (`garage-init`: `dxflrs/garage` i `alpine`) musi mieć ten sam tag co `image:`
   tej usługi albo co `images.alpine`, więc w PR Dependabota sesja sprawdza oba miejsca w compose.
-- Usługi danych (Postgres, Redis, Elasticsearch, RabbitMQ, Garage, Mailpit) przyjmują połączenia tylko od podów
+- Usługi danych (Postgres, Redis, Redis cache sklepu, Elasticsearch, RabbitMQ, Garage, Mailpit) przyjmują połączenia tylko od podów
   z listy w `charts/shop/templates/network-policies.yaml`: nowy workload, który się z nimi łączy, dopisuje się tam w tym
   samym PR (pody obrazu API sprawdza `tests/test_network_policies.py`, pozostałe wyłapie dopiero test dymny).
 - Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
