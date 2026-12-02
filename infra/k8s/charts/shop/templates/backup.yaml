@@ -99,6 +99,7 @@ spec:
           automountServiceAccountToken: false
           serviceAccountName: shop-backup
           initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "garage")) | nindent 12 }}
             {{- include "shop.clusterIdInit" . | nindent 12 }}
             - name: dump
               image: {{ .Values.images.postgres }}

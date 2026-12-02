@@ -1,6 +1,6 @@
 """The CronJobs of the short checks rate-limit-check and queue-check in the render: each Job waits in an initContainer until the
-service it checks accepts a connection from its own pod. While the shop is closed (the NetworkPolicy shop-closed of make generate)
-the first connections of a pod that was just created are refused, and the checks do not retry (backoffLimit 0), so without the
+service it checks accepts a connection from its own pod. The NetworkPolicy controller refuses the first connections of a pod that
+was just created (shop.networkReady, tests/test_network_ready.py), and the checks do not retry (backoffLimit 0), so without the
 wait a Job fails on the refusal instead of on a broken Redis or database and the alerts RateLimitsOff and MessagingUnhealthy
 fire for nothing.
 
@@ -8,7 +8,7 @@ The cases: prod, prod-domain (another domain), ci and load."""
 
 import unittest
 
-from support import by_logical, containers, pod_spec, wave
+from support import by_logical, containers, pod_spec
 
 CASES = ("prod", "prod-domain", "ci", "load")
 # CronJob -> (the logical name of what it waits for, the port its command connects to)
@@ -25,7 +25,13 @@ class TheCheckWaitsForItsServiceTest(unittest.TestCase):
         for case in CASES:
             for cronjob, (service, _port) in WAITS.items():
                 names = [c["name"] for c in pod_spec(by_logical(case, "CronJob")[cronjob]).get("initContainers", [])]
-                self.assertEqual([f"wait-for-{service}"], names, f"{case} {cronjob}")
+                self.assertEqual(["network-ready"], names, f"{case} {cronjob}")
+
+    def test_the_wait_connects_to_the_port_of_its_service(self):
+        for case in CASES:
+            for cronjob, (service, port) in WAITS.items():
+                script = "\n".join(init_container(case, cronjob, "network-ready")["args"])
+                self.assertIn(f"for target in {service}:{port}; do", script, f"{case} {cronjob}")
 
     def test_a_wait_that_never_ends_ends_with_the_job(self):
         # The Job has no retry; the deadline of the Job ends a wait on a service that never answers.

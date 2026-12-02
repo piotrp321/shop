@@ -79,7 +79,7 @@ class CronJobTest(unittest.TestCase):
 
     def test_the_stages_run_in_order_in_the_containers_of_their_tools(self):
         spec = pod_spec(backup())
-        self.assertEqual(["cluster-id", "dump", "objects"], [c["name"] for c in spec["initContainers"]])
+        self.assertEqual(["network-ready", "cluster-id", "dump", "objects"], [c["name"] for c in spec["initContainers"]])
         self.assertEqual(["backup"], [c["name"] for c in spec["containers"]])
         by_name = {c["name"]: c for c in all_containers()}
         for container, stage, image in (("dump", "dump", "postgres:"), ("objects", "objects", "rclone/rclone:"), ("backup", "snapshot", "restic/restic:")):

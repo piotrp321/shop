@@ -113,6 +113,46 @@ ready); optional: secret (the set of keys of the secret it reads, shop.secretEnv
 {{- end }}
 
 {{/*
+The initContainer network-ready of a Job or CronJob pod whose containers connect to services of this namespace as soon as they start
+(issue #1081). The NetworkPolicy controller of k3s (kube-router) admits a new pod into each policy that selects a server only ~200 ms
+after its first container starts; until then it rejects the pod's connections, which a client sees as "Connection refused" (every
+<service>-clients policy of network-policies.yaml and the rule shop-closed, which selects every pod). The containers of a pod share
+its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
+connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
+the service it could not reach. The image is the alpine of the chart (busybox nc), the one of shop.wait, whatever the image of the
+Job. Parameters: root, services (logical names of the table below; the port is one that the Service of that name exposes,
+tests/test_network_ready.py).
+*/}}
+{{- define "shop.networkReady" -}}
+{{- $ports := dict "postgres" 5432 "redis" 6379 "elasticsearch" 9200 "rabbitmq" 5672 "garage" 3900 "keycloak" 8080 "varnish" 80 "store" 3000 -}}
+{{- $targets := list -}}
+{{- range $service := required "shop.networkReady: services is required" .services -}}
+{{- $port := required (printf "shop.networkReady: no port for the service %q" $service) (get $ports $service) -}}
+{{- $targets = append $targets (printf "%s:%v" $service $port) -}}
+{{- end }}
+- name: network-ready
+  image: {{ .root.Values.images.alpine }}
+  command: ["sh", "-c"]
+  args:
+    - |
+      deadline=$(( $(date +%s) + 60 ))
+      for target in {{ join " " $targets }}; do
+        tries=1
+        until nc -z -w 1 "${target%:*}" "${target#*:}"; do
+          if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "network-ready: $target did not accept a connection from this pod within 60 s ($tries tries)" >&2
+            exit 1
+          fi
+          tries=$((tries + 1))
+          sleep 0.2
+        done
+        echo "network-ready: $target accepts connections from this pod (try $tries)"
+      done
+  resources:
+    {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
+{{- end }}
+
+{{/*
 An initContainer that waits for the rollout of a Deployment of this release (kubectl rollout status), so that the
 order also holds when the chart is installed without sync waves (D8) and when a Service is still answered by an old pod.
 It is the only kind of container that gets a Kubernetes API token (see shop.kubeApiAccessVolume).

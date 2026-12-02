@@ -70,12 +70,12 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertNotIn("args", one, case)
         self.assertRegex(container("prod")["image"], DIGEST)
 
-    def test_the_pod_has_no_token_of_the_kubernetes_api_and_no_init_container(self):
+    def test_the_pod_has_no_token_of_the_kubernetes_api_and_only_the_wait_for_the_network(self):
         for case in CASES:
             spec = pod_spec(cronjob(case))
             self.assertIs(False, spec["automountServiceAccountToken"], case)
             self.assertIs(False, spec["enableServiceLinks"], case)
-            self.assertNotIn("initContainers", spec, case)
+            self.assertEqual(["network-ready"], [c["name"] for c in spec["initContainers"]], case)
 
 if __name__ == "__main__":
     unittest.main()

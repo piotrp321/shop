@@ -133,7 +133,7 @@ class PhotoPoolSecretTest(unittest.TestCase):
             for doc in of_kind(case, *WORKLOADS):
                 spec = pod_spec(doc)
                 for each in spec["containers"] + spec.get("initContainers", []):
-                    belongs = doc["kind"] == "CronJob" and logical(doc) == "demo-data"
+                    belongs = doc["kind"] == "CronJob" and logical(doc) == "demo-data" and each["name"] == "demo-data"
                     found = any(ref[1] == PHOTOS_SECRET for ref in secret_refs(each))
                     self.assertEqual(belongs, found, f"{case} {logical(doc)}/{each['name']}")
                 self.assertNotIn(PHOTOS_SECRET, str(spec.get("volumes", [])), f"{case} {logical(doc)}")

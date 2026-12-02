@@ -33,6 +33,8 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}
           containers:
             - name: sitemap-cut
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
