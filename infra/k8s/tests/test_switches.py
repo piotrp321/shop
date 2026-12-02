@@ -45,6 +45,13 @@ def secret_ref(entry):
 STORE_DEPLOYMENTS = ("store", "store-checkout")
 
 
+
+def otp_form(data):
+    """The OTP form of the flow browser-otp in the realm file backoffice.json of the rendered data."""
+    flows = json.loads(data["backoffice.json"])["authenticationFlows"]
+    executions = next(flow for flow in flows if flow["alias"] == "browser-otp forms")["authenticationExecutions"]
+    return next(execution for execution in executions if execution.get("authenticator") == "auth-otp-form")
+
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
         # Both Deployments of the store image: `/api/site`, which reads them, is served by store-checkout (overload-protection R6).
@@ -144,6 +151,8 @@ class RealmSettingsTest(unittest.TestCase):
                 case,
             )
             self.assertEqual("browser-otp", json.loads(realm_data(case)["backoffice.json"])["browserFlow"], case)
+            self.assertEqual({"requirement": "REQUIRED"}, json.loads(realm_data(case)["backoffice.otp-form.json"]), case)
+            self.assertEqual("REQUIRED", otp_form(realm_data(case))["requirement"], case)
 
     def test_backoffice_otp_conditional_takes_the_built_in_flow_with_totp_only_for_the_accounts_that_have_it(self):
         data = realm_data("ci-otp-conditional")
@@ -152,6 +161,14 @@ class RealmSettingsTest(unittest.TestCase):
         self.assertNotIn("browserFlow", json.loads(data["shop.settings.json"]))
         # The flow of the mode required stays in the realm, so that the way back is only the value.
         self.assertIn("browser-otp", [flow["alias"] for flow in json.loads(data["backoffice.json"])["authenticationFlows"]])
+        self.assertEqual({"requirement": "REQUIRED"}, json.loads(data["backoffice.otp-form.json"]))
+
+    def test_backoffice_otp_off_disables_the_otp_form_of_browser_otp_for_every_account(self):
+        data = realm_data("ci-otp-off")
+        self.assertEqual("browser-otp", json.loads(data["backoffice.settings.json"])["browserFlow"])
+        self.assertEqual({"requirement": "DISABLED"}, json.loads(data["backoffice.otp-form.json"]))
+        self.assertEqual("DISABLED", otp_form(data)["requirement"])
+        self.assertNotIn("shop.otp-form.json", data)
 
     def test_the_clients_get_their_addresses_from_the_domain_and_the_store_its_secret(self):
         for case, store, admin in (
@@ -177,7 +194,7 @@ class RealmSettingsTest(unittest.TestCase):
             )
             self.assertEqual(
                 {"shop.json", "backoffice.json", "shop.settings.json", "backoffice.settings.json", "shop.client.store.json",
-                 "backoffice.client.admin.json"},
+                 "backoffice.client.admin.json", "backoffice.otp-form.json"},
                 set(data),
                 case,
             )

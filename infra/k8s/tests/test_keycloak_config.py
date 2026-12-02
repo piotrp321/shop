@@ -37,8 +37,13 @@ case "$1 $2" in
       case "$arg" in clientId=*) client="${arg#clientId=}" ;; esac
     done
     [ "$client" = "${STUB_MISSING_CLIENT:-}" ] || echo "id-$client" ;;
+  "get authentication/flows/browser-otp/executions") printf '%b' "${STUB_EXECUTIONS-$EXECUTIONS}" ;;
 esac
 """
+
+# The executions of the flow browser-otp as kcadm lists them with --fields id,providerId,priority (the subflow has no
+# providerId).
+EXECUTIONS = "ex-cookie,auth-cookie,10\\nex-forms,,20\\nex-otp,auth-otp-form,20\\nex-password,auth-username-password-form,10\\n"
 
 ADMIN_PASSWORD = 'admin-"pass\\word'
 STORE_SECRET = 'store-"secret\\$x'
@@ -58,11 +63,11 @@ def realm_files(case):
 
 
 class KeycloakConfigTest(unittest.TestCase):
-    def run_job(self, realms="master", case="ci", **env):
+    def run_job(self, realms="master", case="ci", files=None, **env):
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
             (root / "realms").mkdir()
-            for key, text in realm_files(case).items():
+            for key, text in (realm_files(case) | (files or {})).items():
                 (root / "realms" / key).write_text(text)
             kcadm = root / "kcadm.sh"
             kcadm.write_text(KCADM)
@@ -80,6 +85,7 @@ class KeycloakConfigTest(unittest.TestCase):
                 "KC_BOOTSTRAP_ADMIN_USERNAME": "admin",
                 "KC_BOOTSTRAP_ADMIN_PASSWORD": ADMIN_PASSWORD,
                 "STORE_CLIENT_SECRET": STORE_SECRET,
+                "EXECUTIONS": EXECUTIONS,
                 **env,
             }
             result = subprocess.run(["sh", str(SCRIPT)], env=variables, capture_output=True, text=True)
@@ -137,8 +143,10 @@ class KeycloakConfigTest(unittest.TestCase):
             store = json.loads(files["shop.client.store.json"]) | {"secret": STORE_SECRET}
             self.assertEqual(store, self.body(bodies, "update clients/id-store -r shop "), realms)
             self.assertEqual(json.loads(files["backoffice.client.admin.json"]), self.body(bodies, "update clients/id-admin -r backoffice "))
+            # The execution of a flow has no --merge (its read is the list of the flow): the body has the id, the
+            # requirement and the priority it keeps (test_the_otp_form_of_browser_otp_...).
             for call in calls:
-                if call.startswith("update "):
+                if call.startswith("update ") and not call.startswith("update authentication/flows/browser-otp/executions "):
                     self.assertIn("--merge", call.split(), call)
             # The values of a realm are set after it is created or its missing resources are added.
             made = [i for i, call in enumerate(calls) if call.startswith(("create realms", "create partialImport"))]
@@ -191,9 +199,40 @@ class KeycloakConfigTest(unittest.TestCase):
                 self.assertNotIn("OVERWRITE", call)
 
     def test_a_failing_call_fails_the_job(self):
-        for failing in ("partialImport", "update realms/shop", "update clients/id-store", "config credentials"):
+        for failing in ("partialImport", "update realms/shop", "update clients/id-store", "config credentials",
+                        "get authentication/flows", "update authentication/flows"):
             result, _, _, _ = self.run_job(realms="master,shop,backoffice", STUB_FAIL=failing)
             self.assertNotEqual(0, result.returncode, failing)
+
+    def test_the_otp_form_of_browser_otp_gets_the_requirement_of_the_mode_on_every_run_and_keeps_its_priority(self):
+        for case, requirement in (("ci", "REQUIRED"), ("ci-otp-conditional", "REQUIRED"), ("ci-otp-off", "DISABLED")):
+            for realms in ("master", "master,shop,backoffice"):
+                result, calls, bodies, _ = self.run_job(realms=realms, case=case)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(
+                    {"id": "ex-otp", "requirement": requirement, "priority": 20},
+                    self.body(bodies, "update authentication/flows/browser-otp/executions -r backoffice -f -"),
+                    f"{case} {realms}",
+                )
+                self.assertFalse([call for call in calls if "authentication/flows" in call and "-r shop" in call], case)
+                self.assertIn(f"the OTP form of the flow browser-otp is {requirement}", result.stdout)
+        # Keycloak sets the priority of the update too: the one it has stays, whatever it is.
+        executions = "ex-otp,auth-otp-form,35\\nex-password,auth-username-password-form,10\\n"
+        _, _, bodies, _ = self.run_job(realms="master,shop,backoffice", STUB_EXECUTIONS=executions)
+        self.assertEqual(35, self.body(bodies, "update authentication/flows/browser-otp/executions")["priority"])
+
+    def test_a_flow_browser_otp_without_the_otp_form_fails_the_job(self):
+        result, calls, _, _ = self.run_job(realms="master,shop,backoffice", STUB_EXECUTIONS="ex-cookie,auth-cookie,10\\n")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("has no OTP form", result.stderr)
+        self.assertFalse([call for call in calls if call.startswith("update authentication")])
+
+    def test_an_otp_form_file_without_a_known_requirement_stops_before_any_change(self):
+        for text in ('{"requirement": "OPTIONAL"}', '{"requirement": ""}', "{}", '{"requirement": "REQUIRED", "x": 1}'):
+            result, calls, _, _ = self.run_job(realms="master,shop,backoffice", files={"backoffice.otp-form.json": text})
+            self.assertNotEqual(0, result.returncode, text)
+            self.assertIn("backoffice.otp-form.json", result.stderr, text)
+            self.assertEqual([], [call for call in calls if call.startswith(("update ", "create "))], text)
 
     def test_a_client_of_the_file_missing_in_keycloak_fails_the_job(self):
         result, _, _, _ = self.run_job(realms="master,shop,backoffice", STUB_MISSING_CLIENT="store")

@@ -807,9 +807,10 @@
           "type": "string",
           "enum": [
             "required",
-            "conditional"
+            "conditional",
+            "off"
           ],
-          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up."
+          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
         }
       }
     },

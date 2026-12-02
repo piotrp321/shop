@@ -4,7 +4,8 @@
 #   1. a realm that does not exist is created from <realm>.json; in an existing one, partialImport with
 #      ifResourceExists=SKIP adds the clients, roles and groups that are missing and leaves the existing ones as they are;
 #   2. then, on every run, the values of the configuration are set: <realm>.settings.json (registration, e-mail
-#      verification, password policy, SMTP) and <realm>.client.<clientId>.json (addresses of the domain, the secret of the store).
+#      verification, password policy, SMTP, the login flow), <realm>.client.<clientId>.json (addresses of the domain, the
+#      secret of the store) and <realm>.otp-form.json (the requirement of the OTP form of the flow browser-otp).
 # Nothing is ever deleted: no user, password or resource. The secrets (the password of the administrator, the secret of
 # the store client, the SMTP login and key) are never arguments of a command and never printed: the bodies go to kcadm
 # on its standard input (-f -) and the password in KC_CLI_PASSWORD.
@@ -67,9 +68,24 @@ with_secrets() {
   printf '%s' "$text"
 }
 
+# otp_requirement <file>: the requirement of <realm>.otp-form.json, REQUIRED or DISABLED; anything else stops the job.
+otp_requirement() {
+  value="$(tr -d ' \n' < "$1")"
+  value="${value#'{"requirement":"'}"
+  value="${value%'"}'}"
+  case "$value" in
+    REQUIRED | DISABLED) printf '%s' "$value" ;;
+    *) echo "keycloak-config: $1 has no requirement REQUIRED or DISABLED" >&2; return 1 ;;
+  esac
+}
+
 # Every body is prepared before the first change, so a missing secret changes nothing.
 for file in "$realms_dir"/*.json; do
   with_secrets "$file" > "$work/${file##*/}"
+done
+for file in "$work"/*.otp-form.json; do
+  [ -e "$file" ] || continue
+  otp_requirement "$file" > /dev/null
 done
 
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server "$server" --realm master \
@@ -105,6 +121,19 @@ for realm in shop backoffice; do
     "$kcadm" update "clients/$id" -r "$realm" --merge -f - < "$file"
     clients="$clients $client"
   done
+  if [ -e "$work/$realm.otp-form.json" ]; then
+    requirement="$(otp_requirement "$work/$realm.otp-form.json")"
+    # The update sets the priority too (0 when missing, which would put the form before the password), so it is kept.
+    execution="$("$kcadm" get authentication/flows/browser-otp/executions -r "$realm" --fields id,providerId,priority \
+      --format csv --noquotes | sed -n 's/^\([^,]*\),auth-otp-form,\([0-9][0-9]*\)$/\1 \2/p')"
+    if [ -z "$execution" ]; then
+      echo "keycloak-config: the flow browser-otp of the realm $realm has no OTP form" >&2
+      exit 1
+    fi
+    printf '{"id":"%s","requirement":"%s","priority":%s}' "${execution% *}" "$requirement" "${execution#* }" \
+      | "$kcadm" update authentication/flows/browser-otp/executions -r "$realm" -f -
+    echo "keycloak-config: realm $realm: the OTP form of the flow browser-otp is $requirement"
+  fi
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"
 done
 echo "keycloak-config: done"

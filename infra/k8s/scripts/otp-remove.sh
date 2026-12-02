@@ -1,8 +1,8 @@
 #!/bin/sh
 # TOTP off for one account of the panel, for tests and measurements: `make -C infra/k8s otp-remove LOGIN=<login>`. Says
 # what it will do and goes on only after the word `tak` on the standard input; then runs otp-remove-keycloak.sh in the
-# Keycloak container (kubectl exec), which removes the OTP credentials of the user in the realm backoffice. It refuses
-# without changes unless the chart has keycloak.backofficeOtp: conditional.
+# Keycloak container (kubectl exec), which removes the pending action CONFIGURE_TOTP and the OTP credentials of the user in
+# the realm backoffice. It refuses without changes unless the chart has keycloak.backofficeOtp: conditional or off.
 #
 # Usage: otp-remove.sh <login>
 # Environment: KUBE_DIR (required: the directory with the kubeconfig `config` of the cluster), KUBE_NETWORK (the Docker
@@ -38,8 +38,9 @@ fi
 
 cat <<EOT
 otp-remove: in the Keycloak of the namespace $namespace of the cluster of $KUBE_DIR/config:
-  - removes the OTP credentials of the user $login of the realm backoffice: the account then logs in with the password only;
-  - refuses without changes unless the realm has the login flow of keycloak.backofficeOtp: conditional.
+  - removes the pending action CONFIGURE_TOTP (other required actions stay) and the OTP credentials of the user $login
+    of the realm backoffice: the account then logs in with the password only;
+  - refuses without changes unless the realm has keycloak.backofficeOtp: conditional or off.
   TOTP comes back with keycloak.backofficeOtp: required (set up at the next login of the account).
 EOT
 printf 'otp-remove: type tak to go on: '

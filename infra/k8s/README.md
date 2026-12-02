@@ -548,19 +548,27 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
 stanu domyślnego.
 
-1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): `keycloak.backofficeOtp: conditional` w
-   `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia realmowi
-   `backoffice` wbudowany przepływ `browser`: TOTP podaje tylko konto, które ma je skonfigurowane. Powrót: wartość
-   `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto bez TOTP musi je skonfigurować.
+1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): wartość `keycloak.backofficeOtp` w
+   `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia ją przy każdym
+   uruchomieniu: `off` wyłącza formularz OTP przepływu `browser-otp`, więc żadne konto nie podaje kodu, a poświadczenia
+   OTP kont zostają; `conditional` ustawia wbudowany przepływ `browser`: kod podaje tylko konto, które ma TOTP. Powrót:
+   wartość `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto podaje kod, a konto bez TOTP musi je
+   skonfigurować.
 2. TOTP jednego konta (**zgoda użytkownika**, która nazywa login i host): `make -C infra/k8s otp-remove LOGIN=<login>
-   KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta, które potem loguje się samym hasłem. Przy `required` odmawia bez
-   zmian (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP
-   konfiguruje je przy następnym logowaniu.
+   KUBE_DIR="$KUBE_DIR"` zdejmuje oczekującą akcję `CONFIGURE_TOTP` (inne wymagane akcje zostają) i usuwa poświadczenia
+   OTP konta, które potem loguje się samym hasłem. Potrzebne przy `conditional` dla konta z TOTP, a przy `off` tylko dla
+   konta z oczekującym `CONFIGURE_TOTP`, które wymusza konfigurację w każdym trybie. Przy `required` odmawia bez zmian
+   (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP konfiguruje
+   je przy następnym logowaniu.
 3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
    aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
    i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
    aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
    w oknie prywatnym pokazuje logowanie Access (6.).
+4. Sesje testowe (**agent** albo **użytkownik**, ten, kto się logował): powrót do `required` nie kończy sesji zalogowanych
+   bez kodu. Po wdrożeniu powrotu każdą z nich kończy „Wyloguj” w panelu (kończy też sesję SSO Keycloaka), a w skryptach
+   i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min
+   bezczynności, najpóźniej po 8 h, a wydany token dostępu działa do swojego wygaśnięcia.
 
 ## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
 
