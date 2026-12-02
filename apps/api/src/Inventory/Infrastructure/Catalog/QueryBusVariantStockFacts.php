@@ -8,7 +8,6 @@ use App\Catalog\Application\Port\VariantStockFacts;
 use App\Inventory\Application\Query\GetStockLevels;
 use App\Inventory\Application\Query\StockLevel;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -32,14 +31,7 @@ final class QueryBusVariantStockFacts implements VariantStockFacts
             return [];
         }
 
-        try {
-            $levels = $this->handle(new GetStockLevels($variantIds));
-        } catch (HandlerFailedException $failure) {
-            // The bus wraps what the handler threw.
-            $wrapped = $failure->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-        }
+        $levels = $this->handle(new GetStockLevels($variantIds));
         \assert(\is_array($levels));
 
         $inUse = [];

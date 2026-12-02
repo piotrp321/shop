@@ -5,21 +5,27 @@ framework:
 
         # The correlation id middleware comes first among ours: the transaction runs under the identifier of the
         # message (spec: docs/features/hardening/spec.md, "Correlation ID").
+        # unwrap_exceptions: a dispatch by the application throws the exception of the failing handler; a message
+        # received by a worker still fails with HandlerFailedException, which its retries and `failed` rely on.
         buses:
             command.bus:
+                unwrap_exceptions: true
                 middleware:
                     - App\Shared\Infrastructure\Observability\CorrelationIdMiddleware
                     - doctrine_transaction
             query.bus:
+                unwrap_exceptions: true
                 middleware:
                     - App\Shared\Infrastructure\Observability\CorrelationIdMiddleware
             # Without doctrine_transaction: the handlers of the full rebuild of the search index (a batch, its
             # finalization) wait seconds to minutes for Elasticsearch, which no transaction may span; their short
             # writes to the database are explicit transactions (docs/features/async-indexing/spec.md, "Szyna").
             indexing.bus:
+                unwrap_exceptions: true
                 middleware:
                     - App\Shared\Infrastructure\Observability\CorrelationIdMiddleware
             event.bus:
+                unwrap_exceptions: true
                 middleware:
                     - App\Shared\Infrastructure\Observability\CorrelationIdMiddleware
                 # An event may have no subscriber yet; that is not an error.

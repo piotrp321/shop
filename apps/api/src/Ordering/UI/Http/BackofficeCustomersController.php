@@ -15,7 +15,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -72,14 +71,9 @@ final class BackofficeCustomersController
         try {
             /** @var BackofficeCustomerList $list */
             $list = $this->handle(new ListBackofficeCustomers($q, $sort, $after, $query->pageSize() ?? ListBackofficeCustomers::DEFAULT_PER_PAGE));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; a cursor nobody issued (for this sort) is a bad parameter, a 400.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof InvalidBackofficeCustomerCursor) {
-                throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeCustomerListQuery::BAD_CURSOR, null, [], $query, 'after', $after)]));
-            }
-
-            throw $failure;
+        } catch (InvalidBackofficeCustomerCursor) {
+            // A cursor nobody issued (for this sort) is a bad parameter, a 400.
+            throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeCustomerListQuery::BAD_CURSOR, null, [], $query, 'after', $after)]));
         }
 
         $response = new JsonResponse(BackofficeCustomerListResponse::of($list));

@@ -198,7 +198,7 @@ panelu, eksportów, generatora, indeksowania ani zadań asynchronicznych i nie o
   transakcję dłużej niż `lock_timeout` migracji.
 - Przerwana instrukcja (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5` i komunikatem po polsku w formacie błędów API
   (`detail`: „Zapytanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie za chwilę."); także gdy wyjątek jest
-  opakowany (`HandlerFailedException`, `previous`). Transakcja bezczynna dłużej niż limit traci połączenie i blokady
+  w łańcuchu `previous`. Transakcja bezczynna dłużej niż limit traci połączenie i blokady
   (następna instrukcja dostaje błąd połączenia).
 
 **Inwentarz tras HTTP.** Wyjątek (90 s) dostaje trasa, której zapytanie ma koszt rosnący z rozmiarem tabeli (pełny skan,

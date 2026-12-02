@@ -172,7 +172,7 @@ płatności demo.
   `outdated_index` i `error`. Pozostałe 5xx bez zmian (trwały błąd indeksu listingu: 500 i zdarzenie Sentry).
 - Zdarzenie `search_unavailable` (listing i lista panelu, która wróciła do bazy z odpowiedzią 200) ma własny kanał logu
   `search_availability`, w `prod` zapisywany zawsze, poza buforem `fingers_crossed`. Framework loguje wyjątek
-  `TryAgainLater` (także opakowany przez szynę) na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
+  `TryAgainLater` na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
   odrzuconym żądaniem.
 
 ### R2a. Limit czasu Redisa limiterów (D15)

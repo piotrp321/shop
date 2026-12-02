@@ -6,8 +6,6 @@ namespace App\Tests\Support\Security;
 
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\AsController;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
@@ -54,11 +52,5 @@ final class TestSecurityController
     public function wrappedAccessDenied(): Response
     {
         throw new \RuntimeException('secret detail', 0, new AccessDeniedException('secret detail'));
-    }
-
-    #[Route('/_test/security/handler-authentication', methods: ['GET'])]
-    public function handlerAuthentication(): Response
-    {
-        throw new HandlerFailedException(new Envelope(new \stdClass()), [new AuthenticationException('secret detail')]);
     }
 }

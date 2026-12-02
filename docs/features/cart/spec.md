@@ -347,7 +347,7 @@ Porty (`Cart_Application/Port`) i adaptery (`Cart_Infrastructure`):
 | `ExpiredCarts::purgeBatch(now, limit)` | `DbalExpiredCarts` | usunięcie partii DBAL |
 | `Clock::now()` | `SystemClock` | |
 
-Adaptery zapytań nie wołają magistrali bez id i przekazują przyczynę błędu opakowanego przez magistralę (np. utracone
+Adaptery zapytań nie wołają magistrali bez id i przekazują błąd magistrali bez zmian (np. utracone
 połączenie). `QueryBusCartPrices` pomija cenę w walucie innej niż `PLN` (jak brak ceny), `QueryBusStockAvailability`
 obcina ujemną dostępność do 0.
 
