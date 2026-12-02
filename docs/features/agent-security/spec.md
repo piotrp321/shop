@@ -92,7 +92,7 @@ ani konto użytkownika nie są aktorem bypass w żadnym z nich:
 | `main.json` | `~DEFAULT_BRANCH` | `deletion`, `non_fast_forward` | brak |
 | `main-merge.json` | jak `main` | `pull_request` i `required_status_checks` (`checks`, `e2e`) | GitHub App workflowu `merge-override` (`Integration`), tryb `pull_request` |
 | `develop.json` | `refs/heads/develop` | `deletion`, `non_fast_forward` | brak |
-| `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, gałąź aktualna) | brak |
+| `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, bez wymogu aktualnej gałęzi) | brak |
 | `epic.json` | `refs/heads/epic/*` | `deletion`, `non_fast_forward` | brak |
 | `epic-merge.json` | `refs/heads/epic/*` | `pull_request` (squash albo merge commit), bez wymaganych checków (epik jest weryfikowany lokalnie i przy wejściu do `develop`) | brak |
 
