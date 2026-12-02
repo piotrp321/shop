@@ -556,11 +556,12 @@ test.describe("the buyer changed in another tab", () => {
     const placed = lost.answer;
     if (placed?.redirectUrl == null) throw new Error("the lost attempt placed no order with a payment to decide");
 
-    // A reload shows the same attempt, the form locked, with the cart already ordered.
+    // A reload shows the same attempt over the cart the order emptied, so there is no form to order from again.
     await page.reload();
     await expect(orderMessage(page)).toContainText(UNCERTAIN_RESULT);
     await expect(orderMessage(page)).toContainText("„Zacznij od nowa” zaczyna nowe zamówienie");
-    await expect(page.getByLabel("Telefon")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByText("Twój koszyk jest pusty.")).toBeVisible();
+    await expect(orderButton(page)).toHaveCount(0);
 
     // The retry sends the same request with the same key: the API answers the order it placed, with its payment.
     await orderMessage(page).getByRole("button", { name: "Spróbuj ponownie" }).click();
