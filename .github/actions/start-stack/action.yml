@@ -1,0 +1,94 @@
+# The start of the compose stack for the `e2e-shard` job of ci.yml and the job of store-checks.yml: the service images, the
+# app images, the lock file dates, the stack in the background. The caller checks out first and waits for the stack
+# (`background.sh wait stack`). It never touches the registry: ci.yml pulls the prebuilt images in the background
+# (`image-api`, `image-store`, `image-admin`) and this action only waits for them (`prebuilt`), so store-checks.yml, which
+# gates a deployment, builds every app image from the GitHub Actions cache.
+name: Start the stack
+description: Pulls the service images, supplies the app images and starts the compose stack in the background.
+
+inputs:
+  prebuilt:
+    description: Whether the caller started the pulls of the prebuilt app images; otherwise every app image is built.
+    default: 'false'
+
+outputs:
+  missing:
+    description: The app images built here, for the caller to push.
+    value: ${{ steps.missing.outputs.apps }}
+
+runs:
+  using: composite
+  steps:
+    # The service images are pulled in the background while the app images are built (compose needs .env.local). The
+    # Elasticsearch image (the official one plus the Polish analysis plugin) is built here too, so `make up` finds it.
+    - name: Pull the service images in the background
+      shell: bash
+      run: |
+        sh infra/scripts/init-env.sh
+        sh .github/scripts/background.sh start pull sh -c \
+        'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch'
+
+    # An image that is not prebuilt is built from the GitHub Actions cache that the `apps` part of `checks-part` writes (same
+    # contexts, targets and scopes), so `make up` finds the images. The workers run the api image, hence the tag `shop-worker`.
+    - name: Wait for the prebuilt images
+      id: missing
+      shell: bash
+      env:
+        PREBUILT: ${{ inputs.prebuilt }}
+      run: |
+        missing=
+        for image in api store admin; do
+          if [ "$PREBUILT" = true ]; then
+            sh .github/scripts/background.sh wait "image-$image" || missing="$missing $image"
+          else
+            missing="$missing $image"
+          fi
+        done
+        echo "apps=$missing" | tee -a "$GITHUB_OUTPUT"
+
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      if: steps.missing.outputs.apps != ''
+
+    - name: Build api and worker image
+      if: contains(steps.missing.outputs.apps, 'api')
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: apps/api
+        target: dev
+        tags: |
+          shop-api
+          shop-worker
+        load: true
+        cache-from: type=gha,scope=api
+
+    - name: Build store image
+      if: contains(steps.missing.outputs.apps, 'store')
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: apps/store
+        tags: shop-store
+        load: true
+        cache-from: type=gha,scope=store
+
+    - name: Build admin image
+      if: contains(steps.missing.outputs.apps, 'admin')
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      with:
+        context: apps/admin
+        tags: shop-admin
+        load: true
+        cache-from: type=gha,scope=admin
+
+    # The store and admin images carry node_modules installed from these lock files; their containers run `npm ci` only when
+    # package-lock.json is newer than that install, and the checkout is always newer than a cached layer: an old date keeps
+    # the install from the image.
+    - name: Date the front lock files before the image install
+      shell: bash
+      run: touch -d '2000-01-01T00:00:00Z' apps/store/package-lock.json apps/admin/package-lock.json
+
+    # Every service, the migrations and the workers (`exec` needs -T), in the background while the caller builds the e2e image.
+    - name: Start the stack in the background
+      shell: bash
+      run: >-
+        sh .github/scripts/background.sh start stack sh -c
+        'sh .github/scripts/background.sh wait pull && make up RUN="docker compose exec -T"'

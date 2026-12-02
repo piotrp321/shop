@@ -171,7 +171,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   `gh workflow run ci.yml --ref <gałąź>`. Zakres liczy `.github/scripts/scope.sh` (PR względem bazy, push na `main`
   według dodanych commitów, błąd skryptu: pełne CI; PR z `promote/*` zawsze pełny): zmiana tylko dokumentacji, narzędzi
   repo albo `infra/k8s` uruchamia część CI, a `make -C infra/k8s check` biegnie w CI tylko przy zmianie w
-  `infra/k8s/**`, `.github/workflows/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
+  `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
   w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy generatora danych demo (`demo-data.yml`) biegną tylko
   przed wdrożeniem (blokują je) i na żądanie, standardowe CI ma ich smoke, a `make -C infra/k8s generate` wymaga ich
   zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie) (`deploy.yml`). Push na `main`, którego

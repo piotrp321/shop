@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import unittest
 
-from support import RENDER
+from support import RENDER, REPO
 
 workflow = json.loads((RENDER / "workflows" / "ci.yml.json").read_text())
 # The gates `checks`, `e2e` and `quick` are never skipped by a level: they run in every run that is not cancelled and either
@@ -105,6 +105,11 @@ class CiWorkflow(unittest.TestCase):
             text = (RENDER / "workflows" / f"{gate}.json").read_text()
             self.assertNotIn("GHCR_PULL", text, gate)
             self.assertNotIn("ghcr-image.sh pull", text, gate)
+        # The stack start shared with store-checks.yml waits for prebuilt images only when the caller pulled them.
+        action = (REPO / ".github/actions/start-stack/action.yml").read_text()
+        self.assertNotIn("GHCR_PULL", action)
+        self.assertNotIn("ghcr-image.sh pull", action)
+        self.assertNotIn("prebuilt", (RENDER / "workflows" / "store-checks.yml.json").read_text())
 
 
 

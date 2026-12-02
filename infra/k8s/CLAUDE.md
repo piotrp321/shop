@@ -15,7 +15,7 @@ serwera” i „Smoke test i check”).
   `make -C infra/k8s check` (każdy klucz z `init-env.sh` jest w szablonie sekretu, obrazy usług bez naszego kodu mają
   tag jak w compose i digest, Elasticsearch to obraz z `infra/elasticsearch/Dockerfile` jak w compose) i test dymny;
   nowej zmiennej z wartością domyślną ani zmiany istniejącego klienta realmu żaden z nich nie wyłapie. `check` biegnie
-  w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`
+  w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`
   (`.github/scripts/scope.sh --k8s`), zawsze przed wdrożeniem z `main` (job `k8s-check` w `deploy.yml`, którego wymaga
   `deploy`) i lokalnie w głównym `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc
   lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`); zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka

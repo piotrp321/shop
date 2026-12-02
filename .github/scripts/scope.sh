@@ -10,7 +10,7 @@
 # Any error prints `full` with a ::warning::, so it can only cost a full CI run.
 #
 # With --k8s it answers instead whether the change touches infra/k8s, the workflows or the compose file at all (any file
-# under infra/k8s/ or .github/workflows/, also documentation, or infra/docker-compose.yml, on either side of a move):
+# under infra/k8s/, .github/workflows/ or .github/actions/, also documentation, or infra/docker-compose.yml, on either side of a move):
 # `yes` or `no`. In the full CI it decides whether `make -C infra/k8s check` runs, which holds the only tests of the
 # workflows (actionlint, secrets only in main-only environments, no deletion of package versions) and the test that the
 # image tags of the chart equal those of the compose file (so an image bump of Dependabot in compose fails its own PR
@@ -49,7 +49,7 @@ if [ "$mode" = k8s ]; then
     if echo "$files" | {
         while IFS= read -r file; do
             case "$file" in
-                infra/k8s/* | '"infra/k8s/'* | .github/workflows/* | '".github/workflows/'*) exit 1 ;;
+                infra/k8s/* | '"infra/k8s/'* | .github/workflows/* | '".github/workflows/'* | .github/actions/* | '".github/actions/'*) exit 1 ;;
                 infra/docker-compose.yml | '"infra/docker-compose.yml'*) exit 1 ;;
             esac
         done

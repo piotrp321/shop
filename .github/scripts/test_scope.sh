@@ -257,6 +257,12 @@ expect_k8s "a new workflow mixed with app code" yes
 new_repo q-workflow-control; mkdir -p "$repo/.github/workflows"; printf x > "$repo/.github/workflows/a$(printf '\t')b.yml"; change
 expect_k8s "a workflow with a control character in its name (git quotes the path)" yes
 
+new_repo q-action; change .github/actions/start-stack/action.yml
+expect_k8s "a composite action of the workflows only" yes
+
+new_repo q-action-control; mkdir -p "$repo/.github/actions/a$(printf '\t')b"; printf x > "$repo/.github/actions/a$(printf '\t')b/action.yml"; change
+expect_k8s "a composite action with a control character in its name (git quotes the path)" yes
+
 new_repo q-workflow-like; change .github/scripts/scope.sh .github/workflows-old/a.yml x/.github/workflows/a.yml
 expect_k8s "CI scripts and paths that only look like the workflows" no
 

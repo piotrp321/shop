@@ -9,7 +9,6 @@
 # Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
 # It never pulls the CI images from the registry, where any run of the repository can push a tag (it gates a deployment;
 # .github/scripts/ghcr-image.sh, GHCR_PULL): the app images are built in the job from the GitHub Actions cache of the CI.
-# The setup repeats the start of the stack of the `e2e-shard` job of ci.yml; a change of the one belongs in the other.
 name: Store checks
 
 on:
@@ -33,42 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Pull the service images in the background
-        run: |
-          sh infra/scripts/init-env.sh
-          sh .github/scripts/background.sh start pull sh -c \
-          'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch'
-
-      # The app images are built from the GitHub Actions cache of the CI (same contexts, targets and scopes as the e2e-shard
-      # job of ci.yml), so `make up` and the e2e target find every image.
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build api and worker image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/api
-          target: dev
-          tags: |
-            shop-api
-            shop-worker
-          load: true
-          cache-from: type=gha,scope=api
-
-      - name: Build store image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/store
-          tags: shop-store
-          load: true
-          cache-from: type=gha,scope=store
-
-      - name: Build admin image
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/admin
-          tags: shop-admin
-          load: true
-          cache-from: type=gha,scope=admin
+      # The service images, the app images (all built from the GitHub Actions cache of the CI: same contexts, targets and
+      # scopes as the e2e-shard job of ci.yml) and the stack in the background, as in ci.yml (.github/actions/start-stack).
+      - uses: ./.github/actions/start-stack
 
       - name: Build e2e image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
@@ -78,14 +44,8 @@ jobs:
           load: true
           cache-from: type=gha,scope=e2e
 
-      # The images carry node_modules installed from the lock files; an old date keeps the install from the image.
-      - name: Date the front lock files before the image install
-        run: touch -d '2000-01-01T00:00:00Z' apps/store/package-lock.json apps/admin/package-lock.json
-
-      - name: Start the stack
-        run: |
-          sh .github/scripts/background.sh wait pull
-          make up RUN="docker compose exec -T"
+      - name: Wait for the stack
+        run: sh .github/scripts/background.sh wait stack
 
       - name: Seed demo data
         run: make seed RUN="docker compose exec -T"

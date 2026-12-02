@@ -105,7 +105,7 @@ zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera si
 
 **D8. Poza standardowym CI, przed wdrożeniem i na żądanie:** pełne testy generatora danych demo (`demo-data.yml`;
 standardowe CI ma ich smoke) oraz Lighthouse i kontrola pamięci ISR (`store-checks.yml`). `make -C infra/k8s check`
-biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`, a przed
+biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`, a przed
 wdrożeniem zawsze.
 
 ## Promocja
