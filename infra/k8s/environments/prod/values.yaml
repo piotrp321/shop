@@ -138,6 +138,11 @@ keycloak:
   # E-mail verification, password reset and create-admin go out through Brevo.
   mail: brevo
 
+# Two replicas of store (the catalog): one that is busy or restarted is not every page of the catalog; they share the ISR cache in the
+# cache Redis (docs/features/product-page/spec.md, "Cache ISR").
+store:
+  replicas: 2
+
 # Requests and limits: the rule is in the header; the sources of the numbers are the report, 5.1, 5.4, 9 and 10. The requests of the CPU
 # are the usual use, not the peak (Elasticsearch took up to 2.2 cores under the load of PERF-2 B): a weight, so that the steady pods, the
 # CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU.
@@ -145,6 +150,8 @@ resources:
   postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 5Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
+  # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
+  redisCache: { requests: { cpu: 50m, memory: 320Mi }, limits: { memory: 384Mi } }
   elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
@@ -164,8 +171,9 @@ resources:
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
-  # The CPU of the one store (500m) is split between the two: the CPU of the node has no room for more in the deployment of wave 1.
-  store: { requests: { cpu: 400m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  # The CPU of the one store (500m) is split between them: store-checkout 100m, and 200m for each of the two replicas of store (store.replicas),
+  # so that the two take what the one took; the CPU of the node has no room for more in the deployment of wave 1.
+  store: { requests: { cpu: 200m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.

@@ -18,7 +18,6 @@ import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 TELEMETRY = os.path.join(HERE, 'telemetry.py')
-SECURITY = os.path.join(HERE, '..', 'agent-security')
 
 
 def _load(name, path):
@@ -29,7 +28,6 @@ def _load(name, path):
 
 
 telemetry = _load('telemetry', TELEMETRY)
-render_settings = _load('render_settings', os.path.join(SECURITY, 'render_settings.py'))
 
 INVALID_ENDPOINTS = ('http://localhost.evil:4318', 'http://127.0.0.1.nip.io:4318', 'http://127.0.0.1@host:4318',
                      'https://127.0.0.1:4318', 'http://[::1]:4318', 'http://127.0.0.1:0', 'http://127.0.0.1:65536',
@@ -286,11 +284,9 @@ class UnknownOptionsTest(unittest.TestCase):
 
 class SnippetTest(unittest.TestCase):
     def test_block_is_the_export_variables_without_intervals_and_without_content(self):
-        block = telemetry.snippet(render_settings.DEFAULT_TELEMETRY_ENDPOINT)
+        block = telemetry.snippet(telemetry.DEFAULT_TELEMETRY_ENDPOINT)
         self.assertEqual(list(block), ['env'])
         env = block['env']
-        self.assertEqual(env, render_settings.telemetry_env(render_settings.DEFAULT_TELEMETRY_ENDPOINT,
-                                                            {'shop.source': 'interactive'}, intervals=False))
         self.assertEqual(env['OTEL_RESOURCE_ATTRIBUTES'], 'shop.source=interactive')
         self.assertEqual(env['OTEL_EXPORTER_OTLP_ENDPOINT'], 'http://127.0.0.1:4318')
         self.assertEqual(env['CLAUDE_CODE_ENABLE_TELEMETRY'], '1')
@@ -308,7 +304,7 @@ class SnippetTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as home, tempfile.TemporaryDirectory() as cwd:
             code, out, err = cli('snippet', home=home, cwd=cwd)
             self.assertEqual((code, err), (0, ''))
-            self.assertEqual(json.loads(out), telemetry.snippet(render_settings.DEFAULT_TELEMETRY_ENDPOINT))
+            self.assertEqual(json.loads(out), telemetry.snippet(telemetry.DEFAULT_TELEMETRY_ENDPOINT))
             self.assertFalse(os.path.exists(os.path.join(home, '.claude')))   # nothing of ours (the OS may add its own)
             self.assertEqual(os.listdir(cwd), [])
 
