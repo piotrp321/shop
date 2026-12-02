@@ -1,16 +1,16 @@
-import { revalidateTag } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextCacheTagOf } from "@/catalog/isr-tags";
+import { revalidateSharedCache } from "../../../cache-handler.mjs";
 import { POST } from "./route";
 
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+vi.mock("../../../cache-handler.mjs", () => ({ revalidateSharedCache: vi.fn() }));
 
 const SECRET = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 const LIMIT = 32 * 1024;
 const encoder = new TextEncoder();
 
 beforeEach(() => {
-  vi.mocked(revalidateTag).mockReset();
+  vi.mocked(revalidateSharedCache).mockReset().mockResolvedValue(undefined);
   vi.stubEnv("STORE_REVALIDATE_SECRET", SECRET);
 });
 
@@ -51,7 +51,7 @@ function stream(text: string, onPull: () => void = () => {}) {
 async function expectTooLarge(response: Response) {
   expect(response.status).toBe(413);
   expect(await response.json()).toEqual({ detail: "Treść żądania jest za duża." });
-  expect(revalidateTag).not.toHaveBeenCalled();
+  expect(revalidateSharedCache).not.toHaveBeenCalled();
 }
 
 describe("the limit of the body of /api/revalidate (32 KiB)", () => {
@@ -91,7 +91,7 @@ describe("the limit of the body of /api/revalidate (32 KiB)", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revalidated: 100 });
-    // One call for each different bucket of the 100 names.
-    expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toEqual([...new Set(tags.map(nextCacheTagOf))]);
+    // Each different bucket of the 100 names once, in one revalidation.
+    expect(vi.mocked(revalidateSharedCache).mock.calls).toEqual([[[...new Set(tags.map(nextCacheTagOf))]]]);
   });
 });

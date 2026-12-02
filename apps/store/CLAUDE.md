@@ -99,7 +99,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `store-caching`.
 - Nazwy tagów cache Next.js powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny przyjmowany
   przez `tags`; test typów w `src/api/client.test.ts`). Tag z identyfikatorem encji (id, slug) jest zabroniony: Next
-  trzyma każdy rewalidowany tag w pamięci do restartu procesu, więc taka lista rosłaby bez granicy. Nowy rodzaj tagu
+  trzyma każdy tag rewalidowany przez `revalidateTag` w pamięci do restartu procesu, więc taka lista rosłaby bez
+  granicy. Nowy rodzaj tagu
   dopisuje się do modułu jako stała liczba nazw (jak kubełki produktów). Rzutowania `as NextCacheTag` poza modułem typ
   nie zablokuje: nie używaj go.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
@@ -224,7 +225,9 @@ Klienta API generuje `make api-client` z katalogu głównego.
   w `storefront:cache:purge-all` (koniec `make seed`) z tagiem `catalog`. Przeglądarka jej nie woła.
 - Uwierzytelnienie, treść, odpowiedzi i zamiana tagów treści na tagi cache Next: `docs/features/product-page/spec.md`,
   „Rewalidacja”. `STORE_REVALIDATE_SECRET` pochodzi z `.env.local` i jest porównywany w stałym czasie, bez zdradzania
-  długości (sposób porównania i działanie `expire: 0`: skill `store-caching`).
+  długości (sposób porównania i rewalidacja w cache wspólnym: skill `store-caching`).
+- Odpowiedź 2xx tylko po potwierdzeniu rewalidacji przez cache wspólny; bez potwierdzenia 503, żeby API ponowiło
+  wiadomość. Nie wracaj do `revalidateTag` z `next/cache` w tej trasie: Next wykonuje go po odpowiedzi.
 - Wszystkie odpowiedzi `private, no-store`. Sekret nie trafia do logów.
 
 ## Koszyk

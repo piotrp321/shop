@@ -2,6 +2,8 @@
 // of the store in the cache Redis (REDIS_CACHE_URL), never in the Redis of the sessions and limiters (REDIS_URL): spec
 // docs/features/product-page/spec.md, "Cache ISR". Next.js loads this file in the production server (`cacheHandler` in
 // next.config.ts); a plain module, because Next.js loads it as it is.
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { CacheHandler } from "@fortedigital/nextjs-cache-handler";
 import createRedisHandler from "@fortedigital/nextjs-cache-handler/redis-strings";
 import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
@@ -99,8 +101,8 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
       delete: (key) => bounded("delete", () => redis.delete(key)),
       // The cleanup of expired tags (a scan of the hash) that the library awaits before the first read of the handler.
       prepare: () => bounded("prepare", () => redis.prepare()),
-      // The library swallows a failed revalidation; the log is the one trace of an entry that stays until its time runs
-      // out. A revalidation that ran out of time goes on (its commands are written) and may still reach the cache.
+      // Called by revalidateSharedCache, which rejects with the failure (the library itself would swallow it). A
+      // revalidation that ran out of time goes on (its commands are written) and may still reach the cache.
       async revalidateTag(tag) {
         try {
           await bounded("revalidateTag", () => redis.revalidateTag(tag));
@@ -117,12 +119,42 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
   ];
 }
 
-// Next.js may create the handler more than once in a process; the connection is made once.
+// Next.js may create the handler more than once in a process, and `/api/revalidate` may need it first; the connection is
+// made once.
 const HANDLERS = Symbol.for("shop.store.cacheHandlers");
 
-CacheHandler.onCreation(({ buildId }) => {
+function handlersOfProcess(buildId) {
   globalThis[HANDLERS] ??= { handlers: createCacheHandlers({ env: process.env, phase: process.env.NEXT_PHASE, buildId }) };
   return globalThis[HANDLERS];
-});
+}
+
+/** The build id as the library reads it for Next.js (`<distDir>/BUILD_ID`, `.next` in the directory of the server). */
+async function buildIdOfServer() {
+  try {
+    return await readFile(join(process.cwd(), ".next", "BUILD_ID"), "utf-8");
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Revalidates the tags in the shared cache and resolves only when every handler confirmed every tag, one after another;
+ * rejects with the first failure or timeout (logged by the handler), leaving the rest to the caller's retry. Next.js
+ * would revalidate after the response of the route and the library would swallow a failure, so `/api/revalidate` calls
+ * this instead of `revalidateTag` of `next/cache`. Without a shared cache (the build, `next dev`, no REDIS_CACHE_URL)
+ * there is nothing to revalidate. The handlers are those of the process; a revalidation that comes before Next.js
+ * created them creates them with the same build id.
+ *
+ * @param {string[]} tags tags of the Next.js cache
+ * @param {ReturnType<typeof createCacheHandlers>} [handlers]
+ */
+export async function revalidateSharedCache(tags, handlers) {
+  handlers ??= (globalThis[HANDLERS] ?? handlersOfProcess(await buildIdOfServer())).handlers;
+  for (const tag of tags) {
+    for (const handler of handlers) await handler.revalidateTag(tag);
+  }
+}
+
+CacheHandler.onCreation(({ buildId }) => handlersOfProcess(buildId));
 
 export default CacheHandler;

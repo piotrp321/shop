@@ -71,8 +71,11 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 
 ## Rewalidacja
 
-- `revalidateTag(<tag Next>, { expire: 0 })`: wpis jest wygaszony od razu, więc następne wejście czeka na świeży render
-  zamiast dostać starą stronę (P5). Woła się go raz dla każdej różnej nazwy tagu Next, nie raz na tag z treści.
+- `/api/revalidate` woła `revalidateSharedCache` z `cache-handler.mjs`, nie `revalidateTag` z `next/cache`: Next
+  rewaliduje dopiero po odpowiedzi trasy, a biblioteka handlera połyka błąd, więc rewalidacja utracona przy awarii
+  Redisa cache wyglądałaby na udaną. Funkcja czeka na potwierdzenie handlera (błąd albo limit: 503, API ponawia),
+  raz dla każdej różnej nazwy tagu Next, nie raz na tag z treści. Usunięty wpis daje świeży render przy następnym
+  wejściu (P5).
 - Porównanie sekretu w stałym czasie (zasada: `apps/store/CLAUDE.md`, „Rewalidacja”) idzie przez skróty SHA-256 obu
   wartości i `timingSafeEqual` na buforach równej długości.
 - Nowy rodzaj tagu treści dotyka słownika tagów API, mapowania w `src/catalog/isr-tags.ts` (stała liczba nazw, jak
