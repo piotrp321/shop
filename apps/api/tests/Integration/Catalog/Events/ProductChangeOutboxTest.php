@@ -16,12 +16,11 @@ use App\Catalog\Domain\Product\VariantInUse;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use App\Tests\Support\OriginalImages;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The product commands on the real command bus of the `test_messaging` kernel: each write that raises the version
- * leaves the integration ProductChanged in the outbox (Postgres) in its transaction, and the relay sends it to RabbitMQ
+ * leaves the integration ProductChanged in the outbox (Postgres) in its transaction, and the outbox forwards it to RabbitMQ
  * as the same contract. A request that changes nothing or is refused leaves nothing.
  */
 final class ProductChangeOutboxTest extends MessagingKernelTestCase
@@ -106,9 +105,8 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
         try {
             $this->commandBus()->dispatch($this->edit(1, 'Buty biegowe', [['variantId' => self::BLACK, 'values' => ['czarne'], 'sku' => '', 'ean' => '']]));
             self::fail('Expected VariantInUse.');
-        } catch (HandlerFailedException $e) {
-            self::assertInstanceOf(VariantInUse::class, $e->getPrevious());
-            self::assertSame('Wariant „białe” ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.', $e->getPrevious()->getMessage());
+        } catch (VariantInUse $e) {
+            self::assertSame('Wariant „białe” ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.', $e->getMessage());
         }
 
         self::assertSame(['draft', 1, self::ACTOR, 'buty-biegowe'], $this->row());
@@ -116,7 +114,7 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
         self::assertSame([], $this->outboxEvents());
     }
 
-    public function testTheRelaySendsTheContractToRabbitMq(): void
+    public function testTheOutboxForwardsTheContractToRabbitMq(): void
     {
         $before = time();
         $this->commandBus()->dispatch(new PublishProduct(self::PRODUCT_ID, 1, self::ACTOR));

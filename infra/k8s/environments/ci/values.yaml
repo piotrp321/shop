@@ -95,6 +95,7 @@ keycloak:
 resources:
   postgres: { requests: { cpu: 20m, memory: 128Mi } }
   redis: { requests: { cpu: 10m, memory: 16Mi } }
+  redisCache: { requests: { cpu: 10m, memory: 16Mi } }
   elasticsearch: { requests: { cpu: 100m, memory: 1Gi } }
   rabbitmq: { requests: { cpu: 20m, memory: 128Mi } }
   garage: { requests: { cpu: 10m, memory: 32Mi } }

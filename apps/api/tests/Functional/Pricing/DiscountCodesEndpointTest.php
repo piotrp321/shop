@@ -109,11 +109,17 @@ final class DiscountCodesEndpointTest extends WebTestCase
      * @param list<string> $roles
      */
     #[DataProvider('readersAndOthers')]
-    public function testOtherStaffMayNotChangeCodesAndAreAskedBeforeTheBody(array $roles): void
+    public function testOtherStaffMayNeitherReadNorChangeCodesAndAreAskedBeforeTheBody(array $roles): void
     {
         $id = $this->storedCode();
         $token = TestTokenFactory::staff($roles);
 
+        $this->request('GET', '/api/v1/admin/discount-codes', null, $token);
+        $this->assertProblem(403);
+        $this->request('GET', '/api/v1/admin/discount-codes/'.$id, null, $token);
+        $this->assertProblem(403);
+        $this->request('GET', '/api/v1/admin/discount-codes/'.self::UNKNOWN, null, $token);
+        $this->assertProblem(403);
         $this->request('POST', '/api/v1/admin/discount-codes', '{"garbage"', $token);
         $this->assertProblem(403);
         $this->request('PUT', '/api/v1/admin/discount-codes/'.$id, '{"garbage"', $token);
@@ -127,19 +133,17 @@ final class DiscountCodesEndpointTest extends WebTestCase
     /**
      * @return iterable<string, array{list<string>}>
      */
-    public static function staff(): iterable
+    public static function managers(): iterable
     {
         yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
     }
 
     /**
      * @param list<string> $roles
      */
-    #[DataProvider('staff')]
-    public function testEveryStaffMemberReadsCodes(array $roles): void
+    #[DataProvider('managers')]
+    public function testAdminAndMarketingReadCodes(array $roles): void
     {
         $id = $this->storedCode(['usageLimit' => 10]);
         $this->use($id, 2);

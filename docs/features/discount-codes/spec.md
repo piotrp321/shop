@@ -51,7 +51,7 @@ Decyzje użytkownika (z przygotowania PROMOTIONS #96, opis issue #225):
 | Q2 | Minimum zamówienia porównywane z sumą brutto cen skutecznych (po promocjach, przed rabatem kodu). |
 | Q3 | Tekstu kodu nie da się zmienić, kodu nie da się usunąć (wyłączenie zastępuje usunięcie). Kod przed startem (`planned`, także wyłączony przed startem) zmienia się w całości. Po starcie (`active`, `expired`, także wyłączony po starcie) zmieniają się tylko koniec, `enabled` i limit; limit tylko, gdy kod już go ma, i nie poniżej liczby aktywnych użyć (zdjęcie limitu dozwolone). Rodzaj, wartość, minimum i początek są po starcie stałe. |
 | Q4 | Kod: 3–32 znaki `[A-Z0-9-]`, bez rozróżniania wielkości liter, unikalny na zawsze. Kwota rabatu 1–10 000 zł, minimum do 1 000 000 zł, limit 1–1 000 000, koniec bez maksymalnej długości okresu, początek w przeszłości dozwolony przy tworzeniu. |
-| Q5 | Szczegóły zamówienia w koncie klienta i w panelu: wartości pozycji przed rabatem, linia „Kod X: −Y zł”, sumy po rabacie. Kopię promocji w pozycji pokazuje tylko panel. Panel kodów pokazuje liczbę aktywnych użyć, bez listy zamówień; widzi go każdy pracownik. |
+| Q5 | Szczegóły zamówienia w koncie klienta i w panelu: wartości pozycji przed rabatem, linia „Kod X: −Y zł”, sumy po rabacie. Kopię promocji w pozycji pokazuje tylko panel. Panel kodów pokazuje liczbę aktywnych użyć, bez listy zamówień; widzą go tylko `admin` i `marketing`. |
 | Q6 | Kod odrzucony przy złożeniu: komunikat przy polu, kod zdjęty, podsumowanie wczytane bez kodu, nowy klucz żądania; klient klika ponownie. Sklep nigdy nie składa zamówienia sam na inną kwotę. |
 | Q7 | Rabat procentowy zaokrąglony do 0 gr nie jest stosowany i nie zużywa limitu: kod procentowy ma niejawne minimum `ceil(100 / p)` groszy (najmniejsza suma, przy której `floor(S × p / 100) ≥ 1`), łączone z minimum kodu przez `max`. Poniżej klient dostaje istniejący komunikat „za mała suma” z tą kwotą. |
 
@@ -332,8 +332,8 @@ Komunikaty (D6):
 | `used_up` | `…/discount-code-used-up` | „Ten kod został już wykorzystany.” |
 | `below_minimum` | `…/discount-code-below-minimum` | „Ten kod działa przy zamówieniu od X zł.” (`minimumOrderGross`) |
 
-Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; zmiany: `admin` i `marketing`,
-pozostali 403; odczyt: każdy pracownik):
+Panel (`apps/api/openapi-admin.json`, firewall `backoffice`, `private, no-store`; odczyt i zmiany: `admin`
+i `marketing`, pozostali 403):
 
 | Endpoint | Odpowiedzi |
 |---|---|
@@ -436,7 +436,7 @@ pozostali 403; odczyt: każdy pracownik):
 5. Limit użyć nie jest przekraczany przy równoległych złożeniach; anulowanie nieopłaconego zamówienia zwalnia użycie
    idempotentnie.
 6. Pozycja zamówienia ma kopię promocji (nazwa, procent, cena katalogowa); istniejące zamówienia mają niezmienione kwoty.
-7. Kody zmieniają tylko `admin` i `marketing`; każdy pracownik je widzi; Deptrac bez nowych kierunków.
+7. Kody widzą i zmieniają tylko `admin` i `marketing`; Deptrac bez nowych kierunków.
 8. Po `make seed` działają kody demo.
 9. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `check` i `test` sklepu i panelu oraz `make e2e`.
 

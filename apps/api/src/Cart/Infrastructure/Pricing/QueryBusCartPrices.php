@@ -10,11 +10,9 @@ use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
 use App\Cart\Domain\VariantId;
 use App\Cart\Domain\VariantPromotion;
-use App\Cart\Infrastructure\QueryBusFailure;
 use App\Pricing\Application\Query\GetCurrentPrices;
 use App\Pricing\Application\Query\PriceSnapshot;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -38,11 +36,7 @@ final class QueryBusCartPrices implements CartPrices
             return [];
         }
 
-        try {
-            $current = $this->handle(new GetCurrentPrices(array_map(static fn (VariantId $id): string => $id->toString(), $ids), $withLowestPriorPrice));
-        } catch (HandlerFailedException $failure) {
-            throw QueryBusFailure::cause($failure);
-        }
+        $current = $this->handle(new GetCurrentPrices(array_map(static fn (VariantId $id): string => $id->toString(), $ids), $withLowestPriorPrice));
         \assert(\is_array($current));
 
         $prices = [];

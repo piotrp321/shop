@@ -1,4 +1,4 @@
-.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -113,7 +113,6 @@ load:
 # generator of the demo data (label app.kubernetes.io/name: demo-data) is refused (exit 3): the data are replaced by make generate.
 # KUBE_DIR is the directory with the kubeconfig of the cluster (required), KUBE_NETWORK the Docker network of kubectl.
 rerun:
-	@sh scripts/ao-guard.sh rerun
 	@test -n "$(JOB)" || { echo "rerun: set JOB=<job name>, e.g. make -C infra/k8s rerun JOB=initialize-3fa9c1d2e4" >&2; exit 2; }
 	sh scripts/rerun.sh "$(JOB)"
 
@@ -122,8 +121,14 @@ rerun:
 # sends the e-mail to set the password and TOTP (valid 12 h). An existing login or e-mail fails without changes.
 # KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 create-admin:
-	@sh scripts/ao-guard.sh create-admin
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
+
+# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
+# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
+# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
+# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+otp-remove:
+	sh scripts/otp-remove.sh "$(LOGIN)"
 
 # Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
 # SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD
@@ -133,7 +138,6 @@ create-admin:
 # the reindex and purge-caches again and brings everything back. A failure leaves the applications off and says at which step
 # and which pre-restore snapshot (infra/k8s/README.md). KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 restore:
-	@sh scripts/ao-guard.sh restore
 	SNAPSHOT="$(SNAPSHOT)" PRE_RESTORE="$(PRE_RESTORE)" sh scripts/restore.sh
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
@@ -144,7 +148,6 @@ restore:
 # the Job demo-data-run and, after it completed, make open under its lock. A failure leaves the shop closed (exit 1; 2 for wrong
 # arguments). The variables: the header of scripts/generate.sh.
 generate:
-	@sh scripts/ao-guard.sh generate
 	PROFILE="$(PROFILE)" sh scripts/generate.sh
 
 # Checks the data of the Job demo-data-run of make generate (that completed) and opens the shop; make generate runs it, by hand after a
@@ -153,15 +156,24 @@ generate:
 # (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut, as for make generate: active_jobs of scripts/shop-closed.sh).
 # Exit 1 when a check fails (the shop stays closed). The variables: the header of scripts/open.sh.
 open:
-	@sh scripts/ao-guard.sh open
 	sh scripts/open.sh
+
+# For a measurement window: replaces the rule shop-closed of a closed shop with the same rule and Traefik on 8080 only (scripts/shop-closed.sh:
+# the login of the panel works while the API and the store stay shut; make generate makes its rule without Traefik), without touching the data:
+# make -C infra/k8s closed-rule GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the
+# consent of the user in the conversation that names the operation and the host. Refuses without changes when the shop is open (no rule)
+# or the lock demo-data-lock is held; checks with the probe that the shop is still closed. The variables: the header of scripts/closed-rule.sh.
+closed-rule:
+	sh scripts/closed-rule.sh
 
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
-# the user in the conversation that names the operation and the host. Changes no data, configuration or limit; asks for the word tak;
-# refuses while a Job (not a check CronJob) is active. The stages and variables: the header of scripts/measure.sh.
+# the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
+# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 without writing
+# (demo-data:verify and app:messaging:check; a violation or a check that could not run is exit 1); asks for the word tak; refuses while
+# a Job (not a check CronJob) is active.
+# The stages and variables: the header of scripts/measure.sh.
 measure:
-	@sh scripts/ao-guard.sh measure
 	sh scripts/measure.sh
 
 # Starts (ON=1) or stops (ON=0) the diagnostic API api-profiler of the cluster: the code of the deployed revision with the Symfony
@@ -169,19 +181,16 @@ measure:
 # The profiles stay 48 h on its volume; CLEAN=1 (with ON=1 or ON=0) deletes them all.
 # Only after the consent of the user in the conversation that names the operation and the host. The header of scripts/profiler.sh.
 profiler:
-	@sh scripts/ao-guard.sh profiler
 	PROFILER_CLEAN="$(CLEAN)" sh scripts/profiler.sh "$(ON)"
 
 # The most expensive statements of Postgres of the cluster (pg_stat_statements; reads only): make -C infra/k8s pg-top KUBE_DIR=<directory>
 # [PG_TOP=20]; RESET=1 sets the statistics to zero at the start of a measured run (only within a measurement the user consented to).
 pg-top:
-	@sh scripts/ao-guard.sh pg-top
 	sh scripts/pg-top.sh
 
 # Forwards 127.0.0.1:PROFILER_PORT (8098) of this computer to api-profiler until Ctrl-C (/_profiler/, SPX); reads nothing else:
 # make -C infra/k8s profiler-forward KUBE_DIR=<directory>.
 profiler-forward:
-	@sh scripts/ao-guard.sh profiler-forward
 	sh scripts/profiler.sh forward
 
 # Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
@@ -195,13 +204,11 @@ profiler-forward:
 # search-rebuild-running); a deployment may run meanwhile (the setup of its Job migrate changes nothing while the index is rebuilt). Exit 1 when it refused (nothing changed) or failed (the message says where the alias is), 2
 # without KUBE_DIR. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 reindex:
-	@sh scripts/ao-guard.sh reindex
 	sh scripts/reindex.sh
 
 # The snapshots of the repository of the backups (identifier, time, host, tags, revision), the oldest first; only reads:
 # make -C infra/k8s backups. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 backups:
-	@sh scripts/ao-guard.sh backups
 	sh scripts/backups.sh
 
 # Encrypts the secrets of the environment with the certificate of the controller (environments/prod/sealed-secrets.pem) into
@@ -224,7 +231,6 @@ bootstrap:
 # Copies the kubeconfig of the cluster from the server into KUBE_DIR (outside the repository) for rerun and create-admin:
 # make -C infra/k8s kubeconfig HOST=<user>@<address> KUBE_DIR=<directory>.
 kubeconfig:
-	@sh scripts/ao-guard.sh kubeconfig
 	sh scripts/kubeconfig.sh "$(HOST)"
 
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
@@ -254,14 +260,12 @@ failed-remove:
 # (scripts/node-inspect.sh): make -C infra/k8s node-inspect APP=store|store-checkout KUBE_DIR=<directory>. Changes the running pod:
 # needs the consent of the user; never during an acceptance measurement.
 node-inspect:
-	@sh scripts/ao-guard.sh node-inspect
 	sh scripts/node-inspect.sh "$(APP)"
 
 # The search slowlog of the product index on or off (scripts/search-slowlog.sh: the threshold, where the lines go, what they hold):
 # make -C infra/k8s search-slowlog ON=1|0 KUBE_DIR=<directory> [SLOWLOG_THRESHOLD=500ms]. Part of a measurement on the server: needs the
 # consent of the user; switched off at the end of the window.
 search-slowlog:
-	@sh scripts/ao-guard.sh search-slowlog
 	sh scripts/search-slowlog.sh "$(ON)"
 
 # Empties the request cache of the product index in Elasticsearch over SSH (docs/features/search/spec.md, "Weryfikacja wydajności

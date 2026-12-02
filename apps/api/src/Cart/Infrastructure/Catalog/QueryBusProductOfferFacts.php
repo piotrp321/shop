@@ -6,13 +6,11 @@ namespace App\Cart\Infrastructure\Catalog;
 
 use App\Cart\Application\Query\GetProductOffers;
 use App\Cart\Application\View\ProductOfferView;
-use App\Cart\Infrastructure\QueryBusFailure;
 use App\Catalog\Application\Port\ProductOfferFacts;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
 use App\Catalog\Application\Search\ProductFacts;
 use App\Catalog\Application\Search\VariantFacts;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -37,9 +35,7 @@ final class QueryBusProductOfferFacts implements ProductOfferFacts
         foreach (array_chunk(array_values(array_unique($productIds)), GetProductOffers::MAX_PRODUCTS) as $batch) {
             try {
                 $offers = $this->handle(new GetProductOffers($batch, withLowestPriorPrice: false));
-            } catch (HandlerFailedException $failure) {
-                $cause = QueryBusFailure::cause($failure);
-
+            } catch (\Throwable $cause) {
                 throw new OfferFactsUnavailable('Reading the product offers failed: '.$cause->getMessage(), previous: $cause);
             }
             \assert(\is_array($offers));

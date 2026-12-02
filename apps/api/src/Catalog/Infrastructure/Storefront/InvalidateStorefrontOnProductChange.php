@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * drops the 404 of a slug visited before the publication. Reads nothing: the event names the product and its slug.
  * Idempotent: a purge and a revalidation only refresh the tags from the current data, however often they run.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class InvalidateStorefrontOnProductChange
 {
     public function __construct(private StorefrontCache $cache)

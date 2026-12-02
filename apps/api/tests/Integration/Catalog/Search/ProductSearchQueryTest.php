@@ -105,11 +105,48 @@ final class ProductSearchQueryTest extends TestCase
         self::assertSame(['Kask rowerowy', 'Latarka'], $this->names($this->phrase('kask')));
     }
 
-    public function testExactHitRanksAboveATypo(): void
+    public function testExactHitsLeaveTyposOut(): void
     {
         $this->index(self::product('Plecek miejski'), self::product('Plecak miejski'));
 
-        self::assertSame(['Plecak miejski', 'Plecek miejski'], $this->names($this->phrase('plecak')));
+        self::assertSame(['Plecak miejski'], $this->names($this->phrase('plecak')));
+        self::assertSame(['Plecek miejski'], $this->names($this->phrase('plecek')));
+    }
+
+    public function testTheListingOfTyposIsWholeWithItsTotalAndFacets(): void
+    {
+        $this->indexShoes();
+        $exact = new ProductSearchCriteria(1, 2, phrase: 'buty', options: ['Kolor' => ['czarne']], sort: ProductSort::Name, facetCategoryIds: [self::ROOT]);
+        $typo = new ProductSearchCriteria(1, 2, phrase: 'butx', options: ['Kolor' => ['czarne']], sort: ProductSort::Name, facetCategoryIds: [self::ROOT]);
+
+        $expected = $this->search($exact);
+        $result = $this->search($typo);
+
+        self::assertSame(4, $expected->total);
+        self::assertEquals($expected, $result);
+    }
+
+    /**
+     * The phrase decides between exact and typos, never the variant conditions: the count at a value of a facet stays
+     * the total after choosing it (S2).
+     */
+    public function testVariantConditionsLeavingNoExactHitDoNotSwitchToTypos(): void
+    {
+        $this->index(
+            self::product('Plecak miejski', variants: [self::variant(['Kolor' => 'niebieskie'], 5000, false)]),
+            self::product('Plecek miejski', variants: [self::variant(['Kolor' => 'czarne'], 5000, true), self::variant(['Kolor' => 'niebieskie'], 5000, true)], fromGross: 5000),
+        );
+
+        $black = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]));
+        $blue = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['niebieskie']]));
+        $exact = $this->phrase('plecak');
+        $available = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', availableOnly: true));
+
+        self::assertSame([[], 0], [$this->names($black), $black->total]);
+        self::assertSame(['niebieskie' => 1, 'czarne' => 0], $this->options($black->facets->options)['Kolor']);
+        self::assertSame([['Plecak miejski'], 1], [$this->names($blue), $blue->total]);
+        self::assertSame(0, $exact->facets->availableCount);
+        self::assertSame([[], 0], [$this->names($available), $available->total]);
     }
 
     public function testRelevanceTiesBreakByNameThenId(): void

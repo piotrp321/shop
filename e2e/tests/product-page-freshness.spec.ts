@@ -1,8 +1,8 @@
 import { expect, test, type APIRequestContext, type Page } from "@playwright/test";
 import { changePriceInPanel, formatPln, normalize } from "../support/price-change";
 
-// Decision P5: after the price event the first visitor already gets the new page (revalidateTag with expire 0, no
-// stale page served in the background). Only the production build has the ISR cache; `next dev` renders every request.
+// Decision P5: after the price event the first visitor already gets the new page (the entries are removed from the
+// shared cache before /api/revalidate answers, no stale page served in the background). Only the production build has the ISR cache; `next dev` renders every request.
 const PRODUCT_NAME = "Hantle regulowane Lumora Para 10";
 const PRODUCT_PATH = "/p/hantle-regulowane-lumora-para-10";
 // The price event is handled (outbox, RabbitMQ, purge and revalidation) within this time after the change.

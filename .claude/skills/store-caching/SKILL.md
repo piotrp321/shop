@@ -5,7 +5,7 @@ description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, 
 
 # Renderowanie i cache sklepu
 
-Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w pamięci, listingi bez ISR, trasy mapy dynamiczne,
+Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w Redisie cache, listingi bez ISR, trasy mapy dynamiczne,
 kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi strony produktu i rewalidacja:
 `docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5) i
 `docs/features/isr-tag-limit/spec.md`. Tu są wzorce i pułapki.
@@ -14,10 +14,18 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 
 - Listing, mapa strony i `robots.txt`: zasady ich cache są w `apps/store/CLAUDE.md` („Listing”, „Mapa strony
   i `robots.txt`”).
-- Strona produktu `/p/[slug]`: ISR w pamięci procesu `store` plus Varnish pod spodem. Cache ISR istnieje tylko
-  w buildzie produkcyjnym (`STORE_MODE=production`); `next dev` renderuje przy każdym żądaniu, więc w trybie `dev` nie
-  zobaczysz ani starej strony, ani skutku rewalidacji. Zachowanie cache sprawdzaj na buildzie produkcyjnym.
-- Strony prerenderowane w buildzie (`/cart`, 404): czytane z dysku, zapis tylko w pamięci.
+- Strona produktu `/p/[slug]`: ISR w Redisie cache (`redis-cache`, wspólny dla replik `store` i `store-checkout`)
+  plus Varnish pod spodem. Cache ISR istnieje tylko w buildzie produkcyjnym (`STORE_MODE=production`); `next dev`
+  renderuje przy każdym żądaniu, więc w trybie `dev` nie zobaczysz ani starej strony, ani skutku rewalidacji.
+  Zachowanie cache sprawdzaj na buildzie produkcyjnym; wpisy zobaczysz w
+  `docker compose exec redis-cache redis-cli --scan --pattern 'store:*'`.
+- Strony prerenderowane w buildzie (`/cart`, 404) nie trafiają do Redisa cache przy starcie: pierwsze wejście je
+  renderuje i zapisuje.
+- Redis cache niedostępny: każdy odczyt to `MISS` (strona renderuje się jak bez cache), a rewalidacja wysłana w tym
+  czasie przepada z logiem `did not reach the shared cache`; strona zostaje do końca `revalidate`. Log
+  `did not finish within` to rewalidacja po limicie czasu, której polecenia mogły jeszcze dojść.
+- Klucze mają prefiks buildu (`store:<buildId>:`): w trakcie wdrożenia rewalidacja do poda starego buildu nie czyści
+  wpisów nowego (domyka to `purge-caches`), a po przebudowie lokalnej wpisy poprzedniego buildu są niewidoczne.
 
 ## Tagi Next w odczycie
 
@@ -33,6 +41,10 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 - Odczyt drzewa w layoucie (`loadCategoryTree`) ma tag `catalog` i nie ustawia trybu cache: na stronie produktu (ISR)
   menu rewaliduje się razem z katalogiem, a strony dynamiczne (`/`, `/c/...`, `/checkout/confirmation`) czytają drzewo
   przy każdym żądaniu.
+- `GET /api/menu` (poziomy 2 i 3 menu) czyta drzewo z tagiem `catalog` i `next.revalidate` 3600 s (`loadMenuTree`),
+  więc odpowiedź pochodzi z data cache do rewalidacji `catalog`, najdłużej godzinę (limit leczy pominiętą rewalidację
+  i zapisaną odpowiedź 200, która nie jest drzewem). Trasa ma `revalidate = 0`: `dynamic = "force-dynamic"` to
+  `fetchCache = "force-no-store"` i odczyt szedłby do API przy każdym żądaniu.
 
 ## Jedno wejście, jedno żądanie na endpoint
 
@@ -59,8 +71,11 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 
 ## Rewalidacja
 
-- `revalidateTag(<tag Next>, { expire: 0 })`: wpis jest wygaszony od razu, więc następne wejście czeka na świeży render
-  zamiast dostać starą stronę (P5). Woła się go raz dla każdej różnej nazwy tagu Next, nie raz na tag z treści.
+- `/api/revalidate` woła `revalidateSharedCache` z `cache-handler.mjs`, nie `revalidateTag` z `next/cache`: Next
+  rewaliduje dopiero po odpowiedzi trasy, a biblioteka handlera połyka błąd, więc rewalidacja utracona przy awarii
+  Redisa cache wyglądałaby na udaną. Funkcja czeka na potwierdzenie handlera (błąd albo limit: 503, API ponawia),
+  raz dla każdej różnej nazwy tagu Next, nie raz na tag z treści. Usunięty wpis daje świeży render przy następnym
+  wejściu (P5).
 - Porównanie sekretu w stałym czasie (zasada: `apps/store/CLAUDE.md`, „Rewalidacja”) idzie przez skróty SHA-256 obu
   wartości i `timingSafeEqual` na buforach równej długości.
 - Nowy rodzaj tagu treści dotyka słownika tagów API, mapowania w `src/catalog/isr-tags.ts` (stała liczba nazw, jak
@@ -77,4 +92,4 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 
 - `app/robots.ts` to trasa metadanych: domyślnie statyczna, więc też potrzebuje `force-dynamic` (powód:
   `docs/features/seo/spec.md`, „`robots.txt`”). Reguły `robots.txt` są w `src/seo/robots-rules.ts`.
-- Pomiar pamięci cache ISR albo czasu renderu: skill `perf`.
+- Pomiar zajętości Redisa cache albo czasu renderu: skill `perf`.

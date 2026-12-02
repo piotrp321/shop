@@ -33,6 +33,9 @@ trait SentryEnvironment
         // A container built from a cold cache sets the SDK up while it warms (see resetSdk): build it first.
         self::bootKernel();
         self::ensureKernelShutdown();
+        // Forgotten, so the next bootKernel() does not boot it again to reset its test state with the variables below
+        // set: its services would set the SDK up with the integrations bound to this container, not to the next one.
+        static::$kernel = null;
         self::resetSdk();
         $variables += ['SENTRY_DSN' => self::SENTRY_DSN, 'SENTRY_RELEASE' => self::SENTRY_RELEASE, 'SENTRY_ENVIRONMENT' => self::SENTRY_ENVIRONMENT];
         foreach ($variables as $name => $value) {

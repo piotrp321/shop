@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # usage is defined by the script that sources this file
-# Sourced by generate.sh, open.sh, reindex.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what both read before the cluster, the cluster
+# Sourced by generate.sh, open.sh, closed-rule.sh, reindex.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what both read before the cluster, the cluster
 # through kubectl (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace, and the probe of the public addresses. The caller defines usage
 # <message> (exit 2).
 #
@@ -30,6 +30,17 @@
 #   lock_release                deletes the lock of lock_token, if any, and never the lock of another; 1 when that cannot be done
 #   lock_is <token>             0 when the lock is there with this token (make open run by make generate), else 1 with lock_error
 #   lock_message                how the lock is left and how the user deletes it
+
+# The NetworkPolicy shop-closed of a closed shop. It applies to every pod of the namespace.
+# generate_rule_manifest (make generate makes it, make open deletes it) lets in the pods of the namespace and Alloy of monitoring on the
+# ports of its targets (Postgres, Elasticsearch, Redis, RabbitMQ, the metrics of FrankenPHP): every host answers 502.
+# closed_rule_manifest (make closed-rule, for a measurement window) is the same rule and Traefik of kube-system on 8080 only, the port of
+# Keycloak, the panel and imgproxy: the login of the panel works (its token for the writes of a measurement), the API on 80 and the store
+# on 3000 stay shut, so the probe still says closed.
+# shellcheck disable=SC2034 # read by the scripts that source this file
+generate_rule_manifest='{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"name":"shop-closed"},"spec":{"podSelector":{},"policyTypes":["Ingress"],"ingress":[{"from":[{"podSelector":{}}]},{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"alloy","app.kubernetes.io/instance":"monitoring-alloy"}}}],"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]}]}}'
+# shellcheck disable=SC2034 # read by the scripts that source this file
+closed_rule_manifest='{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"name":"shop-closed"},"spec":{"podSelector":{},"policyTypes":["Ingress"],"ingress":[{"from":[{"podSelector":{}}]},{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"alloy","app.kubernetes.io/instance":"monitoring-alloy"}}}],"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]},{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"kube-system"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"traefik"}}}],"ports":[{"protocol":"TCP","port":8080}]}]}}'
 
 # shellcheck disable=SC2034 # close_wait, open_wait and poll are read by the scripts that source this file
 read_environment() {
