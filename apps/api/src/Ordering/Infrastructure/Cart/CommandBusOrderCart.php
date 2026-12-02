@@ -12,9 +12,7 @@ use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\OrderCart;
 use App\Ordering\Domain\VariantId;
-use App\Ordering\Infrastructure\BusFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -34,11 +32,7 @@ final class CommandBusOrderCart implements OrderCart
 
     public function lockForOrder(CartReference $cart): array
     {
-        try {
-            $lines = $this->handle(new LockCartForOrder(self::ref($cart)));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $lines = $this->handle(new LockCartForOrder(self::ref($cart)));
         \assert(\is_array($lines));
 
         return array_map(static function (mixed $line): CartLineToOrder {
@@ -50,11 +44,7 @@ final class CommandBusOrderCart implements OrderCart
 
     public function clearAfterOrder(CartReference $cart): void
     {
-        try {
-            $this->handle(new ClearCartAfterOrder(self::ref($cart)));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $this->handle(new ClearCartAfterOrder(self::ref($cart)));
     }
 
     private static function ref(CartReference $cart): CartRef

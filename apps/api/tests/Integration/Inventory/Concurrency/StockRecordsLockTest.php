@@ -11,7 +11,6 @@ use App\Tests\Integration\Inventory\IndependentConnections;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 
@@ -52,9 +51,7 @@ final class StockRecordsLockTest extends KernelTestCase
         try {
             $this->commandBus()->dispatch(new SyncStockRecords([$locked]));
             self::fail('Expected the sync to wait for the lock of the product.');
-        } catch (HandlerFailedException $e) {
-            $refused = $e->getPrevious();
-            self::assertInstanceOf(DriverException::class, $refused, $e->getMessage());
+        } catch (DriverException $refused) {
             // lock_not_available: the lock_timeout ended the wait.
             self::assertSame('55P03', $refused->getSQLState(), $refused->getMessage());
         }

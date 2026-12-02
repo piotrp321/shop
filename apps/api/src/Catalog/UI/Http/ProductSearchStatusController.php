@@ -15,7 +15,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -84,14 +83,9 @@ final class ProductSearchStatusController
         try {
             /** @var ProductSearchStatus $status */
             $status = $this->handle(new GetProductSearchStatus($id, $query->version()));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; only a transient failure of the index is a 503 to retry.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof SearchUnavailable) {
-                throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, previous: $failure);
-            }
-
-            throw $failure;
+        } catch (SearchUnavailable $cause) {
+            // Only a transient failure of the index is a 503 to retry.
+            throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, previous: $cause);
         }
 
         $response = new JsonResponse(ProductSearchStatusResponse::of($status));

@@ -88,7 +88,6 @@ final class ServerErrorReporterTest extends TestCase
         yield 'NotFound' => [new class('Not found.') extends \RuntimeException implements NotFound {}];
         yield 'Conflict' => [new class('Taken.') extends \RuntimeException implements Conflict {}];
         yield 'InvalidInput' => [new class('Wrong.') extends \RuntimeException implements InvalidInput {}];
-        yield 'a handler failure of one Conflict' => [new HandlerFailedException(new Envelope(new \stdClass()), [new class('Taken.') extends \RuntimeException implements Conflict {}])];
     }
 
     /**
@@ -111,7 +110,6 @@ final class ServerErrorReporterTest extends TestCase
     {
         yield 'the product list of the store' => [new ProductListUnavailable(new \RuntimeException('search down'))];
         yield 'the fallback of the panel without a place' => [new ProductListBusy()];
-        yield 'a handler failure of one' => [new HandlerFailedException(new Envelope(new \stdClass()), [new ProductListBusy()])];
     }
 
     /**

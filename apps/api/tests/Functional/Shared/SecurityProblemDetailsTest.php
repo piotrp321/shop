@@ -26,7 +26,7 @@ final class SecurityProblemDetailsTest extends WebTestCase
             yield "access denied by the controller $where" => [$prefix.'/access-denied', 403];
             yield "access denied by a voter $where" => [$prefix.'/voter', 403];
         }
-        yield 'authentication exception of a handler outside a firewall' => ['/_test/security/handler-authentication', 401];
+        yield 'authentication exception of a handler outside a firewall' => ['/_test/handler/authentication', 401];
         // The ExceptionListener of a firewall follows the `previous` chain itself.
         yield 'wrapped authentication exception inside the shop firewall' => ['/api/v1/_test/security/wrapped-authentication', 401];
         yield 'wrapped access denied inside the shop firewall' => ['/api/v1/_test/security/wrapped-access-denied', 403];

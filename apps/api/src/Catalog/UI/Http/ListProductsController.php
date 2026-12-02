@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -123,15 +122,10 @@ final class ListProductsController
                 ListProductsQuery::AVAILABLE === $query->available,
                 null === $query->sort ? null : ProductSort::from($query->sort),
             ));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; only a transient search failure becomes a 503 with Retry-After
-            // (spec overload-protection, R2), already logged as `search_unavailable` by the search.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof SearchUnavailable) {
-                throw new ProductListUnavailable($failure);
-            }
-
-            throw $failure;
+        } catch (SearchUnavailable $cause) {
+            // Only a transient search failure becomes a 503 with Retry-After (spec overload-protection, R2), already
+            // logged as `search_unavailable` by the search.
+            throw new ProductListUnavailable($cause);
         }
 
         $response = new JsonResponse($page);

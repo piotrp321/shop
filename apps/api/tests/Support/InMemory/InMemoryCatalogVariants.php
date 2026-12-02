@@ -34,6 +34,6 @@ final class InMemoryCatalogVariants
 
                 return null === $productId ? null : new VariantInfo($query->variantId, $productId, 'standard');
             }],
-        ]))]);
+        ]))], unwrapExceptions: true);
     }
 }

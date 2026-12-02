@@ -10,7 +10,6 @@ use App\Payment\Application\PaymentAccess;
 use App\Payment\Domain\PaymentInProgress;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -67,10 +66,8 @@ final class StartPaymentWithSimulatorTest extends KernelTestCase
         try {
             $this->start($orderId, $token, 'demo-transfer', 'second');
             self::fail('A new payment was started while the first was paid.');
-        } catch (HandlerFailedException $failure) {
-            $wrapped = array_values($failure->getWrappedExceptions());
-            self::assertCount(1, $wrapped);
-            self::assertInstanceOf(PaymentInProgress::class, $wrapped[0]);
+        } catch (PaymentInProgress) {
+            $this->addToAssertionCount(1);
         }
 
         self::assertSame('pending', $this->connection->fetchOne('SELECT status FROM payment_payment WHERE id = ?', [$first->payment->paymentId]));

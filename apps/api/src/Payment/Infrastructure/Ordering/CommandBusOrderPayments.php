@@ -14,14 +14,13 @@ use App\Payment\Domain\Amount;
 use App\Payment\Domain\OrderId;
 use App\Payment\Domain\PaymentId;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
  * Pays orders through Ordering's MarkOrderPaid on command.bus, dispatched inside the transaction of the webhook
  * (nested, a savepoint on the same connection). Its result becomes Payment's own; a version conflict of the order
- * becomes OrderBusy, any other failure passes on as its cause (e.g. OrderToPayNotFound, a lost connection), so the
+ * becomes OrderBusy, any other failure passes on as it is (e.g. OrderToPayNotFound, a lost connection), so the
  * whole webhook rolls back either way.
  */
 final readonly class CommandBusOrderPayments implements OrderPayments
@@ -35,11 +34,8 @@ final readonly class CommandBusOrderPayments implements OrderPayments
         $command = new MarkOrderPaid($orderId->toString(), $paymentId->toString(), $amount->minorUnits(), $amount->currency()->value, $executedAt);
         try {
             $result = $this->commandBus->dispatch($command)->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failure) {
-            $wrapped = $failure->getWrappedExceptions();
-            $cause = 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-
-            throw $cause instanceof OrderChangedConcurrently ? new OrderBusy($cause) : $cause;
+        } catch (OrderChangedConcurrently $conflict) {
+            throw new OrderBusy($conflict);
         }
         \assert($result instanceof MarkOrderPaidResult);
 
