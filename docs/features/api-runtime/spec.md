@@ -13,7 +13,8 @@ Kryterium programu: przepustowość strony produktu i koszyka w API co najmniej 
 W13 i W14 spełnione.
 
 Zakres: `apps/api/src/Shared/Infrastructure/Persistence`, `apps/api/config/packages/doctrine.yaml`,
-`apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/PostgresFallbackSlots.php`, `apps/api/tests`, komentarz
+`apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/PostgresFallbackSlots.php`,
+`apps/api/src/Catalog/Infrastructure/Search/ElasticsearchClientFactory.php` (R6), `apps/api/tests`, komentarz
 budżetu połączeń w `infra/k8s/charts/shop/values.yaml`, `apps/api/CLAUDE.md` (zasada stanu sesji), `docs/reports/`.
 
 ## Granice z innymi epikami
@@ -134,6 +135,22 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
   razem 50 ze 100) się nie zmienia; komentarz w `values.yaml` opisuje połączenia stałe. W trakcie wdrożenia API, gdy
   stary i nowy pod działają naraz, połączeń jest 2 × 16 (mieści się w zapasie 50).
 
+### R6. Połączenia HTTP z Elasticsearchem (D8)
+
+- Każde żądanie HTTP API buduje klientów Elasticsearcha od nowa (jądro Symfony powstaje przy każdym żądaniu), więc
+  bez R6 każde żądanie listy otwiera nowe połączenie TCP, a gniazdo po nim zostaje 60 s w `TIME_WAIT` po stronie API.
+  Przy ok. 470 żądaniach z wyszukiwarką na sekundę na pod wyczerpuje to porty efemeryczne (`ip_local_port_range`)
+  i kolejne listy dostają 503 `search_unavailable` `cause=connection`, w obu trybach (raport wariantu A, §4.3).
+- W trybie web (`app.search.persistent_connections: '%kernel.runtime_mode.web%'`) klienci z
+  `ElasticsearchClientFactory` używają trwałej pamięci połączeń cURL (`extra.use_persistent_connections` klienta
+  `symfony/http-client`, czyli `curl_share_init_persistent` z PHP 8.5): jedno połączenie na wątek FrankenPHP przez
+  życie procesu, bez resetu na żądanie. Martwe połączenie (restart Elasticsearcha) cURL wykrywa przed ponownym
+  użyciem i zestawia nowe; limity czasu (`app.search.connect_timeout`, limit odczytu) i brak ponowień klienta
+  się nie zmieniają.
+- Konsola i workery nie używają trwałych połączeń: trzymają swoich klientów przez całe życie procesu, a proces
+  rozwidlony (`pcntl_fork` w testach współbieżności) dzieliłby gniazdo z rodzicem. Z tego samego powodu środowiska
+  `test` i `test_oidc` mają je wyłączone, a trwałe połączenie sprawdza test fabryki.
+
 ## Wymagania
 
 | # | Wymaganie | Sprawdzenie |
@@ -149,6 +166,7 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | P9 | 0 nowych połączeń z Redisem na żądanie w stanie ustalonym i 0 błędów połączenia z Redisem przy przepustowości zapisu koszyka z P1, bez `tcp_tw_reuse` | licznik `total_connections_received` Redisa i log API w pomiarze |
 | P10 | awaria zależności ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL, Elasticsearch przy liście) w trzech rodzajach: **odmowa połączenia**, **timeout sieciowy** (pakiety bez odpowiedzi) i **powrót zależności**; we wszystkich: 0 × `zend_mm_heap` i `SIGSEGV`, kontener API nie kończy się ani nie restartuje, odpowiedzi jak w trybie klasycznym tej samej rewizji (Redis: fail open, P11) | kryteria w tabeli P10 niżej; każdy przebieg ma odniesienie classic w tym samym scenariuszu |
 | P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest`: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; pomiar na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
+| P12 | w trybie web klienci kolejnych żądań jednego wątku nie otwierają nowego połączenia z Elasticsearchem, a lista przy N=32 bez awarii daje 0 × 503 `cause=connection` przy przepustowości A bez `tcp_tw_reuse`; konsola i workery bez trwałych połączeń | test integracyjny `ElasticsearchConnectionReuseTest` (licznik `http.total_opened` węzła, obie wartości opcji); `es-time-wait.sh` z raportu wariantu A na obrazie `prod`: gniazda `TIME_WAIT` API do Elasticsearcha i przyczyny 503 |
 
 Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
 timeout trwa tyle, ile limit czasu, więc liczy się czas trwania i zajęcie wątków; powrót sprawdza stan po awarii.
@@ -184,6 +202,7 @@ Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30.
 | D5 | tryb worker | poza PERF-4, gdy D6 usunie przyczynę awarii; po wdrożeniu A pomiar W10 i wtedy decyzja (dałby jeszcze ok. ×2). Worker nie jest obejściem awarii z Z11 (pada tak samo przy niedostępnym Redisie) | worker teraz: wymaga resetu usług i stanu Symfony między żądaniami, ma tę samą awarię, a kryterium da A |
 | D6 | kolejność | najpierw osobny PR (#992): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z odtworzeniem awarii z Z11 i P9, P10 (Redis), P11 na trybie z trwałym PDO; zachowuje semantykę limitera, fail open i brak połączeń z Redisem na trasach bez limitu (R4). Dopiero potem PR wariantu A. Gdy P10 nie przejdzie, A się nie wdraża i decyzja wraca do właściciela | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
 | D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server`, po naprawie #992, przy identycznej rewizji (obraz PR wariantu A, w linii bazowej jedyną różnicą jest `persistent: false`) i identycznej konfiguracji zasobów obu trybów, w dwóch konfiguracjach: (a) API na 8 rdzeniach na wyłączność, pozostałe usługi poza nimi (topologia raportu); (b) wspólny budżet 8 vCPU jak na worf.pl: API, PostgreSQL, Redis i Elasticsearch na tych samych 8 rdzeniach (`cpuset` kontenerów), k6 poza nimi. Kryterium ×3 rozstrzyga (a) (P1); (b) mierzy się i ocenia tak samo, a wynik (b) poniżej ×3 przy spełnionym (a) wraca do właściciela. Przewidywanie z danych raportu (§5): łączny CPU API i PostgreSQL na zapis koszyka spada ×3,1 przy N=32 i ×2,3–2,5 przy N=1, więc w (b), gdzie wszystkie usługi dzielą rdzenie, zapis koszyka wypadnie przy ×3 albo poniżej. PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. Kryterium w planie programu odsyła do tej decyzji | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
+| D8 | połączenia HTTP z Elasticsearchem w A (2026-12-02: A nie wchodzi bez tej zmiany, obie w jednym PR i jednym wdrożeniu) | trwała pamięć połączeń cURL z PHP 8.5 przez opcję `symfony/http-client`, tylko w trybie web (R6), bez nowej zależności | `tcp_tw_reuse` albo szerszy zakres portów w podzie (ukrywają przyczynę, R4); własna pula połączeń albo inny klient HTTP (nowy kod albo zależność) |
 
 ## Kolejność PR
 
@@ -193,7 +212,8 @@ Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
    połączeń na trasach bez limitu; odtworzenie awarii z Z11 skryptem z samych zależności (raport phpredis, §3), P9, P10 dla
    Redisa (odmowa, timeout, powrót) na obrazie z trwałym PDO, P11. Bez zmiany trybu API.
 2. Wariant A (R1–R5): middleware trwałego połączenia i resetu,
-   `PostgresFallbackSlots` na blokadach transakcyjnych, P1–P8, P10 dla PostgreSQL i Elasticsearcha.
+   `PostgresFallbackSlots` na blokadach transakcyjnych, trwałe połączenia HTTP z Elasticsearchem (R6, D8), P1–P8,
+   P10 dla PostgreSQL i Elasticsearcha, P12.
 
 ## Założenia do sprawdzenia
 
