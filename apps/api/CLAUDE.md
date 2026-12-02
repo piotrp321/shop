@@ -365,6 +365,10 @@ publicznej, wejścia albo limitów.
   (`rate_limiter.redis_dsn`), nigdy własny DSN trwały z innymi timeoutami: połączenie wzięte z puli phpredis ma
   timeouty DSN, który je otworzył.
   Kontener testów ma `APP_DEBUG=0`, więc po zmianie konfiguracji lokalnie usuń `var/cache/test*`.
+- Żądanie HTTP ma trwałe połączenie PostgreSQL wątku FrankenPHP (`docs/features/api-runtime/spec.md`, R1–R3): kod
+  ścieżki HTTP nie zostawia stanu sesji (`SET` bez `LOCAL`, blokada doradcza sesji, tabela tymczasowa) i bierze blokady
+  doradcze transakcji (`pg_*_xact_lock`), nie sesji z `finally`. Reset `DISCARD ALL` przy zestawieniu jest drugą linią
+  obrony, nie zwolnieniem blokady: działa dopiero przy następnym żądaniu tego wątku.
 - Każda nowa publiczna trasa zapisu bez logowania dostaje limiter (`RateLimit::ROUTE_DEFAULT`, wartości `prod`, `dev` i `test`) i test prób obejścia.
 - Nagłówki bezpieczeństwa API ustawia `SecurityHeadersSubscriber` na każdej odpowiedzi; HSTS należy do ingressu
   (`docs/features/hardening/spec.md`, D10).

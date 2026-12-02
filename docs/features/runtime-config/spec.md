@@ -151,8 +151,8 @@ Plik `infra/postgres/postgresql.conf` zastępuje plik katalogu danych (`config_f
 zapisuje w nim initdb obrazu i co różni się od wartości domyślnych Postgresa: `listen_addresses`,
 `default_text_search_config`, `timezone`, `log_timezone` i `lc_*`.
 
-**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (połączenie na żądanie, najwyżej jedno na
-wątek), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
+**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (trwałe połączenie na
+wątek przez całe życie poda, w trakcie wdrożenia 2 × 16; `docs/features/api-runtime/spec.md`, R5), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
 zapasowa 1, eksporter Alloy 1, Keycloak `KC_DB_POOL_MAX_SIZE` (kandydat 20; zmierzony szczyt w generatorze kont
 i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem ok. 50 z 100 przy jednej replice `worker-indexing`.
 
