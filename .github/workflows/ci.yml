@@ -64,6 +64,10 @@ permissions:
   packages: write
 
 env:
+  # Whether the CI images are pulled from GitHub Container Registry: only in a pull request into develop (the quick level).
+  # Any run of the repository can push a tag there, so a run whose result gates main (a pull request into main, a push to
+  # main, a manual run) builds the images from the GitHub Actions cache instead (.github/scripts/ghcr-image.sh, GHCR_PULL).
+  GHCR_PULL: ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' }}
   # Compose names the images <project>-<service>; the pull and build steps below tag them to match.
   COMPOSE_PROJECT_NAME: shop
   CI_RUN: docker compose run --rm --no-deps -T
@@ -243,8 +247,8 @@ jobs:
 
       # The CI images come prebuilt from GitHub Container Registry, tagged by the content of the files they are built
       # from, and are pulled in the background next to the steps below; each part pulls only the images of its `apps`.
-      # An image the registry does not have yet (its files changed) is built from the GitHub Actions cache and pushed, so
-      # the next run pulls it.
+      # An image the registry does not have yet (its files changed), and every image of a run without GHCR_PULL, is built
+      # from the GitHub Actions cache and pushed, so the next run pulls it.
       - name: Pull the prebuilt images in the background
         id: images
         if: env.FULL_CI == 'true'
@@ -581,7 +585,7 @@ jobs:
 
       # The CI images come prebuilt from GitHub Container Registry, tagged by the content of the files they are built
       # from, and are pulled in the background next to the steps below. An image the registry does not have yet (its
-      # files changed) is built from the GitHub Actions cache and pushed, so the next run pulls it.
+      # files changed), and every image of a run without GHCR_PULL, is built from the GitHub Actions cache and pushed.
       - name: Pull the prebuilt images in the background
         id: images
         if: env.FULL_CI == 'true'

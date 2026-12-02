@@ -428,7 +428,7 @@ jobs:
 
   # The full test suites of the demo data generator (.github/workflows/demo-data.yml), which the standard CI does not run:
   # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci/spec.md). It reads the
-  # registry only: an image that is missing there is built here and kept in this job (the push only warns).
+  # registry only and never pulls the CI images from it: they are built in the job from the GitHub Actions cache.
   demo-data:
     needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
