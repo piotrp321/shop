@@ -79,6 +79,8 @@ const START_OVER_WARNING =
   "„Zacznij od nowa” zaczyna nowe zamówienie: jeśli wcześniejsza próba je złożyła, będzie to drugie zamówienie. Zanim zaczniesz od nowa, sprawdź, czy w poczcie jest potwierdzenie zamówienia.";
 const RATE_LIMITED = "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut.";
 const CART_GONE = "Koszyk nie jest już dostępny.";
+const ATTEMPT_PLACED =
+  "Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie. Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.";
 const BUYER_CHANGED_PENDING = "Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj ponownie.";
 /** The first paragraph of the message of a changed cart or total; the API's `detail` is not shown. */
 const CHANGED: Record<ChangeReason, string> = {
@@ -105,6 +107,7 @@ const LOGIN_HREF = `/auth/login?returnTo=${encodeURIComponent("/checkout")}`;
 const CODE_INPUT_ID = "checkout-discount-code";
 const CODE_ERROR_ID = "checkout-discount-code-error";
 const CODE_REMOVE_ID = "checkout-discount-remove";
+const CODE_SECTION_ID = "checkout-discount-section";
 const CODE_MAX_LENGTH = 64;
 const CODE_BLANK = "Wpisz kod rabatowy.";
 /** The limit of code checks of the API (429 of the preview of a code). */
@@ -244,16 +247,21 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setAppliedCode(preview.appliedCode);
     setCodeError(preview.codeError);
     if (attempt !== null) {
-      const { email = "", fullName, phone, street, postalCode, city } = attempt.input;
-      setForm({ email, fullName, phone, street, postalCode, city });
-      setProvider(attempt.input.provider);
-      setCodeInput(attempt.input.discountCode ?? "");
-      chooseMethod(attempt.input.deliveryMethodId);
+      showAttempt(attempt);
       return;
     }
     setForm((current) => (current === emptyForm ? prefilled(session) : current));
     const chosen = chosenMethod.current;
     chooseMethod(offers(preview.cart, chosen) ? chosen : onlyMethod(preview.cart));
+  }
+
+  /** Puts the request of the attempt in the form: what the customer sent. */
+  function showAttempt({ input }: PendingOrder) {
+    const { email = "", fullName, phone, street, postalCode, city } = input;
+    setForm({ email, fullName, phone, street, postalCode, city });
+    setProvider(input.provider);
+    setCodeInput(input.discountCode ?? "");
+    chooseMethod(input.deliveryMethodId);
   }
 
   async function retry() {
@@ -366,7 +374,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     } else {
       setCodeError(CODE_NOT_CHECKED);
     }
-    moveFocusTo(target);
+    if (focusInCode()) moveFocusTo(target);
   }
 
   async function removeCode() {
@@ -391,7 +399,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     } else {
       setCodeError(CODE_NOT_REMOVED);
     }
-    moveFocusTo(target);
+    if (focusInCode()) moveFocusTo(target);
   }
 
   function chooseDelivery(methodId: string) {
@@ -486,8 +494,18 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     }
     clearPendingOrder();
     setPending(null);
+    // The form keeps the request even when the page could not be read (it then had none).
+    showAttempt(pending);
     if (result.status === "ok") {
       leave(result);
+      return;
+    }
+    if (result.status === "conflict" && result.reason === "key_reused") {
+      // An order with the key of the attempt exists, sent with another request than this one: the attempt placed it.
+      renewKey();
+      setFailure({ kind: "message", text: ATTEMPT_PLACED });
+      unlockOrder();
+      moveFocusTo(FAILURE_ID);
       return;
     }
     const ready = loaded.status === "ready" ? loaded : null;
@@ -703,7 +721,6 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   );
 }
 
-
 /**
  * The summary with the preview of `code` (none: the plain summary). A code the API refuses outright (400) leaves the
  * plain summary and the API's text for the field, a 429 of the limit of code checks the plain summary and the text of
@@ -724,6 +741,15 @@ async function loadPreview(code: string | null): Promise<Preview> {
   const discount = result.data.discount;
   if (discount?.status === "applied") return { status: "ok", cart: result.data, appliedCode: code, codeError: null };
   return { status: "ok", cart: result.data, appliedCode: null, codeError: discount?.status === "rejected" ? discount.detail : CODE_BLANK };
+}
+
+/**
+ * Whether the answer of a code check may move the focus: it is still in the code, or it was lost. The other fields stay
+ * editable during the check, so a customer who moved to one keeps typing there.
+ */
+function focusInCode(): boolean {
+  const focused = document.activeElement;
+  return focused === null || focused === document.body || document.getElementById(CODE_SECTION_ID)?.contains(focused) === true;
 }
 
 /** The look of a field or a button blocked with `aria-disabled`: `disabled` would drop the keyboard focus. */
@@ -1253,7 +1279,7 @@ function DiscountCode({
   // would drop the keyboard focus; the handlers send nothing meanwhile.
   const buttonsBlocked = locked || state.busy ? true : undefined;
   return (
-    <div className="flex flex-col gap-2">
+    <div id={CODE_SECTION_ID} className="flex flex-col gap-2">
       <div data-testid="checkout-code-status" role="status" className="sr-only">
         {state.status}
       </div>

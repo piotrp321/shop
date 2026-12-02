@@ -249,7 +249,8 @@ zakończenia `submit` (`:264-276`): przy dwóch sposobach dostawy potrzeba trzec
   - Enter w dowolnym polu, kliknięcie i Spacja na przycisku dają jedno żądanie.
 - **Sprawdzanie kodu rabatowego** używa tej samej blokady przycisków: w jego trakcie „Zastosuj”, „Usuń kod”
   i przycisk zamówienia mają `aria-disabled` zamiast `disabled` i nie wysyłają żądania. Fokus po odpowiedzi idzie na
-  pole kodu albo „Usuń kod”; reszta zachowania kodu zostaje.
+  pole kodu albo „Usuń kod” pod warunkiem F2 (pozostałe pola są w trakcie edytowalne, więc klient, który przeszedł do
+  innego pola, pisze dalej tam); reszta zachowania kodu zostaje.
   Przycisk zamówienia przy braku sposobów dostawy zostaje `disabled` (to stan trwały, nie operacja w drodze).
 - **Po błędzie** kontrolki są odblokowane, poza niepewnym wynikiem (błąd sieci, 403, 5xx): wtedy formularz zostaje
   zablokowany do rozstrzygnięcia próby (`docs/features/checkout/spec.md`, „Niepewna próba”). Wartości pól zostają. Dostawa, płatność, kod i podsumowanie zmieniają się
@@ -274,7 +275,7 @@ zakończenia `submit` (`:264-276`): przy dwóch sposobach dostawy potrzeba trzec
     zmian, a dostawa, kod i podsumowanie zmienione tylko według `docs/features/checkout/spec.md` dla danego powodu.
 18. Wysłanie Enterem z pola „Miejscowość”, POST wstrzymany. Bez przeniesienia fokusu: po 422 fokus na pierwszym błędnym
     polu, po 500 na komunikacie. Po przejściu Tab do innego pola w trakcie: to samo. Dla „Zastosuj” fokus po
-    odpowiedzi na polu kodu albo „Usuń kod”.
+    odpowiedzi na polu kodu albo „Usuń kod”, a po przejściu Tab do innego pola w trakcie sprawdzania zostaje tam.
 19. Po odpowiedzi 200 kontrolki są nadal zablokowane w chwili zmiany adresu.
 20. Pusty formularz przy dwóch sposobach dostawy: pierwsze wysłanie pokazuje oba błędy wyboru, obie grupy mają
     `aria-invalid` i `aria-describedby`, fokus jest na pierwszym sposobie dostawy, POST nie wychodzi. Przy 375 px

@@ -984,12 +984,15 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
     expect(within(message()).queryByRole("button", { name: "Zacznij od nowa" })).toBeNull();
   });
 
-  it("forgets the attempt on a 409 of a reused key, unlocks the form and orders with a new key next", async () => {
+  it("on a 409 of a reused key, which proves an order with the key exists, says the attempt placed it and orders anew only with a new key", async () => {
     const sent = await guestUncertain();
     await clickInMessage("Spróbuj ponownie", { status: "conflict", reason: "key_reused", detail: "Ten klucz żądania był już użyty dla innego zamówienia." });
 
     expect(stored()).toBeNull();
-    expect(message().textContent).toBe("Ten klucz żądania był już użyty dla innego zamówienia.");
+    expect(message().textContent).toBe(
+      "Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie. Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.",
+    );
+    expect(document.activeElement).toBe(message());
     expect(field("Telefon").readOnly).toBe(false);
     await submit({ status: "ok", number: "R-100001", redirectUrl: null });
     expect(vi.mocked(placeOrder).mock.calls[2][1]).not.toBe(sent);
@@ -1065,6 +1068,20 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(placeOrder).toHaveBeenCalledWith(SAVED, SAVED_KEY);
     });
 
+    it("keeps the data of the attempt in the form when its retry is refused while the page could not be read", async () => {
+      vi.mocked(loadCart).mockResolvedValueOnce({ status: "failed" });
+      await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+      await clickInMessage("Spróbuj ponownie", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
+      });
+
+      expect(stored()).toBeNull();
+      expect(field("Telefon").value).toBe(SAVED.phone);
+      expect(field("E-mail").value).toBe(SAVED.email);
+      expect(deliveryRadio("Kurier standardowy").checked).toBe(true);
+    });
+
     it("starts again with a new key and the data of the attempt in the form", async () => {
       await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
       await clickInMessage("Zacznij od nowa");
@@ -1076,8 +1093,11 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(stored()).toBeNull();
     });
 
-    it("ignores an entry that is not an attempt", async () => {
-      sessionStorage.setItem(STORAGE_KEY, "{not json");
+    it.each([
+      ["not JSON", "{not json"],
+      ["an attempt without the fields of the form", JSON.stringify({ key: SAVED_KEY, input: { phone: "500600700" } })],
+    ])("ignores an entry that is %s", async (_name, entry) => {
+      sessionStorage.setItem(STORAGE_KEY, entry);
       await renderCheckout();
 
       expect(document.getElementById("checkout-failure")).toBeNull();
@@ -2520,6 +2540,19 @@ describe("CheckoutPage discount code", () => {
     expect(screen.queryByLabelText("Kod rabatowy")).toBeNull();
     expect(document.activeElement).toBe(removeButton());
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves the focus on a field of the form the customer moved to while the code was checked", async () => {
+    await renderCheckout();
+    let answer: (value: Awaited<ReturnType<typeof loadCart>>) => void = () => {};
+    vi.mocked(loadCart).mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.change(codeField(), { target: { value: "WITAJ10" } });
+    fireEvent.click(applyButton());
+    field("Telefon").focus();
+    await act(async () => answer({ status: "ok", data: discounted("WITAJ10", 39998, 4000) }));
+
+    expect(screen.getByTestId("checkout-discount")).toBeTruthy();
+    expect(document.activeElement).toBe(field("Telefon"));
   });
 
   it("trims the code before it is sent", async () => {

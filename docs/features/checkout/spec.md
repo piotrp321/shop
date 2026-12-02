@@ -668,7 +668,10 @@ w stronie). Dopóki próba zostaje:
   odpowiada sam) oraz 429. Próba zostaje, a w komunikacie, nad jego treścią, jest przyczyna: link ponownego logowania
   (po nim kasa odtwarza próbę), „Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj
   ponownie.”, „Koszyk nie jest już dostępny.” albo komunikat limitu; fokus na komunikacie. Każda inna odpowiedź API
-  rozstrzyga próbę: jest usuwana, a odpowiedź pokazana jak w tabeli (409 `IdempotencyKeyReused` daje też nowy klucz);
+  rozstrzyga próbę: jest usuwana, a odpowiedź pokazana jak w tabeli. Wyjątek: 409 `IdempotencyKeyReused` dowodzi, że
+  zamówienie z kluczem próby istnieje, więc komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest
+  w poczcie. Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym
+  kluczem. Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać;
 - „Zacznij od nowa” usuwa próbę, tworzy nowy klucz, odblokowuje formularz z danymi próby i przenosi fokus na nagłówek
   „Kasa”;
 - przeładowanie strony odtwarza ten stan: kasa czyta podsumowanie z kodem próby, wypełnia formularz, dostawę,
@@ -919,8 +922,8 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   w `sessionStorage`, blokada całego formularza, ponowienie tym samym żądaniem i kluczem z blokadą przycisków
   w trakcie, znowu niepewny wynik, 401, 404, 429 i zmiana kupującego: próba zostaje z przyczyną, każda inna
   odpowiedź ją usuwa i jest pokazana jak w tabeli, klucz
-  użyty: nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: formularz z żądania, kod
-  próby w odczycie, pusty koszyk z „Opłać zamówienie”, ponowienie i „Zacznij od nowa”, wpis uszkodzony pominięty;
+  użyty: komunikat złożonego zamówienia i nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: formularz z żądania, kod
+  próby w odczycie, pusty koszyk z „Opłać zamówienie”, ponowienie i „Zacznij od nowa”, wpis uszkodzony albo bez pól formularza pominięty;
   magazyn rzucający wyjątkiem), funkcja różnic `cart-changes.test.ts` (każdy wiersz tabeli, kolejność, brak różnic,
   pozycja bez produktu, kwoty z API bez sumowania), nowy klucz po zmianie danych, fokus po odrzuceniu (komunikat,
   pierwsze błędne pole, także po przeniesieniu fokusu w trakcie żądania), pusty koszyk, `hasExcludedLines`, region
@@ -928,7 +931,7 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   fokus po sukcesie i ponownym błędzie), link „Zaloguj się” według przełączników (przed odczytem, wyłączone konta,
   włączone konta), blokada w trakcie składania zamówienia (pola, wybory, kod, jedno żądanie, blokada w chwili przejścia
   po sukcesie, odblokowanie po błędzie z zachowanymi wartościami), fokus po sprawdzeniu kodu (wysłanie przyciskiem
-  i Enterem) oraz oba błędy wyboru jednym kliknięciem.
+  i Enterem, fokus przeniesiony w trakcie do innego pola zostaje tam) oraz oba błędy wyboru jednym kliknięciem.
 - `/checkout/confirmation` i `PaymentConfirmation`: z ciasteczkiem, bez, z niepoprawnym podpisem, każdy stan płatności
   (`docs/features/payment/spec.md`).
 - `CartPage`: przycisk „Przejdź do kasy” aktywny i nieaktywny.
