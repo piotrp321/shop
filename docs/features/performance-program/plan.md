@@ -217,6 +217,23 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B11 | błędy CronJobów (`sitemap-cut`, `cart-purge`, „Connection refused” w starych podach) | `perf-writes-z2-2026-12-01.md` | – |
 | B12 | niezmierzone na serwerze: W5, W6, W7, W10–W14, W16–W18, W20 | – | – |
 
+| B13 | strona sklepu: w każdym HTML-u całe drzewo kategorii (poziomy 1–3 mega-menu) w RSC; render strony to ok. 1 rdzeń przy 20–30 stronach/s (B2) | profil CPU Node (`make node-inspect`), 2026-12-02 | rozmiar drzewa w RSC i jego serializacja; decyzja: w HTML tylko działy, panele ładowane przy pierwszym otwarciu z trasy z cache (zmiana SEO przyjęta) |
+| B14 | sklep ma jedną replikę i ISR w pamięci procesu; rewalidacja trafia do jednego poda | `apps/store/next.config.ts`, `StorefrontCache` | decyzja: ≥ 2 repliki (2 × 200m zamiast 1 × 400m) i wspólny cache ISR w osobnym Redisie (`@fortedigital/nextjs-cache-handler`, `redis-strings`, maxmemory 256 MB, `allkeys-lru`, bez trwałości); istniejący Redis zostaje `noeviction` |
+| B15 | wyszukiwanie „buty”: handler 731 ms, ES 587 ms | Symfony Profiler + SPX, `api-profiler`, 2026-12-02 | klauzula fuzzy na częstej frazie; decyzja: fuzzy tylko jako zapas, gdy zapytanie dokładne nie ma wyników |
+| B16 | stały koszt każdego żądania API: połączenie PDO 13–20 ms | SPX, 2026-12-02 | to B8 (wariant A) |
+| B17 | panel: wyszukiwanie zamówień 1,5 s (5 mln), klientów 550 ms (1 mln), filtr zwrotów po terminie 335 ms | Symfony Profiler, 2026-12-02 | częsta fraza w indeksie trigramowym i sortowanie dużego zbioru dopasowań; licznik bez indeksu częściowego |
+| B18 | panel: listy produktów, cen i stanów bez filtra 0,5–1,2 s, z tego ok. 440 ms dwa zapytania ES sortujące 10 mln dokumentów | SPX, 2026-12-02 | sort po `updated_at` i `name_order` bez zawężenia |
+| B19 | panel: dashboard ok. 1 s (SQL 134 ms, kolejne sprawdzenia stanu usług po HTTP) | Symfony Profiler, 2026-12-02 | sekwencyjne sprawdzenia zdrowia i liczniki |
+| B20 | listing API: każde żądanie ładuje całe drzewo kategorii przez ORM (274 tys. wywołań w `pg_stat_statements`) | `pg_stat_statements`, Symfony Profiler | koszt mały, do usunięcia przy okazji |
+| B21 | W13 nie jest sprawdzane po etapie `shop` pomiaru, choć `measure.sh` to deklaruje | `infra/k8s/scripts/measure.sh` | brak implementacji |
+
+Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:
+merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
+(zatwierdzenie `production` zostaje u właściciela). Przebieg kontrolny po wdrożeniu: `nominal` i `capacity`; pełny
+zestaw profili (trzy przebiegi) dopiero, gdy przebieg kontrolny pokaże wymagania w zasięgu. Przy zamkniętym sklepie
+logowanie do panelu (token zapisów i profilowania panelu) umożliwia reguła `shop-closed` (Traefik tylko na 8080,
+`make -C infra/k8s closed-rule`).
+
 Prace przygotowane wcześniej (`docs/features/async-indexing/plan.md` zadania PERF-6, `overload-protection/plan.md`)
 są materiałem dla pozycji backlogu, nie osobnymi epikami.
 
