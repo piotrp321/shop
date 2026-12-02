@@ -10,7 +10,7 @@
 
 services:
   postgres:
-    image: postgres:18.6
+    image: postgres:19.0
     env_file:
       - path: ./.env.local
         required: true
@@ -39,7 +39,7 @@ services:
       retries: 20
 
   redis:
-    image: redis:8.10.3
+    image: redis:8.12.0
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
     command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
@@ -93,7 +93,7 @@ services:
       start_period: 20s
 
   rabbitmq-init:
-    image: curlimages/curl:8.18.0
+    image: curlimages/curl:8.23.0
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -169,7 +169,7 @@ services:
       start_period: 40s
 
   garage:
-    image: dxflrs/garage:v2.4.0
+    image: dxflrs/garage:v2.6.0
     env_file:
       - path: ./.env.local
         required: true
@@ -190,7 +190,7 @@ services:
   garage-init:
     build:
       dockerfile_inline: |
-        FROM dxflrs/garage:v2.4.0 AS garage
+        FROM dxflrs/garage:v2.6.0 AS garage
         FROM alpine:3.22
         COPY --from=garage /garage /usr/local/bin/garage
     depends_on:
@@ -206,7 +206,7 @@ services:
     entrypoint: ["/bin/sh", "/init.sh"]
 
   imgproxy:
-    image: darthsim/imgproxy:v3.31.1
+    image: darthsim/imgproxy:v4.0.25
     depends_on:
       garage-init:
         condition: service_completed_successfully
@@ -242,7 +242,7 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.27.11
+    image: axllent/mailpit:v1.34.0
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
     healthcheck:
