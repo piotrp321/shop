@@ -90,7 +90,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    | usunięcie: `git push origin :refs/heads/deploy` (i `:refs/heads/deploy-images`) | odrzucone |
    | force push starszego commita: `git push --force origin origin/main~1:refs/heads/deploy` (i `deploy-images`) | odrzucony |
    | push deploy keyem | przyjęty: to udany krok `Publish deploy and deploy-images` ze zwykłego runu; ręcznie na `deploy-images` nie pushujemy (snapshot tworzy tylko workflow) |
-6. Merge override: merge PR do `main` z pominięciem wymaganych checków (`docs/features/agent-security/spec.md`, R8).
+6. Merge override: merge PR do `main` albo `develop` z pominięciem wymaganych checków (`docs/features/agent-security/spec.md`, R8).
    Kolejność ma znaczenie: środowisko musi istnieć **przed** pierwszym przebiegiem workflowu `merge-override.yml`,
    bo GitHub zakłada brakujące środowisko sam i bez zabezpieczeń. App i środowisko bez klucza (formularz App,
    zatwierdzający, polityka gałęzi, zmienna) agent może założyć na wyraźne polecenie w rozmowie (**zgoda
@@ -100,8 +100,9 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
       adres repozytorium, **Webhook** wyłączony, **Repository permissions**: Contents „Read and write”, Pull requests
       „Read and write”, Workflows „Read and write”; „Only on this account”. Po utworzeniu: zapisz **App ID** (liczba)
       i **Client ID**, wygeneruj klucz prywatny (plik `.pem`; GitHub wymaga go przed instalacją), a w **Install App**
-      zainstaluj ją tylko na `piotrp321/shop` („Only select repositories”). App ID jest w `tools/rulesets/main-merge.json` i w jego teście
-      (`MERGE_APP_ID`): nowa App to PR zmieniający oba miejsca, a test z innym identyfikatorem nie przechodzi.
+      zainstaluj ją tylko na `piotrp321/shop` („Only select repositories”). App ID jest w `tools/rulesets/main-merge.json`,
+      `tools/rulesets/develop-merge.json` i w ich teście (`MERGE_APP_ID`): nowa App to PR zmieniający te miejsca, a test
+      z innym identyfikatorem nie przechodzi.
    2. Środowisko: Settings → Environments → New environment `merge-override`:
       - **Required reviewers**: użytkownik; **Prevent self-review** wyłączone (jak w `production`);
       - **Deployment branches and tags** → Selected branches and tags → reguła `main`;
@@ -109,28 +110,37 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
       - **Environment variables**: `MERGE_APP_CLIENT_ID` (Client ID App).
 
       Po zapisaniu sekretu usuń plik `.pem` z dysku: klucz pozwala zmergować dowolny PR z pominięciem checków.
-   3. Ruleset, po merge'u zmiany pliku do `main` (agent rulesetów nie zmienia):
+   3. Rulesety `main-merge` i `develop-merge`, po merge'u zmiany pliku do gałęzi, której dotyczy (agent rulesetów nie
+      zmienia):
 
       ```sh
-      id="$(gh api repos/piotrp321/shop/rulesets --jq '.[] | select(.name == "main-merge") | .id')"
-      gh api -X PUT "repos/piotrp321/shop/rulesets/$id" --input tools/rulesets/main-merge.json
-      gh api "repos/piotrp321/shop/rulesets/$id" --jq '{bypass_actors, current_user_can_bypass}'
+      for name in main-merge develop-merge; do
+        id="$(gh api repos/piotrp321/shop/rulesets --jq ".[] | select(.name == \"$name\") | .id")"
+        gh api -X PUT "repos/piotrp321/shop/rulesets/$id" --input "tools/rulesets/$name.json"
+        gh api "repos/piotrp321/shop/rulesets/$id" --jq '{name, bypass_actors, current_user_can_bypass}'
+      done
       ```
+
+      Bez terminala: Settings → Rules → Rulesets → `develop-merge` (albo `main-merge`) → **Bypass list** → Add bypass →
+      App workflowu (zakładka Apps) → tryb **For pull requests only** → Save changes.
 
       Oczekiwane: jeden aktor `Integration` w trybie `pull_request` i `current_user_can_bypass` równe `never`
       (bypass ma App, nie konto).
-   4. Użycie: `gh workflow run merge-override.yml --ref main -f pr=<nr> -f sha=<commit głowy PR> -f reason=<powód>`
-      (użytkownik albo sesja na jego wyraźne polecenie w rozmowie) albo Actions → Merge override → Run workflow. Job
+   4. Użycie: `gh workflow run merge-override.yml --ref main -f pr=<nr> -f base=main|develop -f sha=<commit głowy PR> -f reason=<powód>`
+      (użytkownik albo sesja na jego wyraźne polecenie w rozmowie) albo bez terminala: Actions → Merge override →
+      Run workflow, gałąź `main`, pola `pr`, `base` (lista: `main` albo `develop`), `sha` (pełny SHA ostatniego commita
+      z zakładki Commits PR) i `reason`. Wymagane checki: `checks` i `e2e` dla `main`, `quick` dla `develop`; kandydat
+      `promote/*` do `main` i synchronizacja `sync/*` do `develop` dostają merge commit, pozostałe PR squash. Job
       `validate` pokazuje w podsumowaniu, co zostanie zmergowane; job `merge` czeka na zatwierdzenie: **użytkownik**
       zatwierdza je na stronie przebiegu (Review deployments), z powiadomienia albo w aplikacji mobilnej GitHuba; agent
-      tego nie robi. Odrzucenie (Reject) kończy przebieg bez merge'a. Tytuł przebiegu podaje numer PR i SHA: zatwierdzaj
+      tego nie robi. Odrzucenie (Reject) kończy przebieg bez merge'a. Tytuł przebiegu podaje numer PR, gałąź docelową i SHA: zatwierdzaj
       tylko przebieg, który sam zleciłeś, a po pushu do PR odrzuć stary przebieg i uruchom nowy z nowym SHA.
    5. Wyciek albo podejrzenie wycieku klucza: od razu usuń klucz w ustawieniach App (Private keys → Delete) albo
       odinstaluj App; od tej chwili nikt nim nie zmerguje. Potem wygeneruj nowy klucz i podmień sekret
       `MERGE_APP_PRIVATE_KEY` albo wycofaj obejście (niżej).
    6. Wycofanie: odinstaluj App i usuń środowisko `merge-override` (obejście przestaje działać), potem PR, który
-      przywraca w `tools/rulesets/main-merge.json` i teście pustą listę `bypass_actors` i usuwa workflow, a po jego
-      merge'u wgraj plik jak w kroku 3.
+      przywraca w `tools/rulesets/main-merge.json`, `tools/rulesets/develop-merge.json` i teście pustą listę
+      `bypass_actors` i usuwa workflow, a po jego merge'u wgraj pliki jak w kroku 3.
 
 ## 2. Serwer: bootstrap
 

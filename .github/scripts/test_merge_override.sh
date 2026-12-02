@@ -58,7 +58,7 @@ runs_json() {
     echo "{\"check_runs\":[$runs]}" > "$CASE/check-runs.json"
 }
 
-# new_case <name>: an open pull request into main with red `checks` and no `e2e` run at all.
+# new_case <name>: an open pull request into main with red `checks` and no `e2e` run at all, requested for main.
 new_case() {
     CASE="$tmp/$1"
     mkdir -p "$CASE"
@@ -66,14 +66,23 @@ new_case() {
     : > "$CASE/calls"
     pr_json OPEN false main "$sha" false fix/ci
     runs_json checks completed failure
-    PR=123 SHA="$sha" REASON="GitHub Actions is down" REPO=piotrp321/shop MERGE_TOKEN=app-token
+    PR=123 SHA="$sha" BASE=main REASON="GitHub Actions is down" REPO=piotrp321/shop MERGE_TOKEN=app-token
+}
+
+# develop_case <name>: an open pull request into develop with a red `quick`, requested for develop. Its `checks` and
+# `e2e` are green: they are not required there.
+develop_case() {
+    new_case "$1"
+    BASE=develop
+    pr_json OPEN false develop "$sha" false fix/ci
+    runs_json quick completed failure checks completed success e2e completed success
 }
 
 # run_script <mode...>: sets $code; stdout in out, stderr in err, the run summary in summary.
 run_script() {
     (
         cd "$CASE" || exit 99
-        PATH="$tmp/bin:$PATH" PR="$PR" SHA="$SHA" REASON="$REASON" GITHUB_REPOSITORY="$REPO" GH_TOKEN=read-token \
+        PATH="$tmp/bin:$PATH" PR="$PR" SHA="$SHA" BASE="$BASE" REASON="$REASON" GITHUB_REPOSITORY="$REPO" GH_TOKEN=read-token \
             MERGE_TOKEN="$MERGE_TOKEN" RUN_URL=https://example.test/runs/9 GITHUB_STEP_SUMMARY="$CASE/summary" \
             sh "$script" "$@" > "$CASE/out" 2> "$CASE/err"
     )
@@ -226,6 +235,14 @@ expect "validate: a title with a line break" 0 "checks: failure"
 if grep -q '^::' "$CASE/out" "$CASE/err" "$CASE/summary"; then fail "validate: the title wrote a workflow command: $(grep -h '^::' "$CASE/out" "$CASE/err" "$CASE/summary" | tr '\n' '|')"; else
     ok "validate: the title cannot write a workflow command"; fi
 
+for bad in "" Main epic/cart "main " "develop;id"; do
+    new_case "validate-base-input-$(printf '%s' "$bad" | cksum | cut -d' ' -f1)"
+    BASE="$bad"
+    run_script validate
+    expect "validate: the base '$bad' is refused" 2 "base must be main or develop"
+    expect_no_call "validate: no call for the base '$bad'" "token="
+done
+
 new_case validate-no-repository
 REPO=""
 run_script validate
@@ -257,6 +274,47 @@ new_case validate-base
 pr_json OPEN false epic/cart "$sha" false fix/ci
 run_script validate
 expect "validate: another base branch" 1 "targets epic/cart, not main"
+
+new_case validate-develop-requested-for-main
+pr_json OPEN false develop "$sha" false fix/ci
+run_script validate
+expect "validate: a pull request into develop requested for main" 1 "targets develop, not main"
+
+develop_case validate-main-requested-for-develop
+pr_json OPEN false main "$sha" false fix/ci
+run_script validate
+expect "validate: a pull request into main requested for develop" 1 "targets main, not develop"
+
+# --- validate, a pull request into develop: the required check is `quick` ---
+
+develop_case validate-develop-red
+run_script validate
+expect "validate develop: a red quick can be overridden" 0 "quick: failure"
+expect_file "validate develop: the summary names develop" summary "into develop"
+expect_file "validate develop: the summary shows quick" summary "quick.*failure"
+if grep -q "e2e" "$CASE/out" "$CASE/summary"; then fail "validate develop: checks and e2e are not required there, yet named"; else
+    ok "validate develop: checks and e2e are not named"; fi
+expect_nothing_written "validate develop"
+
+develop_case validate-develop-missing
+runs_json checks completed failure e2e completed failure
+run_script validate
+expect "validate develop: quick without a run is missing" 0 "quick: missing"
+
+develop_case validate-develop-green
+runs_json quick completed success checks completed failure e2e completed failure
+run_script validate
+expect "validate develop: a green quick is refused, whatever checks and e2e say" 1 "merge it the usual way"
+
+develop_case validate-develop-quick-skipped
+runs_json quick completed skipped
+run_script validate
+expect "validate develop: a skipped quick counts as green for GitHub" 1 "merge it the usual way"
+
+new_case validate-main-ignores-quick
+runs_json quick completed failure checks completed success e2e completed success
+run_script validate
+expect "validate main: a red quick does not matter there, green checks and e2e are refused" 1 "merge it the usual way"
 
 new_case validate-fork
 pr_json OPEN false main "$sha" true fix/ci
@@ -326,6 +384,55 @@ pr_json OPEN false deploy "$sha" false fix/ci
 run_script merge
 expect "merge: retargeted after the request" 1 "targets deploy, not main"
 expect_nothing_written "merge, retargeted"
+
+new_case merge-retargeted-to-develop
+pr_json OPEN false develop "$sha" false fix/ci
+run_script merge
+expect "merge: retargeted from main to develop after the request" 1 "targets develop, not main"
+expect_nothing_written "merge, retargeted to develop"
+
+develop_case merge-retargeted-to-main
+pr_json OPEN false main "$sha" false fix/ci
+run_script merge
+expect "merge: retargeted from develop to main after the request" 1 "targets main, not develop"
+expect_nothing_written "merge, retargeted to main"
+
+develop_case merge-develop
+run_script merge
+expect "merge develop: a red pull request into develop is merged" 0 "merged pull request #123 into develop"
+expect_call "merge develop: squash, pinned to the head commit, with the token of the app" \
+    "token=app-token api -X PUT repos/piotrp321/shop/pulls/123/merge -f merge_method=squash -f sha=$sha"
+expect_file "merge develop: the comment gives the state of quick" comment "quick.*failure"
+expect_file "merge develop: the summary names develop" summary "into develop"
+
+# A promotion candidate into main and a synchronisation of main into develop keep their history: a merge commit, as the
+# usual merge of them (docs/features/ci/spec.md). Every other pull request is squashed.
+new_case merge-promote
+pr_json OPEN false main "$sha" false promote/2026-12-01
+run_script merge
+expect_call "merge: a promotion candidate gets a merge commit" "-f merge_method=merge -f sha=$sha"
+develop_case merge-sync
+pr_json OPEN false develop "$sha" false sync/2026-12-01
+run_script merge
+expect_call "merge: a synchronisation into develop gets a merge commit" "-f merge_method=merge -f sha=$sha"
+develop_case merge-promote-named-into-develop
+pr_json OPEN false develop "$sha" false promote/x
+run_script merge
+expect_call "merge: a promote/ branch into develop is squashed like any other" "-f merge_method=squash -f sha=$sha"
+new_case merge-sync-named-into-main
+pr_json OPEN false main "$sha" false sync/x
+run_script merge
+expect_call "merge: a sync/ branch into main is squashed like any other" "-f merge_method=squash -f sha=$sha"
+new_case merge-promote-prefix-only
+pr_json OPEN false main "$sha" false fix/promote/x
+run_script merge
+expect_call "merge: only the prefix promote/ makes a merge commit" "-f merge_method=squash -f sha=$sha"
+
+new_case merge-bad-base
+BASE=epic/cart
+run_script merge
+expect "merge: the base is checked again" 2 "base must be main or develop"
+expect_no_call "merge: no call for a bad base" "token="
 
 new_case merge-bad-pr
 PR="12 --admin"

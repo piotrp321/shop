@@ -146,7 +146,8 @@ Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby
 PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
 merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
 Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: konflikty rozwiązuje się na niej, a merge z `--delete-branch`
-usuwa gałąź głowy.
+usuwa gałąź głowy; workflow
+`merge-override` rozpoznaje synchronizację po prefiksie `sync/` (merge commit).
 
 ```bash
 git fetch origin
@@ -199,7 +200,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C6 | `ci-verified.sh` potwierdza wyłącznie pozytywnie: brak artefaktu, wygasły, inny workflow, nieudany albo trwający przebieg, fork, inne drzewo i błąd narzędzia dają „niepotwierdzone” | `.github/scripts/test_ci_verified.sh` |
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
-| C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, bez aktora bypass; `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest App workflowu `merge-override` (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
 | C10 | `ci.yml` nie ma wyzwalacza dla `epic/*` (PR tylko do `main` i `develop`, push tylko na `main`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
