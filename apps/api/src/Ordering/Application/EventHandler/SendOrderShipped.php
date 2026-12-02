@@ -18,7 +18,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 /**
  * Sends the email "Zamówienie … wysłane" of a shipped order once, like SendOrderConfirmation.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SendOrderShipped
 {
     public function __construct(

@@ -332,10 +332,12 @@ services:
     # The logs of a token that cannot be verified (an error each, from the caller's input) go to the `security` channel,
     # which neither the Sentry handler nor the `fingers_crossed` buffer of `prod` takes (config/packages/monolog.yaml;
     # spec docs/features/abuse-limits/spec.md, D13). The abstract parent of the handlers of both firewalls, as the
-    # security bundle defines it, with the logger changed (arguments 0-3 are set by each firewall).
+    # security bundle defines it, with the logger changed (arguments 0-4, 7 and 8 are set by each firewall). Not
+    # autoconfigured: the bundle tags each firewall's handler with kernel.reset, never this abstract parent.
     security.access_token_handler.oidc:
         class: Symfony\Component\Security\Http\AccessToken\Oidc\OidcTokenHandler
         abstract: true
+        autoconfigure: false
         arguments:
             - ~
             - ~
@@ -344,6 +346,8 @@ services:
             - 'sub'
             - '@monolog.logger.security'
             - '@clock'
+            - 0
+            - false
 
     # A key source that cannot be read is a 503, not a 401 (see the class).
     app.security.shop_token_handler:
