@@ -47,6 +47,7 @@ secrets:
     PAYMENT_DEMO_CARD_API_KEY: smoke-card-api-key
     PAYMENT_DEMO_CARD_WEBHOOK_SECRET: smoke-card-webhook-secret
     EXPORTER_DB_PASSWORD: smoke-exporter-db-password
+    REDIS_PASSWORD: smoke-redis-password
 
 # The backup into the restic repository in the bucket `restic` of a Garage of its own, which smoke.sh starts in the namespace
 # smoke-backup (not the Garage of the shop, so that a restore that empties the shop never empties the backups). The key is a

@@ -188,7 +188,7 @@ final class RateLimitLockTest extends WebTestCase
     {
         $host = $_SERVER['REDIS_HOST'] ?? $_ENV['REDIS_HOST'] ?? getenv('REDIS_HOST');
         \assert(\is_string($host) && '' !== $host);
-        $redis = RedisAdapter::createConnection('redis://'.$host.':6379?timeout=1&read_timeout=1');
+        $redis = RedisAdapter::createConnection('redis://:'.rawurlencode((string) getenv('REDIS_PASSWORD')).'@'.$host.':6379?timeout=1&read_timeout=1');
         \assert($redis instanceof \Redis);
 
         return $redis;

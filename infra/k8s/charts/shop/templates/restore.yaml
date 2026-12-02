@@ -145,6 +145,12 @@ spec:
                 {{- include "shop.restore.modeEnv" . | nindent 16 }}
                 - name: REDIS_HOST
                   value: redis
+                # redis-cli reads the password of Redis from here (never -a on its command line).
+                - name: REDISCLI_AUTH
+                  valueFrom:
+                    secretKeyRef:
+                      name: {{ .Values.secrets.name }}
+                      key: REDIS_PASSWORD
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts

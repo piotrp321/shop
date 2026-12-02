@@ -4,9 +4,10 @@ import { createClient } from "redis";
  * A Redis client that fails fast: commands are rejected while the connection is down instead of queueing,
  * so an unavailable Redis turns into a 503 rather than a hanging request. Errors are logged without data.
  */
-export function createRedisClient(url: string, options: { database?: number } = {}) {
+export function createRedisClient(url: string, options: { database?: number; password?: string } = {}) {
   const client = createClient({
     url,
+    password: options.password,
     database: options.database,
     disableOfflineQueue: true,
     socket: {

@@ -37,9 +37,9 @@ type SharedRedis = { url: string; client: RedisClient; connected: Promise<void> 
 // rebuilt with the reloaded code.
 const holder = globalThis as typeof globalThis & { storeAuthRedis?: SharedRedis };
 
-function sharedRedis(url: string): SharedRedis {
+function sharedRedis(url: string, password: string): SharedRedis {
   if (holder.storeAuthRedis?.url !== url) {
-    const client = createRedisClient(url);
+    const client = createRedisClient(url, { password });
     // Connects in the background and reconnects on its own. Until then commands fail fast (see createRedisClient).
     const connected = client.connect().then(
       () => undefined,
@@ -52,7 +52,7 @@ function sharedRedis(url: string): SharedRedis {
 
 function createAuthDeps(): AuthDeps {
   const config = readAuthConfig();
-  const { client: redis, connected } = sharedRedis(config.redisUrl);
+  const { client: redis, connected } = sharedRedis(config.redisUrl, config.redisPassword);
   const ready = () =>
     redis.isReady ? Promise.resolve() : Promise.race([connected, new Promise((r) => setTimeout(r, CONNECT_WAIT_MS))]);
 

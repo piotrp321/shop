@@ -42,11 +42,17 @@ services:
     image: redis:8.10.3
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
-    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    # No command before AUTH: the password is REDIS_PASSWORD of .env.local, read by the shell of the container ($$: not
+    # interpolated by compose); exec gives the server to the entrypoint of the image, which runs it as the user redis.
+    # redis-cli reads the password from REDISCLI_AUTH and exits 0 on an error reply, so the healthcheck looks for PONG.
+    command: ["sh", "-c", "exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 512mb --maxmemory-policy noeviction"]
+    env_file:
+      - path: ./.env.local
+        required: true
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s
       start_interval: 1s
       start_period: 30s

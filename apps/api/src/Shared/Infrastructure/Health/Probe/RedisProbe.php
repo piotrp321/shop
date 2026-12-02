@@ -8,7 +8,8 @@ use App\Shared\Infrastructure\Health\ConcurrentServiceProbe;
 use App\Shared\Infrastructure\Health\ProbeResult;
 
 /**
- * Sends PING over a plain socket and expects +PONG. The connection is opened without waiting for it; when it is made
+ * Sends PING over a plain socket and expects +PONG; with a password, AUTH first (Redis answers PING before AUTH with an
+ * error), both in one write, and the answer is complete with its second line. The connection is opened without waiting for it; when it is made
  * and answered within a few milliseconds (the usual case inside the compose network) start() already holds the result
  * and its latency. A slower Redis is waited for when the result is collected, up to one second counted from the start;
  * an answer that has already arrived is accepted whatever the time.
@@ -21,7 +22,7 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
     /** A connection that took longer than the grace gets at least this much time left to be made and answered. */
     private const int LATE_CONNECT_MINIMUM_NANOSECONDS = 250_000_000;
 
-    public function __construct(private string $host, private int $port = 6379)
+    public function __construct(private string $host, private int $port = 6379, #[\SensitiveParameter] private string $password = '')
     {
     }
 
@@ -38,15 +39,17 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
             return static fn (): ProbeResult => ProbeResult::down();
         }
         stream_set_blocking($socket, false);
-        $sent = self::connect($socket, self::GRACE_MICROSECONDS) && self::ping($socket);
+        $request = self::request($this->password);
+        $lines = '' === $this->password ? 1 : 2;
+        $sent = self::connect($socket, self::GRACE_MICROSECONDS) && self::send($socket, $request);
 
         // Redis usually answers within milliseconds: take the answer now and fix its latency here, because the
         // result is collected only after the slower probes and would otherwise report their wait.
         $answer = '';
-        $finished = $sent && self::read($socket, self::GRACE_MICROSECONDS, $answer);
+        $finished = $sent && self::read($socket, self::GRACE_MICROSECONDS, $answer, $lines);
         $latencyMs = (int) round((hrtime(true) - $started) / 1_000_000);
 
-        return static function () use ($socket, $started, $sent, $finished, $answer, $latencyMs): ProbeResult {
+        return static function () use ($socket, $started, $sent, $finished, $answer, $latencyMs, $request, $lines): ProbeResult {
             try {
                 if (!$finished) {
                     // Slow Redis: wait for the rest of the limit counted from the start. The latency is then the time
@@ -54,11 +57,11 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
                     $deadline = $started + (int) (self::LIMIT_SECONDS * 1_000_000_000);
                     if (!$sent) {
                         $deadline = max($deadline, hrtime(true) + self::LATE_CONNECT_MINIMUM_NANOSECONDS);
-                        if (!self::connect($socket, self::microsecondsUntil($deadline)) || !self::ping($socket)) {
+                        if (!self::connect($socket, self::microsecondsUntil($deadline)) || !self::send($socket, $request)) {
                             return ProbeResult::down();
                         }
                     }
-                    if (!self::read($socket, self::microsecondsUntil($deadline), $answer)) {
+                    if (!self::read($socket, self::microsecondsUntil($deadline), $answer, $lines)) {
                         return ProbeResult::down();
                     }
                     $latencyMs = (int) round((hrtime(true) - $started) / 1_000_000);
@@ -67,7 +70,10 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
                 fclose($socket);
             }
 
-            return str_starts_with($answer, '+PONG') ? ProbeResult::upIn($latencyMs) : ProbeResult::down();
+            // The last line: +OK of AUTH comes first, and an AUTH that failed makes PING an error (-NOAUTH).
+            $answers = explode("\n", rtrim($answer));
+
+            return str_starts_with(end($answers), '+PONG') ? ProbeResult::upIn($latencyMs) : ProbeResult::down();
         };
     }
 
@@ -91,14 +97,14 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
     }
 
     /**
-     * Reads until the answer line is complete or the connection ends; false when the time ran out first.
+     * Reads until the answer has its lines or the connection ends; false when the time ran out first.
      *
      * @param resource $socket
      */
-    private static function read($socket, int $microseconds, string &$answer): bool
+    private static function read($socket, int $microseconds, string &$answer, int $lines): bool
     {
         $until = hrtime(true) + $microseconds * 1000;
-        while (!str_contains($answer, "\n")) {
+        while (substr_count($answer, "\n") < $lines) {
             $read = [$socket];
             $write = $except = null;
             $remaining = self::microsecondsUntil($until);
@@ -121,10 +127,20 @@ final readonly class RedisProbe implements ConcurrentServiceProbe
     }
 
     /**
+     * PING, after AUTH when there is a password: commands of the protocol (RESP arrays), so any byte of the password is data.
+     */
+    private static function request(#[\SensitiveParameter] string $password): string
+    {
+        $ping = "*1\r\n\$4\r\nPING\r\n";
+
+        return '' === $password ? $ping : \sprintf("*2\r\n\$4\r\nAUTH\r\n\$%d\r\n%s\r\n%s", \strlen($password), $password, $ping);
+    }
+
+    /**
      * @param resource $socket
      */
-    private static function ping($socket): bool
+    private static function send($socket, string $request): bool
     {
-        return false !== @fwrite($socket, "PING\r\n");
+        return \strlen($request) === @fwrite($socket, $request);
     }
 }

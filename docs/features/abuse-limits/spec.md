@@ -473,7 +473,8 @@ a alert `WorkloadNotReady` przychodzi po 10 minutach, ale tylko gdy pod Redisa n
 `redis-cli ping`). `/health` API nie zależy od Redisa, a reguły alertów widzą tylko metryki klastra
 (`infra/k8s/charts/shop/templates/00-alerts.yaml`). Redis gotowy, ale nieużywalny dla API wyłącza więc limity bez
 alertu: Redis odrzuca zapisy po nieudanym zapisie na pełny wolumen (`MISCONF`; `ping` nadal przechodzi) albo
-połączenia między podami nie działają (sieć, DNS). Redis nie ma hasła, więc błąd uwierzytelnienia nie występuje.
+połączenia między podami nie działają (sieć, DNS) albo API ma inne hasło niż Redis (`REDIS_PASSWORD`; `ping` sondy
+używa hasła z tego samego sekretu, więc przechodzi).
 
 **Wymagane.** D16.
 - **Komenda konsoli API** sprawdza Redisa tak, jak używa go limiter: połączeniem z DSN `default_redis_provider`

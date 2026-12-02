@@ -1,6 +1,14 @@
 {{- define "shop.redis.container" -}}
 # maxmemory with noeviction: a full Redis refuses writes and answers reads; no key disappears (values.yaml, redis).
-args: ["redis-server", "--maxmemory", {{ .Values.redis.maxmemory | quote }}, "--maxmemory-policy", "noeviction"]
+# No command before AUTH (security audit 2026-12-02, H3). redis-cli reads the password from REDISCLI_AUTH (never -a on its
+# command line), Kubernetes puts the same value into --requirepass, and Redis replaces its arguments with its title in ps.
+env:
+  - name: REDISCLI_AUTH
+    valueFrom:
+      secretKeyRef:
+        name: {{ .Values.secrets.name }}
+        key: REDIS_PASSWORD
+args: ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory", {{ .Values.redis.maxmemory | quote }}, "--maxmemory-policy", "noeviction"]
 ports:
   - name: redis
     containerPort: 6379
@@ -9,7 +17,8 @@ volumeMounts:
     mountPath: /data
 readinessProbe:
   exec:
-    command: ["redis-cli", "ping"]
+    # redis-cli exits 0 on an error reply (NOAUTH, WRONGPASS): only PONG is ready.
+    command: ["sh", "-c", "redis-cli ping | grep -qx PONG"]
   periodSeconds: 5
   timeoutSeconds: 3
 {{- end }}

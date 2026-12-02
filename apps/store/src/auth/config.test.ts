@@ -5,6 +5,7 @@ const env = {
   STORE_URL: "http://localhost:3000/",
   API_INTERNAL_URL: "http://api",
   REDIS_URL: "redis://redis:6379",
+  REDIS_PASSWORD: "redis-password-value",
   KEYCLOAK_PUBLIC_URL: "http://localhost:8080/",
   KEYCLOAK_INTERNAL_URL: "http://keycloak:8080",
   STORE_CLIENT_SECRET: "client-secret-value",
@@ -17,6 +18,7 @@ describe("readAuthConfig", () => {
       storeUrl: "http://localhost:3000",
       apiInternalUrl: "http://api",
       redisUrl: "redis://redis:6379",
+      redisPassword: "redis-password-value",
       keycloakPublicUrl: "http://localhost:8080",
       keycloakInternalUrl: "http://keycloak:8080",
       clientSecret: "client-secret-value",
@@ -40,10 +42,14 @@ describe("readAuthConfig", () => {
   });
 
   it("names every missing variable without printing any value", () => {
-    const incomplete = { ...env, STORE_URL: "", REDIS_URL: undefined, STORE_CLIENT_SECRET: undefined };
-    expect(() => readAuthConfig(incomplete)).toThrow(
-      "Missing environment variables: STORE_URL, REDIS_URL, STORE_CLIENT_SECRET.",
-    );
+    const incomplete = { ...env, STORE_URL: "", REDIS_URL: undefined, REDIS_PASSWORD: "", STORE_CLIENT_SECRET: undefined };
+    let message = "";
+    try {
+      readAuthConfig(incomplete);
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    expect(message).toBe("Missing environment variables: STORE_URL, REDIS_URL, REDIS_PASSWORD, STORE_CLIENT_SECRET.");
   });
 
   it("rejects a short session secret without printing it", () => {

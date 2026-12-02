@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // No Redis: the dependencies are only built, the test never touches sessions.
-vi.mock("./redis", () => ({
-  createRedisClient: () => ({ connect: () => Promise.resolve(), isReady: true }),
-}));
+const createRedisClient = vi.hoisted(() => vi.fn(() => ({ connect: () => Promise.resolve(), isReady: true })));
+vi.mock("./redis", () => ({ createRedisClient }));
 
 import { getAuthDeps } from "./deps";
 
@@ -18,6 +17,7 @@ beforeEach(() => {
   // The catalog address is set too: the cart, the merge and the login must never use it.
   vi.stubEnv("API_CATALOG_URL", "http://catalog.test");
   vi.stubEnv("REDIS_URL", "redis://redis.test:6379");
+  vi.stubEnv("REDIS_PASSWORD", "redis-password");
   vi.stubEnv("KEYCLOAK_PUBLIC_URL", "http://keycloak.public.test");
   vi.stubEnv("KEYCLOAK_INTERNAL_URL", "http://keycloak.test");
   vi.stubEnv("STORE_CLIENT_SECRET", "client-secret");
@@ -37,6 +37,11 @@ afterEach(() => {
 });
 
 describe("auth and cart dependencies", () => {
+  it("connect to Redis with REDIS_PASSWORD, never with a password in the address", async () => {
+    await getAuthDeps();
+    expect(createRedisClient).toHaveBeenCalledWith("redis://redis.test:6379", { password: "redis-password" });
+  });
+
   it("call the API directly at API_INTERNAL_URL, never through the catalog address", async () => {
     const deps = await getAuthDeps();
 
