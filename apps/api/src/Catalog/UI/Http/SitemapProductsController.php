@@ -8,6 +8,7 @@ use App\Catalog\Application\Query\InvalidSitemapChunk;
 use App\Catalog\Application\Query\ListSitemapProducts;
 use App\Catalog\Application\Query\SitemapProductList;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,21 +49,9 @@ final class SitemapProductsController
                 description: 'The published products of the chunk.',
                 content: new OA\JsonContent(ref: new Model(type: SitemapProductList::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'The `chunk` parameter is missing or is not a key that the chunk list issued (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, 'The `chunk` parameter is missing or is not a key that the chunk list issued (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function __invoke(Request $request): JsonResponse

@@ -6,6 +6,7 @@ namespace App\Ordering\UI\Http;
 
 use App\Ordering\Application\Query\GetBackofficeCustomer;
 use App\Ordering\Application\View\BackofficeCustomerView;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -41,10 +42,10 @@ final class BackofficeCustomerController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The customer.', content: new OA\JsonContent(ref: new Model(type: BackofficeCustomerResponse::class))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not see customers (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No customer with this id: no account with an order (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not see customers (problem details).'),
+            new ProblemResponse(404, 'No customer with this id: no account with an order (problem details).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(BackofficeOrderAttributes::VIEW_CUSTOMERS)]

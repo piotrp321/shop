@@ -7,6 +7,7 @@ namespace App\Backoffice\UI\Http;
 use App\Backoffice\Application\Query\Dashboard;
 use App\Backoffice\Application\Query\GetDashboard;
 use App\Backoffice\Application\Query\QueueAccess;
+use App\Shared\UI\Http\ProblemResponse;
 use Doctrine\DBAL\Exception\ConnectionException;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -57,16 +58,8 @@ final class DashboardController
                 description: 'The dashboard.',
                 content: new OA\JsonContent(ref: new Model(type: DashboardResponse::class)),
             ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(503, 'The database is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail).'),
         ],
     )]
     public function __invoke(): JsonResponse

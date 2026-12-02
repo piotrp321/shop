@@ -7,6 +7,7 @@ namespace App\Pricing\UI\Http;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Pricing\Application\Command\SetVariantPrice;
 use App\Pricing\Application\Query\ListedPrice;
+use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -54,26 +55,10 @@ final class ChangePriceController
                 description: 'The price as saved, or as it was when nothing changed.',
                 content: new OA\JsonContent(ref: new Model(type: ListedPriceResponse::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'The body is not valid JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 403,
-                description: 'The staff member is not an administrator (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'No such variant, or the id is not a UUID (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member is not an administrator (problem details).'),
+            new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new OA\Response(
                 response: 409,
                 description: 'The variant is in an active promotion (`price-locked-by-promotion`, whatever the version: end the promotion '
@@ -81,21 +66,9 @@ final class ChangePriceController
                     .'`PricingConflictProblem`. Nothing is changed.',
                 content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PricingConflictProblem')),
             ),
-            new OA\Response(
-                response: 415,
-                description: 'The body is not JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 422,
-                description: 'The gross is out of range or a key is missing or of a wrong type (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'The gross is out of range or a key is missing or of a wrong type (problem details with `violations`).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(self::CHANGE_PRICE)]
