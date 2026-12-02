@@ -1,0 +1,27 @@
+10:04:32 resilience classic: pg warm:  32 200 ;pg backends of p4-api: 0;pg terminated: 0;pg after:  64 200 ;pg after2:  64 200 ;pg backends of p4-api after: 0;
+10:04:34 resilience persistent: pg warm:  32 200 ;pg backends of p4-api: 16;pg terminated: 16;pg after:  64 200 ;pg after2:  64 200 ;pg backends of p4-api after: 16;
+10:04:34 failed before: 0
+10:05:04 persistent	order	N=8	req/s=718.8	it/s=143.8	p50=11.5	p95=34.4	p99=41.5	fails=0	cpu_api_ms=6.62	cpu_pg_ms=1.95	cpu_redis_ms=0.334	cpu_es_ms=0.01	redis_conn_per_req=1.60	tw_peak_redis_pg=0 0	log_warn=0	n=14615 orders_placed=2923 orders_replayed_same_id=2923
+10:05:11 orders persistent: orders_since_mark=2923|orders_total_mismatch=0|orders_without_lines=0 
+10:05:11 stock persistent: variants=300 reserved_minus_active_changed=0 bounds_violated=0 reserved_delta=2923
+10:05:42 classic	order	N=8	req/s=270.6	it/s=54.1	p50=35.4	p95=69.9	p99=86.7	fails=0	cpu_api_ms=16.39	cpu_pg_ms=9.69	cpu_redis_ms=0.333	cpu_es_ms=0.02	redis_conn_per_req=1.60	tw_peak_redis_pg=0 0	log_warn=0	n=5435 orders_placed=1087 orders_replayed_same_id=1087
+10:05:49 orders classic: orders_since_mark=1087|orders_total_mismatch=0|orders_without_lines=0 
+10:05:49 stock classic: variants=300 reserved_minus_active_changed=0 bounds_violated=0 reserved_delta=1087
+10:05:49 failed after: 0
+10:06:13 pg backends persistent: 16 backends, states idle
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

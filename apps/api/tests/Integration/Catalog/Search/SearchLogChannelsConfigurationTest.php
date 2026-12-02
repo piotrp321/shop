@@ -6,37 +6,59 @@ namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\ProductSearchIndexRebuilder;
 use App\Catalog\Infrastructure\Search\ElasticsearchSearchIndexMaintenance;
+use App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource;
+use App\Catalog\Infrastructure\Search\SlottedProductSearch;
+use App\Ordering\Infrastructure\Concurrency\PanelQuerySlots;
 use App\Tests\Integration\Shared\RateLimit\ConfigurationOfEnvironment;
 use Monolog\Handler\FingersCrossedHandler;
 use Monolog\Handler\StreamHandler;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\DependencyInjection\Definition;
 use Symfony\Component\DependencyInjection\Reference;
 
 /**
- * The log of the search index rebuild (progress and retries of the bulk writes, spec: docs/features/search/spec.md) as
- * the `prod` container is built from config/: its own `search_rebuild` channel, written to stderr as JSON from `info`
- * up outside the `fingers_crossed` buffer (which keeps the logs of failed requests only, so a console command that
- * ends without an error would never write them), and used by both services that log it.
+ * The logs of the search that must be written also when the request or command ends without an error, as the `prod`
+ * container is built from config/: each in its own channel, written to stderr as JSON outside the `fingers_crossed`
+ * buffer (which keeps the logs of failed requests only), and used by every service that logs it.
+ *
+ * - `search_rebuild`: progress and retries of the index rebuild (docs/features/search/spec.md), from `info` up;
+ * - `search_availability`: the event `search_unavailable` of the listings and of the product list of the panel
+ *   (docs/features/overload-protection/spec.md, R5), from `warning` up; a list that falls back to the database answers 200;
+ * - `panel_availability`: the event `panel_query_refused` of the expensive lists of the panel (R4, R5), from `warning` up.
  */
-final class SearchRebuildLogConfigurationTest extends TestCase
+final class SearchLogChannelsConfigurationTest extends TestCase
 {
-    private const string CHANNEL = 'monolog.logger.search_rebuild';
-
     /** @var array<string, Definition>|null */
     private static ?array $definitions = null;
 
-    public function testInProductionTheRebuildLogGoesToStderrFromInfoOutsideTheBuffer(): void
+    /**
+     * @return iterable<string, array{string, string, list<class-string>}>
+     */
+    public static function channels(): iterable
+    {
+        yield 'rebuild' => ['search_rebuild', 'info', [ProductSearchIndexRebuilder::class, ElasticsearchSearchIndexMaintenance::class]];
+        yield 'availability' => ['search_availability', 'warning', [SlottedProductSearch::class, IndexFirstBackofficeProductSource::class]];
+        yield 'panel availability' => ['panel_availability', 'warning', [PanelQuerySlots::class]];
+    }
+
+    /**
+     * @param list<class-string> $services
+     */
+    #[DataProvider('channels')]
+    public function testInProductionTheChannelGoesToStderrOutsideTheBuffer(string $channel, string $level, array $services): void
     {
         $definitions = self::definitions();
-        self::assertArrayHasKey(self::CHANNEL, $definitions);
-        $handlers = self::handlersOf($definitions[self::CHANNEL]);
+        $logger = 'monolog.logger.'.$channel;
+        self::assertNotSame([], $services);
+        self::assertArrayHasKey($logger, $definitions);
+        $handlers = self::handlersOf($definitions[$logger]);
 
         $streams = array_values(array_filter($handlers, static fn (string $id): bool => StreamHandler::class === $definitions[$id]->getClass()));
         self::assertCount(1, $streams, 'one stream handler for the channel');
         $stream = $definitions[$streams[0]];
         self::assertSame('php://stderr', $stream->getArgument(0));
-        self::assertSame('info', $stream->getArgument(1), 'from the level info up');
+        self::assertSame($level, $stream->getArgument(1), 'from the level '.$level.' up');
         self::assertContains(['setFormatter', 'monolog.formatter.json'], self::calls($stream), 'JSON lines');
 
         foreach ($handlers as $id) {
@@ -46,16 +68,20 @@ final class SearchRebuildLogConfigurationTest extends TestCase
         self::assertNotContains($streams[0], self::handlersOf($definitions['monolog.logger']), 'the other channels do not use the handler');
     }
 
-    public function testBothServicesThatLogTheRebuildGetTheLoggerOfTheChannel(): void
+    /**
+     * @param list<class-string> $services
+     */
+    #[DataProvider('channels')]
+    public function testEveryServiceThatLogsTheChannelGetsItsLogger(string $channel, string $level, array $services): void
     {
         $definitions = self::definitions();
 
-        foreach ([ProductSearchIndexRebuilder::class, ElasticsearchSearchIndexMaintenance::class] as $class) {
+        foreach ($services as $class) {
             $loggers = array_filter(
                 $definitions[$class]->getArguments(),
-                static fn (mixed $argument): bool => $argument instanceof Reference && self::CHANNEL === (string) $argument,
+                static fn (mixed $argument): bool => $argument instanceof Reference && 'monolog.logger.'.$channel === (string) $argument,
             );
-            self::assertCount(1, $loggers, $class.' logs to the search_rebuild channel');
+            self::assertCount(1, $loggers, $class.' logs to the '.$channel.' channel');
         }
     }
 

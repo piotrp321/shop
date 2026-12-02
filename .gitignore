@@ -43,3 +43,7 @@ docker-compose.override.yml
 
 # Results of local skill eval runs (claude plugin eval)
 .claude/skills/*/evals/results/
+
+# Python bytecode of the repository tools (tools/*, .github/scripts)
+__pycache__/
+*.pyc

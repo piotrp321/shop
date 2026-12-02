@@ -1,17 +1,56 @@
 # syntax=docker/dockerfile:1
 
-# Stages: runtime (FrankenPHP and PHP configuration) -> base (+ Composer and the dependency-installing entrypoint) ->
+# The pinned phpredis (stage phpredis below); a global argument, so the runtime stage checks the version it loads.
+ARG PHPREDIS_VERSION=6.4.0RC1
+
+# Stages: php (FrankenPHP and the PECL extensions) -> phpredis (the pinned phpredis, built) -> runtime (php + phpredis and
+# the PHP configuration) -> base (+ Composer and the dependency-installing entrypoint) ->
 # build (production dependencies and a warmed `prod` cache) -> prod (runtime + the built application). `dev` is the last
 # stage, so the Compose build (`target: dev`, and CI) is unchanged; production images are built with `--target prod`.
 
 # Pinned: FrankenPHP 1.13.6 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
 # (`docker buildx imagetools inspect dunglas/frankenphp:1.13.6-php8.5.13-trixie`, line "Digest"); change the tag and
 # the digest together.
-FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS runtime
+FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS php
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).
-RUN install-php-extensions pdo_pgsql amqp redis intl opcache pcntl gmp
+RUN install-php-extensions pdo_pgsql amqp intl opcache pcntl gmp
+
+# phpredis, pinned to the release candidate 6.4.0RC1: the first release with persistent connections in a ZTS build
+# (FrankenPHP), which the one connection per thread of the rate limiters needs; the heap corruption reproduced on 6.3.0
+# after a failed lazy connection does not occur on it (docs/features/api-runtime/spec.md, R4 and D6; report
+# docs/reports/perf-4-phpredis-6-4-2026-11-30.md). Update to 6.4.0 when it is released (#1023). Built
+# from the PECL archive checked by its SHA-256, with the options of the build of install-php-extensions it replaces
+# (serializers php and json; compression lzf, zstd and lz4 on the libraries of the image): install-php-extensions
+# 2.13.2 answers yes to the phpser serializer that 6.4 added, and its build fails without the phpser library. The
+# extension links liblz4, libzstd and libxxhash, which the FrankenPHP image has.
+FROM php AS phpredis
+
+ARG PHPREDIS_VERSION
+ARG PHPREDIS_SHA256=876434dff29603c83e33cb69bbcfdcff1f7846d968a396436b6c026cc15fc492
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends build-essential autoconf liblz4-dev libzstd-dev curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && curl -fsSL -o /tmp/redis.tgz "https://pecl.php.net/get/redis-${PHPREDIS_VERSION}.tgz" \
+    && echo "${PHPREDIS_SHA256}  /tmp/redis.tgz" | sha256sum -c - \
+    && mkdir /tmp/redis && tar -xzf /tmp/redis.tgz -C /tmp/redis --strip-components 1 \
+    && cd /tmp/redis \
+    && phpize \
+    && ./configure --enable-redis-igbinary=no --enable-redis-msgpack=no --enable-redis-phpser=no \
+        --enable-redis-lzf --enable-redis-zstd --with-libzstd --enable-redis-lz4 --with-liblz4 \
+    && make -j"$(nproc)" \
+    && cp modules/redis.so /redis.so
+
+FROM php AS runtime
+
+ARG PHPREDIS_VERSION
+COPY --from=phpredis /redis.so /tmp/redis.so
+# Fails the build when the extension loaded is not the pinned one.
+RUN mv /tmp/redis.so "$(php-config --extension-dir)/redis.so" \
+    && docker-php-ext-enable redis \
+    && test "$(php -r 'echo phpversion("redis");')" = "$PHPREDIS_VERSION"
 
 COPY docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/zz-app.ini
 COPY docker/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
@@ -73,8 +112,8 @@ ENV APP_ENV=prod \
 COPY docker/php/conf.d/prod.ini $PHP_INI_DIR/conf.d/zz-prod.ini
 COPY --from=build /app /app
 
-# Development image: adds the SPX profiler, built from a pinned release tag (ZTS-aware).
-FROM base AS dev
+# The SPX profiler, built from a pinned release tag (ZTS-aware), for the images dev and profiler.
+FROM base AS spx
 
 ARG SPX_VERSION=v0.4.22
 
@@ -87,6 +126,47 @@ RUN apt-get update \
     && ./configure \
     && make -j"$(nproc)" \
     && make install \
+    && mkdir -p /spx \
+    && cp "$(php-config --extension-dir)/spx.so" /spx/ \
+    && cp -r "$(php-config --prefix)/share/misc/php-spx" /spx/assets \
     && rm -rf /tmp/php-spx
 
+# The application of the image profiler: the dependencies with the dev packages (the Symfony Profiler) and a warmed cache
+# of the environment profiler, which is the configuration of prod with the profiler (config/packages/web_profiler.yaml).
+FROM base AS profiler-build
+
+ENV APP_ENV=profiler \
+    APP_DEBUG=1
+
+COPY composer.json composer.lock symfony.lock ./
+RUN composer install --no-interaction --no-progress --no-scripts --no-autoloader --prefer-dist
+
+COPY . .
+RUN composer dump-autoload --classmap-authoritative --no-interaction \
+    && SHOP_DB_HOST=warmup SHOP_DB_NAME=warmup SHOP_DB_USER=warmup SHOP_DB_PASSWORD=warmup \
+        bin/console cache:warmup --env=profiler \
+    && rm -rf var/log docker
+
+# Diagnostic image of the Deployment api-profiler (docs/features/performance-program/plan.md, "Proces"): the code of the
+# same revision as prod, with the Symfony Profiler and SPX, for single requests on demand. Never serves the shop and is
+# reached only through kubectl port-forward (infra/k8s/CLAUDE.md). APP_DEBUG=1 is what the collectors of the events and
+# the timeline need, so its times are those of a debug kernel: for the shape of a request, not for the budgets.
+FROM runtime AS profiler
+
+ENV APP_ENV=profiler \
+    APP_DEBUG=1
+
+COPY docker/php/conf.d/prod.ini $PHP_INI_DIR/conf.d/zz-prod.ini
+COPY docker/php/conf.d/spx-profiler.ini $PHP_INI_DIR/conf.d/zz-spx.ini
+COPY --from=spx /spx/spx.so /tmp/spx.so
+COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
+RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
+COPY --from=profiler-build /app /app
+
+# Development image: adds the SPX profiler.
+FROM base AS dev
+
+COPY --from=spx /spx/spx.so /tmp/spx.so
+COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
+RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
 COPY docker/php/conf.d/spx.ini $PHP_INI_DIR/conf.d/zz-spx.ini

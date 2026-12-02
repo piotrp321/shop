@@ -1,0 +1,25 @@
+19:28:13 p10first-refuse-1 during: req=37436 rps=1841 non200=0 p50=17ms p99=26ms | first after return: limit= 30 201 1 429  in 0.5s clients=17 age_min=0s age_max=32s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=53941 rps=1781 non200=0 p50=18ms p99=26ms warn_since_return=0
+19:29:19 p10first-stop-1 during: req=13301 rps=644 non200=0 p50=47ms p99=81ms | first after return: limit= 30 201 1 429  in 0.5s clients=1 age_min=1s age_max=1s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=53441 rps=1764 non200=0 p50=18ms p99=27ms warn_since_return=0
+19:31:30 p10first-pause-1 during: req=385 rps=4 non200=0 p50=2023ms p99=3028ms | first after return: limit= 30 201 1 429  in 0.5s clients=1 age_min=1s age_max=1s api_established_to_redis=1 warn_after=16 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=53768 rps=1775 non200=0 p50=18ms p99=27ms warn_since_return=16
+  16 "message":"Failed to take the lock of the rate limit: no connection to Redis; the request passes without a limit.
+  16 "message":"Redis connection failed: read error on connection to redis:6379
+19:35:21 p10first-drop-1 during: req=1969 rps=10 non200=0 p50=2028ms p99=2046ms | first after return: limit= 30 201 1 429  in 0.5s clients=17 age_min=0s age_max=199s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=52553 rps=1730 non200=0 p50=18ms p99=27ms warn_since_return=0
+19:36:26 p10first-refuse-2 during: req=35573 rps=1748 non200=0 p50=17ms p99=29ms | first after return: limit= 30 201 1 429  in 0.5s clients=33 age_min=0s age_max=264s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=52128 rps=1720 non200=0 p50=18ms p99=28ms warn_since_return=0
+19:37:32 p10first-stop-2 during: req=13563 rps=657 non200=0 p50=46ms p99=74ms | first after return: limit= 30 201 1 429  in 0.5s clients=1 age_min=0s age_max=0s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=54002 rps=1782 non200=0 p50=17ms p99=26ms warn_since_return=0
+19:39:44 p10first-pause-2 during: req=385 rps=4 non200=0 p50=2030ms p99=3041ms | first after return: limit= 30 201 1 429  in 0.5s clients=1 age_min=1s age_max=1s api_established_to_redis=1 warn_after=16 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=52977 rps=1748 non200=0 p50=18ms p99=28ms warn_since_return=16
+  16 "message":"Failed to take the lock of the rate limit: no connection to Redis; the request passes without a limit.
+  16 "message":"Redis connection failed: read error on connection to redis:6379
+19:43:35 p10first-drop-2 during: req=1969 rps=11 non200=0 p50=2027ms p99=2046ms | first after return: limit= 30 201 1 429  in 0.5s clients=17 age_min=0s age_max=200s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=55235 rps=1821 non200=0 p50=17ms p99=26ms warn_since_return=0
+# p10first-ts.sh pause 20 3 (exact timestamp of the return)
+unpaused at 2026-11-30T18:46:07.442582 (UTC)
+19:46:07 p10first-pause-3 during: req=385 rps=4 non200=0 p50=2023ms p99=3047ms | first after return: limit= 30 201 1 429  in 0.5s clients=1 age_min=1s age_max=1s api_established_to_redis=1 warn_after=0 status=running restarts=0 exit=0 oom=false heap=0
+   then 30 s load: req=55297 rps=1826 non200=0 p50=17ms p99=26ms warn_since_return=0
+last 'Redis connection failed' warning: 2026-11-30T18:46:07.070726721Z

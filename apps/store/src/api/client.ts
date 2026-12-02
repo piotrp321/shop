@@ -12,20 +12,36 @@ export type ApiClient = Client<paths>;
  * these reads is revalidated with `revalidateTag`. Only tags of `@/catalog/isr-tags` fit (`NextCacheTag`), never a
  * name built here or in the caller, so no read carries a tag with the id of an entity. openapi-fetch calls fetch with
  * a ready Request, so the tags travel as its second argument (`requestInitExt`).
+ * `timeoutMs` aborts a request (and the reading of its body) that takes longer: the call then throws a `TimeoutError`.
  */
 export function createApiClient(options: {
   baseUrl: string;
   accessToken?: string;
   fetch?: ClientOptions["fetch"];
   tags?: NextCacheTag[];
+  timeoutMs?: number;
 }): ApiClient {
-  return createClient<paths>({
+  const client = createClient<paths>({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
     headers: options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : undefined,
     requestInitExt: options.tags === undefined ? undefined : { next: { tags: options.tags } },
   });
+  const timeoutMs = options.timeoutMs;
+  if (timeoutMs !== undefined) {
+    // Every request of the client gets its own limit, counted from its start; it bounds the answer and reading its body.
+    client.use({ onRequest: ({ request }) => new Request(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(timeoutMs)]) }) });
+  }
+  return client;
 }
+
+/**
+ * The limit of every catalog read of a page through `API_CATALOG_URL` (list, offers, tree, category redirect, product),
+ * without retries (docs/features/overload-protection/spec.md, R3, D7): a search that hangs does not hold the render of
+ * the store. Writes and the BFF reads through `API_INTERNAL_URL` have no limit on the side of the store. The sitemap has
+ * none either: a crawler reads it, a map is whole or a 503, and its large pages are not bounded by this budget.
+ */
+export const CATALOG_READ_TIMEOUT_MS = 5000;
 
 /**
  * Body of the store's own `GET /auth/session` (route handler in app/auth/session): never tokens, the sub or the session

@@ -44,8 +44,20 @@ readinessProbe:
   timeoutSeconds: 5
   failureThreshold: 20
 {{- end }}
-{{ include "shop.service" (dict "root" . "name" "store" "ports" (list (dict "name" "http" "port" 3000))) }}
+{{- /*
+Two Deployments of the same image (docs/features/overload-protection/spec.md, R6): `store` renders the catalog, and
+`store-checkout` serves the cart, the checkout, the login and the JS chunks (the routes in ingress.yaml), so a store
+that is overloaded or killed by its memory limit does not stop a purchase. The API revalidates only `store`; the
+cart page of `store-checkout` refreshes its menu when its time (`revalidate`) runs out.
+*/}}
+{{- range $name := list "store" "store-checkout" }}
+{{ include "shop.service" (dict "root" $ "name" $name "ports" (list (dict "name" "http" "port" 3000))) }}
 ---
-{{ include "shop.deployment" (dict "root" . "name" "store" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "store"))
-  "initContainers" (include "shop.wait" (dict "root" . "name" "redis" "check" "nc -z -w 2 redis 6379"))
-  "container" (include "shop.store.container" .)) }}
+{{ include "shop.deployment" (dict "root" $ "name" $name "wave" "1" "image" (include "shop.appImage" (dict "root" $ "app" "store"))
+  "resources" (ternary "storeCheckout" "store" (eq $name "store-checkout"))
+  "initContainers" (include "shop.wait" (dict "root" $ "name" "redis" "check" "nc -z -w 2 redis 6379"))
+  "container" (include "shop.store.container" $)) }}
+{{- if eq $name "store" }}
+---
+{{- end }}
+{{- end }}

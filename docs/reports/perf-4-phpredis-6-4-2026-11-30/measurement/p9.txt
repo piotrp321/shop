@@ -1,0 +1,12 @@
+17:05:40 p4-api persistent ready
+17:06:41 P9 persistent run1 req=85936 rps=1418 non200=0 p50=21ms p99=40ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0
+17:06:42 p4-api classic ready
+17:07:44 P9 classic run1 req=22397 rps=368 non200=0 p50=76ms p99=206ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0
+17:07:46 p4-api persistent ready
+17:08:48 P9 persistent run1 req=66956 rps=1096 non200=0 p50=26ms p99=75ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0
+17:08:48 p4-api classic ready
+17:09:50 P9 classic run1 req=28976 rps=476 non200=0 p50=65ms p99=100ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0
+17:09:51 p4-api persistent ready
+17:10:52 P9 persistent run1 req=79716 rps=1316 non200=0 p50=23ms p99=45ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0
+17:10:53 p4-api classic ready
+17:11:55 P9 classic run1 req=28393 rps=465 non200=0 p50=65ms p99=113ms max_dur_ms=0 new_redis_conns=29 api_redis_clients=16 tw_redis=0 cache_warn=0 status=running restarts=0 exit=0 oom=false heap=0

@@ -9,6 +9,11 @@
 		num_threads 16
 	}
 
+	# The metrics of Caddy and FrankenPHP (busy threads, the queue of requests waiting for a thread, the times of the
+	# requests by code), served on the port 9180 below: a port of the Service api in the cluster that the Ingress does not
+	# route, read by Alloy (infra/k8s/argocd/apps/monitoring.yaml, docs/features/performance-program/plan.md, "Proces").
+	metrics
+
 	# Slow requests must not hold PHP threads (docs/features/abuse-limits/spec.md, L8 and D10): php_server gives a thread
 	# to the request after the headers, and the thread waits for the body. read_body bounds the whole request read (the
 	# body included); the deadline is enforced by FrankenPHP 1.13.5 and later (GHSA-j45x-h238-h4xx), the version of the
@@ -30,6 +35,20 @@
 	# request, any method, is limited to 1 MiB (JSON is read by PHP whole). The path is compared as sent, with the
 	# case: unlike the path matcher, which cleans the path (//, /./, /../) and ignores the case, so that it would
 	# also give the large limit to requests that the application does not route to the upload.
+	# The diagnostic API in the cluster (APP_ENV profiler, templates/api-profiler.yaml: the API, the Symfony Profiler and SPX) answers
+	# only the pod itself, where a kubectl port-forward arrives (127.0.0.1): DIAGNOSTIC_FROM of the chart. A NetworkPolicy alone does
+	# not hold it while the shop is closed (shop-closed lets every pod of the namespace in) nor against the node. The one exception is
+	# /health exactly as sent (the probes of the kubelet come from the node), so no variant of a path passes. Without DIAGNOSTIC_FROM
+	# (the API of the shop, the local stack) every address passes.
+	@diagnosticFromOutside {
+		not expression `{http.request.orig_uri.path} == '/health'`
+		not remote_ip {$DIAGNOSTIC_FROM:0.0.0.0/0 ::/0}
+	}
+
+	handle @diagnosticFromOutside {
+		respond 404
+	}
+
 	@upload expression `{http.request.method} == 'POST' && {http.request.orig_uri.path} == '/api/v1/admin/product-images'`
 
 	handle @upload {
@@ -55,4 +74,9 @@
 			respond `{"type":"about:blank","title":"Payload Too Large","status":413,"detail":"Treść żądania jest za duża."}` 413
 		}
 	}
+}
+
+# The metrics only, on a port of their own that is not that of the API.
+:9180 {
+	metrics
 }

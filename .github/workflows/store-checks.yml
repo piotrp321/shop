@@ -1,0 +1,111 @@
+# The checks of the store on the full stack with the production build that the standard CI (ci.yml) does not run: the
+# Lighthouse measurement of three pages and the check that the ISR cache stays in memory (`make store-checks`,
+# docs/features/ci/spec.md).
+#
+#   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing check blocks the deployment.
+#   workflow_dispatch   on demand: gh workflow run store-checks.yml --ref <branch>.
+#   Nothing starts on a pull request; a change of this file is rehearsed with the manual run.
+#
+# Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
+# It only reads the registry (a deployment must not need more): an image that is not there is built by compose in the job.
+# The setup repeats the start of the stack of the `e2e-shard` job of ci.yml; a change of the one belongs in the other.
+name: Store checks
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+env:
+  COMPOSE_PROJECT_NAME: shop
+  # The store runs the production build (`next build` + `next start`); compose passes the mode on to the e2e container.
+  STORE_MODE: production
+  API_IMAGE_FILES: apps/api/Dockerfile apps/api/docker
+  STORE_IMAGE_FILES: apps/store/Dockerfile apps/store/package.json apps/store/package-lock.json
+  ADMIN_IMAGE_FILES: apps/admin/Dockerfile apps/admin/package.json apps/admin/package-lock.json
+  E2E_IMAGE_FILES: e2e/Dockerfile e2e/package.json e2e/package-lock.json e2e/entrypoint.sh
+
+jobs:
+  store-checks:
+    name: store checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pull the prebuilt images in the background
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          prefix="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/shop"
+          # shellcheck disable=SC2086 # the file lists split on spaces
+          {
+            echo "api=$prefix-api:$(sh .github/scripts/ghcr-image.sh key $API_IMAGE_FILES)"
+            echo "store=$prefix-store:$(sh .github/scripts/ghcr-image.sh key $STORE_IMAGE_FILES)"
+            echo "admin=$prefix-admin:$(sh .github/scripts/ghcr-image.sh key $ADMIN_IMAGE_FILES)"
+            echo "e2e=$prefix-e2e:$(sh .github/scripts/ghcr-image.sh key $E2E_IMAGE_FILES)"
+          } > refs
+          . ./refs && rm refs
+          sh .github/scripts/background.sh start image-api sh .github/scripts/ghcr-image.sh pull "$api" shop-api shop-worker
+          sh .github/scripts/background.sh start image-store sh .github/scripts/ghcr-image.sh pull "$store" shop-store
+          sh .github/scripts/background.sh start image-admin sh .github/scripts/ghcr-image.sh pull "$admin" shop-admin
+          sh .github/scripts/background.sh start image-e2e sh .github/scripts/ghcr-image.sh pull "$e2e" shop-e2e
+
+      - name: Pull the service images in the background
+        run: |
+          sh infra/scripts/init-env.sh
+          sh .github/scripts/background.sh start pull sh -c \
+          'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch'
+
+      # An image the registry does not have (its files changed and no CI run pushed it) is built by `make up` (compose),
+      # the e2e image by the make target (E2E_BUILD=--build).
+      - name: Wait for the prebuilt images
+        id: images
+        run: |
+          for image in api store admin; do
+            sh .github/scripts/background.sh wait "image-$image" || echo "::notice::The registry has no $image image: compose builds it"
+          done
+          build=
+          sh .github/scripts/background.sh wait image-e2e || build=--build
+          echo "e2e_build=$build" | tee -a "$GITHUB_OUTPUT"
+
+      # The images carry node_modules installed from the lock files; an old date keeps the install from the image.
+      - name: Date the front lock files before the image install
+        run: touch -d '2000-01-01T00:00:00Z' apps/store/package-lock.json apps/admin/package-lock.json
+
+      - name: Start the stack
+        run: |
+          sh .github/scripts/background.sh wait pull
+          make up RUN="docker compose exec -T"
+
+      - name: Seed demo data
+        run: make seed RUN="docker compose exec -T"
+
+      - name: make store-checks
+        env:
+          E2E_BUILD: ${{ steps.images.outputs.e2e_build }}
+        run: make store-checks RUN="docker compose exec -T" E2E_FLAGS=-T E2E_BUILD="$E2E_BUILD"
+
+      # Also after a failed assertion (always), so that the medians and the reports are never lost.
+      - name: Lighthouse medians in the step summary
+        if: always()
+        run: |
+          if [ -f e2e/lighthouse-results/medians.md ]; then
+            cat e2e/lighthouse-results/medians.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Upload Lighthouse results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: lighthouse-results
+          path: e2e/lighthouse-results
+          if-no-files-found: ignore
+
+      - name: Service logs
+        if: failure()
+        run: docker compose logs --tail=200

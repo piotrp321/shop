@@ -81,3 +81,31 @@ class BatchSizeTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SearchSlotsTest(unittest.TestCase):
+    """The search places and the panel places of a pod of the API (docs/features/overload-protection/spec.md, R1, R4)."""
+
+    def test_every_container_with_the_code_of_the_api_gets_the_places_of_the_values(self):
+        for case in CASES:
+            found = 0
+            for doc in of_kind(case, "Deployment", "StatefulSet", "Job", "CronJob"):
+                spec = pod_spec(doc)
+                for one in spec["containers"] + spec.get("initContainers", []):
+                    if "ELASTICSEARCH_URL" in env_of(one):
+                        found += 1
+                        self.assertEqual("8", env_of(one).get("SEARCH_SLOTS"), f"{case}: {doc['metadata']['name']}/{one['name']}")
+                        self.assertEqual("2", env_of(one).get("PANEL_QUERY_SLOTS"), f"{case}: {doc['metadata']['name']}/{one['name']}")
+            self.assertGreater(found, 5, case)
+
+    def test_compose_and_the_chart_have_the_same_default_places(self):
+        compose = (REPO / "infra/docker-compose.yml").read_text()
+        match = re.search(r"^      SEARCH_SLOTS: \$\{SEARCH_SLOTS:-(\d+)\}$", compose, re.M)
+        self.assertIsNotNone(match, "compose passes SEARCH_SLOTS to every container of the api (*api-environment)")
+        self.assertEqual("8", match.group(1))
+        services = (REPO / "apps/api/config/services.yaml").read_text()
+        self.assertIn("env(SEARCH_SLOTS): '8'", services, "the API has the same default")
+        panel = re.search(r"^      PANEL_QUERY_SLOTS: \$\{PANEL_QUERY_SLOTS:-(\d+)\}$", compose, re.M)
+        self.assertIsNotNone(panel, "compose passes PANEL_QUERY_SLOTS to every container of the api (*api-environment)")
+        self.assertEqual("2", panel.group(1))
+        self.assertIn("env(PANEL_QUERY_SLOTS): '2'", services, "the API has the same default of the panel places")

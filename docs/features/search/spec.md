@@ -593,7 +593,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
     wypada między odczytem bazy a `_bulk`; źródło rozwiązywania aliasów w `_bulk` jest wpisane w specyfikacji.
 12. Zmiana `SEARCH_REFRESH_INTERVAL` działa na istniejącym indeksie po `setup`, bez przebudowy; indeks ma 1 shard
     i sortowanie po `sort_path`.
-13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` (PERF-2, „Kryteria etapu B”, 1–3 i 5)
+13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` („Kryteria dodatkowe”, model wyszukiwania)
     zmierzone na worf.pl przy 10 mln produktów, wartościach pamięci z PERF-1 i `refresh_interval` 5 s; wynik w raporcie
     w `docs/reports/` z porównaniem do linii bazowej PERF-0. Niespełnione W8 albo W9 kończą etap raportem z wariantami
     i decyzją właściciela, bez obniżania wymagań i bez liczników faset (M8).

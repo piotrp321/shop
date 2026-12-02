@@ -155,7 +155,7 @@ docker run -d --name "$alloy" --network "$network" -v "$work:/work:ro" "$ALLOY_I
 docker run -d --name "$alloy_real" --network "$network_real" -v "$work:/work:ro" "$ALLOY_IMAGE" \
   run --storage.path=/tmp/alloy /work/config-real.alloy > /dev/null
 
-# Done when the control metric and both targets (up) have arrived at the receiver, or after 150 s.
+# Done when the control metric and every target (up) have arrived at the receiver, or after 150 s.
 waited=0
 while [ "$waited" -lt 150 ]; do
   for container in "$alloy" "$alloy_real"; do
@@ -166,7 +166,9 @@ while [ "$waited" -lt 150 ]; do
     fi
   done
   if grep -q '"alloy_build_info"' "$work/sink.jsonl" && grep -q '"job": "integrations/postgres"' "$work/sink.jsonl" &&
-    grep -q '"job": "integrations/elasticsearch"' "$work/sink.jsonl" && grep -q '"pg_stat_activity_count"' "$work/sink-real.jsonl"; then
+    grep -q '"job": "integrations/elasticsearch"' "$work/sink.jsonl" && grep -q '"job": "integrations/redis"' "$work/sink.jsonl" &&
+    grep -q '"job": "shop/api"' "$work/sink.jsonl" && grep -q '"job": "shop/rabbitmq"' "$work/sink.jsonl" &&
+    grep -q '"pg_stat_activity_count"' "$work/sink-real.jsonl"; then
     break
   fi
   sleep 1

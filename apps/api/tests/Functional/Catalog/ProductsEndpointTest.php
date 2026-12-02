@@ -706,7 +706,8 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
         self::assertSame(503, $problem['status']);
         self::assertSame('Service Unavailable', $problem['title']);
-        self::assertArrayNotHasKey('detail', $problem);
+        // The detail is the message for the client (spec overload-protection, R2), never the failure of the index.
+        self::assertSame('Lista produktów jest chwilowo niedostępna. Spróbuj ponownie za chwilę.', $problem['detail'] ?? null);
         $content = (string) $this->client->getResponse()->getContent();
         self::assertStringNotContainsString('elasticsearch', strtolower($content));
         self::assertStringNotContainsString('refused', $content);
@@ -748,7 +749,11 @@ final class ProductsEndpointTest extends WebTestCase
 
         self::assertResponseStatusCodeSame($expected);
         self::assertArrayNotHasKey('facets', $problem);
-        self::assertArrayNotHasKey('detail', $problem);
+        if (503 === $expected) {
+            self::assertSame('Lista produktów jest chwilowo niedostępna. Spróbuj ponownie za chwilę.', $problem['detail'] ?? null);
+        } else {
+            self::assertArrayNotHasKey('detail', $problem);
+        }
         self::assertStringNotContainsString('injected', (string) $this->client->getResponse()->getContent());
         if (503 === $expected) {
             $this->assertNotStored();

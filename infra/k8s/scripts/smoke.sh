@@ -323,9 +323,11 @@ all_ready() {
   jobs="$(kc get jobs -l shop/job-kind=version -o jsonpath='{range .items[*]}{.metadata.name}={.status.succeeded}{"\n"}{end}')"
   [ "$(echo "$jobs" | grep -c .)" -ge 6 ] || return 1
   [ -z "$(echo "$jobs" | grep . | grep -v '=1$' || true)" ] || return 1
-  # name generation observedGeneration replicas updatedReplicas readyReplicas availableReplicas
-  not_ready="$(kc get deployments -o jsonpath='{range .items[*]}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.status.replicas}{" "}{.status.updatedReplicas}{" "}{.status.readyReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' \
-    | awk 'NF != 6 || $1 != $2 || $3 != 1 || $4 != 1 || $5 != 1 || $6 != 1 {print}')"
+  # name generation observedGeneration spec.replicas status.replicas updatedReplicas readyReplicas availableReplicas. Every Deployment has
+  # the one replica of the chart, api-profiler none (make profiler switches it on; the smoke test never does). A Deployment with no
+  # replicas has no status counters: kubectl prints empty fields, which split on single spaces stay in place and count as 0.
+  not_ready="$(kc get deployments -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.replicas}{" "}{.status.updatedReplicas}{" "}{.status.readyReplicas}{" "}{.status.availableReplicas}{"\n"}{end}' \
+    | awk -F'[ ]' '{ want = ($1 == "api-profiler") ? 0 : 1 } NF != 8 || $1 == "" || $2 != $3 || $4 != want || $5 + 0 != want || $6 + 0 != want || $7 + 0 != want || $8 + 0 != want {print}')"
   [ -z "$not_ready" ] || return 1
   [ -z "$(statefulsets_in_rollout)" ]
 }
@@ -1328,7 +1330,8 @@ not_settled() {
     echo "(cannot read the Deployments)"
     return 0
   }
-  printf '%s\n' "$deployments" | awk 'NF && (NF != 6 || $2 != $3 || $5 != $4 || $6 != $4) {print "deployment " $0}'
+  # Split on single spaces: a Deployment with no replicas (api-profiler) has empty counters, which count as 0.
+  printf '%s\n' "$deployments" | awk -F'[ ]' 'NF && (NF != 6 || $2 != $3 || $5 + 0 != $4 || $6 + 0 != $4) {print "deployment " $0}'
   active="$(active_jobs)" || {
     echo "(cannot read the Jobs)"
     return 0
@@ -1407,10 +1410,12 @@ run_demo() {
   rm -f "$generate_dir/$1.status"
   {
     demo_exit=0
+    # GENERATE_VERIFY=true: the images of this cluster are tagged by test revisions, not by commits; the generator tests of a
+    # commit are not what this test checks.
     printf 'tak\n' | PROFILE="${3:-}" KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" \
       GENERATE_PROBE_URL="http://$node:$traefik_port/ http://$node:$traefik_port/" GENERATE_PROBE_HOST="api.localhost localhost" \
       DEMO_PHOTOS_ENV_FILE="$generate_dir/no-photo-pool.env" GENERATE_POLL="${SMOKE_POLL:-5}" GENERATE_PROBE_POLL=2 \
-      sh "$here/$2" 2>&1 || demo_exit=$?
+      GENERATE_VERIFY=true sh "$here/$2" 2>&1 || demo_exit=$?
     echo "$demo_exit" > "$generate_dir/$1.status"
   } | while IFS= read -r line; do
     printf '%s\n' "$line"

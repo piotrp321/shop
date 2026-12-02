@@ -42,6 +42,19 @@ parameters:
     # catalog:reindex, which refuses a value outside 1..5000 (docs/features/async-indexing/spec.md, "Rozmiar paczki").
     env(SEARCH_INDEX_BATCH_SIZE): '500'
     app.search.indexing_batch_size: '%env(int:SEARCH_INDEX_BATCH_SIZE)%'
+    # The search places of a pod (docs/features/overload-protection/spec.md, R1, D18): at most SEARCH_SLOTS questions to the
+    # index at once from the listings of the store and the product list of the panel, without waiting; a lock file per place
+    # in SEARCH_SLOTS_DIRECTORY (local to the pod). The count depends on the threads of PHP (FRANKENPHP_NUM_THREADS) and is
+    # set by the measurement of PERF-3 and PERF-5.
+    env(SEARCH_SLOTS): '8'
+    env(SEARCH_SLOTS_DIRECTORY): '/tmp/shop-slots'
+    app.search.slots: '%env(int:SEARCH_SLOTS)%'
+    app.search.slots_directory: '%env(SEARCH_SLOTS_DIRECTORY)%'
+    # The panel places of a pod (docs/features/overload-protection/spec.md, R4, D11): at most PANEL_QUERY_SLOTS queries of
+    # the order list and the customer list with a search phrase at once, without waiting; lock files `panel-<i>.lock` in
+    # the same directory as the search places. The count (A) is set by the measurement K8 of PERF-3.
+    env(PANEL_QUERY_SLOTS): '2'
+    app.panel.query_slots: '%env(int:PANEL_QUERY_SLOTS)%'
     # An asynchronous rebuild run that has not moved (no batch counted, no beat of its producer, no stage of its
     # finalization) for this many seconds is stalled: catalog:reindex --wait gives up, catalog:reindex:abort needs no --force.
     app.search.rebuild_stall_seconds: 1800
@@ -232,6 +245,43 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
+    app.search.execution_slots:
+        class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+        arguments:
+            $directory: '%app.search.slots_directory%'
+            $count: '%app.search.slots%'
+            $name: 'search'
+
+    # The listings of the store ask the index in a search place (spec overload-protection, R1).
+    App\Catalog\Infrastructure\Search\SlottedProductSearch:
+        arguments:
+            $inner: '@App\Catalog\Infrastructure\Search\ElasticsearchProductSearch'
+            $slots: '@app.search.execution_slots'
+            $logger: '@monolog.logger.search_availability'
+
+    app.panel.execution_slots:
+        class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+        arguments:
+            $directory: '%app.search.slots_directory%'
+            $count: '%app.panel.query_slots%'
+            $name: 'panel'
+
+    # The expensive lists of the panel run their queries in a panel place (spec overload-protection, R4).
+    App\Ordering\Infrastructure\Concurrency\PanelQuerySlots:
+        arguments:
+            $slots: '@app.panel.execution_slots'
+            $logger: '@monolog.logger.panel_availability'
+
+    # The readers of the database behind the ports; the decorators below take their place (two classes implement each port).
+    App\Ordering\Application\Port\BackofficeOrderReader: '@App\Ordering\Infrastructure\Persistence\Doctrine\DbalBackofficeOrderReader'
+    App\Ordering\Application\Port\BackofficeCustomerReader: '@App\Ordering\Infrastructure\Persistence\Doctrine\DbalCustomerReader'
+
+    App\Ordering\Infrastructure\Concurrency\SlottedBackofficeOrderReader:
+        decorates: App\Ordering\Application\Port\BackofficeOrderReader
+
+    App\Ordering\Infrastructure\Concurrency\SlottedBackofficeCustomerReader:
+        decorates: App\Ordering\Application\Port\BackofficeCustomerReader
+
     # The product list of the panel (spec admin-queries, "Zapytanie panelu" and D12, D14): the alias `products` (drafts too).
     App\Catalog\Infrastructure\Search\ElasticsearchBackofficeProductSource:
         arguments:
@@ -247,6 +297,8 @@ services:
     App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource:
         arguments:
             $database: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalBackofficeProductSource'
+            $searchSlots: '@app.search.execution_slots'
+            $logger: '@monolog.logger.search_availability'
 
     App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock:
         arguments:
@@ -369,7 +421,7 @@ services:
     App\Catalog\Application\Port\ImageUrlGenerator: '@App\Catalog\Infrastructure\Image\ImgproxyUrlGenerator'
     App\Catalog\Application\Port\ProductSearchSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductSearchSource'
     App\Catalog\Application\Port\ProductIndexer: '@App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer'
-    App\Catalog\Application\Port\ProductSearch: '@App\Catalog\Infrastructure\Search\ElasticsearchProductSearch'
+    App\Catalog\Application\Port\ProductSearch: '@App\Catalog\Infrastructure\Search\SlottedProductSearch'
     App\Catalog\Application\Port\SearchIndexMaintenance: '@App\Catalog\Infrastructure\Search\ElasticsearchSearchIndexMaintenance'
     App\Catalog\Application\Port\SearchIndexRebuildLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSearchIndexRebuildLock'
     App\Catalog\Application\Port\CatalogReset: '@App\Catalog\Infrastructure\Demo\DbalCatalogReset'
@@ -443,6 +495,8 @@ when@test: &test
         # catalog:reindex --wait of the tests reads the run often and gives up soon.
         app.search.rebuild_stall_seconds: 3
         app.search.rebuild_poll_seconds: 0.05
+        # The search places of the tests are their own, not those of the server of the dev stack in the same container.
+        app.search.slots_directory: '%kernel.cache_dir%/search-slots'
 
     services:
         _defaults:
@@ -490,10 +544,30 @@ when@test: &test
                 $filesystem: '@product_images.storage'
                 $maxBytes: '%app.image_upload.max_bytes%'
                 $maxPixels: '%app.image_upload.max_pixels%'
-        # Tests switch the search backend (a temporary index, a failing stub) through this service.
+        # Tests switch the search backend under the search places, so a failing stub goes through them like the index.
         App\Tests\Support\SwitchableProductSearch:
             public: true
-        App\Catalog\Application\Port\ProductSearch: '@App\Tests\Support\SwitchableProductSearch'
+        App\Catalog\Infrastructure\Search\SlottedProductSearch:
+            arguments:
+                $inner: '@App\Tests\Support\SwitchableProductSearch'
+                $slots: '@app.search.execution_slots'
+                $logger: '@monolog.logger.search_availability'
+        # Public, so a test holds every panel place of the API.
+        app.panel.execution_slots:
+            class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+            public: true
+            arguments:
+                $directory: '%app.search.slots_directory%'
+                $count: '%app.panel.query_slots%'
+                $name: 'panel'
+        # Public, so a test holds every search place of the API.
+        app.search.execution_slots:
+            class: App\Shared\Infrastructure\Concurrency\ExecutionSlots
+            public: true
+            arguments:
+                $directory: '%app.search.slots_directory%'
+                $count: '%app.search.slots%'
+                $name: 'search'
         # The lists of the panel read the database in the tests (their products are created there only, nothing indexes them):
         # a test of the index or of the fallback points this at the real source (App\Tests\Support\ProductListFallback).
         App\Tests\Support\SwitchableBackofficeProductSource:

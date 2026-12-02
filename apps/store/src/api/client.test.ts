@@ -722,3 +722,29 @@ describe("the order history calls", () => {
     expect(await loadCustomerOrder(ORDER)).toEqual({ status: "failed" });
   });
 });
+
+describe("createApiClient with a limit of time", () => {
+  it("aborts a request that does not answer within the limit with a TimeoutError", async () => {
+    // The fake API never answers; it only ends when the signal of the request aborts.
+    stubFetch(vi.fn((input: Request) => new Promise<Response>((_resolve, reject) => input.signal.addEventListener("abort", () => reject(input.signal.reason)))) as unknown as () => Promise<Response>);
+    const started = Date.now();
+    const call = createApiClient({ baseUrl: "http://catalog.test", timeoutMs: 50 }).GET("/api/v1/categories");
+    await expect(call).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(Date.now() - started).toBeLessThan(2000);
+  });
+
+  it("counts the limit for every request from its own start", async () => {
+    stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    const client = createApiClient({ baseUrl: "http://catalog.test", timeoutMs: 100 });
+    await client.GET("/api/v1/categories");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect((await client.GET("/api/v1/categories")).response.status).toBe(200);
+  });
+
+  it("leaves a client without the option with no limit of its own", async () => {
+    const fetch = stubFetch(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    await createApiClient({ baseUrl: "http://api.test" }).GET("/api/v1/categories");
+    const request = (fetch.mock.calls as unknown as [Request][])[0][0];
+    expect(request.signal.aborted).toBe(false);
+  });
+});

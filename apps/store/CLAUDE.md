@@ -42,8 +42,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/store <cel>`:
 - `check-isr-memory-cache` – na buildzie produkcyjnym z danymi (`make seed`) odwiedza strony produktów i unikalne
   nieistniejące slugi, aż wpisy przepełnią limit cache ISR (`scripts/check-isr-memory-cache.mjs`, ok. 1–2 min); kod 1,
   gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik albo najstarszy wpis nie został wypchnięty, kod 2,
-  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). CI
-  uruchamia go po E2E (`CI_AFTER_E2E`).
+  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). Nie biegnie
+  w standardowym CI: `make store-checks` (`store-checks.yml`) przed wdrożeniem i na żądanie.
 
 Klienta API generuje `make api-client` z katalogu głównego.
 
@@ -90,7 +90,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Sklep woła API tylko z serwera, pod jednym z dwóch adresów w sieci compose:
   - `API_CATALOG_URL` (`http://varnish`): odczyty katalogu `loadCatalog` (lista, oferty) i `loadCategoryTree` (drzewo kategorii), `loadCategoryRedirect` (przekierowanie starego adresu kategorii) oraz `loadProduct` (szczegóły i oferta
     strony produktu) idą przez Varnish,
-    który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni;
+    który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni; te odczyty mają
+    limit czasu `CATALOG_READ_TIMEOUT_MS` klienta API (bez mapy strony; `docs/features/overload-protection/spec.md`, R3);
   - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i logowanie (`/api/v1/me`) idą do API
     bezpośrednio (klient z `getAuthDeps()`), nigdy przez Varnish.
 - Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill

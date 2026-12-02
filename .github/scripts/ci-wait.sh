@@ -3,24 +3,25 @@
 # exactly this commit and event (a run of an older commit never counts), then until that run is over. For a session
 # that pushed and waits for the result: run it in the background, it ends when the result is known.
 #
-# Usage: ci-wait.sh [--event pull_request|push] [--workflow FILE] [--register-timeout S] [--interval S] <commit>
+# Usage: ci-wait.sh [--event pull_request|push|workflow_dispatch] [--workflow FILE] [--register-timeout S] [--interval S] <commit>
 #   <commit>             the full SHA (40 hex): the head of the pull request, or the merge commit on main with
 #                        --event push
-#   --event              pull_request (default) or push
+#   --event              pull_request (default), push, or workflow_dispatch (a manual run, `gh workflow run ci.yml --ref <branch>`)
 #   --workflow           the workflow file (default ci.yml)
 #   --register-timeout   seconds to wait for the run to show up (default 300)
 #   --interval           seconds between two looks (default 10)
 # Prints one line `ci-wait: <conclusion> sha=<commit> run=<id> <url>` and, for a run that is not green, a line
 # `failed job: <name> (<conclusion>)` for every job that ended red: failure, timed_out, startup_failure,
 # action_required, or cancelled (a job cancelled by fail-fast or by its own timeout is part of the picture).
-# Exit status: 0 the run succeeded, 1 it ended otherwise (failure, cancelled, ...), 2 wrong usage, 3 no run of this
+# Exit status: 0 the run succeeded, 1 it ended otherwise (failure, cancelled, a draft pull request whose run is green
+# but ran no tests: a job named `draft (no CI)`), 2 wrong usage, 3 no run of this
 # commit showed up in time (GitHub lost the event, or the pull request conflicts with its base and gets no run until
 # the conflict is resolved; a merge commit on main cannot be pushed again: report it), 4 gh failed or its answer is
 # not the run of this commit.
 set -u
 
 usage() {
-    echo "usage: ci-wait.sh [--event pull_request|push] [--workflow FILE] [--register-timeout S] [--interval S] <commit>" >&2
+    echo "usage: ci-wait.sh [--event pull_request|push|workflow_dispatch] [--workflow FILE] [--register-timeout S] [--interval S] <commit>" >&2
     [ $# -gt 0 ] && echo "ci-wait: $1" >&2
     exit 2
 }
@@ -54,8 +55,8 @@ case "$sha" in
 esac
 [ "${#sha}" -eq 40 ] || usage "the commit must be the full SHA, 40 hex characters: $sha"
 case "$event" in
-    pull_request|push) ;;
-    *) usage "--event is pull_request or push, not $event" ;;
+    pull_request|push|workflow_dispatch) ;;
+    *) usage "--event is pull_request, push or workflow_dispatch, not $event" ;;
 esac
 for number in "$timeout" "$interval"; do
     case "$number" in
@@ -86,7 +87,9 @@ if [ -z "$run" ]; then
         echo "ci-wait: gh run list failed: $error" >&2
         exit 4
     fi
-    if [ "$event" = push ]; then
+    if [ "$event" = workflow_dispatch ]; then
+        hint="the manual run was not started (gh workflow run ci.yml --ref <branch>) or is not of this commit"
+    elif [ "$event" = push ]; then
         hint="the event may be lost and this commit cannot be pushed again: report it, the result of CI stays unknown"
     else
         hint="the event may be lost (push again), or the pull request has a conflict with its base (GitHub starts no run until it is resolved)"
@@ -130,7 +133,19 @@ if [ "$head" != "$sha" ]; then
     exit 4
 fi
 echo "ci-wait: $conclusion sha=$sha run=$run $url"
-[ "$conclusion" = success ] && exit 0
+if [ "$conclusion" = success ]; then
+    # A draft pull request into develop gets a green run that tested nothing (job `draft (no CI)`): not a result.
+    if ! names="$(gh run view "$run" --json jobs -q '.jobs[].name' 2>&1)"; then
+        echo "ci-wait: gh run view failed: $names" >&2
+        exit 4
+    fi
+    case "$names" in
+        *"draft (no CI)"*)
+            echo "ci-wait: this run is of a draft pull request: no CI ran (mark it ready with 'gh pr ready' to start quick)" >&2
+            exit 1 ;;
+    esac
+    exit 0
+fi
 printf '%s\n' "$state" | tail -n +2 | while IFS= read -r job; do
     [ -n "$job" ] && echo "failed job: $job"
 done

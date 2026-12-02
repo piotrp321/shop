@@ -33,7 +33,7 @@ final readonly class SetupSearchIndexCommand
         #[Option(description: 'Delete the alias and all its indexes, then create them again (refused in prod)')]
         bool $recreate = false,
     ): int {
-        if ($recreate && 'prod' === $this->environment) {
+        if ($recreate && \in_array($this->environment, ['prod', 'profiler'], true)) {
             $io->error('--recreate deletes the search index and is refused in prod. Use catalog:reindex to rebuild it.');
 
             return Command::FAILURE;

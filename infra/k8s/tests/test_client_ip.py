@@ -32,16 +32,16 @@ def middlewares_of(ingress):
 class ClientIpHeaderTest(unittest.TestCase):
     def test_prod_gives_the_header_of_cloudflare_to_the_api_and_the_store_only(self):
         found = client_ip_headers("prod")
-        self.assertEqual({"api", "store"}, {key.split("/")[0] for key in found})
+        self.assertEqual({"api", "store", "store-checkout"}, {key.split("/")[0] for key in found})
         self.assertEqual({HEADER}, set(found.values()))
-        for workload in ("api", "store"):
+        for workload in ("api", "store", "store-checkout"):
             deployment = next(d for d in of_kind("prod", "Deployment") if logical(d) == workload)
             self.assertEqual(HEADER, env_of(containers(deployment)[0]).get("CLIENT_IP_HEADER"), workload)
 
     def test_prod_takes_traffic_only_through_the_allow_list_on_every_ingress(self):
         """The header is trusted only because nothing but Cloudflare reaches any host, also api. and auth."""
         ingresses = {name(i): i for i in of_kind("prod", "Ingress")}
-        self.assertEqual({"store", "store-api", "admin", "api", "api-upload", "auth", "img"}, set(ingresses))
+        self.assertEqual({"store", "store-api", "store-checkout", "store-checkout-api", "admin", "api", "api-upload", "auth", "img"}, set(ingresses))
         for ingress_name, ingress in ingresses.items():
             self.assertIn(IPALLOWLIST, middlewares_of(ingress), ingress_name)
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
@@ -57,7 +57,7 @@ class ClientIpHeaderTest(unittest.TestCase):
     def test_without_the_allow_list_the_header_needs_the_explicit_confirmation(self):
         """The profile of the measurement (load): ci with the header and clientIpHeaderWithoutAllowList: true."""
         found = client_ip_headers("ci-client-ip")
-        self.assertEqual({"api", "store"}, {key.split("/")[0] for key in found})
+        self.assertEqual({"api", "store", "store-checkout"}, {key.split("/")[0] for key in found})
         self.assertEqual({HEADER}, set(found.values()))
 
 

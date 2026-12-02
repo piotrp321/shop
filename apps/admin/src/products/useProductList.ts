@@ -6,6 +6,7 @@ import { type PageRequest, type PageResult, useCursorPager } from "@/composables
 import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type ProductSort, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
+import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 
 export type ProductListItem = components["schemas"]["ProductListItemResponse"];
 export type ProductStatus = ProductListItem["status"];
@@ -45,6 +46,8 @@ function failureMessage(status: number): string {
       return "Wybrana kategoria już nie istnieje. Wybierz inną.";
     case 400:
       return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
+    case 503:
+      return OVERLOAD_MESSAGE;
     default:
       return `Nie udało się pobrać produktów (HTTP ${status}).`;
   }

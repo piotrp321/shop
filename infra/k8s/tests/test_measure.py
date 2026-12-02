@@ -72,6 +72,78 @@ class Validation(unittest.TestCase):
             self.assertEqual([], list((tmp / "out").iterdir()))
 
 
+class ShopSettings(unittest.TestCase):
+    def test_the_settings_of_shop_js_are_accepted(self):
+        for env in ("", "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600", "CAPACITY_SCALES=0.5,1,1.5 SHOP_SCENARIOS=browse,api_listing", "DISCOVER_CHUNKS=a-1:b_2"):
+            with self.subTest(env=env):
+                result = lib('shop_env_valid "$1"', env)
+                self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_a_setting_of_the_stage_itself_or_a_value_that_could_break_the_manifest_is_refused(self):
+        for env in (
+            "ADMIN_REFRESH_TOKEN=abc",  # the token comes from the environment only
+            "STORE_URL=http://elsewhere", "API_URL=http://x", "KEYCLOAK_URL=http://x", "STORE_ORIGIN=https://x",
+            "SHOP_PROFILE=soak", "SHOP_RESULT=/tmp/x", "HOME=/", "K6_PROMETHEUS_RW_SERVER_URL=http://x", "K6_NO_THRESHOLDS=true",
+            "CAPACITY_SCALE", "=1", "lower=1", "1ABC=1", "CAPACITY_SCALE=",
+            'CAPACITY_SCALE="1"', "CAPACITY_SCALE=1}", "CAPACITY_SCALE=$(id)", "CAPACITY_SCALE=1#x", "CAPACITY_SCALE=a\\nb",
+            # only the settings load/shop.js reads: never a variable of the process of the Job
+            "PATH=/x", "LD_PRELOAD=x", "TZ=UTC", "MIX=x",
+            # the length of the run is whole seconds, a step longer than the ramp of 10 s
+            "SHOP_SECONDS=10.5", "SHOP_SECONDS=0", "CAPACITY_STEP_SECONDS=abc", "CAPACITY_STEP_SECONDS=10",
+        ):
+            with self.subTest(env=env):
+                result = lib('shop_env_valid "$1"', env)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("measure:", result.stderr)
+
+    def test_the_length_of_a_run_is_that_of_its_profile(self):
+        for profile, env, seconds in (
+            ("nominal", "", 600), ("spike", "", 600), ("nominal", "SHOP_SECONDS=120", 120),
+            ("capacity", "", 1080), ("capacity", "CAPACITY_SCALES=0.5,1 CAPACITY_STEP_SECONDS=60", 120), ("capacity", "CAPACITY_SCALE=0.8", 1800),
+            ("capacity", "CAPACITY_SCALE=0.8 SHOP_SECONDS=900", 900), ("overload", "CAPACITY_SCALE=1", 720),
+            ("soak", "CAPACITY_SCALE=0.8", 7200), ("soak", "CAPACITY_SCALE=0.8 SHOP_SECONDS=3600", 3600),
+        ):
+            with self.subTest(profile=profile, env=env):
+                result = lib('shop_seconds "$1" "$2"', profile, env)
+                self.assertEqual((0, str(seconds)), (result.returncode, result.stdout.strip()), result.stderr)
+
+    def test_the_token_is_needed_when_the_writes_or_the_freshness_run(self):
+        for env, needed in (("", True), ("CAPACITY_SCALE=1", True), ("SHOP_SCENARIOS=browse,writes", True), ("SHOP_SCENARIOS=freshness", True),
+                            ("SHOP_SCENARIOS=browse,api_listing,checkout", False), ("SHOP_SCENARIOS=api_listing", False)):
+            with self.subTest(env=env):
+                self.assertEqual(0 if needed else 1, lib('shop_writes_panel "$1"', env).returncode)
+
+    def refused(self, **extra):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = pathlib.Path(tmp)
+            (tmp / "kube").mkdir()
+            (tmp / "kube/config").write_text("apiVersion: v1\n")
+            (tmp / "out").mkdir()
+            (tmp / "bin").mkdir()
+            log = tmp / "docker.log"
+            stub = tmp / "bin/docker"
+            stub.write_text(f'#!/bin/sh\necho "$@" >> {log}\nexit 1\n')
+            stub.chmod(0o755)
+            environment = {k: v for k, v in os.environ.items() if k != "ADMIN_REFRESH_TOKEN"}
+            environment.update(PATH=f"{tmp / 'bin'}:{os.environ['PATH']}", KUBE_DIR=str(tmp / "kube"), MEASURE_OUT=str(tmp / "out"),
+                               MEASURE_STAGES="shop", **extra)
+            result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True)
+            self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+            self.assertFalse(log.exists(), "docker (kubectl) was called before the validation")
+            self.assertEqual([], list((tmp / "out").iterdir()))
+            return result.stderr
+
+    def test_a_refused_shop_run_creates_nothing_in_the_cluster(self):
+        self.assertIn("set ADMIN_REFRESH_TOKEN", self.refused())
+        self.assertIn("set ADMIN_REFRESH_TOKEN", self.refused(MEASURE_SHOP_ENV="SHOP_SCENARIOS=browse,writes"))
+        self.assertIn("is not a token", self.refused(ADMIN_REFRESH_TOKEN='abc"\n  evil: x'))
+        self.assertIn("unknown MEASURE_SHOP_PROFILE", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="stress"))
+        self.assertIn("ADMIN_REFRESH_TOKEN is set by the stage", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_ENV="ADMIN_REFRESH_TOKEN=x"))
+        # The Job would be killed before k6 ends (7200 s of soak, its setup and the copy of the result): refused, not started.
+        self.assertIn("MEASURE_TIMEOUT of at least 9000", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_SHOP_PROFILE="soak", MEASURE_SHOP_ENV="CAPACITY_SCALE=0.8"))
+        self.assertIn("MEASURE_TIMEOUT of at least 2400", self.refused(ADMIN_REFRESH_TOKEN="abc", MEASURE_TIMEOUT="2399"))
+
+
 class Outcome(unittest.TestCase):
     def log(self, text):
         handle = tempfile.NamedTemporaryFile("w", suffix=".log", delete=False)
@@ -179,18 +251,22 @@ echo "$@" >> "$STUB_DIR/docker.log"
 case "$*" in
   *" python -I "*) cat > /dev/null ;;
   *" get jobs -o json"*) echo '{"items": []}' ;;
+  *" get deployment api-profiler "*)
+    [ "${STUB_PROFILER:-}" != unreadable ] || exit 1
+    printf '%s' "${STUB_PROFILER:-0}" ;;
   *" get job perf-measure"*)
     if [ -e "$STUB_DIR/fetched" ] || [ -n "${STUB_NO_EXEC:-}" ]; then echo 1/; else echo /; fi ;;
+  *" get deployment store "*) printf '%s' "${STUB_ORIGIN-https://shop.example.test}" ;;
   *" exec "*)
     [ -z "${STUB_NO_EXEC:-}" ] || exit 1
     case "$*" in
-      *" test -e /w/ready"*) ;;
-      *" cat /w/measure.log"*) cat "$STUB_FULL" ;;
-      *" touch /w/fetched"*) touch "$STUB_DIR/fetched" ;;
+      *" test -e /w/ready"* | *" test -e /tmp/r/ready"*) ;;
+      *" cat /w/measure.log"* | *" cat /tmp/r/measure.log"*) cat "$STUB_FULL" ;;
+      *" touch /w/fetched"* | *" touch /tmp/r/fetched"*) touch "$STUB_DIR/fetched" ;;
       *) exit 1 ;;
     esac ;;
   *" logs job/perf-measure"*) cat "$STUB_TAIL" ;;
-  *" apply "*) cat > /dev/null ;;
+  *" apply "*) { cat; echo "---"; } >> "$STUB_DIR/applied.yaml" ;;
 esac
 exit 0
 """
@@ -230,6 +306,17 @@ class Results(unittest.TestCase):
         )
         result = subprocess.run(["sh", str(SCRIPTS / "measure.sh")], env=environment, input="tak\n", capture_output=True, text=True, timeout=60)
         return result, tmp / "out"
+
+    def test_no_measurement_while_the_diagnostic_api_runs_or_cannot_be_read(self):
+        for state, reason in (("1", "api-profiler runs (1 replica)"), ("unreadable", "cannot read the Deployment api-profiler")):
+            result, out = self.measure(section("single") + "##DONE\n", "", STUB_PROFILER=state)
+            self.assertEqual(1, result.returncode, result.stderr)
+            self.assertIn(reason, result.stderr)
+            self.assertIn("nothing changed", result.stderr)
+            self.assertNotIn(" apply ", (out.parent / "docker.log").read_text())
+        # Stopped (0) and missing (an older revision, empty) are no reason to refuse: the other tests run with 0.
+        result, _ = self.measure(section("single") + section("open-product-2") + section("open-leaf-1") + "##DONE\n", "", STUB_PROFILER="")
+        self.assertNotIn("api-profiler", result.stderr)
 
     def test_the_results_come_whole_from_the_pod_whatever_the_rotation_kept(self):
         full = "".join(section(stage) for stage in self.STAGES) + "##DONE\n"
@@ -275,6 +362,61 @@ class Results(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pod:
             run = subprocess.run(["sh", "-c", f". {LIB}\nneed_file single single.jsonl; cat single.jsonl 2>/dev/null"], cwd=pod, capture_output=True, text=True)
             self.assertEqual("##FAILED single no single.jsonl\n", run.stdout + run.stderr)
+
+    TOKEN = "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl-_x"
+
+    def shop(self, full, **extra):
+        settings = {"MEASURE_STAGES": "shop", "ADMIN_REFRESH_TOKEN": self.TOKEN, "MEASURE_SHOP_PROFILE": "capacity",
+                    "MEASURE_SHOP_ENV": "CAPACITY_SCALES=0.5,1 DISCOVER_PRODUCTS=600", **extra}
+        return self.measure(full, "", **settings)
+
+    def test_the_stage_shop_runs_shop_js_with_the_token_only_in_a_secret(self):
+        full = "##BEGIN shop\nverdict: ok\n##K6 shop exit=0\n##JSONL shop\n{\"profile\": \"capacity\"}\n##END shop\n##DONE\n"
+        result, out = self.shop(full)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual('{"profile": "capacity"}\n', (out / "shop.jsonl").read_text())
+        self.assertEqual(full, (out / "measure-shop.log").read_text())
+        self.assertIn("it WRITES", result.stdout)
+        applied = (out.parent / "applied.yaml").read_text()
+        secret, rest = applied.split("---\n", 1)
+        self.assertIn("kind: Secret", secret)
+        self.assertIn(self.TOKEN, secret)
+        self.assertNotIn(self.TOKEN, rest)
+        # Never a command line, the output or a file of the results.
+        self.assertNotIn(self.TOKEN, (out.parent / "docker.log").read_text())
+        self.assertNotIn(self.TOKEN, result.stdout + result.stderr)
+        for path in out.iterdir():
+            self.assertNotIn(self.TOKEN, path.read_text(errors="replace"), path.name)
+        job = rest[rest.index("kind: Job"):]
+        for line in ('{name: STORE_ORIGIN, value: "https://shop.example.test"}', '{name: SHOP_PROFILE, value: "capacity"}',
+                     '{name: CAPACITY_SCALES, value: "0.5,1"}', '{name: DISCOVER_PRODUCTS, value: "600"}', '{name: API_URL, value: "http://api"}',
+                     "secretKeyRef: {name: perf-measure-", "monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"):
+            self.assertIn(line, job)
+        script = (out / "measure-shop-job.sh").read_text()
+        self.assertIn("k6 run --quiet --out experimental-prometheus-rw --tag testid=perf-measure-", script)
+        self.assertIn("k6_outcome shop $rc /out/shop.json", script)
+        self.assertEqual(0, subprocess.run(["sh", "-n", str(out / "measure-shop-job.sh")]).returncode)
+        deleted = [line for line in (out.parent / "docker.log").read_text().splitlines() if " delete " in line]
+        self.assertTrue(any(" delete secret perf-measure-" in line and "-shop-token" in line for line in deleted), deleted)
+
+    def test_a_run_without_the_writes_has_no_token_and_no_secret(self):
+        full = "##BEGIN shop\n##K6 shop exit=99\n##JSONL shop\n{}\n##END shop\n##DONE\n"
+        result, out = self.shop(full, ADMIN_REFRESH_TOKEN="", MEASURE_SHOP_ENV="SHOP_SCENARIOS=browse,api_listing")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)  # a threshold crossed (99) is a result
+        applied = (out.parent / "applied.yaml").read_text()
+        self.assertNotIn("kind: Secret", applied)
+        self.assertNotIn("{name: ADMIN_REFRESH_TOKEN", applied)
+
+    def test_a_failed_k6_or_no_store_address_fails_the_stage(self):
+        result, _ = self.shop("##BEGIN shop\n##FAILED k6-shop exit=107\n##JSONL shop\n##END shop\n##DONE\n")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("##FAILED k6-shop exit=107", result.stderr)
+        for origin, reason in (("", "no plain STORE_URL"), ("ftp://x", "no http(s) address"), ('https://x" evil', "no plain STORE_URL")):
+            with self.subTest(origin=origin):
+                result, out = self.shop("", STUB_ORIGIN=origin)
+                self.assertEqual(1, result.returncode)
+                self.assertIn(reason, result.stderr)
+                self.assertFalse((out.parent / "applied.yaml").exists())
 
     def test_a_stage_missing_from_the_whole_log_fails_the_run(self):
         full = section("single") + section("open-leaf-1") + "##DONE\n"

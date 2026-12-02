@@ -1,0 +1,10 @@
+# Isolated experiment image: the PERF-4 prototype image with phpredis 6.4.0RC1 (PECL release, tag commit a807c0bc)
+# instead of 6.3.0, built with the options of 6.3.0 in the API image (serializers php and json; lzf, zstd, lz4).
+FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential autoconf liblz4-dev libzstd-dev curl ca-certificates \
+ && curl -fsSL -o /tmp/redis.tgz https://pecl.php.net/get/redis-6.4.0RC1.tgz \
+ && mkdir /tmp/redis && tar -xzf /tmp/redis.tgz -C /tmp/redis --strip-components 1 && cd /tmp/redis \
+ && phpize && ./configure --enable-redis-lzf --enable-redis-zstd --enable-redis-lz4 --with-liblz4 --enable-redis-phpser=no \
+ && make -j8 && cp modules/redis.so /redis.so
+FROM perf4b-api-prod:ca64acce
+COPY --from=build /redis.so /usr/local/lib/php/extensions/no-debug-zts-20250925/redis.so
