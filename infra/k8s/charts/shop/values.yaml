@@ -308,6 +308,10 @@ keycloak:
   # The sender of that mail; empty: konto@<domain>.
   mailFrom: ""
   mailFromName: Worf
+  # TOTP at the login to the panel (realm backoffice), set by the job keycloak-config: required (the flow browser-otp:
+  # password and TOTP for every account) or, for tests and measurements only, conditional (the built-in flow browser:
+  # TOTP only for an account that has it set up; make -C infra/k8s otp-remove removes it from one account).
+  backofficeOtp: required
 
 # The suspended CronJob load (docs/features/demo-scale/spec.md, "Cel make -C infra/k8s open"): its Jobs run load/smoke.js of k6 against
 # the services of the cluster (http://store:3000, http://api) once the demo data is generated, and the measurement of the load can use

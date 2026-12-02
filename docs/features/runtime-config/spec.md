@@ -265,7 +265,7 @@ Zastosowania (kod `main`; cache OIDC i granic mapy strony są w puli plikowej AP
 | `session:<id>` | sklep, sesja klienta | czas życia refresh tokena | wylogowanie |
 | `login:<id>` | sklep, transakcja logowania | 600 s | nieudane logowanie w toku |
 | `login-rate:<klucz>`, blokada odświeżenia tokena | sklep | okno limitu, kilka sekund | otwarcie limitu logowań, podwójne odświeżenie |
-| liczniki limiterów (`cache.rate_limiter`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
+| liczniki limiterów (`cache.rate_limits`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
 | blokady limiterów | API | 5 s | równoległe żądania ponad limit |
 
 Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwarancję. Dlatego polityka usuwająca
@@ -331,8 +331,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
   statystyki klastra i węzła. Etykiety serii to nazwy baz, nazwy węzłów i grupy sesji `pg_stat_activity_count` (rola, aplikacja, rodzaj backendu, stan,
   oczekiwanie: bez nich wiersze grup się zlewają i liczba sesji, z której liczy się budżet połączeń według ról, jest za niska);
   lista dozwolonych serii i ich etykiet jest w teście, który liczy też serie (ok. 140 przy trzech bazach, jednym węźle i 40
-  grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty 5432 i 9200, żeby okno
-  generatora i reindeksu było widoczne w metrykach.
+  grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty jego celów (5432, 9200,
+  6379, 15692 i 9180; regułę na serwerze odświeża `make -C infra/k8s closed-rule`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
 
 ## Budżet węzła
 

@@ -52,7 +52,8 @@ final class PublishedAliasTest extends TestCase
         self::assertNotEmpty($criteria);
         $drafts = 0;
         foreach ($criteria as $label => $one) {
-            $searches = new ProductSearchQuery($one)->searches(0, 24);
+            // The exact searches and those with typos, which a listing without an exact match sends.
+            $searches = [...new ProductSearchQuery($one)->searches(0, 24), ...new ProductSearchQuery($one, typos: true)->searches(0, 24)];
             $withoutStatus = array_map(self::withoutStatusCondition(...), $searches);
             self::assertStringNotContainsString('"status"', json_encode($withoutStatus, \JSON_THROW_ON_ERROR), $label);
 

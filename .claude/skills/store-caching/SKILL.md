@@ -33,6 +33,10 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 - Odczyt drzewa w layoucie (`loadCategoryTree`) ma tag `catalog` i nie ustawia trybu cache: na stronie produktu (ISR)
   menu rewaliduje się razem z katalogiem, a strony dynamiczne (`/`, `/c/...`, `/checkout/confirmation`) czytają drzewo
   przy każdym żądaniu.
+- `GET /api/menu` (poziomy 2 i 3 menu) czyta drzewo z tagiem `catalog` i `next.revalidate` 3600 s (`loadMenuTree`),
+  więc odpowiedź pochodzi z data cache do rewalidacji `catalog`, najdłużej godzinę (limit leczy pominiętą rewalidację
+  i zapisaną odpowiedź 200, która nie jest drzewem). Trasa ma `revalidate = 0`: `dynamic = "force-dynamic"` to
+  `fetchCache = "force-no-store"` i odczyt szedłby do API przy każdym żądaniu.
 
 ## Jedno wejście, jedno żądanie na endpoint
 

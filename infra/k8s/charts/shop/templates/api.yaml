@@ -64,7 +64,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: http://mailpit:8025
 # orderMail: the Mailpit of the cluster or Brevo SMTP. Kubernetes puts the login and the key of the Brevo secret into
 # MAILER_DSN ($(VAR) refers to the variables defined before it).
-# `timeout=10` (seconds, every socket operation, SmtpTimeoutTransportFactory) is the one of compose: it keeps a sending well
+# `timeout=10` (seconds, every socket operation of Symfony Mailer) is the one of compose: it keeps a sending well
 # within the lease of its claim.
 {{- if eq .Values.orderMail "brevo" }}
 - name: BREVO_SMTP_LOGIN

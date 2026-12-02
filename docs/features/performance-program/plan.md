@@ -67,7 +67,9 @@ scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
 | `soak` | W14: 2 h przy 70% przepustowości z zapisami |
 
 Dowodem utrzymania tempa jest `dropped_iterations == 0`; progi W1–W7 są `thresholds` k6 według tagów. Poprawność
-(W13) sprawdza po przebiegu osobne polecenie, niezależne od generatora. Spójny stan danych dla porównań daje snapshot
+(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify` (zamówienia i stany) i `app:messaging:check`
+(`failed`); zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności jednego zamówienia) nie
+sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
 PostgreSQL i Elasticsearcha, używany tylko wtedy, gdy porównanie go wymaga; przebieg nie wymaga przywracania danych.
 Zapisy podnoszą cenę o 1 gr (nigdy poniżej ceny z początku, więc najniższa cena z 30 dni się nie zmienia) i przyjmują
 stan, bez wariantów z rezerwacją.
@@ -214,6 +216,22 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B10 | P4 przy przeciążeniu, 55 GB odczytów PG | `admin-queries-final-2026-11-29.md` | nieznane zapytania; `pg_stat_statements` przebiegu rozstrzygnie |
 | B11 | błędy CronJobów (`sitemap-cut`, `cart-purge`, „Connection refused” w starych podach) | `perf-writes-z2-2026-12-01.md` | – |
 | B12 | niezmierzone na serwerze: W5, W6, W7, W10–W14, W16–W18, W20 | – | – |
+| B13 | strona sklepu: w każdym HTML-u całe drzewo kategorii (poziomy 1–3 mega-menu) w RSC; render strony to ok. 1 rdzeń przy 20–30 stronach/s (B2) | profil CPU Node (`make node-inspect`), 2026-12-02 | rozmiar drzewa w RSC i jego serializacja; decyzja: w HTML tylko działy, panele ładowane przy pierwszym otwarciu z trasy z cache (zmiana SEO przyjęta) |
+| B14 | sklep ma jedną replikę i ISR w pamięci procesu; rewalidacja trafia do jednego poda | `apps/store/next.config.ts`, `StorefrontCache` | decyzja: ≥ 2 repliki (2 × 200m zamiast 1 × 400m) i wspólny cache ISR w osobnym Redisie (`@fortedigital/nextjs-cache-handler`, `redis-strings`, maxmemory 256 MB, `allkeys-lru`, bez trwałości); istniejący Redis zostaje `noeviction` |
+| B15 | wyszukiwanie „buty”: handler 731 ms, ES 587 ms | Symfony Profiler + SPX, `api-profiler`, 2026-12-02 | zrobione (#1055): fraza najpierw dokładnie, fuzzy tylko, gdy dokładne nie ma wyników; na `perf-server` (porównawczo) „buty” ok. 334 ms zamiast ok. 587 ms; reszta to dopasowanie, scoring i agregacje nad ok. 1,4 mln trafień, W1 niepotwierdzone |
+| B16 | stały koszt każdego żądania API: połączenie PDO 13–20 ms | SPX, 2026-12-02 | to B8 (wariant A) |
+| B17 | panel: wyszukiwanie zamówień 1,5 s (5 mln), klientów 550 ms (1 mln), filtr zwrotów po terminie 335 ms | Symfony Profiler, 2026-12-02; EXPLAIN na `perf-server` | zamówienia: nieaktualne statystyki planera po zapisach testów (ta sama strona po indeksie sortu 0,8 ms); klienci: zimne IO przy poprawnym planie; zwroty po terminie: 0,13 ms na indeksie częściowym, nie odtwarza się; bez zmian w kodzie, ocena po przebiegu kontrolnym |
+| B18 | panel: listy produktów, cen i stanów bez filtra 0,5–1,2 s | SPX, 2026-12-02; ES na `perf-server` | sort po nazwie ok. 160 ms (`name_order` bez `index`), po `updated_at` 6 ms, licznik ok. 0 ms; reszta to tryb debug i obciążenie; bez zmian, ocena po przebiegu kontrolnym (wariant: `index:true` na `name_order` wymaga przebudowy indeksu) |
+| B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
+| B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
+| B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --load-orders` i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
+
+Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:
+merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
+(zatwierdzenie `production` zostaje u właściciela). Przebieg kontrolny po wdrożeniu: `nominal` i `capacity`; pełny
+zestaw profili (trzy przebiegi) dopiero, gdy przebieg kontrolny pokaże wymagania w zasięgu. Przy zamkniętym sklepie
+logowanie do panelu (token zapisów i profilowania panelu) umożliwia reguła `shop-closed` (Traefik tylko na 8080,
+`make -C infra/k8s closed-rule`).
 
 Prace przygotowane wcześniej (`docs/features/async-indexing/plan.md` zadania PERF-6, `overload-protection/plan.md`)
 są materiałem dla pozycji backlogu, nie osobnymi epikami.

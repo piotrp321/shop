@@ -14,7 +14,7 @@ from support import REPO
 
 K8S = REPO / "infra/k8s"
 SCRIPTS = K8S / "scripts"
-TARGETS = ("kubeconfig", "rerun", "create-admin", "restore", "backups", "generate", "open", "reindex", "measure", "profiler",
+TARGETS = ("kubeconfig", "rerun", "create-admin", "otp-remove", "restore", "backups", "generate", "open", "closed-rule", "reindex", "measure", "profiler",
            "profiler-forward", "pg-top", "search-slowlog", "node-inspect")
 PYTHON = "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python"
 KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\n  name: default\nusers:\n- user:\n    client-key-data: ADMINCREDENTIAL\n  name: default\n"
@@ -170,10 +170,12 @@ class AoGuardCase(unittest.TestCase):
             "kubeconfig": {"HOST": "deploy@203.0.113.7", "KUBE_DIR": str(self.kube)},
             "rerun": {"JOB": "initialize-3fa9c1d2e4", "KUBE_DIR": str(self.kube)},
             "create-admin": {"LOGIN": "anna", "EMAIL": "anna@example.net", "KUBE_DIR": str(self.kube)},
+            "otp-remove": {"LOGIN": "anna", "KUBE_DIR": str(self.kube)},
             "restore": {"SNAPSHOT": "9e050a3d", "KUBE_DIR": str(self.kube)},
             "backups": {"KUBE_DIR": str(self.kube)},
             "generate": {"PROFILE": "medium", "GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
             "open": {"GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
+            "closed-rule": {"GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
             "reindex": {"KUBE_DIR": str(self.kube)},
             "measure": {"KUBE_DIR": str(self.kube), "MEASURE_OUT": str(self.kube)},
             "profiler": {"ON": "1", "KUBE_DIR": str(self.kube)},
@@ -340,6 +342,7 @@ class Targets(AoGuardCase):
         self.assertIn("ADMINCREDENTIAL", (self.kube / "new" / "config").read_text())
         for target, message in (
             ("rerun", "set KUBE_DIR"), ("backups", "set KUBE_DIR"), ("restore", "set KUBE_DIR"), ("create-admin", "set KUBE_DIR"),
+            ("otp-remove", "set KUBE_DIR"),
             ("generate", "set KUBE_DIR"), ("open", "set KUBE_DIR"), ("reindex", "set KUBE_DIR"),
             ("measure", "set KUBE_DIR"), ("profiler", "set KUBE_DIR"), ("profiler-forward", "set KUBE_DIR"), ("pg-top", "set KUBE_DIR"),
             ("search-slowlog", "set KUBE_DIR"), ("node-inspect", "set KUBE_DIR"),

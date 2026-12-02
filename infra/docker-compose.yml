@@ -140,6 +140,9 @@ services:
       # STORE_CLIENT_SECRET comes from .env.local.
       ADMIN_URL: http://localhost:${ADMIN_PORT:-5173}
       STORE_URL: http://localhost:${STORE_PORT:-3000}
+      # The login flow of the panel at the import of the realm backoffice: browser-otp (password and TOTP for everyone) or,
+      # for tests only, browser (TOTP only for an account that has it set up); keycloak.backofficeOtp of the chart.
+      BACKOFFICE_BROWSER_FLOW: ${BACKOFFICE_BROWSER_FLOW:-browser-otp}
     # Maps our secret name to the one Keycloak expects.
     entrypoint:
       - /bin/bash
@@ -298,8 +301,8 @@ services:
       GARAGE_ADMIN_URL: http://garage:3903
       IMGPROXY_INTERNAL_URL: http://imgproxy:8080
       MAILPIT_INTERNAL_URL: http://mailpit:8025
-      # Order emails: SMTP of Mailpit (not secrets) and the sender address. `timeout` (seconds, every socket operation,
-      # SmtpTimeoutTransportFactory) keeps a sending well within the 5 minute lease of its claim.
+      # Order emails: SMTP of Mailpit (not secrets) and the sender address. `timeout` (seconds, every socket operation of Symfony Mailer)
+      # keeps a sending well within the 5 minute lease of its claim.
       MAILER_DSN: smtp://mailpit:1025?timeout=10
       MAILER_FROM: Worf <zamowienia@worf.localhost>
       # The caches of the store invalidated after a price or stock change (StorefrontCache): PURGE to Varnish with

@@ -27,9 +27,9 @@ final class RateLimitConfigurationTest extends TestCase
 {
     /**
      * The pool as the limiters see it: the Sentry bundle decorates every cache pool for its spans (cache tracing), so
-     * the definition of cache.rate_limiter itself is the inner service of the decorator.
+     * the definition of cache.rate_limits itself is the inner service of the decorator.
      */
-    private const string POOL = 'cache.rate_limiter.traceable';
+    private const string POOL = 'cache.rate_limits.traceable';
 
     private const string LOCK_FACTORY = 'rate_limiter.lock_factory';
     private const string CONNECTION = 'rate_limiter.redis_connection';
@@ -73,7 +73,7 @@ final class RateLimitConfigurationTest extends TestCase
             self::assertEquals(new Reference(self::LOCK_FACTORY), $limiter->getArgument(2), $name.' locks its key');
             $storage = $limiter->getArgument(1);
             self::assertInstanceOf(Reference::class, $storage);
-            self::assertEquals([new Reference(self::POOL)], $definitions[(string) $storage]->getArguments(), $name.' stores in cache.rate_limiter');
+            self::assertEquals([new Reference(self::POOL)], $definitions[(string) $storage]->getArguments(), $name.' stores in cache.rate_limits');
         }
     }
 

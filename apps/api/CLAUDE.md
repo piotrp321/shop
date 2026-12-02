@@ -402,7 +402,7 @@ publicznej, wejścia albo limitów.
   Odpowiedzi API zwracają gotowe adresy, fronty niczego nie podpisują.
 - E-maile idą przez Symfony Mailer synchronicznie, bez Messengera: `framework.mailer.message_bus: false` (inaczej
   `MailerInterface::send()` wysłałby `SendEmailMessage` na domyślną szynę `command.bus`, a błąd SMTP nie wróciłby do
-  handlera i nie uruchomił ponowień transportu `events`). Opcja `timeout` DSN SMTP (`SmtpTimeoutTransportFactory`)
+  handlera i nie uruchomił ponowień transportu `events`). Opcja `timeout` DSN SMTP (natywna w Symfony Mailer)
   ogranicza każde połączenie, odczyt i zapis gniazda, więc wysyłka kończy się dużo przed końcem lease wysyłki
   (`SmtpTimeoutWithinTheLeaseTest`). Handler e-maila zamówienia wysyła przez `NotificationSender::sendOnce` (jeden
   e-mail na zdarzenie; `docs/features/order-management/spec.md`).

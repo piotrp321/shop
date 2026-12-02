@@ -10,7 +10,7 @@ use Symfony\Component\Cache\Adapter\RedisAdapter;
 /**
  * The one connection to the Redis of the rate limiters (service rate_limiter.redis_connection, config/packages/lock.yaml;
  * spec: docs/features/api-runtime/spec.md, R4 and D6), shared by the locks of the keys (RateLimitLockFactory) and the
- * counters (pool cache.rate_limiter). Persistent (`persistent=1` in the DSN): a PHP thread keeps it between its
+ * counters (pool cache.rate_limits). Persistent (`persistent=1` in the DSN): a PHP thread keeps it between its
  * requests, so a write of the cart opens no connection to Redis (#992). Not lazy: a failed lazy connection of Symfony
  * in a process that keeps state between requests crashed FrankenPHP (`zend_mm_heap corrupted`, report
  * docs/reports/perf-4-persistent-connections-2026-11-30.md, §6.2).

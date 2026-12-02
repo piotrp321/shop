@@ -39,6 +39,8 @@ final class ListProductsHandlerTest extends TestCase
     private const string UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
     private const string KEY = 'originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg';
 
+    private InMemoryCategoryRepository $categories;
+
     public function testUnknownCategoryIsNotFoundAndSearchIsNotCalled(): void
     {
         $search = new FakeProductSearch([self::document('Buty', null)], 1);
@@ -49,6 +51,29 @@ final class ListProductsHandlerTest extends TestCase
         } catch (CategoryNotFound) {
             self::assertNull($search->lastCriteria);
         }
+    }
+
+    /**
+     * The tree read for the category facet also decides whether the filter category exists: one read of the
+     * categories per listing, with or without a filter.
+     */
+    #[DataProvider('categoryFilters')]
+    public function testAListingReadsTheCategoriesOnce(?string $category): void
+    {
+        $this->handle(new FakeProductSearch([], 0), new ListProducts($category, 1, 24));
+
+        self::assertSame(1, $this->categories->reads);
+    }
+
+    /**
+     * @return iterable<string, array{string|null}>
+     */
+    public static function categoryFilters(): iterable
+    {
+        yield 'without a filter' => [null];
+        yield 'a root' => [self::CATEGORY];
+        yield 'a leaf' => [self::GRANDCHILD];
+        yield 'an upper case id' => [strtoupper(self::RUNNING)];
     }
 
     public function testExistingCategoryWithoutProductsGivesAnEmptyPage(): void
@@ -224,7 +249,7 @@ final class ListProductsHandlerTest extends TestCase
 
     private function handle(FakeProductSearch $search, ListProducts $query): ProductPage
     {
-        $categories = new InMemoryCategoryRepository();
+        $this->categories = $categories = new InMemoryCategoryRepository();
         $root = Category::createRoot(CategoryId::fromString(self::CATEGORY), CategoryName::of('Buty'), new CategorySlug('buty'));
         $categories->save($root);
         // Saved in the reverse of the tree order on purpose.

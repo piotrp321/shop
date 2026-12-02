@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  *
  * A change from the demo seed is acked without any request: `make seed` ends with storefront:cache:purge-all.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class InvalidateStorefrontOnPromotionChange
 {
     public function __construct(private StorefrontCache $cache)

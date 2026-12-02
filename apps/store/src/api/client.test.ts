@@ -643,6 +643,13 @@ describe("createApiClient cache tags", () => {
     expect(calls[0][1]).toEqual({ next: { tags: ["catalog", "product-bucket-72c4"] } });
   });
 
+  it("adds the time limit of the data cache to next when it is given", async () => {
+    const fetch = vi.fn(async () => new Response("[]", { status: 200, headers: { "Content-Type": "application/json" } }));
+    await createApiClient({ baseUrl: "http://api.test", fetch, tags: [CATALOG_TAG], revalidate: 60 }).GET("/api/v1/categories");
+    const calls = fetch.mock.calls as unknown as [Request, { next?: { tags?: string[]; revalidate?: number } }][];
+    expect(calls[0][1]).toEqual({ next: { tags: ["catalog"], revalidate: 60 } });
+  });
+
   // A test of the types, checked by `tsc --noEmit` in `make check`: `tags` takes only the tags of `isr-tags.ts`, so a
   // read cannot carry a name built anywhere else (a tag with the id of an entity would grow the list of revalidated
   // tags of Next.js without a bound). A cast (`as`) is the one way around it that a type cannot stop.
