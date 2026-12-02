@@ -166,8 +166,11 @@ open:
 
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
-# the user in the conversation that names the operation and the host. Changes no data, configuration or limit; asks for the word tak;
-# refuses while a Job (not a check CronJob) is active. The stages and variables: the header of scripts/measure.sh.
+# the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
+# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 without writing
+# (demo-data:verify and app:messaging:check; a violation or a check that could not run is exit 1); asks for the word tak; refuses while
+# a Job (not a check CronJob) is active.
+# The stages and variables: the header of scripts/measure.sh.
 measure:
 	@sh scripts/ao-guard.sh measure
 	sh scripts/measure.sh
