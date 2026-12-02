@@ -20,7 +20,12 @@ use Symfony\Component\HttpClient\Psr18Client;
  */
 final readonly class ElasticsearchClientFactory
 {
-    public function __construct(private string $url, private float $connectTimeout)
+    /**
+     * @param bool $persistentConnections whether the clients share the persistent connections of the PHP thread (for an
+     *                                    HTTP request only: a command or a worker keeps its clients, and a forked process
+     *                                    would share the parent's sockets)
+     */
+    public function __construct(private string $url, private float $connectTimeout, private bool $persistentConnections = false)
     {
     }
 
@@ -43,6 +48,10 @@ final readonly class ElasticsearchClientFactory
             'max_connect_duration' => $this->connectTimeout,
             'timeout' => $responseTimeout,
             'max_duration' => $this->connectTimeout + $responseTimeout,
+            // The connection cache of curl outlives the request (curl_share_init_persistent, one per PHP thread):
+            // a client built anew for each HTTP request otherwise opens a connection per request, and their
+            // TIME_WAIT sockets exhaust the ephemeral ports towards Elasticsearch at a few hundred listings a second.
+            'extra' => ['use_persistent_connections' => $this->persistentConnections],
         ]));
     }
 
