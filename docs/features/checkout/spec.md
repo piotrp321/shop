@@ -663,9 +663,12 @@ w stronie). Dopóki próba zostaje:
   z `aria-disabled`, region statusu „Składamy zamówienie…”);
 - „Spróbuj ponownie” wysyła zapisane żądanie z zapisanym kluczem. API rozpoznaje powtórzenie przed blokadą koszyka,
   więc odpowiada złożonym zamówieniem także przy pustym, wygasłym albo scalonym koszyku. Sukces: próba usunięta,
-  przejście dalej jak po każdym sukcesie. Znowu wynik niepewny: próba zostaje, fokus na komunikacie. Każda inna
-  odpowiedź rozstrzyga próbę: jest usuwana, a odpowiedź pokazana jak w tabeli (409 `IdempotencyKeyReused` daje też
-  nowy klucz);
+  przejście dalej jak po każdym sukcesie. Znowu wynik niepewny: próba zostaje, fokus na komunikacie. Odpowiedź, przy
+  której API nie sprawdziło klucza, też jej nie rozstrzyga: 401, 409 zmiany kupującego i 404 braku koszyka (BFF
+  odpowiada sam) oraz 429. Próba zostaje, a w komunikacie, nad jego treścią, jest przyczyna: link ponownego logowania
+  (po nim kasa odtwarza próbę), „Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj
+  ponownie.”, „Koszyk nie jest już dostępny.” albo komunikat limitu; fokus na komunikacie. Każda inna odpowiedź API
+  rozstrzyga próbę: jest usuwana, a odpowiedź pokazana jak w tabeli (409 `IdempotencyKeyReused` daje też nowy klucz);
 - „Zacznij od nowa” usuwa próbę, tworzy nowy klucz, odblokowuje formularz z danymi próby i przenosi fokus na nagłówek
   „Kasa”;
 - przeładowanie strony odtwarza ten stan: kasa czyta podsumowanie z kodem próby, wypełnia formularz, dostawę,
@@ -914,7 +917,8 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   następne wysłanie z nowym znacznikiem, kluczem i liniami; drugie 409 i drugi odczyt; kod w odczycie; pusty koszyk;
   401; odczyt nieudany; sesja przekazana nagłówkowi), niepewna próba (fokus na komunikacie, zapis `{key, input}`
   w `sessionStorage`, blokada całego formularza, ponowienie tym samym żądaniem i kluczem z blokadą przycisków
-  w trakcie, znowu niepewny wynik: próba zostaje, każda inna odpowiedź ją usuwa i jest pokazana jak w tabeli, klucz
+  w trakcie, znowu niepewny wynik, 401, 404, 429 i zmiana kupującego: próba zostaje z przyczyną, każda inna
+  odpowiedź ją usuwa i jest pokazana jak w tabeli, klucz
   użyty: nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: formularz z żądania, kod
   próby w odczycie, pusty koszyk z „Opłać zamówienie”, ponowienie i „Zacznij od nowa”, wpis uszkodzony pominięty;
   magazyn rzucający wyjątkiem), funkcja różnic `cart-changes.test.ts` (każdy wiersz tabeli, kolejność, brak różnic,

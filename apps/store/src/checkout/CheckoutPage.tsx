@@ -79,6 +79,7 @@ const START_OVER_WARNING =
   "„Zacznij od nowa” zaczyna nowe zamówienie: jeśli wcześniejsza próba je złożyła, będzie to drugie zamówienie. Zanim zaczniesz od nowa, sprawdź, czy w poczcie jest potwierdzenie zamówienia.";
 const RATE_LIMITED = "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut.";
 const CART_GONE = "Koszyk nie jest już dostępny.";
+const BUYER_CHANGED_PENDING = "Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj ponownie.";
 /** The first paragraph of the message of a changed cart or total; the API's `detail` is not shown. */
 const CHANGED: Record<ChangeReason, string> = {
   cart_changed: "Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.",
@@ -185,6 +186,9 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // the order. Kept in the session storage of the tab too, so a reload shows it again. While it is left the form is
   // locked and only its retry, with the same request and key, or a start again is offered.
   const [pending, setPending] = useState<PendingOrder | null>(null);
+  // Why the last retry of the uncertain attempt did not settle it: an answer the BFF or the limit gave without the key
+  // being checked by the API, so the order may still have been placed.
+  const [pendingNote, setPendingNote] = useState<PendingNote | null>(null);
 
   /** Starts a new attempt with a new key. */
   function renewKey() {
@@ -469,8 +473,13 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (pending === null || running.current !== null) return;
     running.current = "order";
     setSubmitting(true);
+    setPendingNote(null);
     const result = await placeOrder(pending.input, pending.key);
-    if (result.status === "failed") {
+    const note = unsettledNote(result);
+    // `failed` gives a note too; its own check only narrows the result for the answers below.
+    if (note !== undefined || result.status === "failed") {
+      if (result.status === "unauthorized") announceSession(null);
+      setPendingNote(note ?? null);
       unlockOrder();
       moveFocusTo(FAILURE_ID);
       return;
@@ -492,6 +501,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     if (pending === null || running.current !== null) return;
     clearPendingOrder();
     setPending(null);
+    setPendingNote(null);
     renewKey();
     moveFocusTo(TITLE_ID);
   }
@@ -660,7 +670,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         </div>
       ) : null}
       {pending !== null ? (
-        <PendingOrderMessage busy={submitting} onRetry={() => void retryPending()} onStartOver={startOver} />
+        <PendingOrderMessage busy={submitting} note={pendingNote} onRetry={() => void retryPending()} onStartOver={startOver} />
       ) : failure !== null ? (
         <FailureMessage failure={failure} cartLinkShown={showsForm} />
       ) : null}
@@ -797,16 +807,52 @@ function prefilled(session: AccountSession): Form {
   return session === null || session.name === session.email ? emptyForm : { ...emptyForm, fullName: session.name };
 }
 
+/** A text, or the expired session with its link to sign in again. */
+type PendingNote = string | "unauthorized";
+
+/**
+ * The note for an answer to the retry of the uncertain attempt that does not settle it, undefined for one that does.
+ * Only the API checks the key: an answer the BFF gives itself (401, a changed buyer, no cart cookie) or the limit of
+ * attempts leaves open whether the order was placed, and so does a lost answer.
+ */
+function unsettledNote(result: PlaceOrderResult): PendingNote | null | undefined {
+  switch (result.status) {
+    case "failed":
+      return null;
+    case "unauthorized":
+      return "unauthorized";
+    case "rate_limited":
+      return RATE_LIMITED;
+    case "not_found":
+      return CART_GONE;
+    case "conflict":
+      return result.reason === "buyer_changed" ? BUYER_CHANGED_PENDING : undefined;
+    default:
+      return undefined;
+  }
+}
+
 /**
  * The message of an attempt whose result is uncertain, in place of every other message: the retry of the same request
  * with the same key, and the start again, which may place a second order. Its buttons are blocked with `aria-disabled`
  * while the retry is on its way.
  */
-function PendingOrderMessage({ busy, onRetry, onStartOver }: { busy: boolean; onRetry: () => void; onStartOver: () => void }) {
+function PendingOrderMessage({
+  busy,
+  note,
+  onRetry,
+  onStartOver,
+}: {
+  busy: boolean;
+  note: PendingNote | null;
+  onRetry: () => void;
+  onStartOver: () => void;
+}) {
   const blocked = busy ? true : undefined;
   return (
     <Alert id={FAILURE_ID} variant="destructive" tabIndex={-1}>
       <AlertDescription className="wrap-anywhere">
+        {note === null ? null : <p>{note === "unauthorized" ? <SessionExpired returnTo="/checkout" /> : note}</p>}
         <p>{UNCERTAIN_RESULT}</p>
         <p>{START_OVER_WARNING}</p>
         <div className="mt-2 flex flex-wrap gap-2">

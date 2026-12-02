@@ -947,12 +947,32 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
   });
 
   it.each<[string, PlaceOrderResult, string]>([
-    ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 404 of the cart", { status: "not_found", detail: "Koszyk nie jest już dostępny." }, "Koszyk nie jest już dostępny."],
     ["a 401", { status: "unauthorized" }, "Twoja sesja wygasła. Zaloguj się ponownie."],
     ["a 429", { status: "rate_limited" }, "Zbyt wiele prób złożenia zamówienia. Spróbuj ponownie za kilka minut."],
+    [
+      "a changed buyer",
+      { status: "conflict", reason: "buyer_changed", detail: "Kupujący się zmienił." },
+      "Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj ponownie.",
+    ],
+  ])("keeps the attempt on %s, which may not have checked its key, and says why next to it", async (_name, result, text) => {
+    const sent = await guestUncertain();
+    await clickInMessage("Spróbuj ponownie", result);
+    await act(async () => {});
+
+    expect(JSON.parse(stored() ?? "null")).toEqual({ key: sent, input: GUEST_INPUT });
+    expect(message().textContent).toContain(text);
+    expect(message().textContent).toContain(UNCERTAIN_RESULT);
+    expect(document.activeElement).toBe(message());
+    expect(field("Telefon").getAttribute("aria-disabled")).toBe("true");
+    await clickInMessage("Spróbuj ponownie", { status: "ok", number: "R-100001", redirectUrl: null });
+    expect(vi.mocked(placeOrder).mock.calls.map(([, used]) => used)).toEqual([sent, sent, sent]);
+  });
+
+  it.each<[string, PlaceOrderResult, string]>([
+    ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 422", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] }, "Nieprawidłowe dane."],
-  ])("forgets the attempt on %s, an answer for its key, and shows that answer as always", async (_name, result, text) => {
+  ])("forgets the attempt on %s, an answer of the API for its key, and shows that answer as always", async (_name, result, text) => {
     await guestUncertain();
     await clickInMessage("Spróbuj ponownie", result);
     await act(async () => {});
