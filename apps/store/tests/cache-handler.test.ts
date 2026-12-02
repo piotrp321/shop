@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
-import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
+import { type AddressInfo, createConnection, createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bounded, CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, createCacheHandlers } from "../cache-handler.mjs";
+import { bounded, CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, CacheTimeoutError, createCacheHandlers } from "../cache-handler.mjs";
 
 // Spec: docs/features/product-page/spec.md, "Cache ISR". The shared cache of the replicas is the cache Redis
 // (REDIS_CACHE_URL), only in the production server; the build, `next dev` and a missing address run without it.
@@ -67,7 +67,7 @@ describe("createCacheHandlers", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const { client, createClient } = fakeClient();
-    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", createClient });
+    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", buildId: "b", createClient });
     client.emit("error", new Error("connect ECONNREFUSED"));
     client.emit("error", new Error("connect ECONNREFUSED"));
     expect(error).toHaveBeenCalledOnce();
@@ -76,6 +76,13 @@ describe("createCacheHandlers", () => {
     expect(info).toHaveBeenCalledOnce();
     client.emit("error", new Error("Socket closed unexpectedly"));
     expect(error).toHaveBeenCalledTimes(2);
+  });
+
+  it("says when the server gives no build id: the entries of every build would share their keys", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { createClient } = fakeClient();
+    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", createClient });
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("no build id"));
   });
 
   it("does not wait for the cache Redis at the start: a failed first connection does not reject anything", async () => {
@@ -89,24 +96,42 @@ describe("createCacheHandlers", () => {
 });
 
 describe("bounded", () => {
-  it("lets an answer that came while the event loop was busy win over its own timer", async () => {
-    // A render that holds the event loop past the limit: the answer of Redis is already in the socket when the timer
-    // fires, and it must not turn a hit into a miss (the timers run before the I/O in a turn of the event loop).
-    const server = createServer((socket) => socket.write("+PONG\r\n"));
+  it("gives a call the time a render took from it: a hit whose commands waited for a busy event loop stays a hit", async () => {
+    // A read of the handler is several commands one after another (GET, then the tags). A render that holds the event
+    // loop past the limit between them must not turn the hit into a miss and one more render.
+    const server = createServer((socket) => socket.on("data", () => socket.write("+PONG\r\n")));
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const { createConnection } = await import("node:net");
     const socket = createConnection((server.address() as AddressInfo).port, "127.0.0.1");
+    const roundTrip = () => new Promise((resolve) => { socket.once("data", resolve); socket.write("PING\r\n"); });
     try {
       await new Promise((resolve) => socket.once("connect", resolve));
-      await new Promise((resolve) => setTimeout(resolve, 50)); // the answer waits in the socket, not yet read
-      const read = bounded("get", () => new Promise((resolve) => socket.once("data", resolve)));
-      const busyUntil = performance.now() + CACHE_TIMEOUT_MS + 100;
-      while (performance.now() < busyUntil);
+      const read = bounded("get", async () => {
+        await roundTrip();
+        const busyUntil = performance.now() + CACHE_TIMEOUT_MS + 100;
+        while (performance.now() < busyUntil);
+        await roundTrip();
+        return roundTrip();
+      });
       await expect(read).resolves.toBeDefined();
     } finally {
       socket.destroy();
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  it("still ends a call whose Redis does not answer while the event loop keeps being busy", async () => {
+    const started = performance.now();
+    const busy = setInterval(() => {
+      const until = performance.now() + 80;
+      while (performance.now() < until);
+    }, 0);
+    try {
+      await expect(bounded("get", () => new Promise(() => {}))).rejects.toBeInstanceOf(CacheTimeoutError);
+    } finally {
+      clearInterval(busy);
+    }
+    // Three windows of the limit, each stretched by the busy loop; without the cap on extensions it never ends.
+    expect(performance.now() - started).toBeLessThan(10 * CACHE_TIMEOUT_MS);
   });
 });
 

@@ -21,16 +21,36 @@ export const CACHE_TIMEOUT_MS = 200;
  */
 export const CACHE_QUEUE_MAX_LENGTH = 1000;
 
+/** A call of the handler that the cache Redis did not end within its time (bounded). */
+export class CacheTimeoutError extends Error {}
+
+/** A timer that fires this late was held by a busy event loop (a render), not by the cache Redis. */
+const LATE_MS = 50;
+/** How many times a call gets its time again after a busy event loop: a hung Redis under load still ends. */
+const MAX_EXTENSIONS = 2;
+
 /**
- * Ends `call()` after CACHE_TIMEOUT_MS whatever its command does; the command itself may still get its answer later. The
- * timer rejects only after the I/O of its turn of the event loop (setImmediate): when a render held the loop past the
- * limit, an answer already in the socket still wins, instead of a hit turning into a miss and one more render.
+ * Ends `call()` after CACHE_TIMEOUT_MS whatever its command does; the command itself may still get its answer later. A
+ * read is several commands one after another, so when a render held the event loop and the timer fires late, the call
+ * gets CACHE_TIMEOUT_MS again (at most MAX_EXTENSIONS times): a hit is not turned into a miss and one more render by
+ * the time the store itself took.
  */
 export function bounded(name, call) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    const fail = () => reject(new Error(`the cache Redis did not answer within ${CACHE_TIMEOUT_MS} ms (${name})`));
-    timer = setTimeout(() => setImmediate(fail), CACHE_TIMEOUT_MS);
+    let extensions = 0;
+    const arm = () => {
+      const due = performance.now() + CACHE_TIMEOUT_MS;
+      timer = setTimeout(() => {
+        if (performance.now() - due > LATE_MS && extensions < MAX_EXTENSIONS) {
+          extensions++;
+          arm();
+          return;
+        }
+        reject(new CacheTimeoutError(`the cache Redis did not answer within ${CACHE_TIMEOUT_MS} ms (${name})`));
+      }, CACHE_TIMEOUT_MS);
+    };
+    arm();
   });
   return Promise.race([call(), timeout]).finally(() => clearTimeout(timer));
 }
@@ -51,6 +71,7 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
     console.error("REDIS_CACHE_URL is not set: the store renders every page without the shared cache.");
     return [];
   }
+  if (!buildId) console.error("The server gives no build id: the cache keys of every build are the same, so a new build may serve the pages of the one before.");
   const client = createClient({
     url,
     disableOfflineQueue: true,
@@ -85,7 +106,7 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
           await bounded("revalidateTag", () => redis.revalidateTag(tag));
         } catch (error) {
           const reason = error instanceof Error ? error.message : "unknown error";
-          const outcome = reason.includes("did not answer within")
+          const outcome = error instanceof CacheTimeoutError
             ? `did not finish within ${CACHE_TIMEOUT_MS} ms; its commands may still reach the shared cache`
             : "did not reach the shared cache";
           console.error(`The revalidation of the tag "${tag}" ${outcome} (${reason}).`);

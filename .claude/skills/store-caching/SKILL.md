@@ -22,7 +22,10 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 - Strony prerenderowane w buildzie (`/cart`, 404) nie trafiają do Redisa cache przy starcie: pierwsze wejście je
   renderuje i zapisuje.
 - Redis cache niedostępny: każdy odczyt to `MISS` (strona renderuje się jak bez cache), a rewalidacja wysłana w tym
-  czasie przepada z logiem `did not reach the shared cache`; strona zostaje do końca `revalidate`.
+  czasie przepada z logiem `did not reach the shared cache`; strona zostaje do końca `revalidate`. Log
+  `did not finish within` to rewalidacja po limicie czasu, której polecenia mogły jeszcze dojść.
+- Klucze mają prefiks buildu (`store:<buildId>:`): w trakcie wdrożenia rewalidacja do poda starego buildu nie czyści
+  wpisów nowego (domyka to `purge-caches`), a po przebudowie lokalnej wpisy poprzedniego buildu są niewidoczne.
 
 ## Tagi Next w odczycie
 
