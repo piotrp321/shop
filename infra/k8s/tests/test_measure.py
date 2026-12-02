@@ -246,6 +246,9 @@ class Outcome(unittest.TestCase):
 # kubectl in docker: the Job of the measurement has ended its stages and waits (hold_results) for the copy of its log, then
 # succeeds. STUB_FULL is what `kubectl exec ... cat` reads from the pod, STUB_TAIL what `kubectl logs` keeps after the rotation;
 # STUB_NO_EXEC=1 is a pod that cannot be reached by exec (the Job then succeeds at once, as after the end of hold_results).
+# The Job of W13 is built from the CronJob queue-check (STUB_NO_QUEUE_CHECK=1: there is none, late: it goes
+# after the start), ends as STUB_W13_STATE (1/ by
+# default, /1 failed, / never ends) and its log is STUB_W13_LOG.
 KUBECTL = r"""#!/bin/sh
 echo "$@" >> "$STUB_DIR/docker.log"
 case "$*" in
@@ -254,9 +257,21 @@ case "$*" in
   *" get deployment api-profiler "*)
     [ "${STUB_PROFILER:-}" != unreadable ] || exit 1
     printf '%s' "${STUB_PROFILER:-0}" ;;
+  *" get job perf-measure-"*"-w13 "*) printf '%s' "${STUB_W13_STATE-1/}" ;;
+  *" get job perf-measure-"*"-shop "*)
+    if [ -n "${STUB_SHOP_STATE:-}" ]; then echo "$STUB_SHOP_STATE"; elif [ -e "$STUB_DIR/fetched" ] || [ -n "${STUB_NO_EXEC:-}" ]; then echo 1/; else echo /; fi ;;
   *" get job perf-measure"*)
     if [ -e "$STUB_DIR/fetched" ] || [ -n "${STUB_NO_EXEC:-}" ]; then echo 1/; else echo /; fi ;;
   *" get deployment store "*) printf '%s' "${STUB_ORIGIN-https://shop.example.test}" ;;
+  *" get cronjob queue-check"*)
+    case "${STUB_NO_QUEUE_CHECK:-}/$*" in 1/* | late/*" -o jsonpath="*) exit 1 ;; esac
+    case "$*" in
+      *".image}"*) printf '%s' 'ghcr.io/example/api:abc' ;;
+      *".env}"*) printf '%s' '[{"name":"APP_ENV","value":"prod"}]' ;;
+      *".envFrom}"*) printf '%s' '[{"secretRef":{"name":"shop-env"}}]' ;;
+      *".initContainers}"*) printf '%s' '[{"name":"wait-postgres","image":"busybox","command":["sh","-c","nc -z -w 2 postgres 5432"]}]' ;;
+    esac ;;
+  *" logs job/perf-measure-"*"-w13"*) printf '%b\n' "${STUB_W13_LOG-[OK] the generated data is consistent\n##VERIFY exit=0\nfailed: 0\nevents: ready 0\n##MESSAGES exit=0}" ;;
   *" exec "*)
     [ -z "${STUB_NO_EXEC:-}" ] || exit 1
     case "$*" in
@@ -266,7 +281,11 @@ case "$*" in
       *) exit 1 ;;
     esac ;;
   *" logs job/perf-measure"*) cat "$STUB_TAIL" ;;
-  *" apply "*) { cat; echo "---"; } >> "$STUB_DIR/applied.yaml" ;;
+  *" delete job perf-measure-"*"-shop --ignore-not-found --cascade=foreground"*) [ -z "${STUB_SHOP_DELETE_FAILS:-}" ] || exit 1 ;;
+  *" apply "*)
+    manifest="$(cat)"
+    printf '%s\n---\n' "$manifest" >> "$STUB_DIR/applied.yaml"
+    case "$manifest" in *"-w13"*) [ -z "${STUB_W13_APPLY_FAILS:-}" ] || exit 1 ;; esac ;;
 esac
 exit 0
 """
@@ -366,7 +385,7 @@ class Results(unittest.TestCase):
     TOKEN = "eyJhbGciOiJIUzUxMiJ9.eyJzdWIiOiJ0ZXN0In0.c2lnbmF0dXJl-_x"
 
     def shop(self, full, **extra):
-        settings = {"MEASURE_STAGES": "shop", "ADMIN_REFRESH_TOKEN": self.TOKEN, "MEASURE_SHOP_PROFILE": "capacity",
+        settings = {"MEASURE_STAGES": "shop", "ADMIN_REFRESH_TOKEN": self.TOKEN, "MEASURE_SHOP_PROFILE": "capacity", "MEASURE_DEMO_PROFILE": "server",
                     "MEASURE_SHOP_ENV": "CAPACITY_SCALES=0.5,1 DISCOVER_PRODUCTS=600", **extra}
         return self.measure(full, "", **settings)
 
@@ -417,6 +436,114 @@ class Results(unittest.TestCase):
                 self.assertEqual(1, result.returncode)
                 self.assertIn(reason, result.stderr)
                 self.assertFalse((out.parent / "applied.yaml").exists())
+
+    SHOP_LOG = "##BEGIN shop\n##K6 shop exit=0\n##JSONL shop\n{}\n##END shop\n##DONE\n"
+
+    def w13_job(self, out):
+        applied = (out.parent / "applied.yaml").read_text() if (out.parent / "applied.yaml").exists() else ""
+        jobs = [part for part in applied.split("---\n") if "kind: Job" in part and "-w13\n" in part]
+        return jobs[0] if jobs else None
+
+    def test_after_the_stage_shop_W13_is_checked_in_a_Job_of_the_image_of_the_API(self):
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="medium")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = self.w13_job(out)
+        self.assertIsNotNone(job)
+        # The image, the environment and the wait for Postgres of the CronJob queue-check, its own resources (not a live pod).
+        for line in ('image: "ghcr.io/example/api:abc"', 'env: [{"name":"APP_ENV","value":"prod"}]', 'envFrom: [{"secretRef":{"name":"shop-env"}}]',
+                     'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure",
+                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --load-orders --wait-load-orders=2400; "
+                     "echo \"##VERIFY exit=$?\"; bin/console app:messaging:check; echo \"##MESSAGES exit=$?\""):
+            self.assertIn(line, job)
+        report = (out / "w13.txt").read_text()
+        self.assertIn("the generated data is consistent", report)
+        self.assertIn("failed: 0", report)
+        parameters = (out / "run-parameters.txt").read_text()
+        self.assertIn("demo_profile=medium w13_wait=2400", parameters)
+        self.assertIn("w13=passed (not checked: the search index against the database, duplicate payments)", parameters)
+        self.assertIn("measure: W13 passed", result.stdout)
+        calls = (out.parent / "docker.log").read_text()
+        # After the Job of the stage (its result copied), and the Job of W13 is deleted at the end.
+        self.assertLess(calls.index("touch /tmp/r/fetched"), calls.index("get cronjob queue-check -o jsonpath={.spec.jobTemplate.spec.template.spec.containers[0].image}"))
+        self.assertTrue(any(" delete job " in line and "-w13" in line for line in calls.splitlines()))
+        self.assertIn("-w13 -c w13", calls)  # the log of the container, not a line of kubectl about the init container
+        # The wait of the script ends before the deadline of the Job: the pod and its log are still there.
+        self.assertIn("activeDeadlineSeconds: 10200", job)
+        self.assertEqual(0, subprocess.run(["sh", "-n", "-c", job[job.index("[sh, -c, '") + 10 : job.index("']")]]).returncode)
+
+    def test_the_wait_of_W13_comes_from_its_variable_from_0_to_MEASURE_TIMEOUT(self):
+        for wait in ("0", "60", "7200"):
+            with self.subTest(wait=wait):
+                result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT=wait)
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --load-orders --wait-load-orders={wait};", self.w13_job(out))
+
+    def test_a_violation_or_a_failed_check_is_a_measurement_without_W13(self):
+        for case, settings, reason in (
+            ("violations", {"STUB_W13_LOG": "[ERROR] 1 violation(s):\n * A paid order has no active reservation\n##VERIFY exit=1\nfailed: 0\n##MESSAGES exit=0"},
+             "demo-data:verify exit 1"),
+            ("messages in failed", {"STUB_W13_LOG": "##VERIFY exit=0\nfailed: 3, the oldest since 2026-12-02T10:00:00+00:00\n##MESSAGES exit=1"},
+             "no line 'failed: 0'"),
+            ("messages unreadable", {"STUB_W13_LOG": "##VERIFY exit=0\nThe messages could not be read: refused\n##MESSAGES exit=2"},
+             "app:messaging:check exit 2"),
+            ("a log without the results", {"STUB_W13_LOG": "Killed"}, "demo-data:verify exit none"),
+            ("the Job failed", {"STUB_W13_STATE": "/1"}, "the Job perf-measure-"),
+            ("no CronJob queue-check", {"STUB_NO_QUEUE_CHECK": "late"}, "the CronJob queue-check could not be read"),
+            ("the Job refused", {"STUB_W13_APPLY_FAILS": "1"}, "-w13 could not be created"),
+            ("a Job of the stage that may still write", {"STUB_SHOP_STATE": "/1", "STUB_SHOP_DELETE_FAILS": "1"}, "could not be deleted, it may still write"),
+        ):
+            with self.subTest(case=case):
+                result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", **settings)
+                self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+                self.assertIn("without W13", result.stderr)
+                self.assertIn(reason, result.stderr)
+                self.assertNotIn("measure: done", result.stdout)
+                self.assertIn("w13=failed", (out / "run-parameters.txt").read_text())
+
+    def test_a_standing_queue_without_failed_messages_is_no_violation_of_W13(self):
+        log = "##VERIFY exit=0\nfailed: 0\nevents: ready 4900, the oldest 400 s, STANDS\n##MESSAGES exit=1"
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_W13_LOG=log)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("w13=passed", (out / "run-parameters.txt").read_text())
+        self.assertIn("STANDS", (out / "w13.txt").read_text())
+
+    def test_W13_is_checked_after_a_failed_stage_shop_too_once_its_Job_is_gone(self):
+        result, out = self.shop("##BEGIN shop\n##FAILED k6-shop exit=107\n##JSONL shop\n##END shop\n##DONE\n", MEASURE_DEMO_PROFILE="server")
+        self.assertEqual(1, result.returncode)
+        self.assertIsNotNone(self.w13_job(out))
+        self.assertNotIn("--cascade=foreground", (out.parent / "docker.log").read_text())  # its Job ended: nothing to stop
+        # A Job of the stage that failed or timed out may still write: it is deleted, its pod gone, before the check.
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_SHOP_STATE="/1")
+        self.assertEqual(1, result.returncode)
+        self.assertIsNotNone(self.w13_job(out))
+        calls = (out.parent / "docker.log").read_text().splitlines()
+        stop = next(i for i, line in enumerate(calls) if " delete job perf-measure-" in line and "-shop " in line and "--cascade=foreground --wait=true" in line)
+        read = next(i for i, line in enumerate(calls) if "get cronjob queue-check -o jsonpath=" in line)
+        self.assertLess(stop, read)
+
+    def test_stages_without_shop_check_nothing(self):
+        full = "".join(section(stage) for stage in self.STAGES) + "##DONE\n"
+        result, out = self.measure(full, full)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIsNone(self.w13_job(out))
+        self.assertFalse((out / "w13.txt").exists())
+        self.assertNotIn("w13=", (out / "run-parameters.txt").read_text())
+        self.assertNotIn("get cronjob queue-check", (out.parent / "docker.log").read_text())
+
+    def test_no_CronJob_queue_check_or_a_bad_setting_of_W13_refuses_the_stage_shop(self):
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_NO_QUEUE_CHECK="1")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("no CronJob queue-check", result.stderr)
+        self.assertIn("nothing changed", result.stderr)
+        self.assertFalse((out.parent / "applied.yaml").exists())
+        for setting in ({"MEASURE_DEMO_PROFILE": ""}, {"MEASURE_DEMO_PROFILE": "Server; rm"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "-1"},
+                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "1h"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "08"},
+                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "7201"}):
+            with self.subTest(setting=setting):
+                result, out = self.shop(self.SHOP_LOG, **setting)
+                self.assertEqual(2, result.returncode, result.stdout + result.stderr)
+                self.assertIn("MEASURE_", result.stderr)
+                self.assertFalse((out.parent / "docker.log").exists())
 
     def test_a_stage_missing_from_the_whole_log_fails_the_run(self):
         full = section("single") + section("open-leaf-1") + "##DONE\n"
