@@ -125,6 +125,5 @@ class RequestBodyLimitsCheck(unittest.TestCase):
         basic = source.split('if command == "basic":')[1].split("elif command ==")[0]
         self.assertIn("check_request_body_limits()", basic)
 
-
 if __name__ == "__main__":
     unittest.main()

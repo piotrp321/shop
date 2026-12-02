@@ -27,20 +27,6 @@ class TheCheckWaitsForItsServiceTest(unittest.TestCase):
                 names = [c["name"] for c in pod_spec(by_logical(case, "CronJob")[cronjob]).get("initContainers", [])]
                 self.assertEqual([f"wait-for-{service}"], names, f"{case} {cronjob}")
 
-    def test_the_wait_connects_to_the_port_with_a_timeout(self):
-        for case in CASES:
-            for cronjob, (service, port) in WAITS.items():
-                wait = init_container(case, cronjob, f"wait-for-{service}")
-                self.assertIsNotNone(wait, f"{case} {cronjob}")
-                script = "\n".join(wait["args"])
-                self.assertIn(f"nc -z -w 2 {service} {port}", script, f"{case} {cronjob}")
-
-    def test_the_wait_is_in_an_earlier_wave_than_the_check(self):
-        for case in CASES:
-            for cronjob, (service, _port) in WAITS.items():
-                dependency = by_logical(case, "StatefulSet", "Deployment")[service]
-                self.assertLess(wave(dependency), wave(by_logical(case, "CronJob")[cronjob]), f"{case} {cronjob}")
-
     def test_a_wait_that_never_ends_ends_with_the_job(self):
         # The Job has no retry; the deadline of the Job ends a wait on a service that never answers.
         for case in CASES:

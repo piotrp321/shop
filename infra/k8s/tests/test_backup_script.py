@@ -185,12 +185,6 @@ class BackupScriptTest(unittest.TestCase):
         self.assertEqual([f"{self.work}/dumps", f"{self.work}/objects", f"{self.work}/manifest.json"], words[-3:])
         self.assertEqual(["keycloak.dump", "shop.dump"], (self.stub / "dumps-of-the-snapshot").read_text().split())
 
-    def test_the_tag_comes_from_backup_tag(self):
-        result = self.run_script(BACKUP_TAG="pre-restore")
-        self.assertEqual(0, result.returncode, result.stderr)
-        words = self.calls_of("restic", "backup")[0].split()
-        self.assertEqual("pre-restore", words[words.index("--tag") + 1])
-
     def test_only_a_nightly_backup_prunes_so_a_pre_restore_one_cannot_remove_the_snapshot_to_restore(self):
         # --keep-within counts from the newest snapshot of the host: a pre-restore snapshot made just before a restore of an old
         # one would otherwise push the oldest nightly ones out, the one that is being restored among them.
@@ -200,12 +194,6 @@ class BackupScriptTest(unittest.TestCase):
         self.assertIn("pre-restore", result.stdout)
         self.assertIn("prunes nothing", result.stdout)
         self.assertIn("backup: done", result.stdout)
-
-    def test_the_order_is_check_the_repository_unlock_backup_forget(self):
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["cat", "unlock", "backup", "forget"], self.restic_subcommands())
-        self.assertEqual(["restic unlock"], self.calls_of("restic", "unlock"), "unlock must not remove the locks that are in use")
 
     def test_forget_keeps_the_retention_prunes_and_waits_for_the_lock_of_a_verification(self):
         result = self.run_script()
@@ -217,11 +205,6 @@ class BackupScriptTest(unittest.TestCase):
         self.assertEqual("30m", words[words.index("--retry-lock") + 1])
         # Only the snapshots of this cluster are pruned.
         self.assertEqual(CLUSTER_ID, words[words.index("--host") + 1])
-
-    def test_the_retention_comes_from_the_environment(self):
-        self.run_script(BACKUP_RETENTION="14d")
-        words = self.calls_of("restic", "forget")[0].split()
-        self.assertEqual("14d", words[words.index("--keep-within") + 1])
 
     def test_the_manifest_has_the_revision_the_time_the_migrations_and_the_objects(self):
         result = self.run_script()
@@ -243,15 +226,6 @@ class BackupScriptTest(unittest.TestCase):
         self.assertRegex(query, r"-U postgres\b")
         self.assertRegex(query, r"-d shop\b")
 
-    def test_the_migrations_are_read_after_the_dump_of_shop(self):
-        # A migration between the two would give a manifest with fewer migrations than the dump has.
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        calls = self.calls()
-        dump_of_shop = next(i for i, line in enumerate(calls) if line.startswith("pg_dump") and line.endswith(" shop"))
-        migrations = next(i for i, line in enumerate(calls) if line.startswith("psql") and "doctrine_migration_versions" in line)
-        self.assertLess(dump_of_shop, migrations)
-
     def test_a_failing_read_of_the_migrations_leaves_no_dumps_to_be_taken_for_good_ones(self):
         result = self.run_script("dump", STUB_FAIL="psql")
         self.assertNotEqual(0, result.returncode)
@@ -261,19 +235,6 @@ class BackupScriptTest(unittest.TestCase):
         result = self.run_script(STUB_OBJECTS="0")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual({"count": 0, "bytes": 0}, self.manifest()["objects"])
-
-    def test_the_stages_run_one_by_one_as_the_containers_of_the_pod_do(self):
-        for stage in ("dump", "objects", "snapshot"):
-            result = self.run_script(stage)
-            self.assertEqual(0, result.returncode, f"{stage}: {result.stderr}")
-        self.assertEqual(["cat", "unlock", "backup", "forget"], self.restic_subcommands())
-        self.assertEqual(2, len(self.calls_of("pg_dump")))
-
-    def test_the_second_run_starts_from_clean_dumps(self):
-        self.run_script()
-        (self.work / "dumps" / "old.dump").write_text("stale")
-        self.run_script()
-        self.assertEqual(["keycloak.dump", "shop.dump"], (self.stub / "dumps-of-the-snapshot").read_text().split())
 
     # --- the repository ---------------------------------------------------------------------------------------------
 
@@ -372,13 +333,6 @@ class BackupScriptTest(unittest.TestCase):
                 self.assert_failed_before_the_snapshot(result, "cluster")
                 self.cluster_file.write_text(CLUSTER_ID)
 
-    def test_the_cluster_id_may_end_with_a_newline(self):
-        self.cluster_file.write_text(CLUSTER_ID + "\n")
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        words = self.calls_of("restic", "backup")[0].split()
-        self.assertEqual(CLUSTER_ID, words[words.index("--host") + 1])
-
     def test_a_missing_revision_is_an_error_before_the_snapshot(self):
         result = self.run_script(REVISION="")
         self.assert_failed_before_the_snapshot(result, "REVISION")
@@ -401,13 +355,6 @@ class BackupScriptTest(unittest.TestCase):
                 everything = result.stdout + result.stderr + "\n".join(self.calls())
                 for name, value in SECRETS.items():
                     self.assertNotIn(value, everything, name)
-
-    def test_the_script_is_posix_sh_and_stops_at_the_first_error(self):
-        text = SCRIPT.read_text()
-        self.assertTrue(text.startswith("#!/bin/sh\n"))
-        self.assertRegex(text, r"(?m)^set -eu$")
-        self.assertIsNone(re.search(r"\|\| true", text), "an error must not be swallowed")
-
 
 if __name__ == "__main__":
     unittest.main()

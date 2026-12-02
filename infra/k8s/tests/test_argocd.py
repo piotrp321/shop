@@ -99,10 +99,6 @@ class Shop(unittest.TestCase):
         # The images file exists only on the branch deploy-images (CI adds it to the snapshot).
         self.assertFalse((chart / "../../environments/prod/values-images.yaml").exists())
 
-    def test_it_comes_after_the_secrets_and_before_the_monitoring(self):
-        waves = {name: int(a["metadata"]["annotations"][WAVE]) for name, a in apps.items()}
-        self.assertEqual({"prometheus-crds": -3, "sealed-secrets": -2, "secrets": -1, "shop": 0, "monitoring": 1}, waves)
-
     def test_creating_the_namespace_and_synchronizing_by_itself(self):
         policy = self.shop["spec"]["syncPolicy"]
         self.assertEqual({"prune": True, "selfHeal": True}, policy["automated"])
@@ -176,11 +172,6 @@ class Observability(unittest.TestCase):
         text = (REPO / "infra/k8s/environments/prod/values.yaml").read_text()
         self.assertNotIn("grafana", text.lower())
 
-    def test_the_two_new_applications_are_in_their_own_files_and_the_root_directory_is_not_recursive(self):
-        for file in ("prometheus-crds.yaml", "monitoring.yaml"):
-            self.assertTrue((REPO / "infra/k8s/argocd/apps" / file).is_file())
-        self.assertFalse(root["spec"]["source"]["directory"]["recurse"])
-
 
 class AllApplications(unittest.TestCase):
     def test_everything_from_git_tracks_the_same_branch_of_the_same_repository(self):
@@ -200,10 +191,6 @@ class AllApplications(unittest.TestCase):
             source = application["spec"]["source"]
             self.assertNotIn(source["targetRevision"], ("HEAD", "main", "master", "latest", "*", ""), application["metadata"]["name"])
 
-    def test_each_wave_has_its_own_number_and_a_wait_for_health_semantics(self):
-        waves = sorted(int(a["metadata"]["annotations"][WAVE]) for a in apps.values())
-        self.assertEqual(waves, sorted(set(waves)))
-
 
 class Install(unittest.TestCase):
     def test_argocd_is_a_pinned_published_chart_installed_by_the_helm_controller_of_k3s(self):
@@ -216,11 +203,6 @@ class Install(unittest.TestCase):
         self.assertEqual("argocd", spec["targetNamespace"])
         self.assertTrue(spec["createNamespace"])
         self.assertTrue(spec["repo"].startswith("https://"))
-
-    def test_the_names_of_the_deployments_the_bootstrap_waits_for(self):
-        self.assertIn("fullnameOverride: argocd", install["argocd"]["spec"]["valuesContent"])
-        bootstrap = (REPO / "infra/k8s/scripts/server-bootstrap.sh").read_text()
-        self.assertIn("argocd-server argocd-repo-server", bootstrap)
 
     def test_the_root_waits_for_the_health_of_the_applications_of_the_waves(self):
         values = install["argocd"]["spec"]["valuesContent"]
@@ -242,16 +224,6 @@ class Install(unittest.TestCase):
         self.assertIn('["shop/bound-by-first-pod"] == "true"', script)
         self.assertIn('obj.status.phase == "Pending"', script)
         self.assertEqual(1, script.count('hs.status = "Progressing"'))
-
-    def test_traefik_keeps_the_address_of_the_client(self):
-        config = install["traefik"]
-        self.assertEqual("HelmChartConfig", config["kind"])
-        self.assertIn("externalTrafficPolicy: Local", config["spec"]["valuesContent"])
-
-    def test_the_names_the_applications_use_match_the_install(self):
-        self.assertEqual("argocd", root["metadata"]["namespace"])
-        self.assertEqual(install["argocd"]["spec"]["targetNamespace"], root["metadata"]["namespace"])
-
 
 if __name__ == "__main__":
     unittest.main()

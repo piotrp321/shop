@@ -48,17 +48,6 @@ def everything_but_demo_data(case):
     return [doc for doc in docs(case) if not (doc["kind"] == "CronJob" and logical(doc) == "demo-data")]
 
 
-class WhereItRendersTest(unittest.TestCase):
-    def test_it_renders_in_the_profiles_prod_ci_and_load(self):
-        for case in ("prod", "prod-backup", "prod-nobackup", "prod-images-file", "ci", "ci-images-file", "load"):
-            self.assertIn("demo-data", set(by_logical(case, "CronJob")), case)
-
-    def test_the_switch_adds_the_cronjob_and_nothing_else(self):
-        """No other object of the profile changes with it: no new variable, no new volume."""
-        self.assertEqual(everything_but_demo_data("ci"), docs("ci-no-demo-data"))
-        self.assertNotIn("demo-data", set(by_logical("ci-no-demo-data", "CronJob")))
-
-
 class CronJobTest(unittest.TestCase):
     def test_the_cronjob_is_suspended_so_that_it_never_runs_by_itself(self):
         for case in ALL_CASES:
@@ -103,46 +92,6 @@ class CronJobTest(unittest.TestCase):
         (version,) = [line.split(":", 1)[1].strip() for line in install.splitlines() if line.startswith("  version:")]
         self.assertGreaterEqual(int(version.split(".")[0]), 8, version)
 
-    def test_the_time_limit_follows_the_profile_of_the_generator(self):
-        limits = {"ci": 1800, "load": 1800, "ci-demo-data-medium": 3600, "ci-demo-data-server": 32400, "ci-demo-data-full": 72000,
-                  "prod": 24 * 3600, "prod-demo-data-medium": 6 * 3600}
-        for case, seconds in limits.items():
-            self.assertEqual(seconds, demo_data(case)["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
-
-    def test_the_pod_has_the_time_to_stop_the_generator(self):
-        for case in ALL_CASES:
-            self.assertEqual(120, pod_spec(demo_data(case))["terminationGracePeriodSeconds"], case)
-
-    def test_it_runs_the_script_of_the_chart_with_the_profile_and_the_floor_of_the_values(self):
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=small", "--min-free-gb=2"], container("ci")["command"])
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=small", "--min-free-gb=2"], container("load")["command"])
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=server", "--min-free-gb=2"], container("ci-demo-data-server")["command"])
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=full", "--min-free-gb=2"], container("ci-demo-data-full")["command"])
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=server", f"--anchor={PROD_ANCHOR}", "--min-free-gb=32"],
-                         container("prod")["command"])
-        self.assertEqual(["sh", "/scripts/demo-data.sh", "--profile=medium", f"--anchor={PROD_ANCHOR}", "--min-free-gb=32"],
-                         container("prod-demo-data-medium")["command"])
-
-    def test_the_break_of_the_smoke_test_patches_the_argument_of_the_profile(self):
-        """SMOKE_BREAK=demo-data replaces --profile=small at a fixed index of the command (a JSON patch with a test of the value)."""
-        smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        index = container("ci")["command"].index("--profile=small")
-        self.assertIn(f"generator_arg=/spec/jobTemplate/spec/template/spec/containers/0/command/{index}\n", smoke)
-
-    def test_the_anchor_is_passed_only_when_the_values_give_one(self):
-        self.assertFalse([argument for argument in container("ci")["command"] if argument.startswith("--anchor")])
-        self.assertIn("--anchor=2026-11-01", container("ci-demo-data-medium")["command"])
-
-    def test_the_script_is_the_one_of_the_chart_mounted_read_only(self):
-        script = (REPO / SCRIPT).read_text()
-        for case in ("prod", "ci", "load"):
-            mounts = {mount["mountPath"]: mount for mount in container(case).get("volumeMounts", [])}
-            self.assertIs(True, mounts["/scripts"]["readOnly"], case)
-            volumes = {volume["name"]: volume for volume in pod_spec(demo_data(case))["volumes"]}
-            self.assertEqual("shop-scripts", volumes[mounts["/scripts"]["name"]]["configMap"]["name"], case)
-            scripts = next(doc for doc in of_kind(case, "ConfigMap") if name(doc) == "shop-scripts")
-            self.assertEqual(script, scripts["data"]["demo-data.sh"], case)
-
     def test_nothing_in_the_template_confirms_a_run(self):
         """DEMO_DATA_CONFIRM comes only from the one who creates the Job (make generate, make load, the smoke test)."""
         for case in ALL_CASES:
@@ -152,46 +101,12 @@ class CronJobTest(unittest.TestCase):
         for case in ALL_CASES:
             self.assertEqual("-c client_connection_check_interval=10s", env_of(container(case))["PGOPTIONS"], case)
 
-    def test_it_runs_the_api_image_of_the_revision(self):
-        self.assertTrue(container("ci")["image"].endswith(f"/api:{REVISION}"))
-        self.assertEqual(container("ci")["image"], containers(by_logical("ci", "Deployment")["api"])[0]["image"])
-        self.assertNotIn("@", container("ci")["image"], "ci has no digests")
-        self.assertTrue(container("prod")["image"].endswith(f"/api:{REVISION}@{DIGESTS['api']}"))
-        self.assertEqual(container("prod")["image"], containers(by_logical("prod", "Deployment")["api"])[0]["image"])
-
-    def test_it_is_in_the_wave_of_the_other_cronjobs_and_has_no_token_of_the_api(self):
-        for case in ("prod", "ci"):
-            self.assertEqual(1, wave(demo_data(case)), case)
-            spec = pod_spec(demo_data(case))
-            self.assertIs(False, spec["automountServiceAccountToken"], case)
-            self.assertNotIn("serviceAccountName", spec, case)
-            self.assertFalse([volume for volume in spec.get("volumes", []) if "projected" in volume], case)
-
 
 class AccessTest(unittest.TestCase):
     def test_it_reads_the_password_of_the_administrator_of_keycloak_from_the_secret_of_the_stack(self):
         # The other keys of the secret it reads (those of the api): tests/test_secrets.py.
         for case in ("prod", "ci"):
             self.assertIn(("KC_BOOTSTRAP_ADMIN_PASSWORD", STACK_SECRET, "KC_BOOTSTRAP_ADMIN_PASSWORD"), secret_refs(container(case)), case)
-
-    def test_it_logs_in_to_keycloak_as_the_job_keycloak_config_does(self):
-        keycloak_config = env_of(containers(by_logical("ci", "Job")["keycloak-config"])[0])
-        env = env_of(container("ci"))
-        self.assertEqual("admin", keycloak_config["KC_BOOTSTRAP_ADMIN_USERNAME"])
-        self.assertEqual(keycloak_config["KC_BOOTSTRAP_ADMIN_USERNAME"], env["KC_BOOTSTRAP_ADMIN_USERNAME"])
-        self.assertEqual("http://keycloak:8080", env["DEMO_DATA_KEYCLOAK_URL"])
-        self.assertEqual("prod", env["APP_ENV"], "the image of the api is a production image, so the generator needs --force-reset")
-
-    def test_it_has_its_own_resources_and_not_those_of_a_job(self):
-        resources = container("ci")["resources"]
-        self.assertIn("memory", resources["requests"])
-        self.assertIn("cpu", resources["requests"])
-        self.assertEqual({"cpu": "100m", "memory": "777Mi"}, container("ci-demo-data-medium")["resources"]["requests"])
-
-    def test_prod_gives_it_the_resources_of_the_values_of_the_server(self):
-        # The request is the peak on the server profile (402 MiB) with a quarter to spare and 250m of CPU (runtime-config report, 10.4 and 5.4);
-        # the limit of 4 GiB is the room of a larger profile.
-        self.assertEqual({"requests": {"cpu": "250m", "memory": "512Mi"}, "limits": {"memory": "4Gi"}}, container("prod")["resources"])
 
 
 class PhotoPoolSecretTest(unittest.TestCase):

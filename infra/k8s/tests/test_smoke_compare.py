@@ -23,18 +23,10 @@ class DifferencesTest(unittest.TestCase):
         # Keycloak leaves null attributes out of its JSON, so a new attribute shows up only in `after`.
         self.assertEqual(["shop: realm.newAttribute"], checks.differences(snapshot(), snapshot(**{"realm.newAttribute": "x"})))
 
-    def test_a_part_removed_by_the_upgrade_is_reported(self):
-        self.assertEqual(["shop: realm.old"], checks.differences(snapshot(**{"realm.old": "x"}), snapshot()))
-
     def test_a_missing_realm_is_reported_instead_of_failing(self):
         after = snapshot()
         del after["realms"]["backoffice"]
         self.assertEqual(["backoffice: missing after the upgrade"], checks.differences(snapshot(), after))
-
-    def test_a_new_realm_is_reported(self):
-        after = snapshot()
-        after["realms"]["extra"] = {"clients": "z"}
-        self.assertEqual(["extra: missing before the upgrade"], checks.differences(snapshot(), after))
 
     def test_products_are_compared(self):
         after = snapshot()

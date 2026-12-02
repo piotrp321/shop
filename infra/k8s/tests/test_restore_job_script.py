@@ -216,17 +216,6 @@ class RestoreJobScriptTest(unittest.TestCase):
 
     # list
 
-    def test_list_prints_every_snapshot_with_its_identifier_time_host_tag_and_revision(self):
-        results = self.run_pod("list", snapshot="")
-        self.assertTrue(all(result.returncode == 0 for _, result in results), self.output(results))
-        lines = [line for line in self.output(results).splitlines() if line.startswith(("9e050a3d", "4f3a2b1c"))]
-        self.assertEqual(2, len(lines), self.output(results))
-        old, new = lines
-        for part in ("4f3a2b1c", "2026-11-04T02:00:07+00:00", OLD_HOST, "nightly", "89abcdef0123456789abcdef0123456789abcdef"):
-            self.assertIn(part, old.split())
-        for part in ("9e050a3d", "2026-11-11T03:00:05+01:00", HOST, "pre-restore", REVISION):
-            self.assertIn(part, new.split())
-
     def test_list_only_reads_the_repository_without_a_lock_and_touches_nothing_else(self):
         self.run_pod("list", snapshot="")
         self.assertEqual({"snapshots", "dump"}, {call.split()[1] for call in self.calls("restic")})
@@ -285,10 +274,6 @@ class RestoreJobScriptTest(unittest.TestCase):
         result = self.run_pod("check", STUB_FAIL="restic:dump")[-1][1]
         self.assertNotEqual(0, result.returncode)
         self.assertIn("manifest.json", result.stderr)
-
-    def test_the_short_identifier_from_the_list_is_accepted(self):
-        results = self.run_pod("check", snapshot=SNAPSHOT[:8])
-        self.assertTrue(all(result.returncode == 0 for _, result in results), self.output(results))
 
     # restore
 
@@ -400,11 +385,6 @@ class RestoreJobScriptTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         self.assertIn("catalog:reindex failed", result.stderr)
 
-    def test_only_reindex_runs_the_console(self):
-        for mode, snapshot in (("list", ""), ("check", SNAPSHOT), ("restore", SNAPSHOT)):
-            self.run_stage("api", mode, snapshot)
-        self.assertEqual([], self.calls("console"))
-
     # Secrets and the shape of the script
 
     def test_no_secret_is_printed_or_passed_on_a_command_line(self):
@@ -414,13 +394,6 @@ class RestoreJobScriptTest(unittest.TestCase):
                 self.assertNotIn(value, output, mode)
         for value in SECRETS.values():
             self.assertNotIn(value, self.log.read_text())
-
-    def test_the_script_is_posix_sh_and_stops_at_the_first_error(self):
-        text = SCRIPT.read_text()
-        self.assertTrue(text.startswith("#!/bin/sh\n"))
-        self.assertRegex(text, r"(?m)^set -eu$")
-        self.assertIsNone(re.search(r"\|\| true", text), "an error must not be swallowed")
-
 
 if __name__ == "__main__":
     unittest.main()

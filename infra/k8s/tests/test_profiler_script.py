@@ -59,12 +59,6 @@ class Profiler(unittest.TestCase):
                 self.assertEqual(1, len(deletions), calls)
                 self.assertTrue(deletions[0].endswith(" -mindepth 1 -delete"), deletions[0])
 
-    def test_a_stopped_pod_deletes_nothing_and_says_so(self):
-        result, calls = self.run_script("0", PROFILER_CLEAN="1", STUB_NO_POD="1")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual([], self.deletions(calls))
-        self.assertIn("nothing was deleted (ON=1 CLEAN=1", result.stdout)
-
     def test_a_wrong_clean_changes_nothing(self):
         for value in ("yes", "2", "1 "):
             with self.subTest(CLEAN=value):

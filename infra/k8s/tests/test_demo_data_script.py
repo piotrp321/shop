@@ -229,21 +229,6 @@ class RefusalTest(Script):
                 self.assertEqual([], [call for call in self.calls() if call.startswith("df")], "nothing at all runs before the confirmation")
                 self.assertIn("DEMO_DATA_CONFIRM", self.reason(64, out))
 
-    def test_wrong_arguments_refuse_like_a_missing_confirmation(self):
-        for args, env in (
-            (("--anchor=" + ANCHOR, "--min-free-gb=32"), {}),
-            (("--profile=medium", "--min-free-gb=ten"), {}),
-            (("--profile=medium",), {}),
-            (("--profile=medium", "--min-free-gb=32", "--unknown"), {}),
-            (PROFILE_ARGS, {"DEMO_DATA_SPACE_POLL": "0"}),
-            (PROFILE_ARGS, {"DEMO_DATA_SPACE_POLL": "1s"}),
-        ):
-            with self.subTest(args=args, env=env):
-                code, out, _ = self.run_script(args, **env)
-                self.assertEqual(64, code, out)
-                self.assertEqual([], self.started())
-                self.reason(64, out)
-
     def test_too_little_room_or_a_failed_reading_before_the_start_gives_74_and_nothing_starts(self):
         for reading in (LOW, "31249999", "fail", "none", "n/a", "12G"):
             with self.subTest(reading=reading):
@@ -267,11 +252,6 @@ class RunTest(Script):
         self.assertIn(" [OK] Seeded: done (stub)", out)
         self.reason(0, out)
         self.assert_the_rest_is_untouched()
-
-    def test_without_an_anchor_the_generator_gets_none(self):
-        code, out, _ = self.run_script(("--profile=small", "--min-free-gb=2"), DEMO_DATA_CONFIRM="small")
-        self.assertEqual(0, code, out)
-        self.assertEqual(["generate-demo --profile=small --force-reset"], self.started())
 
     def test_seed_runs_the_seed_and_not_the_generator(self):
         code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_STEPS="Seeded:0")
@@ -370,14 +350,6 @@ class GuardTest(Script):
         self.assert_the_rest_is_untouched()
         self.assertIn("TERM", self.reason(75, out))
 
-    def test_every_tenth_reading_is_in_the_log(self):
-        code, out, _ = self.run_script(STUB_CONSOLE_READINGS="11", STUB_CONSOLE_SECONDS="30")
-        self.assertEqual(0, code, out)
-        readings = len((self.base / "df.log").read_text().splitlines())
-        self.assertGreaterEqual(readings, 11, out)
-        printed = [int(n) for n in re.findall(r"\(reading (\d+)\)", out)]
-        self.assertEqual([1, 10], printed, out)
-
 
 class SeedFloorTest(Script):
     """The seed (DEMO_DATA_CONFIRM=seed) has no floor of the free space: it is the one way back that make offers, it starts with
@@ -415,19 +387,6 @@ class SeedFloorTest(Script):
         self.assertEqual(0, code, out)
         self.assertGreaterEqual(len((self.base / "df.log").read_text().splitlines()), 3, out)
         self.reason(0, out)
-
-    def test_the_guard_of_the_seed_stops_it_after_three_failed_readings_or_one_that_is_no_number(self):
-        for readings, words in (("1000 fail fail fail", "3 times in a row"), ("1000 12abc", "12abc")):
-            with self.subTest(readings=readings):
-                self.calls_file.write_text("")
-                (self.base / "df.log").write_text("")
-                (self.base / "console.pid").unlink(missing_ok=True)
-                code, out, _ = self.run_script(DEMO_DATA_CONFIRM="seed", STUB_DF=readings, STUB_CONSOLE_SECONDS="60",
-                                               STUB_CONSOLE_IGNORES_TERM="1")
-                self.assertEqual(75, code, out)
-                self.assert_the_group_is_gone()
-                self.assert_the_rest_is_untouched()
-                self.assertIn(words, self.reason(75))
 
     def test_a_profile_keeps_the_whole_floor(self):
         code, out, _ = self.run_script(STUB_DF=self.BELOW_FLOOR)

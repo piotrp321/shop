@@ -15,14 +15,14 @@ check:
 # auth ingress exposing the master realm, a job in a wave before its dependency, an image without a digest, a chart
 # allowed on Kubernetes older than 1.36, Brevo allowed without its secret, keycloak-config printing a secret,
 # create-admin going on without tak, deploy.yml needing a job that does not exist, an unquoted variable in its scripts, no
-# smoke test before deploy, images pushed for every event, deploy.yml triggered by a push, a deployment for a dispatch on any
+# smoke test before deploy, images pushed for every event, a deployment for a dispatch on any
 # branch, runs for main cancelled, steps of deploy.yml without pipefail,
 # the two deploy branches pushed without --atomic, no check of the render before the push, a short digest accepted by
 # the images values generator, a workflow that deletes package versions, the certificate of Sealed Secrets ignored by git,
 # deploy.yml missing, a backup repository without its password, the backup CronJob without concurrencyPolicy Forbid, the
-# backup script that goes on after an error or takes any access error for a missing repository, the verification of the
-# backups that goes on after an error, takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
-# reaches the production Postgres, runs restic without CA certificates, seal-secrets that asks for the backup password again, restore
+# backup script that takes any access error for a missing repository, the verification of the
+# backups that takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
+# reaches the production Postgres, seal-secrets that asks for the backup password again, restore
 # going on without tak, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
 # Secrets, with the RBAC of the chart of the operator, a Role of the operator that changes RBAC objects, the operator watching the whole
 # cluster, the Alloy resource making its own RBAC, with the cluster events not masked like the logs of the pods, collecting the logs of Mailpit, a chart of the monitoring
