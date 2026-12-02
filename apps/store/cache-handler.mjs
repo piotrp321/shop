@@ -138,6 +138,19 @@ async function buildIdOfServer() {
 }
 
 /**
+ * The handlers of the process, created when Next.js has not done it yet. Without the build id they would use keys apart
+ * from those of the pages (and keep them for the process), so the revalidation is refused and nothing is created.
+ */
+async function handlersForRevalidation() {
+  if (globalThis[HANDLERS]) return globalThis[HANDLERS].handlers;
+  const buildId = await buildIdOfServer();
+  if (buildId === undefined && process.env.NODE_ENV === "production" && process.env.REDIS_CACHE_URL) {
+    throw new Error("the build id of the server is unknown (no .next/BUILD_ID), so are the keys of its pages");
+  }
+  return handlersOfProcess(buildId).handlers;
+}
+
+/**
  * Revalidates the tags in the shared cache and resolves only when every handler confirmed every tag, one after another;
  * rejects with the first failure or timeout (logged by the handler), leaving the rest to the caller's retry. Next.js
  * would revalidate after the response of the route and the library would swallow a failure, so `/api/revalidate` calls
@@ -149,7 +162,7 @@ async function buildIdOfServer() {
  * @param {ReturnType<typeof createCacheHandlers>} [handlers]
  */
 export async function revalidateSharedCache(tags, handlers) {
-  handlers ??= (globalThis[HANDLERS] ?? handlersOfProcess(await buildIdOfServer())).handlers;
+  handlers ??= await handlersForRevalidation();
   for (const tag of tags) {
     for (const handler of handlers) await handler.revalidateTag(tag);
   }

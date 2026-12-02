@@ -325,7 +325,9 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   od nowa (także stronę 404 sluga, który właśnie został opublikowany). Klucze niosą identyfikator buildu, bo strona
   odwołuje się do chunków JS swojego buildu: nowy build nie serwuje stron poprzedniego. Strony starego buildu wypiera
   LRU albo wygasają, a jego hasze tagów (bez TTL) znikają tylko przez LRU i do tego czasu zajmują część `maxmemory`.
-  Serwer bez identyfikatora buildu loguje błąd (`no build id`) i używa wspólnego prefiksu `store:`.
+  Serwer bez identyfikatora buildu loguje błąd (`no build id`) i używa wspólnego prefiksu `store:`. Rewalidacja, która
+  przychodzi przed pierwszym użyciem cache w procesie, tworzy handler z identyfikatorem z `.next/BUILD_ID`; bez tego
+  pliku odpowiada 503 i niczego nie tworzy.
 - Redis cache: `maxmemory` 256 MB (`values.yaml`, `redisCache.maxmemory`, ta sama wartość w compose), `allkeys-lru`,
   bez RDB i AOF; restart to pusty cache. Ponad limitem Redis wypiera najdawniej używane klucze (LRU przybliżone,
   z próbki kluczy), a wypchnięta strona renderuje się od nowa przy następnym wejściu (`x-nextjs-cache: MISS`). Redis
@@ -539,8 +541,10 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   konfiguracja. Rewalidacja biegnie przed odpowiedzią `/api/revalidate`, więc wydłuża obsługę zdarzenia w API o swój
   czas i zajmuje CPU sklepu. Od ok. 100 tys. pól przekracza limit 200 ms (log `did not finish within`): sklep
   odpowiada 503, choć polecenia kończą się w tle, a API ponawia wiadomość; przy stale tak dużym haszu każda próba
-  kończy się tak samo i wiadomość po ok. 26 minutach trafia do `failed`. Zgłoszone świadomie; rozwiązaniem przy
-  wzroście byłby indeks tag → klucze zamiast skanu całego hasza.
+  kończy się tak samo i wiadomość po ok. 26 minutach trafia do `failed`. Decyzja właściciela (2026-12-02): skan
+  zostaje, a jego koszt i limit sprawdzi pomiar programu wydajności; rozwiązaniem przy wzroście byłby osobny, dłuższy
+  limit rewalidacji albo indeks tag → klucze zamiast skanu całego hasza. API wysyła w jednym żądaniu najwyżej dwa tagi
+  (produkt i jego slug), więc żądanie trwa najwyżej dwa skany.
 - Rewalidacja, której Redis cache nie potwierdził (zerwane połączenie, zawieszenie, przekroczony limit), daje 503
   i log w sklepie, a API ponawia wiadomość z `events`; po powrocie Redisa najbliższe ponowienie usuwa wpisy. Po
   wyczerpaniu ponowień (ok. 26 minut) wiadomość jest w `failed`, a strona zostaje do końca swojego `revalidate` (1 h)

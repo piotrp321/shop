@@ -195,6 +195,26 @@ describe("revalidateSharedCache", () => {
 
     await expect(revalidateSharedCache(["catalog"], handlers)).rejects.toThrow();
   });
+
+  it("refuses to revalidate and creates no handlers when the build id of the server is unknown", async () => {
+    // Keys without the build id are not those of the pages: the revalidation would confirm and reach none of them, and
+    // the handlers kept for the process would serve its pages from keys apart from the other replicas.
+    const registry = Symbol.for("shop.store.cacheHandlers");
+    const dir = await mkdtemp(join(tmpdir(), "store-build-"));
+    try {
+      vi.spyOn(process, "cwd").mockReturnValue(dir);
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("REDIS_CACHE_URL", "redis://127.0.0.1:1");
+      delete (globalThis as Record<symbol, unknown>)[registry];
+
+      await expect(revalidateSharedCache(["catalog"])).rejects.toThrow("build id");
+      expect((globalThis as Record<symbol, unknown>)[registry]).toBeUndefined();
+    } finally {
+      delete (globalThis as Record<symbol, unknown>)[registry];
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("the handler while the cache Redis is down", () => {
