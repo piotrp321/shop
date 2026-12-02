@@ -6,7 +6,8 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             from it, or adds what is missing to an existing one (partialImport, existing resources skipped)
   <realm>.settings.json     the values of the realm the job sets on every run: the SMTP of keycloak.mail and the
                             passwordPolicy of the realm file (an existing realm does not take it from the file); for shop
-                            also the registration (customerAccounts) and the e-mail verification
+                            also the registration (customerAccounts) and the e-mail verification, for backoffice the
+                            login flow of keycloak.backofficeOtp (required: browser-otp, conditional: the built-in browser)
   <realm>.client.<id>.json  per client of the realm file, set on every run: redirectUris, webOrigins and the post-logout
                             redirect URIs (the addresses of the domain) and, for the confidential client, its secret
 
@@ -15,10 +16,12 @@ so no secret is in the ConfigMap. The argument is the top-level context.
 */}}
 {{- define "shop.keycloak.realmsData" -}}
 {{- $smtp := include "shop.keycloak.smtp" . | fromJson -}}
+{{- $browserFlow := ternary "browser" "browser-otp" (eq .Values.keycloak.backofficeOtp "conditional") -}}
 {{- range $realm := list "shop" "backoffice" }}
 {{- $text := $.Files.Get (printf "files/realms/%s.json" $realm) }}
 {{- $text = replace "${STORE_URL}" (include "shop.url" (dict "root" $ "sub" "")) $text }}
 {{- $text = replace "${ADMIN_URL}" (include "shop.url" (dict "root" $ "sub" "admin")) $text }}
+{{- $text = replace "${BACKOFFICE_BROWSER_FLOW}" $browserFlow $text }}
 {{- $document := fromJson $text }}
 {{- $_ := unset $document "users" }}
 {{ $realm }}.json: |
@@ -27,6 +30,8 @@ so no secret is in the ConfigMap. The argument is the top-level context.
 {{- if eq $realm "shop" }}
 {{- $_ := set $settings "registrationAllowed" $.Values.customerAccounts }}
 {{- $_ := set $settings "verifyEmail" true }}
+{{- else }}
+{{- $_ := set $settings "browserFlow" $browserFlow }}
 {{- end }}
 {{ $realm }}.settings.json: |
   {{- toPrettyJson $settings | nindent 2 }}

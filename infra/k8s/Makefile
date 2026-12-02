@@ -1,4 +1,4 @@
-.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -125,6 +125,14 @@ create-admin:
 	@sh scripts/ao-guard.sh create-admin
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
 
+# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
+# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
+# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
+# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+otp-remove:
+	@sh scripts/ao-guard.sh otp-remove
+	sh scripts/otp-remove.sh "$(LOGIN)"
+
 # Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
 # SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD
 # is synchronizing shop, or the snapshot has a migration that the deployed code does not know; says what it will do and asks for
@@ -158,8 +166,11 @@ open:
 
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
-# the user in the conversation that names the operation and the host. Changes no data, configuration or limit; asks for the word tak;
-# refuses while a Job (not a check CronJob) is active. The stages and variables: the header of scripts/measure.sh.
+# the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
+# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 without writing
+# (demo-data:verify and app:messaging:check; a violation or a check that could not run is exit 1); asks for the word tak; refuses while
+# a Job (not a check CronJob) is active.
+# The stages and variables: the header of scripts/measure.sh.
 measure:
 	@sh scripts/ao-guard.sh measure
 	sh scripts/measure.sh
