@@ -14,7 +14,7 @@ from support import REPO
 
 K8S = REPO / "infra/k8s"
 SCRIPTS = K8S / "scripts"
-TARGETS = ("kubeconfig", "rerun", "create-admin", "otp-remove", "restore", "backups", "generate", "open", "reindex", "measure", "profiler",
+TARGETS = ("kubeconfig", "rerun", "create-admin", "otp-remove", "restore", "backups", "generate", "open", "closed-rule", "reindex", "measure", "profiler",
            "profiler-forward", "pg-top", "search-slowlog", "node-inspect")
 PYTHON = "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/Resources/Python.app/Contents/MacOS/Python"
 KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0.1:6443\n  name: default\nusers:\n- user:\n    client-key-data: ADMINCREDENTIAL\n  name: default\n"
@@ -175,6 +175,7 @@ class AoGuardCase(unittest.TestCase):
             "backups": {"KUBE_DIR": str(self.kube)},
             "generate": {"PROFILE": "medium", "GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
             "open": {"GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
+            "closed-rule": {"GENERATE_PROBE_URL": "https://api.worf.pl/ https://worf.pl/", "KUBE_DIR": str(self.kube)},
             "reindex": {"KUBE_DIR": str(self.kube)},
             "measure": {"KUBE_DIR": str(self.kube), "MEASURE_OUT": str(self.kube)},
             "profiler": {"ON": "1", "KUBE_DIR": str(self.kube)},
