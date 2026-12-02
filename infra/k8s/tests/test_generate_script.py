@@ -1343,8 +1343,11 @@ def allowed(policy, source_namespace, source_labels, destination_labels, port, p
 
 
 class ClosedShopAndMonitoring(Case):
-    """The rule shop-closed lets Alloy of the namespace monitoring reach Postgres and Elasticsearch (the exporters of the metrics of the
-    databases: the window of the generator and of the reindex is the one that is measured) and nothing else from outside the shop."""
+    """The rule shop-closed lets Alloy of the namespace monitoring reach its targets in the shop (the exporters of the databases and of
+    Redis, the metrics of RabbitMQ and of FrankenPHP: the window of the generator, of the reindex and of a measurement of the
+    performance program runs with the shop closed) and nothing else from outside the shop."""
+
+    PORTS = (5432, 9200, 6379, 15692, 9180)
 
     ALLOY = {"app.kubernetes.io/name": "alloy", "app.kubernetes.io/instance": "monitoring-alloy"}
     POSTGRES = {"app.kubernetes.io/name": "postgres"}
@@ -1363,26 +1366,42 @@ class ClosedShopAndMonitoring(Case):
         self.assertTrue(allowed(rule, "monitoring", self.ALLOY, self.POSTGRES, 5432))
         self.assertTrue(allowed(rule, "monitoring", self.ALLOY, self.ELASTICSEARCH, 9200))
 
+    def test_alloy_reaches_every_target_it_scrapes_in_the_shop(self):
+        """A measurement runs with the shop closed (docs/features/performance-program/plan.md, rule 3): every target of Alloy in the
+        namespace shop (a Service of the chart, whose pods carry its name) is let through, or its metrics are missing exactly then.
+        Postgres is reached through the DSN of a Secret, so its port is named here."""
+        import re
+
+        monitoring = (REPO / "infra/k8s/argocd/apps/monitoring.yaml").read_text()
+        targets = {(m.group(1), int(m.group(2))) for m in re.finditer(r"\b([a-z0-9-]+)\.shop\.svc\.cluster\.local:(\d+)", monitoring)}
+        targets.add(("postgres", 5432))
+        self.assertGreaterEqual(len(targets), 5, targets)
+        rule = self.rule()
+        for service, port in sorted(targets):
+            with self.subTest(service=service, port=port):
+                self.assertTrue(allowed(rule, "monitoring", self.ALLOY, {"app.kubernetes.io/name": service}, port))
+
     def test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in(self):
         rule = self.rule()
-        # Other ports of the shop (the API, the store, Redis, Keycloak, RabbitMQ, the ingress) and of the two databases' neighbours.
-        for port in (80, 443, 3000, 5672, 6379, 8080, 9000, 9201, 5433, 15672):
+        # Other ports of the shop (the API, the store, Keycloak, AMQP and the management of RabbitMQ, the ingress) and the neighbours
+        # of the ports of the rule.
+        for port in (80, 443, 3000, 5672, 8080, 9000, 9201, 5433, 6380, 9181, 15672, 15691):
             with self.subTest(port=port):
                 self.assertFalse(allowed(rule, "monitoring", self.ALLOY, self.API, port))
         # The same ports with UDP, which the rule does not name.
-        for port in (5432, 9200):
+        for port in self.PORTS:
             self.assertFalse(allowed(rule, "monitoring", self.ALLOY, self.POSTGRES, port, protocol="UDP"))
         # Another pod of monitoring on the two ports (the operator, kube-state-metrics, node-exporter) and an Alloy that is not that Alloy.
         for labels in ({"app.kubernetes.io/name": "alloy-operator", "app.kubernetes.io/instance": "monitoring"},
                        {"app.kubernetes.io/name": "kube-state-metrics", "app.kubernetes.io/instance": "monitoring"},
                        {"app.kubernetes.io/name": "node-exporter", "app.kubernetes.io/instance": "monitoring"},
                        {"app.kubernetes.io/name": "alloy"}, {"app.kubernetes.io/instance": "monitoring-alloy"}, {}):
-            for port in (5432, 9200):
+            for port in self.PORTS:
                 with self.subTest(labels=labels, port=port):
                     self.assertFalse(allowed(rule, "monitoring", labels, self.POSTGRES, port))
         # The labels of Alloy in another namespace (the namespace is the label that the API server sets, so a pod cannot give itself one).
         for namespace in ("kube-system", "default", "monitoring-other", "shop-other", "argocd"):
-            for port in (5432, 9200, 80):
+            for port in self.PORTS + (80,):
                 with self.subTest(namespace=namespace, port=port):
                     self.assertFalse(allowed(rule, namespace, self.ALLOY, self.POSTGRES, port))
 
@@ -1395,9 +1414,10 @@ class ClosedShopAndMonitoring(Case):
             for port in (80, 3000, 8080, 5432):
                 self.assertFalse(allowed(rule, "kube-system", labels, self.API, port))
 
-    def test_only_postgres_and_elasticsearch_listen_on_the_two_ports_of_the_rule(self):
+    def test_only_the_targets_of_alloy_listen_on_the_ports_of_the_rule(self):
         """The rule has no destination of its own (it applies to every pod of the shop), so the ports are what restricts it: no other
-        workload of the chart may listen on 5432 or 9200."""
+        workload of the chart may declare one of them. api-profiler runs the Caddyfile of the API, so its port 9180 serves the same
+        metrics only (no route of the API)."""
         from support import logical, of_kind, pod_spec
 
         for case in ("prod", "ci", "load"):
@@ -1406,9 +1426,10 @@ class ClosedShopAndMonitoring(Case):
                 spec = pod_spec(workload)
                 for container in spec["containers"] + spec.get("initContainers", []):
                     for port in container.get("ports", []):
-                        if port.get("containerPort") in (5432, 9200):
+                        if port.get("containerPort") in self.PORTS:
                             listening.setdefault(port["containerPort"], set()).add(logical(workload))
-            self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}}, listening, case)
+            self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}, 6379: {"redis"}, 15692: {"rabbitmq"}, 9180: {"api"}},
+                             listening, case)
 
 
 if __name__ == "__main__":

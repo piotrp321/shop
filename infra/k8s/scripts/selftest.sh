@@ -441,7 +441,7 @@ monitoring_exporter_with_the_dsn_in_the_config() { replace infra/k8s/argocd/apps
 monitoring_exporter_with_the_query_label() { replace infra/k8s/argocd/apps/monitoring.yaml '|wait_event_type|wait_event"' '|wait_event_type|wait_event|query"'; }
 monitoring_postgres_labels_cut_to_the_database_and_the_state() { replace infra/k8s/argocd/apps/monitoring.yaml 'regex  = "__name__|job|instance|datname|state|usename|application_name|backend_type|wait_event_type|wait_event"' 'regex  = "__name__|job|instance|datname|state"'; }
 # The rule shop-closed of make generate: Alloy on every port, and every namespace.
-generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/generate.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200}]' '"ports":[]'; }
+generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/generate.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
 generate_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/generate.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
 monitoring_without_the_rule_of_the_values_of_postgres() { replace infra/k8s/argocd/apps/monitoring.yaml '(?:ERROR|FATAL|PANIC|WARNING):' '(?:ERRORS|FATALS):'; }
 monitoring_stages_alloy_rejects() { replace infra/k8s/argocd/apps/monitoring.yaml 'drop_counter_reason = "postgres_detail_statement"' 'drop_counter_reason ='; }
