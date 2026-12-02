@@ -17,8 +17,8 @@ use Elastic\Elasticsearch\Client;
 
 /**
  * A listing is one `_msearch` ({@see ProductSearchQuery}); a group of facets with more tokens than the size of terms
- * takes two more. An error of any part is the error of the whole listing (503 for a transient one, 500 otherwise),
- * never a listing with some facets missing.
+ * takes two more, and a phrase that matches nothing exactly is searched again with typos. An error of any part is the
+ * error of the whole listing (503 for a transient one, 500 otherwise), never a listing with some facets missing.
  *
  * Reads only through the published alias of the alias, only with searches: its filter (`status: published`) is applied by
  * Elasticsearch to every search, while a read by id (GET, mget) would bypass it (docs/features/admin-queries/spec.md, D13).
@@ -38,14 +38,29 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     ) {
     }
 
+    /**
+     * A phrase is matched exactly first; only when it matches no product exactly (in the category, whatever the variant
+     * conditions) is the listing searched again, whole (the page, the total and the facets), with typos (spec search,
+     * "Zapytanie"). The variant conditions do not switch to typos, so the count at a value of a facet stays the total
+     * after choosing it. The typo search of a frequent word matches nearly the products of the exact one and costs a
+     * large part of the search, so it is paid only when needed.
+     */
     public function search(ProductSearchCriteria $criteria): SearchResult
+    {
+        return $this->listing($criteria, typos: false) ?? $this->listing($criteria, typos: true) ?? throw new \LogicException('A search with typos always gives a listing.');
+    }
+
+    /**
+     * @return SearchResult|null null when the phrase matches no product exactly
+     */
+    private function listing(ProductSearchCriteria $criteria, bool $typos): ?SearchResult
     {
         // Elasticsearch rejects from + size beyond the result window. A page starting at or after its end only
         // counts the matches; a page crossing it is cut at its end.
         $from = ($criteria->page - 1) * $criteria->perPage;
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
-        $query = new ProductSearchQuery($criteria, $this->termsSize);
+        $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
         $responses = $this->multiSearch($query->searches($from, $size));
 
         $page = $responses[0];
@@ -53,6 +68,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $total = self::map($hits['total'] ?? null)['value'] ?? null;
         if (!\is_int($total) || !\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
+        }
+        if (!$typos && null !== $criteria->phrase && 0 === self::phraseMatches($page, $total)) {
+            return null;
         }
         $items = [];
         foreach ($hits['hits'] as $hit) {
@@ -509,6 +527,21 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     private static function total(array $response): int
     {
         return self::int(self::map(self::map($response['hits'] ?? null)['total'] ?? null)['value'] ?? null);
+    }
+
+    /**
+     * The products the phrase matches before the variant conditions of the post filter: the total without them.
+     *
+     * @param array<string, mixed> $response the response of the one search of a listing with a phrase
+     */
+    private static function phraseMatches(array $response, int $total): int
+    {
+        $aggregations = $response['aggregations'] ?? null;
+        if (!\is_array($aggregations) || !isset($aggregations[ProductSearchQuery::MATCHED])) {
+            return $total;
+        }
+
+        return self::int(self::map($aggregations[ProductSearchQuery::MATCHED])['doc_count'] ?? null);
     }
 
     /**
