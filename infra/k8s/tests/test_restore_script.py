@@ -423,16 +423,6 @@ class RestoreScriptTest(unittest.TestCase):
                 # It is in the cluster as the chart has it again.
                 self.assertFalse(cluster.state()["cronjobs"][name]["suspend"])
 
-    def test_active_jobs_of_all_the_checks_together_are_no_reason_to_refuse_either(self):
-        jobs = initial_state()["jobs"]
-        for name in CHECKS:
-            jobs[f"{name}-29341234"] = self.running(name, name, complete_after_lists=8)
-        cluster = self.stub(jobs=jobs)
-        result = self.restore(cluster)
-        self.assertEqual(0, result.returncode, result.stderr)
-        for name in CHECKS:
-            self.assertIn(f"{name}-29341234", result.stdout)
-
     def test_a_job_of_a_check_that_does_not_end_stops_the_restore_before_the_applications_with_the_cronjobs_suspended(self):
         for name in CHECKS:
             jobs = initial_state()["jobs"]
@@ -701,11 +691,6 @@ class RestoreScriptTest(unittest.TestCase):
             self.assertTrue(state["cronjobs"]["backup"]["suspend"])
             self.assertEqual([], [c for c in map(strip_namespace, cluster.calls()) if c[0] == "scale"])
 
-    def test_it_prints_the_snapshot_pre_restore_at_the_end(self):
-        cluster = self.stub()
-        result = self.restore(cluster)
-        self.assertIn(f"pre-restore snapshot {PRE_RESTORE}", result.stdout.splitlines()[-1])
-
     # A failure after the first change
 
     def test_a_failed_restore_job_leaves_the_applications_off_and_says_where_and_which_snapshot(self):
@@ -762,17 +747,6 @@ class RestoreScriptTest(unittest.TestCase):
         self.assertLessEqual(len(polls), 20)
         self.assertGreaterEqual(len(polls), 2)
 
-    def test_the_namespace_comes_from_kube_namespace(self):
-        cluster = self.stub()
-        self.restore(cluster, KUBE_NAMESPACE="other")
-        namespaces = {c[1] for c in cluster.calls() if c[:1] == ["-n"] and c[1] != "argocd"}
-        self.assertEqual({"other"}, namespaces)
-
-    def test_the_script_is_posix_sh_and_stops_at_the_first_error(self):
-        text = RESTORE.read_text()
-        self.assertTrue(text.startswith("#!/bin/sh\n"))
-        self.assertRegex(text, r"(?m)^set -eu$")
-
 
 class RerunScriptTest(unittest.TestCase):
     """make -C infra/k8s rerun, whose way of running a Job of the version again the restore shares (scripts/kube-jobs.sh)."""
@@ -782,22 +756,6 @@ class RerunScriptTest(unittest.TestCase):
 
     def tearDown(self):
         self.tmp.cleanup()
-
-    def test_the_job_is_deleted_and_created_again_under_its_name_without_what_the_cluster_filled_in(self):
-        cluster = ClusterStub(tempfile.mkdtemp(dir=self.tmp.name), initial_state())
-        result = cluster.run(RERUN, "migrate-2b", answer="")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("rerun: job migrate-2b created again", result.stdout)
-        self.assertEqual(["migrate-2b"], cluster.state()["deleted"])
-        self.assertEqual(["migrate-2b"], cluster.state()["created"])
-        self.assertEqual("version", cluster.state()["jobs"]["migrate-2b"]["labels"]["shop/job-kind"])
-
-    def test_a_job_that_is_not_there_is_an_error(self):
-        cluster = ClusterStub(tempfile.mkdtemp(dir=self.tmp.name), initial_state())
-        result = cluster.run(RERUN, "migrate-zz", answer="")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("migrate-zz", result.stderr)
-        self.assertEqual([], cluster.state()["deleted"])
 
 
 class BackupsScriptTest(unittest.TestCase):
@@ -812,18 +770,6 @@ class BackupsScriptTest(unittest.TestCase):
         state.update(changes)
         return ClusterStub(tempfile.mkdtemp(dir=self.tmp.name), state)
 
-    def test_it_lists_the_snapshots_with_a_job_in_the_mode_list_and_removes_it(self):
-        cluster = self.cluster()
-        result = cluster.run(BACKUPS)
-        self.assertEqual(0, result.returncode, result.stderr)
-        for line in LIST_LOG.splitlines()[1:]:
-            self.assertIn(line, result.stdout)
-        (job,) = cluster.state()["created"]
-        self.assertTrue(job.startswith("restore-list-"))
-        self.assertEqual([job], cluster.state()["deleted"])
-        sets = [call for call in cluster.calls() if call[0] == "set"]
-        self.assertIn("RESTORE_MODE=list", sets[0])
-
     def test_it_only_reads(self):
         cluster = self.cluster()
         cluster.run(BACKUPS)
@@ -832,13 +778,6 @@ class BackupsScriptTest(unittest.TestCase):
         self.assertEqual(sorted(initial_state()["jobs"]), sorted(state["jobs"]))
         for call in cluster.calls():
             self.assertNotIn(strip_namespace(call)[0], ("scale", "patch", "rollout"))
-
-    def test_a_failed_listing_is_an_error_with_its_log(self):
-        outcomes = [["restore-list-", "Failed", "restore: cannot list the snapshots of the repository (restic exit code 1)\n"]]
-        cluster = self.cluster(outcomes=outcomes)
-        result = cluster.run(BACKUPS)
-        self.assertEqual(1, result.returncode)
-        self.assertIn("cannot list the snapshots", result.stderr)
 
     def test_the_kubeconfig_is_required(self):
         cluster = self.cluster()

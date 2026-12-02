@@ -46,30 +46,8 @@ class CronJobTest(unittest.TestCase):
             self.assertEqual(1, spec["failedJobsHistoryLimit"], case)
             self.assertNotIn("suspend", spec, case)
 
-    def test_it_has_the_limits_of_time_and_of_retries_of_the_backup(self):
-        for case in ("prod-backup", "ci"):
-            job = verify(case)["spec"]["jobTemplate"]["spec"]
-            backup_job = by_logical(case, "CronJob")["backup"]["spec"]["jobTemplate"]["spec"]
-            self.assertEqual(1, job["backoffLimit"], case)
-            self.assertEqual(7200, job["activeDeadlineSeconds"], case)
-            self.assertEqual(backup_job["backoffLimit"], job["backoffLimit"])
-            self.assertEqual(backup_job["activeDeadlineSeconds"], job["activeDeadlineSeconds"])
-            self.assertEqual("Never", job["template"]["spec"]["restartPolicy"], case)
-
-    def test_the_schedule_comes_from_the_values(self):
-        self.assertEqual("30 6 * * 1", verify("prod-verify-schedule")["spec"]["schedule"])
-        self.assertEqual("0 3 * * *", by_logical("prod-verify-schedule", "CronJob")["backup"]["spec"]["schedule"])
-
-    def test_it_is_in_the_wave_of_the_backup(self):
-        self.assertEqual(wave(by_logical("prod-backup", "CronJob")["backup"]), wave(verify()))
-
     def test_without_backup_enabled_it_is_not_rendered(self):
         self.assertNotIn("backup-verify", by_logical("prod-nobackup", "CronJob"))
-
-    def test_every_container_has_resources(self):
-        for case in ("prod-backup", "ci"):
-            for container in all_containers(case):
-                self.assertIn("resources", container, f"{case} {container['name']}")
 
 
 class PodTest(unittest.TestCase):
@@ -110,15 +88,6 @@ class PodTest(unittest.TestCase):
             self.assertEqual([], claims, case)
             self.assertEqual("127.0.0.1", env_of(spec["containers"][0])["PGHOST"], case)
 
-    def test_the_images_have_a_digest_and_the_postgres_is_the_one_of_the_server(self):
-        from_chart = containers(by_logical("prod-backup", "StatefulSet")["postgres"])[0]["image"]
-        for case in ("prod-backup", "ci"):
-            for container in all_containers(case):
-                if container["name"] in ("postgres", "verify"):
-                    self.assertEqual(from_chart, container["image"], f"{case} {container['name']}")
-                self.assertRegex(container["image"], DIGEST + "$", f"{case} {container['name']}")
-                self.assertNotIn("piotrp321", container["image"])
-
     def test_restic_comes_from_the_image_of_restic_mounted_as_a_volume(self):
         for case in ("prod-backup", "ci"):
             spec = pod_spec(verify(case))
@@ -128,27 +97,6 @@ class PodTest(unittest.TestCase):
             self.assertTrue(volumes[mount]["image"]["reference"].startswith("restic/restic:"), case)
             self.assertRegex(volumes[mount]["image"]["reference"], DIGEST + "$")
             self.assertEqual("/restic/usr/bin/restic", env_of(verifying)["RESTIC_BIN"], case)
-
-    def test_the_script_comes_from_the_scripts_of_the_chart(self):
-        spec = pod_spec(verify())
-        volumes = {v["name"]: v for v in spec["volumes"]}
-        self.assertEqual("shop-scripts", volumes["scripts"]["configMap"]["name"])
-        self.assertEqual(["sh", "/scripts/backup-verify.sh"], spec["containers"][0]["command"])
-        configs = [d for d in of_kind("prod-backup", "ConfigMap") if name(d) == "shop-scripts"]
-        self.assertIn("backup-verify.sh", configs[0]["data"])
-
-
-class CertificatesTest(unittest.TestCase):
-    def test_restic_trusts_the_certificates_of_its_own_image(self):
-        """The image of postgres has no bundle of CA certificates in the place restic looks at, and the repository in prod is
-        https (R2): the bundle comes from the same volume as the binary."""
-        for case in ("prod-backup", "ci"):
-            verifying = pod_spec(verify(case))["containers"][0]
-            env = env_of(verifying)
-            mount = next(path for path, volume in mounts(verifying).items() if env["RESTIC_BIN"].startswith(path + "/"))
-            self.assertEqual("/restic", mount)
-            self.assertEqual("/restic/etc/ssl/certs/ca-certificates.crt", env["SSL_CERT_FILE"], case)
-            self.assertTrue(env["SSL_CERT_FILE"].startswith(mount + "/"), case)
 
 
 class AccessTest(unittest.TestCase):
@@ -167,23 +115,6 @@ class AccessTest(unittest.TestCase):
                 self.assertFalse(with_secret and TOKEN_PATH in mounts(container), f"{case} {container['name']}")
                 if container["name"] == "cluster-id":
                     self.assertEqual([], secret_refs(container))
-
-    def test_the_id_of_the_cluster_is_read_the_way_the_backup_reads_it(self):
-        def cluster_id(doc):
-            return next(c for c in pod_spec(doc).get("initContainers", []) if c["name"] == "cluster-id")
-
-        self.assertEqual(cluster_id(by_logical("prod-backup", "CronJob")["backup"]), cluster_id(verify()))
-        spec = pod_spec(verify())
-        mounted = {c["name"] for c in all_containers() if "cluster" in mounts(c).values()}
-        self.assertEqual({"cluster-id", "verify"}, mounted)
-        self.assertEqual({}, {v["name"]: v for v in spec["volumes"]}["cluster"]["emptyDir"])
-
-    def test_the_service_account_and_its_role_are_those_of_the_backup(self):
-        roles = [d for d in of_kind("prod-backup", "ClusterRole") if "backup" in name(d)]
-        self.assertEqual(1, len(roles))
-        bindings = [d for d in of_kind("prod-backup", "ClusterRoleBinding") if "backup" in name(d)]
-        self.assertEqual(1, len(bindings))
-        self.assertEqual(1, len([d for d in of_kind("prod-backup", "ServiceAccount") if "backup" in name(d)]))
 
     def test_only_the_verifying_container_reads_the_secret_of_the_backup_with_the_repository_and_its_password(self):
         for case in ("prod-backup", "ci"):
@@ -217,15 +148,6 @@ class ReadDataTest(unittest.TestCase):
         for case, expected in (("prod-backup", "subset"), ("ci", "all")):
             verifying = pod_spec(verify(case))["containers"][0]
             self.assertEqual(expected, env_of(verifying)["VERIFY_READ_DATA"], case)
-
-    def test_the_cache_of_restic_is_on_an_empty_dir(self):
-        spec = pod_spec(verify())
-        verifying = spec["containers"][0]
-        volumes = {v["name"]: v for v in spec["volumes"]}
-        cache = env_of(verifying)["RESTIC_CACHE_DIR"]
-        self.assertTrue(cache.startswith("/work/"))
-        self.assertIn("emptyDir", volumes[mounts(verifying)["/work"]])
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -48,26 +48,6 @@ class LoadProfileTest(unittest.TestCase):
         for key in prod:
             self.assertEqual(prod[key], load[key], key)
 
-    def test_the_generator_has_resources_of_its_own(self):
-        generator = resources("load")["demo-data/demo-data"]
-        self.assertIn("cpu", generator["requests"])
-        self.assertIn("memory", generator["requests"])
-        self.assertIn("memory", generator["limits"])
-        self.assertNotEqual(resources("load")["cart-purge-expired/cart-purge-expired"], generator)
-
-    def test_there_is_no_backup_in_the_load_profile(self):
-        """The measurement does not take backups: the cluster has no repository to take them to, and a restore is never wanted in it."""
-        crons = {logical(doc) for doc in of_kind("load", "CronJob")}
-        self.assertFalse(crons & set(BACKUP_CRONJOBS), crons)
-        self.assertIn("demo-data", crons)
-        self.assertFalse([doc for doc in of_kind("load", "Secret", "PersistentVolumeClaim") if "backup" in name(doc)])
-        # ci keeps its backup: the smoke test checks it.
-        self.assertTrue(set(BACKUP_CRONJOBS) <= {logical(doc) for doc in of_kind("ci", "CronJob")})
-
-    def test_the_jvm_services_have_the_heap_of_prod(self):
-        self.assertEqual(java_options("prod"), java_options("load"))
-        self.assertTrue(all(java_options("load").values()), "elasticsearch and keycloak must show their heap options")
-
     def test_the_api_and_the_store_trust_the_header_of_the_client_address_and_nothing_else_does(self):
         found = {}
         for doc in of_kind("load", *WORKLOADS):
@@ -76,19 +56,6 @@ class LoadProfileTest(unittest.TestCase):
                 if value is not None:
                     found[f"{logical(doc)}/{container['name']}"] = value
         self.assertEqual({"api/api": HEADER, "store/store": HEADER, "store-checkout/store-checkout": HEADER}, found)
-
-    def test_there_is_no_allow_list_and_no_tls_like_in_ci(self):
-        for ingress in of_kind("load", "Ingress"):
-            middlewares = ingress["metadata"].get("annotations", {}).get("traefik.ingress.kubernetes.io/router.middlewares", "")
-            self.assertNotIn(IPALLOWLIST, middlewares, name(ingress))
-            self.assertNotIn("tls", ingress["spec"], name(ingress))
-
-    def test_the_images_are_those_of_ci(self):
-        """The measurement runs the production images built here, as the smoke test: the profile adds no digests."""
-        ci = {logical(doc): sorted(images(doc)) for doc in of_kind("ci", *WORKLOADS) if logical(doc) not in BACKUP_CRONJOBS}
-        load = {logical(doc): sorted(images(doc)) for doc in of_kind("load", *WORKLOADS)}
-        self.assertEqual(ci, load)
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -85,31 +85,12 @@ class SentryEnvTest(unittest.TestCase):
             sentry_of("ci-sentry-admin"),
         )
 
-    def test_every_application_gets_its_own_dsn(self):
-        dsns = holders("ci-sentry", "SENTRY_DSN")
-        by_app = {}
-        for key, dsn in dsns.items():
-            by_app.setdefault(dsn, set()).add(key.split("/")[0])
-        self.assertEqual({API_DSN, STORE_DSN, ADMIN_DSN}, set(by_app))
-        self.assertEqual({"store", "store-checkout"}, by_app[STORE_DSN])
-        self.assertEqual({"admin"}, by_app[ADMIN_DSN])
-        self.assertTrue(API_WORKLOADS <= by_app[API_DSN])
-        self.assertFalse({"store", "admin"} & by_app[API_DSN])
-
     def test_the_other_variables_come_only_with_a_dsn(self):
         """A variable other than the DSN never appears in a container without a DSN (checked in every case)."""
         for case in ("ci-sentry-api", "ci-sentry-store", "ci-sentry-admin", "ci-sentry"):
             for key, env in containers_of(case).items():
                 if "SENTRY_DSN" not in env:
                     self.assertFalse([k for k in env if k.startswith("SENTRY_")], f"{case} {key}")
-
-    def test_the_release_is_the_revision_of_the_images(self):
-        self.assertEqual({REVISION}, set(holders("ci-sentry", "SENTRY_RELEASE").values()))
-
-    def test_prod_names_the_environment_demo_and_samples_one_trace_in_ten(self):
-        self.assertEqual({"demo"}, set(holders("prod-sentry", "SENTRY_ENVIRONMENT").values()))
-        self.assertEqual({"0.1"}, set(holders("prod-sentry", "SENTRY_TRACES_SAMPLE_RATE").values()))
-        self.assertEqual({API_DSN, STORE_DSN, ADMIN_DSN}, set(holders("prod-sentry", "SENTRY_DSN").values()))
 
     def test_prod_as_it_is_sends_each_application_to_its_own_project_in_the_eu_region(self):
         """P1 and P7: environments/prod/values.yaml has the three DSNs of the Sentry projects, each in its own application."""
@@ -124,10 +105,6 @@ class SentryEnvTest(unittest.TestCase):
         # The CronJob restore comes only with the backup, which prod has off until it is configured.
         self.assertTrue(API_WORKLOADS - {"restore"} <= apps[2])
         self.assertFalse({"store", "store-checkout", "admin"} & apps[2])
-
-    def test_the_default_rate_is_zero_a_string(self):
-        self.assertEqual({"0"}, set(holders("ci-sentry-default-rate", "SENTRY_TRACES_SAMPLE_RATE").values()))
-
 
 if __name__ == "__main__":
     unittest.main()

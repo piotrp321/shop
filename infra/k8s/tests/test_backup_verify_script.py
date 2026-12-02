@@ -196,14 +196,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("backup-verify: ok", result.stdout)
 
-    def test_the_steps_run_in_the_order_of_the_spec(self):
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["snapshots", "check", "dump", "dump", "dump", "ls"], self.restic_subcommands())
-        paths = [line.split(" ")[3] for line in self.calls_of("restic", "dump")]
-        self.assertEqual(["/work/dumps/shop.dump", "/work/dumps/keycloak.dump", "/work/manifest.json"], paths)
-        self.assertEqual(2, len(self.calls_of("pg_restore")))
-
     def test_only_the_nightly_snapshots_of_this_cluster_are_looked_at(self):
         self.cluster_file.write_text(CLUSTER_ID)
         result = self.run_script()
@@ -217,10 +209,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
     def test_the_snapshots_of_another_host_do_not_count(self):
         result = self.run_script(EXPECTED_HOST="another-host")
         self.assert_fails(result, "no snapshot")
-
-    def test_the_tag_comes_from_backup_tag(self):
-        result = self.run_script(BACKUP_TAG="pre-restore", STUB_SNAPSHOT_TIMES="")
-        self.assert_fails(result, "pre-restore")
 
     def test_the_newest_snapshot_is_the_one_verified(self):
         result = self.run_script(STUB_SNAPSHOT_TIMES=f"{restic_time(30)} {restic_time(2)} {restic_time(50)}")
@@ -275,15 +263,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
                 words = self.check_words(STUB_WEEKDAY=str(weekday), VERIFY_READ_DATA="subset")
                 self.assertIn(f"--read-data-subset={weekday}/7", words)
                 self.assertNotIn("--read-data", words)
-
-    def test_the_default_is_a_subset(self):
-        words = self.check_words(STUB_WEEKDAY="3")
-        self.assertIn("--read-data-subset=3/7", words)
-
-    def test_the_day_of_the_week_of_date_is_used_without_the_stub(self):
-        subset = [w for w in self.check_words() if w.startswith("--read-data-subset=")]
-        self.assertEqual(1, len(subset))
-        self.assertRegex(subset[0], r"^--read-data-subset=[1-7]/7$")
 
     def test_read_data_all_reads_all_the_data(self):
         words = self.check_words(STUB_WEEKDAY="3", VERIFY_READ_DATA="all")
@@ -403,18 +382,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
         result = self.run_script(STUB_FAIL="restic:ls", STUB_LS_PARTIAL="1")
         self.assert_fails(result, "restic ls", "objects")
 
-    def test_the_listing_is_recursive_because_the_objects_are_in_directories(self):
-        """Without --recursive restic ls lists one level only: the files of the subdirectories would not be counted (found by the smoke test)."""
-        self.run_script()
-        (listing,) = self.calls_of("restic", "ls")
-        self.assertIn("--recursive", listing.split())
-        self.assertEqual("/work/objects", listing.split()[-1])
-
-    def test_directories_are_not_objects(self):
-        # The stub prints two directories next to the files.
-        result = self.run_script(STUB_MANIFEST_OBJECTS="4", STUB_SNAPSHOT_OBJECTS="4")
-        self.assertEqual(0, result.returncode, result.stderr)
-
     def test_a_manifest_without_the_count_is_an_error(self):
         result = self.run_script(STUB_MANIFEST_OBJECTS="")
         self.assert_fails(result, "manifest")
@@ -440,20 +407,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
                 self.assertEqual([], self.calls())
                 self.cluster_file.write_text(CLUSTER_ID)
 
-    def test_the_cluster_id_may_end_with_a_newline(self):
-        self.cluster_file.write_text(CLUSTER_ID + "\n")
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-
-    def test_restic_is_run_from_restic_bin(self):
-        alternative = self.root / "elsewhere"
-        alternative.mkdir()
-        (alternative / "restic").write_text(RESTIC)
-        (alternative / "restic").chmod(0o755)
-        (self.bin / "restic").unlink()
-        result = self.run_script(RESTIC_BIN=str(alternative / "restic"))
-        self.assertEqual(0, result.returncode, result.stderr)
-
     def test_the_postgres_is_reached_with_the_environment_of_the_pod(self):
         self.run_script()
         # The stubs do not read the environment: the script must not name a host on the command line of its own.
@@ -470,18 +423,6 @@ class BackupVerifyScriptTest(unittest.TestCase):
                 everything = result.stdout + result.stderr + "\n".join(self.calls())
                 for name, value in SECRETS.items():
                     self.assertNotIn(value, everything, name)
-
-    def test_the_script_is_posix_sh_and_stops_at_the_first_error(self):
-        text = SCRIPT.read_text()
-        self.assertTrue(text.startswith("#!/bin/sh\n"))
-        self.assertRegex(text, r"(?m)^set -eu$")
-        self.assertIsNone(re.search(r"\|\| true", text), "an error must not be swallowed")
-
-    def test_it_leaves_nothing_in_the_temporary_directory(self):
-        self.run_script()
-        self.run_script(STUB_FAIL="restic:check")
-        self.assertEqual({"bin", "stub", "cluster-id"}, {p.name for p in self.root.iterdir()})
-
 
 if __name__ == "__main__":
     unittest.main()

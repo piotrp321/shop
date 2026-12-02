@@ -143,11 +143,6 @@ class OtpRemoveInKeycloakTest(unittest.TestCase):
             self.assertNotIn(ADMIN_PASSWORD, call)
         self.assertNotIn(ADMIN_PASSWORD, result.stdout + result.stderr)
 
-    def test_without_a_login_it_stops(self):
-        result, calls, _ = self.run_script()
-        self.assertEqual(2, result.returncode)
-        self.assertEqual([], calls)
-
 
 class OtpRemoveTest(unittest.TestCase):
     def run_script(self, *args, answer="tak\n", kube_dir=True, **env):

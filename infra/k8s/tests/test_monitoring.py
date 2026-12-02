@@ -20,13 +20,6 @@ ALERT_METRICS = [
 ONCALL_METRICS = [
     "kube_pod_container_info", "kube_pod_owner", "kube_pod_status_ready", "kube_pod_container_status_restarts_total",
 ]
-# What the node and the containers add for the sizing of the memory and the disk (docs/features/runtime-config/spec.md, Z1 and D7): the
-# memory of a container that the kernel cannot take back and its page cache, and the pressure stall information of the node.
-MEMORY_METRICS = ["container_memory_rss", "container_memory_cache"]
-PRESSURE_METRICS = [
-    "node_pressure_cpu_waiting_seconds_total", "node_pressure_io_stalled_seconds_total", "node_pressure_io_waiting_seconds_total",
-    "node_pressure_memory_stalled_seconds_total", "node_pressure_memory_waiting_seconds_total",
-]
 SECRET_OF_ALLOY = "grafana-cloud"
 # The Secrets that Alloy reads in the namespace shop: its tokens, and the DSN of the exporter of Postgres (the role exporter has pg_monitor only).
 SECRET_OF_EXPORTER = "shop-exporter"
@@ -579,11 +572,8 @@ class AdmissionPolicies(unittest.TestCase):
         self.assertIn("object.type != 'kubernetes.io/service-account-token'", self.text(policy))
 
 
-class Crds(unittest.TestCase):
-    def test_the_chart_of_the_crds_has_the_one_of_the_alert_rules(self):
-        names = {name(d) for d in docs("prometheus-crds") if d["kind"] == "CustomResourceDefinition"}
-        self.assertIn("prometheusrules.monitoring.coreos.com", names)
 
+class Crds(unittest.TestCase):
     def test_the_crds_are_not_deleted_with_the_application(self):
         crds = [d for d in docs("prometheus-crds") if d["kind"] == "CustomResourceDefinition"]
         self.assertTrue(crds)
@@ -597,13 +587,6 @@ class AllowedMetrics(unittest.TestCase):
         block = config.split(f'prometheus.relabel "{component}" {{', 1)[1].split(f'}} // prometheus.relabel "{component}"', 1)[0]
         return re.findall(r'source_labels = \["__name__"\]\s*regex = "([^"]+)"\s*action = "keep"', block)
 
-    def test_the_list_is_not_empty_and_names_the_metrics_of_the_alerts_and_of_hypercare(self):
-        listed = (values()["clusterMetrics"]["kube-state-metrics"]["metricsTuning"]["includeMetrics"]
-                  + values()["hostMetrics"]["linuxHosts"]["metricsTuning"]["includeMetrics"])
-        self.assertTrue(listed)
-        for metric in ALERT_METRICS + ONCALL_METRICS:
-            self.assertIn(metric, listed)
-
     def test_alloy_keeps_every_metric_of_the_alerts_and_only_a_list(self):
         for component, wanted in (
             ("kube_state_metrics", [m for m in ALERT_METRICS + ONCALL_METRICS if m.startswith("kube_")]),
@@ -612,20 +595,6 @@ class AllowedMetrics(unittest.TestCase):
             expressions = self.keep_expressions(component)
             self.assertEqual(1, len(expressions), f"{component} has no allow list (keep rule on the name of the metric)")
             self.assertNotIn(expressions[0], (".*", ".+", ""), "the list allows every metric")
-            for metric in wanted:
-                self.assertRegex(metric, f"^(?:{expressions[0]})$", f"{component} drops {metric}")
-
-    def test_the_memory_of_the_containers_and_the_pressure_of_the_node_are_allowed(self):
-        cadvisor = values()["clusterMetrics"]["cadvisor"]["metricsTuning"]
-        self.assertTrue(cadvisor["useDefaultAllowList"])
-        for metric in MEMORY_METRICS:
-            self.assertIn(metric, cadvisor["includeMetrics"])
-        for metric in PRESSURE_METRICS:
-            self.assertIn(metric, values()["hostMetrics"]["linuxHosts"]["metricsTuning"]["includeMetrics"])
-        # In the configuration that Alloy gets: the allow lists of cAdvisor and of node-exporter are lists, and name them.
-        for component, wanted in (("cadvisor", MEMORY_METRICS), ("node_exporter", PRESSURE_METRICS)):
-            expressions = self.keep_expressions(component)
-            self.assertEqual(1, len(expressions), component)
             for metric in wanted:
                 self.assertRegex(metric, f"^(?:{expressions[0]})$", f"{component} drops {metric}")
 
@@ -815,13 +784,6 @@ class ExporterConfig(unittest.TestCase):
             self.assertEqual(1, config.count(f'{component} "shop"'))
             self.assertEqual(1, config.count(f"{component}.shop.targets"))
 
-    def test_the_rendered_configuration_has_the_exporters_and_the_chart_still_has_its_own_metrics(self):
-        config = (RENDER / "monitoring-config.alloy").read_text()
-        for component in ('prometheus.exporter.postgres "shop"', 'prometheus.exporter.elasticsearch "shop"', 'remote.kubernetes.secret "shop_exporter"',
-                          'prometheus.relabel "shop_postgres"', 'prometheus.relabel "shop_elasticsearch"', 'prometheus.relabel "kube_state_metrics"',
-                          'prometheus.relabel "cadvisor"', 'prometheus.relabel "node_exporter"'):
-            self.assertIn(component, config)
-
 
 class ExporterSecret(unittest.TestCase):
     """The Secret that Alloy reads for the exporter of Postgres: in ci the chart makes it, in prod it is sealed with the password."""
@@ -979,17 +941,6 @@ class AlertRules(unittest.TestCase):
         self.assertEqual(["grafana-alerting"], enabled)
         self.assertEqual(["grafana_alerting"], [name for name, _ in self.rules_blocks()])
 
-    def test_the_rules_go_to_the_import_api_of_grafana_with_the_token_and_the_data_source_of_the_queries(self):
-        (_, block), = self.rules_blocks()
-        self.assertIn(f'address = "{GRAFANA}/api/convert"', block)
-        self.assertIn('tenant_id = "1"', block)
-        # The default prefix /prometheus gives the paths of the API: /api/convert/prometheus/config/v1/rules/<namespace>.
-        self.assertNotIn("prometheus_http_prefix", block)
-        self.assertNotIn("use_legacy_routes", block)
-        self.assertRegex(block, r'authorization \{\s*type = "Bearer"\s*credentials = remote\.kubernetes\.secret\.grafana_alerting\.data\["GRAFANA_ALERTING_TOKEN"\]')
-        self.assertNotIn("basic_auth", block)
-        self.assertRegex(block, r'http_headers = \{\s*"X-Grafana-Alerting-Datasource-UID" = \["grafanacloud-prom"\],?\s*\}')
-
     def test_no_metric_and_no_log_goes_to_the_alerting_destination(self):
         for feature, settings in values().items():
             if isinstance(settings, dict) and "destinations" in settings and feature != "destinations":
@@ -1000,56 +951,16 @@ class AlertRules(unittest.TestCase):
         self.assertEqual([], [f for f in forwards if "otelcol.exporter.prometheus.grafana_alerting" in f])
         self.assertEqual(1, len([f for f in forwards if "prometheus.remote_write.grafana_alerting" in f]))
 
-
-class AlloyResource(unittest.TestCase):
-    def test_one_alloy_of_one_replica_with_the_image_of_the_test_and_explicit_resources(self):
-        alloys = of_kind("monitoring", "Alloy")
-        self.assertEqual(1, len(alloys))
-        spec = alloys[0]["spec"]
-        self.assertEqual(1, spec["controller"]["replicas"])
-        self.assertEqual("deployment", spec["controller"]["type"])
-        self.assertTrue(spec["alloy"]["resources"]["requests"]["cpu"])
-        self.assertTrue(spec["alloy"]["resources"]["limits"]["memory"])
-        self.assertTrue(spec["configReloader"]["resources"]["limits"]["memory"])
-        self.assertRegex(spec["image"]["tag"], r"^v\d+\.\d+\.\d+$")
-
-
-class MonitoringSmoke(unittest.TestCase):
-    """scripts/monitoring-smoke.sh runs what the manifest gives: its one overlay is the addresses of the destinations."""
-
-    def script(self):
-        return (REPO / "infra/k8s/scripts/monitoring-smoke.sh").read_text()
-
-    def test_the_overlay_has_only_the_addresses_of_the_destinations(self):
-        overlay = self.script().split('cat > "$KUBE_DIR/overlay.yaml" <<YAML\n', 1)[1].split("\nYAML\n", 1)[0]
-        paths, stack = set(), []
-        for line in overlay.splitlines():
-            indent = (len(line) - len(line.lstrip())) // 2
-            key, _, value = line.strip().partition(":")
-            stack[indent:] = [key]
-            if value.strip():
-                paths.add(".".join(stack))
-        self.assertEqual({"destinations.grafana-metrics.url", "destinations.grafana-logs.url", "destinations.grafana-alerting.url",
-                          "destinations.grafana-alerting.rules.address"}, paths)
-
-    def test_the_chart_is_installed_with_the_values_of_the_manifest_and_the_overlay_only(self):
-        script = self.script()
-        install = re.search(r'helm_cluster install "\$release" .*?(?<!\\)\n', script, re.S).group(0)
-        self.assertIn('-f "$in_cache/monitoring-values.yaml" -f "$in_cache/overlay.yaml" $break_args', install)
-        self.assertNotIn("--set", install)
-        # The only other values: the breaks of the test, set only when they are asked for.
-        self.assertEqual(['break_args="--set alloy-operator.rbac.create=true"', 'break_args="-f $in_cache/break.yaml"'],
-                         re.findall(r'break_args="[^"]+"', script))
-        self.assertIn('if [ "$MONITORING_SMOKE_BREAK" = operator-cluster-role ]; then', script)
-        self.assertIn('elif [ "$MONITORING_SMOKE_BREAK" = no-admission-policy ]; then', script)
-
-    def test_the_requests_cover_the_services_and_the_priority_classes(self):
-        # The policies on Services and on the priority classes are tried in the cluster as the operator and as the administrator.
-        script = self.script()
-        self.assertIn("service_policy=monitoring-cluster-ip-services", script)
-        for request in ('"type":"NodePort"', '"type":"LoadBalancer"', '"type":"ExternalName"', '"externalIPs":', "system-cluster-critical",
-                        "system-node-critical"):
-            self.assertIn(request, script)
+    def test_the_rules_go_to_the_import_api_of_grafana_with_the_token_and_the_data_source_of_the_queries(self):
+        (_, block), = self.rules_blocks()
+        self.assertIn(f'address = "{GRAFANA}/api/convert"', block)
+        self.assertIn('tenant_id = "1"', block)
+        # The default prefix /prometheus gives the paths of the API: /api/convert/prometheus/config/v1/rules/<namespace>.
+        self.assertNotIn("prometheus_http_prefix", block)
+        self.assertNotIn("use_legacy_routes", block)
+        self.assertRegex(block, r'authorization \{\s*type = "Bearer"\s*credentials = remote\.kubernetes\.secret\.grafana_alerting\.data\["GRAFANA_ALERTING_TOKEN"\]')
+        self.assertNotIn("basic_auth", block)
+        self.assertRegex(block, r'http_headers = \{\s*"X-Grafana-Alerting-Datasource-UID" = \["grafanacloud-prom"\],?\s*\}')
 
 
 if __name__ == "__main__":

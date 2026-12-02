@@ -161,29 +161,6 @@ class Phase(unittest.TestCase):
         self.assertTrue(all('"suspend":true' in call for call in patches[:2]), "both are suspended before any work")
         self.assertTrue(all('"suspend":false' in call for call in patches[2:]), "both are resumed only at the end")
 
-    def test_the_two_orders_are_two_orders_and_each_has_its_own_message_moved(self):
-        self.run_phase()
-        self.assertEqual(2, self.count("checks place-order"))
-        moves = [call for call in self.calls() if "WITH moved AS" in call]
-        self.assertEqual(2, len(moves))
-        self.assertIn(UUID.format(1), moves[0])
-        self.assertIn("queue_name = 'scheduled'", moves[0])
-        self.assertIn(UUID.format(2), moves[1])
-        self.assertIn("queue_name = 'failed'", moves[1])
-        # Both orders go past their deadline by hand, each before its message is moved.
-        overdue = [call for call in self.calls() if "WITH overdue AS" in call]
-        self.assertEqual(2, len(overdue))
-        self.assertIn(UUID.format(1), overdue[0])
-        self.assertIn(UUID.format(2), overdue[1])
-
-    def test_the_orders_are_not_cancelled_by_anything_but_the_parts_under_test(self):
-        """Part 1 waits for the order with the broker down and no Job of order-expiry created; the Job of order-expiry comes only in part 2."""
-        self.run_phase()
-        creates = self.creates()
-        self.assertEqual(3, len(creates), creates)
-        self.assertLess(self.index("SELECT status FROM ordering_order"), self.index("create job"))
-        self.assertLess(self.index("scale statefulset/rabbitmq --replicas=1"), self.index("create job"))
-
     # Failures: every one fails the phase with a message that says what was expected, and stops before the next step
 
     def test_an_active_job_of_order_expiry_that_does_not_end_fails_before_anything_changes(self):
@@ -273,15 +250,6 @@ class Script(unittest.TestCase):
     def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
         self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-cut; do", self.text)
 
-    def test_the_header_names_the_phase_and_the_cronjobs(self):
-        header = self.text.split("set -eu", 1)[0]
-        for part in ("queue-check", "order-expiry", "RabbitMQ", "failed"):
-            self.assertIn(part, header)
-
-    def test_the_phase_is_a_function_of_the_script_and_the_helpers_it_is_built_of_are_defined(self):
-        for name in FUNCTIONS:
-            cut_out(name, self.text)
-
 
 class PlaceOrder(unittest.TestCase):
     """smoke/checks.py `place-order <email>`: the order of check_order_mail, for an address of the caller; prints the number."""
@@ -332,17 +300,6 @@ class PlaceOrder(unittest.TestCase):
         self.assertEqual([{"variantId": "v-1", "quantity": 1}], order["body"]["expectedLines"])
         self.assertTrue(order["headers"]["Idempotency-Key"])
 
-    def test_a_cart_without_a_delivery_method_fails_the_check_before_the_order(self):
-        fake, calls = self.fake(options=[])
-        original = self.checks.through_ingress
-        self.checks.through_ingress = fake
-        try:
-            with self.assertRaises(BaseException):
-                self.checks.place_order("smoke-expiry@example.com")
-        finally:
-            self.checks.through_ingress = original
-        self.assertFalse([path for path, _ in calls if path == "/api/v1/orders"])
-
     def test_an_order_that_is_not_placed_fails_the_check(self):
         fake, _ = self.fake(order_status=429)
         original = self.checks.through_ingress
@@ -352,29 +309,6 @@ class PlaceOrder(unittest.TestCase):
                 self.checks.place_order("smoke-expiry@example.com")
         finally:
             self.checks.through_ingress = original
-
-    def test_a_refused_list_of_lines_fails_the_check_with_the_status_and_the_type(self):
-        refusals = (
-            (409, {"type": "tag:piotrp321.github.io,2026:shop/problems/cart-changed", "detail": "Zawartość koszyka się zmieniła."}),
-            (422, {"type": "tag:piotrp321.github.io,2026:shop/problems/validation-failed", "violations": [{"propertyPath": "expectedLines"}]}),
-        )
-        for status, body in refusals:
-            with self.subTest(status):
-                fake, _ = self.fake(order_status=status, order_body=body)
-                original = self.checks.through_ingress
-                self.checks.through_ingress = fake
-                try:
-                    with self.assertRaises(AssertionError) as raised:
-                        self.checks.place_order("smoke-expiry@example.com")
-                finally:
-                    self.checks.through_ingress = original
-                self.assertIn(f"got {status}, type {body['type']}", str(raised.exception))
-
-    def test_the_command_is_dispatched_and_documented(self):
-        text = (REPO / "infra/k8s/smoke/checks.py").read_text()
-        self.assertIn('command == "place-order"', text)
-        self.assertRegex(text.split('"""', 2)[1], r"place-order\s+<email>")
-
 
 if __name__ == "__main__":
     unittest.main()

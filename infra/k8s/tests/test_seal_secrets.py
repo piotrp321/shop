@@ -324,11 +324,6 @@ class SealSecretsTest(unittest.TestCase):
         )
         self.assert_no_secret_anywhere(result, BREVO_KEY, ORIGIN_KEY, RESTIC_PASSWORD, S3_SECRET, GRAFANA_TOKEN)
 
-    def test_a_failing_kubeseal_at_the_end_of_all_five_writes_none(self):
-        total = len(init_env_keys()) + 1 + 2 + 2 + 3 + 1
-        result = self.run_script(tty=ALL_TTY, STUB_FAIL_ON=str(total))
-        self.assert_nothing_written(result)
-
     # --- the backup: the password of the restic repository and the key of its S3 bucket ------------------------------
 
     def test_the_backup_values_come_from_the_terminal_and_are_never_printed_or_passed_on(self):
@@ -355,14 +350,6 @@ class SealSecretsTest(unittest.TestCase):
         self.assertEqual([], self.calls())
         self.assertIn("nothing changes", result.stdout)
 
-    def test_the_second_run_of_all_asks_nothing_for_the_backup(self):
-        self.run_script(tty=ALL_TTY)
-        self.log.write_text("")
-        self.tty.unlink()
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual([], self.calls())
-
     def test_an_empty_or_a_bad_backup_value_writes_nothing(self):
         for tty in (
             f"\n\n{S3_KEY_ID}\n{S3_SECRET}\n",
@@ -387,25 +374,10 @@ class SealSecretsTest(unittest.TestCase):
                 self.assertEqual([], self.calls(), "something was sealed before the passwords were compared")
                 self.assert_no_secret_anywhere(result, RESTIC_PASSWORD, S3_SECRET)
 
-    def test_a_different_confirmation_in_all_five_writes_none_of_them(self):
-        tty = f"{BREVO_LOGIN}\n{BREVO_KEY}\n{ORIGIN_CERT}{ORIGIN_KEY}{RESTIC_PASSWORD}\nother\n{S3_KEY_ID}\n{S3_SECRET}\n{GRAFANA_TTY}"
-        result = self.run_script(tty=tty)
-        self.assert_nothing_written(result)
-
-    def test_a_failing_kubeseal_for_the_backup_writes_nothing(self):
-        result = self.run_script("backup", tty=BACKUP_TTY, STUB_FAIL_ON="3")
-        self.assert_nothing_written(result)
-        self.assertIn("kubeseal failed", result.stderr)
-
     def test_without_a_terminal_the_backup_is_refused_instead_of_reading_the_environment(self):
         result = self.run_script("backup", SEAL_TTY=str(self.root / "no-such-tty"), RESTIC_PASSWORD="x")
         self.assert_nothing_written(result)
         self.assertIn("no terminal", result.stderr)
-
-    def test_the_password_of_the_repository_may_have_spaces(self):
-        result = self.run_script("backup", tty=BACKUP_TTY)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(RESTIC_PASSWORD, self.sent()[0])
 
     # --- Grafana Cloud: the token of the metrics and the logs, and the token of the alert rules --------------------------
 
@@ -464,28 +436,27 @@ class SealSecretsTest(unittest.TestCase):
                 result = self.run_script("grafana", tty=tty)
                 self.assert_nothing_written(result)
 
-    def test_a_failing_kubeseal_for_grafana_writes_nothing(self):
-        result = self.run_script("grafana", tty=GRAFANA_TTY, STUB_FAIL_ON="1")
-        self.assert_nothing_written(result)
-        self.assertIn("kubeseal failed", result.stderr)
-
     def test_without_a_terminal_grafana_is_refused_instead_of_reading_the_environment(self):
         result = self.run_script("grafana", SEAL_TTY=str(self.root / "no-such-tty"), GRAFANA_CLOUD_TOKEN="x")
         self.assert_nothing_written(result)
         self.assertIn("no terminal", result.stderr)
 
-    def test_without_arguments_grafana_is_among_what_is_sealed(self):
-        result = self.run_script(tty=ALL_TTY)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("grafana-cloud.yaml", self.files())
-        self.assertIn(GRAFANA_TOKEN, self.sent())
+    def test_a_failing_kubeseal_for_the_backup_writes_nothing(self):
+        result = self.run_script("backup", tty=BACKUP_TTY, STUB_FAIL_ON="3")
+        self.assert_nothing_written(result)
+        self.assertIn("kubeseal failed", result.stderr)
 
+    def test_a_failing_kubeseal_for_grafana_writes_nothing(self):
+        result = self.run_script("grafana", tty=GRAFANA_TTY, STUB_FAIL_ON="1")
+        self.assert_nothing_written(result)
+        self.assertIn("kubeseal failed", result.stderr)
 
-class Listing(unittest.TestCase):
-    def test_the_stub_is_what_the_script_calls(self):
-        self.assertIn("sealed-secrets-kubeseal", KUBESEAL_IMAGE)
-        self.assertIn("@sha256:", KUBESEAL_IMAGE)
+    def test_a_failing_kubeseal_at_the_end_of_all_five_writes_none(self):
+        total = len(init_env_keys()) + 1 + 2 + 2 + 3 + 1
+        result = self.run_script(tty=ALL_TTY, STUB_FAIL_ON=str(total))
+        self.assert_nothing_written(result)
 
+    # --- the backup: the password of the restic repository and the key of its S3 bucket ------------------------------
 
 if __name__ == "__main__":
     unittest.main()

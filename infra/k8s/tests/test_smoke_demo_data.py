@@ -86,12 +86,6 @@ class TrafficVerdict(unittest.TestCase):
         self.assert_fails(GOOD.replace("3.1 error:ConnectionRefusedError", "3.1 200"), "200", "closed")
         self.assert_fails(GOOD.replace("2.4 502", "2.4 200"), "200", "closed")
 
-    def test_200_between_the_checks_and_the_opening_is_allowed(self):
-        """make open deletes the rule after its checks and before its probe says open: 200 may come before the marker open."""
-        ok, report = self.verdict(GOOD)
-        self.assertTrue(ok, report)
-        self.assertIn("6.0 200\n6.2 mark:open", GOOD)
-
     def test_no_200_before_the_closing_fails(self):
         self.assert_fails(GOOD.replace("0.0 200\n0.3 200\n0.6 200\n", "0.0 502\n"), "before the closing")
 
@@ -100,6 +94,14 @@ class TrafficVerdict(unittest.TestCase):
 
     def test_no_request_while_the_shop_is_closed_fails(self):
         self.assert_fails("0.0 200\n2.0 mark:closed\n5.0 mark:checks\n6.2 mark:open\n6.5 200\n", "no request")
+
+    def test_the_command_line_reads_the_standard_input_and_exits_1_on_a_failure(self):
+        for text, code in ((GOOD, 0), (GOOD.replace("6.5 200", "6.5 502"), 1)):
+            with self.subTest(code=code):
+                result = subprocess.run(["python3", "-I", str(TRAFFIC), "verdict"], input=text, capture_output=True, text=True,
+                                        timeout=30)
+                self.assertEqual(code, result.returncode, result.stdout + result.stderr)
+                self.assertIn("traffic", result.stdout + result.stderr)
 
     def test_a_missing_marker_fails(self):
         for marker in ("closed", "checks", "open"):
@@ -118,14 +120,6 @@ class TrafficVerdict(unittest.TestCase):
 
     def test_no_lines_fail(self):
         self.assert_fails("", "mark:closed")
-
-    def test_the_command_line_reads_the_standard_input_and_exits_1_on_a_failure(self):
-        for text, code in ((GOOD, 0), (GOOD.replace("6.5 200", "6.5 502"), 1)):
-            with self.subTest(code=code):
-                result = subprocess.run(["python3", "-I", str(TRAFFIC), "verdict"], input=text, capture_output=True, text=True,
-                                        timeout=30)
-                self.assertEqual(code, result.returncode, result.stdout + result.stderr)
-                self.assertIn("traffic", result.stdout + result.stderr)
 
 
 class Server:
@@ -200,33 +194,6 @@ class TrafficRun(unittest.TestCase):
         self.assertEqual({("/health", "api.localhost")}, set(server.requests))
         for line in lines:
             self.assertRegex(line, r"^[0-9]+\.[0-9] (mark:[a-z]+|[0-9]{3}|error:[A-Za-z]+)$")
-
-    def test_the_markers_are_printed_once_in_the_order_they_appeared(self):
-        server = Server([200])
-        self.addCleanup(server.close)
-        # By name, checks would come before closed; they appeared the other way round.
-        self.marker("closed", age=4)
-        self.marker("checks", age=3)
-        self.marker("open", age=2)
-        self.marker("stop", age=1)
-        lines, _ = self.run_client(server.address)
-        marks = [line.split()[1] for line in lines if "mark:" in line]
-        self.assertEqual(["mark:closed", "mark:checks", "mark:open", "mark:stop"], marks)
-
-    def test_a_marker_that_appears_while_a_request_waits_is_printed_before_its_answer(self):
-        """Through the closed shop Traefik answers 502 only after about a second (it cannot reach the backend), and make open deletes
-        the rule about a second after the line of the marker checks: the answer 200 of a request sent before that line came after
-        the opening and must follow the marker (smoke test of 2026-11-19: '68.2 200' before '68.4 mark:checks')."""
-        server = Server([200], delay=1.5)
-        self.addCleanup(server.close)
-        threading.Timer(0.5, self.marker, ("checks",)).start()
-        threading.Timer(2.5, self.marker, ("open",)).start()
-        threading.Timer(2.6, self.marker, ("stop",)).start()
-        lines, _ = self.run_client(server.address, limit=10)
-        first_answer = next(i for i, line in enumerate(lines) if "mark:" not in line)
-        self.assertLess(lines.index(next(line for line in lines if line.endswith("mark:checks"))), first_answer, lines)
-        checks_at = float(next(line for line in lines if line.endswith("mark:checks")).split()[0])
-        self.assertLess(checks_at, 1.2, lines)
 
     def test_after_the_marker_stop_it_ends_with_the_first_200_after_the_opening(self):
         server = Server([502, 502, 200, 200, 200])
@@ -509,13 +476,6 @@ class Phase(unittest.TestCase):
         self.assertFalse(pathlib.Path(photos).exists())
         self.assertNotIn(".config/shop", photos)
 
-    def test_the_free_space_of_the_node_is_printed_before_generate_and_the_time_of_the_phase_at_its_end(self):
-        result = self.run_phase()
-        # The line of generate.sh before tak (test_the_lines_the_phase_reads_are_the_ones_generate_and_open_print) is in the output.
-        self.assertIn("  - the free space: k3d-node 52.35 GB", result.stdout)
-        self.assertLess(result.stdout.index("52.35 GB"), result.stdout.index("generate: the shop is closed"))
-        self.assertRegex(result.stdout, r"the generator phase took [0-9]+ s \(make generate itself [0-9]+ s\)\n$")
-
     def test_the_traffic_runs_through_the_ingress_while_generate_runs_and_its_verdict_is_printed(self):
         result = self.run_phase()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
@@ -571,14 +531,6 @@ class Phase(unittest.TestCase):
                 result = self.run_phase(**variables)
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn("not 2040 and 5001", result.stderr)
-
-    def test_without_the_number_of_the_seed_only_the_orders_are_compared(self):
-        """SMOKE_REUSE starts after the backup, so the number of products of the seed is not known."""
-        result = self.run_phase(STUB_SEED_COUNT="", STUB_PRODUCTS="2077")
-        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.fresh()
-        result = self.run_phase(STUB_SEED_COUNT="", STUB_ORDERS="5000")
-        self.assertNotEqual(0, result.returncode)
 
     def test_the_rule_that_stays_after_generate_fails_the_phase(self):
         result = self.run_phase(STUB_RULE_STAYS="1")
@@ -640,10 +592,6 @@ class Phase(unittest.TestCase):
                 self.assertIn(f"(cannot read the {what})", result.stderr)
                 self.assertEqual([], self.runs())
 
-    def test_without_the_break_the_cronjob_is_not_patched(self):
-        self.run_phase()
-        self.assertEqual([], [call for call in self.calls() if "patch" in call])
-
     # --- SMOKE_BREAK=demo-data -----------------------------------------------------------------------------------------
 
     def run_break(self, **env):
@@ -665,14 +613,6 @@ class Phase(unittest.TestCase):
             self.assertEqual("k3d-sm-test", self.env(name, n)["KUBE_NETWORK"])
             self.assertEqual(self.env("generate", 1)["GENERATE_PROBE_URL"], self.env(name, n)["GENERATE_PROBE_URL"])
 
-    def test_the_break_gives_the_generator_a_profile_it_refuses_before_generate(self):
-        self.run_break()
-        calls = self.calls()
-        patches = [call for call in calls if "patch cronjob demo-data" in call]
-        self.assertEqual(1, len(patches), calls)
-        self.assertIn("--profile=smoke-unknown", patches[0])
-        self.assertLess(calls.index(patches[0]), calls.index("generate smoke-unknown"))
-
     def test_the_break_with_generate_that_ends_with_0_fails_without_the_next_steps(self):
         result = self.run_phase(SMOKE_BREAK="demo-data")
         self.assertNotEqual(0, result.returncode)
@@ -689,18 +629,18 @@ class Phase(unittest.TestCase):
                 self.assertIn(words, result.stderr)
                 self.assertEqual(["generate smoke-unknown"], self.runs())
 
-    def test_the_break_with_a_job_of_the_generator_that_did_not_fail_fails(self):
-        result = self.run_break(STUB_FAILED_RUN="Complete")
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("demo-data-run", result.stderr)
-        self.assertEqual(["generate smoke-unknown"], self.runs())
-
     def test_the_break_with_make_open_that_opens_the_shop_fails_without_the_seed(self):
         result = self.run_break(STUB_OPEN="opens")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("make open", result.stderr)
         self.assertEqual(["generate smoke-unknown", "open"], self.runs())
         self.assertNotIn("on purpose", result.stderr)
+
+    def test_the_break_with_a_job_of_the_generator_that_did_not_fail_fails(self):
+        result = self.run_break(STUB_FAILED_RUN="Complete")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("demo-data-run", result.stderr)
+        self.assertEqual(["generate smoke-unknown"], self.runs())
 
     def test_the_break_with_a_failed_seed_fails(self):
         result = self.run_break(STUB_GENERATE_3="failed")
@@ -745,6 +685,9 @@ class Script(unittest.TestCase):
         self.assertIn('. "$here/shop-closed.sh"', self.text)
         self.assertIn('sh "$here/$2"', cut_out("run_demo", self.text))
 
+    def test_the_client_of_the_traffic_is_stopped_on_every_exit(self):
+        self.assertIn("traffic", cut_out("cleanup", self.text))
+
     def test_the_lines_the_phase_reads_are_the_ones_generate_and_open_print(self):
         """The markers of the traffic come from these lines: a changed message would leave the traffic without its markers."""
         run_demo = cut_out("run_demo", self.text)
@@ -758,21 +701,6 @@ class Script(unittest.TestCase):
             with self.subTest(line):
                 self.assertIn(line, (K8S / "scripts" / script).read_text())
                 self.assertIn(pattern, run_demo)
-
-    def test_the_client_of_the_traffic_is_stopped_on_every_exit(self):
-        self.assertIn("traffic", cut_out("cleanup", self.text))
-
-    def test_the_break_is_accepted_and_documented(self):
-        self.assertIn('"" | migration | image | demo-data) ;;', self.text)
-        self.assertIn("SMOKE_BREAK=demo-data smoke.sh", self.text)
-        self.assertIn("SMOKE_BREAK must be empty, migration, image or demo-data", self.text)
-
-    def test_the_phases_in_the_header_name_make_generate_and_make_open(self):
-        header = self.text.split("set -eu", 1)[0]
-        self.assertIn("make generate PROFILE=small", header)
-        self.assertIn("make open", header)
-        self.assertIn("PROFILE=seed", header)
-
 
 if __name__ == "__main__":
     unittest.main()

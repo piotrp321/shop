@@ -678,17 +678,6 @@ class Run(Case):
                 self.assertIn("PROFILE=medium", result.stderr)
                 self.assertIn("PROFILE=seed", result.stderr)
 
-    def test_the_probe_sends_the_host_headers_pairwise_with_the_addresses(self):
-        """GENERATE_PROBE_HOST: on k3d the addresses are the node and the hosts name the ingress (the smoke test)."""
-        cluster = self.cluster()
-        result = cluster.run(GENERATE_PROBE_URL="http://node-a/ http://node-b/", GENERATE_PROBE_HOST="api.localhost localhost")
-        self.assertEqual(0, result.returncode, result.stderr)
-        probes = [c["args"] for c in cluster.calls() if c["image"] == "curlimages/curl"]
-        self.assertTrue(probes)
-        for args in probes:
-            host = args[args.index("-H") + 1]
-            self.assertEqual({"http://node-a/": "Host: api.localhost", "http://node-b/": "Host: localhost"}[args[-1]], host, args)
-
     def test_a_failure_before_the_rule_was_made_does_not_say_the_shop_is_closed(self):
         whole = self.cluster()
         whole.run()

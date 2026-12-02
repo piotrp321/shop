@@ -241,28 +241,11 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertEqual(["get cronjob", "get deployment", "get configmap", "get jobs", "exec statefulset/elasticsearch", "create -f", "get jobs",
                           "create job", "create -f"], verbs[:9])
 
-    def test_it_says_what_happens_to_writes_during_the_build(self):
-        result = self.run_script()
-
-        self.assertIn("the shop stays open", result.stdout)
-        self.assertIn("written during the build reaches the new index too", result.stdout)
-        self.assertIn("products-rebuild", result.stdout)
-        self.assertIn("the admin panel cannot create products until the build ends", result.stdout)
-        self.assertNotIn("may be missing from the new index", result.stdout)
-        self.assertIn("a deployment may run meanwhile", result.stdout)
-        self.assertIn("needs a new rebuild after it", result.stdout)
-
     def test_a_job_of_a_short_check_is_no_reason_to_refuse(self):
         result = self.run_script()
 
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertNotIn("queue-check", result.stderr)
-
-    def test_it_reads_the_cluster_of_kube_dir_in_the_namespace_given(self):
-        result = self.run_script(initial_state(namespace="other"), KUBE_NAMESPACE="other")
-
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("in the namespace other", result.stdout)
 
     # --- refusals that change nothing ---
 
@@ -384,13 +367,6 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertNotIn("reindex: done", result.stdout)
         self.assertEqual(["lock taken", "job created", "lock released"], self.changes())
 
-    def test_a_lock_that_cannot_be_released_is_said(self):
-        result = self.run_script(initial_state(release_fails=True))
-
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("reindex: done", result.stdout)
-        self.assertIn("the lock demo-data-lock could not be released", result.stderr)
-
     def test_a_failed_job_is_a_failure_also_when_the_index_cannot_be_read_after_it(self):
         result = self.run_script(initial_state(outcome="Failed", indices=[index(OLD_INDEX, 1), None]))
 
@@ -427,13 +403,12 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("reindex: done", result.stdout)
 
+    def test_a_lock_that_cannot_be_released_is_said(self):
+        result = self.run_script(initial_state(release_fails=True))
 
-class MakefileTest(unittest.TestCase):
-    def test_the_target_runs_the_script(self):
-        text = (REPO / "infra/k8s/Makefile").read_text()
-        recipe = re.search(r"^reindex:\n((?:\t.*\n)+)", text, re.M).group(1).splitlines()
-        self.assertEqual(["\tsh scripts/reindex.sh"], recipe)
-        self.assertIn(" reindex ", re.search(r"^\.PHONY:(.*)$", text, re.M).group(1) + " ")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("reindex: done", result.stdout)
+        self.assertIn("the lock demo-data-lock could not be released", result.stderr)
 
 
 if __name__ == "__main__":

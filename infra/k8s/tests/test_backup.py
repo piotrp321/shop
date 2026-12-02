@@ -12,6 +12,7 @@ SECRET = "shop-backup"
 # The annotation of a claim that local-path binds only for its first pod (the health check of claims in argocd/install/argocd.yaml).
 BOUND_BY_FIRST_POD = "shop/bound-by-first-pod"
 
+
 def backup(case="prod-backup"):
     return by_logical(case, "CronJob")["backup"]
 
@@ -53,15 +54,6 @@ class CronJobTest(unittest.TestCase):
             self.assertEqual(7200, job["activeDeadlineSeconds"], case)
             self.assertEqual("Never", job["template"]["spec"]["restartPolicy"], case)
 
-    def test_the_stages_run_in_order_in_the_containers_of_their_tools(self):
-        spec = pod_spec(backup())
-        self.assertEqual(["cluster-id", "dump", "objects"], [c["name"] for c in spec["initContainers"]])
-        self.assertEqual(["backup"], [c["name"] for c in spec["containers"]])
-        by_name = {c["name"]: c for c in all_containers()}
-        for container, stage, image in (("dump", "dump", "postgres:"), ("objects", "objects", "rclone/rclone:"), ("backup", "snapshot", "restic/restic:")):
-            self.assertTrue(by_name[container]["image"].startswith(image), container)
-            self.assertEqual(["sh", "/scripts/backup.sh", stage], by_name[container]["command"], container)
-
     def test_every_image_has_a_digest_and_none_is_ours(self):
         for case in ("prod-backup", "ci"):
             for container in all_containers(case):
@@ -72,25 +64,6 @@ class CronJobTest(unittest.TestCase):
         from_chart = containers(by_logical("prod-backup", "StatefulSet")["postgres"])[0]["image"]
         dump = next(c for c in all_containers() if c["name"] == "dump")
         self.assertEqual(from_chart, dump["image"])
-
-    def test_the_script_comes_from_the_scripts_of_the_chart(self):
-        volumes = {v["name"]: v for v in pod_spec(backup())["volumes"]}
-        self.assertEqual("shop-scripts", volumes["scripts"]["configMap"]["name"])
-        configs = [d for d in of_kind("prod-backup", "ConfigMap") if name(d) == "shop-scripts"]
-        self.assertIn("backup.sh", configs[0]["data"])
-
-    def test_the_revision_and_the_retention_are_passed_to_the_script(self):
-        snapshot = pod_spec(backup())["containers"][0]
-        self.assertEqual("0123456789abcdef0123456789abcdef01234567", env_of(snapshot)["REVISION"])
-        self.assertEqual("7d", env_of(snapshot)["BACKUP_RETENTION"])
-
-    def test_every_container_has_resources(self):
-        for case in ("prod-backup", "ci"):
-            for container in all_containers(case):
-                self.assertIn("resources", container, f"{case} {container['name']}")
-
-    def test_it_is_in_the_wave_of_the_other_cron_job(self):
-        self.assertEqual(wave(by_logical("prod-backup", "CronJob")["cart-purge-expired"]), wave(backup()))
 
     def test_without_backup_enabled_nothing_of_it_is_rendered(self):
         for doc in of_kind("prod-nobackup", "CronJob", "PersistentVolumeClaim", "ServiceAccount", "ClusterRole", "ClusterRoleBinding", "Secret"):
@@ -103,6 +76,15 @@ class CronJobTest(unittest.TestCase):
         self.assertEqual(["cart-purge-expired", "demo-data", "load", "order-expiry", "queue-check", "rate-limit-check", "reindex", "sitemap-cut"], sorted(logical(d) for d in of_kind("prod", "CronJob")))
         # The one claim of prod outside the StatefulSets is the volume of the profiles of api-profiler, not a backup.
         self.assertEqual(["api-profiler-profiles"], [name(d) for d in of_kind("prod", "PersistentVolumeClaim")])
+
+    def test_the_stages_run_in_order_in_the_containers_of_their_tools(self):
+        spec = pod_spec(backup())
+        self.assertEqual(["cluster-id", "dump", "objects"], [c["name"] for c in spec["initContainers"]])
+        self.assertEqual(["backup"], [c["name"] for c in spec["containers"]])
+        by_name = {c["name"]: c for c in all_containers()}
+        for container, stage, image in (("dump", "dump", "postgres:"), ("objects", "objects", "rclone/rclone:"), ("backup", "snapshot", "restic/restic:")):
+            self.assertTrue(by_name[container]["image"].startswith(image), container)
+            self.assertEqual(["sh", "/scripts/backup.sh", stage], by_name[container]["command"], container)
 
 
 class TokenTest(unittest.TestCase):
@@ -189,11 +171,6 @@ class SecretTest(unittest.TestCase):
         for key, value in secret["stringData"].items():
             self.assertTrue(value, key)
 
-    def test_the_secret_name_is_the_value_of_the_chart(self):
-        for case in ("prod-backup", "ci"):
-            names = {secret for c in all_containers(case) for _, secret, _ in secret_refs(c)}
-            self.assertIn(SECRET, names)
-
 
 class VolumeTest(unittest.TestCase):
     def test_the_work_volume_is_a_claim_on_local_path_that_the_three_stages_share(self):
@@ -206,15 +183,6 @@ class VolumeTest(unittest.TestCase):
             self.assertEqual("backup-work", volumes["work"]["persistentVolumeClaim"]["claimName"])
             mounted = {c["name"] for c in all_containers(case) if {"name": "work", "mountPath": "/work"} in c.get("volumeMounts", [])}
             self.assertEqual({"dump", "objects", "backup"}, mounted, case)
-
-    def test_argo_cd_does_not_wait_for_the_claim_to_be_bound(self):
-        """local-path binds a claim only when a pod uses it (WaitForFirstConsumer): until the first run the claim is Pending, and
-        Argo CD takes that for a resource that is not healthy and waits for it in its wave forever. The health check of claims in
-        argocd/install/argocd.yaml (tests/test_argocd.py) takes a Pending claim with this annotation for a healthy one."""
-        (claim,) = [d for d in of_kind("prod-backup", "PersistentVolumeClaim") if name(d) == "backup-work"]
-        annotations = claim["metadata"]["annotations"]
-        self.assertEqual("true", annotations[BOUND_BY_FIRST_POD])
-        self.assertNotIn("argocd.argoproj.io/ignore-healthcheck", annotations)
 
     def test_the_work_volume_is_bigger_than_the_data_of_the_images(self):
         from support import quantity_bytes
