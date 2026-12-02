@@ -21,7 +21,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * reason of the order: for want of a payment, or by staff (the refund is promised). One kind of notification for
  * both: an order is cancelled once.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SendOrderCancelled
 {
     public function __construct(

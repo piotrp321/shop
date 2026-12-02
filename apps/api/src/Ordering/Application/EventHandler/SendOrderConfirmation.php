@@ -20,7 +20,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * sends the email once through NotificationSender, with no command and no transaction around the mail transport,
  * and without changing the order.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SendOrderConfirmation
 {
     public function __construct(

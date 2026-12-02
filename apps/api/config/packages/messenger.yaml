@@ -28,9 +28,11 @@ framework:
                     allow_no_handlers: true
 
         transports:
-            # Same connection as the aggregates, so the row joins the command's transaction. The worker polls it
-            # (no NOTIFY trigger). A row taken by a worker that died before the ack is retaken after
-            # redeliver_timeout; relaying takes milliseconds plus at most the confirm timeout.
+            # The outbox of `events` (its `outbox` option): an event is stored here on the connection of the
+            # aggregates, so the row joins the command's transaction, and consuming this transport forwards it to
+            # `events` without running any handler. The worker polls it (no NOTIFY trigger). A row taken by a worker
+            # that died before the ack is retaken after redeliver_timeout; forwarding takes milliseconds plus at most
+            # the confirm timeout.
             outbox:
                 dsn: 'doctrine://default?queue_name=outbox&auto_setup=false&redeliver_timeout=300'
                 options:
@@ -43,10 +45,11 @@ framework:
                     multiplier: 2
                     max_delay: 60000
             events:
+                outbox: outbox
                 dsn: 'amqp://%env(urlencode:RABBITMQ_USER)%:%env(urlencode:RABBITMQ_DEFAULT_PASS)%@%env(RABBITMQ_HOST)%:5672/%env(urlencode:RABBITMQ_VHOST)%/events'
                 serializer: messenger.transport.symfony_serializer
                 options:
-                    # Wait for the broker to confirm the publish, so the relay acks the outbox row only once
+                    # Wait for the broker to confirm the publish, so the outbox row is acked only once
                     # RabbitMQ has the message. That it routed the message to a queue is checked by
                     # RoutedAmqpTransport (mandatory publish), which every AMQP transport is.
                     confirm_timeout: 5
@@ -154,7 +157,7 @@ framework:
                     max_retries: 0
 
         routing:
-            App\Shared\Domain\Event\DomainEvent: outbox
+            App\Shared\Domain\Event\DomainEvent: events
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
             App\PaymentSimulator\DeliverSimulatedWebhook: payment_simulator
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions

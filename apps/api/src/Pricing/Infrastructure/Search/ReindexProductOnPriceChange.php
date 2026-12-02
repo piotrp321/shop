@@ -27,7 +27,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * A change from the demo seed is acked without reindexing: `make seed` rebuilds the index after all the seeds. So is
  * a tax reconciliation: it keeps the gross price and the history, and the index holds neither the rate nor the net.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final class ReindexProductOnPriceChange
 {
     use HandleTrait;
