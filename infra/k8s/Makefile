@@ -1,4 +1,4 @@
-.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -163,6 +163,15 @@ generate:
 open:
 	@sh scripts/ao-guard.sh open
 	sh scripts/open.sh
+
+# Replaces the rule shop-closed of a closed shop with the current one (scripts/shop-closed.sh: the pods of the shop, Alloy on the ports of
+# its targets, Traefik on 8080 only, so the login of the panel works while the API and the store stay shut), without touching the data:
+# make -C infra/k8s closed-rule GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the
+# consent of the user in the conversation that names the operation and the host. Refuses without changes when the shop is open (no rule)
+# or the lock demo-data-lock is held; checks with the probe that the shop is still closed. The variables: the header of scripts/closed-rule.sh.
+closed-rule:
+	@sh scripts/ao-guard.sh closed-rule
+	sh scripts/closed-rule.sh
 
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of

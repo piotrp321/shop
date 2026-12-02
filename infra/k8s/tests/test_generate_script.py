@@ -18,6 +18,7 @@ from support import REPO
 
 GENERATE = REPO / "infra/k8s/scripts/generate.sh"
 OPEN = REPO / "infra/k8s/scripts/open.sh"
+CLOSED_RULE = REPO / "infra/k8s/scripts/closed-rule.sh"
 API_URL = "https://api.worf.pl/"
 STORE_URL = "https://worf.pl/"
 START = 1795000000
@@ -1409,10 +1410,34 @@ class ClosedShopAndMonitoring(Case):
         rule = self.rule()
         for port in (80, 3000, 5432, 6379, 8080, 9200):
             self.assertTrue(allowed(rule, "shop", self.API, self.POSTGRES, port))
-        # Traefik of kube-system (the ingress) and the rest of the cluster: 502.
-        for labels in ({"app.kubernetes.io/name": "traefik"}, {}):
+        # Traefik of kube-system (the ingress): only 8080 (Keycloak and the panel), never the API, the store or the databases: 502.
+        traefik = {"app.kubernetes.io/name": "traefik"}
+        for port in (80, 443, 3000, 5432, 6379, 9000, 9180, 9200, 8081, 8079):
+            with self.subTest(port=port):
+                self.assertFalse(allowed(rule, "kube-system", traefik, self.API, port))
+        self.assertTrue(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080))
+        self.assertFalse(allowed(rule, "kube-system", traefik, {"app.kubernetes.io/name": "keycloak"}, 8080, protocol="UDP"))
+        # The rest of the cluster, and the labels of Traefik in another namespace, get nothing.
+        for namespace, labels in (("kube-system", {}), ("kube-system", {"app.kubernetes.io/name": "metrics-server"}),
+                                  ("default", traefik), ("monitoring", traefik), ("shop-other", traefik)):
             for port in (80, 3000, 8080, 5432):
-                self.assertFalse(allowed(rule, "kube-system", labels, self.API, port))
+                with self.subTest(namespace=namespace, labels=labels, port=port):
+                    self.assertFalse(allowed(rule, namespace, labels, self.API, port))
+
+    def test_only_keycloak_the_panel_and_imgproxy_listen_on_the_port_of_traefik(self):
+        """Traefik gets in on 8080 to every pod of the shop that listens there: the login of the panel (Keycloak and the static
+        panel) works while the shop is closed, and imgproxy serves only signed images. The API, the store and Varnish must never
+        listen on 8080, or the closed shop would let the public in."""
+        from support import logical, of_kind, pod_spec
+
+        for case in ("prod", "ci", "load"):
+            listening = set()
+            for workload in of_kind(case, "Deployment", "StatefulSet", "Job", "CronJob"):
+                spec = pod_spec(workload)
+                for container in spec["containers"] + spec.get("initContainers", []):
+                    if any(port.get("containerPort") == 8080 for port in container.get("ports", [])):
+                        listening.add(logical(workload))
+            self.assertEqual({"keycloak", "admin", "imgproxy"}, listening, case)
 
     def test_only_the_targets_of_alloy_listen_on_the_ports_of_the_rule(self):
         """The rule has no destination of its own (it applies to every pod of the shop), so the ports are what restricts it: no other
@@ -1430,6 +1455,69 @@ class ClosedShopAndMonitoring(Case):
                             listening.setdefault(port["containerPort"], set()).add(logical(workload))
             self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}, 6379: {"redis"}, 15692: {"rabbitmq"}, 9180: {"api"}},
                              listening, case)
+
+
+class ClosedRule(Case):
+    """make closed-rule replaces the rule of a closed shop with the current one, without the data, and never opens or closes the shop."""
+
+    def closed(self, **changes):
+        changes.setdefault("netpol", CLOSED)
+        changes.setdefault("traefik_restarts", 1)
+        return self.cluster(**changes)
+
+    def test_the_rule_of_a_closed_shop_is_replaced_with_the_current_one_and_the_shop_stays_closed(self):
+        fresh = self.cluster()
+        fresh.run()
+        (current,) = [c["stdin"] for c in fresh.calls() if c["args"][-3:] == ["create", "-f", "-"] and '"NetworkPolicy"' in c["stdin"]]
+        cluster = self.closed()
+        result = cluster.run(CLOSED_RULE, answer="")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertEqual(["replace NetworkPolicy shop-closed"], cluster.events())
+        (replaced,) = [c["stdin"] for c in cluster.calls() if c["args"][-3:] == ["replace", "-f", "-"]]
+        self.assertEqual(json.loads(current), json.loads(replaced))
+        self.assertEqual(json.loads(current), cluster.state()["netpol"])
+        self.assertIsNone(cluster.state()["lock"])
+        self.assertIn("the shop is closed", result.stdout)
+
+    def test_an_open_shop_is_refused_without_a_change(self):
+        cluster = self.cluster()
+        result = cluster.run(CLOSED_RULE, answer="")
+        self.assert_unchanged(cluster, result)
+        self.assertIn("the shop is open", result.stderr)
+        self.assertIsNone(cluster.state()["netpol"])
+
+    def test_a_held_lock_is_refused_without_a_change(self):
+        cluster = self.closed(lock=held())
+        result = cluster.run(CLOSED_RULE, answer="")
+        self.assert_unchanged(cluster, result, lock=held())
+        self.assertIn(f"the lock {LOCK} is held by {HOLDER}", result.stderr)
+
+    def test_a_cluster_that_cannot_be_read_or_written_leaves_the_old_rule(self):
+        whole = self.closed()
+        whole.run(CLOSED_RULE, answer="")
+        kubectl = [c for c in whole.calls() if c["image"] == "registry.k8s.io/kubectl"]
+        self.assertEqual(3, len(kubectl), kubectl)
+        for call in range(1, len(kubectl) + 1):
+            with self.subTest(call=call):
+                cluster = self.closed(trigger={"call": call, "action": "fail"})
+                result = cluster.run(CLOSED_RULE, answer="")
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertEqual(CLOSED, cluster.state()["netpol"])
+                self.assertEqual([], cluster.events())
+
+    def test_a_probe_that_does_not_say_closed_fails(self):
+        cluster = self.closed(probes={API_URL: "200", STORE_URL: "auto"})
+        result = cluster.run(CLOSED_RULE, answer="", GENERATE_CLOSE_WAIT="30")
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the probe does not say closed", result.stderr)
+
+    def test_missing_settings_are_exit_2_before_the_cluster(self):
+        for env in ({"KUBE_DIR": None}, {"GENERATE_PROBE_URL": None}, {"GENERATE_PROBE_URL": "ftp://x"}):
+            with self.subTest(env=env):
+                cluster = self.closed()
+                result = cluster.run(CLOSED_RULE, answer="", **env)
+                self.assertEqual(2, result.returncode, result.stderr)
+                self.assertEqual([], cluster.kubectl_calls())
 
 
 if __name__ == "__main__":
