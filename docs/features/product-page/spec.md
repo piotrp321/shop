@@ -316,10 +316,10 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   (`x-nextjs-cache: MISS`). Z dysku Next czyta tylko strony prerenderowane w buildzie (`/cart`, 404) i niczego nie
   zapisuje. Rewalidacja po tagach (`/api/revalidate`, P5) działa na wpisach w pamięci, także na stronie 404 sluga,
   który właśnie został opublikowany.
-- Rozmiar wpisu liczy Next: długość HTML w znakach, bajty RSC i dane segmentów. Strona produktu to ok. 250 KB
-  (128 MB ≈ 500 stron, audyt wydajności). Strona 404 ma menu działów, więc jej wpis rośnie z drzewem kategorii: ok.
-  65 KB przy danych `make seed` (najstarszy wpis znika po ok. 2000 unikalnych stronach 404) i ok. 120 KB przy danych
-  `small` (po ok. 1100). Cache jest osobny w każdym podzie i znika przy restarcie.
+- Rozmiar wpisu liczy Next: długość HTML w znakach, bajty RSC i dane segmentów. Menu w HTML i RSC strony to tylko
+  działy (poziomy 2 i 3 wczytuje przeglądarka), więc wpis nie rośnie z drzewem kategorii. Strona produktu to ok.
+  100–120 KB HTML i RSC przy danych `make seed` (128 MB ≈ 1000 stron), strona 404 ok. 35 KB (najstarszy wpis znika po
+  ok. 3500 unikalnych stronach 404). Cache jest osobny w każdym podzie i znika przy restarcie.
 - Poza cache przyrostowym sklep nie ma rosnących zapisów na dysk: optymalizator obrazów Next (`/_next/image`) nie
   działa przy własnym loaderze (`forbidden-loader`), a logi idą na stdout. Limit `ephemeral-storage` kontenera `store`
   (`docs/features/small-fixes/spec.md`, D4: 2 GiB w `prod`) zostaje zabezpieczeniem dysku węzła.

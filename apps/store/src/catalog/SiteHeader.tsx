@@ -5,12 +5,14 @@ import type { components } from "@/api/schema";
 import { CartBadge } from "@/cart/CartBadge";
 import { STORE_NAME } from "@/site";
 import { MegaMenu } from "./MegaMenu";
+import { menuDepartments } from "./menu";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
 /**
  * The header of every page: the wordmark, the department menu, the cart, the account and the search box. `categories`
- * is `null` when the tree could not be read, and the header then has no menu. `search` is the search box
+ * is `null` when the tree could not be read, and the header then has no menu. Only the departments of the tree go to the
+ * menu (a Client Component), so the rest of the tree stays out of the HTML and the RSC payload of the page. `search` is the search box
  * (`SearchBox`), the `@search` slot of the root layout, so that `/szukaj` can put its phrase in. Nothing here depends
  * on the session.
  *
@@ -36,7 +38,7 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
         <Link href="/" className="mr-3 [grid-area:brand] text-2xl leading-none font-bold tracking-brand lg:mr-4 xl:mr-6">
           {STORE_NAME}
         </Link>
-        {categories !== null && categories.length > 0 && <MegaMenu categories={categories} />}
+        {categories !== null && categories.length > 0 && <MegaMenu departments={menuDepartments(categories)} />}
         {/* The counter loads in the browser, so the HTML is the same for everybody. `CartBadge` renders its link first, then
             what follows it in the row (the account and the search), and last the notice of the cart, so the notice is the
             last row of the header in the document too. The account box reads the URL for returnTo and loads the session

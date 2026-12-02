@@ -66,7 +66,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Trasy są w `app/`, a komponenty, BFF i ładowanie danych obszaru w `src/<obszar>/` (`account`, `auth`, `cart`,
   `catalog`, `checkout`, `home`, `observability`, `seo`).
 - `src/api/` – `client.ts` (jedyne miejsce rozmowy z API i jedyne miejsce wywołań `/auth/session`, `/api/cart/*`,
-  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*` i `/api/site` z przeglądarki) i wygenerowany
+  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
   `schema.d.ts` (nie edytuj ręcznie).
 - `src/home/` – strona główna w stanie domyślnym listingu (patrz „Strona główna `/`”): `HomeIntro` (`Hero`
   i `DepartmentTiles`), `home-content.ts` (tekst hero i przypisanie zdjęć do działów po slugu kategorii głównej),
@@ -146,7 +146,10 @@ Klienta API generuje `make api-client` z katalogu głównego.
   działach demo). Brak poziomego przewijania przy 375 px sprawdza `e2e/tests/site-header.spec.ts`; kolejność
   w dokumencie względem położenia, sekwencję tabulatora, jeden wiersz i wysokość poniżej 100 px na 1024–1920 px (gość
   i `jan`) oraz kompaktową wyszukiwarkę `e2e/tests/visual-foundation.spec.ts` (pomocnik `e2e/support/focus-order.ts`).
-- Wszystkie linki są w HTML także przy zamkniętym menu (panele mają atrybut `hidden`), JavaScript tylko je otwiera.
+- Do `MegaMenu` i innych Client Componentów layoutu trafiają tylko działy (`menuDepartments`), nigdy drzewo: props
+  Client Componentu idą do HTML i RSC każdej strony. Poziomy 2 i 3 menu czyta przeglądarka z `GET /api/menu`.
+- Trasa, która czyta z data cache Next, ma `revalidate = 0`, nie `dynamic = "force-dynamic"`: ten ustawia
+  `fetchCache = "force-no-store"` i odczyt szedłby do API przy każdym żądaniu.
 - Błąd odczytu drzewa w layoucie: `console.error` na serwerze, nagłówek bez menu, strona renderuje się dalej (koszyk
   działa).
 - Tag `catalog` odczytu drzewa, menu na stronie produktu (ISR) i na stronach prerenderowanych w buildzie: skill

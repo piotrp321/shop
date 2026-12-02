@@ -153,7 +153,8 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
   Wyszukiwarka zawsze dostaje pełną treść, a ruch nie obciąża API przy każdym wejściu.
 - **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze przy każdym żądaniu (SSR), bez ISR.
   Odczyty idą przez Varnisha, który jest jedynym cache list (bez data cache Next.js), więc strona nie zależy od
-  rewalidacji. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii, a wszystkie jego linki są w HTML.
+  rewalidacji. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki działów, a niższe poziomy
+  wczytuje przeglądarka przy pierwszym otwarciu menu.
   Kolejność działów i podkategorii ustawia pracownik w panelu; poziom, którego nikt nie ułożył, jest alfabetyczny.
 - **Wyszukiwarka i filtry**: SSR, parametry w URL, kanoniczne adresy dla kombinacji filtrów,
   `noindex` dla kombinacji bez wartości SEO.
