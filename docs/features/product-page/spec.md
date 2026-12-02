@@ -324,8 +324,8 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   z próbki kluczy), a wypchnięta strona renderuje się od nowa przy następnym wejściu (`x-nextjs-cache: MISS`). Redis
   sesji i limiterów (`REDIS_URL`) zostaje `noeviction` i nigdy nie dostaje wpisów cache: bez `REDIS_CACHE_URL` sklep
   loguje błąd i działa bez cache, nie przechodzi na `REDIS_URL`.
-- Rozmiar wpisu w Redisie (JSON z HTML i RSC): strona produktu ok. @P@ KB, strona 404 ok. @N@ KB przy danych
-  `make seed` (`MEMORY USAGE`), więc 256 MB mieszczą ok. @PC@ stron produktu albo ok. @NC@ stron 404. Menu w HTML
+- Rozmiar wpisu w Redisie (JSON z HTML i RSC): strona produktu ok. 160 KB, strona 404 ok. 80 KB przy danych
+  `make seed` (`MEMORY USAGE`), więc 256 MB mieszczą ok. 1600 stron produktu albo ok. 3200 stron 404. Menu w HTML
   i RSC strony to tylko działy (poziomy 2 i 3 wczytuje przeglądarka), więc wpis nie rośnie z drzewem kategorii.
 - **Awaria Redisa cache.** Sklep nie czeka na Redis cache przy starcie i nie kolejkuje poleceń, gdy połączenie leży
   (`disableOfflineQueue`); każde wywołanie handlera (odczyt, zapis, rewalidacja) i nawiązanie połączenia ma limit 200 ms
@@ -555,14 +555,14 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   ponownego `make seed` lub ręcznego `purge-all`).
 - Sekret `PURGE` jest porównywany w VCL zwykłym porównaniem napisów (nie w stałym czasie); Varnish jest dostępny
   tylko w sieci compose, a ACL zawęża nadawców.
-- Cache ISR mieści ok. 1300 stron produktu: przy katalogu w skali wejście na rzadko odwiedzaną stronę zwykle renderuje
-  ją od nowa (ok. 39 ms CPU zamiast ok. 1 ms, audyt wydajności), a seria unikalnych adresów (ok. 2600 nieznanych
+- Cache ISR mieści ok. 1600 stron produktu: przy katalogu w skali wejście na rzadko odwiedzaną stronę zwykle renderuje
+  ją od nowa (ok. 39 ms CPU zamiast ok. 1 ms, audyt wydajności), a seria unikalnych adresów (ok. 3200 nieznanych
   slugów) wypycha z cache także strony odwiedzane często. Koszt CPU renderu pod ruchem robotów: PERFORMANCE (#781).
 - Zbędne unieważnienia przez kubełki tagów (stała lista rewalidowanych tagów Next, „Cache ISR”): zmiana produktu
-  unieważnia też wpisy cache, których tag trafił do tego samego kubełka. Cache mieści najwyżej ok. 2600 przypisań do
-  65 536 kubełków (ok. 1300 stron produktu po dwa kubełki albo ok. 2600 stron 404 po jednym), więc rewalidowany tag
-  trafia w cudzy wpis z prawdopodobieństwem ok. 4%, a zmiana produktu rewalidowana dwoma tagami (identyfikator i slug)
-  ok. 8%. Kolizja może unieważnić kilka wpisów naraz (strony kilku produktów i strony 404, razem z odczytami `fetch`
+  unieważnia też wpisy cache, których tag trafił do tego samego kubełka. Cache mieści najwyżej ok. 3200 przypisań do
+  65 536 kubełków (ok. 1600 stron produktu po dwa kubełki albo ok. 3200 stron 404 po jednym), więc rewalidowany tag
+  trafia w cudzy wpis z prawdopodobieństwem ok. 5%, a zmiana produktu rewalidowana dwoma tagami (identyfikator i slug)
+  ok. 10%. Kolizja może unieważnić kilka wpisów naraz (strony kilku produktów i strony 404, razem z odczytami `fetch`
   z tym tagiem); skutek dla każdego to jeden dodatkowy render przy następnym wejściu (ok. 39 ms CPU). Strona nigdy nie
   jest przez to starsza: unieważniane są zawsze co najmniej wpisy z tagami zmienionego produktu.
 - Seed publikuje zdarzenie dla każdej ceny i zmiany poziomu (ok. 2 tys. wiadomości); konsument potwierdza je bez

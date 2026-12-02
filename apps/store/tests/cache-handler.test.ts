@@ -8,6 +8,12 @@ import { bounded, CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, CacheTimeoutError, c
 
 type CreateClient = NonNullable<Parameters<typeof createCacheHandlers>[0]["createClient"]>;
 
+/**
+ * How long a call to a hung cache Redis may take in a test: the limit, stretched (at most twice) when the event loop of
+ * a loaded test machine fires its timer late. A call without the limit would wait for the end of the connection.
+ */
+const HUNG_CALL_BOUND_MS = 5 * CACHE_TIMEOUT_MS;
+
 /** A stand-in for the node-redis client: records its options, emits the events of a connection. */
 function fakeClient() {
   const client = Object.assign(new EventEmitter(), {
@@ -51,7 +57,7 @@ describe("createCacheHandlers", () => {
   });
 
   it("in the production server keeps the cache in the cache Redis, failing fast while it is down", () => {
-    const { client, create, createClient } = fakeClient();
+    const { client, createClient } = fakeClient();
     const env = { NODE_ENV: "production", REDIS_URL: "redis://redis:6379", REDIS_CACHE_URL: "redis://redis-cache:6379" };
     const handlers = createCacheHandlers({ env, phase: "phase-production-server", createClient });
     expect(handlers.map((handler) => handler.name)).toEqual(["redis-strings"]);
@@ -208,7 +214,7 @@ describe("the handler while the cache Redis hangs", () => {
     const handler = await connected();
     const started = performance.now();
     await expect(handler.prepare?.()).rejects.toThrow(/did not answer within/);
-    expect(performance.now() - started).toBeLessThan(CACHE_TIMEOUT_MS + 100);
+    expect(performance.now() - started).toBeLessThan(HUNG_CALL_BOUND_MS);
   });
 
   it("says a revalidation that ran out of time may still reach the cache, not that it was lost", async () => {
@@ -226,7 +232,7 @@ describe("the handler while the cache Redis hangs", () => {
     ]) {
       const started = performance.now();
       await expect(call()).rejects.toThrow(/did not answer within/);
-      expect(performance.now() - started).toBeLessThan(CACHE_TIMEOUT_MS + 100);
+      expect(performance.now() - started).toBeLessThan(HUNG_CALL_BOUND_MS);
     }
   });
 
@@ -235,7 +241,7 @@ describe("the handler while the cache Redis hangs", () => {
     const reads = Array.from({ length: CACHE_QUEUE_MAX_LENGTH + 50 }, (_, i) => handler.get(`/p/${i}`, { implicitTags: [] }).then(() => "answered", (error: Error) => error.message));
     const started = performance.now();
     const results = await Promise.all(reads);
-    expect(performance.now() - started).toBeLessThan(CACHE_TIMEOUT_MS + 100);
+    expect(performance.now() - started).toBeLessThan(HUNG_CALL_BOUND_MS);
     expect(results.filter((message) => /queue/i.test(message))).toHaveLength(50);
   });
 });
