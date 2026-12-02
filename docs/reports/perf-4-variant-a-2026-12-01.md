@@ -17,10 +17,13 @@ wydajności. Dowodem zmiany są kody odpowiedzi, stan procesu i liczba połącze
   - We wszystkich przebiegach: proces API żyje, 0 restartów, 0 × `zend_mm_heap`/`SIGSEGV`, kody w trakcie awarii jak
     w classic.
   - PostgreSQL DROP: A nie trzyma wątków dłużej niż classic w oknie 10 min; po powrocie 0 × 5xx w A i classic.
-  - Elasticsearch: po powrocie A ma 5xx (17–42% odpowiedzi), classic 0. Przyczyna nie jest awaria ani trwałe PDO:
-    A obsługuje listę 2–3 razy szybciej i **wyczerpuje porty efemeryczne do Elasticsearcha** (każde żądanie otwiera
-    nowe połączenie HTTP; 28 231 gniazd `TIME_WAIT` = cały zakres portów); to samo bez żadnej awarii (§4.3).
-    Kryterium P10 „0 × 5xx po powrocie” dla Elasticsearcha **nie jest spełnione** w A: decyzja właściciela (§5).
+  - Elasticsearch przed R6: po powrocie A ma 5xx (17–42% odpowiedzi), classic 0. Przyczyna nie jest awaria ani
+    trwałe PDO: A obsługuje listę 2–3 razy szybciej i **wyczerpuje porty efemeryczne do Elasticsearcha** (każde
+    żądanie otwiera nowe połączenie HTTP; 28 231 gniazd `TIME_WAIT` = cały zakres portów); to samo bez żadnej awarii
+    (§4.3).
+  - Elasticsearch po R6 (trwałe połączenie HTTP na wątek, w tym samym PR, §4.4): bez awarii 0 gniazd `TIME_WAIT`,
+    16 połączeń, 0 × 5xx przy 1 376 odpowiedziach listy/s (przed: 42 317 × 503 przy 1 044/s); P10 odmowa, stop
+    i DROP: po powrocie 0 × 5xx.
 
 ## 2. Warunki
 
@@ -32,6 +35,9 @@ wydajności. Dowodem zmiany są kody odpowiedzi, stan procesu i liczba połącze
   `p10-pconn.sh` (na wzór `pa.sh`, z sondą `/health` co 15 s w trakcie awarii), wynik `p10-2026-12-02.txt`.
   Awarie: `iptables` w przestrzeni sieciowej zależności (obraz `n992-ipt`), `docker stop`, `docker pause`. Commit
   `eaa830fe` (kolejność wpisu w logu po wymianie połączenia) powstał po pomiarze i nie zmienia zachowania połączenia.
+- 2026-12-02 wieczorem (§4.4): ten sam stos i dane po ponownym `.ao/setup`, obraz `prod` rewizji `07241439` (przed
+  R6) i ten sam obraz z R6 (`1282e4ab`), oba w trybie A, `SEARCH_SLOTS=32`, load average hosta 11–20; wyniki
+  `es-r6-2026-12-02.txt` (nagłówek P10 podaje identyfikator obrazu przed R6, przebiegi `b` szły na obrazie z R6).
 
 ## 3. Noc 2026-11-30 (profil `server`)
 
@@ -89,21 +95,40 @@ odpowiada.
   z wyszukiwarką na sekundę w każdym trybie. Classic tej granicy w tym teście nie osiągał; A ją przekracza. To ten sam
   mechanizm co #992 dla Redisa, dla Elasticsearcha.
 
-## 5. Decyzja dla właściciela
+### 4.4 Po R6: trwałe połączenie HTTP z Elasticsearchem
 
-Kryterium P10 „0 × 5xx po powrocie” dla Elasticsearcha nie jest spełnione w A, ale przyczyną jest granica
-przepustowości połączeń do Elasticsearcha, wspólna dla obu trybów, a nie awaria ani połączenie trwałe PostgreSQL.
-Warianty:
+Zmiana (`ElasticsearchClientFactory`, specyfikacja R6): w trybie web klienci Elasticsearcha używają trwałej pamięci
+połączeń cURL wątku (`extra.use_persistent_connections` klienta `symfony/http-client`, `curl_share_init_persistent`
+z PHP 8.5), bez nowej zależności; konsola, workery i środowiska testowe bez zmian.
 
-1. **Rekomendacja:** wdrożyć A i osobno usunąć granicę: trwałe połączenie HTTP do Elasticsearcha na wątek (jak
-   limiter Redisa w #992; do sprawdzenia trwały uchwyt współdzielony cURL z PHP 8.5 albo trwały klient),
-   z P10 Elasticsearcha powtórzonym po tej zmianie. Na worf.pl lista idzie najpierw przez cache sklepu i Varnisha,
-   więc API rzadko dostaje 470 list/s na pod; potwierdzenie należy do profilu `overload` (B8).
-2. Wstrzymać A do czasu tej zmiany.
-3. `tcp_tw_reuse` w podzie API: specyfikacja (R4) odrzuca je jako ukrycie przyczyny.
+Lista bez awarii, N=32, 90 s (`es-time-wait.sh`), oba obrazy w trybie A, jeden po drugim:
+
+| Obraz | odpowiedzi/s | 5xx | `TIME_WAIT` do Elasticsearcha (co 15 s) | połączenia z Elasticsearchem |
+|---|---|---|---|---|
+| przed R6 (`07241439`) | 1 044 | 42 317 × 503 `cause=connection` | 16 583, potem 28 231 (cały zakres 32768–60999) | 0–6 |
+| R6 (`1282e4ab`) | 1 376 | 0 | 0 | 16 (po jednym na wątek) |
+
+P10 Elasticsearcha na obrazie z R6 (lista, N=32, tryb A, po jednym przebiegu):
+
+| Rodzaj | w trakcie | `/health` w trakcie | po powrocie |
+|---|---|---|---|
+| odmowa (120 s) | 236 834 × 503 (wszystkie, ponad 100 tys. nieudanych połączeń) | 200 | 0 × 5xx z 36 146 (1 203/s) |
+| stop (180 s) | 208 219 × 503 (`Could not resolve host`) | 200 | 0 × 5xx z 37 051 (1 234/s); stare połączenia po restarcie Elasticsearcha wymienione bez błędu |
+| DROP (600 s) | 9 542 × 503, p50 2,01 s (jak przed R6: 2,02 s, classic 2,03 s) | 200 w 1–2 s | 0 × 5xx z 49 752 (1 658/s) |
+
+We wszystkich: proces żyje, 0 restartów, 0 × `zend_mm_heap`/`SIGSEGV`, 16 połączeń PostgreSQL. Przed R6 te same
+rodzaje dawały po powrocie 3 333–26 460 × 5xx (§4.2). Kryterium P10 „0 × 5xx po powrocie” dla Elasticsearcha jest
+spełnione w tych przebiegach.
+
+## 5. Decyzja
+
+Granicę z §4.3 usuwa R6 w tym samym PR co A (2026-12-02: A nie wchodzi bez tej zmiany, oba w jednym wdrożeniu;
+specyfikacja D8). Odrzucone: `tcp_tw_reuse` w podzie API (R4: ukrywa przyczynę) i wstrzymanie A. Na worf.pl lista
+idzie najpierw przez cache sklepu i Varnisha; kody po powrocie pod ruchem potwierdza profil `overload` (B8).
 
 ## 6. Niezmierzone
 
 - W14 (2 h przy 70%) i kody po powrocie z profilu `overload` na worf.pl (B8).
 - PostgreSQL DROP dłuższy niż `tcp_retries2` (hipoteza z §4.1).
-- P10 Elasticsearcha po usunięciu granicy z §4.3.
+- P10 Elasticsearcha po R6 dla `pause` i powtórzeń odmowy i DROP (×3) oraz odniesienie classic po R6: zmierzone po
+  jednym przebiegu odmowy, stopu i DROP w A.
