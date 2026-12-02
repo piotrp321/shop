@@ -105,6 +105,30 @@ test("the old address /?category=<id> redirects permanently to the category page
   expect(location.pathname + location.search).toBe("/c/bieganie?page=2");
 });
 
+test("the page carries only the departments; the panels are read once, on the first opening, with an error and a retry", async ({ page, request }) => {
+  const html = await (await request.get("/")).text();
+  expect(html).toContain('href="/c/bieganie"');
+  expect(html).not.toContain('href="/c/bieganie/buty"');
+
+  let reads = 0;
+  let failing = true;
+  await page.route("**/api/menu", async (route) => {
+    reads++;
+    if (failing) await route.fulfill({ status: 503, contentType: "application/json", body: '{"detail":"x"}' });
+    else await route.continue();
+  });
+  await page.goto("/");
+  expect(reads).toBe(0);
+  const panel = await openDepartment(page, "Bieganie");
+  await expect(panel.getByText("Nie udało się wczytać kategorii.")).toBeVisible();
+  failing = false;
+  await panel.getByRole("button", { name: "Spróbuj ponownie" }).click();
+  await expect(panel.getByRole("link", { name: "Wszystko z działu" })).toBeFocused();
+  await expect(panel.getByRole("link", { name: "Buty szosowe", exact: true })).toBeVisible();
+  await openDepartment(page, "Rower");
+  expect(reads).toBe(2);
+});
+
 test("the menu opens with the mouse and the keyboard and closes with Escape", async ({ page }) => {
   await page.goto("/");
   const bieganie = departmentMenu(page).getByRole("button", { name: "Bieganie", exact: true });
@@ -126,13 +150,6 @@ test("the menu opens with the mouse and the keyboard and closes with Escape", as
   // The panel spans the whole width under the header, so the click outside the menu is lower on the page.
   await page.getByRole("main").click({ position: { x: 1, y: 500 } });
   await expect(bieganie).toHaveAttribute("aria-expanded", "false");
-});
-
-test("the HTML has the links of every department and of levels 2 and 3 while the menu is closed", async ({ request }) => {
-  const html = await (await request.get("/")).text();
-  for (const href of ["/c/bieganie", "/c/bieganie/buty", "/c/bieganie/buty/szosowe", "/c/rower/rowery", "/c/turystyka/biwak/spanie", "/c/sporty-wodne/kajaki"]) {
-    expect(html, href).toContain(`href="${href}"`);
-  }
 });
 
 test("pagination moves between pages and keeps the listing consistent", async ({ page }) => {

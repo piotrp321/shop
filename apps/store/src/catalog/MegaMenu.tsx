@@ -2,30 +2,31 @@
 
 import { ArrowRightIcon, MenuIcon } from "lucide-react";
 import Link from "next/link";
-import { type FocusEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react";
-import type { components } from "@/api/schema";
+import { type FocusEvent, type MouseEvent as ReactMouseEvent, type PointerEvent, useEffect, useId, useRef, useState } from "react";
+import { loadMenu } from "@/api/client";
 import { categoryHref } from "./catalog-href";
 import { DEPARTMENT_PANEL_OPENED } from "./header-panels";
-
-type CategoryNode = components["schemas"]["CategoryNode"];
+import type { MenuCategory, MenuDepartment } from "./menu";
 
 // The links of the list of the narrow screen (`lg:hidden`): 44 px tall rows (36 px for a deeper level).
 const linkClass = "block min-h-9 px-1 py-2 text-ui hover:underline";
 
-// The menu shows the department (level 1) and levels 2 and 3; deeper categories are reached from the category page.
-const LAST_LEVEL = 3;
+/** The levels 2 and 3 of the menu by department id, read from `GET /api/menu` when the menu opens first. */
+type Panels = { status: "idle" | "loading" | "failed" } | { status: "ready"; byDepartment: Map<string, MenuCategory[]> };
 
-/** The category (at `level`, a department is 1) and its descendants down to the last level as nested lists of links. */
-function Branch({ category, level, onNavigate }: { category: CategoryNode; level: number; onNavigate: () => void }) {
+const NO_CATEGORIES: MenuCategory[] = [];
+
+/** The category (at `level`, a department is 1) and the levels under it as nested lists of links. */
+function Branch({ category, subtree, level, onNavigate }: { category: MenuDepartment; subtree: MenuCategory[]; level: number; onNavigate: () => void }) {
   return (
     <li className={level === 1 ? "border-b border-border py-1 last:border-b-0" : undefined}>
       <Link href={categoryHref(category.path)} onClick={onNavigate} className={level === 1 ? `${linkClass} font-semibold` : linkClass}>
         {category.name}
       </Link>
-      {level < LAST_LEVEL && category.children.length > 0 && (
+      {subtree.length > 0 && (
         <ul className="ml-3 border-l border-input pl-2.5">
-          {category.children.map((child) => (
-            <Branch key={child.id} category={child} level={level + 1} onNavigate={onNavigate} />
+          {subtree.map((child) => (
+            <Branch key={child.id} category={child} subtree={child.children} level={level + 1} onNavigate={onNavigate} />
           ))}
         </ul>
       )}
@@ -33,8 +34,33 @@ function Branch({ category, level, onNavigate }: { category: CategoryNode; level
   );
 }
 
+/**
+ * The state of the panels while they are not ready, in a live region: „Wczytywanie kategorii…” or the error with
+ * „Spróbuj ponownie”. The retry moves the focus to the first link of the panel (it is there in every state), because
+ * the button goes away.
+ */
+function PanelsStatus({ panels, onRetry }: { panels: Panels; onRetry: () => void }) {
+  const retry = (event: ReactMouseEvent<HTMLButtonElement>) => {
+    event.currentTarget.closest("[data-menu-panel]")?.querySelector<HTMLElement>("a")?.focus();
+    onRetry();
+  };
+  return (
+    <div className="text-ui">
+      {panels.status === "loading" && <p className="py-2">Wczytywanie kategorii…</p>}
+      {panels.status === "failed" && (
+        <p className="flex flex-wrap items-center gap-x-3 py-2">
+          Nie udało się wczytać kategorii.
+          <button type="button" onClick={retry} className="min-h-9 font-semibold text-link underline underline-offset-4">
+            Spróbuj ponownie
+          </button>
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** A column of the wide panel: the category of level 2 as a heading link and its level 3 links under it. */
-function MegaColumn({ category, onNavigate }: { category: CategoryNode; onNavigate: () => void }) {
+function MegaColumn({ category, onNavigate }: { category: MenuCategory; onNavigate: () => void }) {
   return (
     <li>
       <Link href={categoryHref(category.path)} onClick={onNavigate} className="mb-1.5 inline-block py-1 text-lg font-semibold underline-offset-4 hover:underline">
@@ -56,12 +82,14 @@ function MegaColumn({ category, onNavigate }: { category: CategoryNode; onNaviga
 }
 
 /**
- * The menu of the departments (the top categories) from the category tree. From `lg` the menu is a bar of department
- * buttons; the panel of a department (its levels 2 and 3 and „Wszystko z działu”) opens with a click, Enter, Space or
- * hover and closes with Escape (wherever the focus is), a click outside, the focus leaving the menu, a link or another department. Below it a „Menu” button with the list of all three levels. Every link is in the HTML while the menu is closed
- * (the panels are `hidden`), so crawlers see the whole tree; JavaScript only opens and closes them.
+ * The menu of the departments (the top categories). From `lg` the menu is a bar of department buttons; the panel of a
+ * department (its levels 2 and 3 and „Wszystko z działu”) opens with a click, Enter, Space or hover and closes with
+ * Escape (wherever the focus is), a click outside, the focus leaving the menu, a link or another department. Below it a
+ * „Menu” button with the list of all three levels. The page carries only the departments (their links are in the HTML
+ * while the menu is closed); levels 2 and 3 are read from `GET /api/menu` once, when a panel or the list opens first,
+ * so the tree is not in the HTML and the RSC payload of every page.
  */
-export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
+export function MegaMenu({ departments }: { departments: MenuDepartment[] }) {
   const id = useId();
   const navRef = useRef<HTMLElement>(null);
   const departmentButtons = useRef(new Map<string, HTMLButtonElement>());
@@ -70,7 +98,25 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
   const openedByHover = useRef(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [panels, setPanels] = useState<Panels>({ status: "idle" });
+  const loading = useRef(false);
   const anythingOpen = openId !== null || menuOpen;
+
+  // One read at a time; a failed one is read again only by the retry of the error.
+  const loadPanels = () => {
+    if (loading.current) return;
+    loading.current = true;
+    setPanels({ status: "loading" });
+    void loadMenu().then((tree) => {
+      loading.current = false;
+      setPanels(tree === null ? { status: "failed" } : { status: "ready", byDepartment: new Map(tree.map((department) => [department.id, department.children])) });
+    });
+  };
+  const subtreeOf = (departmentId: string) => (panels.status === "ready" ? (panels.byDepartment.get(departmentId) ?? NO_CATEGORIES) : NO_CATEGORIES);
+  // The first opening of a panel or of the list reads the levels 2 and 3.
+  const loadPanelsOnce = () => {
+    if (panels.status === "idle") loadPanels();
+  };
 
   const closeAll = () => {
     openedByHover.current = false;
@@ -117,6 +163,7 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
   };
 
   const clickDepartment = (departmentId: string) => {
+    loadPanelsOnce();
     setMenuOpen(false);
     if (openedByHover.current && openId === departmentId) {
       openedByHover.current = false;
@@ -127,6 +174,7 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
 
   const hoverDepartment = (event: PointerEvent, departmentId: string) => {
     if (event.pointerType !== "mouse") return;
+    loadPanelsOnce();
     setMenuOpen(false);
     if (openId !== departmentId) {
       openedByHover.current = true;
@@ -136,11 +184,16 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
 
   return (
     <nav ref={navRef} aria-label="Działy" onBlur={onBlur} className="mr-3 min-w-0 [grid-area:nav] lg:mr-4 xl:mr-6">
+      {/* The one live region of the status: outside the hidden panels and there from the start, so a screen reader
+          announces the text that appears in it; the panels show the same text with the retry. */}
+      <p aria-live="polite" className="sr-only">
+        {panels.status === "loading" ? "Wczytywanie kategorii…" : panels.status === "failed" ? "Nie udało się wczytać kategorii." : ""}
+      </p>
       {/* From `lg`: the bar of departments; the panel of the open one spans the whole header (it is positioned
           against the `header`, so this `nav` is not positioned). */}
       <div className="hidden lg:block">
         <ul className="flex flex-wrap">
-          {categories.map((department) => {
+          {departments.map((department) => {
             const panelId = `${id}-panel-${department.id}`;
             const open = openId === department.id;
             return (
@@ -164,6 +217,7 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
                 <div
                   id={panelId}
                   hidden={!open}
+                  data-menu-panel
                   className="absolute inset-x-0 top-full z-20 border-y border-border bg-card pt-9 pb-11"
                 >
                   <div className="mx-auto max-w-content px-gutter">
@@ -175,11 +229,14 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
                       Wszystko z działu
                       <ArrowRightIcon aria-hidden className="size-4" />
                     </Link>
-                    <ul className="grid grid-cols-4 gap-x-12 gap-y-7">
-                      {department.children.map((category) => (
-                        <MegaColumn key={category.id} category={category} onNavigate={closeAll} />
-                      ))}
-                    </ul>
+                    <PanelsStatus panels={panels} onRetry={loadPanels} />
+                    {subtreeOf(department.id).length > 0 && (
+                      <ul className="grid grid-cols-4 gap-x-12 gap-y-7">
+                        {subtreeOf(department.id).map((category) => (
+                          <MegaColumn key={category.id} category={category} onNavigate={closeAll} />
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </div>
               </li>
@@ -196,6 +253,7 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
           aria-expanded={menuOpen}
           aria-controls={`${id}-list`}
           onClick={() => {
+            loadPanelsOnce();
             setOpenId(null);
             setMenuOpen(!menuOpen);
           }}
@@ -204,15 +262,19 @@ export function MegaMenu({ categories }: { categories: CategoryNode[] }) {
           <MenuIcon aria-hidden className="size-5" />
           Menu
         </button>
-        <ul
+        <div
           id={`${id}-list`}
           hidden={!menuOpen}
+          data-menu-panel
           className="absolute inset-x-gutter top-full z-40 max-h-[460px] overflow-auto rounded-md border border-input bg-card px-3 py-2"
         >
-          {categories.map((department) => (
-            <Branch key={department.id} category={department} level={1} onNavigate={closeAll} />
-          ))}
-        </ul>
+          <PanelsStatus panels={panels} onRetry={loadPanels} />
+          <ul>
+            {departments.map((department) => (
+              <Branch key={department.id} category={department} subtree={subtreeOf(department.id)} level={1} onNavigate={closeAll} />
+            ))}
+          </ul>
+        </div>
       </div>
     </nav>
   );

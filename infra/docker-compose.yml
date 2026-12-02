@@ -53,6 +53,21 @@ services:
       timeout: 3s
       retries: 20
 
+  # The incremental cache of the store (pages, 404 pages and the fetch cache), shared by its servers (apps/store/cache-handler.mjs;
+  # docs/features/product-page/spec.md, "Cache ISR"). A cache only: allkeys-lru evicts the least recently used entries when
+  # it is full, and nothing is written to disk. Never the Redis above: its keys must not be evicted. The same arguments as
+  # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
+  redis-cache:
+    image: redis:8.10.3
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      start_interval: 1s
+      start_period: 30s
+      timeout: 3s
+      retries: 20
+
   elasticsearch:
     # The official image plus the Polish analysis plugin (infra/elasticsearch/Dockerfile).
     build:
@@ -468,6 +483,9 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      # Only the order of the start: the store renders without the cache when it is down.
+      redis-cache:
+        condition: service_started
     # STORE_CLIENT_SECRET (Keycloak client `store`), STORE_SESSION_SECRET (cookie signatures) and
     # STORE_REVALIDATE_SECRET (POST /api/revalidate from the API worker) come from .env.local.
     env_file:
@@ -484,6 +502,9 @@ services:
       STORE_URL: http://localhost:${STORE_PORT:-3000}
       # Login sessions; the store's integration tests use database 1 of the same Redis.
       REDIS_URL: redis://redis:6379
+      # The shared incremental cache of the production server (cache-handler.mjs); `next dev` does not use it, the
+      # store's integration tests do.
+      REDIS_CACHE_URL: redis://redis-cache:6379
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"

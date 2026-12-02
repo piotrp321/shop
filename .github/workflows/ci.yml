@@ -6,7 +6,7 @@
 # `checks` and `e2e` run for every change at the normal level, so they can be required status checks. The `scope` job says what the change
 # touches (.github/scripts/scope.sh): for a pull request against its base, for a push to main by the commits the push
 # adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/ and
-# .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, .ao/**, tools/**, possibly with
+# .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, tools/**, possibly with
 # documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**,
 # possibly with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs
 # pass within seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs
@@ -176,7 +176,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # apps: the CI images the part pulls; stack: `full` starts the services of the api tests, `redis` only Redis;
+          # apps: the CI images the part pulls; stack: `full` starts the services of the api tests, `redis` only Redis and the cache Redis;
           # also: the scope (besides `full`) in which the part still has work; in the full CI the `k8s` part works only
           # when the change touches infra/k8s/**, .github/workflows/** or infra/docker-compose.yml.
           - name: k8s
@@ -295,10 +295,11 @@ jobs:
           'docker compose up -d --wait postgres redis garage imgproxy rabbitmq elasticsearch keycloak mailpit
           && docker compose run --rm rabbitmq-init'
 
-      # The store integration tests (sessions, refresh lock) need Redis; the other front suites need no service.
-      - name: Start Redis in the background
+      # The store integration tests need Redis (sessions, refresh lock) and the cache Redis (the ISR cache of the replicas);
+      # the other front suites need no service.
+      - name: Start Redis and the cache Redis in the background
         if: env.FULL_CI == 'true' && matrix.stack == 'redis'
-        run: sh .github/scripts/background.sh start services docker compose up -d --wait redis
+        run: sh .github/scripts/background.sh start services docker compose up -d --wait redis redis-cache
 
       # `missing` lists the images the registry does not have: the steps below build and push them.
       - name: Wait for the prebuilt images
