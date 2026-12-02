@@ -22,8 +22,9 @@
 #                       request, so neither can draw a heading, a link or a mention the user did not write.
 #   GITHUB_REPOSITORY   owner/name
 #   GH_TOKEN            the token for reading (the job's GITHUB_TOKEN)
-#   MERGE_TOKEN         merge only: the installation token of the GitHub App that is the bypass actor of the ruleset
-#                       main-merge and develop-merge; the merge, the branch deletion and the comment use it, nothing else does
+#   MERGE_TOKEN         merge only: the installation token of the GitHub App that is the bypass actor of the rulesets
+#                       main-merge and develop-merge; the merge, the branch deletion and the comment use it, nothing
+#                       else does
 #   RUN_URL             merge only: the link of the workflow run, for the comment
 #   GITHUB_STEP_SUMMARY optional: the file of the run summary
 # Exit status: 0 done, 1 the request is refused (state of the pull request, another head commit, green checks),
