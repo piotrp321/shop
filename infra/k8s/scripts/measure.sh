@@ -1,13 +1,14 @@
 #!/bin/sh
-# Measures the catalog path of the deployed shop from inside the cluster, GET only (docs/features/performance-program/plan.md,
-# PERF-0: W1-W4, W8 and the rise of the rate towards W9): make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory>.
+# Measures the deployed shop from inside the cluster (docs/features/performance-program/plan.md): the catalog path, GET only (PERF-0:
+# W1-W4, W8 and the rise of the rate towards W9), and the stage shop, the one scenario of the shop with its writes (load/shop.js):
+# make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host.
 #
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
 # through the Services varnish (the API) and store, so the shop can stay closed: the rule shop-closed lets the pods of the namespace
 # in, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
-# times are those of the server. It writes nothing to the shop (GET only; the data of the demo is not touched), changes no
-# configuration and no resource limit, and the Job is deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
+# times are those of the server. The stages but shop write nothing to the shop (GET only; the data of the demo is not touched); no
+# stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
 #
 # Stages (every one is written to MEASURE_OUT as <stage>.jsonl and <stage>.txt, the report of baseline.py; the log of the Job is
 # measure.log; top.log: kubectl top of the pods and the node every 15 s, the pod of the measurement included): single (every address once cold, at once again warm), then open at the rates of MEASURE_RATES (product pages) and
@@ -24,6 +25,35 @@
 #                             (iterations per second of the first step, the rise per step), MEASURE_K6_MAX_VUS=300, the CPU of the pod 2
 #                             Only the kinds home, category, product and search are accepted (cart POSTs): anything else is refused with exit 2
 #                             before the cluster is touched.
+#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://store:3000, http://api
+#   (the API itself, not Varnish) and http://keycloak:8080, with the public address of the store (the Origin the BFF accepts) read
+#   from the Deployment store. It WRITES: guest orders (load-<n>@example.com), prices +1 gr and receipts of 1 unit through the panel
+#   under the staff member of the token. Its metrics go to Grafana (Alloy, k6 output experimental-prometheus-rw) under the label
+#   testid=<Job>; its result is shop.jsonl (the JSON of SHOP_RESULT), its log measure-shop.log. k6 exit 0 (every threshold held)
+#   and 99 (a threshold failed: the result says which) are a measurement.
+#   After the Job of the stage shop (also one that failed: its writes may have run; a Job that failed or timed out is deleted
+#   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
+#   the CronJob queue-check, with its own resources (not in a pod that serves the shop). Its two commands write nothing to the
+#   data of the shop (a temporary table of the session aside): bin/console demo-data:verify --only-orders --no-accounts
+#   --load-orders --wait-load-orders (the stock against the reservations and the movements, the totals against the lines, a paid
+#   order with its reservation and a succeeded payment of its total, the line prices, the count of the orders of the profile
+#   without the orders of the scenario, after none of those is new) and bin/console app:messaging:check (its line "failed: 0";
+#   a queue that stands is no violation of W13). The log of the Job is w13.txt, the verdict w13=passed|failed in
+#   run-parameters.txt; a violation or a check that could not run is a measurement without W13 (exit 1). Not checked: the index
+#   of the search against the database and duplicate payments (two succeeded payments of one order); failed is read once, after
+#   demo-data:verify, so a message still in a queue then (RabbitMQ, a retry) is not awaited; an order placed by anyone but the
+#   generator and the scenario (an open shop) is counted as a violation.
+#   MEASURE_DEMO_PROFILE (required with shop)   the profile of the demo data on the cluster (demo-data:verify --demo-profile)
+#   MEASURE_W13_WAIT=2400  seconds demo-data:verify waits until no order of the scenario is new (the payment time of 30 min and
+#                             more), 0 to MEASURE_TIMEOUT
+#   MEASURE_SHOP_PROFILE=nominal   the profile (nominal, capacity, overload, spike, soak)
+#   MEASURE_SHOP_ENV="NAME=value ..."   other settings of load/shop.js (its header), e.g. "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600";
+#                             a list in one value with commas (CAPACITY_SCALES=0.5,1); only those settings (SHOP_SETTINGS of
+#                             measure-lib.sh), anything else is refused (exit 2) before the cluster is touched. MEASURE_TIMEOUT
+#                             holds the run of the profile and 1800 s more (setup, result), or the stage is refused: soak needs 9000
+#   ADMIN_REFRESH_TOKEN       the refresh token of a panel session (load/README.md, "Token"), required when the writes or the freshness
+#                             run (the default); it reaches the cluster only as a Secret of the run, through the standard input of
+#                             kubectl, never a command line, the output or MEASURE_OUT, and the Secret is deleted at the end
 #   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
 #                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
 #   MEASURE_STEP_SECONDS=60   the length of an open step
@@ -32,13 +62,13 @@
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
 # Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
-# namespace (the generator, a reindex), or when the Services cannot be read. The word tak is asked for first.
+# namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
 # it is copied (kubectl exec): kubectl logs keeps only the end of a log past the rotation of the kubelet (about 10 MB), so it is
 # only the fallback. Exit code: 0 the measurement is complete, 1 it failed, was refused or is incomplete (a Job that failed
-# or timed out, a crash of baseline.py or k6, no closing marker, an ordered stage without its whole result; an expected end at
-# saturation is not a failure), 2 wrong arguments.
+# or timed out, a crash of baseline.py or k6, no closing marker, an ordered stage without its whole result, the stage shop
+# without W13; an expected end at saturation is not a failure), 2 wrong arguments.
 set -eu
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -77,6 +107,8 @@ timeout="${MEASURE_TIMEOUT:-7200}"
 for n in $step $burst $listings $products $timeout $k6_steps $k6_start $k6_rate_step $k6_step_seconds $k6_max_vus; do
   case "$n" in "" | *[!0-9]* | 0*) echo "measure: not a positive number: $n" >&2; exit 2 ;; esac
 done
+shop_profile="${MEASURE_SHOP_PROFILE:-nominal}"
+shop_env="${MEASURE_SHOP_ENV:-}"
 for r in $rates $listing_rates; do
   case "$r" in "" | *[!0-9]* | 0*) echo "measure: a rate is not a positive number: $r" >&2; exit 2 ;; esac
 done
@@ -84,6 +116,25 @@ seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
 # Before anything is created in the cluster: only the scenarios that read (GET) may run, whatever the variable says.
 if has k6; then k6_runs_valid "$k6_runs" || exit 2; fi
+shop_token=0
+if has shop; then
+  case "$shop_profile" in nominal | capacity | overload | spike | soak) ;; *) echo "measure: an unknown MEASURE_SHOP_PROFILE: $shop_profile" >&2; exit 2 ;; esac
+  shop_env_valid "$shop_env" || exit 2
+  # The deadline of the Job and of the wait holds the run, its setup (up to 15 min), the wait for the API and the copy of the result.
+  shop_need=$(($(shop_seconds "$shop_profile" "$shop_env") + 1800))
+  [ "$timeout" -ge "$shop_need" ] || { echo "measure: the stage shop with the profile $shop_profile needs MEASURE_TIMEOUT of at least $shop_need s, got $timeout" >&2; exit 2; }
+  if shop_writes_panel "$shop_env"; then
+    shop_token=1
+    [ -n "${ADMIN_REFRESH_TOKEN:-}" ] || { echo "measure: the stage shop writes through the panel: set ADMIN_REFRESH_TOKEN (load/README.md, \"Token\")" >&2; exit 2; }
+    case "$ADMIN_REFRESH_TOKEN" in *[!A-Za-z0-9._-]*) echo "measure: ADMIN_REFRESH_TOKEN is not a token (A-Z a-z 0-9 . _ -)" >&2; exit 2 ;; esac
+  fi
+  # The profile the data was generated with (the count of the orders of W13): no default, the cluster may hold any of them.
+  demo_profile="${MEASURE_DEMO_PROFILE:-}"
+  case "$demo_profile" in "" | [!a-z]* | *[!a-z0-9-]*) echo "measure: the stage shop needs MEASURE_DEMO_PROFILE, the profile of the demo data on the cluster (got '$demo_profile')" >&2; exit 2 ;; esac
+  w13_wait="${MEASURE_W13_WAIT:-2400}"
+  case "$w13_wait" in 0) ;; "" | *[!0-9]* | 0*) echo "measure: MEASURE_W13_WAIT is not a number of seconds: $w13_wait" >&2; exit 2 ;; esac
+  [ "$w13_wait" -le "$timeout" ] || { echo "measure: MEASURE_W13_WAIT ($w13_wait s) is longer than MEASURE_TIMEOUT ($timeout s)" >&2; exit 2; }
+fi
 job="perf-measure-$(date -u +%Y%m%d%H%M%S)"
 config="$job-script"
 
@@ -92,9 +143,32 @@ if [ -n "$active" ]; then
   echo "measure: Jobs are active in the namespace $namespace: $active; nothing changed" >&2
   exit 1
 fi
-for svc in varnish store; do
+# The diagnostic API takes no traffic of a measurement, but its profiles cost the same databases: no measurement while it runs.
+profiler_replicas="$(kc get deployment api-profiler --ignore-not-found -o 'jsonpath={.spec.replicas}' < /dev/null)" ||
+  { echo "measure: cannot read the Deployment api-profiler of the namespace $namespace; nothing changed" >&2; exit 1; }
+if [ -n "$profiler_replicas" ] && [ "$profiler_replicas" != 0 ]; then
+  echo "measure: the diagnostic api-profiler runs ($profiler_replicas replica): stop it first (make -C infra/k8s profiler ON=0); nothing changed" >&2
+  exit 1
+fi
+services="varnish store"
+if has shop; then services="$services api keycloak"; fi
+for svc in $services; do
   kc get service "$svc" > /dev/null < /dev/null || { echo "measure: no Service $svc in the namespace $namespace; nothing changed" >&2; exit 1; }
 done
+if has shop; then
+  kc get cronjob queue-check > /dev/null < /dev/null ||
+    { echo "measure: no CronJob queue-check in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
+fi
+store_origin=
+if has shop; then
+  store_origin="$(kc get deployment store -o 'jsonpath={.spec.template.spec.containers[0].env[?(@.name=="STORE_URL")].value}' < /dev/null)" ||
+    { echo "measure: cannot read the Deployment store of the namespace $namespace; nothing changed" >&2; exit 1; }
+  case "$store_origin" in
+    "" | *[!A-Za-z0-9.:/_-]*) echo "measure: the Deployment store has no plain STORE_URL (the public address the BFF accepts as Origin): '$store_origin'; nothing changed" >&2; exit 1 ;;
+    https://* | http://*) ;;
+    *) echo "measure: STORE_URL of the Deployment store is no http(s) address: $store_origin; nothing changed" >&2; exit 1 ;;
+  esac
+fi
 
 cat <<EOF
 measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
@@ -103,13 +177,22 @@ measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
   - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;
   - results in $MEASURE_OUT.
 EOF
+if has shop; then
+  cat <<EOF
+  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 (Origin $store_origin),
+    http://api and http://keycloak:8080; it WRITES guest orders, prices +1 gr and receipts of 1 unit (the staff member of the token);
+    metrics to Grafana under testid=$job-shop;
+  - then W13 in a Job $job-w13 (the image of the API), writing nothing: demo-data:verify (profile $demo_profile, the orders and
+    the stock, after up to $w13_wait s until no order of the scenario is new) and app:messaging:check (no message in failed).
+EOF
+fi
 printf 'measure: type tak to go on: '
 answer=""
 read -r answer || true
 [ "$answer" = tak ] || { echo "measure: nothing changed"; exit 1; }
 
 k6_image=
-if has k6; then
+if has k6 || has shop; then
   # shellcheck disable=SC2016 # the pattern is for sed, not for the shell
   k6_image="$(sed -n 's/^K6_IMAGE="${K6_IMAGE:-\(.*\)}"$/\1/p' "$repo/load/k6.sh")"
   [ -n "$k6_image" ] || { echo "measure: no K6_IMAGE in load/k6.sh" >&2; exit 1; }
@@ -122,22 +205,24 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "job=$job namespace=$namespace"
   echo "revision=$(git -C "$repo" rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty_tools=$(git -C "$repo" status --porcelain -- load infra/k8s/scripts 2> /dev/null | wc -l | tr -d ' ') (files of load/ or infra/k8s/scripts changed against the revision)"
-  for f in load/baseline.py load/saturate.js load/lib/config.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
+  for f in load/baseline.py load/saturate.js load/shop.js load/lib/config.js load/lib/data.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"
   echo "stages=$stages seed=$seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
-  if has k6; then echo "k6_image=$k6_image"; fi
+  if has k6 || has shop; then echo "k6_image=$k6_image"; fi
+  if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop demo_profile=$demo_profile w13_wait=$w13_wait"; fi
 } > "$params"
 
 cleanup() {
   status=$?
   trap '' HUP INT TERM
   trap - EXIT
-  kc delete job "$job" "$job-k6" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
-  kc delete configmap "$config" "$config-k6" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
+  kc delete job "$job" "$job-k6" "$job-shop" "$job-w13" --ignore-not-found --wait=false > /dev/null 2>&1 < /dev/null || true
+  kc delete configmap "$config" "$config-k6" "$config-shop" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
+  kc delete secret "$job-shop-token" --ignore-not-found > /dev/null 2>&1 < /dev/null || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -370,6 +455,182 @@ spec:
 EOF
   echo "measure: Job $job-k6 started at $(date -u +%H:%M:%S) UTC"
   wait_job "$job-k6" measure-k6 /tmp/r "$expected_k6"
+fi
+
+if has shop; then
+  shop_script="$MEASURE_OUT/measure-shop-job.sh"
+  # shellcheck disable=SC2016 # the single-quoted lines are the script of the Job, expanded there
+  {
+    echo '. /m/lib.sh'
+    echo 'mkdir -p /tmp/r /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && cd load'
+    echo "stages() {"
+    echo "echo '##BEGIN shop'"
+    # While the shop is closed (shop-closed) the first connections of a pod that was just created are refused.
+    echo 'n=0; until wget -T 3 -qO /dev/null http://api/health; do n=$((n + 1)); [ "$n" -lt 60 ] || break; sleep 1; done'
+    echo "rm -f /out/shop.json"
+    # No pipe: the exit code of k6 is kept; its whole output follows (the setup, the timeouts of freshness, the summary).
+    echo "k6 run --quiet --out experimental-prometheus-rw --tag testid=$job-shop shop.js > /tmp/k6.out 2>&1"
+    echo 'rc=$?; cat /tmp/k6.out; k6_outcome shop $rc /out/shop.json'
+    echo "echo '##JSONL shop'; cat /out/shop.json 2>/dev/null; echo; echo '##END shop'"
+    echo "echo '##DONE'"
+    echo "}"
+    echo "stages 2>&1 | tee /tmp/r/measure.log"
+    echo "hold_results /tmp/r $hold"
+  } > "$shop_script"
+  token_env=
+  if [ "$shop_token" = 1 ]; then
+    # The token goes to kubectl on its standard input (a here-document), never in a command line.
+    kc apply -f - > /dev/null <<EOF
+apiVersion: v1
+kind: Secret
+metadata:
+  name: $job-shop-token
+  labels: {app.kubernetes.io/name: perf-measure}
+type: Opaque
+stringData:
+  token: "$ADMIN_REFRESH_TOKEN"
+EOF
+    token_env="
+            - {name: ADMIN_REFRESH_TOKEN, valueFrom: {secretKeyRef: {name: $job-shop-token, key: token}}}"
+  fi
+  {
+    printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s-shop\ndata:\n  run.sh: |\n' "$config"
+    sed 's/^/    /' "$shop_script"
+    printf '  lib.sh: |\n'
+    sed 's/^/    /' "$here/measure-lib.sh"
+    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/shop.js | base64 | tr -d '\n')"
+  } | kc apply -f - > /dev/null
+  extra_env=
+  for setting in $shop_env; do
+    extra_env="$extra_env
+            - {name: ${setting%%=*}, value: \"${setting#*=}\"}"
+  done
+  kc apply -f - > /dev/null <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: $job-shop
+  labels: {app.kubernetes.io/name: perf-measure}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: $timeout
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: perf-measure}
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      containers:
+        - name: k6
+          image: $k6_image
+          command: [sh, /m/run.sh]
+          env:
+            - {name: STORE_URL, value: "http://store:3000"}
+            - {name: STORE_ORIGIN, value: "$store_origin"}
+            - {name: API_URL, value: "http://api"}
+            - {name: KEYCLOAK_URL, value: "http://keycloak:8080"}
+            - {name: SHOP_PROFILE, value: "$shop_profile"}
+            - {name: SHOP_RESULT, value: /out/shop.json}
+            - {name: HOME, value: /tmp}
+            - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"}
+            - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(50),p(95),p(99),max"}$token_env$extra_env
+          resources:
+            requests: {cpu: "1", memory: 1Gi}
+            limits: {cpu: "2", memory: 3Gi}
+          volumeMounts:
+            - {name: m, mountPath: /m}
+            - {name: out, mountPath: /out}
+      volumes:
+        - name: m
+          configMap: {name: $config-shop}
+        - name: out
+          emptyDir: {}
+EOF
+  echo "measure: Job $job-shop started at $(date -u +%H:%M:%S) UTC"
+  wait_job "$job-shop" measure-shop /tmp/r shop
+
+  # W13 (the header). A Job of the stage that did not succeed may still be writing (a timeout leaves its pod running): it is
+  # deleted and its pod gone first, or nothing is checked.
+  w13="$MEASURE_OUT/w13.txt"
+  : > "$w13"
+  w13_problem=
+  # The image, the environment and the wait for Postgres of the CronJob queue-check (a JSON list is a YAML flow sequence).
+  spec='{.spec.jobTemplate.spec.template.spec'
+  if [ "$outcome" != succeeded ] &&
+    ! kc delete job "$job-shop" --ignore-not-found --cascade=foreground --wait=true --timeout=300s > /dev/null 2>&1 < /dev/null; then
+    w13_problem="the Job $job-shop ($outcome) could not be deleted, it may still write"
+  elif ! { w13_image="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].image}" < /dev/null)" && [ -n "$w13_image" ] &&
+    w13_env="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].env}" < /dev/null)" &&
+    w13_env_from="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].envFrom}" < /dev/null)" &&
+    w13_init="$(kc get cronjob queue-check -o "jsonpath=$spec.initContainers}" < /dev/null)"; }; then
+    w13_problem="the CronJob queue-check could not be read"
+  else
+    # The wait of the script ends before the deadline of the Job, so that the pod and its log are still there.
+    w13_deadline=$((w13_wait + timeout))
+    if ! kc apply -f - > /dev/null 2>&1 <<EOF
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: $job-w13
+  labels: {app.kubernetes.io/name: perf-measure}
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: $((w13_deadline + 600))
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: perf-measure}
+    spec:
+      restartPolicy: Never
+      enableServiceLinks: false
+      automountServiceAccountToken: false
+      initContainers: ${w13_init:-[]}
+      containers:
+        - name: w13
+          image: "$w13_image"
+          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --load-orders --wait-load-orders=$w13_wait; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
+          env: ${w13_env:-[]}
+          envFrom: ${w13_env_from:-[]}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {memory: 1Gi}
+EOF
+    then
+      w13_problem="the Job $job-w13 could not be created"
+    else
+      echo "measure: Job $job-w13 (W13: demo-data:verify, up to $w13_wait s for the orders of the scenario, then app:messaging:check) started at $(date -u +%H:%M:%S) UTC"
+      waited=0
+      while :; do
+        state="$(kc get job "$job-w13" -o jsonpath='{.status.succeeded}/{.status.failed}' 2> /dev/null < /dev/null || echo "?/?")"
+        case "$state" in 1/* | */1) break ;; esac
+        [ "$waited" -lt "$w13_deadline" ] || break
+        sleep 15
+        waited=$((waited + 15))
+      done
+      kc logs "job/$job-w13" -c w13 > "$w13" 2> /dev/null < /dev/null || w13_problem="the log of the Job $job-w13 could not be read"
+      case "$state" in
+        1/*) ;;
+        */1) w13_problem="${w13_problem:+$w13_problem; }the Job $job-w13 ended as failed" ;;
+        *) w13_problem="${w13_problem:+$w13_problem; }the Job $job-w13 did not end within $w13_deadline s" ;;
+      esac
+      verify_rc="$(sed -n 's/^##VERIFY exit=\([0-9]*\)$/\1/p' "$w13")"
+      messages_rc="$(sed -n 's/^##MESSAGES exit=\([0-9]*\)$/\1/p' "$w13")"
+      [ "$verify_rc" = 0 ] || w13_problem="${w13_problem:+$w13_problem; }demo-data:verify exit ${verify_rc:-none}"
+      # Exit 1 is also a queue that stands; W13 needs only the line of failed.
+      case "$messages_rc" in
+        0 | 1) grep -qx 'failed: 0' "$w13" || w13_problem="${w13_problem:+$w13_problem; }app:messaging:check: no line 'failed: 0'" ;;
+        *) w13_problem="${w13_problem:+$w13_problem; }app:messaging:check exit ${messages_rc:-none}" ;;
+      esac
+    fi
+  fi
+  if [ -z "$w13_problem" ]; then
+    echo "w13=passed (not checked: the search index against the database, duplicate payments)" >> "$params"
+    echo "measure: W13 passed, without the search index and duplicate payments ($w13)"
+  else
+    echo "w13=failed ($w13_problem)" >> "$params"
+    echo "measure: the measurement is without W13: $w13_problem (see $w13)" >&2
+    failed_job=1
+  fi
 fi
 
 [ "$failed_job" = 0 ] || exit 1

@@ -95,6 +95,7 @@ keycloak:
 resources:
   postgres: { requests: { cpu: 20m, memory: 128Mi } }
   redis: { requests: { cpu: 10m, memory: 16Mi } }
+  redisCache: { requests: { cpu: 10m, memory: 16Mi } }
   elasticsearch: { requests: { cpu: 100m, memory: 1Gi } }
   rabbitmq: { requests: { cpu: 20m, memory: 128Mi } }
   garage: { requests: { cpu: 10m, memory: 32Mi } }
@@ -105,6 +106,7 @@ resources:
   workerCommands: { requests: { cpu: 20m, memory: 64Mi } }
   workerIndexing: { requests: { cpu: 50m, memory: 128Mi } }
   store: { requests: { cpu: 50m, memory: 128Mi } }
+  storeCheckout: { requests: { cpu: 20m, memory: 64Mi } }
   admin: { requests: { cpu: 10m, memory: 16Mi } }
   imgproxy: { requests: { cpu: 20m, memory: 64Mi } }
   varnish: { requests: { cpu: 10m, memory: 32Mi } }

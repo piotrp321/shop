@@ -22,14 +22,13 @@ transport w compose i chartcie („Infrastruktura”), zgodność kształtu wiad
 ## Droga zdarzenia domenowego
 
 1. `DomainEventPublisher` (`MessengerDomainEventPublisher`) wysyła zdarzenie na `event.bus`; routing
-   `DomainEvent: outbox` zapisuje wiersz w `messenger_messages` na połączeniu agregatu, czyli w transakcji komendy.
-2. `worker` konsumuje `outbox`; `RelayDomainEventToBroker` (`fromTransport: 'outbox'`) wysyła zdarzenie
-   z `TransportNamesStamp(['events'])` do RabbitMQ. Nieudana publikacja rzuca wyjątek, więc wiersz outboxa jest
-   ponawiany.
+   `DomainEvent: events`, a transport `events` ma opcję `outbox: outbox` (natywny outbox Messengera), więc wiadomość
+   trafia do wiersza w `messenger_messages` na połączeniu agregatu, czyli w transakcji komendy.
+2. `worker` konsumuje `outbox` i przekazuje zdarzenie do `events` bez uruchamiania handlerów. Nieudana publikacja
+   rzuca wyjątek, więc wiersz outboxa jest ponawiany strategią transportu `outbox`.
 3. `events` (AMQP, JSON przez `messenger.transport.symfony_serializer`) czeka na potwierdzenie brokera
    (`confirm_timeout`), a `RoutedAmqpTransport` sprawdza, że wiadomość trafiła do kolejki (publikacja `mandatory`).
-4. Subskrybent to `#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]`. Bez `fromTransport` handler
-   uruchomiłby się też przy relayu z outboxa.
+4. Subskrybent to `#[AsMessageHandler(bus: 'event.bus')]`; uruchamia go tylko konsumpcja `events`.
 
 Wiadomość, która nie jest `DomainEvent`, nie przechodzi przez outbox: trasuje ją `routing` w `messenger.yaml` wprost
 na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`).

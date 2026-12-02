@@ -1,23 +1,19 @@
 # The full test suites of the demo data generator (the suites `demo-data` and `demo-data-orders` of apps/api/phpunit.dist.xml),
-# which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci-duration/spec.md, D1).
+# which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci/spec.md).
 #
 #   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing suite blocks the deployment.
-#   pull_request        only when this file changes (the rehearsal of the change itself).
-#   workflow_dispatch   on demand: gh workflow run demo-data.yml --ref <branch>. The result for a commit is what
+#   workflow_dispatch   on demand: gh workflow run demo-data.yml --ref <branch> (also the rehearsal of a change of this file;
+#                       nothing starts on a pull request). The result for a commit is what
 #                       .github/scripts/demo-data-verified.sh reads before `make -C infra/k8s generate`.
 #
 # Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
-# It only reads the registry (a deployment must not need more): an image that is not there is built and kept in the job.
-# The setup repeats the api part of ci.yml (the prebuilt api image, the services, the dependencies); a change of the one
+# It never pulls the CI image from the registry, where any run of the repository can push a tag (it gates a deployment;
+# .github/scripts/ghcr-image.sh, GHCR_PULL): the api image is built in the job from the GitHub Actions cache of the CI.
+# The setup repeats the api part of ci.yml (the api image, the services, the dependencies); a change of the one
 # belongs in the other.
 name: Demo data
 
 on:
-  # A change of this file or of the scripts it uses is rehearsed on its own pull request; no other change runs the full suites.
-  pull_request:
-    paths:
-      - '.github/workflows/demo-data.yml'
-      - '.github/scripts/demo-data-verified.sh'
   workflow_call:
   workflow_dispatch:
 
@@ -28,7 +24,6 @@ permissions:
 env:
   COMPOSE_PROJECT_NAME: shop
   CI_RUN: docker compose run --rm --no-deps -T
-  API_IMAGE_FILES: apps/api/Dockerfile apps/api/docker
 
 jobs:
   # The job names end with "full": demo-data-verified.sh finds them by name, also under the caller's prefix.
@@ -47,18 +42,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Pull the prebuilt api image in the background
-        id: image
-        env:
-          GHCR_TOKEN: ${{ github.token }}
-        run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          prefix="ghcr.io/$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')/shop"
-          # shellcheck disable=SC2086 # the file list splits on spaces
-          ref="$prefix-api:$(sh .github/scripts/ghcr-image.sh key $API_IMAGE_FILES)"
-          echo "api=$ref" | tee -a "$GITHUB_OUTPUT"
-          sh .github/scripts/background.sh start image-api sh .github/scripts/ghcr-image.sh pull "$ref" shop-api shop-worker
-
       - name: Generate .env.local
         run: sh infra/scripts/init-env.sh
 
@@ -68,19 +51,9 @@ jobs:
           'docker compose up -d --wait postgres redis garage imgproxy rabbitmq elasticsearch keycloak mailpit
           && docker compose run --rm rabbitmq-init'
 
-      # The registry does not have the image yet (its files changed and no CI run pushed it): build it here.
-      - name: Wait for the prebuilt image
-        id: missing
-        run: |
-          missing=
-          sh .github/scripts/background.sh wait image-api || missing=api
-          echo "api=$missing" | tee -a "$GITHUB_OUTPUT"
-
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: steps.missing.outputs.api != ''
 
       - name: Build api image
-        if: steps.missing.outputs.api != ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/api
@@ -88,7 +61,6 @@ jobs:
           tags: |
             shop-api
             shop-worker
-            ${{ steps.image.outputs.api }}
           load: true
           cache-from: type=gha,scope=api
 

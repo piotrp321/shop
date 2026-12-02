@@ -7,7 +7,6 @@ namespace App\Pricing\UI\Http\Promotion;
 use App\Pricing\Application\Command\InvalidPromotionVariants;
 use App\Pricing\Domain\Promotion\InvalidPromotion;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -20,13 +19,11 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 final class PromotionWriteFailures
 {
     /**
+     * @param \Throwable  $cause      what the write threw; returned as it is when it has no meaning of its own
      * @param list<mixed> $variantIds the variant ids of the body, in its order
      */
-    public static function translate(HandlerFailedException $failure, object $body, array $variantIds): \Throwable
+    public static function translate(\Throwable $cause, object $body, array $variantIds): \Throwable
     {
-        $wrapped = $failure->getWrappedExceptions();
-        $cause = 1 === \count($wrapped) ? reset($wrapped) : null;
-
         $violations = new ConstraintViolationList();
         if ($cause instanceof InvalidPromotion) {
             $violations->add(new ConstraintViolation($cause->getMessage(), null, [], $body, $cause->field, null));
@@ -40,7 +37,7 @@ final class PromotionWriteFailures
         }
 
         if (0 === $violations->count()) {
-            return $failure;
+            return $cause;
         }
 
         return new UnprocessableEntityHttpException(previous: new ValidationFailedException($body, $violations));

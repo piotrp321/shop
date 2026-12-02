@@ -1346,7 +1346,7 @@
                     {
                         "name": "q",
                         "in": "query",
-                        "description": "Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection, missing Polish characters and small typos are tolerated.",
+                        "description": "Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection and missing Polish characters are tolerated; small typos only when the phrase matches no product exactly (in the category, whatever the other filters).",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -1483,7 +1483,16 @@
                         }
                     },
                     "503": {
-                        "description": "The search service is unavailable, or a token was sent and the keys of its issuer cannot be fetched (problem details without technical details).",
+                        "description": "The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail).",
+                        "headers": {
+                            "Retry-After": {
+                                "description": "Seconds to wait before the next attempt (only when the search is unavailable or busy).",
+                                "schema": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                }
+                            }
+                        },
                         "content": {
                             "application/problem+json": {
                                 "schema": {

@@ -10,7 +10,7 @@
 
 services:
   postgres:
-    image: postgres:18.6
+    image: postgres:18.7
     env_file:
       - path: ./.env.local
         required: true
@@ -45,6 +45,21 @@ services:
     command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
     volumes:
       - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      start_interval: 1s
+      start_period: 30s
+      timeout: 3s
+      retries: 20
+
+  # The incremental cache of the store (pages, 404 pages and the fetch cache), shared by its servers (apps/store/cache-handler.mjs;
+  # docs/features/product-page/spec.md, "Cache ISR"). A cache only: allkeys-lru evicts the least recently used entries when
+  # it is full, and nothing is written to disk. Never the Redis above: its keys must not be evicted. The same arguments as
+  # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
+  redis-cache:
+    image: redis:8.10.3
+    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -140,6 +155,11 @@ services:
       # STORE_CLIENT_SECRET comes from .env.local.
       ADMIN_URL: http://localhost:${ADMIN_PORT:-5173}
       STORE_URL: http://localhost:${STORE_PORT:-3000}
+      # TOTP of the panel at the import of the realm backoffice (keycloak.backofficeOtp of the chart): the login flow
+      # browser-otp (password and TOTP for everyone) or, for tests only, browser (TOTP only for an account that has it set
+      # up), and the OTP form of browser-otp: REQUIRED or, for tests only, DISABLED (no TOTP for anyone).
+      BACKOFFICE_BROWSER_FLOW: ${BACKOFFICE_BROWSER_FLOW:-browser-otp}
+      BACKOFFICE_OTP_REQUIREMENT: ${BACKOFFICE_OTP_REQUIREMENT:-REQUIRED}
     # Maps our secret name to the one Keycloak expects.
     entrypoint:
       - /bin/bash
@@ -203,7 +223,7 @@ services:
     entrypoint: ["/bin/sh", "/init.sh"]
 
   imgproxy:
-    image: darthsim/imgproxy:v3.31.1
+    image: darthsim/imgproxy:v4.0.26
     depends_on:
       garage-init:
         condition: service_completed_successfully
@@ -239,7 +259,7 @@ services:
       retries: 10
 
   mailpit:
-    image: axllent/mailpit:v1.27.11
+    image: axllent/mailpit:v1.34.1
     ports:
       - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
     healthcheck:
@@ -282,6 +302,12 @@ services:
       # The products in one batch of the rebuild of the search index (catalog:reindex --async: one message and one bulk request; 1 to 5000,
       # checked by the API, which also defaults to 500). --batch-size of the command overrides it for one run.
       SEARCH_INDEX_BATCH_SIZE: ${SEARCH_INDEX_BATCH_SIZE:-500}
+      # Searches of the store listings and of the panel product list at once in one container of the API (overload protection R1,
+      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 8 too.
+      SEARCH_SLOTS: ${SEARCH_SLOTS:-8}
+      # Queries of the order list and the customer list of the panel with a search phrase at once in one container of the API
+      # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
+      PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
@@ -292,8 +318,8 @@ services:
       GARAGE_ADMIN_URL: http://garage:3903
       IMGPROXY_INTERNAL_URL: http://imgproxy:8080
       MAILPIT_INTERNAL_URL: http://mailpit:8025
-      # Order emails: SMTP of Mailpit (not secrets) and the sender address. `timeout` (seconds, every socket operation,
-      # SmtpTimeoutTransportFactory) keeps a sending well within the 5 minute lease of its claim.
+      # Order emails: SMTP of Mailpit (not secrets) and the sender address. `timeout` (seconds, every socket operation of Symfony Mailer)
+      # keeps a sending well within the 5 minute lease of its claim.
       MAILER_DSN: smtp://mailpit:1025?timeout=10
       MAILER_FROM: Worf <zamowienia@worf.localhost>
       # The caches of the store invalidated after a price or stock change (StorefrontCache): PURGE to Varnish with
@@ -459,12 +485,15 @@ services:
     depends_on:
       redis:
         condition: service_healthy
+      # Only the order of the start: the store renders without the cache when it is down.
+      redis-cache:
+        condition: service_started
     # STORE_CLIENT_SECRET (Keycloak client `store`), STORE_SESSION_SECRET (cookie signatures) and
     # STORE_REVALIDATE_SECRET (POST /api/revalidate from the API worker) come from .env.local.
     env_file:
       - path: ./.env.local
         required: true
-    environment:
+    environment: &store-environment
       # `dev` (`next dev`, default) or `production` (`next build` + `next start`), see command.
       STORE_MODE: ${STORE_MODE:-dev}
       # The server calls the API over the compose network, never through the browser-facing port.
@@ -475,6 +504,9 @@ services:
       STORE_URL: http://localhost:${STORE_PORT:-3000}
       # Login sessions; the store's integration tests use database 1 of the same Redis.
       REDIS_URL: redis://redis:6379
+      # The shared incremental cache of the production server (cache-handler.mjs); `next dev` does not use it, the
+      # store's integration tests do.
+      REDIS_CACHE_URL: redis://redis-cache:6379
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"
@@ -502,6 +534,41 @@ services:
       retries: 10
       # `npm ci` runs on first start and, in production, `next build` after it, both before the server is up.
       start_period: 600s
+
+  # The second server of the same build (docs/features/overload-protection/spec.md, R6): in the cluster it serves the
+  # cart, the checkout, the login and the JS chunks, so that a dead or overloaded `store` does not stop a purchase.
+  # Compose has no router, so the browser and the E2E tests use `store` for everything; the measurements of PERF-3 (K2,
+  # K5) send the cart and the checkout here (`CHECKOUT_URL` in load/lib/config.js). It starts only with the profile
+  # `checkout` and only with STORE_MODE=production: it runs `next start` on the `.next` that `store` has built (two
+  # `next dev` or `next build` on one `.next` would overwrite each other), so it waits until `store` is healthy.
+  store-checkout:
+    profiles: ["checkout"]
+    build:
+      context: ./apps/store
+    command:
+      - sh
+      - -c
+      - |
+        [ "$$STORE_MODE" = production ] || { echo "store-checkout needs STORE_MODE=production, not '$$STORE_MODE'" >&2; exit 1; }
+        exec npm run start -- -H 0.0.0.0
+    depends_on:
+      store:
+        condition: service_healthy
+    env_file:
+      - path: ./.env.local
+        required: true
+    environment: *store-environment
+    volumes:
+      - ./apps/store:/app
+      - store-node-modules:/app/node_modules
+    # No port on the host: k6 reaches it over the compose network (http://store-checkout:3000).
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:3000/favicon.ico"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
 
   admin:
     build:

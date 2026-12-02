@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -33,8 +33,8 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
 
 Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza częścią kroku 6 oznaczoną inaczej.
 
-1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`, sekcja 7) pakiety `shop/api`, `shop/store`, `shop/admin`
-   i `shop/elasticsearch` ustaw na **publiczne** (Packages → pakiet → Package settings → Change visibility), żeby k3s
+1. Widoczność pakietów GHCR: po pierwszym udanym wdrożeniu (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`, sekcja 7) pakiety `shop/api`, `shop/store`, `shop/admin`,
+   `shop/elasticsearch` i `shop/profiler` (diagnostyczne `api-profiler`; obraz bez sekretów, jak `shop/api`) ustaw na **publiczne** (Packages → pakiet → Package settings → Change visibility), żeby k3s
    pobierało je bez `imagePullSecret`. Nie włączaj żadnej retencji ani czyszczenia wersji pakietów: obrazy z digestami, do
    których odwołują się snapshoty `deploy-images`, są potrzebne do cofnięcia wersji (workflow też niczego nie usuwa).
 2. Rulesety (każdy plik osobno; oba obejmują `deploy` i `deploy-images`):
@@ -49,7 +49,7 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    gałąź `main` (workflow z gałęzi zadania nie dostaje wtedy ani sekretu, ani zatwierdzenia). Środowisko trzeba skonfigurować
    **przed pierwszym przebiegiem** workflowu z `environment: production`: GitHub zakłada brakujące środowisko sam i bez żadnych
    zabezpieczeń. Settings → Environments → New environment `production`:
-   - **Required reviewers**: użytkownik (zatwierdza wdrożenie; agenci nie mają uprawnienia, a token wykonawców AO nie ma
+   - **Required reviewers**: użytkownik (zatwierdza wdrożenie; agenci tego nie mogą, bo ich token nie ma
      Deployments: write). **Prevent self-review** wyłączone: użytkownik uruchamia wdrożenie i sam je zatwierdza, a przy
      włączonej opcji nikt nie mógłby go zatwierdzić.
    - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
@@ -182,16 +182,9 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
    rm -rf "$KUBE_DIR"
    ```
 
-   - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym: kontener
-     wykonawcy AO i jego Docker widzą te katalogi, a kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go
-     od nowa.
-   - `kubeconfig` zapisuje bezwzględną ścieżkę `KUBE_DIR` w rejestrze `~/.local/state/shop-ops/kube-dirs` (prywatny plik, jedna
-     ścieżka w wierszu).
-   - `kubeconfig`, `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają pracy (kod różny od 0, bez żadnych zmian), gdy
-     działa AO (`python3 -m orchestrator … run`) albo jego wykonawca (proces `claude-agent` albo runner AO): zatrzymaj AO albo
-     poczekaj na koniec przebiegu (wykonawca przeżywa śmierć AO, więc samo zatrzymanie AO nie zawsze wystarcza: poczekaj, aż
-     skończą się jego procesy). Błąd `ps` też jest odmową. Test dymny (`smoke`) tych odmów nie dotyczy. Słowo `tak` w
-     `create-admin`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+   - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym, bo
+     kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go od nowa.
+   - Słowo `tak` w `create-admin`, `otp-remove`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
 
 ## 3. Sekrety
 
@@ -322,7 +315,8 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 
 - **Nowa wersja**: merge PR do `main` niczego nie wdraża. Wdrożenie startuje tylko na życzenie: **zgoda użytkownika**, potem
   `gh workflow run deploy.yml --ref main` (obrazy, smoke test i `make -C infra/k8s check`, publikacja snapshotu; postęp: `gh run list --workflow deploy.yml`,
-  `gh run watch`), a Argo CD synchronizuje klaster. Job `deploy` czeka na zatwierdzenie w środowisku `production`: **użytkownik**
+  `gh run watch`), a Argo CD synchronizuje klaster. Przebieg zaczyna od joba `ci-verified`: commit `main` bez potwierdzenia
+  pełnego CI kończy go błędem przed budową obrazów; wtedy najpierw `gh workflow run ci.yml --ref main`, a po zielonym wyniku ponownie wdrożenie. Job `deploy` czeka na zatwierdzenie w środowisku `production`: **użytkownik**
   zatwierdza je na stronie przebiegu (Review deployments), z powiadomienia albo w aplikacji mobilnej GitHuba; agent tego nie robi.
   Wdraża się bieżący commit `main`; przebieg czekający na zatwierdzenie zajmuje grupę `concurrency` dla `main`, więc nowsze
   przebiegi czekają za nim (najwyżej jeden, najnowszy: trzecie uruchomienie zastępuje drugie). Odrzucenie starszego
@@ -530,6 +524,51 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   ```sh
   ssh <user>@<adres> 'sudo k3s kubectl -n shop delete pod <nazwa>-0'
   ```
+- **Przeciążenie wyszukiwarki i sklepu** (`docs/features/overload-protection/spec.md`, R5): każda odmowa i każda lista bez
+  danych to jedno zdarzenie w logach w Grafana Cloud (Explore, źródło logów stosu); alertu z treści logów nie ma, więc
+  sprawdza się je zapytaniami:
+  - listing i lista produktów panelu bez wyszukiwarki, według przyczyny (`no_slot`: brak wolnego miejsca, `timeout`,
+    `connection`, `rejected`, `unavailable`):
+    `sum by (cause) (count_over_time({namespace="shop", container="api"} |= "search_unavailable" | json cause="context.cause" [5m]))`;
+  - odmowy list zamówień i klientów panelu (brak miejsca na wyszukiwanie):
+    `sum(count_over_time({namespace="shop", container="api"} |= "panel_query_refused" [5m]))`;
+  - strony katalogu sklepu bez produktów (`unavailable`) albo bez ofert (`read_failed`):
+    `sum by (kind, cause) (count_over_time({namespace="shop", container="store"} |= "catalog_degraded" | json [5m]))`.
+  Pojedyncze zdarzenia przy wdrożeniu albo przebudowie indeksu są oczekiwane. Ciągła seria `no_slot` przy zdrowej wyszukiwarce
+  to ruch ponad przepustowość (PERF-5); `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
+- **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
+  `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. `store` ma w `prod` dwie repliki; cache ISR obu
+  Deploymentów jest w `redis-cache` (bez wolumenu, restart to pusty cache), więc rewalidacja wysłana do jednego poda
+  dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
+  unavailable` w kontenerach sklepu).
+
+### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
+
+Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
+stanu domyślnego.
+
+1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): wartość `keycloak.backofficeOtp` w
+   `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia ją przy każdym
+   uruchomieniu: `off` wyłącza formularz OTP przepływu `browser-otp`, więc żadne konto nie podaje kodu, a poświadczenia
+   OTP kont zostają; `conditional` ustawia wbudowany przepływ `browser`: kod podaje tylko konto, które ma TOTP. Powrót:
+   wartość `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto podaje kod, a konto bez TOTP musi je
+   skonfigurować.
+2. TOTP jednego konta (**zgoda użytkownika**, która nazywa login i host): `make -C infra/k8s otp-remove LOGIN=<login>
+   KUBE_DIR="$KUBE_DIR"` zdejmuje oczekującą akcję `CONFIGURE_TOTP` (inne wymagane akcje zostają) i usuwa poświadczenia
+   OTP konta, które potem loguje się samym hasłem. Potrzebne przy `conditional` dla konta z TOTP, a przy `off` tylko dla
+   konta z oczekującym `CONFIGURE_TOTP`, które wymusza konfigurację w każdym trybie. Przy `required` odmawia bez zmian
+   (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP konfiguruje
+   je przy następnym logowaniu.
+3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
+   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
+   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
+   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
+   w oknie prywatnym pokazuje logowanie Access (6.).
+4. Sesje testowe (**agent** albo **użytkownik**, ten, kto się logował): powrót do `required` nie kończy sesji zalogowanych
+   bez kodu. Po wdrożeniu powrotu każdą z nich kończy „Wyloguj” w panelu (kończy też sesję SSO Keycloaka), a w skryptach
+   i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min
+   bezczynności, najpóźniej po 8 h, a wydany token dostępu działa do swojego wygaśnięcia.
 
 ## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
 
@@ -553,7 +592,7 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
   wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-cut`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
   na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker`,
-  `worker-commands`, `worker-indexing`, `store` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
+  `worker-commands`, `worker-indexing`, `store`, `store-checkout` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
   włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
   `pre-restore`. Sprawdzenie: `make -C infra/k8s status HOST=…` (aplikacje `Synced`/`Healthy`, pody `Running`), sklep i
   panel w przeglądarce (**użytkownik**: logowanie do panelu). Wynik (czas, snapshot, `pre-restore`) w komentarzu do #178.
@@ -586,8 +625,9 @@ Alloy czyta z klastra tylko sekrety `grafana-cloud` i `shop-exporter` (DSN roli 
 bez ClusterRoli; RBAC operatora i kolektora jest w `extraObjects` manifestu, nie w chartach. Polityki dopuszczania z tego samego
 manifestu odrzucają w `monitoring` pody z dostępem do hosta (poza node-exporterem) albo z klasą priorytetu `system-*`, Service
 inne niż `ClusterIP` albo z `externalIPs` i sekrety z tokenami kont, także żądania administratora; `kubectl debug` poda
-node-exportera też jest odrzucany. Klaster nie ma stałej NetworkPolicy (jedyna, tymczasowa `shop-closed` zamyka sklep
-na czas generowania danych: sekcja 11), a Redis (sesje klientów) i Elasticsearch działają bez
+node-exportera też jest odrzucany. Jedyna stała NetworkPolicy, `api-profiler-no-ingress`, nie wpuszcza żadnego poda do diagnostycznego `api-profiler`
+(tymczasowa `shop-closed` zamyka sklep na czas generowania danych i pomiarów, sekcja 11, i wpuszcza wtedy pody przestrzeni
+`shop` także do niego, więc jego API, `/_profiler` i SPX odpowiadają tylko z poda, poza `/health`), a Redis (sesje klientów) i Elasticsearch działają bez
 uwierzytelnienia: każdy pod klastra, także w `monitoring`, sięga do nich po sieci (ryzyko opisane w
 `docs/adr/backups-observability.md`).
 
@@ -817,8 +857,7 @@ czeka na L9. `open` zmienia serwer (otwiera sklep), więc też wymaga zgody, kt�
    `curl -sSI https://worf.pl/` i `curl -sSI https://api.worf.pl/` bez nagłówka `cf-mitigated`. Wyjątek od wyzwania dla
    adresu operatora albo dla tych dwóch adresów ustawia w Cloudflare **użytkownik**.
 6. **agent** – `KUBE_DIR`: jak w sekcji 2, krok 6 (`kubeconfig`), ale katalog zostaje do końca przebiegu i ewentualnego
-   `open` (przebieg trwa godziny), a potem `rm -rf "$KUBE_DIR"`. Cele wołają `scripts/ao-guard.sh` i odmawiają, gdy
-   działa AO albo jego wykonawca.
+   `open` (przebieg trwa godziny), a potem `rm -rf "$KUBE_DIR"`.
 7. Stan kopii: kopie restic w klastrze są w `prod` wyłączone (`backup.enabled: false`). Nie zakładamy, że automatyczny
    backup VPS-a od OVH jest włączony, dopóki **użytkownik** tego nie potwierdzi; zabezpieczenia generowania na nim nie
    polegają: dane generatora odtwarza ponowne generowanie tego samego profilu, a zamówienia złożone po generowaniu

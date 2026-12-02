@@ -1,5 +1,5 @@
 #!/bin/sh
-# Whether the full test suites of the demo data generator passed for a commit (docs/features/ci-duration/spec.md, D2):
+# Whether the full test suites of the demo data generator passed for a commit (docs/features/ci/spec.md):
 #   demo-data-verified.sh <sha>     exit 0 only when some Actions run of exactly that commit (a deployment, or demo-data.yml
 #                                   started by hand) has both jobs "demo data generator full" and "demo data orders full"
 #                                   (under the caller's prefix in a deployment) concluded with success. Anything else is a

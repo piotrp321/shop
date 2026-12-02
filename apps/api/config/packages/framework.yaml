@@ -4,6 +4,18 @@ framework:
     php_errors:
         log: true
 
+    # A 503 that asks the client to come back later (no free search place, a search that cannot answer now, the busy
+    # fallback of the panel) is an expected state of an overloaded API, not an error of it: logged at `info`, it does not
+    # set off the `fingers_crossed` buffer of `prod` at the rate of the refused requests. Its cause is the event
+    # `search_unavailable` (docs/features/overload-protection/spec.md, R2 and R5). The status stays that of ProblemDetailsSubscriber.
+    exceptions:
+        App\Shared\Domain\Exception\TryAgainLater:
+            log_level: info
+        # A query or a body validated in a controller is a 400 (ExceptionStatus), not the 422 that the attribute of
+        # the class asks for; a request payload mapped with `validationFailedStatusCode: 422` arrives already wrapped.
+        Symfony\Component\Validator\Exception\ValidationFailedException:
+            status_code: 400
+
     # Bounds every request of the shared HTTP client, e.g. the OIDC discovery: a hanging Keycloak must not hold
     # API requests for the PHP default of 60 s.
     http_client:

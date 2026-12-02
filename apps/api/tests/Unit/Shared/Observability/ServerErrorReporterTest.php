@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Shared\Observability;
 
+use App\Catalog\Application\Query\ProductListBusy;
+use App\Catalog\Application\Query\ProductListUnavailable;
 use App\Shared\Domain\Exception\Conflict;
 use App\Shared\Domain\Exception\InvalidInput;
 use App\Shared\Domain\Exception\NotFound;
@@ -86,7 +88,28 @@ final class ServerErrorReporterTest extends TestCase
         yield 'NotFound' => [new class('Not found.') extends \RuntimeException implements NotFound {}];
         yield 'Conflict' => [new class('Taken.') extends \RuntimeException implements Conflict {}];
         yield 'InvalidInput' => [new class('Wrong.') extends \RuntimeException implements InvalidInput {}];
-        yield 'a handler failure of one Conflict' => [new HandlerFailedException(new Envelope(new \stdClass()), [new class('Taken.') extends \RuntimeException implements Conflict {}])];
+    }
+
+    /**
+     * A 503 that asks the client to come back later (docs/features/overload-protection/spec.md, R2, R5): a refusal for lack
+     * of room or a search that cannot answer now is an expected state of an overloaded or degraded API, counted by an
+     * event of the log, not an error of the application, so it does not use up the event limit at the rate of requests.
+     */
+    #[DataProvider('tryAgainLater')]
+    public function testARefusalThatAsksToTryAgainLaterIsNotReported(\Throwable $exception): void
+    {
+        $this->reporter()->onException($this->eventOf($exception));
+
+        self::assertSame([], $this->captured);
+    }
+
+    /**
+     * @return iterable<string, array{\Throwable}>
+     */
+    public static function tryAgainLater(): iterable
+    {
+        yield 'the product list of the store' => [new ProductListUnavailable(new \RuntimeException('search down'))];
+        yield 'the fallback of the panel without a place' => [new ProductListBusy()];
     }
 
     /**

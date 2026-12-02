@@ -1,6 +1,6 @@
 {{- /*
 The environment of the API, the workers and the jobs: the one of the compose file with the addresses of this environment.
-The secrets come with envFrom (the .env.local of the compose file).
+The keys of the secret come with shop.secretEnv (the .env.local of the compose file).
 */ -}}
 {{- define "shop.apiEnv" -}}
 - name: APP_ENV
@@ -38,6 +38,12 @@ The secrets come with envFrom (the .env.local of the compose file).
 # The products in one batch of the rebuild of the search index (SEARCH_INDEX_BATCH_SIZE of compose; the API checks the range 1 to 5000).
 - name: SEARCH_INDEX_BATCH_SIZE
   value: {{ .Values.search.indexBatchSize | quote }}
+# Searches at once in one pod of the API (SEARCH_SLOTS of compose; overload protection R1): one more is refused at once.
+- name: SEARCH_SLOTS
+  value: {{ .Values.search.slots | quote }}
+# Expensive lists of the panel at once in one pod of the API (PANEL_QUERY_SLOTS of compose; overload protection R4).
+- name: PANEL_QUERY_SLOTS
+  value: {{ .Values.search.panelQuerySlots | quote }}
 # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
 - name: KEYCLOAK_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "auth") | quote }}
@@ -58,7 +64,7 @@ The secrets come with envFrom (the .env.local of the compose file).
   value: http://mailpit:8025
 # orderMail: the Mailpit of the cluster or Brevo SMTP. Kubernetes puts the login and the key of the Brevo secret into
 # MAILER_DSN ($(VAR) refers to the variables defined before it).
-# `timeout=10` (seconds, every socket operation, SmtpTimeoutTransportFactory) is the one of compose: it keeps a sending well
+# `timeout=10` (seconds, every socket operation of Symfony Mailer) is the one of compose: it keeps a sending well
 # within the lease of its claim.
 {{- if eq .Values.orderMail "brevo" }}
 - name: BREVO_SMTP_LOGIN
@@ -111,7 +117,7 @@ The secrets come with envFrom (the .env.local of the compose file).
       done
   env:
     {{- include "shop.apiEnv" . | nindent 4 }}
-  {{- include "shop.envFromSecret" . | nindent 2 }}
+    {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 4 }}
   resources:
     {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
 {{- end }}
@@ -122,10 +128,13 @@ env:
   {{- include "shop.apiEnv" . | nindent 2 }}
   # The rate limits count by the address of this header (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}
 ports:
   - name: http
     containerPort: 80
+  # The metrics of Caddy and FrankenPHP (docker/frankenphp/Caddyfile), read by Alloy; the Ingress routes only http.
+  - name: metrics
+    containerPort: 9180
 readinessProbe:
   httpGet:
     path: /health
@@ -146,7 +155,7 @@ imagePullPolicy: {{ .root.Values.image.pullPolicy }}
 command: {{ toJson $command }}
 env:
   {{- include "shop.apiEnv" .root | nindent 2 }}
-{{ include "shop.envFromSecret" .root }}
+  {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 2 }}
 readinessProbe:
   exec:
     command:
@@ -158,7 +167,7 @@ readinessProbe:
   timeoutSeconds: 3
   failureThreshold: 6
 {{- end }}
-{{ include "shop.service" (dict "root" . "name" "api" "ports" (list (dict "name" "http" "port" 80))) }}
+{{ include "shop.service" (dict "root" . "name" "api" "ports" (list (dict "name" "http" "port" 80) (dict "name" "metrics" "port" 9180))) }}
 ---
 {{ include "shop.deployment" (dict "root" . "name" "api" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)

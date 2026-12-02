@@ -85,7 +85,7 @@ const MASKS: Array<[RegExp, string]> = [
   [new RegExp(String.raw`(?:^|[^0-9a-zA-Z:])(::1)\b`, "dgm"), REDACTED],
   // IPv4 addresses.
   [new RegExp(String.raw`\b([0-9]{1,3}(?:\.[0-9]{1,3}){3})\b`, "dgm"), REDACTED],
-  // Not a format of Alloy: the identifier of a guest cart in a path of the API, the key of access to the cart
+  // The identifier of a guest cart in a path of the API, the key of access to the cart
   // (docs/features/cart/spec.md), the only secret in the paths that the store calls or serves.
   [new RegExp(String.raw`/guest-carts/([^/?#\s"'<>\\]+)`, "dgim"), REDACTED],
 ];

@@ -1,4 +1,4 @@
-.PHONY: postgres-config-test
+.PHONY: postgres-config-test pg-top
 
 CI_AFTER_E2E += postgres-config-test
 
@@ -10,3 +10,13 @@ CI_AFTER_E2E += postgres-config-test
 # (class 22) to a file, for the log corpus of the masking test (infra/k8s/tests/log-corpus/postgres.log).
 postgres-config-test:
 	sh infra/postgres/test-config.sh
+
+# The most expensive statements of the local Postgres since the last reset of pg_stat_statements (infra/postgres/top-statements.sql):
+# `make pg-top [PG_TOP=20]`; `make pg-top RESET=1` sets the statistics to zero. The cluster: make -C infra/k8s pg-top.
+PG_TOP ?= 20
+pg-top:
+	@if [ "$(RESET)" = 1 ]; then \
+	  docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -U postgres -d postgres -c 'SELECT pg_stat_statements_reset()' >/dev/null && echo "pg-top: reset"; \
+	else \
+	  docker compose exec -T postgres psql -X -q -v ON_ERROR_STOP=1 -v top=$(PG_TOP) -U postgres -d postgres < infra/postgres/top-statements.sql; \
+	fi

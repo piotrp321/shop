@@ -2667,7 +2667,7 @@ export interface operations {
             query?: {
                 /** @description Category id (UUID). */
                 category?: string;
-                /** @description Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection, missing Polish characters and small typos are tolerated. */
+                /** @description Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection and missing Polish characters are tolerated; small typos only when the phrase matches no product exactly (in the category, whatever the other filters). */
                 q?: string;
                 /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes. */
                 option?: string[];
@@ -2726,9 +2726,11 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The search service is unavailable, or a token was sent and the keys of its issuer cannot be fetched (problem details without technical details). */
+            /** @description The search service is unavailable or busy (problem details with a `detail` for the client and `Retry-After`), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
+                    /** @description Seconds to wait before the next attempt (only when the search is unavailable or busy). */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

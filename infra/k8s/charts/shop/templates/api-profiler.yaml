@@ -1,0 +1,87 @@
+{{- /*
+The diagnostic API (docs/features/performance-program/plan.md, "Proces"): the image profiler of the same revision (the code of
+api with the Symfony Profiler and SPX, APP_ENV=profiler) on the databases and services of the shop, for single requests that
+someone profiles on demand. It serves no traffic of the shop: no Service, no Ingress, and the NetworkPolicy below lets no pod in
+while the shop is open (the policy shop-closed of a closed shop lets every pod of the namespace in, and the node is let in always),
+so the API, the Symfony Profiler and SPX answer only the pod itself, /health aside (DIAGNOSTIC_FROM in Caddy, the address check of
+SPX): the way in is kubectl port-forward (make -C infra/k8s profiler-forward), which arrives as 127.0.0.1. No replicas by
+default: make -C infra/k8s profiler ON=1 starts one and ON=0 stops it; Argo CD leaves the replicas to the cluster (ignoreDifferences
+in argocd/apps/shop.yaml), so a deployment does not stop a running one. No worker, no migration, no CronJob: it waits for the
+migrations of its revision like api and only answers requests. The profiles (they hold the headers of the requests, the bearer
+tokens included, and the serialized responses with personal data; the environment of the process with the secrets of the shop is
+taken out of them by the API, ProfiledRequestWithoutEnvironment) are on a volume of their own and kept 48 h, also while the pod is
+stopped: make profiler ON=1 and ON=0 delete the older ones, CLEAN=1 all of them. The heavy collectors run only for a request with the query parameter _profile (or the SPX cookie), and the pod never
+takes traffic of a measurement, so they do not touch the results.
+*/ -}}
+{{- define "shop.apiProfiler.container" -}}
+imagePullPolicy: {{ .Values.image.pullPolicy }}
+env:
+  {{- regexReplaceAll "- name: APP_ENV\n  value: prod" (include "shop.apiEnv" .) "- name: APP_ENV\n  value: profiler" | nindent 2 }}
+  - name: PROFILER_DIR
+    value: /var/profiler/symfony
+  # The Symfony Profiler answers only the pod itself (a port-forward), apps/api/docker/frankenphp/Caddyfile.
+  - name: DIAGNOSTIC_FROM
+    value: "127.0.0.1/8 ::1"
+  {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}
+ports:
+  - name: http
+    containerPort: 80
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 80
+  periodSeconds: 5
+  timeoutSeconds: 5
+  failureThreshold: 20
+volumeMounts:
+  - name: profiles
+    mountPath: /var/profiler
+{{- end }}
+{{- define "shop.apiProfiler.init" -}}
+{{ include "shop.api.waitMigrations" . }}
+- name: profiles-dirs
+  image: {{ .Values.images.alpine }}
+  command: ["mkdir", "-p", "/var/profiler/symfony", "/var/profiler/spx"]
+  volumeMounts:
+    - name: profiles
+      mountPath: /var/profiler
+  resources:
+    {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 4 }}
+{{- end }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: api-profiler-profiles
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "api-profiler") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "1" | nindent 4 }}
+    # Bound by the first pod that uses it (local-path); until then Pending, which the health check of Argo CD accepts.
+    shop/bound-by-first-pod: "true"
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: {{ .Values.storage.className }}
+  resources:
+    requests:
+      storage: {{ .Values.storage.profiler }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: api-profiler-no-ingress
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "api-profiler") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "1" | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "shop.selector" (dict "root" . "name" "api-profiler") | nindent 6 }}
+  policyTypes: ["Ingress"]
+  ingress: []
+---
+{{ include "shop.deployment" (dict "root" . "name" "api-profiler" "resources" "apiProfiler" "replicas" "0" "recreate" true "wave" "1"
+  "image" (include "shop.appImage" (dict "root" . "app" "profiler"))
+  "initContainers" (include "shop.apiProfiler.init" .)
+  "container" (include "shop.apiProfiler.container" .)
+  "volumes" "- name: profiles\n  persistentVolumeClaim:\n    claimName: api-profiler-profiles") }}

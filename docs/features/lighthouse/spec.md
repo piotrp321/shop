@@ -116,7 +116,7 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 
 - **Skrypt median:** `node --test` w obrazie `e2e` (`make e2e-check`), na spreparowanych `manifest.json` i plikach lhr.
 - **Cel i skrypt pomiaru:** komendy z kryteriów 1, 3, 4 i 5 na lokalnym stosie, na ścieżce poprawnej i ścieżkach
-  błędu. Stos AO startuje w trybie `dev` (`.ao/setup`), więc przed pomiarem trzeba uruchomić
+  błędu. Stos uruchomiony zwykłym `make up` startuje w trybie `dev`, więc przed pomiarem trzeba uruchomić
   `STORE_MODE=production make up` (pełny `next build`) i `make seed`.
 - **CI:** job `e2e` (kryterium 7); `actionlint` w `make check` sprawdza workflow.
 
@@ -127,7 +127,7 @@ i `entrypoint.sh`, a nie od `e2e/lighthouse`.
 - Throttling symulowany na runnerze CI nie odpowiada prawdziwemu telefonowi; mediany są wartością wyjściową dla #290,
   nie dowodem spełnienia Core Web Vitals.
 - Pomiar nie biegnie w PR: regresję wyniku SEO widać dopiero przed wdrożeniem albo przy ręcznym uruchomieniu
-  (`docs/features/ci-duration/spec.md`, D12). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
+  (`docs/features/ci/spec.md`, „Zestawy poza standardowym CI”). Obraz `e2e` zawiera `@lhci/cli`. Limit joba `store checks` to 30 min.
 - Zmiana danych demo (kategoria albo produkt z D6) albo test E2E, który zacznie zmieniać te dane, psuje albo
   zniekształca pomiar; rozgrzewka wykrywa brak strony (kod 1), ale nie zmianę zawartości.
 - Pomiar idzie przez przekierowanie socat w kontenerze, bez Varnisha przed sklepem (jak w compose); w produkcji

@@ -11,14 +11,12 @@ use App\Cart\Application\Port\VariantLabel;
 use App\Cart\Application\Port\VariantSummary;
 use App\Cart\Domain\ProductId;
 use App\Cart\Domain\VariantId;
-use App\Cart\Infrastructure\QueryBusFailure;
 use App\Catalog\Application\Query\GetVariantSummaries;
 use App\Catalog\Application\Query\ListProductVariants;
 use App\Catalog\Application\Query\ProductVariantList;
 use App\Catalog\Application\Query\VariantOption;
 use App\Catalog\Application\Query\VariantSummary as CatalogVariantSummary;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -81,11 +79,7 @@ final class QueryBusProductCatalog implements ProductCatalog
      */
     private function ask(object $query): array
     {
-        try {
-            $result = $this->handle($query);
-        } catch (HandlerFailedException $failure) {
-            throw QueryBusFailure::cause($failure);
-        }
+        $result = $this->handle($query);
         \assert(\is_array($result));
 
         return $result;

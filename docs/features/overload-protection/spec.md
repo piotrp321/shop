@@ -163,10 +163,17 @@ płatności demo.
 
 ### R2. API: odpowiedź i zdarzenia (D5)
 
-- `SearchUnavailable` → 503 z `Retry-After: 5` i problemem bez szczegółów technicznych. OpenAPI i klienci TS bez
-  zmian.
-- Ten 503 nie trafia do Sentry przy każdym żądaniu. W logu powstaje zdarzenie `search_unavailable` z przyczyną:
-  `timeout`, `connection`, `rejected` (429 Elasticsearcha), `no_slot` (R1) albo `error`. Pozostałe 5xx bez zmian.
+- `SearchUnavailable` listingu → 503 z `Retry-After: 5` i problemem z polskim `detail` („Lista produktów jest chwilowo
+  niedostępna. Spróbuj ponownie za chwilę.”), bez szczegółów technicznych. OpenAPI opisuje nagłówek `Retry-After`
+  odpowiedzi 503; kształt odpowiedzi i klienci TS bez zmian.
+- Ten 503 nie trafia do Sentry: wyjątki `TryAgainLater` (także 503 miejsc awaryjnych panelu) nie są zgłaszane. W logu
+  powstaje zdarzenie `search_unavailable` (`surface` `listing`) z przyczyną: `timeout`, `connection`, `rejected`
+  (429 Elasticsearcha), `unavailable` albo `no_slot` (R1). Lista panelu (`surface` `admin_products`) ma też
+  `outdated_index` i `error`. Pozostałe 5xx bez zmian (trwały błąd indeksu listingu: 500 i zdarzenie Sentry).
+- Zdarzenie `search_unavailable` (listing i lista panelu, która wróciła do bazy z odpowiedzią 200) ma własny kanał logu
+  `search_availability`, w `prod` zapisywany zawsze, poza buforem `fingers_crossed`. Framework loguje wyjątek
+  `TryAgainLater` na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
+  odrzuconym żądaniem.
 
 ### R2a. Limit czasu Redisa limiterów (D15)
 
@@ -180,9 +187,13 @@ płatności demo.
 
 ### R3. Sklep (D4, D7)
 
-- Odczyty przez `API_CATALOG_URL` mają limit czasu (`AbortSignal.timeout`, kandydat 5 s), bez ponowień.
+- Odczyty stron przez `API_CATALOG_URL` (lista, oferty, drzewo, przekierowanie kategorii, produkt) mają limit czasu
+  5 s na żądanie (`AbortSignal.timeout` w kliencie API), bez ponowień. Mapa strony go nie ma: czyta ją robot, mapa jest
+  cała albo 503, a jej duże strony nie mieszczą się w budżecie strony.
 - Zapisy i odczyty BFF przez `API_INTERNAL_URL` są bez limitu po stronie sklepu.
-- Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
+- Gdy lista jest nieosiągalna (5xx, 429, limit czasu, sieć, odpowiedź 200, której treść nie jest stroną produktów
+  z kontraktu OpenAPI w polach, które listing renderuje: liczby strony, produkty ze zdjęciem albo `null`, fasety
+  kategorii, opcji, ceny i dostępności) na `/`, `/c/...` i `/szukaj`, `loadCatalog` zwraca
   `unavailable` zamiast wyjątku. Strona wtedy:
   - renderuje nagłówek, nazwę i ścieżkę kategorii (gdy drzewo jest dostępne);
   - pokazuje w `aria-live` komunikat „Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.”;
@@ -191,15 +202,21 @@ płatności demo.
   - ma status 200 (eksp. 5), bez `noindex`, z metadanymi z nazwą kategorii;
   - mieści się na ekranie 375 px;
   - jest dynamiczna, więc nie trafia do cache.
-- Znacznik dla pomiarów: `data-catalog-state` równe `ok` albo `unavailable` na elemencie listingu.
+- Znacznik dla pomiarów na elemencie listingu, `data-catalog-state`: `ok` (lista z ofertami), `degraded` (`read_failed`:
+  brak ofert albo oferty niezgodnej z kontraktem dla choć jednego produktu strony, bo API odpowiada jedną ofertą na
+  każdy żądany produkt; produkty z poprawną ofertą ją pokazują, reszta jest bez ceny, poziomu i przycisku) albo `unavailable`.
+  Odpowiedź zdegradowana nie jest sukcesem pomiaru (zasada 8 programu PERF).
 - Błąd drzewa kategorii i strony produktu bez zmian.
 
 ### R4. Miejsca dla drogich zapytań panelu (D11)
 
 - Lista zamówień i lista klientów z frazą (strona i licznik pierwszej strony), czyli trasy `http_long`, wykonują
-  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2).
-- Brak miejsca daje 503 z `Retry-After` i problemem po polsku. Panel pokazuje komunikat o chwilowym przeciążeniu
-  z ponowieniem, na liście i w filtrze, w `aria-live`.
+  zapytanie w jednym z A miejsc poda, bez czekania, tym samym mechanizmem `flock` co R1 (kandydat A = 2). Fraza to każde
+  `q` (numer, e-mail albo fragment); w miejscu biegnie osobno strona i osobno licznik pierwszej strony. A to
+  `PANEL_QUERY_SLOTS` (compose i chart, `search.panelQuerySlots`), pliki `panel-<i>.lock` w katalogu miejsc R1.
+- Brak miejsca daje 503 z `Retry-After: 5` i problemem po polsku („Lista jest chwilowo przeciążona. Spróbuj ponownie
+  za chwilę.”), bez zdarzenia Sentry. Panel pokazuje ten sam komunikat przy każdym 503 list zamówień, klientów
+  i produktów, w komunikacie błędu listy (`role="alert"`) z przyciskiem „Spróbuj ponownie”, także po zmianie filtra.
 - Miejsce trzyma wykonanie PHP, więc przerwanie żądania przez panel go nie zwalnia przedwcześnie.
 - `flock` nie zależy od połączenia PDO, więc trwałe połączenia (PERF-4) go nie dotyczą. `PostgresFallbackSlots`
   przenosi na blokadę transakcyjną PERF-4 we własnym PR; epik ich nie zmienia.
@@ -238,6 +255,24 @@ płatności demo.
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
+- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m (w `prod` dwie repliki po 200m),
+  `store-checkout` 100m. Scenariusz wdrożenia
+  fali 1 w teście budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) ma dziś równo 8 vCPU węzła,
+  więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
+  request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
+- **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest
+  w Redisie cache (`docs/features/product-page/spec.md`, „Cache ISR”), więc rewalidacja usuwa wpis także dla innych
+  replik i dla `store-checkout`. Jedyna strona ISR na `store-checkout` to `/cart` (menu z drzewa kategorii,
+  `revalidate = 60`): pierwsze wejście ją renderuje, a strona starsza niż minuta jest podawana od razu i renderowana
+  ponownie w tle. HTML z buildu nie ma menu, więc menu pojawia się
+  wkrótce po starcie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne.
+- **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
+  `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
+  z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.
+- **Compose.** Usługa `store-checkout` startuje tylko z profilem `checkout` i tylko przy `STORE_MODE=production`:
+  uruchamia `next start` na buildzie `store` (dwa `next dev` albo `next build` na jednym `.next` nadpisywałyby się), bez
+  portu na hoście. Compose nie ma routera, więc przeglądarka i E2E używają `store`; skrypty k6 kierują trasy kasy pod
+  `CHECKOUT_URL` (`http://store-checkout:3000`) według tej samej listy ścieżek co ingress.
 - **Pliki statyczne przy wdrożeniu.**
   - Nazwy paczek `/_next/static` zawierają skrót treści, a każdy pod ma tylko paczki swojej budowy.
   - Dziś, przy jednym Deploymencie (`maxSurge: 1`), stary i nowy pod są przez chwilę w tej samej usłudze. Strona
@@ -254,11 +289,13 @@ płatności demo.
 - Jedno zdarzenie w logu (JSON, stała nazwa, przyczyna, ścieżka bez zapytania) na przypadek, w istniejących logach
   w Loki:
   - `search_unavailable` (R2) z przyczyną, także `no_slot`;
-  - odmowa miejsca panelu;
-  - w sklepie `catalog_degraded` z rodzajem `unavailable` albo `read_failed` i przyczyną.
+  - odmowa miejsca panelu: `panel_query_refused` z listą (`orders`, `customers`) i przyczyną `no_slot`, we własnym
+    kanale `panel_availability`, w `prod` zapisywanym zawsze, poza buforem `fingers_crossed`;
+  - w sklepie `catalog_degraded` z rodzajem `unavailable` (listing bez produktów) albo `read_failed` (lista bez ofert),
+    przyczyną (`timeout`, `network`, `body`, `status_<kod>`) i ścieżką endpointu API (`endpoint`).
 - Zapytania LogQL w runbooku, w części „Eksploatacja”.
-- Alert `CatalogDegraded` (warning): zdarzenia powyżej progu przez 5 min. Reguła idzie istniejącą synchronizacją;
-  jeśli ta nie przyjmie LogQL, licznik w potoku Alloy i reguła w `00-alerts.yaml`.
+- Alert `CatalogDegraded` (warning, zdarzenia powyżej progu przez 5 min) jest poza tym epikiem (#1034): synchronizacja
+  reguł przyjmuje tylko PromQL, a licznik zdarzeń z logów w Alloy da się sprawdzić dopiero na serwerze.
 
 ### Odrzucone po pomiarach i przeglądzie
 
@@ -365,7 +402,7 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
   - render strony i znacznik;
   - limit czasu tylko dla `API_CATALOG_URL`.
 - Panel: komunikat przeciążenia w `aria-live` i ponowienie.
-- Chart: reguły Traefika `store-checkout` (render i test szablonu), reguła `CatalogDegraded`.
+- Chart: reguły Traefika `store-checkout` (render i test szablonu).
 
 ## Ryzyka
 
@@ -389,5 +426,5 @@ nieważną kasą przez limiter sklepu, dwa z zabitym procesem).
 - komentarze `Caddyfile`;
 - `docs/features/admin-queries/spec.md` (miejsca panelu);
 - `apps/store/CLAUDE.md` i `infra/k8s/CLAUDE.md`, jeśli zasada o jednym procesie sklepu w nich jest;
-- runbook `infra/k8s/README.md` (alert, zapytania);
-- `docs/features/performance-program/plan.md` („Status”).
+- runbook `infra/k8s/README.md` (zapytania);
+- `docs/features/performance-program/plan.md` („Backlog”).

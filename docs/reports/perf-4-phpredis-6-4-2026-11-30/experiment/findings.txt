@@ -1,0 +1,17 @@
+#992 experiment 2026-11-30 16:13-16:40 (Polish time), image perf4b-api-prod:ca64acce (FrankenPHP 1.13.6 classic, PHP 8.5 ZTS, phpredis 6.3.0)
+- persistent=1 in DSN (Symfony pconnect): new Redis connection on EVERY request; 3 healthy runs each 28232 new conns (= whole ephemeral range) then failures; 1 thread: client id differs every request.
+- raw Redis::pconnect and pooling_enabled=0: same, new client each request.
+- cause: phpredis 6.3.0 redis.c:553-557 `#ifdef ZTS persistent = 0;` (FrankenPHP needs ZTS).
+- PHP persistent stream (STREAM_CLIENT_PERSISTENT, as Predis uses): same Redis client id 25 for 4 requests of one thread -> per-thread connection possible without phpredis.
+- non-lazy shared connection, refused Redis, persistent PDO: 3 x ~750k-816k attempts, 0 zend_mm_heap, container running; positive control lazy pair: exit 133 zend_mm_heap after ~3.7k requests.
+- stale: phpredis not persistent, so no carry-over (use/die/use all ok, different client ids).
+
+phpredis 6.4.0RC1 (PECL, tag 2026-11-23 a807c0bc, ZTS block removed), isolated image perf4b-api-redis640:rc1 (scratchpad/e640/Dockerfile), 16:34-16:52:
+- persistence: same Redis client id across requests of one thread (raw pconnect and Symfony persistent=1).
+- healthy N=32 persistent: 17 new conns per 60 s run (16 threads + redis-cli), 7456 and 7848 req/s, all ok; non-persistent same image 3280 req/s, 28232 conns then failures.
+- Z11 control (lazy pair, refused Redis, persistent PDO): 3 x 90 s, 584k/719k/797k requests, 0 zend_mm_heap (6.3.0: exit 133 after ~3.7k).
+- refused, non-lazy shared persistent: 3 x 90 s, 687k-791k, 0 crashes.
+- stale: read timeout mid BLPOP -> next request gets a new connection, correct value (no stale). fatal mid-call: same connection, correct value.
+- restart Redis at 20 s: 259 failed (fail open) of 377k, back to 17 clients. pause 10 s: 149 failed, 177 new conns, back to 17 clients.
+- caveat: a reused pooled connection keeps the read_timeout of the DSN that created it (different DSN read_timeout ignored).
+- not done: iptables DROP timeout, long run memory, P1/P9/P10/P11 on the real API.

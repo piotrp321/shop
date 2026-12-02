@@ -9,7 +9,6 @@ use App\Pricing\Application\Query\GetDiscountCode;
 use App\Pricing\UI\Http\Promotion\PromotionResponder;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -31,7 +30,7 @@ final class DiscountCodeResponder
     }
 
     /**
-     * @throws HandlerFailedException of DiscountCodeNotFound (a 404) for an unknown code, also an id that is no UUID
+     * @throws \App\Pricing\Domain\DiscountCode\DiscountCodeNotFound (a 404) for an unknown code, also an id that is no UUID
      */
     public function find(string $id): DiscountCodeView
     {

@@ -164,7 +164,6 @@ class RateLimitCheckTest(unittest.TestCase):
             purge = containers(by_logical(case, "CronJob")["cart-purge-expired"])[0]
             self.assertEqual(api["image"], container["image"], case)
             self.assertEqual(purge["env"], container["env"], case)
-            self.assertEqual(purge["envFrom"], container["envFrom"], case)
             # A check (resources.check), smaller than a Job that changes data (resources.job, cart-purge-expired).
             queue = containers(by_logical(case, "CronJob")["queue-check"])[0]
             self.assertEqual(queue["resources"], container["resources"], case)
@@ -222,7 +221,6 @@ class SitemapCutCronJobTest(unittest.TestCase):
             container = containers(self.cron(case))[0]
             self.assertEqual(api["image"], container["image"], case)
             self.assertEqual(purge["env"], container["env"], case)
-            self.assertEqual(purge["envFrom"], container["envFrom"], case)
             self.assertEqual(purge["resources"], container["resources"], case)
             self.assertEqual("sitemap-cut", container["name"], case)
         self.assertTrue(containers(self.cron("prod"))[0]["image"].endswith(f":{REVISION}@{DIGESTS['api']}"))
@@ -292,7 +290,6 @@ class MessagingCronJobsTest(unittest.TestCase):
                 container = containers(self.cron(case, name))[0]
                 self.assertEqual(api["image"], container["image"], f"{case} {name}")
                 self.assertEqual(purge["env"], container["env"], f"{case} {name}")
-                self.assertEqual(purge["envFrom"], container["envFrom"], f"{case} {name}")
                 # queue-check only checks (resources.check, as rate-limit-check), the others change data (resources.job).
                 expected = containers(by_logical(case, "CronJob")["rate-limit-check"])[0] if name == "queue-check" else purge
                 self.assertEqual(expected["resources"], container["resources"], f"{case} {name}")

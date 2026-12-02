@@ -92,7 +92,8 @@ case "$1" in
             for job in ${STUB_JOBS:-a=1 b=1 c=1 d=1 e=1 f=1}; do
               case "$*" in *metadata.name*) printf '%s\n' "$job" ;; *) printf '%s\n' "${job#*=}" ;; esac
             done ;;
-          *"get deployments"*) printf '1 1 1 1 1 1\n' ;;
+          # name generation observedGeneration spec status updated ready available; api-profiler has no replicas, so no counters.
+          *"get deployments"*) printf 'api 1 1 1 1 1 1 1\napi-profiler 1 1 0    \n' ;;
           *"get statefulsets"*) printf '1 1\n' ;;
           *"get service traefik"*) printf '30080' ;;
           *"exec statefulset/postgres"*"UPDATE "*)

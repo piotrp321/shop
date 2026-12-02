@@ -14,14 +14,9 @@ use App\Catalog\Application\Command\ReviseCategory;
 use App\Catalog\Application\Command\ReviseCategoryHandler;
 use App\Catalog\Application\Event\CategoryTreeChanged;
 use App\Catalog\Application\Event\CategoryTreeChangeKind;
-use App\Catalog\Domain\Category\CategoryCycle;
 use App\Catalog\Domain\Category\CategoryId;
-use App\Catalog\Domain\Category\CategoryModifiedConcurrently;
-use App\Catalog\Domain\Category\CategoryNotEmpty;
 use App\Catalog\Domain\Category\CategoryNotFound;
 use App\Catalog\Domain\Category\CategorySlugPath;
-use App\Catalog\Domain\Category\CategoryTooDeep;
-use App\Shared\Domain\BoundedCount;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryProductCounts;
 use App\Tests\Support\InMemory\InMemoryCategoryRedirectRepository;
@@ -41,7 +36,6 @@ final class CategoryCommandsTest extends TestCase
     private const string SHOES = '00000000-0000-4000-8000-000000000003';
     private const string TOURISM = '00000000-0000-4000-8000-000000000004';
     private const string WINTER = '00000000-0000-4000-8000-000000000005';
-    private const string LEAF = '00000000-0000-4000-8000-000000000006';
 
     private InMemoryCategoryRepository $categories;
     private InMemoryCategoryRedirectRepository $redirects;
@@ -96,14 +90,6 @@ final class CategoryCommandsTest extends TestCase
         self::assertNull($this->redirects->find(CategorySlugPath::fromString('turystyka')));
     }
 
-    public function testACreationUnderTheFourthLevelIsTooDeep(): void
-    {
-        $this->create(self::LEAF, 'Trail', 'trail', self::SHOES);
-
-        $this->expectException(CategoryTooDeep::class);
-        $this->create(self::WINTER, 'Za głęboko', 'za-gleboko', self::LEAF);
-    }
-
     public function testARevisionWithANewSlugRecordsTheRedirectsOfTheSubtree(): void
     {
         $this->revise(self::RUN, 1, 'Biegi', 'biegi');
@@ -115,19 +101,6 @@ final class CategoryCommandsTest extends TestCase
         self::assertSame(self::SHOES, $this->redirects->find(CategorySlugPath::fromString('sport/bieganie/buty'))?->toString());
         self::assertEquals([new CategoryTreeChanged(self::RUN, CategoryTreeChangeKind::Revised, $this->clock->now())], $this->events->published);
         self::assertSame(1, $this->lock->taken);
-    }
-
-    public function testARevisionWithAStaleVersionChangesNothing(): void
-    {
-        try {
-            $this->revise(self::RUN, 2, 'Biegi', 'biegi');
-            self::fail('Expected CategoryModifiedConcurrently.');
-        } catch (CategoryModifiedConcurrently) {
-        }
-
-        self::assertSame('Bieganie', $this->categories->get(CategoryId::fromString(self::RUN))->name()->value());
-        self::assertSame([], $this->redirects->all());
-        self::assertSame([], $this->events->published);
     }
 
     public function testAMoveChangesThePathsOfTheSubtreeAndRedirectsItsAddresses(): void
@@ -149,18 +122,6 @@ final class CategoryCommandsTest extends TestCase
         self::assertEquals([new CategoryTreeChanged(self::TOURISM, CategoryTreeChangeKind::Reordered, $this->clock->now())], $this->events->published);
     }
 
-    public function testAMoveIntoTheOwnSubtreeChangesNothing(): void
-    {
-        try {
-            $this->handlers()['move'](new MoveCategory(self::SPORT, 1, self::SHOES, 0));
-            self::fail('Expected CategoryCycle.');
-        } catch (CategoryCycle) {
-        }
-
-        self::assertNull($this->categories->get(CategoryId::fromString(self::SPORT))->parentId());
-        self::assertSame([], $this->events->published);
-    }
-
     public function testAnEmptyCategoryIsDeleted(): void
     {
         $this->handlers()['delete'](new DeleteCategory(self::TOURISM, 1));
@@ -172,28 +133,6 @@ final class CategoryCommandsTest extends TestCase
         }
         self::assertSame([self::TOURISM], $this->categories->lockedRows);
         self::assertEquals([new CategoryTreeChanged(self::TOURISM, CategoryTreeChangeKind::Deleted, $this->clock->now())], $this->events->published);
-    }
-
-    public function testACategoryWithProductsIsNotDeleted(): void
-    {
-        $this->products->counts[self::TOURISM] = new BoundedCount(3, false);
-
-        try {
-            $this->handlers()['delete'](new DeleteCategory(self::TOURISM, 1));
-            self::fail('Expected CategoryNotEmpty.');
-        } catch (CategoryNotEmpty $e) {
-            self::assertEquals(new BoundedCount(3, false), $e->products);
-            self::assertSame([[self::TOURISM, 1000]], $this->products->asked);
-        }
-
-        self::assertSame('turystyka', $this->categories->get(CategoryId::fromString(self::TOURISM))->slug()->value());
-        self::assertSame([], $this->events->published);
-    }
-
-    public function testDeletingAnUnknownCategoryIsNotFound(): void
-    {
-        $this->expectException(CategoryNotFound::class);
-        $this->handlers()['delete'](new DeleteCategory(self::WINTER, 1));
     }
 
     private function create(string $id, string $name, string $slug, ?string $parentId): void

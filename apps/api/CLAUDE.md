@@ -346,7 +346,9 @@ publicznej, wejścia albo limitów.
   mapowanie jest w `Shared\Infrastructure\Http`: jedyne `ExceptionStatus::of()`, z którego biorą status
   `ProblemDetailsSubscriber` i zgłaszanie błędów do Sentry. Komunikat bez danych wewnętrznych i wejścia użytkownika
   (dotyczy też komunikatów naruszeń własnych constraintów). Wyjątki frameworka dostają stały ogólny opis.
-  Subscriber rozpakowuje tylko `HandlerFailedException` z jednym wyjątkiem, `previous` poza tym ignoruje.
+  Szyny mają `unwrap_exceptions: true`: dispatch z aplikacji rzuca wyjątek handlera, nie `HandlerFailedException`
+  (worker nadal dostaje `HandlerFailedException`, na którym opierają się ponowienia i `failed`). `HandlerFailedException`
+  z kilkoma wyjątkami jest 500. Subscriber nie rozpakowuje niczego, `previous` poza tym ignoruje.
 - Operacje nieidempotentne (złożenie zamówienia, rozpoczęcie płatności, przyjęcie magazynowe) wymagają nagłówka
   `Idempotency-Key`. Brak albo zły format klucza to 400 z naruszeniem nagłówka. Dostęp do zasobu jest sprawdzany przed
   powtórzeniem: sam klucz nigdy nie zwraca zasobu (bez dostępu 404 jak nieznany). Powtórzenie z tym samym kluczem i tą
@@ -360,7 +362,15 @@ publicznej, wejścia albo limitów.
   domyślną wartością `RateLimit::ROUTE_DEFAULT`, a klucz `RateLimit::KEY_ROUTE_DEFAULT`; nowa trasa z limitem ma 429
   w OpenAPI. Redis niedostępny: żądanie przechodzi bez limitu (fail open, D7). Adres klienta bierze wyłącznie
   `ClientIp::of(Request)`.
+  Blokady i liczniki mają jedno trwałe połączenie bez `lazy` (`rate_limiter.redis_connection`, jedno na wątek
+  FrankenPHP; `docs/features/api-runtime/spec.md`, R4). Nowe użycie Redisa w API bierze tę usługę albo ten sam DSN
+  (`rate_limiter.redis_dsn`), nigdy własny DSN trwały z innymi timeoutami: połączenie wzięte z puli phpredis ma
+  timeouty DSN, który je otworzył.
   Kontener testów ma `APP_DEBUG=0`, więc po zmianie konfiguracji lokalnie usuń `var/cache/test*`.
+- Żądanie HTTP ma trwałe połączenie PostgreSQL wątku FrankenPHP (`docs/features/api-runtime/spec.md`, R1–R3): kod
+  ścieżki HTTP nie zostawia stanu sesji (`SET` bez `LOCAL`, blokada doradcza sesji, tabela tymczasowa) i bierze blokady
+  doradcze transakcji (`pg_*_xact_lock`), nie sesji z `finally`. Reset `DISCARD ALL` przy zestawieniu jest drugą linią
+  obrony, nie zwolnieniem blokady: działa dopiero przy następnym żądaniu tego wątku.
 - Każda nowa publiczna trasa zapisu bez logowania dostaje limiter (`RateLimit::ROUTE_DEFAULT`, wartości `prod`, `dev` i `test`) i test prób obejścia.
 - Nagłówki bezpieczeństwa API ustawia `SecurityHeadersSubscriber` na każdej odpowiedzi; HSTS należy do ingressu
   (`docs/features/hardening/spec.md`, D10).
@@ -398,14 +408,14 @@ publicznej, wejścia albo limitów.
   Odpowiedzi API zwracają gotowe adresy, fronty niczego nie podpisują.
 - E-maile idą przez Symfony Mailer synchronicznie, bez Messengera: `framework.mailer.message_bus: false` (inaczej
   `MailerInterface::send()` wysłałby `SendEmailMessage` na domyślną szynę `command.bus`, a błąd SMTP nie wróciłby do
-  handlera i nie uruchomił ponowień transportu `events`). Opcja `timeout` DSN SMTP (`SmtpTimeoutTransportFactory`)
+  handlera i nie uruchomił ponowień transportu `events`). Opcja `timeout` DSN SMTP (natywna w Symfony Mailer)
   ogranicza każde połączenie, odczyt i zapis gniazda, więc wysyłka kończy się dużo przed końcem lease wysyłki
   (`SmtpTimeoutWithinTheLeaseTest`). Handler e-maila zamówienia wysyła przez `NotificationSender::sendOnce` (jeden
   e-mail na zdarzenie; `docs/features/order-management/spec.md`).
 - Logi przez Monolog w JSON. Correlation ID: `docs/features/hardening/spec.md` (D9); źródłem prawdy jest kod w `src/Shared/Infrastructure/Observability`.
 - Sentry (`docs/features/sentry/spec.md`, `config/packages/sentry.yaml`):
   - Jeden kanał na źródło, jeden błąd to jedno zdarzenie: HTTP zgłasza `ServerErrorReporter` tylko dla statusu ≥ 500
-    z `ExceptionStatus`, konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
+    z `ExceptionStatus` i nigdy `TryAgainLater` (503 z `Retry-After`; przyczyna jest zdarzeniem w logu), konsolę listener konsoli bundla, workera listener Messengera bundla tylko po ostatniej próbie,
     jawne logi aplikacji od `error` handler `sentry` w `monolog.yaml`. Nowe zgłaszanie do Sentry idzie jednym z tych
     kanałów, nie obok.
   - Nowy format danych klienta w logach albo wyjątkach wymaga wzorca w `SentryEventFilter::MASKS` i w Alloy

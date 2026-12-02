@@ -92,7 +92,7 @@ błędem, gdy zmiana opisuje sposób przejścia.
 
 Zmianę w płatnościach, zamówieniach, cenach, stanach magazynowych, uprawnieniach, współbieżności albo masowych
 operacjach na danych oddaj dodatkowo agentowi `verifier` z modelem `opus`. W zleceniu: wymagania, zakres diffu
-(`main...<gałąź>`), katalog i adresy stosu. Bez własnych założeń, uzasadnień i oczekiwanych wyników.
+(`develop...<gałąź>`), katalog i adresy stosu. Bez własnych założeń, uzasadnień i oczekiwanych wyników.
 
 `verifier` nie ma narzędzi edycji, ale ma Bash, a Claude Code nie daje technicznej blokady zapisu dla subagenta,
 który uruchamia Dockera. Dlatego zlecaj weryfikację na zacommitowanym stanie: `git status --porcelain` jest pusty

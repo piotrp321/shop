@@ -13,9 +13,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
 - **Stos nie wstaje.** `make ps` (stan i health check każdej usługi; health checki są w `infra/docker-compose.yml`),
   potem `docker compose logs --tail=200 <usługa>`. `make up` startuje usługi po kolei: `rabbitmq-init` jednorazowo,
   `make -C apps/api init`, na końcu workery; komunikat pokazuje, który krok padł. API jest zdrowe, gdy `/health` ma
-  `"status":"ok"`. Stos z `.ao/setup` zapisuje po błędzie `docker compose ps -a` i logi usług do `AO_SETUP_DIAG_DIR`
-  (domyślnie `~/.local/state/ao-setup`), bo `teardown` je kasuje (`docs/adr/agentic-software-house.md`, „Stosy
-  równoległej pracy”).
+  `"status":"ok"`.
 - **Żądanie API daje 5xx albo dziwny 4xx.** Każda odpowiedź, którą wytworzył PHP, ma `X-Correlation-ID` (także 4xx,
   429 i błąd). Odpowiedź serwera przed PHP go nie ma, np. 413 za dużej treści z Caddy
   (`apps/api/docker/frankenphp/Caddyfile`, `handle_errors`): brak nagłówka znaczy, że żądanie nie doszło do aplikacji
@@ -34,7 +32,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   wiadomość: `<id> -vv`). Ekran panelu „Stan systemu” (`/system`) pokazuje, które kolejki stoją; RabbitMQ ma konsolę
   zarządzania na `RABBITMQ_MANAGEMENT_PORT`, e-maile są w Mailpicie (`MAILPIT_PORT`).
 - **Sklep pokazuje stare dane.** Ustal warstwę: odczyty katalogu idą przez Varnish (TTL z `Cache-Control` API), strona
-  produktu w `STORE_MODE=production` ma cache ISR w pamięci procesu, `next dev` renderuje przy każdym żądaniu
+  produktu w `STORE_MODE=production` ma cache ISR w Redisie cache (`redis-cache`, wspólny dla replik), `next dev` renderuje przy każdym żądaniu
   (skill `store-caching`). Zmiana zapisana z pominięciem API nie unieważnia cache:
   `docker compose exec api bin/console storefront:cache:purge-all` czyści Varnish i sklep. Rozjazd indeksu z bazą:
   `catalog:reindex`.
@@ -47,6 +45,11 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   check` biegnie w CI tylko przy zmianach z listy w głównym `CLAUDE.md` („Sposób pracy”). Czerwony `e2e shard 4` może
   pochodzić z `make ci-after-e2e`, nie z testu Playwrighta (`e2e/CLAUDE.md`, „CI”): cele tej listy wypisuje
   `grep -n CI_AFTER_E2E make/*.mk`, a log części mówi, który z nich padł („ci-after-e2e: failed: …”).
+  Poziomy: PR do `develop` ma tylko `quick`; `checks` i `e2e` biegną w PR kandydata `promote/*` i hotfixu do `main`.
+  Czerwony kandydat: nie poprawia się go na miejscu, tylko przez PR do `develop` i nowego kandydata
+  (`docs/features/ci/spec.md`, „Czerwony kandydat”). Test, który przeszedł po ponowieniu, nie jest nieszkodliwy:
+  zgłoszenie z etykietą `flaky`, a gdy dotyka obszaru zmienionego we wsadzie, to podejrzenie regresji do wyjaśnienia;
+  powtórzony flake naprawia się u przyczyny, nigdy osłabieniem testu.
 - **Serwer demo.** Najpierw `git log -1 origin/deploy`: wdrożona jest gałąź `deploy`, nie `main`, a merge niczego nie
   wdraża. Potem `make -C infra/k8s status HOST=…` (pody, restarty, zdarzenia, sekcja „logs of the failed jobs”)
   i `make -C infra/k8s failed HOST=…` (do 200 najstarszych wiadomości z błędem). Dłuższa historia logów: Grafana Cloud,

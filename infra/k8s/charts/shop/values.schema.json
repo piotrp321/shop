@@ -92,7 +92,8 @@
             "api",
             "store",
             "admin",
-            "elasticsearch"
+            "elasticsearch",
+            "profiler"
           ],
           "properties": {
             "api": {
@@ -108,6 +109,10 @@
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             },
             "elasticsearch": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "profiler": {
               "type": "string",
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             }
@@ -147,6 +152,9 @@
                 "pattern": "^sha256:[0-9a-f]{64}$"
               },
               "elasticsearch": {
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "profiler": {
                 "pattern": "^sha256:[0-9a-f]{64}$"
               }
             }
@@ -723,7 +731,8 @@
         "redis",
         "garageMeta",
         "garageData",
-        "backupWork"
+        "backupWork",
+        "profiler"
       ]
     },
     "elasticsearch": {
@@ -771,7 +780,8 @@
         "javaHeap",
         "mail",
         "mailFrom",
-        "mailFromName"
+        "mailFromName",
+        "backofficeOtp"
       ],
       "properties": {
         "javaHeap": {
@@ -792,6 +802,15 @@
         "mailFromName": {
           "type": "string",
           "minLength": 1
+        },
+        "backofficeOtp": {
+          "type": "string",
+          "enum": [
+            "required",
+            "conditional",
+            "off"
+          ],
+          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
         }
       }
     },
@@ -806,10 +825,12 @@
         "keycloak",
         "mailpit",
         "api",
+        "apiProfiler",
         "worker",
         "workerCommands",
         "workerIndexing",
         "store",
+        "storeCheckout",
         "admin",
         "imgproxy",
         "varnish",
@@ -1019,6 +1040,24 @@
             }
           }
         },
+        "storeCheckout": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
         "admin": {
           "type": "object",
           "required": [
@@ -1181,6 +1220,29 @@
             }
           }
         },
+        "apiProfiler": {
+          "type": "object",
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            }
+          }
+        },
         "workerIndexing": {
           "type": "object",
           "required": [
@@ -1261,9 +1323,21 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "indexBatchSize"
+        "indexBatchSize",
+        "slots",
+        "panelQuerySlots"
       ],
       "properties": {
+        "panelQuerySlots": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "PANEL_QUERY_SLOTS of the API: queries of the order and customer lists of the panel with a search phrase at once in one pod (docs/features/overload-protection/spec.md, R4)."
+        },
+        "slots": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "SEARCH_SLOTS of the API: searches at once in one pod (docs/features/overload-protection/spec.md, R1)."
+        },
         "indexBatchSize": {
           "type": "integer",
           "minimum": 1,

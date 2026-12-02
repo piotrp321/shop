@@ -66,10 +66,10 @@ final class CloseAbandonedPaymentsCommandTest extends TestCase
         $logger = new SpyLogger();
         $queryBus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
             GetOrderPayability::class => [new GetOrderPayabilityHandler($unreadable, new FixedOrderingClock(new \DateTimeImmutable('2026-11-05 13:00:00+00:00')))],
-        ]))]);
+        ]))], unwrapExceptions: true);
         $commandBus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
             CloseAbandonedPayment::class => [new CloseAbandonedPaymentHandler($payments, new PaymentProviders([$transfer, new FakePaymentProvider(ProviderCode::DemoCard)]), new FixedPaymentClock(new \DateTimeImmutable('2026-11-05 13:00:00+00:00')), $logger)],
-        ]))]);
+        ]))], unwrapExceptions: true);
         $application = new Application();
         $application->addCommand(new CloseAbandonedPaymentsCommand(new AbandonedPayments($payments, new QueryBusPayableOrders($queryBus)), $commandBus, $this->doctrine(), $logger));
         $tester = new CommandTester($application->find('payment:close-abandoned'));

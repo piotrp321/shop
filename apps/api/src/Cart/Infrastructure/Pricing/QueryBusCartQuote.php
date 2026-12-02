@@ -12,12 +12,10 @@ use App\Cart\Application\View\AppliedCartDiscount;
 use App\Cart\Application\View\RejectedCartDiscount;
 use App\Cart\Domain\Currency;
 use App\Cart\Domain\Money;
-use App\Cart\Infrastructure\QueryBusFailure;
 use App\Pricing\Application\Query\QuoteBasket;
 use App\Pricing\Application\Query\QuoteBasketLine;
 use App\Pricing\Application\Query\QuotedBasket;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -36,14 +34,10 @@ final class QueryBusCartQuote implements CartQuote
 
     public function quote(array $lines, ?string $discountCode): CartQuoteResult
     {
-        try {
-            $quote = $this->handle(new QuoteBasket(
-                array_map(static fn (CartQuoteLine $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
-                $discountCode,
-            ));
-        } catch (HandlerFailedException $failure) {
-            throw QueryBusFailure::cause($failure);
-        }
+        $quote = $this->handle(new QuoteBasket(
+            array_map(static fn (CartQuoteLine $line): QuoteBasketLine => new QuoteBasketLine($line->variantId->toString(), $line->quantity), $lines),
+            $discountCode,
+        ));
         \assert($quote instanceof QuotedBasket);
         // Pricing sells in PLN only, like the cart.
         $currency = Currency::from($quote->currency);

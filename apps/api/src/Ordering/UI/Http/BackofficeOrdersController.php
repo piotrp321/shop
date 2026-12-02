@@ -15,7 +15,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -65,7 +64,7 @@ final class BackofficeOrdersController
             new OA\Response(response: 400, description: 'Invalid query parameters or paging cursor, also a cursor of the other sort (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
             new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
             new OA\Response(response: 403, description: 'The staff member may not see orders (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query).', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled or a refused query).', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
         ],
     )]
     #[IsGranted(BackofficeOrderAttributes::VIEW_ORDERS)]
@@ -82,14 +81,9 @@ final class BackofficeOrdersController
         try {
             /** @var BackofficeOrderList $list */
             $list = $this->handle(new ListBackofficeOrders($status, null !== $query->refund, $q, $query->after, $query->perPage, $sort, $placedFrom, $placedTo, 'overdue' === $query->refund, $customerId));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; a cursor nobody issued (for this sort) is a bad parameter, a 400.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof InvalidBackofficeOrderCursor) {
-                throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
-            }
-
-            throw $failure;
+        } catch (InvalidBackofficeOrderCursor) {
+            // A cursor nobody issued (for this sort) is a bad parameter, a 400.
+            throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
         $response = new JsonResponse(BackofficeOrderJson::list($list));

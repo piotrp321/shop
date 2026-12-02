@@ -8,7 +8,6 @@ use App\Delivery\Application\Query\DeliveryMethodView;
 use App\Delivery\Application\Query\GetDeliveryMethod;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -30,7 +29,7 @@ final class DeliveryMethodResponder
     }
 
     /**
-     * @throws HandlerFailedException of DeliveryMethodNotFound (a 404) for an unknown method, also an id that is no UUID
+     * @throws \App\Delivery\Domain\DeliveryMethodNotFound (a 404) for an unknown method, also an id that is no UUID
      */
     public function find(string $id): DeliveryMethodView
     {

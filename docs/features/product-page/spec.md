@@ -43,7 +43,7 @@ Poza zakresem:
 | P2 | Bez wyboru domyślnego (jak D8 VARIANTS), z wyjątkiem: produkt, który ma dokładnie jeden wariant możliwy do kupienia, ma go wybranego od razu (także gdy ma więcej wariantów). |
 | P3 | „Do koszyka” dodaje 1 sztukę wybranego wariantu (jak kafelek); ilość zmienia się w koszyku. |
 | P4 | Wszystkie zdjęcia produktu w kolejności z API w galerii (pasek przewijany poziomo, miniatury, powiększenie); pierwsze jest główne (`priority`). Szczegóły: „Galeria”. |
-| P5 | Po rewalidacji pierwszy odwiedzający dostaje już nową stronę (rewalidacja blokująca, `expire: 0`); sprawdza to E2E na buildzie produkcyjnym. |
+| P5 | Po rewalidacji pierwszy odwiedzający dostaje już nową stronę (rewalidacja blokująca: wpisy z tagiem są usunięte z cache, zanim `/api/revalidate` odpowie); sprawdza to E2E na buildzie produkcyjnym. |
 | P6 | Produkt bez wariantu możliwego do kupienia: „Niedostępny”, bez ceny, wyboru i przycisku (jak E3). |
 | P7 | Błąd oferty na stronie produktu to błąd strony (nie jest cache'owany przez ISR), nie strona bez ceny. |
 | A1 | Sklep czyta katalog przez Varnish pod osobnym adresem (`API_CATALOG_URL`); koszyk, checkout i logowanie idą do API bezpośrednio. |
@@ -51,7 +51,7 @@ Poza zakresem:
 | A3 | Zdarzenia przez istniejący outbox: `VariantPriceChanged` przy każdym zapisie ceny; `StockLevelChanged` tylko przy zmianie poziomu dostępności wariantu; oba ze źródłem zmiany, a zdarzenia ze źródła `seed` nie unieważniają cache (robi to `purge-all`). |
 | A4 | Konsumenci w `Infrastructure` contextu, który publikuje zdarzenie; jeden konsument robi kolejno purge Varnisha i rewalidację sklepu; ponowienia Messengera, obsługa idempotentna. Unieważnienie produktu obejmuje stronę produktu i każdą listę z tym produktem. |
 | A5 | E2E w CI na buildzie produkcyjnym sklepu (`next build` + `next start`); lokalnie domyślnie `next dev`. |
-| A6 | Cache ISR w pamięci procesu każdej instancji sklepu, z limitem, bez zapisu na dysk („Cache ISR”); współdzielony cache to osobne zadanie przy skalowaniu. |
+| A6 | Cache ISR wspólny dla wszystkich instancji sklepu w osobnym Redisie cache (`redis-cache`: `maxmemory` 256 MB, `allkeys-lru`, bez zapisu na dysk) przez `@fortedigital/nextjs-cache-handler` (handler `redis-strings`); Redis sesji i limiterów zostaje `noeviction` i nie trzyma cache („Cache ISR”). |
 
 ## Przepływ danych
 
@@ -234,8 +234,8 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   działów w nagłówku (`GET /api/v1/categories` z tagiem `catalog`); gdy odczyt zawiedzie, nagłówek jest bez menu,
   a strona renderuje się dalej.
 - 404 API → `notFound()` (strona 404 z `noindex`). Inny błąd szczegółów lub oferty (status, sieć, nieoczekiwana
-  treść) → wyjątek, `app/error.tsx` (P7), a wynik nie trafia do cache ISR. Po rewalidacji na żądanie (`expire: 0`,
-  P5) wpis jest wygaszony, więc błąd daje stronę błędu, a następne wejście renderuje stronę od nowa. Przy
+  treść) → wyjątek, `app/error.tsx` (P7), a wynik nie trafia do cache ISR. Po rewalidacji na żądanie (P5) wpisu
+  nie ma w cache, więc błąd daje stronę błędu, a następne wejście renderuje stronę od nowa. Przy
   wygaśnięciu czasowym (`revalidate = 3600`, odświeżenie w tle) błąd zostawia poprzednią wersję.
 - Treść (tokeny i komponenty shadcn/ui wybranego kierunku wyglądu, `docs/features/visual-design/spec.md`; na desktopie galeria obok danych, na telefonie nad danymi):
   - ścieżka: „Wszystkie produkty” › kategorie z `breadcrumb`, linki `/c/<ścieżka>` (`path` elementu);
@@ -301,54 +301,87 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
 - Route handler: `Authorization: Bearer <STORE_REVALIDATE_SECRET>` (porównanie w stałym czasie); treść
   `{tags: string[]}`, 1–100 tagów, każdy `catalog`, `product-<uuid małymi literami>` albo `product-slug-<slug>`
   (slug w formacie `Slug`: małe litery i cyfry w grupach łączonych pojedynczym `-`, do 200 znaków).
-- Każdy tag z treści zamienia na tag cache Next (`src/catalog/isr-tags.ts`, patrz „Cache ISR”) i woła
-  `revalidateTag(<tag Next>, { expire: 0 })` raz dla każdej różnej nazwy (P5); 200 `{revalidated: <liczba tagów
-  treści>}`. Nazwa kubełka podana wprost (`product-bucket-…`) jest spoza słownika, więc daje 400.
+- Każdy tag z treści zamienia na tag cache Next (`src/catalog/isr-tags.ts`, patrz „Cache ISR”) i rewaliduje każdą
+  różną nazwę raz, synchronicznie, w cache wspólnym (`revalidateSharedCache` z `cache-handler.mjs`; P5): odpowiada
+  dopiero, gdy handler potwierdził usunięcie wpisów z tagiem w Redisie cache. Potwierdzone: 200 `{revalidated:
+  <liczba tagów treści>}`. Nazwa kubełka podana wprost (`product-bucket-…`) jest spoza słownika, więc daje 400.
+- Rewalidacja, której Redis cache nie potwierdził (błąd, brak połączenia albo przekroczony limit 200 ms,
+  `CACHE_TIMEOUT_MS`): 503 `{detail}` i log z przyczyną, nigdy 2xx. Kolejne tagi po pierwszym błędzie nie są
+  rewalidowane; robi to ponowienie całej wiadomości.
 - Brak lub zły sekret: 401; zła treść lub inny `Content-Type` niż JSON: 400; brak `STORE_REVALIDATE_SECRET`
   w środowisku: 503. Wszystkie odpowiedzi `private, no-store`. Nie loguje sekretu.
+- API (`HttpStorefrontCache`) traktuje każdą odpowiedź inną niż 200 jako `StorefrontCacheFailure`; handler zdarzenia
+  (`InvalidateStorefrontOn…`) przepuszcza ten wyjątek, więc transport `events` ponawia wiadomość (purge Varnisha
+  i rewalidację, obie idempotentne) przez ok. 26 minut, a potem odkłada ją do `failed`.
 
 ### Cache ISR
 
-- Cache przyrostowy sklepu (strony ISR, także 404, i cache `fetch`) jest tylko w pamięci procesu:
-  `experimental.isrFlushToDisk: false` i `cacheMaxMemorySize` 128 MB (stała w `next.config.ts`, nie zmienna
-  środowiska), bez własnego `cacheHandler`, Redisa i nowej zależności. Strony i `fetch` dzielą jeden limit; ponad nim
-  Next wypiera najdawniej używane wpisy (LRU), a wypchnięta strona renderuje się od nowa przy następnym wejściu
-  (`x-nextjs-cache: MISS`). Z dysku Next czyta tylko strony prerenderowane w buildzie (`/cart`, 404) i niczego nie
-  zapisuje. Rewalidacja po tagach (`/api/revalidate`, P5) działa na wpisach w pamięci, także na stronie 404 sluga,
-  który właśnie został opublikowany.
-- Rozmiar wpisu liczy Next: długość HTML w znakach, bajty RSC i dane segmentów. Strona produktu to ok. 250 KB
-  (128 MB ≈ 500 stron, audyt wydajności). Strona 404 ma menu działów, więc jej wpis rośnie z drzewem kategorii: ok.
-  65 KB przy danych `make seed` (najstarszy wpis znika po ok. 2000 unikalnych stronach 404) i ok. 120 KB przy danych
-  `small` (po ok. 1100). Cache jest osobny w każdym podzie i znika przy restarcie.
+- Cache przyrostowy sklepu (strony ISR, także 404, i cache `fetch`) jest w Redisie cache (`REDIS_CACHE_URL`, usługa
+  `redis-cache` w compose i w chartcie), wspólnym dla obu Deploymentów sklepu (`store` w `prod` w dwóch replikach
+  i `store-checkout`): `cacheHandler` w `next.config.ts` wskazuje `cache-handler.mjs` (handler `redis-strings`
+  z `@fortedigital/nextjs-cache-handler`, prefiks kluczy `store:<buildId>:`), `cacheMaxMemorySize: 0` (bez cache w pamięci
+  procesu przed nim) i `experimental.isrFlushToDisk: false`. Rewalidacja po tagach (`/api/revalidate`, P5), która
+  trafia do jednego poda, usuwa wpisy z tym tagiem w Redisie, więc następne wejście na każdą instancję renderuje stronę
+  od nowa (także stronę 404 sluga, który właśnie został opublikowany). Klucze niosą identyfikator buildu, bo strona
+  odwołuje się do chunków JS swojego buildu: nowy build nie serwuje stron poprzedniego. Strony starego buildu wypiera
+  LRU albo wygasają, a jego hasze tagów (bez TTL) znikają tylko przez LRU i do tego czasu zajmują część `maxmemory`.
+  Serwer bez identyfikatora buildu loguje błąd (`no build id`) i używa wspólnego prefiksu `store:`. Rewalidacja, która
+  przychodzi przed pierwszym użyciem cache w procesie, tworzy handler z identyfikatorem z `.next/BUILD_ID`; bez tego
+  pliku odpowiada 503 i niczego nie tworzy.
+- Redis cache: `maxmemory` 256 MB (`values.yaml`, `redisCache.maxmemory`, ta sama wartość w compose), `allkeys-lru`,
+  bez RDB i AOF; restart to pusty cache. Ponad limitem Redis wypiera najdawniej używane klucze (LRU przybliżone,
+  z próbki kluczy), a wypchnięta strona renderuje się od nowa przy następnym wejściu (`x-nextjs-cache: MISS`). Redis
+  sesji i limiterów (`REDIS_URL`) zostaje `noeviction` i nigdy nie dostaje wpisów cache: bez `REDIS_CACHE_URL` sklep
+  loguje błąd i działa bez cache, nie przechodzi na `REDIS_URL`.
+- Rozmiar wpisu w Redisie (JSON z HTML i RSC): strona produktu ok. 160 KB, strona 404 ok. 80 KB przy danych
+  `make seed` (`MEMORY USAGE`), więc 256 MB mieszczą ok. 1600 stron produktu albo ok. 3200 stron 404. Menu w HTML
+  i RSC strony to tylko działy (poziomy 2 i 3 wczytuje przeglądarka), więc wpis nie rośnie z drzewem kategorii.
+- **Awaria Redisa cache.** Sklep nie czeka na Redis cache przy starcie i nie kolejkuje poleceń, gdy połączenie leży
+  (`disableOfflineQueue`); każde wywołanie handlera (odczyt, zapis, rewalidacja) i nawiązanie połączenia ma limit 200 ms
+  (`CACHE_TIMEOUT_MS`), tak samo sprzątanie haszu tagów, które biblioteka uruchamia przy tworzeniu handlera
+  (`prepare`; przy starcie procesu klient nie jest jeszcze połączony, więc sprzątanie się pomija), także gdy Redis przyjął polecenie i nie odpowiada (zawieszony albo przeciążony: node-redis nie
+  przerywa polecenia już wysłanego, więc limit liczy sam handler, a poleceń czekających na odpowiedź jest najwyżej
+  1000, `CACHE_QUEUE_MAX_LENGTH`, kolejne kończą się od razu błędem). Odczyt to kilka poleceń po kolei, więc gdy
+  render zablokował pętlę zdarzeń i limit odpala spóźniony o ponad 50 ms, wywołanie dostaje 200 ms jeszcze raz (najwyżej
+  dwa razy): czas zabrany przez sam sklep nie zamienia trafienia w `MISS` i kolejny render, a zawieszony Redis pod
+  obciążeniem i tak kończy wywołanie. Odczyt, który
+  się nie uda, jest dla Next brakiem wpisu: strona renderuje się jak bez cache (bez 5xx), zapis przepada. Połączenie
+  wraca samo (ponowienia co 0,1–2 s). Log: jedna linia na awarię i jedna na powrót, a każda rewalidacja, która nie
+  dotarła do Redisa, osobno (`The revalidation of the tag ... did not reach the shared cache`; rewalidacja, która nie
+  skończyła się w limicie, ma w logu `did not finish within`, bo jej polecenia są wysłane i mogą jeszcze dojść), plus
+  linia `/api/revalidate` o odpowiedzi 503. Taką rewalidację API ponawia (patrz „Rewalidacja”).
+- Build (`next build`) i `next dev` nie używają Redisa cache (handler bez wpisów). Strony prerenderowane w buildzie
+  (`/cart`, 404) nie trafiają do Redisa przy starcie: renderują się przy pierwszym wejściu i od tego czasu są w cache.
 - Poza cache przyrostowym sklep nie ma rosnących zapisów na dysk: optymalizator obrazów Next (`/_next/image`) nie
   działa przy własnym loaderze (`forbidden-loader`), a logi idą na stdout. Limit `ephemeral-storage` kontenera `store`
   (`docs/features/small-fixes/spec.md`, D4: 2 GiB w `prod`) zostaje zabezpieczeniem dysku węzła.
-- **Pamięć.** Pomiar na obrazie produkcyjnym sklepu (Docker, limit pamięci kontenera bez swapu, dane `small`: 2145
-  produktów, ruch przez Varnish do API): N = 4145 unikalnych adresów (wszystkie strony produktów i 2000 nieznanych
-  slugów w formacie `Slug`), potem drugie tyle nowych (2N), potem 90 s po 24 równoległe żądania stron spoza cache.
-  Przy limicie 1 GiB (sterta V8 Node 24: 560 MiB) RSS po N to 480 MiB, po 2N 494 MiB (+3%), szczyt pod ruchem
-  równoległym 584 MiB (working set 543 MiB), zajęta sterta najwyżej 268 MiB (48% limitu), bez restartu i bez OOM;
-  po ruchu RSS wraca do ok. 430 MiB. Pamięć stabilizuje się, bo limit cache ogranicza HTML na stercie (V8) i bufory
-  RSC poza nią; resztę szczytu dają renderowania w toku, ograniczone liczbą równoległych żądań. Przy limicie `prod`
-  1536 MiB (sterta 864 MiB) szczyt RSS to 635 MiB (working set 596 MiB, 39% limitu), sterta najwyżej 286 MiB (33%),
-  szczyt po 2N nie wyższy niż po N, bez restartu. Ten sam ruch z cache na dysku (50 MB w pamięci) daje niższy RSS (do
-  376 MiB), ale working set kontenera rośnie z każdą fazą (383, 478, 599 MiB) o pamięć podręczną plików cache, a na
-  dysk trafia 85 822 plików.
+- **Pamięć podu sklepu.** Cache nie zajmuje sterty procesu sklepu; pamięć podu to renderowania w toku, ograniczone
+  liczbą równoległych żądań. Request i limit `store` w `prod` zostają (768 MiB i 1 GiB na replikę), a CPU sklepu
+  katalogu jest podzielony na dwie repliki po 200m (`environments/prod/values.yaml`).
 - **Tagi cache Next.** Nazwy tagów cache Next tworzy wyłącznie `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny
   przyjmowany przez `tags` w `createApiClient`): `catalog` zostaje `catalog`, a tag produktu z API (`product-<id>`
   albo `product-slug-<slug>`) dostaje nazwę `product-bucket-<4 cyfry szesnastkowe>`, czyli pierwsze 16 bitów SHA-256
   pełnej nazwy z API (65 536 kubełków wspólnych dla identyfikatorów i slugów). Żaden tag cache Next nie zawiera
   identyfikatora ani sluga.
-- Poza limitem cache jest lista rewalidowanych tagów Next (`tagsManifest`, mapa w pamięci procesu): każdy unikalny tag
-  rewalidowany od startu procesu zostaje w niej do restartu (ok. 180 B na tag). Dzięki kubełkom lista ma najwyżej
-  65 537 wpisów (65 536 kubełków i `catalog`), niezależnie od liczby produktów i liczby zmian; w pomiarze 131 072
-  różne tagi z dłuższymi nazwami zajęły 32 MB sterty, a sterta i RSS nie rosły między 2 mln a 24 mln rewalidacji
-  (`docs/reports/isr-tag-revalidation-2026-11-24.md`). Poza tym bez limitu są tylko
-  obiekty krótkotrwałe (renderowania w toku); bufor odpowiedzi Next z limitem 150 wpisów działa tylko w trybie
-  `minimalMode`, którego sklep nie używa.
-- Testy: `tests/isr-cache.test.ts` (konfiguracja) i `make -C apps/store check-isr-memory-cache` na buildzie produkcyjnym
-  w CI po E2E (`scripts/check-isr-memory-cache.mjs`): po stronach produktów i unikalnych stronach 404 ponad limit pliki
-  w `.next/server` i `.next/cache` są takie same jak przed nimi, a najstarszy wpis 404 znów daje `MISS`.
+- Next trzyma w pamięci procesu listę tagów rewalidowanych przez `revalidateTag` z `next/cache` (`tagsManifest`;
+  dopisuje do niej domyślny handler `use cache` Next) do restartu (ok. 180 B na tag). `/api/revalidate` nie woła
+  `revalidateTag`, tylko handler cache wspólnego, więc ta lista się nie zapełnia; gdyby coś ją wołało, kubełki
+  ograniczają ją do 65 537 wpisów (65 536 kubełków i `catalog`), niezależnie od liczby produktów i liczby zmian
+  (pomiar: `docs/reports/isr-tag-revalidation-2026-11-24.md`).
+- Tagi wpisów trzyma handler w haszu `store:<buildId>:__sharedTags__` (pole na wpis), a czas wygaśnięcia wpisów
+  (1,5 × `revalidate`) w `store:<buildId>:__sharedTagsTtl__`. Rewalidacja tagu przegląda oba hasze w całości (`HSCAN`) i usuwa przy tym
+  pola wpisów po czasie; pole wpisu wypartego przez LRU zostaje do swojego czasu. Koszt rewalidacji rośnie więc
+  z liczbą wpisów zapisanych w ostatnich 1,5 × `revalidate` (pomiar w „Ryzyka i ograniczenia”). Odczyt wpisu bez pola
+  w haszu albo z tagiem rewalidowanym po jego zapisie usuwa wpis i daje `MISS`, więc wyparty hasz to same `MISS`,
+  nigdy stara strona.
+- Testy: `tests/isr-cache.test.ts` (konfiguracja), `tests/cache-handler.test.ts` (build, dev, brak adresu, opcje
+  klienta, log awarii, prefiks buildu, odczyt, zapis, sprzątanie i rewalidacja przy niedziałającym i zawieszonym
+  Redisie w limicie czasu, trafienie, którego polecenia czekały na zajętą pętlę zdarzeń, limit przy pętli zajętej bez końca),
+  `tests/cache-handler.integration.test.ts` (dwa handlery jak dwie repliki na Redisie cache stosu: wpis zapisany przez
+  jeden czyta drugi, rewalidacja przez drugi usuwa go dla obu, wpis z innym tagiem zostaje) i `make -C apps/store
+  check-isr-memory-cache` na buildzie produkcyjnym (`scripts/check-isr-memory-cache.mjs`): Redis cache ma `maxmemory`,
+  `allkeys-lru` i nie zapisuje na dysk, po stronach produktów i unikalnych stronach 404 ponad `maxmemory` pliki
+  w `.next/server` i `.next/cache` są takie same jak przed nimi, a stary wpis 404 znów daje `MISS`.
 
 ## Infrastruktura i środowisko
 
@@ -372,6 +405,7 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
 | Slug spoza formatu `Slug` | strona 404 z `noindex` bez odczytu API |
 | Błąd oferty albo szczegółów na stronie produktu | strona błędu, niecache'owana; przy odświeżeniu w tle (`revalidate = 3600`) zostaje poprzednia wersja |
 | Varnish niedostępny | odczyty katalogu sklepu kończą się błędem (lista: `app/error.tsx`); koszyk działa |
+| Redis cache niedostępny albo zawieszony | odczyt cache po najwyżej 200 ms to `MISS`: strony renderują się bez cache, bez 5xx; rewalidacja nie dociera (log), wpis zostaje do końca `revalidate` |
 | Purge albo rewalidacja nie powiodła się | ponowienia Messengera, potem `failed`; do tego czasu dane do 1 h stare |
 | Wariant ze zdarzenia nieznany Catalogowi | wiadomość obsłużona bez unieważnienia |
 | `POST /api/revalidate` bez sekretu lub ze złym | 401, bez rewalidacji |
@@ -473,7 +507,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   bez promocji i przy `lowestPriorGross = null`, wybór osi i wyłączone wartości według kolejności osi, oś późniejsza wyłączona przed wyborem wcześniejszej, czyszczenie niezgodnego wyboru późniejszej osi, przypadek „czarne, 42” i „białe, 44” bez blokady, brak
   odznaczania drugim kliknięciem, automatyczny wybór jedynego wariantu możliwego do kupienia, jeden wariant, brak
   wariantu możliwego do kupienia, wariant spoza oferty), widok karty (marka, sekcje „Opis” i „Parametry”, kody wariantu: jeden wariant także niedostępny, wiele po wyborze, pierwszy render bez kodów), strażnik kształtu odpowiedzi szczegółów z nowymi polami, metadane i JSON-LD (`brand`, `sku`, `gtin` tylko przy niepustym polu, wariant z `ean` i pustym `gtin`, produkt bez marki i kodów bez `brand`, `sku` i `gtin`; oferty tylko z ceną, `priceValidUntil` promocji także dla końca o 00:00 czasu warszawskiego, mapowanie dostępności, ucieczka `<`), 404,
-  błąd oferty; `/api/revalidate` (401, 400, 503, 200 z `revalidateTag`); kafelek z linkiem; odczyty katalogu idą pod
+  błąd oferty; `/api/revalidate` (401, 400, 503 bez sekretu i bez potwierdzenia cache, 200 dopiero po potwierdzeniu); kafelek z linkiem; odczyty katalogu idą pod
   `API_CATALOG_URL`, a koszyk i logowanie pod `API_INTERNAL_URL`.
 - Funkcjonalne/integracyjne `StorefrontCache` i `purge-all`: sklep odpowiadający po kilku sekundach (mieści się
   w limicie), ponowienia `purge-all` i kod 2 po ostatniej próbie.
@@ -498,8 +532,27 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 
 ## Ryzyka i ograniczenia
 
-- Cache ISR jest w pamięci jednej instancji sklepu (A6): przy kilku instancjach rewalidacja trafia tylko do jednej.
-  Skalowanie poziome sklepu wymaga współdzielonego cache (np. `cacheHandler` na Redisie). Zgłoszone świadomie.
+- Rewalidacja przegląda cały hasz tagów Redisa cache (`HSCAN`, „Cache ISR”): przy zwykłym ruchu to kilka tysięcy pól,
+  ale seria unikalnych adresów (np. robot na nieznanych slugach) dodaje pole na każdy adres na 1,5 × `revalidate`
+  (90 min), także po wyparciu wpisu. Wtedy każda rewalidacja czyta cały hasz do pamięci sklepu, a seria zdarzeń
+  (np. zmiana wielu cen) mnoży ten koszt. Pomiar porównawczy (stos Compose pod obciążeniem innych stosów, 2026-12-02):
+  jedna rewalidacja trwa 13 ms przy 3 tys. pól, 58 ms przy 30 tys., 189 ms przy 100 tys. i 693 ms przy 300 tys. (hasz
+  tagów 34 MiB, drugi tyle samo, oba wliczają się w `maxmemory`). Granicę daje liczba renderów sklepu w 90 min, nie
+  konfiguracja. Rewalidacja biegnie przed odpowiedzią `/api/revalidate`, więc wydłuża obsługę zdarzenia w API o swój
+  czas i zajmuje CPU sklepu. Od ok. 100 tys. pól przekracza limit 200 ms (log `did not finish within`): sklep
+  odpowiada 503, choć polecenia kończą się w tle, a API ponawia wiadomość; przy stale tak dużym haszu każda próba
+  kończy się tak samo i wiadomość po ok. 26 minutach trafia do `failed`. Decyzja właściciela (2026-12-02): skan
+  zostaje, a jego koszt i limit sprawdzi pomiar programu wydajności; rozwiązaniem przy wzroście byłby osobny, dłuższy
+  limit rewalidacji albo indeks tag → klucze zamiast skanu całego hasza. API wysyła w jednym żądaniu najwyżej dwa tagi
+  (produkt i jego slug), więc żądanie trwa najwyżej dwa skany.
+- Rewalidacja, której Redis cache nie potwierdził (zerwane połączenie, zawieszenie, przekroczony limit), daje 503
+  i log w sklepie, a API ponawia wiadomość z `events`; po powrocie Redisa najbliższe ponowienie usuwa wpisy. Po
+  wyczerpaniu ponowień (ok. 26 minut) wiadomość jest w `failed`, a strona zostaje do końca swojego `revalidate` (1 h)
+  albo do ponowienia z `failed`. Restart Redisa cache to pusty cache. Pierwsza rewalidacja w procesie, który jeszcze
+  nie połączył się z Redisem cache (zaraz po starcie), też daje 503 i jest ponawiana.
+- W trakcie wdrożenia sklepu działają pody dwóch buildów z osobnymi kluczami; rewalidacja, która trafi do poda starego
+  buildu, nie usuwa wpisów nowego. Zamyka to job `purge-caches` (rewalidacja `catalog`), który czeka na rollout `store`
+  i `store-checkout`.
 - ISR działa tylko na buildzie produkcyjnym; `next dev` renderuje przy każdym żądaniu, więc lokalne E2E w trybie dev
   nie sprawdzają cache ISR (sprawdza je CI).
 - Między zapisem a unieważnieniem mijają sekundy (outbox → RabbitMQ → konsument); w tym czasie strona i Varnish
@@ -515,14 +568,14 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   ponownego `make seed` lub ręcznego `purge-all`).
 - Sekret `PURGE` jest porównywany w VCL zwykłym porównaniem napisów (nie w stałym czasie); Varnish jest dostępny
   tylko w sieci compose, a ACL zawęża nadawców.
-- Cache ISR mieści ok. 500 stron produktu: przy katalogu w skali wejście na rzadko odwiedzaną stronę zwykle renderuje
-  ją od nowa (ok. 39 ms CPU zamiast ok. 1 ms, audyt wydajności), a seria unikalnych adresów (1000–2000 nieznanych
+- Cache ISR mieści ok. 1600 stron produktu: przy katalogu w skali wejście na rzadko odwiedzaną stronę zwykle renderuje
+  ją od nowa (ok. 39 ms CPU zamiast ok. 1 ms, audyt wydajności), a seria unikalnych adresów (ok. 3200 nieznanych
   slugów) wypycha z cache także strony odwiedzane często. Koszt CPU renderu pod ruchem robotów: PERFORMANCE (#781).
 - Zbędne unieważnienia przez kubełki tagów (stała lista rewalidowanych tagów Next, „Cache ISR”): zmiana produktu
-  unieważnia też wpisy cache, których tag trafił do tego samego kubełka. Cache mieści najwyżej ok. 2000 przypisań do
-  65 536 kubełków (ok. 500 stron produktu po dwa kubełki albo 1000–2000 stron 404 po jednym), więc rewalidowany tag
-  trafia w cudzy wpis z prawdopodobieństwem ok. 3%, a zmiana produktu rewalidowana dwoma tagami (identyfikator i slug)
-  ok. 6%. Kolizja może unieważnić kilka wpisów naraz (strony kilku produktów i strony 404, razem z odczytami `fetch`
+  unieważnia też wpisy cache, których tag trafił do tego samego kubełka. Cache mieści najwyżej ok. 3200 przypisań do
+  65 536 kubełków (ok. 1600 stron produktu po dwa kubełki albo ok. 3200 stron 404 po jednym), więc rewalidowany tag
+  trafia w cudzy wpis z prawdopodobieństwem ok. 5%, a zmiana produktu rewalidowana dwoma tagami (identyfikator i slug)
+  ok. 10%. Kolizja może unieważnić kilka wpisów naraz (strony kilku produktów i strony 404, razem z odczytami `fetch`
   z tym tagiem); skutek dla każdego to jeden dodatkowy render przy następnym wejściu (ok. 39 ms CPU). Strona nigdy nie
   jest przez to starsza: unieważniane są zawsze co najmniej wpisy z tagami zmienionego produktu.
 - Seed publikuje zdarzenie dla każdej ceny i zmiany poziomu (ok. 2 tys. wiadomości); konsument potwierdza je bez

@@ -32,7 +32,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
  * The confirmation email on real infrastructure (the `test_messaging` kernel): PlaceOrder → outbox (Postgres) →
- * relay → RabbitMQ (`events`, vhost `test`) → SendOrderConfirmation → SMTP of Mailpit. The test consumes the
+ * RabbitMQ (`events`, vhost `test`) → SendOrderConfirmation → SMTP of Mailpit. The test consumes the
  * transports in its own process, so it does not depend on the worker of the stack, and reads Mailpit by an address
  * of its own.
  */

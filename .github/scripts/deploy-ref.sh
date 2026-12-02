@@ -51,7 +51,7 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 DIGEST_API="$(digest_of api)" DIGEST_STORE="$(digest_of store)" DIGEST_ADMIN="$(digest_of admin)" \
-    DIGEST_ELASTICSEARCH="$(digest_of elasticsearch)" sh "$generator" "$sha" "$work/expected.yaml" 2> "$work/generator-error" ||
+    DIGEST_ELASTICSEARCH="$(digest_of elasticsearch)" DIGEST_PROFILER="$(digest_of profiler)" sh "$generator" "$sha" "$work/expected.yaml" 2> "$work/generator-error" ||
     fail "the values file '$values' is not valid: $(cat "$work/generator-error")"
 cmp -s "$values" "$work/expected.yaml" || fail "the values file '$values' is not what images-values.sh writes for $sha and its digests"
 

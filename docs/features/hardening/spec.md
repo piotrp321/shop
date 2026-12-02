@@ -41,7 +41,7 @@ dymny na k3d (`smoke.sh`). Funkcja nie zależy od wyglądu sklepu.
 
 | ID | Decyzja |
 |---|---|
-| D1 | Limity liczy Symfony RateLimiter (`symfony/rate-limiter`) na puli cache `cache.rate_limiter` w Redisie (`REDIS_HOST`, rozszerzenie `redis` jest już w obrazie; DSN z limitami czasu połączenia i odczytu 1 s). Klucz każdego limitera blokuje `symfony/lock` w tym samym Redisie (`docs/features/abuse-limits/spec.md`, D1), więc równoległe żądania nie przekraczają limitu. |
+| D1 | Limity liczy Symfony RateLimiter (`symfony/rate-limiter`) na puli cache `cache.rate_limits` w Redisie (`REDIS_HOST`, rozszerzenie `redis` jest już w obrazie; DSN z limitami czasu połączenia i odczytu 50 ms, `docs/features/overload-protection/spec.md`, R2a). Klucz każdego limitera blokuje `symfony/lock` w tym samym Redisie (`docs/features/abuse-limits/spec.md`, D1), więc równoległe żądania nie przekraczają limitu. |
 | D2 | Adres IP klienta (`ClientIp`, `Shared\Infrastructure\Http`): gdy zmienna `CLIENT_IP_HEADER` jest ustawiona, adres z tego nagłówka, jeśli jest jednym poprawnym adresem IP; inaczej `Request::getClientIp()` (adres połączenia, bez `trusted_proxies`). W profilu `prod` nagłówek to `CF-Connecting-IP`: Cloudflare ustawia go sam, a żądanie, w którym klient podał go sam, odrzuca (403, błąd 1000), a ingress przyjmuje ruch tylko z adresów Cloudflare (`ipAllowList`), więc z zewnątrz nie da się go podrobić. Sklep kopiuje ten sam nagłówek z żądania przeglądarki do wywołań API. Ufamy wywołującym wewnątrz klastra. Bez wspólnego sekretu sklep–API (decyzja użytkownika). Odporność na podrobienie sprawdzają testy renderu (D3), testy API i przegląd (punkt 1); próbę ominięcia Cloudflare na serwerze opisuje runbook i jest blokerem trybu publicznego demo (D19). |
 | D3 | Chart: wartość `clientIpHeader` (domyślnie pusta) trafia jako `CLIENT_IP_HEADER` do `api` i `store`. Render kończy się błędem, gdy `clientIpHeader` jest ustawione przy `ipAllowList.enabled: false`, chyba że profil jawnie ustawia `clientIpHeaderWithoutAllowList: true` (tylko profil pomiaru `load`). `clientIpHeaderWithoutAllowList: true` razem z `image.requireDigests: true` (obrazy wdrożenia) też kończy render błędem, więc w produkcji nie jest dopuszczalne. Testy renderu: `prod` ma `CF-Connecting-IP` i `ipAllowList` na każdym ingressie (także `api` i `auth`), `ci` nie ma nagłówka, `prod` z `clientIpHeaderWithoutAllowList: true` się nie renderuje. |
 | D4 | Klucz limitu: adres IPv4 albo prefiks /64 adresu IPv6 (gość, webhook, logowanie w sklepie); `sub` z tokena dla endpointów klienta (`/api/v1/me/...`). Osobne przestrzenie kluczy limitera (`guest:`, `customer:`). |
@@ -122,9 +122,8 @@ dotychczasowe zachowanie trasy (503).
   z bieżącym identyfikatorem (brak bieżącego: nowy). Obsługa wiadomości odebranej z transportu (`ReceivedStamp`)
   ustawia bieżący identyfikator ze stempla na czas obsługi i przywraca poprzedni. Worker (`messenger:consume`,
   `messenger:failed:retry`) ustawia go już przy odebraniu wiadomości (`WorkerMessageReceivedEvent`) i przywraca poprzedni
-  dopiero po jej obsłudze (`WorkerRunningEvent`), więc wpisy listenerów ponowienia i kolejki `failed` też go mają. Przekaźnik outboxa
-  (`RelayDomainEventToBroker`) wysyła samo zdarzenie, więc zdarzenie w RabbitMQ dostaje identyfikator bieżący, czyli
-  ten z wiadomości outboxa. Stempel przechodzi przez serializer transportu `events` (`symfony_serializer`, nagłówki
+  dopiero po jej obsłudze (`WorkerRunningEvent`), więc wpisy listenerów ponowienia i kolejki `failed` też go mają. Outbox Messengera
+  przekazuje kopertę razem ze stemplem, więc zdarzenie w RabbitMQ ma identyfikator z wiadomości outboxa. Stempel przechodzi przez serializer transportu `events` (`symfony_serializer`, nagłówki
   AMQP) i transporty Doctrine.
 - Logi: procesor Monologa dopisuje `extra.correlation_id` do każdego wpisu, gdy identyfikator jest ustawiony.
   W `prod` Monolog zapisuje bufor żądania tylko przy błędzie (`fingers_crossed`), więc identyfikator łączy wpisy

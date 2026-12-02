@@ -106,7 +106,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP. Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP oraz przepływ logowania
+  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp`. Nie usuwa użytkowników, haseł ani zasobów. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
@@ -126,7 +127,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili) |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -252,15 +253,18 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 
 ## Wdrożenie nowej wersji
 
-1. Merge PR do `main` niczego nie wdraża. Wdrożenie uruchamia na życzenie użytkownika
+1. Merge PR do `main` niczego nie wdraża. Wdrożyć można tylko commit, którego drzewo ma potwierdzenie pełnego CI
+   (job `ci-verified`, pierwszy w przebiegu; `docs/features/ci/spec.md`, D4): bez potwierdzenia przebieg kończy się
+   błędem przed budową obrazów, a odblokowuje go pełny przebieg `gh workflow run ci.yml --ref main`. Wdrożenie uruchamia na życzenie użytkownika
    `gh workflow run deploy.yml --ref main` (zdarzenie `workflow_dispatch` na `main`: `.github/workflows/deploy.yml`
    wdraża wtedy bieżący commit `main`). Grupa `concurrency` bez anulowania trwającego runu `main`: działa jeden, czeka
    najwyżej jeden, pośrednie są pomijane, więc wdraża się najnowszy commit.
 2. Workflow buduje i wypycha obrazy `api`, `store`, `admin`, `elasticsearch` z tagiem SHA; wdrażane są po digeście
    (D4). Digesty czterech obrazów są w podsumowaniu runu i w outputach joba `images`, który raz generuje z nich plik
    `values-images.yaml` (output wieloliniowy z sumą kontrolną; kolejne joby zapisują te same bajty i sprawdzają sumę).
-   Obraz, który już ma ten tag (ponowny run tego samego commitu), zostaje bez przebudowy, więc jeden tag nie dostaje
-   drugiego digestu.
+   Job zawsze buduje obrazy (z cache GitHub Actions) i przekazuje dalej wyłącznie digesty własnych budowań: obrazu,
+   który już ma ten tag w rejestrze, nie przejmuje, bo tag może wypchnąć każdy przebieg workflowu repozytorium
+   z `packages: write`. Ponowny run tego samego commitu przesuwa tag na nowy digest; wdrożenie idzie po digeście.
 3. Smoke test na k3d (niżej) instaluje chart z tym plikiem: klaster pobiera obrazy z GHCR po digeście i test sprawdza,
    że pody api, store, admin i elasticsearch działają na tych digestach.
 4. Po zielonym smoke teście i zielonym `make -C infra/k8s check` (job `k8s-check`, równolegle z obrazami i smoke
@@ -441,14 +445,10 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod CronJoba, np. `backup-work`), inny `Pending` w toku.
-  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `restore`, `backups`,
+  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
-    trzyma się w katalogach udostępnionych Dockerowi. Cel zapisuje bezwzględną ścieżkę w rejestrze
-    `~/.local/state/shop-ops/kube-dirs`.
-    `kubeconfig`, `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają bez zmian (kod różny od 0, komunikat po angielsku: zatrzymaj AO albo
-    poczekaj na koniec przebiegu), gdy działa AO albo jego wykonawca (`scripts/ao-guard.sh`, wołany w Makefile, nie w
-    skryptach, więc test dymny działa jak dotąd); błąd listy procesów jest odmową.
+    trzyma się w katalogach udostępnionych Dockerowi.
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `rerun JOB=…`: ponowienie Joba wersji (D11).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, po potwierdzeniu słowem `tak`; agent uruchamia
@@ -487,9 +487,8 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   instalatora; prawdziwe są sprawdzenia, zapisy plików i idempotencja), z odmową bez roota i na innym systemie przed
   zmianami. Ostatni krok sprawdza gitem na hoście, że `.gitignore` nie ignoruje certyfikatu
   `environments/prod/sealed-secrets.pem`. `check` chartu działa w części `checks part k8s` wymaganego
-  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; push na `epic/**` i błąd skryptu:
-  zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie i w bramkach AO woła go główny
-  `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc `checks` swojego PR;
+  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie woła go główny
+  `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`);
   zmiana realmów, której chart nie odzwierciedla, a która nie zmienia `infra/k8s/**` ani workflowów, przechodzi CI
   swojego PR i zatrzymuje dopiero wdrożenie. Testy skryptu `.github/scripts/deploy-ref.sh` (lokalne repo bare, także odrzucony
   non-fast-forward) i struktury rulesetów (`tools/rulesets`) uruchamia job narzędzi repo w `ci.yml`.
@@ -522,13 +521,12 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   NeverVerify` (plik w `kubelet.conf.d` węzła, sprawdzany po utworzeniu klastra): domyślnie kubelet pozwala użyć
   pobranego przez siebie obrazu tylko pod nazwą repozytorium, z którego go pobrał, więc ten sam obraz zaimportowany jako
   `shop-smoke-<klaster>/<app>:r2` kończyłby się `ErrImageNeverPull`.
-- CI (`deploy.yml`): `smoke` na `ubuntu-latest` dla PR zmieniających `infra/**`, `apps/*/Dockerfile`,
-  `apps/api/config/**`, `apps/api/bin/**`, `apps/api/composer.lock`, `apps/store/package-lock.json`,
-  `apps/admin/package-lock.json`, `apps/store/next.config.ts`, `apps/admin/vite.config.ts` oraz sam workflow i `deploy-ref.sh` (obrazy z cache GHA)
-  i na `workflow_dispatch` na innej gałęzi niż `main` (próba: tylko smoke, nic nie jest wypychane i `deploy` się nie
-  przesuwa), oraz zawsze przed wdrożeniem (`workflow_dispatch` na `main`: obrazy, smoke i obok nich `k8s-check`, potem `deploy`). Push do `main` nie
-  uruchamia `deploy.yml`. `workflow_dispatch` GitHub oferuje dopiero, gdy `deploy.yml` jest na gałęzi domyślnej (`main`);
-  wcześniej próbę daje zdarzenie `pull_request` (PR zmienia `deploy.yml`, który jest w filtrze ścieżek).
+- CI (`deploy.yml`): `smoke` na `ubuntu-latest` biegnie tylko na `workflow_dispatch`: na innej gałęzi niż `main` jako
+  próba (tylko smoke, obrazy z cache GHA, nic nie jest wypychane i `deploy` się nie przesuwa; `gh workflow run deploy.yml
+  --ref <gałąź>`) oraz zawsze przed wdrożeniem (`workflow_dispatch` na `main`: obrazy, smoke i obok nich `k8s-check`, potem
+  `deploy`). Żadne zdarzenie `pull_request` ani `push` nie uruchamia `deploy.yml`: zmianę obrazów i chartu sprawdzają
+  `quick`, kandydat `promote/*` (`docs/features/ci/spec.md`) i bramki przed wdrożeniem. `workflow_dispatch` GitHub
+  oferuje dopiero, gdy `deploy.yml` jest na gałęzi domyślnej (`main`).
   `smoke` nie jest wymaganym checkiem `main`.
 
 ## Scenariusze błędów
@@ -562,8 +560,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
    niezależnie od środowiska wdrożeniowego (compose nie używa etapów `prod` obrazów).
 5. Przełączniki sklepu: testy komponentów i `/api/site` (z flagami, bez nich, błąd odczytu) i smoke test na obrazie
    zbudowanym bez flag.
-6. `deploy.yml` przechodzi `actionlint`; uruchomiony w PR zmieniającym pliki z filtra ścieżek (zdarzenie `pull_request`; na
-   innej gałęzi niż `main` także `workflow_dispatch`) buduje obrazy i przechodzi smoke test, a bez sekretu deploy keya
+6. `deploy.yml` przechodzi `actionlint`; uruchomiony ręcznie na gałęzi innej niż `main` (`workflow_dispatch`) buduje obrazy i przechodzi smoke test, a bez sekretu deploy keya
    kończy się bez przesuwania `deploy` i `deploy-images`. Job `deploy` ma `environment: production`, a żaden plik w
    `.github/workflows` nie używa sekretu innego niż `GITHUB_TOKEN` poza jobem ze środowiskiem „tylko `main`” (test
    w `make -C infra/k8s check` z atrapami obejść). Przy wdrożeniu (`workflow_dispatch` na `main`) smoke test instaluje chart z plikiem digestów (obrazy z GHCR), a
@@ -574,10 +571,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 8. `seal-secrets.sh` na ścieżce błędu nie zapisuje plików, a ponowne uruchomienie nie zmienia istniejących sekretów;
    po dodaniu certyfikatu do repo `check` wymaga zaszyfrowanej wartości dla każdego klucza `init-env.sh`.
 9. `bootstrap` przechodzi `shellcheck`, uruchomiony dwa razy w kontenerze z Ubuntu 26.04 (bez k3s) nie psuje
-   konfiguracji; cele z potwierdzeniem bez `tak` niczego nie zmieniają; cele z `KUBE_DIR` odmawiają bez zmian przy
-   działającym AO albo jego wykonawcy (testy na atrapie listy procesów w `make -C infra/k8s check`).
+   konfiguracji; cele z potwierdzeniem bez `tak` niczego nie zmieniają.
 10. Runbook prowadzi od pustego serwera do działającego środowiska (z próbami rulesetów, Access, poczty
-    i `ipAllowList`); wykonuje się go na serwerze, poza AO, z dostępami od użytkownika.
+    i `ipAllowList`); wykonuje się go na serwerze, z dostępami od użytkownika.
 
 ## Ryzyka
 

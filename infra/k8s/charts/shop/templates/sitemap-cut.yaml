@@ -40,6 +40,6 @@ spec:
               command: ["bin/console", "catalog:sitemap:cut"]
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
-              {{- include "shop.envFromSecret" . | nindent 14 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}

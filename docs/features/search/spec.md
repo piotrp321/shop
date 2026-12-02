@@ -43,7 +43,7 @@ Poza zakresem:
 | S4 | Strony listingu renderowane przy każdym żądaniu (SSR) z odczytem przez Varnisha, bez ISR (filtry w parametrach URL). |
 | S5 | SEO: indeksowane są tylko `/`, `/c/<ścieżka>` i ich kolejne strony bez filtrów, sortowania i frazy; każda inna kombinacja i cała `/szukaj` ma `noindex, follow` i kanoniczny adres listingu bez filtrów. |
 | S6 | Adres kategorii to ścieżka slugów od korzenia: `/c/turystyka/biwak/namioty`. Slug jest unikalny wśród rodzeństwa, nie globalnie. `/?category=<id>` przekierowuje trwale na `/c/<ścieżka>`. |
-| S7 | Mega menu: na szerokim ekranie pasek działów (kategorie główne), panel działu z kategoriami 2. poziomu i ich dziećmi (3. poziom) oraz linkiem „Wszystko z działu”; na wąskim ekranie przycisk „Menu” z rozwijaną listą trzech poziomów. Wszystkie linki są w HTML. Głębsze poziomy przez podkategorie na stronie kategorii. |
+| S7 | Mega menu: na szerokim ekranie pasek działów (kategorie główne), panel działu z kategoriami 2. poziomu i ich dziećmi (3. poziom) oraz linkiem „Wszystko z działu”; na wąskim ekranie przycisk „Menu” z rozwijaną listą trzech poziomów. Linki działów są w HTML każdej strony; poziomy 2 i 3 ładują się przy pierwszym otwarciu menu (`GET /api/menu`), więc nie ma ich w HTML. Głębsze poziomy przez podkategorie na stronie kategorii. |
 | S8 | Wyszukiwanie: fraza 2–100 znaków; szuka w nazwie (z marką), nazwach kategorii produktu i krótkim opisie; wszystkie słowa muszą pasować; tolerancja literówek; fraza krótsza niż 2 znaki: komunikat bez wyników. |
 | S9 | Pola wyboru (osie, „Tylko dostępne”) i sortowanie działają od razu po zmianie; cena po Enter albo opuszczeniu pola; aktywne filtry jako lista do usunięcia pojedynczo i „Wyczyść filtry”; bez JavaScriptu formularz z przyciskiem „Pokaż wyniki”. |
 | S10 | Drzewo kategorii do menu nie daje się pobrać: nagłówek bez menu (logo, wyszukiwarka, koszyk, konto), wpis w logu serwera, reszta strony działa (koszyk nie zależy od katalogu). Strona produktu w ISR może zostać zapisana bez menu do następnej rewalidacji. |
@@ -52,7 +52,7 @@ Poza zakresem:
 | A2 | Polska analiza tekstu przez oficjalną wtyczkę Elasticsearch `analysis-stempel`: własny obraz `infra/elasticsearch/Dockerfile` (`FROM` oficjalnego obrazu + instalacja wtyczki). |
 | A3 | Kategoria dostaje slug w domenie Catalog (`CategorySlug`, unikalny wśród rodzeństwa); ścieżkę slugów liczy odczyt drzewa, bez kolumny w bazie. Nazwa osi wariantu nie może zawierać `:` (reguła `VariantAxes`, potrzebna formatowi filtra). |
 | M1 | Model R: warunki i fasety liczone z pól produktu (tokeny), `nested` jednego poziomu tylko tam, gdzie cena musi należeć do tego samego wariantu co opcja. Równoważność z warunkiem „ten sam wariant” (S2) wynika z dwóch reguł domeny: wariant ma najwyżej 2 osie (`VariantAxes::MAX_AXES`), a krotki opcji wariantów jednego produktu są unikalne (`ProductVariants`, `DuplicateVariantValues`). Budowa dokumentu odrzuca produkt, który ich nie spełnia (`SearchIndexError`), zamiast liczyć go błędnie. |
-| M2 | Listing to jedno żądanie `_msearch`: wyniki strony oraz grupy agregacji pogrupowane według zestawu warunków (każda grupa `size: 0` z warunkami w `query`), zakres cen bez warunków opcji dwoma wyszukiwaniami „top 1”. Listing z frazą liczy dopasowanie tekstu raz (jedno żądanie). Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (jak dziś: 503 albo 500), nigdy częściowe fasety. Odpowiedź `GET /api/v1/products` i sklep bez zmian. |
+| M2 | Listing to jedno żądanie `_msearch`: wyniki strony oraz grupy agregacji pogrupowane według zestawu warunków (każda grupa `size: 0` z warunkami w `query`), zakres cen bez warunków opcji dwoma wyszukiwaniami „top 1”. Listing z frazą liczy dopasowanie tekstu raz (jedno żądanie); fraza bez dokładnego trafienia daje drugie takie żądanie z literówkami („Zapytanie”). Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (jak dziś: 503 albo 500), nigdy częściowe fasety. Odpowiedź `GET /api/v1/products` i sklep bez zmian. |
 | M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej, a `SEARCH_SHARDS` inne niż 1 w środowisku kontenera API jest odrzucane; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
@@ -292,15 +292,24 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 
 - `query`: status (filtr `term` `status: published`, zawsze), `category` (filtr `term` na `category_ancestor_ids`)
   i fraza. Status jest w `query`, więc wyniki, `total` i każda agregacja (fasety, `availableCount`, `price`) widzą
-  tylko produkty opublikowane. Bez frazy same filtry. Fraza: `bool.should` z
-  `minimum_should_match: 1`, w obu gałęziach wszystkie słowa muszą pasować, także gdy są w różnych polach:
-  - dokładne: `multi_match` typu `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`,
-    `category_names.folded^2`, `short_description`, `short_description.folded`;
-  - literówki: `multi_match` typu `cross_fields` nie przyjmuje `fuzziness`, więc `multi_match` typu `most_fields` na
-    tych samych podpolach `folded` z tymi samymi wagami, `operator: and`, `fuzziness: AUTO`, `prefix_length: 1`,
-    `max_expansions: 20`, z `boost: 0.3`, więc dopasowania dokładne są wyżej niż przybliżone; tu `operator: and`
-    działa w obrębie jednego pola, więc fraza z literówką trafia, gdy wszystkie jej słowa są w jednym polu.
-- Ranking: nazwa > kategoria > opis (wagi pól), dokładne przed przybliżonymi (waga gałęzi).
+  tylko produkty opublikowane. Bez frazy same filtry. Fraza najpierw dokładnie, a z literówkami tylko wtedy, gdy
+  dokładnie nie pasuje do żadnego produktu; w obu wszystkie słowa muszą pasować:
+  - dokładnie: `multi_match` typu `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`,
+    `category_names.folded^2`, `short_description`, `short_description.folded` (słowa także w różnych polach);
+  - z literówkami (zapas): typ `cross_fields` nie przyjmuje `fuzziness`, więc `multi_match` typu `most_fields` na
+    podpolach `folded` z tymi samymi wagami, `operator: and`, `fuzziness: AUTO`, `prefix_length: 1`,
+    `max_expansions: 20`; tu `operator: and` działa w obrębie jednego pola, więc fraza z literówką trafia, gdy
+    wszystkie jej słowa są w jednym polu.
+- O zapasie decyduje liczba produktów, do których fraza pasuje dokładnie w zakresie `query` (status, kategoria), bez
+  warunków wariantu z `post_filter` (agregacja `matched`; bez warunków wariantu to `total`). Przy 0 cały listing
+  (strona, `total`, fasety, zakres ceny i dalsze wyszukiwania przepełnienia) liczy się drugi raz z literówkami, więc
+  odpowiedź pochodzi w całości z zapytania, które dało wyniki. Warunki wariantu (osie, cena, dostępność) nie przełączają
+  trybu, więc liczba przy wartości fasety zostaje `total` po jej wybraniu (S2): fraza z dokładnymi trafieniami, które
+  odpadają przez warunki, daje pustą listę, nie produkty z literówką. Fraza z dokładnymi trafieniami nie pokazuje
+  produktów pasujących tylko z literówką. Powód: gałąź literówek na częstym słowie trafia prawie te same produkty co
+  dokładna, a kosztuje 16–45% czasu wyszukiwania (mediany `took` na 10 mln produktów, B15 programu wydajności); fraza
+  bez dokładnego trafienia kosztuje dodatkowo puste wyszukiwanie dokładne.
+- Ranking: nazwa > kategoria > opis (wagi pól).
 - Koszt zapytania ograniczają: fraza do 100 znaków, `prefix_length` i `max_expansions` gałęzi literówek, limity
   `option` i okno wyników.
 - Warunek wariantu (S2: wszystkie warunki dotyczą tego samego wariantu) to zapytanie na polach produktu (M1), „kup.”
@@ -313,7 +322,7 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
     i `gross` w zakresie w jednym wariancie), zawężone już warunkami na polach produktu.
 - Listing bez frazy: warunek wariantu jest w `query` żądania wyników (bez agregacji w tym żądaniu); każda grupa faset
   ma własny zestaw warunków w swoim `query` (M2), więc `post_filter` nie jest potrzebny. Listing z frazą to jedno
-  wyszukiwanie w `_msearch` (tekst dopasowany raz): warunek wariantu wyników w `post_filter`, każda grupa faset jako
+  wyszukiwanie w `_msearch` (tekst dopasowany raz; zapas z literówkami to drugie takie `_msearch`): warunek wariantu wyników w `post_filter`, każda grupa faset jako
   agregacja `filter` ze swoim zestawem warunków.
 - Produkt bez wariantu możliwego do kupienia (`from_gross` brak) jest w wynikach bez `priceMin`, `priceMax`
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
@@ -464,7 +473,8 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
     otwiera się po kliknięciu, Enter/Spacja i najechaniu myszą, zamyka Escape, kliknięcie poza menu, wyjście fokusu
     z menu, kliknięcie linku i przejście na inny dział; `aria-expanded`, fokus wraca na przycisk po Escape;
   - wąski ekran: przycisk „Menu” z rozwijaną listą działów i ich podkategorii (poziomy 2–3);
-  - wszystkie linki są w HTML także przy zamkniętym menu (SEO), JavaScript tylko otwiera i zamyka.
+  - linki działów są w HTML także przy zamkniętym menu; poziomy 2–3 przeglądarka wczytuje raz, przy pierwszym
+    otwarciu menu (`GET /api/menu`, data cache z tagiem `catalog`), ze stanem wczytywania, błędem i „Spróbuj ponownie”.
 - Błąd odczytu drzewa w layoucie (S10): nagłówek bez menu, `console.error` na serwerze, strona renderuje się dalej.
   Strona, która i tak potrzebuje drzewa (`/c/…`, `/szukaj` z `kategoria`, `/?category=`), kończy się wtedy stroną błędu
   (`app/error.tsx`).
@@ -485,7 +495,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 
 ## Infrastruktura
 
-- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.4.0` i
+- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.4.10` i
   `elasticsearch-plugin install --batch analysis-stempel`. Usługa `elasticsearch` jest budowana z tego pliku (`build`),
   w CI też. Wtyczkę pokazuje `elasticsearch-plugin list` w kontenerze, a `_analyze` z `polish_stem` daje ten sam token
   dla „kurtki” i „kurtka” (`ProductIndexDefinitionTest`).
@@ -577,7 +587,8 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
    i „Tylko dostępne” dotyczą tego samego wariantu.
 4. Sortowanie po cenie rosnąco daje kafelki w kolejności ceny „od”, produkty bez ceny na końcu.
 5. Zmiana ceny w panelu zmienia przynależność produktu do filtra ceny w ciągu 90 s.
-6. Mega menu otwiera się myszą i klawiaturą, zamyka Escape; linki wszystkich działów i poziomów 2–3 są w HTML;
+6. Mega menu otwiera się myszą i klawiaturą, zamyka Escape; linki działów są w HTML, poziomy 2–3 wczytują się
+   przy pierwszym otwarciu;
    niedostępne drzewo kategorii nie psuje koszyka.
 7. Listing bez filtrów ma kanoniczny `/c/<ścieżka>` i jest indeksowany; z filtrem albo sortem ma `noindex, follow`
    i kanoniczny bez parametrów; `/szukaj` zawsze `noindex, follow`, bez kanonicznego; `/c/` ma JSON-LD `BreadcrumbList`.
@@ -593,7 +604,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
     wypada między odczytem bazy a `_bulk`; źródło rozwiązywania aliasów w `_bulk` jest wpisane w specyfikacji.
 12. Zmiana `SEARCH_REFRESH_INTERVAL` działa na istniejącym indeksie po `setup`, bez przebudowy; indeks ma 1 shard
     i sortowanie po `sort_path`.
-13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` (PERF-2, „Kryteria etapu B”, 1–3 i 5)
+13. Kryteria pomiarowe etapu B z `docs/features/performance-program/plan.md` („Kryteria dodatkowe”, model wyszukiwania)
     zmierzone na worf.pl przy 10 mln produktów, wartościach pamięci z PERF-1 i `refresh_interval` 5 s; wynik w raporcie
     w `docs/reports/` z porównaniem do linii bazowej PERF-0. Niespełnione W8 albo W9 kończą etap raportem z wariantami
     i decyzją właściciela, bez obniżania wymagań i bez liczników faset (M8).
@@ -607,7 +618,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 - Integracyjne: migracja slugów i unikalne indeksy (rodzeństwo, korzenie); adapter `ProductOfferFacts` (paczki po 48,
   produkt bez wariantów); ES: analizator (`_analyze`), fraza (odmiana, bez znaków, literówka, dwa słowa z jednym
   niepasującym także przy literówce, słowo bez polskich znaków razem ze słowem tylko w opisie,
-  ranking: trafienie w nazwie przed trafieniem w opisie, dokładne przed literówką), filtr wariantu (para
+  ranking: trafienie w nazwie przed trafieniem w opisie; fraza z dokładnym trafieniem bez produktów z literówką,
+  zapas z literówkami jako cały listing z `total` i fasetami, warunki wariantu bez przełączenia na literówki, błąd
+  wyszukiwania z literówkami jako błąd listingu), filtr wariantu (para
   wartości na jednym wariancie, nie na dwóch), cena i dostępność na tym samym wariancie, sortowania, fasety (liczba
   przy wartości = `total` po jej dodaniu, kilka wartości jednej osi, wybrana wartość z 0, `price`, `availableCount`,
   kategorie; ponad 10 osi i 30 wartości z rzadkimi wartościami na osi z pierwszej dziesiątki, kilka wybranych osi

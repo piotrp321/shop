@@ -111,8 +111,13 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
 - **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (ruch przychodzący do każdego poda
-  tylko z podów tej przestrzeni, a z Alloy z przestrzeni `monitoring` wyłącznie na TCP 5432 i 9200: eksportery metryk baz). Wszystkie hosty (`worf.pl`, `api.`, `admin.`, `auth.`, `img.`) odpowiadają 502.
-  Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada `generate`, usuwa wyłącznie `open`; nie
+  tylko z podów tej przestrzeni, a z Alloy z przestrzeni `monitoring` wyłącznie na TCP portów jego celów: 5432 i 9200
+  eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ i 9180 metryk FrankenPHP API, bo pomiar programu PERF
+  działa przy zamkniętym sklepie). Wszystkie hosty (`worf.pl`, `api.`, `admin.`, `auth.`, `img.`) odpowiadają 502.
+  Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada `generate`, usuwa wyłącznie `open`. Na okno pomiarowe `closed-rule` (tylko przy zamkniętym
+  sklepie i wolnej blokadzie) zastępuje ją tą samą regułą z wyjątkiem dla Traefika (`kube-system`) wyłącznie na TCP 8080:
+  odpowiadają wtedy `admin.`, `auth.` i `img.` (logowanie do panelu i token zapisów pomiaru), a sklep i API dalej 502;
+  kolejne `generate` przywraca regułę bez wyjątku. Reguła nie
   jest częścią chartu i nie ma etykiet ani adnotacji śledzenia Argo CD, więc wdrożenie ani synchronizacja jej nie
   usuną (Z7). Cel `status` pokazuje, czy reguła istnieje.
 - **Blokada `demo-data-lock`.** `generate` i `open` działają pojedynczo; tę samą blokadę bierze na czas przebudowy indeksu
@@ -157,7 +162,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 ### Cel `make -C infra/k8s generate`
 
 `make -C infra/k8s generate PROFILE=<seed|medium|server> GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>`. Łączy się
-z klastrem przez kubeconfig z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`), woła `scripts/ao-guard.sh`. Zastępuje
+z klastrem przez kubeconfig z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`). Zastępuje
 dane sklepu, więc agent uruchamia go tylko po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil;
 skrypt pyta o słowo `tak`.
 
@@ -348,7 +353,6 @@ używanym przez `load.sh`, `generate.sh` i `open.sh`.
 - Cel `generate` wymaga zgody użytkownika w rozmowie i słowa `tak`; profil musi być tym z wdrożonych wartości.
 - `make -C infra/k8s rerun` odmawia Joba z etykietą generatora `app.kubernetes.io/name: demo-data` kodem 3 i wskazuje
   `make generate` (`rerun` odtworzyłby Job razem z `DEMO_DATA_CONFIRM`).
-- Cele `generate` i `open` wołają `ao-guard.sh` jak pozostałe cele z kubeconfigiem produkcji.
 - `generate`, `open` i `reindex` działają pojedynczo (blokada `demo-data-lock`, „Stan sklepu i blokada”).
 
 ### Kolejne wdrożenia

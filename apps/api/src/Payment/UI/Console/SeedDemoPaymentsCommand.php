@@ -32,7 +32,7 @@ final readonly class SeedDemoPaymentsCommand
         #[Option(description: 'Allow the reset in prod, where it deletes all payments')]
         bool $forceReset = false,
     ): int {
-        if ('prod' === $this->environment && !$forceReset) {
+        if (\in_array($this->environment, ['prod', 'profiler'], true) && !$forceReset) {
             $io->error('The seed deletes all payments. In prod it needs --force-reset; nothing was changed.');
 
             return Command::FAILURE;

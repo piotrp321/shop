@@ -169,9 +169,10 @@ class CronJobTest(unittest.TestCase):
 
 
 class AccessTest(unittest.TestCase):
-    def test_it_has_the_secret_of_the_stack_like_the_other_jobs_of_the_api(self):
+    def test_it_reads_the_password_of_the_administrator_of_keycloak_from_the_secret_of_the_stack(self):
+        # The other keys of the secret it reads (those of the api): tests/test_secrets.py.
         for case in ("prod", "ci"):
-            self.assertIn(("*", STACK_SECRET, "*"), secret_refs(container(case)), case)
+            self.assertIn(("KC_BOOTSTRAP_ADMIN_PASSWORD", STACK_SECRET, "KC_BOOTSTRAP_ADMIN_PASSWORD"), secret_refs(container(case)), case)
 
     def test_it_logs_in_to_keycloak_as_the_job_keycloak_config_does(self):
         keycloak_config = env_of(containers(by_logical("ci", "Job")["keycloak-config"])[0])

@@ -102,8 +102,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   - breadcrumbs `console` (przeglądarka i Node);
   - w sklepie argumenty poleceń Redisa w nazwie i danych spanu (`db.query.text`, `db.statement`): zostaje nazwa
     polecenia, a `cache.key` jest usuwany;
-  - w api i sklepie identyfikator koszyka gościa ze ścieżki `/guest-carts/<id>` (klucz dostępu do koszyka, nie format
-    Alloy) w adresach, nazwach transakcji, opisach i danych spanów, breadcrumbs i tekstach;
+  - w api i sklepie identyfikator koszyka gościa ze ścieżki `/guest-carts/<id>` (klucz dostępu do koszyka) w adresach,
+    nazwach transakcji, opisach i danych spanów, breadcrumbs i tekstach;
   - pola `extra` (w api zostaje tylko `correlation_id`) i wartości kontekstów poza `trace` (api).
 
   W komunikatach i wartościach wyjątków, komunikatach zdarzeń, breadcrumbs i opisach spanów filtr maskuje te same formaty co Alloy
@@ -114,7 +114,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D5. Jeden kanał na źródło w api.**
   - HTTP: listener bundla (`register_error_listener`) wyłączony; własny listener `kernel.exception`
     (`ServerErrorReporter`, priorytet -99) tuż przed `ProblemDetailsSubscriber` (-100) zgłasza wyjątek tylko wtedy, gdy
-    odpowiedź, którą ustali `ProblemDetailsSubscriber`, ma status ≥ 500. Status pochodzi z mapowania
+    odpowiedź, którą ustali `ProblemDetailsSubscriber`, ma status ≥ 500, a wyjątek nie jest `TryAgainLater` (503
+    z `Retry-After` przy przeciążeniu albo chwilowej niedostępności: jego przyczyna to zdarzenie w logu,
+    `docs/features/overload-protection/spec.md`, R2). Status pochodzi z mapowania
     `ProblemDetailsSubscriber` (jedna funkcja `ExceptionStatus::of` w `Shared\Infrastructure\Http`), bez drugiej listy
     wyjątków w konfiguracji Sentry. Handler błędów PHP SDK (`register_error_handler`) jest wyłączony.
   - Konsola: listener konsoli bundla (nieobsłużony wyjątek komendy); `services.yaml` definiuje go jako zgłaszający, bo
@@ -149,7 +151,7 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
 - **D10. Mapy źródeł (P3).** Budowanie `prod` sklepu i panelu generuje mapy, wysyła je przy dostępnym sekrecie i usuwa
   pliki `.map` opcjami wtyczek (`deleteSourcemapsAfterUpload`, w panelu też `filesToDeleteAfterUpload`) i `find ...
   -delete` na końcu budowania, a bez sekretu nie zostawia ich w etapie `prod`. Sekret trafia wyłącznie do kroków
-  budowania w jobie `images`; job `smoke` (także na PR) buduje bez niego. Flaga wysyłki to argument budowania (`ARG`),
+  budowania w jobie `images`; job `smoke` (także w próbie na innej gałęzi) buduje bez niego. Flaga wysyłki to argument budowania (`ARG`),
   który wchodzi do klucza cache, więc warstwa zbudowana bez wysyłki nie jest używana przy wysyłce. Obraz, który już jest
   w rejestrze, nie jest przebudowywany, więc jego mapy nie są wysyłane ponownie. Telemetria wtyczek budowania wyłączona
   (`telemetry: false`), a CLI Sentry, przez które wysyłają mapy, ma własną: wyłącza ją `SENTRY_CLI_NO_TELEMETRY=1` w

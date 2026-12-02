@@ -40,9 +40,10 @@ Uruchamiaj z katalogu głównego przez `make -C apps/store <cel>`:
   nieczytelny; `make` pokazuje kod skryptu w wierszu `Error N` (sam kończy się kodem 2 przy każdym błędzie przepisu). CI
   uruchamia go w jobie `e2e` po starcie stosu.
 - `check-isr-memory-cache` – na buildzie produkcyjnym z danymi (`make seed`) odwiedza strony produktów i unikalne
-  nieistniejące slugi, aż wpisy przepełnią limit cache ISR (`scripts/check-isr-memory-cache.mjs`, ok. 1–2 min); kod 1,
-  gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik albo najstarszy wpis nie został wypchnięty, kod 2,
-  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). Nie biegnie
+  nieistniejące slugi, aż wpisy przepełnią `maxmemory` Redisa cache (`scripts/check-isr-memory-cache.mjs`, kilka minut);
+  kod 1, gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik, żaden stary wpis nie został wypchnięty
+  albo Redis cache nie ma `maxmemory`, `allkeys-lru` lub zapisuje na dysk, kod 2, gdy nie da się tego sprawdzić (tryb
+  inny niż `production`, brak Redisa cache, API albo nieoczekiwany status strony). Nie biegnie
   w standardowym CI: `make store-checks` (`store-checks.yml`) przed wdrożeniem i na żądanie.
 
 Klienta API generuje `make api-client` z katalogu głównego.
@@ -66,7 +67,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Trasy są w `app/`, a komponenty, BFF i ładowanie danych obszaru w `src/<obszar>/` (`account`, `auth`, `cart`,
   `catalog`, `checkout`, `home`, `observability`, `seo`).
 - `src/api/` – `client.ts` (jedyne miejsce rozmowy z API i jedyne miejsce wywołań `/auth/session`, `/api/cart/*`,
-  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*` i `/api/site` z przeglądarki) i wygenerowany
+  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
   `schema.d.ts` (nie edytuj ręcznie).
 - `src/home/` – strona główna w stanie domyślnym listingu (patrz „Strona główna `/`”): `HomeIntro` (`Hero`
   i `DepartmentTiles`), `home-content.ts` (tekst hero i przypisanie zdjęć do działów po slugu kategorii głównej),
@@ -90,14 +91,16 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Sklep woła API tylko z serwera, pod jednym z dwóch adresów w sieci compose:
   - `API_CATALOG_URL` (`http://varnish`): odczyty katalogu `loadCatalog` (lista, oferty) i `loadCategoryTree` (drzewo kategorii), `loadCategoryRedirect` (przekierowanie starego adresu kategorii) oraz `loadProduct` (szczegóły i oferta
     strony produktu) idą przez Varnish,
-    który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni;
+    który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni; te odczyty mają
+    limit czasu `CATALOG_READ_TIMEOUT_MS` klienta API (bez mapy strony; `docs/features/overload-protection/spec.md`, R3);
   - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i logowanie (`/api/v1/me`) idą do API
     bezpośrednio (klient z `getAuthDeps()`), nigdy przez Varnish.
 - Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill
   `store-caching`.
 - Nazwy tagów cache Next.js powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny przyjmowany
   przez `tags`; test typów w `src/api/client.test.ts`). Tag z identyfikatorem encji (id, slug) jest zabroniony: Next
-  trzyma każdy rewalidowany tag w pamięci do restartu procesu, więc taka lista rosłaby bez granicy. Nowy rodzaj tagu
+  trzyma każdy tag rewalidowany przez `revalidateTag` w pamięci do restartu procesu, więc taka lista rosłaby bez
+  granicy. Nowy rodzaj tagu
   dopisuje się do modułu jako stała liczba nazw (jak kubełki produktów). Rzutowania `as NextCacheTag` poza modułem typ
   nie zablokuje: nie używaj go.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
@@ -145,7 +148,10 @@ Klienta API generuje `make api-client` z katalogu głównego.
   działach demo). Brak poziomego przewijania przy 375 px sprawdza `e2e/tests/site-header.spec.ts`; kolejność
   w dokumencie względem położenia, sekwencję tabulatora, jeden wiersz i wysokość poniżej 100 px na 1024–1920 px (gość
   i `jan`) oraz kompaktową wyszukiwarkę `e2e/tests/visual-foundation.spec.ts` (pomocnik `e2e/support/focus-order.ts`).
-- Wszystkie linki są w HTML także przy zamkniętym menu (panele mają atrybut `hidden`), JavaScript tylko je otwiera.
+- Do `MegaMenu` i innych Client Componentów layoutu trafiają tylko działy (`menuDepartments`), nigdy drzewo: props
+  Client Componentu idą do HTML i RSC każdej strony. Poziomy 2 i 3 menu czyta przeglądarka z `GET /api/menu`.
+- Trasa, która czyta z data cache Next, ma `revalidate = 0`, nie `dynamic = "force-dynamic"`: ten ustawia
+  `fetchCache = "force-no-store"` i odczyt szedłby do API przy każdym żądaniu.
 - Błąd odczytu drzewa w layoucie: `console.error` na serwerze, nagłówek bez menu, strona renderuje się dalej (koszyk
   działa).
 - Tag `catalog` odczytu drzewa, menu na stronie produktu (ISR) i na stronach prerenderowanych w buildzie: skill
@@ -164,11 +170,15 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - ISR, dane, tagi i obsługa błędów strony: `docs/features/product-page/spec.md` („Strona `/p/[slug]`”). HTML nie
   zależy od sesji. Wzorce odczytu, tagi i pułapki cache: skill `store-caching`; wczytaj przed zmianą odczytów,
   tagów albo błędów strony produktu.
-- Cache ISR (strony, także 404, i cache `fetch`) jest tylko w pamięci procesu: `experimental.isrFlushToDisk: false`
-  i `cacheMaxMemorySize` (stała 128 MB w `next.config.ts`, nie zmienna środowiska). Nie włączaj zapisu na dysk i nie
-  zmieniaj limitu bez nowego pomiaru pamięci wobec limitu pamięci kontenera `store` w chartcie; działanie i pomiar:
-  `docs/features/product-page/spec.md`, „Cache ISR”. Pilnują tego `tests/isr-cache.test.ts` i `check-isr-memory-cache`
-  (opcja jest eksperymentalna: jej zmianę przy podbiciu Next wykrywa test w CI).
+- Cache ISR (strony, także 404, i cache `fetch`) jest wspólny dla replik w Redisie cache (`REDIS_CACHE_URL`,
+  `cache-handler.mjs`), bez cache w pamięci procesu (`cacheMaxMemorySize: 0`) i bez zapisu na dysk
+  (`experimental.isrFlushToDisk: false`); cache w jednym procesie nie dostałby rewalidacji wysłanej do innej repliki.
+  Wpisy cache nigdy nie trafiają do Redisa sesji i limiterów (`REDIS_URL`, `noeviction`). Sklep działa, gdy Redis cache
+  nie odpowiada (każdy błąd odczytu to `MISS`, limit wywołania 200 ms także przy Redisie zawieszonym); zmiana handlera albo jego klienta wymaga testu
+  tej ścieżki. `maxmemory` zmieniasz w compose i w chartcie razem (test charta). Działanie, rozmiary wpisów i ryzyka:
+  `docs/features/product-page/spec.md`, „Cache ISR”. Pilnują tego `tests/isr-cache.test.ts`,
+  `tests/cache-handler*.test.ts` i `check-isr-memory-cache` (opcja `isrFlushToDisk` jest eksperymentalna: jej zmianę
+  przy podbiciu Next wykrywa test w CI).
 - Tagi cache Next strony to tagi z `src/catalog/isr-tags.ts` dla nazw, które API wystawia w `xkey`.
 - 404 szczegółów → `notFound()` (strona 404 z `noindex`; `generateMetadata` zwraca wtedy `{}`). Każdy inny błąd
   szczegółów albo oferty (status, sieć, nieoczekiwana treść, brak oferty produktu) to wyjątek, czyli `app/error.tsx`,
@@ -215,7 +225,9 @@ Klienta API generuje `make api-client` z katalogu głównego.
   w `storefront:cache:purge-all` (koniec `make seed`) z tagiem `catalog`. Przeglądarka jej nie woła.
 - Uwierzytelnienie, treść, odpowiedzi i zamiana tagów treści na tagi cache Next: `docs/features/product-page/spec.md`,
   „Rewalidacja”. `STORE_REVALIDATE_SECRET` pochodzi z `.env.local` i jest porównywany w stałym czasie, bez zdradzania
-  długości (sposób porównania i działanie `expire: 0`: skill `store-caching`).
+  długości (sposób porównania i rewalidacja w cache wspólnym: skill `store-caching`).
+- Odpowiedź 2xx tylko po potwierdzeniu rewalidacji przez cache wspólny; bez potwierdzenia 503, żeby API ponowiło
+  wiadomość. Nie wracaj do `revalidateTag` z `next/cache` w tej trasie: Next wykonuje go po odpowiedzi.
 - Wszystkie odpowiedzi `private, no-store`. Sekret nie trafia do logów.
 
 ## Koszyk

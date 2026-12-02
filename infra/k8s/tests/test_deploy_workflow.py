@@ -12,7 +12,10 @@ import unittest
 
 from support import REPO, RENDER
 
-APPS = ("api", "store", "admin", "elasticsearch")
+APPS = ("api", "store", "admin", "elasticsearch", "profiler")
+# The context and the stage of the Dockerfile each image is built from (the profiler: apps/api, target profiler).
+BUILDS = {"api": ("apps/api", "prod"), "store": ("apps/store", "prod"), "admin": ("apps/admin", "prod"),
+          "elasticsearch": ("infra/elasticsearch", None), "profiler": ("apps/api", "profiler")}
 PUSH_EVENT = re.compile(r"event_name\s*[!=]=\s*'push'|GITHUB_EVENT_NAME\"?\s*=\s*push")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
@@ -54,7 +57,9 @@ def run_scripts(job=None):
 class Triggers(unittest.TestCase):
     def test_there_is_no_push_trigger(self):
         self.assertNotIn("push", workflow["on"])
-        self.assertEqual({"pull_request", "workflow_dispatch"}, set(workflow["on"]))
+        # Nothing starts on a pull request: the smoke test is part of a deployment and of a manual run (`gh workflow run
+        # deploy.yml --ref <branch>`), never of the pull requests into develop, epic branches or main.
+        self.assertEqual({"workflow_dispatch"}, set(workflow["on"]))
         # Neither an expression nor a shell script asks whether the event is a push.
         texts = [json.dumps(workflow["concurrency"]), json.dumps(workflow["env"])]
         texts += [str(job.get("if", "")) for job in jobs.values()]
@@ -87,11 +92,7 @@ class Triggers(unittest.TestCase):
         gated = [s["name"] for s in steps("smoke") if s.get("if") == "env.DEPLOY == 'true'"]
         self.assertEqual(["Write the images values file", "Pull the pushed images by digest"], gated)
 
-    def test_pull_requests_run_the_smoke_test_for_the_files_that_decide_the_images(self):
-        paths = workflow["on"]["pull_request"]["paths"]
-        for path in ("infra/**", "apps/*/Dockerfile", "apps/api/config/**", "apps/api/bin/**", "apps/api/composer.lock",
-                     "apps/store/package-lock.json", "apps/admin/package-lock.json", "apps/store/next.config.ts"):
-            self.assertIn(path, paths)
+    def test_a_manual_run_on_another_branch_stays_possible(self):
         self.assertIn("workflow_dispatch", workflow["on"])
 
     def test_runs_for_main_are_never_cancelled_and_other_runs_are(self):
@@ -106,11 +107,11 @@ class Images(unittest.TestCase):
     def pushes(self):
         return [s for j in jobs for s in steps(j) if uses(s, "docker/build-push-action") and s["with"].get("push") is True]
 
-    def test_four_images_tagged_with_the_commit_sha_and_only_there(self):
+    def test_five_images_tagged_with_the_commit_sha_and_only_there(self):
         pushed = self.pushes()
-        self.assertEqual(4, len(pushed))
+        self.assertEqual(5, len(pushed))
         for app in APPS:
-            tags = [s["with"]["tags"] for s in pushed if s["with"]["context"].endswith(app if app != "elasticsearch" else "infra/elasticsearch")]
+            tags = [s["with"]["tags"] for s in pushed if (s["with"]["context"], s["with"].get("target")) == BUILDS[app]]
             self.assertEqual(["${{ env.IMAGE_PREFIX }}/%s:${{ github.sha }}" % app], tags)
         for step in pushed:
             self.assertIn(step, steps("images"), "an image is pushed outside the job images")
@@ -121,21 +122,28 @@ class Images(unittest.TestCase):
 
     def test_production_stages_as_the_smoke_test_builds_them(self):
         smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        for job in ("images", "smoke"):
+        # The smoke test never starts api-profiler (no replicas), so it builds only the four images of the shop.
+        for job, apps in (("images", APPS), ("smoke", APPS[:4])):
             built = [s["with"] for s in steps(job) if uses(s, "docker/build-push-action")]
-            self.assertEqual({"apps/api", "apps/store", "apps/admin", "infra/elasticsearch"}, {b["context"] for b in built})
-            for b in built:
-                self.assertEqual("prod" if b["context"].startswith("apps/") else None, b.get("target"))
+            self.assertEqual(sorted(BUILDS[a] for a in apps), sorted((b["context"], b.get("target")) for b in built), job)
         self.assertIn('--target prod -t "$registry/$app:r1" "$TOOLS_REPO/apps/$app"', smoke)
         self.assertIn('-t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch"', smoke)
 
-    def test_an_existing_tag_is_kept_not_rebuilt(self):
+    def test_every_image_is_built_and_only_the_digests_of_these_builds_go_on(self):
+        """N1 (security audit 2026-12-02): a tag already in the registry may have been pushed by any run of the repository,
+        so the job never takes an image over: it builds all five, and the digests come from its own builds only."""
         by_id = {s["id"]: s for s in steps("images") if "id" in s and s["id"].startswith("build-")}
         self.assertEqual(sorted("build-" + a for a in APPS), sorted(by_id))
         for app in APPS:
-            self.assertEqual("steps.existing.outputs.%s == ''" % app, by_id["build-" + app]["if"])
+            self.assertNotIn("if", by_id["build-" + app])
+            self.assertIs(True, by_id["build-" + app]["with"]["push"])
+        digests = next(s for s in steps("images") if s.get("id") == "digests")
+        self.assertEqual(sorted("BUILT_" + a.upper() for a in APPS), sorted(digests["env"]))
+        for app in APPS:
+            self.assertEqual("${{ steps.build-%s.outputs.digest }}" % app, digests["env"]["BUILT_" + app.upper()])
+        self.assertNotIn("imagetools inspect", "\n".join(run_scripts("images")))
 
-    def test_the_digests_of_all_four_images_and_the_values_file_are_job_outputs(self):
+    def test_the_digests_of_all_five_images_and_the_values_file_are_job_outputs(self):
         self.assertEqual(sorted(APPS) + ["values", "values_sha256"], sorted(jobs["images"]["outputs"]))
 
     def test_no_latest_tag(self):
@@ -144,10 +152,11 @@ class Images(unittest.TestCase):
 
 class Smoke(unittest.TestCase):
     def test_it_runs_after_the_images_on_a_deployment_and_never_pushes(self):
-        self.assertEqual("images", jobs["smoke"]["needs"])
+        self.assertEqual(["images", "ci-verified"], jobs["smoke"]["needs"])
         condition = jobs["smoke"]["if"]
         self.assertIn("needs.images.result == 'success'", condition)
         self.assertIn("needs.images.result == 'skipped'", condition)
+        self.assertIn("needs.ci-verified.result == 'success'", condition)
         self.assertNotIn("failure", condition)
 
     def test_on_a_deployment_it_uses_the_pushed_images_by_digest_otherwise_it_builds_them(self):
@@ -191,13 +200,6 @@ class Smoke(unittest.TestCase):
         self.assertIn("GITHUB_STEP_SUMMARY", summary["run"])
         self.assertIn("peak memory", summary["run"])
         self.assertIn("peak disk", summary["run"])
-
-
-class ExistingImages(unittest.TestCase):
-    def test_the_job_output_gets_the_digest_only_not_the_warnings_of_the_lookup(self):
-        lookup = next(s for s in steps("images") if s.get("id") == "existing")["run"]
-        self.assertNotIn("2>&1", lookup)
-        self.assertIn('echo "$app=$digest" >> "$GITHUB_OUTPUT"', lookup)
 
 
 def step_index(job, name):
@@ -275,7 +277,7 @@ class SmokeValues(unittest.TestCase):
 
 class Deploy(unittest.TestCase):
     def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks"], jobs["deploy"]["needs"])
+        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
         self.assertNotIn("continue-on-error", jobs["smoke"])
         self.assertNotIn("continue-on-error", jobs["deploy"])
 
@@ -373,7 +375,7 @@ class K8sCheck(unittest.TestCase):
         self.assertNotIn("continue-on-error", check[0])
 
     def test_it_runs_beside_the_images_and_the_smoke_test_with_read_access_only(self):
-        self.assertNotIn("needs", jobs["k8s-check"])
+        self.assertEqual("ci-verified", jobs["k8s-check"]["needs"])
         self.assertEqual({"contents": "read"}, jobs["k8s-check"]["permissions"])
         self.assertNotIn("environment", jobs["k8s-check"])
         checkout = next(s for s in steps("k8s-check") if uses(s, "actions/checkout"))
@@ -385,8 +387,8 @@ SUITES = ("demo-data", "demo-data-orders")
 
 
 def demo_data_gate_problems(deploy, demo):
-    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci-duration/spec.md,
-    R9): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
+    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci/spec.md,
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
     that does not run both suites to the end or can be satisfied as a required check."""
     found = []
     jobs_ = deploy["jobs"]
@@ -404,8 +406,10 @@ def demo_data_gate_problems(deploy, demo):
         found.append("demo-data.yml does not run both suites")
     if "continue-on-error" in demo["jobs"]["demo-data"] or "if" in demo["jobs"]["demo-data"]:
         found.append("a suite can be skipped or can fail without failing the job")
-    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"workflow_call", "workflow_dispatch"}:
         found.append("demo-data.yml can stand in for a required check")
+    if "workflow_dispatch" not in demo["on"]:
+        found.append("demo-data.yml has no manual run")
     return found
 
 
@@ -430,6 +434,8 @@ class DemoData(unittest.TestCase):
             "one suite": lambda w: w["jobs"]["demo-data"]["strategy"]["matrix"]["include"].pop(),
             "skipped": lambda w: w["jobs"]["demo-data"].update(**{"if": "false"}),
             "push": lambda w: w["on"].update(push={}),
+            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/demo-data.yml"]}),
+            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
             "required name": lambda w: w["jobs"].update(checks=w["jobs"]["demo-data"]),
         }.items():
             with self.subTest(name):
@@ -1041,10 +1047,8 @@ class SentrySourceMaps(unittest.TestCase):
         self.assertIn('echo "upload=true" >> "$GITHUB_OUTPUT"', script)
         self.assertIn('echo "upload=false" >> "$GITHUB_OUTPUT"', script)
         self.assertIn("upload skipped", script)
-        # The note is written before the builds, and a build is skipped for an image that exists: it says that the upload
-        # is on, not that the maps were sent.
+        # The note is written before the builds: it says that the upload is on, not that the maps were sent.
         self.assertIn("upload enabled", script)
-        self.assertIn("is not rebuilt, so its maps are not uploaded again", script)
         self.assertNotRegex(script, r"(?i)\buploaded to sentry\b")
         self.assertIn("GITHUB_STEP_SUMMARY", script)
         # The secret is set but the organisation or a project is not: the build must not go on to an upload that fails late.
@@ -1057,11 +1061,6 @@ class SentrySourceMaps(unittest.TestCase):
         self.assertEqual(ON_MAIN, jobs["images"]["if"])
         for event, ref, expected in EVENTS:
             self.assertIs(expected, evaluate(jobs["images"]["if"], event, ref))
-
-    def test_the_admin_config_is_a_trigger_of_the_smoke_test_like_the_one_of_the_store(self):
-        paths = workflow["on"]["pull_request"]["paths"]
-        self.assertIn("apps/store/next.config.ts", paths)
-        self.assertIn("apps/admin/vite.config.ts", paths)
 
     def test_the_dockerfiles_take_the_token_from_a_secret_mount_after_the_flag(self):
         for app in ("store", "admin"):
@@ -1115,8 +1114,8 @@ STORE_CHECKS = json.loads((RENDER / "workflows" / "store-checks.yml.json").read_
 
 
 def store_checks_gate_problems(deploy, store):
-    """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci-duration/spec.md,
-    D12): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
+    """What lets a deployment go ahead without the Lighthouse measurement and the ISR cache check (docs/features/ci/spec.md,
+    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls store-checks.yml, a call that can fail without stopping it, a job that can be
     skipped, a workflow without `make store-checks`, or one that can stand in for a required check."""
     found = []
     jobs_ = deploy["jobs"]
@@ -1132,8 +1131,10 @@ def store_checks_gate_problems(deploy, store):
         found.append("the job can be skipped or can fail without failing the workflow")
     if not any("make store-checks" in step.get("run", "") and "if" not in step and "continue-on-error" not in step for step in job.get("steps", [])):
         found.append("store-checks.yml does not run make store-checks unconditionally")
-    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"pull_request", "workflow_call", "workflow_dispatch"}:
+    if set(store["jobs"]) & {"checks", "e2e"} or "push" in store["on"] or set(store["on"]) - {"workflow_call", "workflow_dispatch"}:
         found.append("store-checks.yml can stand in for a required check")
+    if "workflow_dispatch" not in store["on"]:
+        found.append("store-checks.yml has no manual run")
     return found
 
 
@@ -1158,6 +1159,8 @@ class StoreChecks(unittest.TestCase):
             "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
             "step skipped": lambda w: next(s for s in w["jobs"]["store-checks"]["steps"] if "make store-checks" in s.get("run", "")).update(**{"if": "false"}),
             "push": lambda w: w["on"].update(push={}),
+            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/store-checks.yml"]}),
+            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
             "required name": lambda w: w["jobs"].update(e2e=w["jobs"]["store-checks"]),
         }.items():
             with self.subTest(name):
@@ -1175,3 +1178,110 @@ class StoreChecks(unittest.TestCase):
         ci = (RENDER / "workflows" / "ci.yml.json").read_text()
         self.assertNotIn("lighthouse", ci.lower())
         self.assertNotIn("store-isr-memory-cache", ci)
+
+
+def full_ci_gate_problems(deploy):
+    """What lets a deployment go ahead for a commit without the evidence of the full CI (.github/scripts/ci-verified.sh):
+    `deploy` not waiting for the job that checks it, a job that does not call the script for the commit being deployed or
+    swallows its failure, a job that can be skipped on a deployment, or a status function that lets `deploy` run after a
+    failed one."""
+    found = []
+    jobs_ = deploy["jobs"]
+    job = jobs_.get("ci-verified")
+    if job is None:
+        return ["the job ci-verified is missing"]
+    if "ci-verified" not in jobs_["deploy"].get("needs", []):
+        found.append("deploy does not need ci-verified")
+    if re.search(r"always\(|failure\(|cancelled\(|success\(|result", jobs_["deploy"].get("if", "")):
+        found.append("deploy has a status function in its condition")
+    if "continue-on-error" in job or "continue-on-error" in jobs_["deploy"]:
+        found.append("continue-on-error")
+    if job.get("if") != ON_MAIN:
+        found.append("ci-verified does not run on exactly a deployment")
+    if job.get("permissions") != {"contents": "read", "actions": "read"}:
+        found.append("ci-verified needs exactly contents: read and actions: read")
+    if "environment" in job or "uses" in job:
+        found.append("ci-verified has an environment or calls a workflow")
+    calls = [step for step in job.get("steps", []) if "ci-verified.sh" in step.get("run", "")]
+    if len(calls) != 1:
+        found.append("ci-verified does not call ci-verified.sh exactly once")
+    else:
+        call = calls[0]
+        text = call["run"]
+        if 'sh .github/scripts/ci-verified.sh "$GITHUB_SHA"' not in text:
+            found.append("ci-verified does not check the commit being deployed ($GITHUB_SHA)")
+        if "if" in call or "continue-on-error" in call or re.search(r"\|\||;\s*true|\bexit 0\b|set \+e", text):
+            found.append("the check of ci-verified can fail without failing the job")
+        if "gh workflow run ci.yml --ref main" not in text:
+            found.append("the message does not say how to get the verification")
+        if "exit 1" not in text:
+            found.append("the failure of the script does not fail the step")
+    if any(step.get("if") for step in job.get("steps", []) if "checkout" in step.get("uses", "")):
+        found.append("the checkout of ci-verified can be skipped")
+    # The verification is the first gate: no job on the path to `deploy` starts before it succeeded (a job that the next one
+    # needs but that also runs when its need was skipped must say so in its condition: `images` is skipped on a pull request).
+    path = set()
+    todo = [name for name in jobs_["deploy"].get("needs", []) if name != "ci-verified"]
+    while todo:
+        name = todo.pop()
+        if name in path or name not in jobs_:
+            continue
+        path.add(name)
+        needs = jobs_[name].get("needs", [])
+        todo += [needs] if isinstance(needs, str) else list(needs)
+    for name in sorted(path - {"ci-verified"}):
+        needs = jobs_[name].get("needs", [])
+        needs = [needs] if isinstance(needs, str) else needs
+        if "ci-verified" not in needs:
+            found.append(f"{name} can start before ci-verified succeeded")
+        condition = jobs_[name].get("if", "")
+        if re.search(r"always\(|failure\(|cancelled\(", condition) and "needs.ci-verified.result == 'success'" not in condition:
+            found.append(f"{name} has a status function in its condition and does not stop after a failed ci-verified")
+    return found
+
+
+class FullCi(unittest.TestCase):
+    """A commit that has not passed the full CI (no `ci-verified-<tree>` artifact of a green run of ci.yml) cannot be deployed."""
+
+    def test_the_gate_is_intact(self):
+        self.assertEqual([], full_ci_gate_problems(workflow))
+
+    def test_a_deployment_without_the_gate_is_refused(self):
+        for name, spoil in {
+            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("ci-verified"),
+            "job missing": lambda w: w["jobs"].pop("ci-verified"),
+            "continue-on-error": lambda w: w["jobs"]["ci-verified"].update({"continue-on-error": True}),
+            "continue-on-error on deploy": lambda w: w["jobs"]["deploy"].update({"continue-on-error": True}),
+            "always on deploy": lambda w: w["jobs"]["deploy"].update(**{"if": "always() && " + w["jobs"]["deploy"]["if"]}),
+            "skipped": lambda w: w["jobs"]["ci-verified"].update(**{"if": "false"}),
+            "other commit": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_REF"\n# gh workflow run ci.yml --ref main\nexit 1'),
+            "script not called": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run="echo ok"),
+            "swallowed": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA" || true # gh workflow run ci.yml --ref main'),
+            "swallowed 2": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; true # gh workflow run ci.yml --ref main'),
+            "step skipped": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(**{"if": "false"}),
+            "step continue-on-error": lambda w: w["jobs"]["ci-verified"]["steps"][1].update({"continue-on-error": True}),
+            "no hint": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='if ! sh .github/scripts/ci-verified.sh "$GITHUB_SHA"; then exit 1; fi'),
+            "no exit": lambda w: w["jobs"]["ci-verified"]["steps"][1].update(run='sh .github/scripts/ci-verified.sh "$GITHUB_SHA" || echo gh workflow run ci.yml --ref main'),
+            "wider permissions": lambda w: w["jobs"]["ci-verified"]["permissions"].update({"packages": "write"}),
+            "no actions read": lambda w: w["jobs"]["ci-verified"]["permissions"].pop("actions"),
+            "images before the gate": lambda w: w["jobs"]["images"].pop("needs", None),
+            "smoke before the gate": lambda w: w["jobs"]["smoke"].update({"needs": ["images"]}),
+            "smoke that runs after a failed gate": lambda w: w["jobs"]["smoke"].update({"if": "${{ !cancelled() && (needs.images.result == 'success' || needs.images.result == 'skipped') }}"}),
+            "k8s-check before the gate": lambda w: w["jobs"]["k8s-check"].pop("needs", None),
+            "demo-data before the gate": lambda w: w["jobs"]["demo-data"].pop("needs", None),
+            "store-checks before the gate": lambda w: w["jobs"]["store-checks"].pop("needs", None),
+            "on pull requests too": lambda w: w["jobs"]["ci-verified"].update(**{"if": "github.ref == 'refs/heads/main'"}),
+        }.items():
+            with self.subTest(name):
+                self.assertNotEqual([], full_ci_gate_problems(variant(spoil)))
+
+    def test_the_job_only_reads_and_runs_on_a_deployment(self):
+        self.assertEqual({"contents": "read", "actions": "read"}, jobs["ci-verified"]["permissions"])
+        self.assertNotIn("environment", jobs["ci-verified"])
+        self.assertNotIn("needs", jobs["ci-verified"])
+        checkout = next(s for s in steps("ci-verified") if uses(s, "actions/checkout"))
+        self.assertIs(False, checkout["with"]["persist-credentials"])
+
+    def test_the_failure_message_says_how_to_get_the_verification(self):
+        script = (REPO / ".github/scripts/ci-verified.sh").read_text()
+        self.assertIn("gh workflow run ci.yml --ref main", script)

@@ -65,16 +65,10 @@ class SentryEnvTest(unittest.TestCase):
                 key,
             )
 
-    def test_the_dsn_of_the_store_reaches_only_the_store(self):
+    def test_the_dsn_of_the_store_reaches_only_the_two_deployments_of_the_store(self):
+        store = {"SENTRY_DSN": STORE_DSN, "SENTRY_ENVIRONMENT": "smoke", "SENTRY_RELEASE": REVISION, "SENTRY_TRACES_SAMPLE_RATE": "0.25"}
         self.assertEqual(
-            {
-                "store/store": {
-                    "SENTRY_DSN": STORE_DSN,
-                    "SENTRY_ENVIRONMENT": "smoke",
-                    "SENTRY_RELEASE": REVISION,
-                    "SENTRY_TRACES_SAMPLE_RATE": "0.25",
-                }
-            },
+            {"store/store": store, "store-checkout/store-checkout": store},
             sentry_of("ci-sentry-store"),
         )
 
@@ -97,7 +91,7 @@ class SentryEnvTest(unittest.TestCase):
         for key, dsn in dsns.items():
             by_app.setdefault(dsn, set()).add(key.split("/")[0])
         self.assertEqual({API_DSN, STORE_DSN, ADMIN_DSN}, set(by_app))
-        self.assertEqual({"store"}, by_app[STORE_DSN])
+        self.assertEqual({"store", "store-checkout"}, by_app[STORE_DSN])
         self.assertEqual({"admin"}, by_app[ADMIN_DSN])
         self.assertTrue(API_WORKLOADS <= by_app[API_DSN])
         self.assertFalse({"store", "admin"} & by_app[API_DSN])
@@ -126,10 +120,10 @@ class SentryEnvTest(unittest.TestCase):
         for dsn in by_dsn:
             self.assertRegex(dsn, r"^https://[0-9a-f]{32}@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+$")
         apps = sorted(by_dsn.values(), key=len)
-        self.assertEqual([{"admin"}, {"store"}], sorted(apps[:2], key=sorted))
+        self.assertEqual([{"admin"}, {"store", "store-checkout"}], sorted(apps[:2], key=sorted))
         # The CronJob restore comes only with the backup, which prod has off until it is configured.
         self.assertTrue(API_WORKLOADS - {"restore"} <= apps[2])
-        self.assertFalse({"store", "admin"} & apps[2])
+        self.assertFalse({"store", "store-checkout", "admin"} & apps[2])
 
     def test_the_default_rate_is_zero_a_string(self):
         self.assertEqual({"0"}, set(holders("ci-sentry-default-rate", "SENTRY_TRACES_SAMPLE_RATE").values()))

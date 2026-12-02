@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Catalog;
 
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
+use App\Shared\Domain\Exception\TryAgainLater;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Integration\Catalog\Search\FailingBackofficeProductSource;
 use App\Tests\Support\ProductListFallback;
@@ -18,6 +19,9 @@ use Doctrine\DBAL\DriverManager;
 use Doctrine\DBAL\Exception\DriverException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
+use Symfony\Component\HttpKernel\Event\ExceptionEvent;
+use Symfony\Component\HttpKernel\KernelEvents;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -184,6 +188,14 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         $params = $connection->getParams();
         $first = DriverManager::getConnection($params, new DbalConfiguration());
         $second = DriverManager::getConnection($params, new DbalConfiguration());
+        // What the framework logs (its ErrorListener, priority 0) is the exception of the event: a TryAgainLater is logged
+        // at info (spec overload-protection, R2), so the refusal must not stay wrapped by the bus.
+        $logged = null;
+        $dispatcher = self::getContainer()->get('event_dispatcher');
+        \assert($dispatcher instanceof EventDispatcherInterface);
+        $dispatcher->addListener(KernelEvents::EXCEPTION, static function (ExceptionEvent $event) use (&$logged): void {
+            $logged = $event->getThrowable();
+        }, -1);
 
         try {
             new PostgresFallbackSlots($first)->run(function () use ($second): void {
@@ -200,6 +212,7 @@ final class BackofficeProductsEndpointTest extends WebTestCase
         self::assertResponseHeaderSame('Content-Type', 'application/problem+json');
         self::assertGreaterThanOrEqual(1, (int) $this->client->getResponse()->headers->get('Retry-After'));
         self::assertSame('Lista produktów jest chwilowo przeciążona. Spróbuj ponownie za chwilę.', $this->decoded()['detail'] ?? null);
+        self::assertInstanceOf(TryAgainLater::class, $logged);
     }
 
     public function testAFallbackQueryCancelledByTheTimeLimitIsUnavailableWithRetryAfter(): void

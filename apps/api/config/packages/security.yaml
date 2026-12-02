@@ -21,6 +21,8 @@ security:
                         audience: backoffice-api
                         issuers: ['%app.oidc.backoffice.issuer%']
                         algorithms: ['RS256']
+                        # Keycloak signs access tokens with `typ: JWT`, not `at+jwt` (RFC 9068).
+                        enforce_at_jwt_type: false
                 failure_handler: App\Shared\Infrastructure\Security\ProblemAuthenticationFailureHandler
         shop:
             pattern: ^/api/v1(/|$)
@@ -33,6 +35,8 @@ security:
                         audience: shop-api
                         issuers: ['%app.oidc.shop.issuer%']
                         algorithms: ['RS256']
+                        # Keycloak signs access tokens with `typ: JWT`, not `at+jwt` (RFC 9068).
+                        enforce_at_jwt_type: false
                 failure_handler: App\Shared\Infrastructure\Security\ProblemAuthenticationFailureHandler
 
     # First match wins. Everything under /api/v1 needs a token unless it is listed as public here.
@@ -81,6 +85,9 @@ when@dev: &discovery
                                 cache: { id: cache.oidc }
 
 when@prod: *discovery
+
+# The configuration of prod with the profiler (config/packages/web_profiler.yaml).
+when@profiler: *discovery
 
 # Functional tests of the discovery itself (KeycloakOutageTest).
 when@test_oidc: *discovery

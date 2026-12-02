@@ -597,7 +597,7 @@ export interface paths {
         };
         /**
          * Discount code list
-         * @description A page of the discount codes, newest first (then by id), with the status at the time of the server and the number of active usages. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.
+         * @description A page of the discount codes, newest first (then by id), with the status at the time of the server and the number of active usages. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.
          */
         get: operations["listDiscountCodes"];
         put?: never;
@@ -621,7 +621,7 @@ export interface paths {
         };
         /**
          * A discount code
-         * @description A discount code with its status at the time of the server and the number of its active usages. Every staff member may read it.
+         * @description A discount code with its status at the time of the server and the number of its active usages. Only an administrator and marketing may read it.
          */
         get: operations["getDiscountCode"];
         /**
@@ -665,7 +665,7 @@ export interface paths {
         };
         /**
          * A promotion
-         * @description A promotion with its variants (product, name and label from the catalog) and their catalog and promotional prices. Every staff member may read it.
+         * @description A promotion with its variants (product, name and label from the catalog) and their catalog and promotional prices. Only an administrator and marketing may read it.
          */
         get: operations["getPromotion"];
         /**
@@ -693,7 +693,7 @@ export interface paths {
         };
         /**
          * Promotion list
-         * @description A page of promotions, newest start first (then by id), with the status at the time of the server. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same filter; the first page (without `after`) also has the `total` of the matching promotions, counted up to 10 000.
+         * @description A page of promotions, newest start first (then by id), with the status at the time of the server. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same filter; the first page (without `after`) also has the `total` of the matching promotions, counted up to 10 000.
          */
         get: operations["listPromotions"];
         put?: never;
@@ -4990,10 +4990,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled or a refused query). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };
@@ -5126,10 +5126,10 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
-                    /** @description Seconds to wait before the next attempt (only with a cancelled query). */
+                    /** @description Seconds to wait before the next attempt (only with a cancelled or a refused query). */
                     "Retry-After"?: number;
                     [name: string]: unknown;
                 };
@@ -5651,6 +5651,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
+            /** @description The staff member may not read discount codes (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
@@ -5772,6 +5781,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not read discount codes (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5985,6 +6003,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not read promotions (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6225,6 +6252,15 @@ export interface operations {
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
             401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not read promotions (problem details). */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -5,6 +5,7 @@ import { type PageRequest, type PageResult, useCursorPager } from "@/composables
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { type OrderStatus, STATUS_OPTIONS } from "./format";
+import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 
 export type OrderListItem = components["schemas"]["BackofficeOrderListItem"];
 
@@ -86,6 +87,8 @@ function failureMessage(status: number): string {
       return FORBIDDEN_MESSAGE;
     case 400:
       return `Nieprawidłowe parametry wyszukiwania (HTTP ${status}).`;
+    case 503:
+      return OVERLOAD_MESSAGE;
     default:
       return `Nie udało się pobrać zamówień (HTTP ${status}).`;
   }
