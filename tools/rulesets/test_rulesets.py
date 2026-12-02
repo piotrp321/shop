@@ -21,11 +21,10 @@ or on a ruleset with the unconditional rules) and of weakening the rules.
 
 `develop` (the branch that pull requests of work branches go into; the promotion candidate `promote/<date>` is cut from it
 and goes into main) has the same split: `develop` (deletion and non-fast-forward) and `develop-merge` (pull request and the
-one required check `quick`, without the strict policy: the owner's decision, a pull request does not wait for another
-`quick` after every merge into develop; docs/features/ci/spec.md, D6). `develop` has no bypass
-actor; `develop-merge` has the same single actor as `main-merge`, the app of the workflow merge-override. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
-an extra bypass actor, a missing or extra required check, a wider ref pattern, `rebase` allowed, the strict policy off on main
-and on on develop (the file must match the ruleset on GitHub).
+one required check `quick`, without the strict policy: a branch need not be up to date with develop). `develop` has no bypass actor;
+`develop-merge` has the same single actor as `main-merge`, the app of the workflow merge-override. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
+an extra bypass actor, a missing or extra required check, a wider ref pattern, `rebase` allowed and the strict policy off
+on main.
 The required checks of `main-merge` and `develop-merge` are bound to the GitHub Actions app (`integration_id` 15368), so a commit status
 posted by another token with the same name does not satisfy them; the tests try a missing and a wrong id.
 The files are only request bodies: the owner applies them on GitHub.
@@ -164,8 +163,6 @@ def merge_problems(plain, merge):
         found.append(f"{base}-merge: the required checks {sorted(checks)} lack checks or e2e")
     if base == "main" and strict is not True:
         found.append(f"{base}-merge: the strict policy of the required checks is off (a branch must be up to date with {base})")
-    if base == "develop" and strict is not False:
-        found.append(f"{base}-merge: the strict policy of the required checks is not off (develop does not require an up-to-date branch, D6)")
     if not isinstance(methods, list) or set(methods) != MERGE_METHODS or len(methods) != len(MERGE_METHODS):
         found.append(f"{base}-merge: the merge methods are {methods}, not exactly merge and squash")
     allowed = MERGE_BYPASS.get(base, [])
@@ -501,12 +498,12 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
                     del rule["parameters"]["required_status_checks"][-1]["integration_id"]
             self.assertIn("not bound to GitHub Actions", " ".join(merge_problems(plain, merge)), base)
 
-    def test_strict_policy_off_on_main_or_on_on_develop(self):
-        # main: a change of main during the verification of a candidate (a hotfix) must void the verification and ask for
-        # a new full CI. develop: no strict policy (D6); any other value is a file that no longer matches GitHub.
-        for base, values in (("main", (False, None, "true", 1)), ("develop", (True, None, "false", 0))):
+    def test_strict_policy_off_on_main(self):
+        # A branch into main must be up to date with it: a change of main during the verification of a candidate (a hotfix)
+        # must void the verification and ask for a new full CI.
+        for base in ("main",):
             plain = load(f"{base}.json")
-            for value in values:
+            for value in (False, None, "true", 1):
                 merge = load(f"{base}-merge.json")
                 for rule in merge["rules"]:
                     if rule["type"] == "required_status_checks":

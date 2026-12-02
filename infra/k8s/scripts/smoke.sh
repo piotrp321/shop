@@ -22,7 +22,7 @@
 #   SMOKE_TIMEOUT=900              seconds to wait for the cluster to settle after each install or upgrade
 #
 # Phases: install and checks (also a Job from the CronJob rate-limit-check, which must succeed on the Redis of the cluster; the store and
-# the panel in a browser, and create-admin); the failures of the messages (the CronJob order-expiry suspended; RabbitMQ scaled to zero: an
+# the panel in a browser, and create-admin); the failures of the messages (the CronJobs order-expiry and queue-check suspended; RabbitMQ scaled to zero: an
 # order past its deadline with its ready message is cancelled by worker-commands within two minutes, and after the broker is back every
 # workload is ready; a message in `failed`: a Job from the CronJob queue-check fails, a Job from order-expiry cancels the order, and after
 # the message is removed a Job from queue-check succeeds); the backup (an S3 of its own in the
@@ -1024,7 +1024,9 @@ move_message() {
   esac
 }
 
-# The criteria 3 to 5: the CronJob order-expiry is suspended for the whole phase, so that what cancels the orders is what is tested.
+# The criteria 3 to 5: the CronJob order-expiry is suspended for the whole phase, so that what cancels the orders is what is tested, and
+# so is queue-check: it keeps one successful Job (successfulJobsHistoryLimit) and its own Job every five minutes, finished after
+# queue-check-smoke-ok, would make the controller delete the Job of the smoke before it is read ("not found").
 #   1. RabbitMQ scaled to zero, an order past its deadline with its message ready: worker-commands (no broker needed) cancels it within
 #      two minutes; the broker comes back and every workload is ready (the pods of `worker` and `worker-indexing`, which need the broker, are deleted: they wait in a back-off);
 #   2. a message in `failed`: a Job of queue-check fails, a Job of order-expiry cancels an order whose message lies there, and when the
@@ -1032,7 +1034,9 @@ move_message() {
 check_messaging_failures() {
   messaging_started="$(date +%s)"
   set_suspend order-expiry true
+  set_suspend queue-check true
   wait_cronjob_idle order-expiry
+  wait_cronjob_idle queue-check
   failed_before="$(count_failed)"
   if [ "$failed_before" != 0 ]; then
     echo "smoke: $failed_before messages are in the transport failed before the phase (a message that failed in an earlier phase):" >&2
@@ -1074,6 +1078,7 @@ check_messaging_failures() {
   echo "ok: after the removal of the message the Job of queue-check succeeds"
   kc delete job queue-check-smoke-failed queue-check-smoke-ok order-expiry-smoke --now > /dev/null
   set_suspend order-expiry false
+  set_suspend queue-check false
   echo "smoke: the phase of the failures of the messages took $(( $(date +%s) - messaging_started )) s"
 }
 

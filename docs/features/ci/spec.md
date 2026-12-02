@@ -33,7 +33,7 @@ zmiana trafi do `main` albo na serwer.
 | Gałąź | Co przyjmuje | Metoda merge'a | Wymagane checki |
 |---|---|---|---|
 | robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
-| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (bez wymogu gałęzi aktualnej, D6) |
+| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (gałąź nie musi być aktualna względem `develop`) |
 | `promote/<data>` | nic: wskazuje commit `develop` | | |
 | `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
 
@@ -86,18 +86,19 @@ Actions (`integration_id`), nie status wystawiony tokenem. Potwierdzenie wymaga 
 kandydata następuje po zakończeniu całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na
 `main`.
 
-**D6. `main` wymaga gałęzi aktualnej względem bazy, `develop` nie.** Na `develop` decyzja właściciela: PR nie czeka na
-aktualizację gałęzi i ponowny `quick` (ok. 5 min) po każdym wejściu innego PR. Konsekwencja: po merge'u do `develop`
-nie ma CI, więc drzewo commita `develop` nie musi być sprawdzone przez `quick`; dwa niezależnie zielone PR-y mogą razem
-zepsuć gałąź, a błąd wyjdzie w kolejnym PR do `develop` albo w pełnym CI kandydata. Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
+**D6. `main` wymaga gałęzi aktualnej względem bazy, `develop` nie.** PR do `develop` wchodzi po zielonym `quick` bez
+aktualizacji gałęzi, gdy w międzyczasie wszedł inny PR: bez konfliktu nie ma kolejnego przebiegu `quick` ani wyścigu
+z innymi merge'ami. Kompromis: drzewo commita `develop` nie musiało przejść `quick`, więc dwa niezależnie zielone PR-y
+mogą razem zepsuć gałąź; wyjdzie to w `quick` następnego PR-a (biegnie na połączeniu z aktualnym `develop`) albo
+w pełnym CI kandydata, a naprawa idzie zwykłym PR-em („Zepsuty `develop`”). Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
 kandydata (hotfix, wcześniejsza promocja) unieważnienie weryfikacji: PR nie da się zmergować, dopóki jego głowa nie
 zawiera czubka `main`, a wynik pełnego CI dotyczy połączenia głowy z `main`, więc po zmianie bazy jest nieaktualny.
 Kandydat jest zamrożony i nie przyjmuje merge commitu z `main` (D1), więc kandydat zawiera czubek `main` tylko wtedy,
 gdy `develop` go zawiera. Stąd synchronizacja `main` → `develop` po każdej promocji i hotfixie oraz sprawdzenie
 przed utworzeniem kandydata (sekcje „Promocja” i „Hotfix i synchronizacja”). Zmiana `main` w trakcie weryfikacji:
 synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Zostaje drugie zabezpieczenie, D3: drzewo `main` bez
-potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku. Odrzucone: wymóg aktualności tylko
-na `develop` (zmiana `main` w trakcie weryfikacji unieważniałaby ją po cichu).
+potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku. Odrzucone: wymóg aktualności na
+`develop` (każdy merge innego PR-a wymagał aktualizacji gałęzi i ponownego `quick`).
 
 **D7. Gałąź domyślna zostaje `main`.** `deploy.yml` i `merge-override` działają bez zmian, a słowa `Closes #N`
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
@@ -144,7 +145,8 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
 PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
 merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
-Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: merge z `--delete-branch` usuwałby gałąź głowy, a workflow
+Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: konflikty rozwiązuje się na niej, a merge z `--delete-branch`
+usuwa gałąź głowy; workflow
 `merge-override` rozpoznaje synchronizację po prefiksie `sync/` (merge commit).
 
 ```bash
