@@ -59,17 +59,6 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
     nie jest krokiem dostarczania ani sekcją opisu PR. Małe ewaluacje skilli natywnym narzędziem `skill-creator`
     robi się przy tworzeniu i istotnej zmianie skilla.
 
-## Stosy równoległej pracy
-
-`.ao/setup` i `.ao/teardown` to wykonywalne skrypty stosu Docker dla pracy w osobnym worktree, uruchamiane z tego worktree (zmienne
-`AO_COMPOSE_PROJECT` i `AO_PORT_BASE`, `AO_SETUP_READY_TIMEOUT` opcjonalnie). `setup` zapisuje `.env` (nazwa projektu
-i 7 kolejnych portów od `AO_PORT_BASE`), sprawdza, że porty są wolne, uruchamia `make up`, czyści pulę `cache.oidc` API
-(cache w `apps/api/var/cache` leży na bind mouncie worktree i przeżywa `teardown`, a nowy Keycloak ma nowe klucze),
-uruchamia `make seed`, po czym czeka na `/health` API. Nieudany `make up` ponawia raz. Każdy błąd po starcie stosu
-zapisuje `docker compose ps -a` i logi usług do `AO_SETUP_DIAG_DIR` (domyślnie `~/.local/state/ao-setup`, poza
-worktree). `teardown` jest idempotentny: `docker compose -p "$AO_COMPOSE_PROJECT" down -v --remove-orphans --rmi local`. Oba
-odmawiają pracy bez zmiennych albo bez Dockera. Testy: `python3 -m unittest discover -s .ao -p 'test_*.py'`.
-
 ## Uzasadnienie
 
 - Ucieczki błędów wynikały głównie z decyzji o odroczeniu i z niedokończonego uogólnienia poprawki, nie z braku
