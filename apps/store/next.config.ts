@@ -14,22 +14,17 @@ const SECURITY_HEADERS = [
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
 ];
 
-/**
- * The limit of the ISR cache in the memory of the process (spec: docs/features/product-page/spec.md, "Cache ISR"):
- * about 1000 product pages or 3500 404 pages (the menu in a page is only the departments); the least recently used
- * entries are evicted over it.
- */
-const ISR_CACHE_MAX_MEMORY_BYTES = 128 * 1024 * 1024;
-
 const nextConfig: NextConfig = {
   // Only the production image build (STORE_STANDALONE=1 in the Dockerfile) emits the self-contained server that the
   // image runs with `node server.js`. `next start` (STORE_MODE=production in Compose) and `next dev` are unchanged.
   output: process.env.STORE_STANDALONE === "1" ? "standalone" : undefined,
   // Stops `next dev` from generating AGENTS.md. Its guidance lives in CLAUDE.md.
   agentRules: false,
-  // The incremental cache (pages, 404 pages included, and the fetch cache) is kept only in memory, never on the disk of
-  // the pod: unique addresses of bots and scanners would otherwise grow it on disk without a bound.
-  cacheMaxMemorySize: ISR_CACHE_MAX_MEMORY_BYTES,
+  // The incremental cache (pages, 404 pages included, and the fetch cache) is shared by the replicas in the cache Redis
+  // (cache-handler.mjs; spec: docs/features/product-page/spec.md, "Cache ISR"): a revalidation through one replica
+  // reaches all. No cache of one process in front of it, and never the disk of the pod.
+  cacheHandler: createRequire(__filename).resolve("./cache-handler.mjs"),
+  cacheMaxMemorySize: 0,
   experimental: {
     isrFlushToDisk: false,
     // `.next` lives in the bind-mounted source tree, so the Turbopack dev cache outlives the container. A dev server

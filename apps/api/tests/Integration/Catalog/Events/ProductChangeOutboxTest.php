@@ -16,7 +16,6 @@ use App\Catalog\Domain\Product\VariantInUse;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use App\Tests\Support\OriginalImages;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -106,9 +105,8 @@ final class ProductChangeOutboxTest extends MessagingKernelTestCase
         try {
             $this->commandBus()->dispatch($this->edit(1, 'Buty biegowe', [['variantId' => self::BLACK, 'values' => ['czarne'], 'sku' => '', 'ean' => '']]));
             self::fail('Expected VariantInUse.');
-        } catch (HandlerFailedException $e) {
-            self::assertInstanceOf(VariantInUse::class, $e->getPrevious());
-            self::assertSame('Wariant „białe” ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.', $e->getPrevious()->getMessage());
+        } catch (VariantInUse $e) {
+            self::assertSame('Wariant „białe” ma stan magazynowy albo rezerwacje. Najpierw skoryguj stan do zera.', $e->getMessage());
         }
 
         self::assertSame(['draft', 1, self::ACTOR, 'buty-biegowe'], $this->row());

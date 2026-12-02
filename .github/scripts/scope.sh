@@ -2,7 +2,7 @@
 # Prints what the change from <base> to <head> touches, which decides how much of the CI runs:
 #   docs     documentation only (docs/**, *.md outside .github/ and the issue forms in .github/ISSUE_TEMPLATE/**,
 #            which no CI step reads)
-#   tooling  repository tooling (.claude/**, .ao/**, tools/**), possibly with documentation: only the script tests run
+#   tooling  repository tooling (.claude/**, tools/**), possibly with documentation: only the script tests run
 #   k8s      the Kubernetes deployment (infra/k8s/**: chart, environments, sealed secrets, server scripts), possibly with
 #            documentation: only `make -C infra/k8s check` runs. The compose stack of the tests and E2E does not use
 #            infra/k8s; deploy.yml runs its own smoke test of the chart for such a change.
@@ -70,7 +70,7 @@ echo "$files" | {
             .github/ISSUE_TEMPLATE/*) ;;
             .github/*) exit 2 ;;
             docs/* | *.md) ;;
-            .claude/* | .ao/* | tools/*) [ "$scope" -eq 3 ] && exit 2; scope=1 ;;
+            .claude/* | tools/*) [ "$scope" -eq 3 ] && exit 2; scope=1 ;;
             infra/k8s/*) [ "$scope" -eq 1 ] && exit 2; scope=3 ;;
             *) exit 2 ;;
         esac

@@ -294,6 +294,16 @@ postgres:
 redis:
   maxmemory: 512mb
 
+# The cache Redis (templates/redis-cache.yaml): the ISR cache of the store shared by its replicas (docs/features/product-page/spec.md,
+# "Cache ISR"). A product page takes about 160 KB in it and a 404 page about 80 KB, so 256 MB hold about 1600 product pages; the least
+# recently used ones are evicted and rendered again. The same maxmemory as in compose (tests/test_workloads.py).
+redisCache:
+  maxmemory: 256mb
+
+# The replicas of the Deployment store (the catalog); they share the ISR cache in the cache Redis, so a revalidation reaches every one.
+store:
+  replicas: 1
+
 # imgproxy takes 2 workers per CPU it sees by default (16 on the server, more on a machine with more cores), each with an image of up to 50 MP in memory.
 imgproxy:
   workers: 4
@@ -326,6 +336,7 @@ load:
 resources:
   postgres: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
   redis: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 1152Mi } }
+  redisCache: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 384Mi } }
   elasticsearch: { requests: { cpu: 500m, memory: 1536Mi }, limits: { memory: 2Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }

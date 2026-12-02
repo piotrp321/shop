@@ -346,7 +346,9 @@ publicznej, wejścia albo limitów.
   mapowanie jest w `Shared\Infrastructure\Http`: jedyne `ExceptionStatus::of()`, z którego biorą status
   `ProblemDetailsSubscriber` i zgłaszanie błędów do Sentry. Komunikat bez danych wewnętrznych i wejścia użytkownika
   (dotyczy też komunikatów naruszeń własnych constraintów). Wyjątki frameworka dostają stały ogólny opis.
-  Subscriber rozpakowuje tylko `HandlerFailedException` z jednym wyjątkiem, `previous` poza tym ignoruje.
+  Szyny mają `unwrap_exceptions: true`: dispatch z aplikacji rzuca wyjątek handlera, nie `HandlerFailedException`
+  (worker nadal dostaje `HandlerFailedException`, na którym opierają się ponowienia i `failed`). `HandlerFailedException`
+  z kilkoma wyjątkami jest 500. Subscriber nie rozpakowuje niczego, `previous` poza tym ignoruje.
 - Operacje nieidempotentne (złożenie zamówienia, rozpoczęcie płatności, przyjęcie magazynowe) wymagają nagłówka
   `Idempotency-Key`. Brak albo zły format klucza to 400 z naruszeniem nagłówka. Dostęp do zasobu jest sprawdzany przed
   powtórzeniem: sam klucz nigdy nie zwraca zasobu (bez dostępu 404 jak nieznany). Powtórzenie z tym samym kluczem i tą

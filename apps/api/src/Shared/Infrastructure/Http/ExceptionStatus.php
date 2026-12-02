@@ -30,8 +30,8 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  *   exception: 503, the client can try again later,
  * - anything else: 500.
  *
- * A Messenger HandlerFailedException that wraps exactly one exception stands for that exception, repeatedly for nested
- * buses, because a sync bus wraps whatever a handler throws.
+ * A dispatch on a bus throws the exception of the failing handler (`unwrap_exceptions`); a Messenger
+ * HandlerFailedException that still arrives wraps several exceptions and is a 500.
  */
 final class ExceptionStatus
 {
@@ -45,8 +45,6 @@ final class ExceptionStatus
         Unavailable::class => Response::HTTP_SERVICE_UNAVAILABLE,
     ];
 
-    private const int MAX_UNWRAP_DEPTH = 10;
-
     private const string QUERY_CANCELED = '57014';
 
     private function __construct()
@@ -55,8 +53,6 @@ final class ExceptionStatus
 
     public static function of(\Throwable $exception): int
     {
-        $exception = self::unwrapHandlerFailure($exception);
-
         return match (true) {
             null !== self::validationFailure($exception) => self::validationStatus($exception),
             $exception instanceof ProblemException => self::problemStatus($exception),
@@ -84,26 +80,8 @@ final class ExceptionStatus
     }
 
     /**
-     * Follows chains of HandlerFailedException that each wrap exactly one exception (nested buses). Anything else,
-     * including more than one wrapped exception or a chain deeper than MAX_UNWRAP_DEPTH, is left as it is and ends up
-     * as a 500.
-     */
-    public static function unwrapHandlerFailure(\Throwable $exception): \Throwable
-    {
-        for ($depth = 0; $depth < self::MAX_UNWRAP_DEPTH && $exception instanceof HandlerFailedException; ++$depth) {
-            $wrapped = $exception->getWrappedExceptions();
-            if (1 !== \count($wrapped)) {
-                break;
-            }
-            $exception = reset($wrapped);
-        }
-
-        return $exception;
-    }
-
-    /**
      * The validation failure the exception is or carries in its `previous` chain; never one inside a
-     * HandlerFailedException that was not unwrapped (it wraps several exceptions or is too deep).
+     * HandlerFailedException, which wraps several exceptions of handlers and is a 500.
      */
     public static function validationFailure(\Throwable $exception): ?ValidationFailedException
     {

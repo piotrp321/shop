@@ -40,9 +40,10 @@ Uruchamiaj z katalogu głównego przez `make -C apps/store <cel>`:
   nieczytelny; `make` pokazuje kod skryptu w wierszu `Error N` (sam kończy się kodem 2 przy każdym błędzie przepisu). CI
   uruchamia go w jobie `e2e` po starcie stosu.
 - `check-isr-memory-cache` – na buildzie produkcyjnym z danymi (`make seed`) odwiedza strony produktów i unikalne
-  nieistniejące slugi, aż wpisy przepełnią limit cache ISR (`scripts/check-isr-memory-cache.mjs`, ok. 1–2 min); kod 1,
-  gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik albo najstarszy wpis nie został wypchnięty, kod 2,
-  gdy nie da się tego sprawdzić (tryb inny niż `production`, brak buildu, API albo nieoczekiwany status strony). Nie biegnie
+  nieistniejące slugi, aż wpisy przepełnią `maxmemory` Redisa cache (`scripts/check-isr-memory-cache.mjs`, kilka minut);
+  kod 1, gdy w `.next/server` albo `.next/cache` zmienił się choć jeden plik, żaden stary wpis nie został wypchnięty
+  albo Redis cache nie ma `maxmemory`, `allkeys-lru` lub zapisuje na dysk, kod 2, gdy nie da się tego sprawdzić (tryb
+  inny niż `production`, brak Redisa cache, API albo nieoczekiwany status strony). Nie biegnie
   w standardowym CI: `make store-checks` (`store-checks.yml`) przed wdrożeniem i na żądanie.
 
 Klienta API generuje `make api-client` z katalogu głównego.
@@ -168,11 +169,15 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - ISR, dane, tagi i obsługa błędów strony: `docs/features/product-page/spec.md` („Strona `/p/[slug]`”). HTML nie
   zależy od sesji. Wzorce odczytu, tagi i pułapki cache: skill `store-caching`; wczytaj przed zmianą odczytów,
   tagów albo błędów strony produktu.
-- Cache ISR (strony, także 404, i cache `fetch`) jest tylko w pamięci procesu: `experimental.isrFlushToDisk: false`
-  i `cacheMaxMemorySize` (stała 128 MB w `next.config.ts`, nie zmienna środowiska). Nie włączaj zapisu na dysk i nie
-  zmieniaj limitu bez nowego pomiaru pamięci wobec limitu pamięci kontenera `store` w chartcie; działanie i pomiar:
-  `docs/features/product-page/spec.md`, „Cache ISR”. Pilnują tego `tests/isr-cache.test.ts` i `check-isr-memory-cache`
-  (opcja jest eksperymentalna: jej zmianę przy podbiciu Next wykrywa test w CI).
+- Cache ISR (strony, także 404, i cache `fetch`) jest wspólny dla replik w Redisie cache (`REDIS_CACHE_URL`,
+  `cache-handler.mjs`), bez cache w pamięci procesu (`cacheMaxMemorySize: 0`) i bez zapisu na dysk
+  (`experimental.isrFlushToDisk: false`); cache w jednym procesie nie dostałby rewalidacji wysłanej do innej repliki.
+  Wpisy cache nigdy nie trafiają do Redisa sesji i limiterów (`REDIS_URL`, `noeviction`). Sklep działa, gdy Redis cache
+  nie odpowiada (każdy błąd odczytu to `MISS`, limit wywołania 200 ms także przy Redisie zawieszonym); zmiana handlera albo jego klienta wymaga testu
+  tej ścieżki. `maxmemory` zmieniasz w compose i w chartcie razem (test charta). Działanie, rozmiary wpisów i ryzyka:
+  `docs/features/product-page/spec.md`, „Cache ISR”. Pilnują tego `tests/isr-cache.test.ts`,
+  `tests/cache-handler*.test.ts` i `check-isr-memory-cache` (opcja `isrFlushToDisk` jest eksperymentalna: jej zmianę
+  przy podbiciu Next wykrywa test w CI).
 - Tagi cache Next strony to tagi z `src/catalog/isr-tags.ts` dla nazw, które API wystawia w `xkey`.
 - 404 szczegółów → `notFound()` (strona 404 z `noindex`; `generateMetadata` zwraca wtedy `{}`). Każdy inny błąd
   szczegółów albo oferty (status, sieć, nieoczekiwana treść, brak oferty produktu) to wyjątek, czyli `app/error.tsx`,

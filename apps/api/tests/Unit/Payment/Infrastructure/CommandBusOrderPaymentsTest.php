@@ -17,7 +17,6 @@ use App\Tests\Unit\Payment\PaymentExamples;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -63,7 +62,7 @@ final class CommandBusOrderPaymentsTest extends TestCase
         $conflict = new OrderChangedConcurrently();
 
         try {
-            $this->markPaid(static fn (Envelope $envelope): never => throw new HandlerFailedException($envelope, [$conflict]));
+            $this->markPaid(static fn (Envelope $envelope): never => throw $conflict);
             self::fail('A version conflict passed.');
         } catch (OrderBusy $busy) {
             self::assertSame($conflict, $busy->getPrevious());
@@ -75,7 +74,7 @@ final class CommandBusOrderPaymentsTest extends TestCase
         $notFound = new OrderToPayNotFound();
 
         try {
-            $this->markPaid(static fn (Envelope $envelope): never => throw new HandlerFailedException($envelope, [$notFound]));
+            $this->markPaid(static fn (Envelope $envelope): never => throw $notFound);
             self::fail('A failure of Ordering passed.');
         } catch (OrderToPayNotFound $thrown) {
             self::assertSame($notFound, $thrown);

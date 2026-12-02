@@ -12,7 +12,6 @@ use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -78,8 +77,8 @@ final readonly class RevisePromotionController
                 $staffMember->id(),
                 $staffMember->username(),
             ));
-        } catch (HandlerFailedException $failure) {
-            throw PromotionWriteFailures::translate($failure, $promotion, $variantIds);
+        } catch (\Throwable $cause) {
+            throw PromotionWriteFailures::translate($cause, $promotion, $variantIds);
         }
 
         return $this->responder->respond($id);

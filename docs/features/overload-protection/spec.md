@@ -172,7 +172,7 @@ płatności demo.
   `outdated_index` i `error`. Pozostałe 5xx bez zmian (trwały błąd indeksu listingu: 500 i zdarzenie Sentry).
 - Zdarzenie `search_unavailable` (listing i lista panelu, która wróciła do bazy z odpowiedzią 200) ma własny kanał logu
   `search_availability`, w `prod` zapisywany zawsze, poza buforem `fingers_crossed`. Framework loguje wyjątek
-  `TryAgainLater` (także opakowany przez szynę) na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
+  `TryAgainLater` na poziomie `info`, więc odmowa nie wyzwala zrzutu bufora z każdym
   odrzuconym żądaniem.
 
 ### R2a. Limit czasu Redisa limiterów (D15)
@@ -255,16 +255,17 @@ płatności demo.
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
-- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m, `store-checkout` 100m. Scenariusz wdrożenia
+- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m (w `prod` dwie repliki po 200m),
+  `store-checkout` 100m. Scenariusz wdrożenia
   fali 1 w teście budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) ma dziś równo 8 vCPU węzła,
   więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
   request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
-- **Rewalidacja.** API woła `POST /api/revalidate` tylko na `store`. Jedyna strona ISR na `store-checkout` to `/cart`
-  (menu z drzewa kategorii, `revalidate = 60`): HTML z buildu nie ma menu, a strona starsza niż minuta jest podawana
-  od razu i renderowana ponownie w tle, więc menu pojawia się wkrótce po starcie, a zmiana kategorii dochodzi do niego
-  po minucie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne. Strona 404 adresów kierowanych do
-  `store-checkout` (np. `/checkout/<coś>`) nie dostaje rewalidacji tagu `catalog` i zostaje bez menu (rzadki adres,
-  przyjęte).
+- **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest
+  w Redisie cache (`docs/features/product-page/spec.md`, „Cache ISR”), więc rewalidacja usuwa wpis także dla innych
+  replik i dla `store-checkout`. Jedyna strona ISR na `store-checkout` to `/cart` (menu z drzewa kategorii,
+  `revalidate = 60`): pierwsze wejście ją renderuje, a strona starsza niż minuta jest podawana od razu i renderowana
+  ponownie w tle. HTML z buildu nie ma menu, więc menu pojawia się
+  wkrótce po starcie. Koszyk nie czeka przy tym na API. Strony kasy są dynamiczne.
 - **Menu na stronach `store-checkout`.** Poziomy 2 i 3 menu przeglądarka czyta z `GET /api/menu`, a ingress kieruje
   `/api/` na `store`. Gdy `store` jest przeciążony albo leży, koszyk i kasa działają, a panel działu pokazuje błąd
   z „Spróbuj ponownie” (linki działów są w HTML). Przyjęte: menu nie jest częścią zakupu.

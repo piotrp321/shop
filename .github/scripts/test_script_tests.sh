@@ -49,7 +49,6 @@ ran() { [ -f "$tmp/ran" ] && grep -c . "$tmp/ran" || echo 0; }
 # Every suite passes: each kind of location is found and run.
 root="$tmp/ok"
 sh_suite "$root/.github/scripts/test_a.sh" 0
-py_suite "$root/.ao" pass
 py_suite "$root/.claude/skills/one" pass
 py_suite "$root/.claude/skills/two" pass
 py_suite "$root/tools/rulesets" pass
@@ -57,8 +56,8 @@ py_suite "$root/e2e/support" pass
 mkdir -p "$root/.claude/skills/no-tests"
 rm -f "$tmp/ran"
 suites "$root"
-check "all suites pass" 0 "6 suite(s) passed" "$status" "$out"
-check "every suite ran" 0 "" "$(test "$(ran)" -eq 6; echo $?)" "ran: $(ran)"
+check "all suites pass" 0 "5 suite(s) passed" "$status" "$out"
+check "every suite ran" 0 "" "$(test "$(ran)" -eq 5; echo $?)" "ran: $(ran)"
 
 # A failing suite fails the run, but the suites after it still run and the failures are named.
 root="$tmp/fail"

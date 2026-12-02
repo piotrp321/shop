@@ -18,8 +18,6 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
-use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -40,7 +38,7 @@ final class ProblemDetailsSubscriberTest extends TestCase
         self::assertSame('Taken.', $problem['detail']);
     }
 
-    public function testATypedProblemKeepsItsTypeWhenAHandlerWrapsIt(): void
+    public function testATypedProblemKeepsItsType(): void
     {
         $typed = new class('Taken.') extends \DomainException implements Conflict, TypedProblem {
             public function problemType(): string
@@ -49,7 +47,7 @@ final class ProblemDetailsSubscriberTest extends TestCase
             }
         };
 
-        $problem = $this->problemOf(new HandlerFailedException(new Envelope(new \stdClass()), [$typed]));
+        $problem = $this->problemOf($typed);
 
         self::assertSame('tag:example.com,2026:problems/taken', $problem['type']);
     }
@@ -76,12 +74,12 @@ final class ProblemDetailsSubscriberTest extends TestCase
 
     public function testAnExtensionNeverReplacesAMemberOfTheProblem(): void
     {
-        $problem = $this->problemOf(new HandlerFailedException(new Envelope(new \stdClass()), [new class('Overlap.') extends \DomainException implements Conflict, ExtendedProblem {
+        $problem = $this->problemOf(new class('Overlap.') extends \DomainException implements Conflict, ExtendedProblem {
             public function problemExtensions(): array
             {
                 return ['type' => 'x', 'title' => 'x', 'status' => 200, 'detail' => 'x', 'instance' => 'x', 'violations' => [], 'extra' => 1];
             }
-        }]));
+        });
 
         self::assertSame(['type' => 'about:blank', 'title' => 'Conflict', 'status' => 409, 'detail' => 'Overlap.', 'extra' => 1], $problem);
     }

@@ -8,11 +8,9 @@ use App\Cart\Application\Port\StockAvailability;
 use App\Cart\Application\Port\VariantAvailability;
 use App\Cart\Domain\StockLevel as CartStockLevel;
 use App\Cart\Domain\VariantId;
-use App\Cart\Infrastructure\QueryBusFailure;
 use App\Inventory\Application\Query\GetStockLevels;
 use App\Inventory\Application\Query\StockLevel;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -35,11 +33,7 @@ final class QueryBusStockAvailability implements StockAvailability
             return [];
         }
 
-        try {
-            $levels = $this->handle(new GetStockLevels(array_map(static fn (VariantId $id): string => $id->toString(), $ids)));
-        } catch (HandlerFailedException $failure) {
-            throw QueryBusFailure::cause($failure);
-        }
+        $levels = $this->handle(new GetStockLevels(array_map(static fn (VariantId $id): string => $id->toString(), $ids)));
         \assert(\is_array($levels));
 
         return array_values(array_map(static function (mixed $level): VariantAvailability {
