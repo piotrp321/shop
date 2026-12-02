@@ -428,13 +428,5 @@ class ReindexScriptTest(unittest.TestCase):
         self.assertIn("reindex: done", result.stdout)
 
 
-class MakefileTest(unittest.TestCase):
-    def test_the_target_calls_the_guard_of_ao_first_and_then_the_script(self):
-        text = (REPO / "infra/k8s/Makefile").read_text()
-        recipe = re.search(r"^reindex:\n((?:\t.*\n)+)", text, re.M).group(1).splitlines()
-        self.assertEqual(["\t@sh scripts/ao-guard.sh reindex", "\tsh scripts/reindex.sh"], recipe)
-        self.assertIn(" reindex ", re.search(r"^\.PHONY:(.*)$", text, re.M).group(1) + " ")
-
-
 if __name__ == "__main__":
     unittest.main()

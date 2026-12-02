@@ -1399,8 +1399,7 @@ check_counts() {
 # mark <name>: a marker for the client of the traffic (smoke/traffic.py run), the file mark-<name> in its directory.
 mark() { : > "$generate_dir/traffic/mark-$1"; }
 
-# run_demo <name> <script> [<PROFILE>]: scripts/<script> (generate.sh or open.sh) as make generate and make open run it: the script
-# itself (the guard of AO is a step of the target in the Makefile, not of the script, so the smoke test also runs from a run of AO),
+# run_demo <name> <script> [<PROFILE>]: scripts/<script> (generate.sh or open.sh) as make generate and make open run it,
 # with the word tak on its standard input (open.sh reads none), the kubeconfig of the test cluster, the node port of Traefik with the
 # hosts of the API and of the store for its probe, and no file of the photo pool (DEMO_PHOTOS_ENV_FILE names one that is not there;
 # the CronJob of the profile ci reads no Secret of the pool, as in CI and in deploy.yml). The cluster has no Argo CD. The output goes

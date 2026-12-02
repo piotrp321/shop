@@ -484,8 +484,7 @@ class Phase(unittest.TestCase):
         self.assertIn("ok: make generate PROFILE=small", result.stdout)
 
     def test_generate_gets_tak_on_its_standard_input_and_the_variables_of_the_cluster(self):
-        """smoke.sh runs scripts/generate.sh itself (the guard of AO is a step of the target, not of the script), so it gives the
-        word tak, the kubeconfig of the test cluster and the addresses of the ingress (the node port of Traefik, with the hosts)."""
+        """smoke.sh runs scripts/generate.sh itself, so it gives the word tak, the kubeconfig of the test cluster and the addresses of the ingress (the node port of Traefik, with the hosts)."""
         self.run_phase()
         env = self.env("generate", 1)
         self.assertEqual("tak", env["answer"])

@@ -2,8 +2,7 @@
 
 Telemetria Claude Code w lokalnym stosie na Macu (specyfikacja: `docs/features/telemetry/spec.md`). Python 3.9+, tylko
 biblioteka standardowa. Skrypt `telemetry.py` nie zależy od plików stosu, tylko od jego adresów i uid źródła danych
-(niżej). Stała adresu i lista zmiennych eksportu są w `tools/agent-security/render_settings.py`; `telemetry.py` ładuje je stamtąd,
-bez kopii (nic więcej z `tools/agent-security` ani z `.claude/skills` nie jest mu potrzebne).
+(niżej).
 
 ## Polecenia
 
@@ -30,8 +29,7 @@ albo limit czasu, nieznana opcja). Adresy (`--endpoint`, `--grafana`) to wyłąc
 
 ## Ograniczenia sesji interaktywnych
 
-Blok z `snippet` w `~/.claude/settings.json` działa tylko tam, gdzie nic go nie nadpisuje. Sesja interaktywna nie ma
-ochrony wrappera `claude-agent` (profil P12 i czyszczenie odziedziczonego środowiska, które chronią wykonawców AO), więc:
+Blok z `snippet` w `~/.claude/settings.json` działa tylko tam, gdzie nic go nie nadpisuje:
 
 - Środowisko uruchomieniowe (zmienne `OTEL_*` i `CLAUDE_CODE_ENABLE_TELEMETRY` w powłoce) albo ustawienia zarządzane
   (managed settings) mogą nadpisać blok z `~/.claude/settings.json`: eksport trafi wtedy gdzie indziej albo go nie będzie.
@@ -42,8 +40,6 @@ ochrony wrappera `claude-agent` (profil P12 i czyszczenie odziedziczonego środo
   (`OTEL_EXPORTER_OTLP_METRICS_ENDPOINT`, `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`) mają w standardzie OTel pierwszeństwo przed
   `OTEL_EXPORTER_OTLP_ENDPOINT`, ale z ustawień projektu Claude Code też ich nie czyta, więc próba przez te ustawienia nie
   sprawdziłaby rzeczywistej luki.
-- Wykonawców AO chroni `--settings` (ma pierwszeństwo przed ustawieniami projektu), profil P12 i czyszczenie
-  odziedziczonego środowiska przez wrapper; pilnują ich testy wrappera i sonda przy każdym starcie AO (spec R2 i R3).
 
 ## Stos i uid źródła danych
 
@@ -52,23 +48,20 @@ Grafana z dashboardem „Claude Code”), poza tym repo. Skrypt zależy tylko od
 
 | Co | Adres albo wartość |
 |---|---|
-| punkt OTLP/HTTP kolektora | `http://127.0.0.1:4318` (`DEFAULT_TELEMETRY_ENDPOINT` w `render_settings.py`) |
+| punkt OTLP/HTTP kolektora | `http://127.0.0.1:4318` (`DEFAULT_ENDPOINT`) |
 | Grafana | `http://127.0.0.1:3030` |
 | uid źródła danych Prometheus | `prometheus` |
 | dostęp | anonimowy Viewer (bez logowania) |
 
-Zmiana któregokolwiek z nich w stosie wymaga zmiany tu (`DEFAULT_GRAFANA`, `PROMETHEUS_UID` w `telemetry.py`) i w
-`render_settings.py`.
+Zmiana któregokolwiek z nich w stosie wymaga zmiany w `telemetry.py` (`DEFAULT_ENDPOINT`, `DEFAULT_GRAFANA`,
+`PROMETHEUS_UID`).
 
-## Dane w stosie a METRICS
+## Dane w stosie
 
-- Każdy punkt z wykonawcy AO ma atrybuty `shop.source=ao`, `shop.epic`, `shop.task` i `shop.task_kind` (w Prometheusie
-  i Lokim etykiety `shop_*`), a z sesji interaktywnej `shop.source=interactive`. Treści w stosie nie ma.
-- Wyniku zadania (merge, CI, rundy review) telemetria nie zawiera. Rekordy METRICS (narzędzie `tools/metrics`
-  pod tagiem `ash-v1-final`, rekordy w `~/.local/state/shop-metrics`) łączy się z nią po `shop.task` i czasie próby.
-- Dane stosu nie mają gwarancji integralności: wykonawca AO może przez pętlę zwrotną dopisać fałszywe punkty, a przez
-  Dockera usunąć wolumeny stosu (model zagrożeń w specyfikacji). Dashboard to obraz pomocniczy, a źródłem prawdy o
-  przebiegach epików zostaje METRICS.
+- Każdy punkt z sesji ma atrybut `shop.source=interactive` (w Prometheusie i Lokim etykieta `shop_source`). Treści
+  w stosie nie ma, wyniku pracy (merge, CI, przegląd) też nie.
+- Dane stosu nie mają gwarancji integralności: proces na tym hoście może przez pętlę zwrotną dopisać fałszywe punkty,
+  a przez Dockera usunąć wolumeny stosu. Dashboard to obraz pomocniczy.
 
 ## Testy
 
