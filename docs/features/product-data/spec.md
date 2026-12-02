@@ -319,8 +319,8 @@ Karta `/p/<slug>` (`ProductDetailsView.tsx`, `VariantChoice.tsx`):
   `description` zostaje krótkim opisem.
 - Kafelek listy, koszyk, kasa i konto: bez zmian.
 
-Cache ISR ma limit w bajtach (`cacheMaxMemorySize`, 128 MB w `next.config.ts`), więc większa strona zmniejsza liczbę
-stron w pamięci, a nie zwiększa jej zużycia.
+Cache ISR ma limit w bajtach (`maxmemory` Redisa cache, 256 MB), więc większa strona zmniejsza liczbę stron w cache,
+a nie zwiększa jego zużycia.
 
 ## Dane demo
 

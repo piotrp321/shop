@@ -27,7 +27,8 @@ describe("the root layout", () => {
   it("renders the header with the department menu from the category tree", async () => {
     const html = await render("ok");
     expect(html).toContain('aria-label="Działy"');
-    expect(html).toContain('href="/c/bieganie/buty/trailowe"');
+    expect(html).toContain('href="/c/bieganie"');
+    expect(html).not.toContain('href="/c/bieganie/buty/trailowe"');
     expect(html).toContain('href="/"');
   });
 

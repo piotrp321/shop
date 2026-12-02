@@ -67,9 +67,6 @@ expect "code file renamed into docs" full
 new_repo skill; change .claude/skills/delivery/state.py
 expect "a skill script" tooling
 
-new_repo ao; change .ao/setup .ao/test_setup.py
-expect "AO hooks" tooling
-
 new_repo tools; change tools/rulesets/epic.json
 expect "repository tools" tooling
 
@@ -82,7 +79,7 @@ expect "a skill described in markdown only" docs
 new_repo tooling-docs; change .claude/skills/delivery/state.py docs/features/x/plan.md
 expect "tooling plus docs" tooling
 
-new_repo tooling-app; change .ao/setup apps/api/src/A.php
+new_repo tooling-app; change tools/rulesets/epic.json apps/api/src/A.php
 expect "tooling plus app code" full
 
 new_repo issue-templates; change .github/ISSUE_TEMPLATE/bug.yml .github/ISSUE_TEMPLATE/config.yml
