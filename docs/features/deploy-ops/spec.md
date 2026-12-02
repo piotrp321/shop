@@ -210,7 +210,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     i ma jawną listę kolektorów (`database`, `stat_bgwriter`, `stat_checkpointer`, `stat_database`, `wal`,
     `long_running_transactions`), nigdy `stat_statements`, więc tekst zapytań nie wychodzi z klastra. DSN to wartość typu `secret`
     z sekretu `shop-exporter` (klucz `POSTGRES_EXPORTER_DSN`; SealedSecret pieczętowany razem z `EXPORTER_DB_PASSWORD`, w profilu
-    `ci` robi go chart), nigdy w ConfigMapie ani w tekście konfiguracji;
+    `ci` robi go chart), nigdy w ConfigMapie ani w tekście konfiguracji; z tego sekretu (klucz `REDIS_PASSWORD`, ta sama wartość co
+    w `shop-secrets`) eksporter Redisa bierze hasło Redisa;
   - `prometheus.exporter.elasticsearch` (`elasticsearch.shop`, `all = true`) zbiera zdrowie klastra i statystyki węzłów, bez
     indeksów, shardów, migawek i ustawień;
   - każdy ma `prometheus.scrape` (60 s) i `prometheus.relabel`: lista rodzin metryk (27 Postgresa, 30 Elasticsearcha) i lista

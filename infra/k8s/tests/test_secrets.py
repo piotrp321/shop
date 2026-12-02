@@ -126,7 +126,10 @@ class RedisPasswordTest(unittest.TestCase):
         self.assertIn("    env_file:\n      - path: ./.env.local\n        required: true\n", service)
         self.assertIn('exec docker-entrypoint.sh redis-server --requirepass \\"$$REDIS_PASSWORD\\"', service)
         self.assertIn('REDISCLI_AUTH=\\"$$REDIS_PASSWORD\\" redis-cli ping | grep -qx PONG', service)
-        self.assertNotIn("${REDIS_PASSWORD", service)
+        # Never interpolated by compose ($$ is the shell of the container).
+        self.assertNotRegex(service, r"(?<!\$)\$\{REDIS_PASSWORD")
+        # An empty value would start Redis without a password (--requirepass ""), and its healthcheck would pass.
+        self.assertIn('\\"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\\" && exec docker-entrypoint.sh', service)
 
     def test_the_restore_gives_redis_cli_the_password_in_its_environment(self):
         for case in ("prod-backup",):

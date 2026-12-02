@@ -722,8 +722,8 @@ class ExplicitSettingsTest(unittest.TestCase):
         command = json.loads(match.group(1))
         self.assertEqual(["sh", "-c"], command[:2])
         start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" '
-        self.assertTrue(command[2].startswith(start), command[2])
-        expected = command[2][len(start):].split(" ")
+        self.assertIn(start, command[2])
+        expected = command[2][command[2].index(start) + len(start):].split(" ")
         self.assertEqual(["--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
         for case in self.CASES:
             with self.subTest(case=case):

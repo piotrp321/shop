@@ -31,21 +31,21 @@ export type AuthDeps = {
 
 const CONNECT_WAIT_MS = 2000;
 
-type SharedRedis = { url: string; client: RedisClient; connected: Promise<void> };
+type SharedRedis = { url: string; password: string; client: RedisClient; connected: Promise<void> };
 
 // The connection is kept on globalThis so that `next dev` reloads reuse it. Only the connection: the rest is
-// rebuilt with the reloaded code.
+// rebuilt with the reloaded code. Another address or password opens a new one.
 const holder = globalThis as typeof globalThis & { storeAuthRedis?: SharedRedis };
 
 function sharedRedis(url: string, password: string): SharedRedis {
-  if (holder.storeAuthRedis?.url !== url) {
+  if (holder.storeAuthRedis?.url !== url || holder.storeAuthRedis.password !== password) {
     const client = createRedisClient(url, { password });
     // Connects in the background and reconnects on its own. Until then commands fail fast (see createRedisClient).
     const connected = client.connect().then(
       () => undefined,
       () => undefined,
     );
-    holder.storeAuthRedis = { url, client, connected };
+    holder.storeAuthRedis = { url, password, client, connected };
   }
   return holder.storeAuthRedis;
 }

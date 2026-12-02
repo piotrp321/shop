@@ -78,9 +78,9 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   `elasticsearch_node_stats_up` równe 0, a Alloy i pozostałe metryki działają dalej (test uruchamia prawdziwy Alloy bez baz).
 - **Alloy czyta z klastra dwa sekrety w przestrzeni `shop`: `grafana-cloud` i `shop-exporter`** (SealedSecrety; `grafana-cloud`
   z `seal-secrets WHAT=grafana`: klucze `GRAFANA_CLOUD_TOKEN` dla metryk i logów oraz `GRAFANA_ALERTING_TOKEN` dla reguł alertów,
-  `secret.create: false`; `shop-exporter`: klucz `POSTGRES_EXPORTER_DSN`, adres roli `exporter` jako wartość typu `secret`, nigdy
-  w ConfigMapie). Role nie dają dostępu do jednego klucza, a `shop-secrets` ma hasła baz, więc DSN to osobny sekret, pieczętowany
-  razem z `EXPORTER_DB_PASSWORD` z jednej losowej wartości (`seal-secrets WHAT=shop`). Brak któregokolwiek z nich zatrzymuje Alloy
+  `secret.create: false`; `shop-exporter`: klucze `POSTGRES_EXPORTER_DSN`, adres roli `exporter`, i `REDIS_PASSWORD`, hasło Redisa, jako wartości
+  typu `secret`, nigdy w ConfigMapie). Role nie dają dostępu do jednego klucza, a `shop-secrets` ma hasła baz, więc to osobny
+  sekret, pieczętowany razem z `EXPORTER_DB_PASSWORD` i `REDIS_PASSWORD` z tych samych losowych wartości (`seal-secrets WHAT=shop`). Brak któregokolwiek z nich zatrzymuje Alloy
   przy starcie (jak brak `grafana-cloud`): `Degraded` tylko `monitoring`. Domyślne reguły Alloy (`get/list/watch` na wszystkie sekrety i
   ConfigMapy klastra) zastępuje ClusterRole kolektora tylko do odczytu, bez sekretów i ConfigMap (węzły i metryki kubeleta
   i cAdvisora, usługi, endpointy, pody i ich logi, przestrzenie, zdarzenia, `PrometheusRule`), a osobna Role w `shop` daje

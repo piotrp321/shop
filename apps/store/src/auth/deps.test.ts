@@ -42,6 +42,17 @@ describe("auth and cart dependencies", () => {
     expect(createRedisClient).toHaveBeenCalledWith("redis://redis.test:6379", { password: "redis-password" });
   });
 
+  it("open a new connection when only the password changed (a reload of next dev keeps the connection)", async () => {
+    await getAuthDeps();
+    vi.stubEnv("REDIS_PASSWORD", "new-redis-password");
+    vi.resetModules();
+    const reloaded = await import("./deps");
+
+    await reloaded.getAuthDeps();
+
+    expect(createRedisClient).toHaveBeenLastCalledWith("redis://redis.test:6379", { password: "new-redis-password" });
+  });
+
   it("call the API directly at API_INTERNAL_URL, never through the catalog address", async () => {
     const deps = await getAuthDeps();
 
