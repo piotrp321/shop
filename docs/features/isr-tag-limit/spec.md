@@ -47,8 +47,9 @@ Decyzje D1–D4 zaakceptował użytkownik 2026-11-24.
 - `loadProduct` nadaje odczytom tagi z tego modułu: szczegóły `catalog` i kubełek nazwy `product-slug-<slug>`, oferta
   `catalog` i kubełek nazwy `product-<id>`.
 - `POST /api/revalidate` sprawdza treść jak dziś (1–100 tagów ze słownika API), zamienia każdy tag tym samym modułem
-  i woła `revalidateTag(<tag Next>, { expire: 0 })` raz dla każdej różnej nazwy. Odpowiedź, kody błędów i limit treści
-  się nie zmieniają; `revalidated` to nadal liczba tagów z żądania.
+  i rewaliduje każdą różną nazwę raz (w cache wspólnym, `docs/features/product-page/spec.md`, „Rewalidacja”; trasa
+  nie woła `revalidateTag` z `next/cache`, więc lista Next się nie zapełnia, a kubełki ograniczają ją dla każdego
+  innego wywołania). `revalidated` to nadal liczba tagów z żądania.
 - `createApiClient` przyjmuje w `tags` wyłącznie typ tagu z tego modułu (typ oznaczony, którego wartości powstają tylko
   w `isr-tags.ts`), więc odczyt z nazwą tagu zbudowaną poza modułem nie przechodzi `tsc`.
 - API, worker, Varnish, kontrakt `POST /api/revalidate`, OpenAPI i chart się nie zmieniają.
@@ -87,8 +88,8 @@ Decyzje D1–D4 zaakceptował użytkownik 2026-11-24.
    równym rozkładzie najliczniejszy z 65 536 kubełków ma ok. 2 razy więcej niż średnie 15).
 2. `loadProduct` wysyła odczyt szczegółów z tagami `catalog` i kubełkiem nazwy `product-slug-<slug>`, a odczyt oferty
    z tagami `catalog` i kubełkiem nazwy `product-<id>`; żaden odczyt nie ma tagu z identyfikatorem ani slugiem.
-3. `POST /api/revalidate` z tagami `catalog`, `product-<id>` i `product-slug-<slug>` woła `revalidateTag` z `expire: 0`
-   dokładnie dla ich tagów Next, raz dla każdej różnej nazwy; 100 tagów jednego kubełka to jedno wywołanie. Tag spoza
+3. `POST /api/revalidate` z tagami `catalog`, `product-<id>` i `product-slug-<slug>` rewaliduje dokładnie ich tagi
+   Next, raz dla każdej różnej nazwy; 100 tagów jednego kubełka to jedno wywołanie. Tag spoza
    słownika API, także `product-bucket-0000` podany wprost, daje 400 jak dziś. Pozostałe testy endpointu przechodzą
    bez zmiany asercji.
 4. `createApiClient({ tags: ["product-..."] })` z nazwą zbudowaną poza modułem nie przechodzi `tsc` (test typów

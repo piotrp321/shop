@@ -1,7 +1,17 @@
 import { EventEmitter } from "node:events";
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { type AddressInfo, createConnection, createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bounded, CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, CacheTimeoutError, createCacheHandlers } from "../cache-handler.mjs";
+import {
+  bounded,
+  CACHE_QUEUE_MAX_LENGTH,
+  CACHE_TIMEOUT_MS,
+  CacheTimeoutError,
+  createCacheHandlers,
+  revalidateSharedCache,
+} from "../cache-handler.mjs";
 
 // Spec: docs/features/product-page/spec.md, "Cache ISR". The shared cache of the replicas is the cache Redis
 // (REDIS_CACHE_URL), only in the production server; the build, `next dev` and a missing address run without it.
@@ -141,6 +151,72 @@ describe("bounded", () => {
   });
 });
 
+describe("revalidateSharedCache", () => {
+  // `POST /api/revalidate` answers only after this resolves, so a revalidation the shared cache did not confirm is a
+  // 503 and the API retries it (spec: docs/features/product-page/spec.md, "Cache ISR").
+  type Handler = Parameters<typeof revalidateSharedCache>[1] extends (infer H)[] | undefined ? H : never;
+
+  function handler(revalidateTag: (tag: string) => Promise<void>): Handler {
+    return { name: "fake", get: vi.fn(), set: vi.fn(), revalidateTag: vi.fn(revalidateTag), delete: vi.fn() } as unknown as Handler;
+  }
+
+  it("resolves only after every handler confirmed every tag", async () => {
+    const pending: (() => void)[] = [];
+    const first = handler(() => new Promise<void>((resolve) => pending.push(resolve)));
+    let done = false;
+
+    const revalidation = revalidateSharedCache(["catalog", "product-bucket-72c4"], [first]).then(() => (done = true));
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    pending[0]();
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    expect(done).toBe(false);
+    pending[1]();
+    await revalidation;
+
+    expect(vi.mocked(first.revalidateTag).mock.calls).toEqual([["catalog"], ["product-bucket-72c4"]]);
+  });
+
+  it("rejects with the failure of a handler and leaves the rest to the retry", async () => {
+    const failing = handler(async () => {
+      throw new CacheTimeoutError("the cache Redis did not answer within 200 ms (revalidateTag)");
+    });
+
+    await expect(revalidateSharedCache(["catalog", "product-bucket-72c4"], [failing])).rejects.toBeInstanceOf(CacheTimeoutError);
+    expect(vi.mocked(failing.revalidateTag).mock.calls).toEqual([["catalog"]]);
+  });
+
+  it("has nothing to revalidate without a shared cache (the build, `next dev`, no REDIS_CACHE_URL)", async () => {
+    await expect(revalidateSharedCache(["catalog"], [])).resolves.toBeUndefined();
+  });
+
+  it("rejects when the cache Redis is down", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const handlers = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://127.0.0.1:1" }, phase: "phase-production-server", buildId: "b" });
+
+    await expect(revalidateSharedCache(["catalog"], handlers)).rejects.toThrow();
+  });
+
+  it("refuses to revalidate and creates no handlers when the build id of the server is unknown", async () => {
+    // Keys without the build id are not those of the pages: the revalidation would confirm and reach none of them, and
+    // the handlers kept for the process would serve its pages from keys apart from the other replicas.
+    const registry = Symbol.for("shop.store.cacheHandlers");
+    const dir = await mkdtemp(join(tmpdir(), "store-build-"));
+    try {
+      vi.spyOn(process, "cwd").mockReturnValue(dir);
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("REDIS_CACHE_URL", "redis://127.0.0.1:1");
+      delete (globalThis as Record<symbol, unknown>)[registry];
+
+      await expect(revalidateSharedCache(["catalog"])).rejects.toThrow("build id");
+      expect((globalThis as Record<symbol, unknown>)[registry]).toBeUndefined();
+    } finally {
+      delete (globalThis as Record<symbol, unknown>)[registry];
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("the handler while the cache Redis is down", () => {
   // A real client on a port where nothing listens: the reads fail at once (a miss: the page renders), the revalidation
   // fails loudly, so the log shows a revalidation that did not reach the shared cache.
@@ -208,6 +284,35 @@ describe("the handler while the cache Redis hangs", () => {
     hang = false;
     await expect(handler.get("/p/a", { implicitTags: [] })).resolves.toBeNull();
     expect(received).toContain("store:build-1:/p/a");
+  });
+
+  it("revalidates in the keys of the running build when the revalidation comes before Next.js created the handlers", async () => {
+    // A revalidation may be the first request of a new server (the job purge-caches after a deployment): the handlers
+    // it creates are those Next.js gets later, with the same build id (`.next/BUILD_ID`, as the library reads it).
+    const registry = Symbol.for("shop.store.cacheHandlers");
+    const dir = await mkdtemp(join(tmpdir(), "store-build-"));
+    try {
+      await mkdir(join(dir, ".next"));
+      await writeFile(join(dir, ".next", "BUILD_ID"), "build-7");
+      vi.spyOn(process, "cwd").mockReturnValue(dir);
+      vi.stubEnv("NODE_ENV", "production");
+      vi.stubEnv("REDIS_CACHE_URL", url);
+      vi.spyOn(console, "info").mockImplementation(() => {});
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      delete (globalThis as Record<symbol, unknown>)[registry];
+
+      // The first one creates the handlers; their client is not connected yet, so it fails and is retried.
+      await expect(revalidateSharedCache(["catalog"])).rejects.toThrow();
+      await vi.waitFor(() => expect(console.info).toHaveBeenCalledWith("The cache Redis is connected."));
+      // This fake Redis answers OK to every command, which is no answer to a scan: only the keys matter here.
+      await revalidateSharedCache(["catalog"]).catch(() => {});
+
+      expect(received).toContain("store:build-7:");
+    } finally {
+      delete (globalThis as Record<symbol, unknown>)[registry];
+      vi.unstubAllEnvs();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 
   it("bounds the cleanup at the start of the handler too", async () => {

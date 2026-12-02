@@ -225,7 +225,7 @@ Elasticsearcha.
   `search_unavailable` (poziom `warning`, kontekst: `surface` `admin_products`, `cause`: `connection`, `timeout`,
   `unavailable`, `rejected`, `no_slot`, `outdated_index` albo `error`) idzie do logu raz na żądanie; po awarii indeksu w żądaniu
   licznik idzie od razu do bazy, bez drugiego czekania na indeks.
-- Miejsca awaryjne: blokady doradcze sesji `pg_try_advisory_lock(0x5046, 1..2)`, zwalniane w `finally`, bez czekania.
+- Miejsca awaryjne: blokady doradcze transakcji `pg_try_advisory_xact_lock(0x5046, 1..2)` w transakcji obejmującej zapytanie listy, zwalniane z jej końcem, bez czekania.
   Strony katalogu czytane przez polecenia (`app:backfill`, synchronizacja rekordów stanów) idą tą samą drogą co lista.
 - Ścieżka awaryjna korzysta z zapytań i indeksów `main` (`(name, id)`, `(updated_at, id)`, częściowe szkiców i bez
   zdjęć, GIN trygramów nazwy, `(primary_category_id)`); przypadki, które przekroczą `statement_timeout`, dają w trybie

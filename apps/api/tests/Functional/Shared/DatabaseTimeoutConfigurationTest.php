@@ -48,6 +48,18 @@ final class DatabaseTimeoutConfigurationTest extends KernelTestCase
         self::assertEquals(new Timeouts(0, 0, 5), $timeouts->current(), 'a migration');
     }
 
+    public function testTheTestsDoNotUsePersistentConnectionsWhateverTheModeOfTheTestClient(): void
+    {
+        // WebTestCase sets the web mode; a reset of the connection would end the transaction of DAMA that isolates the tests.
+        $_SERVER['APP_RUNTIME_MODE'] = 'web=1';
+        try {
+            self::bootKernel();
+            self::assertFalse(self::getContainer()->getParameter('app.database.persistent_connections'));
+        } finally {
+            unset($_SERVER['APP_RUNTIME_MODE']);
+        }
+    }
+
     public function testEveryRouteWithTheExceptionExistsAndNoTestRouteIsAmongThem(): void
     {
         self::bootKernel();
