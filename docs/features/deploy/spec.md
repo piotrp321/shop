@@ -487,7 +487,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   instalatora; prawdziwe są sprawdzenia, zapisy plików i idempotencja), z odmową bez roota i na innym systemie przed
   zmianami. Ostatni krok sprawdza gitem na hoście, że `.gitignore` nie ignoruje certyfikatu
   `environments/prod/sealed-secrets.pem`. `check` chartu działa w części `checks part k8s` wymaganego
-  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie woła go główny
+  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie woła go główny
   `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`);
   zmiana realmów, której chart nie odzwierciedla, a która nie zmienia `infra/k8s/**` ani workflowów, przechodzi CI
   swojego PR i zatrzymuje dopiero wdrożenie. Testy skryptu `.github/scripts/deploy-ref.sh` (lokalne repo bare, także odrzucony

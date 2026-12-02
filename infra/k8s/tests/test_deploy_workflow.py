@@ -338,7 +338,7 @@ class Retention(unittest.TestCase):
     )
 
     def test_no_workflow_deletes_package_versions(self):
-        workflows = sorted((REPO / ".github/workflows").glob("*.yml"))
+        workflows = sorted((REPO / ".github/workflows").glob("*.yml")) + sorted((REPO / ".github/actions").glob("*/action.yml"))
         self.assertGreaterEqual(len(workflows), 2)
         for path in workflows:
             text = path.read_text()
@@ -356,7 +356,7 @@ class Retention(unittest.TestCase):
 
 
 class K8sCheck(unittest.TestCase):
-    """CI runs `make -C infra/k8s check` only for a change under infra/k8s/** or .github/workflows/** or of
+    """CI runs `make -C infra/k8s check` only for a change under infra/k8s/**, .github/workflows/** or .github/actions/** or of
     infra/docker-compose.yml (.github/scripts/scope.sh --k8s), so a change elsewhere that the chart must mirror (Keycloak
     realms) is caught only by this job: every deployment runs it and nothing is published unless it passes."""
 
