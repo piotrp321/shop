@@ -444,7 +444,7 @@ monitoring_postgres_labels_cut_to_the_database_and_the_state() { replace infra/k
 # Traefik in the rule of make generate.
 generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
 generate_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/shop-closed.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
-closed_rule_for_traefik_on_every_port() { replace_after infra/k8s/scripts/shop-closed.sh "closed_rule_manifest='" '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
+closed_rule_for_traefik_on_every_port() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
 # shellcheck disable=SC2016 # the texts are lines of the script
 generate_rule_with_traefik() { replace infra/k8s/scripts/generate.sh '"$generate_rule_manifest" | kc create' '"$closed_rule_manifest" | kc create'; }
 monitoring_without_the_rule_of_the_values_of_postgres() { replace infra/k8s/argocd/apps/monitoring.yaml '(?:ERROR|FATAL|PANIC|WARNING):' '(?:ERRORS|FATALS):'; }
