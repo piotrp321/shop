@@ -166,9 +166,9 @@ class TrustTest(unittest.TestCase):
     def test_permission_cache_is_per_repository(self):
         fake = FakeGh(issues=[gh_issue(1)])
         self.gate(fake).issues()
-        github_trust.Gate(fake, repo='piotrp321/agentic-orchestrator').issues()
+        github_trust.Gate(fake, repo='piotrp321/fixture-repo').issues()
         self.assertEqual([['gh', 'api', '--include', permission_path('piotrp321')],
-                          ['gh', 'api', '--include', permission_path('piotrp321', 'piotrp321/agentic-orchestrator')]],
+                          ['gh', 'api', '--include', permission_path('piotrp321', 'piotrp321/fixture-repo')]],
                          fake.permission_calls())
 
 
@@ -413,7 +413,7 @@ class CliTest(unittest.TestCase):
         self.assertIn('Could not resolve', err)
 
     def test_comments_and_other_repository(self):
-        repo = 'piotrp321/agentic-orchestrator'
+        repo = 'piotrp321/fixture-repo'
         self.answer('issue view 8 --repo %s --json comments' % repo,
                     json.dumps({'comments': [gh_comment('piotrp321'), gh_comment('mallory', n=2)]}))
         self.permission('piotrp321', 'admin', repo=repo)

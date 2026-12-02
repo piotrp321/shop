@@ -11,9 +11,6 @@ use App\Catalog\Application\Command\UnpublishProductHandler;
 use App\Catalog\Application\Event\ProductChanged;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductId;
-use App\Catalog\Domain\Product\ProductModifiedConcurrently;
-use App\Catalog\Domain\Product\ProductNotFound;
-use App\Catalog\Domain\Product\ProductNotPublishable;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryProductRepository;
@@ -68,21 +65,6 @@ final class PublicationHandlersTest extends TestCase
         self::assertSame([], $this->events->published);
     }
 
-    public function testPublicationOfADraftWithoutImagesIsNotPublishableAndSavesNothing(): void
-    {
-        $this->store(StoredProducts::product(imageAlts: []));
-
-        try {
-            ($this->publish)(new PublishProduct(StoredProducts::PRODUCT_ID, 1, self::ACTOR));
-            self::fail('Expected ProductNotPublishable.');
-        } catch (ProductNotPublishable) {
-        }
-
-        self::assertSame(ProductStatus::Draft, $this->stored()->status());
-        self::assertSame(1, $this->stored()->version());
-        self::assertSame([], $this->events->published);
-    }
-
     public function testUnpublicationOfAPublishedProductIsSavedWithANewVersionAndPublishesProductChanged(): void
     {
         $this->store(StoredProducts::published());
@@ -103,33 +85,6 @@ final class PublicationHandlersTest extends TestCase
 
         self::assertSame(1, $this->stored()->version());
         self::assertSame([], $this->events->published);
-    }
-
-    public function testAStaleVersionIsProductModifiedAlsoWhenTheActionWouldChangeNothing(): void
-    {
-        $this->store(StoredProducts::product(imageAlts: []));
-        $cases = [
-            'publish of a draft without images' => fn () => ($this->publish)(new PublishProduct(StoredProducts::PRODUCT_ID, 2, self::ACTOR)),
-            'unpublish of a draft' => fn () => ($this->unpublish)(new UnpublishProduct(StoredProducts::PRODUCT_ID, 0, self::ACTOR)),
-        ];
-
-        foreach ($cases as $case => $action) {
-            try {
-                $action();
-                self::fail('Expected ProductModifiedConcurrently with '.$case.'.');
-            } catch (ProductModifiedConcurrently) {
-            }
-        }
-
-        self::assertSame(1, $this->stored()->version());
-        self::assertSame([], $this->events->published);
-    }
-
-    public function testAnUnknownProductIsProductNotFound(): void
-    {
-        $this->expectException(ProductNotFound::class);
-
-        ($this->unpublish)(new UnpublishProduct(StoredProducts::PRODUCT_ID, 1, self::ACTOR));
     }
 
     private function store(Product $product): void

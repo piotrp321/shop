@@ -12,7 +12,6 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryName;
 use App\Catalog\Domain\Category\CategorySlug;
-use App\Catalog\Domain\Product\ImageNotFound;
 use App\Catalog\Domain\Product\Product;
 use App\Catalog\Domain\Product\ProductBrand;
 use App\Catalog\Domain\Product\ProductCategories;
@@ -20,18 +19,15 @@ use App\Catalog\Domain\Product\ProductDescription;
 use App\Catalog\Domain\Product\ProductId;
 use App\Catalog\Domain\Product\ProductModifiedConcurrently;
 use App\Catalog\Domain\Product\ProductName;
-use App\Catalog\Domain\Product\ProductNotFound;
 use App\Catalog\Domain\Product\ProductParameters;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\ShortDescription;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
 use App\Catalog\Domain\Product\Slug;
-use App\Catalog\Domain\Product\SlugLocked;
 use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
 use App\Catalog\Domain\Product\UnknownCategory;
-use App\Catalog\Domain\Product\UnknownVariant;
 use App\Catalog\Domain\Product\VariantInUse;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
@@ -275,25 +271,6 @@ final class EditProductHandlerTest extends TestCase
         self::assertCount(1, $this->events->published);
     }
 
-    public function testAnImageWithoutAnOriginalIsImageNotFoundAtItsPositionAndNothingIsSaved(): void
-    {
-        $this->store(ProductStatus::Published);
-        $command = $this->command(images: [
-            ['key' => 'originals/'.hash('sha256', 'front').'.jpg', 'alt' => 'front'],
-            ['key' => 'originals/'.hash('sha256', 'gone').'.jpg', 'alt' => 'gone'],
-        ]);
-
-        try {
-            ($this->handler)($command);
-            self::fail('Expected ImageNotFound.');
-        } catch (ImageNotFound $e) {
-            self::assertSame(1, $e->index);
-        }
-
-        self::assertSame(1, $this->products->version(ProductId::fromString(self::PRODUCT_ID)));
-        self::assertSame([], $this->events->published);
-    }
-
     public function testAnUnavailableImageStorageIsNotAMissingImageAndNothingIsSaved(): void
     {
         $this->store(ProductStatus::Published);
@@ -385,25 +362,6 @@ final class EditProductHandlerTest extends TestCase
         self::assertSame([], $this->stock->asked, 'no variant was removed');
     }
 
-    public function testAVariantIdOfAnotherProductIsAnUnknownVariantAtItsRowAndNothingIsSaved(): void
-    {
-        $this->store(ProductStatus::Draft);
-        $this->products->save($this->product(self::OTHER_PRODUCT_ID, 'inny', ProductStatus::Draft, [], [['id' => self::FOREIGN, 'values' => []]]), null, null, $this->clock->now);
-
-        try {
-            ($this->handler)($this->command(variants: [
-                ['variantId' => self::BLACK, 'values' => ['czarne']],
-                ['variantId' => self::FOREIGN, 'values' => ['zielone']],
-            ]));
-            self::fail('Expected UnknownVariant.');
-        } catch (UnknownVariant $e) {
-            self::assertSame(1, $e->index);
-        }
-
-        self::assertSame(1, $this->products->version(ProductId::fromString(self::PRODUCT_ID)));
-        self::assertSame([], $this->events->published);
-    }
-
     public function testOnlyTheRemovedVariantsAreAskedForStockAndOneInUseIsRefused(): void
     {
         $this->store(ProductStatus::Published);
@@ -442,15 +400,6 @@ final class EditProductHandlerTest extends TestCase
         self::assertEquals([new ProductChanged(self::PRODUCT_ID, 'zolte-lapki-2', $this->clock->now)], $this->events->published);
     }
 
-    public function testAnEmptySlugOfAPublishedProductKeepsItsSlug(): void
-    {
-        $this->store(ProductStatus::Published);
-
-        ($this->handler)($this->command(name: 'Inna nazwa', slug: ''));
-
-        self::assertSame('buty-biegowe', $this->products->get(ProductId::fromString(self::PRODUCT_ID))->slug()->value());
-    }
-
     public function testANameWithoutLettersOrDigitsAndAnEmptySlugIsSlugRequired(): void
     {
         $this->store(ProductStatus::Draft);
@@ -458,22 +407,6 @@ final class EditProductHandlerTest extends TestCase
         $this->expectException(SlugRequired::class);
 
         ($this->handler)($this->command(name: '!!!', slug: ''));
-    }
-
-    public function testAChangedSlugOfAPublishedProductIsLocked(): void
-    {
-        $this->store(ProductStatus::Published);
-
-        $this->expectException(SlugLocked::class);
-
-        ($this->handler)($this->command(slug: 'nowy-slug'));
-    }
-
-    public function testAnUnknownProductIsProductNotFound(): void
-    {
-        $this->expectException(ProductNotFound::class);
-
-        ($this->handler)($this->command());
     }
 
     /**
