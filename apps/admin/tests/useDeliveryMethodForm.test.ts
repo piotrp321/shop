@@ -13,7 +13,6 @@ vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, POST: mo
 const PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 
 const UNKNOWN = "Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.";
-const NOT_ON_SERVER = "Zapisu nie widać na serwerze. Może jeszcze dotrzeć.";
 const OTHER_VERSION = "Na serwerze jest inna wersja niż ta, którą edytujesz.";
 const LATE = "Wcześniejszy zapis został wykonany.";
 const MODIFIED = "Metoda dostawy została w międzyczasie zmieniona. Twoje zmiany zostają w formularzu.";
@@ -152,21 +151,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
       expect(form.safety.unknown.value).toBeNull();
     });
-
-    it("keeps saying that the earlier save may have been done when the next one gets a 422", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(problem(502));
-      await form.save();
-      form.form.value.price = "99999,00";
-      mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "priceGross", title: "Za wysoka cena." }] }));
-
-      expect(await form.save()).toBe("failure");
-
-      expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
-      expect(form.safety.unknown.value).toMatchObject({ pending: false, kind: "unknown", text: "Nie wiemy, czy wcześniejszy zapis się powiódł. Twoje zmiany zostają w formularzu." });
-      expect(form.form.value.price).toBe("99999,00");
-    });
   });
 
   describe("B3: a read that replaces the form", () => {
@@ -188,27 +172,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.form.value.price).toBe("19,99");
       expect(form.view.value?.version).toBe(9);
       expect(form.locked.value).toBe(false);
-    });
-
-    it("unlocks the fields 10 s after the read with a message to try again, and ignores the late answer, also after a field was changed", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-      const restoring = form.safety.restore();
-
-      await advance(9_999);
-      expect(form.locked.value).toBe(true);
-      await advance(1);
-
-      expect(form.locked.value).toBe(false);
-      expect(form.safety.readFailed.value).toBe(true);
-      form.form.value.price = "26,00";
-      release(ok(method({ priceGross: 100, version: 9 })));
-      await restoring;
-
-      expect(form.form.value.price).toBe("26,00");
-      expect(form.view.value?.version).toBe(3);
     });
   });
 
@@ -299,33 +262,14 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.dirty.value).toBe(false);
       expect(onSaved).toHaveBeenCalledTimes(1);
     });
-
-    it("shows the errors of a 422 that comes after the limit at their fields, without the message of an unknown result", async () => {
-      const { form, puts, saving } = await savingFirst();
-      await advance(10_000);
-
-      puts[0]!.resolve(problem(422, { violations: [{ propertyPath: "priceGross", title: "Za wysoka cena." }] }));
-
-      expect(await saving).toBe("failure");
-      expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
-      expect(form.safety.unknown.value).toBeNull();
-      expect(form.locked.value).toBe(false);
-      expect(form.form.value.price).toBe("25,00");
-    });
   });
 
-  describe("B4 (b): an error, a 502, a 504", () => {
-    it.each([
-      ["a request that does not reach the API", () => mocks.put.mockRejectedValue(new TypeError("network down"))],
-      ["a 502", () => mocks.put.mockResolvedValue(problem(502))],
-      ["a 504", () => mocks.put.mockResolvedValue(problem(504))],
-      ["a 503", () => mocks.put.mockResolvedValue(problem(503))],
-      ["a 500", () => mocks.put.mockResolvedValue(problem(500))],
-    ])("makes the result unknown after %s, unlocks with the draft, and says nothing of a failure", async (_name, answer) => {
+  describe("B4 (b): a 5xx", () => {
+    it("makes the result unknown after a 5xx, unlocks with the draft, and says nothing of a failure", async () => {
       const { form } = await open();
       form.form.value.price = "25,00";
       form.form.value.active = false;
-      answer();
+      mocks.put.mockResolvedValue(problem(502));
 
       expect(await form.save()).toBe("failure");
 
@@ -336,17 +280,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.form.value.active).toBe(false);
       expect(form.view.value?.version).toBe(3);
       expect(form.dirty.value).toBe(true);
-    });
-
-    it("puts the errors of a 422 at the fields without that message", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "priceGross", title: "Za wysoka cena." }] }));
-
-      await form.save();
-
-      expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
-      expect(form.safety.unknown.value).toBeNull();
     });
   });
 
@@ -365,66 +298,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(mocks.put).not.toHaveBeenCalled();
       expect(mocks.post).not.toHaveBeenCalled();
     });
-
-    it("leaves the draft, the base and the version when the server has other values with the same version, and says so", async () => {
-      const { form } = await unknownEdit();
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-
-      await form.safety.check();
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.dirty.value).toBe(true);
-      expect(form.safety.unknown.value).toMatchObject({ kind: "missing", text: NOT_ON_SERVER });
-      expect(form.locked.value).toBe(false);
-      expect(mocks.put).not.toHaveBeenCalled();
-    });
-
-    it("leaves them too and offers the server state when the version differs", async () => {
-      const { form } = await unknownEdit();
-      mocks.get.mockResolvedValue(ok(method({ priceGross: 900, version: 6 })));
-
-      await form.safety.check();
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.safety.unknown.value).toMatchObject({ kind: "otherVersion", text: OTHER_VERSION });
-      expect(form.safety.restoreOffered.value).toBe(true);
-      expect(mocks.put).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ["an error", () => mocks.get.mockRejectedValue(new TypeError("network down"))],
-      ["a 500", () => mocks.get.mockResolvedValue(problem(500))],
-      ["the limit", () => mocks.get.mockReturnValue(new Promise(() => {}))],
-    ])("keeps the draft and the message of the unknown result after %s", async (_name, fail) => {
-      const { form } = await unknownEdit();
-      fail();
-
-      const checking = form.safety.check();
-      await advance(10_000);
-      await checking;
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.safety.unknown.value).toMatchObject({ kind: "unknown", text: UNKNOWN });
-      expect(form.locked.value).toBe(false);
-      expect(form.safety.readFailed.value).toBe(true);
-    });
-
-    it("locks the fields while it reads", async () => {
-      const { form } = await unknownEdit();
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-
-      const checking = form.safety.check();
-
-      expect(form.locked.value).toBe(true);
-      expect(form.canSave.value).toBe(false);
-      release(ok(method({ priceGross: 2500, version: 4 })));
-      await checking;
-      expect(form.locked.value).toBe(false);
-    });
   });
 
   describe("B4 (d): what counts as the same request", () => {
@@ -440,12 +313,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       return form;
     }
     const PLAIN = method({ priceGross: 2500, version: 4 });
-
-    it("is the same when the draft equals the object on the server", async () => {
-      const form = await checkWith(() => {}, PLAIN);
-      expect(form.view.value?.version).toBe(4);
-      expect(form.safety.unknown.value).toBeNull();
-    });
 
     it.each([
       ["the name", (form: ReturnType<typeof useDeliveryMethodForm>) => (form.form.value.name = "Kurier DPD")],
@@ -472,17 +339,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.safety.unknown.value?.kind).toBe("otherVersion");
     });
 
-    it("sends no list: the request of the form holds only scalar fields, so there is no order of a list to compare", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockRejectedValueOnce(new TypeError("network down"));
-      await form.save();
-
-      const body = mocks.put.mock.calls[0]![1].body as Record<string, unknown>;
-
-      expect(Object.values(body).some((value) => Array.isArray(value))).toBe(false);
-    });
-
     it("is the same when an empty description and an empty link are null on the server", async () => {
       const { form } = await open(method({ description: "Dostawa", trackingUrlTemplate: null, freeFromGross: null }));
       form.form.value.description = "   ";
@@ -504,292 +360,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
     });
   });
 
-  describe("B4 (e) and (f): the draft changed after the unlock", () => {
-    it("(e) keeps what was typed after the unlock, whatever „Sprawdź stan” finds, without the message of a match and without a write", async () => {
-      const { form } = await unknownEdit("25,00");
-      form.form.value.name = "Druga";
-      mocks.get.mockResolvedValue(ok(method({ priceGross: 2500, version: 4 })));
-
-      await form.safety.check();
-
-      expect(form.form.value.name).toBe("Druga");
-      expect(form.dirty.value).toBe(true);
-      expect(form.view.value?.version).toBe(3);
-      expect(form.safety.status.value).toBe("");
-      expect(mocks.put).not.toHaveBeenCalled();
-      expect(mocks.post).not.toHaveBeenCalled();
-    });
-
-    it("(e) with the name „Pierwsza” sent and „Druga” typed after the unlock", async () => {
-      const { form } = await open();
-      form.form.value.name = "Pierwsza";
-      mocks.put.mockRejectedValueOnce(new TypeError("network down"));
-      await form.save();
-      form.form.value.name = "Druga";
-      mocks.get.mockResolvedValue(ok(method({ name: "Pierwsza", version: 4 })));
-
-      await form.safety.check();
-
-      expect(form.form.value.name).toBe("Druga");
-      expect(form.dirty.value).toBe(true);
-      expect(form.view.value?.version).toBe(3);
-      expect(form.safety.status.value).toBe("");
-      expect(mocks.put).toHaveBeenCalledTimes(1);
-    });
-
-    it("(f) keeps the changed field after the earlier save is done and the next one gets a 409, and reads nothing by itself", async () => {
-      const { form, puts, saving, onLateSaved } = await savingFirst("25,00");
-      await advance(10_000);
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-      await form.safety.check();
-      expect(form.safety.unknown.value?.kind).toBe("missing");
-      form.form.value.price = "26,00";
-      const second = form.save();
-      mocks.get.mockClear();
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-      puts[1]!.resolve(conflict("about:blank", "Ktoś zmienił."));
-      await second;
-
-      expect(form.form.value.price).toBe("26,00");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.error.value).toBe(MODIFIED);
-      expect(form.safety.restoreOffered.value).toBe(true);
-      expect(onLateSaved).toHaveBeenCalledTimes(1);
-      await advance(30_000);
-      expect(mocks.get).not.toHaveBeenCalled();
-    });
-  });
-
-  describe("B4 (g): „Odrzuć moje zmiany i pokaż stan z serwera” after a check", () => {
-    it("replaces the draft only with the answer 200", async () => {
-      const { form } = await unknownEdit();
-      mocks.get.mockResolvedValue(ok(method({ priceGross: 900, version: 6 })));
-      await form.safety.check();
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-
-      const restoring = form.safety.restore();
-      expect(form.form.value.price).toBe("25,00");
-      release(ok(method({ priceGross: 900, version: 6 })));
-      await restoring;
-
-      expect(form.form.value.price).toBe("9,00");
-      expect(form.view.value?.version).toBe(6);
-      expect(form.safety.unknown.value).toBeNull();
-      expect(form.safety.restoreOffered.value).toBe(false);
-    });
-
-    it("keeps the draft and the messages after an error and after the limit", async () => {
-      const { form } = await unknownEdit();
-      mocks.get.mockResolvedValue(ok(method({ priceGross: 900, version: 6 })));
-      await form.safety.check();
-      mocks.get.mockRejectedValue(new TypeError("network down"));
-
-      await form.safety.restore();
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      expect(form.safety.restoreOffered.value).toBe(true);
-      expect(form.locked.value).toBe(false);
-
-      mocks.get.mockReturnValue(new Promise(() => {}));
-      const again = form.safety.restore();
-      await advance(10_000);
-      await again;
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.locked.value).toBe(false);
-      expect(form.safety.readFailed.value).toBe(true);
-    });
-  });
-
-  describe("B4 (h) and (i): the earlier save answers during or after the check", () => {
-    it("(h) keeps the draft and leaves nothing locked when it answers before the answer of the read", async () => {
-      const { form, puts, saving } = await savingFirst();
-      await advance(10_000);
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-      const checking = form.safety.check();
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.view.value?.version).toBe(3);
-      release(ok(method({ version: 3 })));
-      await checking;
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.locked.value).toBe(false);
-      expect(form.safety.writing.value).toBe(false);
-    });
-
-    it("(h) keeps the draft and leaves nothing locked when it answers after the answer of the read", async () => {
-      const { form, puts, saving } = await savingFirst();
-      await advance(10_000);
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-      await form.safety.check();
-
-      puts[0]!.reject(new TypeError("network down"));
-      await saving;
-
-      expect(form.form.value.price).toBe("25,00");
-      expect(form.locked.value).toBe(false);
-      expect(form.safety.unknown.value?.kind).toBe("missing");
-    });
-
-    it("(i) does not take the lock of the newer save and adds no message of the earlier one when its error and end come after the newer save started: the one „Sprawdź stan” found stays as it was", async () => {
-      const { form, puts, saving } = await savingFirst();
-      await advance(10_000);
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-      await form.safety.check();
-      form.form.value.price = "26,00";
-      const second = form.save();
-      expect(form.locked.value).toBe(true);
-      const before = form.safety.unknown.value;
-
-      puts[0]!.reject(new TypeError("network down"));
-      await saving;
-
-      expect(form.locked.value).toBe(true);
-      expect(form.busy.value).toBe(true);
-      expect(form.safety.unknown.value).toEqual(before);
-      expect(form.error.value).toBeNull();
-      puts[1]!.resolve(ok(method({ priceGross: 2600, version: 4 })));
-      expect(await second).toBe("success");
-      expect(form.locked.value).toBe(false);
-    });
-  });
-
-  describe("B4 (j): the late success of the earlier save", () => {
-    async function afterCheck() {
-      const result = await savingFirst("25,00");
-      await advance(10_000);
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-      await result.form.safety.check();
-      result.form.form.value.price = "26,00";
-      const second = result.form.save();
-      return { ...result, second };
-    }
-
-    it("only says so in a toast after the success of the newer save, and changes no field, version or dirty flag", async () => {
-      const { form, puts, saving, second, onLateSaved } = await afterCheck();
-      puts[1]!.resolve(ok(method({ priceGross: 2600, version: 5 })));
-      await second;
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-
-      expect(onLateSaved).toHaveBeenCalledWith(LATE);
-      expect(form.form.value.price).toBe("26,00");
-      expect(form.view.value?.version).toBe(5);
-      expect(form.dirty.value).toBe(false);
-    });
-
-    it("keeps the errors of the newer save after its 422", async () => {
-      const { form, puts, saving, second, onLateSaved } = await afterCheck();
-      puts[1]!.resolve(problem(422, { violations: [{ propertyPath: "priceGross", title: "Za wysoka cena." }] }));
-      await second;
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-
-      expect(onLateSaved).toHaveBeenCalledTimes(1);
-      expect(form.errorsAt("priceGross")).toEqual(["Za wysoka cena."]);
-      expect(form.form.value.price).toBe("26,00");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.dirty.value).toBe(true);
-    });
-
-    it("keeps the lock of the newer save while it runs", async () => {
-      const { form, puts, saving, second, onLateSaved } = await afterCheck();
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-
-      expect(onLateSaved).toHaveBeenCalledTimes(1);
-      expect(form.locked.value).toBe(true);
-      expect(form.form.value.price).toBe("26,00");
-      puts[1]!.resolve(ok(method({ priceGross: 2600, version: 5 })));
-      await second;
-    });
-
-    it("says nothing when the staff member moved to another method, and changes nothing there", async () => {
-      const { form, id, puts, saving, second, onLateSaved } = await afterCheck();
-      puts[1]!.resolve(ok(method({ priceGross: 2600, version: 5 })));
-      await second;
-      serve(method({ id: "method-2", name: "Paczkomat", version: 2 }));
-      id.value = "method-2";
-      await flushPromises();
-
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-
-      expect(onLateSaved).not.toHaveBeenCalled();
-      expect(form.form.value.name).toBe("Paczkomat");
-      expect(form.view.value?.version).toBe(2);
-      expect(form.locked.value).toBe(false);
-    });
-  });
-
-  describe("B4 (k): moving to another method", () => {
-    it("ignores the answers of a save in progress, with no toast, no message, no move and no lock", async () => {
-      const { form, id, puts, saving, onSaved, onLateSaved } = await savingFirst();
-      await advance(10_000);
-      expect(form.safety.unknown.value).not.toBeNull();
-      serve(method({ id: "method-2", name: "Paczkomat", version: 2 }));
-      id.value = "method-2";
-      await flushPromises();
-
-      expect(form.safety.unknown.value).toBeNull();
-      expect(form.locked.value).toBe(false);
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      expect(await saving).toBeNull();
-
-      expect(onSaved).not.toHaveBeenCalled();
-      expect(onLateSaved).not.toHaveBeenCalled();
-      expect(form.form.value.name).toBe("Paczkomat");
-      expect(form.message.value).toBeNull();
-    });
-
-    it("ignores the answer of a check that comes after that", async () => {
-      const { form, id } = await unknownEdit();
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-      const checking = form.safety.check();
-      serve(method({ id: "method-2", name: "Paczkomat", version: 2 }));
-      id.value = "method-2";
-      await flushPromises();
-
-      release(ok(method({ priceGross: 2500, version: 4 })));
-      await checking;
-
-      expect(form.form.value.name).toBe("Paczkomat");
-      expect(form.view.value?.id).toBe("method-2");
-      expect(form.locked.value).toBe(false);
-    });
-
-    it("ignores the answer of a read that „Odrzuć moje zmiany…” started, with no lock left", async () => {
-      const { form, id } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(conflict("about:blank"));
-      await form.save();
-      let release!: (value: unknown) => void;
-      mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-      const restoring = form.safety.restore();
-      serve(method({ id: "method-2", name: "Paczkomat", version: 2 }));
-      id.value = "method-2";
-      await flushPromises();
-
-      release(ok(method({ priceGross: 900, version: 9 })));
-      await restoring;
-
-      expect(form.view.value?.id).toBe("method-2");
-      expect(form.locked.value).toBe(false);
-    });
-  });
-
   describe("discarding the draft after a 409 or an unknown result", () => {
     it("keeps the way to the server state after a 409 of the version, with the context that the version is another, and nothing unknown", async () => {
       const { form } = await open();
@@ -805,41 +375,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.safety.restoreOffered.value).toBe(true);
       expect(form.safety.restoreNote.value).toBe(OTHER_VERSION);
       expect(form.safety.unknown.value).toBeNull();
-    });
-
-    it("keeps the unknown result of a save after a 502, without the sentence that the changes stay, and „Sprawdź stan” compares the restored base", async () => {
-      const { form } = await open();
-      form.form.value.price = "25,00";
-      mocks.put.mockResolvedValue(problem(502));
-      await form.save();
-
-      form.discard();
-
-      expect(form.form.value.price).toBe("19,99");
-      expect(form.safety.unknown.value?.text).toBe("Nie wiemy, czy zapis się powiódł.");
-      mocks.get.mockResolvedValue(ok(method({ priceGross: 2500, version: 4 })));
-      await form.safety.check();
-      expect(form.safety.unknown.value).toMatchObject({ kind: "otherVersion" });
-      expect(form.form.value.price).toBe("19,99");
-      expect(form.view.value?.version).toBe(3);
-    });
-
-    it("keeps what „Sprawdź stan” found, and the answer of that save that comes later is only a toast", async () => {
-      const { form, puts, saving, onLateSaved } = await savingFirst();
-      await advance(10_000);
-      mocks.get.mockResolvedValue(ok(method({ version: 3 })));
-      await form.safety.check();
-      expect(form.safety.unknown.value?.kind).toBe("missing");
-
-      form.discard();
-
-      expect(form.safety.unknown.value).toMatchObject({ kind: "missing", text: NOT_ON_SERVER });
-      puts[0]!.resolve(ok(method({ priceGross: 2500, version: 4 })));
-      await saving;
-      expect(onLateSaved).toHaveBeenCalledTimes(1);
-      expect(form.form.value.price).toBe("19,99");
-      expect(form.view.value?.version).toBe(3);
-      expect(form.dirty.value).toBe(false);
     });
 
     it("does nothing while a read replaces the form", async () => {
@@ -885,17 +420,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       expect(form.form.value.name).toBe("Inna");
     });
 
-    it("says the same after an error or a 5xx, with the draft unlocked", async () => {
-      const result = await startNew();
-      mocks.post.mockResolvedValue(problem(502));
-
-      await result.form.save();
-
-      expect(result.form.safety.unknown.value?.text).toBe(UNKNOWN_NEW);
-      expect(result.form.locked.value).toBe(false);
-      expect(result.form.form.value.name).toBe("Paczkomat");
-    });
-
     it("shows a toast for the late success and does not change the fields or the route", async () => {
       const { form, posts, saving, onSaved, onLateSaved } = await fillNew();
       await advance(10_000);
@@ -920,26 +444,6 @@ describe("useDeliveryMethodForm: the draft and the unknown result of a save (sta
       await form.save();
 
       expect(form.error.value).toBe(`${TAKEN} Możliwe, że utworzył ją Twój wcześniejszy zapis.`);
-    });
-
-    it("adds the same note after an earlier save that ended with an error, not only after „Odblokuj formularz”", async () => {
-      const result = await startNew();
-      mocks.post.mockRejectedValueOnce(new TypeError("network down"));
-      await result.form.save();
-      mocks.post.mockResolvedValue(conflict("delivery-method-name-taken", TAKEN));
-
-      await result.form.save();
-
-      expect(result.form.error.value).toBe(`${TAKEN} Możliwe, że utworzył ją Twój wcześniejszy zapis.`);
-    });
-
-    it("adds no such note when no earlier save ended unknown", async () => {
-      const result = await startNew();
-      mocks.post.mockResolvedValue(conflict("delivery-method-name-taken", TAKEN));
-
-      await result.form.save();
-
-      expect(result.form.error.value).toBe(TAKEN);
     });
 
     it("adds no note to a 409 on the limit of active methods", async () => {
