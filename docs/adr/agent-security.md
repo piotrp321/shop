@@ -14,8 +14,8 @@ Specyfikacja: `docs/features/agent-security/spec.md`.
 
 - A1 Produkcja: klucz SSH serwera `~/.ssh/shop`, kubeconfig klastra (`~/.kube/*` i `KUBE_DIR` operacji), wdrożenie
   (`deploy.yml` na `main` z sekretem `DEPLOY_KEY` przesuwa gałąź `deploy`).
-- A2 GitHub: token `gh` użytkownika w Keychain, klucz `~/.ssh/id_rsa`, rulesety `main`, `main-merge`, `epic`,
-  `epic-merge`, `deploy`, `deploy-push`, sekrety Actions (w tym klucz GitHub App workflowu `merge-override`),
+- A2 GitHub: token `gh` użytkownika w Keychain, klucz `~/.ssh/id_rsa`, rulesety `main`, `main-merge`, `develop`,
+  `develop-merge`, `epic`, `epic-merge`, `deploy`, `deploy-push`, sekrety Actions (w tym klucz GitHub App workflowu `merge-override`),
   `GITHUB_TOKEN` workflowów.
 - A3 Host: `~/.config/shop/demo-photos.env`, poświadczenia rejestrów Dockera, Keychain, `~/.claude`, pliki innych
   projektów.

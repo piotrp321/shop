@@ -232,11 +232,20 @@ class Kubeconfig(ServerScripts):
         self.assertEqual(2, result.returncode)
         self.assertEqual([], self.calls())
 
+    def test_a_relative_directory_works_outside_the_repository_and_is_refused_inside_it(self):
+        base = pathlib.Path(self.tmp.name) / "work"
+        base.mkdir()
+        result = self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR="kube-rel/", cwd=base)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertTrue((base / "kube-rel/config").exists())
+        self.assertEqual(2, self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR="kube", cwd=self.root).returncode)
+        self.assertFalse((self.root / "kube").exists())
+
     def test_a_failing_read_or_something_else_than_a_kubeconfig_writes_nothing(self):
         self.assertEqual(1, self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=str(self.kube), STUB_KUBECONFIG_FAIL="1").returncode)
         (self.stub / "kubeconfig").write_text("<html>\n")
         self.assertEqual(1, self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=str(self.kube)).returncode)
-        self.assertFalse((self.kube / "config").exists())
+        self.assertFalse(self.kube.exists())
 
 
 class Status(ServerScripts):
