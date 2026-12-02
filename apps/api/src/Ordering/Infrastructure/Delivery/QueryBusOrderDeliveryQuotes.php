@@ -8,9 +8,7 @@ use App\Delivery\Application\Query\DeliveryQuoteView;
 use App\Delivery\Application\Query\QuoteDelivery;
 use App\Ordering\Application\Port\OrderDeliveryQuotes;
 use App\Ordering\Application\Port\QuotedDeliveryMethod;
-use App\Ordering\Infrastructure\BusFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -30,11 +28,7 @@ final class QueryBusOrderDeliveryQuotes implements OrderDeliveryQuotes
 
     public function quote(string $methodId, int $goodsGross): ?QuotedDeliveryMethod
     {
-        try {
-            $quote = $this->handle(new QuoteDelivery($goodsGross));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $quote = $this->handle(new QuoteDelivery($goodsGross));
         \assert($quote instanceof DeliveryQuoteView);
 
         foreach ($quote->options as $option) {

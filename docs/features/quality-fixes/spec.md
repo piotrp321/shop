@@ -141,8 +141,7 @@ i `["ΑΣ"]`/`["ασ"]` przechodzą domenę, a zapis kończy się `UniqueConstra
 **Kryteria.** Test integracyjny repozytorium (`DoctrineProductRepositoryTest`: pary `["İ"]`/`["i"]` i `["ΑΣ"]`/`["ασ"]`
 zapisane, `values_key` to klucz porównania domeny, wiersze bez klucza pomijane przez indeks), funkcjonalny zapisu
 (`WriteProductEndpointsTest`: te pary przy tworzeniu i edycji bez 500; para różniąca się tylko wielkością liter ASCII →
-422 jak dotąd) i migracji (`VariantValuesKeyMigrationTest`: `up()` zachowuje klucze i indeks bez przepisania tabeli,
-`down()` przywraca kolumnę generowaną); wstawienie SQL bez `values_key` (fixture
+422 jak dotąd); wstawienie SQL bez `values_key` (fixture
 `apps/api/tests/Integration/Inventory/CatalogFixture.php`) działa dalej.
 
 ## #256: notatka pracownika z białymi znakami Unicode

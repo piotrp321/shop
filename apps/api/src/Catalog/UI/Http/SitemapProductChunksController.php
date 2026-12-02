@@ -14,7 +14,6 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -67,14 +66,9 @@ final class SitemapProductChunksController
         try {
             /** @var SitemapChunkList $chunks */
             $chunks = $this->handle(new ListSitemapProductChunks());
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; without a published cut the worker has been asked for one.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof SitemapCutNotPublished) {
-                throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, previous: $failure);
-            }
-
-            throw $failure;
+        } catch (SitemapCutNotPublished $cause) {
+            // Without a published cut the worker has been asked for one.
+            throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, previous: $cause);
         }
 
         $response = new JsonResponse($chunks);

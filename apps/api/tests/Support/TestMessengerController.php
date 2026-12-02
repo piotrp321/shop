@@ -10,7 +10,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * Dispatches on the real (sync) command bus, so the exceptions reach the subscriber wrapped in HandlerFailedException.
+ * Dispatches on the real (sync) command bus, so the exceptions reach the subscriber as the handlers threw them (`unwrap_exceptions`).
  */
 #[AsController]
 final readonly class TestMessengerController

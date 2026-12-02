@@ -89,14 +89,11 @@ final class ExceptionStatusTest extends TestCase
                 return [];
             }
         }, 404];
-        yield 'a handler failure of one exception' => [new HandlerFailedException(new Envelope(new \stdClass()), [new class('Taken.') extends \RuntimeException implements Conflict {}]), 409];
-        yield 'nested handler failures of one exception' => [new HandlerFailedException(new Envelope(new \stdClass()), [new HandlerFailedException(new Envelope(new \stdClass()), [$validation])]), 400];
         yield 'a handler failure of two exceptions' => [new HandlerFailedException(new Envelope(new \stdClass()), [$validation, new \RuntimeException('internal')]), 500];
         yield 'a framework exception wrapped in a plain one' => [new \RuntimeException('wrapper', 0, new NotFoundHttpException()), 500];
         yield 'any other exception' => [new \RuntimeException('internal'), 500];
         yield 'an error' => [new \TypeError('internal'), 500];
         yield 'a statement cancelled by the time limit' => [self::driverException('57014'), 503];
-        yield 'a cancelled statement in the failure of a handler' => [new HandlerFailedException(new Envelope(new \stdClass()), [self::driverException('57014')]), 503];
         yield 'a cancelled statement wrapped in a plain exception' => [new \RuntimeException('wrapper', 0, self::driverException('57014')), 503];
         yield 'a failure of the database of another state' => [self::driverException('23505'), 500];
     }

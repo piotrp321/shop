@@ -23,7 +23,6 @@ use App\Tests\Unit\Pricing\InMemoryVariantTaxClasses;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
@@ -190,13 +189,7 @@ final class SetVariantPriceTest extends KernelTestCase
 
     private function dispatch(SetVariantPrice $command): void
     {
-        try {
-            $this->commandBus->dispatch($command);
-        } catch (HandlerFailedException $failure) {
-            $wrapped = array_values($failure->getWrappedExceptions());
-
-            throw 1 === \count($wrapped) ? $wrapped[0] : $failure;
-        }
+        $this->commandBus->dispatch($command);
     }
 
     private function catalogVariant(TaxClassCode $taxClass): string

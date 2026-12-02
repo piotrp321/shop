@@ -25,7 +25,6 @@ use App\Tests\Support\StatementCounter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
@@ -248,8 +247,8 @@ final class SitemapProductQueriesTest extends KernelTestCase
         try {
             $this->queryBus->dispatch(new ListSitemapProducts('not-a-key'));
             self::fail('The key must be rejected.');
-        } catch (HandlerFailedException $failure) {
-            self::assertInstanceOf(InvalidSitemapChunk::class, array_values($failure->getWrappedExceptions())[0] ?? null);
+        } catch (InvalidSitemapChunk) {
+            $this->addToAssertionCount(1);
         }
     }
 

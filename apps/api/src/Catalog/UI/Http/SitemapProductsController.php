@@ -12,7 +12,6 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -80,14 +79,9 @@ final class SitemapProductsController
         try {
             /** @var SitemapProductList $products */
             $products = $this->handle(new ListSitemapProducts($chunk));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; a key nobody issued is a bad parameter, a 400.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof InvalidSitemapChunk) {
-                throw $this->violation(null, 'Klucz porcji jest niepoprawny.');
-            }
-
-            throw $failure;
+        } catch (InvalidSitemapChunk) {
+            // A key nobody issued is a bad parameter, a 400.
+            throw $this->violation(null, 'Klucz porcji jest niepoprawny.');
         }
 
         // Not tagged: a chunk would need a tag per product, and the short lifetime keeps it fresh enough.

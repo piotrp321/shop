@@ -13,7 +13,6 @@ use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\UnknownVariant;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -26,18 +25,10 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class ProductWriteFailures
 {
-    public static function translate(HandlerFailedException $failure, object $body): \Throwable
-    {
-        $wrapped = $failure->getWrappedExceptions();
-
-        return self::forCause(1 === \count($wrapped) ? reset($wrapped) : null, $failure, $body);
-    }
-
     /**
-     * @param \Throwable|null $cause   the one exception the failed handler threw
-     * @param \Throwable      $failure what to throw when the cause has no meaning of its own
+     * @param \Throwable $cause what the write threw; returned as it is when it has no meaning of its own
      */
-    public static function forCause(?\Throwable $cause, \Throwable $failure, object $body): \Throwable
+    public static function translate(\Throwable $cause, object $body): \Throwable
     {
         $violation = match (true) {
             $cause instanceof ImageNotFound => ['images['.$cause->index.'].key', $cause->getMessage()],
@@ -53,10 +44,10 @@ final class ProductWriteFailures
             return self::unprocessable($body, $path, $message);
         }
         if ($cause instanceof ProductImageStorageUnavailable) {
-            return new ServiceUnavailableHttpException(previous: $failure);
+            return new ServiceUnavailableHttpException(previous: $cause);
         }
 
-        return $failure;
+        return $cause;
     }
 
     public static function unprocessable(object $body, string $path, string $message): UnprocessableEntityHttpException

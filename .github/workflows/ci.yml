@@ -6,7 +6,7 @@
 # `checks` and `e2e` run for every change at the normal level, so they can be required status checks. The `scope` job says what the change
 # touches (.github/scripts/scope.sh): for a pull request against its base, for a push to main by the commits the push
 # adds (github.event.before to github.sha). Documentation only (docs/**, *.md outside .github/ and
-# .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, .ao/**, tools/**, possibly with
+# .github/ISSUE_TEMPLATE/**) skips every step; repository tooling only (.claude/**, tools/**, possibly with
 # documentation) runs just the script tests (in the `apps` part); the Kubernetes deployment only (infra/k8s/**,
 # possibly with documentation) runs just `make -C infra/k8s check` (in the `k8s` part). Skipped steps let the other jobs
 # pass within seconds. Anything else, and every manual run, runs it all, except the `k8s` part, which runs

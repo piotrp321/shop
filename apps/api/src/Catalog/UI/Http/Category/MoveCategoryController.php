@@ -11,7 +11,6 @@ use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
@@ -58,8 +57,8 @@ final readonly class MoveCategoryController
 
         try {
             $this->commandBus->dispatch(new MoveCategory($id, $move->version, $move->parentId, $move->position));
-        } catch (HandlerFailedException $failure) {
-            throw CategoryResponder::translate($failure, $move);
+        } catch (\Throwable $cause) {
+            throw CategoryResponder::translate($cause, $move);
         }
 
         return $this->responder->respond($id);

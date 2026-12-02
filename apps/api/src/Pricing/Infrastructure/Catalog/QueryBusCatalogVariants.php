@@ -14,7 +14,6 @@ use App\Pricing\Application\Port\VariantTaxClasses;
 use App\Pricing\Domain\Price\VariantId;
 use App\Pricing\Domain\Tax\TaxClass;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -53,13 +52,6 @@ final class QueryBusCatalogVariants implements VariantTaxClasses, VariantsForPri
 
     private function ask(object $query): mixed
     {
-        try {
-            return $this->handle($query);
-        } catch (HandlerFailedException $failure) {
-            // The bus wraps what the handler threw; the caller deals with the cause (e.g. a lost connection).
-            $wrapped = $failure->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-        }
+        return $this->handle($query);
     }
 }

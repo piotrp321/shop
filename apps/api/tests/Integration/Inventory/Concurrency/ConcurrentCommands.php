@@ -8,7 +8,6 @@ use App\Kernel;
 use DAMA\DoctrineTestBundle\Doctrine\DBAL\StaticDriver;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\ContainerInterface;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -143,9 +142,7 @@ final class ConcurrentCommands
                 $result = $bus->dispatch($command)->last(HandledStamp::class)?->getResult();
                 $outcome = Outcome::success($result);
             } catch (\Throwable $failure) {
-                // The bus wraps what the handler threw.
-                $wrapped = $failure instanceof HandlerFailedException ? array_values($failure->getWrappedExceptions()) : [];
-                $outcome = Outcome::failure(1 === \count($wrapped) ? $wrapped[0] : $failure);
+                $outcome = Outcome::failure($failure);
             }
 
             $connection->executeStatement('SELECT pg_advisory_unlock_shared(CAST(? AS int), CAST(? AS int))', [self::BARRIER_NAMESPACE, $barrier]);

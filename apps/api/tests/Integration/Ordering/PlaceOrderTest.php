@@ -15,7 +15,6 @@ use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Transport\Serialization\SerializerInterface;
@@ -239,11 +238,8 @@ final class PlaceOrderTest extends MessagingKernelTestCase
     {
         try {
             $this->bus()->dispatch(self::command($cart, $expectedTotalGross, $expectedLines));
-        } catch (HandlerFailedException $failed) {
-            $wrapped = array_values($failed->getWrappedExceptions());
-            self::assertCount(1, $wrapped);
-
-            return $wrapped[0];
+        } catch (\Throwable $failed) {
+            return $failed;
         }
         self::fail('Expected the placement to fail.');
     }
