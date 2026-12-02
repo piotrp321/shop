@@ -211,11 +211,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       .then(() => readCheckout(saved?.input.discountCode ?? null))
       .then((read) => {
         if (!active) return;
+        showFirstRead(read, saved);
         if (saved !== null) {
           setPending(saved);
           setIdempotencyKey(saved.key);
+          moveFocusTo(FAILURE_ID);
         }
-        showFirstRead(read, saved);
       });
     return () => {
       active = false;
@@ -475,7 +476,9 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
 
   /**
    * Sends the attempt whose result is uncertain again, the same request with the same key: the API answers the order
-   * it placed, or places it now. Uncertain again, the attempt stays; any other answer settles it and is shown as always.
+   * it placed, or places it now. Only an answer that proves the order exists settles the attempt: the order itself, or
+   * 409 `IdempotencyKeyReused` (an order with this key was sent with another request). Any other answer may come from
+   * the BFF or the limit, which never checked the key, so the attempt stays with that answer next to it.
    */
   async function retryPending() {
     if (pending === null || running.current !== null) return;
@@ -483,11 +486,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
     setSubmitting(true);
     setPendingNote(null);
     const result = await placeOrder(pending.input, pending.key);
-    const note = unsettledNote(result);
-    // `failed` gives a note too; its own check only narrows the result for the answers below.
-    if (note !== undefined || result.status === "failed") {
+    const placed = result.status === "ok" || (result.status === "conflict" && result.reason === "key_reused");
+    if (!placed) {
       if (result.status === "unauthorized") announceSession(null);
-      setPendingNote(note ?? null);
+      setPendingNote(noteOf(result));
       unlockOrder();
       moveFocusTo(FAILURE_ID);
       return;
@@ -500,18 +502,10 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
       leave(result);
       return;
     }
-    if (result.status === "conflict" && result.reason === "key_reused") {
-      // An order with the key of the attempt exists, sent with another request than this one: the attempt placed it.
-      renewKey();
-      setFailure({ kind: "message", text: ATTEMPT_PLACED });
-      unlockOrder();
-      moveFocusTo(FAILURE_ID);
-      return;
-    }
-    const ready = loaded.status === "ready" ? loaded : null;
-    const target = await showFailure(result, ready?.session ?? null, ready?.cart ?? null, pending.input.deliveryMethodId);
+    renewKey();
+    setFailure({ kind: "message", text: ATTEMPT_PLACED });
     unlockOrder();
-    moveFocusTo(target);
+    moveFocusTo(FAILURE_ID);
   }
 
   /** Starts again knowingly: forgets the attempt whose result is uncertain and unlocks the form with a new key. */
@@ -836,12 +830,8 @@ function prefilled(session: AccountSession): Form {
 /** A text, or the expired session with its link to sign in again. */
 type PendingNote = string | "unauthorized";
 
-/**
- * The note for an answer to the retry of the uncertain attempt that does not settle it, undefined for one that does.
- * Only the API checks the key: an answer the BFF gives itself (401, a changed buyer, no cart cookie) or the limit of
- * attempts leaves open whether the order was placed, and so does a lost answer.
- */
-function unsettledNote(result: PlaceOrderResult): PendingNote | null | undefined {
+/** Why a retry that did not settle the uncertain attempt failed; nothing for one more uncertain result. */
+function noteOf(result: Exclude<PlaceOrderResult, { status: "ok" }>): PendingNote | null {
   switch (result.status) {
     case "failed":
       return null;
@@ -852,9 +842,9 @@ function unsettledNote(result: PlaceOrderResult): PendingNote | null | undefined
     case "not_found":
       return CART_GONE;
     case "conflict":
-      return result.reason === "buyer_changed" ? BUYER_CHANGED_PENDING : undefined;
-    default:
-      return undefined;
+      return result.reason === "buyer_changed" ? BUYER_CHANGED_PENDING : result.detail || SUBMIT_FAILED;
+    case "invalid":
+      return [result.detail, ...result.violations.map((violation) => violation.title)].filter(Boolean).join(" ") || SUBMIT_FAILED;
   }
 }
 

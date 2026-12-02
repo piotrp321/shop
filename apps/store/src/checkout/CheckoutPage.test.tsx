@@ -972,16 +972,16 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
   it.each<[string, PlaceOrderResult, string]>([
     ["an empty cart", { status: "conflict", reason: "cart_empty", detail: "Koszyk jest pusty." }, "Koszyk jest pusty."],
     ["a 422", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] }, "Nieprawidłowe dane."],
-  ])("forgets the attempt on %s, an answer of the API for its key, and shows that answer as always", async (_name, result, text) => {
+  ])("keeps the attempt on %s too, which the BFF can give itself, and shows the answer next to it", async (_name, result, text) => {
     await guestUncertain();
     await clickInMessage("Spróbuj ponownie", result);
     await act(async () => {});
 
-    expect(stored()).toBeNull();
+    expect(stored()).not.toBeNull();
     expect(message().textContent).toContain(text);
-    expect(message().textContent).not.toContain(UNCERTAIN_RESULT);
+    expect(message().textContent).toContain(UNCERTAIN_RESULT);
     expect(document.activeElement).toBe(message());
-    expect(within(message()).queryByRole("button", { name: "Zacznij od nowa" })).toBeNull();
+    expect(inMessage("Zacznij od nowa")).toBeTruthy();
   });
 
   it("on a 409 of a reused key, which proves an order with the key exists, says the attempt placed it and orders anew only with a new key", async () => {
@@ -1025,6 +1025,7 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
 
       expect(failureParagraphs()).toEqual([UNCERTAIN_RESULT, START_OVER_WARNING]);
+      expect(document.activeElement).toBe(document.getElementById("checkout-failure"));
       for (const [label, value] of [["E-mail", SAVED.email], ["Imię i nazwisko", SAVED.fullName], ["Telefon", SAVED.phone], ["Miejscowość", SAVED.city]]) {
         expect(field(label).value).toBe(value);
         expect(field(label).getAttribute("aria-disabled")).toBe("true");
@@ -1068,10 +1069,10 @@ describe("CheckoutPage with an order attempt whose result is uncertain", () => {
       expect(placeOrder).toHaveBeenCalledWith(SAVED, SAVED_KEY);
     });
 
-    it("keeps the data of the attempt in the form when its retry is refused while the page could not be read", async () => {
+    it("keeps the data of the attempt in the form when its retry settles it while the page could not be read", async () => {
       vi.mocked(loadCart).mockResolvedValueOnce({ status: "failed" });
       await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
-      await clickInMessage("Spróbuj ponownie", { status: "invalid", detail: "Nieprawidłowe dane.", violations: [] });
+      await clickInMessage("Spróbuj ponownie", { status: "conflict", reason: "key_reused", detail: "Ten klucz żądania był już użyty dla innego zamówienia." });
       await act(async () => {
         fireEvent.click(screen.getByRole("button", { name: "Spróbuj ponownie" }));
       });

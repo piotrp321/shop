@@ -663,20 +663,20 @@ w stronie). Dopóki próba zostaje:
   z `aria-disabled`, region statusu „Składamy zamówienie…”);
 - „Spróbuj ponownie” wysyła zapisane żądanie z zapisanym kluczem. API rozpoznaje powtórzenie przed blokadą koszyka,
   więc odpowiada złożonym zamówieniem także przy pustym, wygasłym albo scalonym koszyku. Sukces: próba usunięta,
-  przejście dalej jak po każdym sukcesie. Znowu wynik niepewny: próba zostaje, fokus na komunikacie. Odpowiedź, przy
-  której API nie sprawdziło klucza, też jej nie rozstrzyga: 401, 409 zmiany kupującego i 404 braku koszyka (BFF
-  odpowiada sam) oraz 429. Próba zostaje, a w komunikacie, nad jego treścią, jest przyczyna: link ponownego logowania
-  (po nim kasa odtwarza próbę), „Od wczytania kasy zmieniło się konto. Wróć na konto, z którego zamawiałeś, i spróbuj
-  ponownie.”, „Koszyk nie jest już dostępny.” albo komunikat limitu; fokus na komunikacie. Każda inna odpowiedź API
-  rozstrzyga próbę: jest usuwana, a odpowiedź pokazana jak w tabeli. Wyjątek: 409 `IdempotencyKeyReused` dowodzi, że
-  zamówienie z kluczem próby istnieje, więc komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest
-  w poczcie. Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym
-  kluczem. Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać;
+  przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
+  istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
+  Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby nie
+  rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza (401, 409 zmiany kupującego, 409 pustego
+  koszyka i 404 bez ciasteczka koszyka, 422 dostawcy, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
+  konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
+  `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;
 - „Zacznij od nowa” usuwa próbę, tworzy nowy klucz, odblokowuje formularz z danymi próby i przenosi fokus na nagłówek
   „Kasa”;
 - przeładowanie strony odtwarza ten stan: kasa czyta podsumowanie z kodem próby, wypełnia formularz, dostawę,
   płatność i kod z zapisanego żądania i pokazuje komunikat, także nad pustym koszykiem (obok linku „Opłać
-  zamówienie R-…”). Wpis, który nie jest próbą, jest pomijany.
+  zamówienie R-…”) z fokusem na komunikacie. Wpis, który nie jest próbą, jest pomijany.
 
 Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `docs/features/cart-order-consistency/spec.md`,
 „Z2 i Z3”):
@@ -920,9 +920,8 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   następne wysłanie z nowym znacznikiem, kluczem i liniami; drugie 409 i drugi odczyt; kod w odczycie; pusty koszyk;
   401; odczyt nieudany; sesja przekazana nagłówkowi), niepewna próba (fokus na komunikacie, zapis `{key, input}`
   w `sessionStorage`, blokada całego formularza, ponowienie tym samym żądaniem i kluczem z blokadą przycisków
-  w trakcie, znowu niepewny wynik, 401, 404, 429 i zmiana kupującego: próba zostaje z przyczyną, każda inna
-  odpowiedź ją usuwa i jest pokazana jak w tabeli, klucz
-  użyty: komunikat złożonego zamówienia i nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: formularz z żądania, kod
+  w trakcie, każda odpowiedź poza zamówieniem i kluczem użytym: próba zostaje z przyczyną, klucz
+  użyty: komunikat złożonego zamówienia i nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: fokus na komunikacie, formularz z żądania, kod
   próby w odczycie, pusty koszyk z „Opłać zamówienie”, ponowienie i „Zacznij od nowa”, wpis uszkodzony albo bez pól formularza pominięty;
   magazyn rzucający wyjątkiem), funkcja różnic `cart-changes.test.ts` (każdy wiersz tabeli, kolejność, brak różnic,
   pozycja bez produktu, kwoty z API bez sumowania), nowy klucz po zmianie danych, fokus po odrzuceniu (komunikat,
