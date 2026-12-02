@@ -4,8 +4,10 @@ import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router
 import { canViewSystem } from "@/dashboard/permissions";
 import { canManageDelivery } from "@/delivery/permissions";
 import { canViewCustomers } from "@/customers/permissions";
+import { canManageDiscountCodes } from "@/discount-codes/permissions";
 import { canCompleteRefunds, canViewOrders } from "@/orders/permissions";
 import { canManageProducts } from "@/products/permissions";
+import { canManagePromotions } from "@/promotions/permissions";
 import type { StaffMe } from "@/stores/auth";
 
 type Staff = StaffMe | null;
@@ -117,7 +119,15 @@ export const MENU: MenuSection[] = [
     id: "marketing",
     title: "Marketing",
     entries: [
-      { kind: "leaf", id: "promotions", label: "Promocje", to: { name: "promotions" }, icon: Percent, matches: named("promotions", "promotion-new", "promotion") },
+      {
+        kind: "leaf",
+        id: "promotions",
+        label: "Promocje",
+        to: { name: "promotions" },
+        icon: Percent,
+        matches: named("promotions", "promotion-new", "promotion"),
+        visible: canManagePromotions,
+      },
       {
         kind: "leaf",
         id: "discount-codes",
@@ -125,6 +135,7 @@ export const MENU: MenuSection[] = [
         to: { name: "discount-codes" },
         icon: Ticket,
         matches: named("discount-codes", "discount-code-new", "discount-code"),
+        visible: canManageDiscountCodes,
       },
     ],
   },
