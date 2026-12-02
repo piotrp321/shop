@@ -17,7 +17,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * The stock records of a product on the real route: CreateProduct and EditProduct → the integration events in the
- * outbox (Postgres) → relay → RabbitMQ → SyncStockRecordsOnProductChange → a record with the product for every variant.
+ * outbox (Postgres) → RabbitMQ → SyncStockRecordsOnProductChange → a record with the product for every variant.
  */
 final class StockRecordsFlowTest extends MessagingKernelTestCase
 {
@@ -54,7 +54,7 @@ final class StockRecordsFlowTest extends MessagingKernelTestCase
             'staff-sub-1',
         ));
 
-        // The relay of the ProductCreated, then its consumers.
+        // The forwarding of the ProductCreated from the outbox, then its consumers.
         $this->consumeOutboxAndEvents(2);
 
         self::assertSame([[self::GREEN, self::PRODUCT_ID, 0, 0], [self::ORANGE, self::PRODUCT_ID, 0, 0]], $this->records());

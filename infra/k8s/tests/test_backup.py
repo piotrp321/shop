@@ -101,7 +101,8 @@ class CronJobTest(unittest.TestCase):
         """environments/prod/secrets has no shop-backup and the repository is an example: switched on, the backup would fail
         every night and fire its alerts (README.md, section 2, step 3 switches it on)."""
         self.assertEqual(["cart-purge-expired", "demo-data", "load", "order-expiry", "queue-check", "rate-limit-check", "reindex", "sitemap-cut"], sorted(logical(d) for d in of_kind("prod", "CronJob")))
-        self.assertEqual([], [name(d) for d in of_kind("prod", "PersistentVolumeClaim")])
+        # The one claim of prod outside the StatefulSets is the volume of the profiles of api-profiler, not a backup.
+        self.assertEqual(["api-profiler-profiles"], [name(d) for d in of_kind("prod", "PersistentVolumeClaim")])
 
 
 class TokenTest(unittest.TestCase):

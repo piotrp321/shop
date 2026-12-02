@@ -18,7 +18,6 @@ use App\Payment\Domain\OrderId;
 use App\Payment\Domain\OrderState;
 use App\Payment\Domain\OrderToPay;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -70,12 +69,6 @@ final class QueryBusPayableOrders implements PayableOrders
 
     private function ask(object $query): mixed
     {
-        try {
-            return $this->handle($query);
-        } catch (HandlerFailedException $failure) {
-            $wrapped = $failure->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failure;
-        }
+        return $this->handle($query);
     }
 }

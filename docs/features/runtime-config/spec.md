@@ -151,8 +151,8 @@ Plik `infra/postgres/postgresql.conf` zastępuje plik katalogu danych (`config_f
 zapisuje w nim initdb obrazu i co różni się od wartości domyślnych Postgresa: `listen_addresses`,
 `default_text_search_config`, `timezone`, `log_timezone` i `lc_*`.
 
-**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (połączenie na żądanie, najwyżej jedno na
-wątek), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
+**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (trwałe połączenie na
+wątek przez całe życie poda, w trakcie wdrożenia 2 × 16; `docs/features/api-runtime/spec.md`, R5), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
 zapasowa 1, eksporter Alloy 1, Keycloak `KC_DB_POOL_MAX_SIZE` (kandydat 20; zmierzony szczyt w generatorze kont
 i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem ok. 50 z 100 przy jednej replice `worker-indexing`.
 
@@ -198,7 +198,7 @@ panelu, eksportów, generatora, indeksowania ani zadań asynchronicznych i nie o
   transakcję dłużej niż `lock_timeout` migracji.
 - Przerwana instrukcja (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5` i komunikatem po polsku w formacie błędów API
   (`detail`: „Zapytanie trwało zbyt długo i zostało przerwane. Spróbuj ponownie za chwilę."); także gdy wyjątek jest
-  opakowany (`HandlerFailedException`, `previous`). Transakcja bezczynna dłużej niż limit traci połączenie i blokady
+  w łańcuchu `previous`. Transakcja bezczynna dłużej niż limit traci połączenie i blokady
   (następna instrukcja dostaje błąd połączenia).
 
 **Inwentarz tras HTTP.** Wyjątek (90 s) dostaje trasa, której zapytanie ma koszt rosnący z rozmiarem tabeli (pełny skan,
@@ -265,7 +265,7 @@ Zastosowania (kod `main`; cache OIDC i granic mapy strony są w puli plikowej AP
 | `session:<id>` | sklep, sesja klienta | czas życia refresh tokena | wylogowanie |
 | `login:<id>` | sklep, transakcja logowania | 600 s | nieudane logowanie w toku |
 | `login-rate:<klucz>`, blokada odświeżenia tokena | sklep | okno limitu, kilka sekund | otwarcie limitu logowań, podwójne odświeżenie |
-| liczniki limiterów (`cache.rate_limiter`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
+| liczniki limiterów (`cache.rate_limits`) | API | okno limitera | otwarcie limitu zamówień, płatności, webhooków, koszyków gościa, podglądu kodu |
 | blokady limiterów | API | 5 s | równoległe żądania ponad limit |
 
 Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwarancję. Dlatego polityka usuwająca
@@ -331,8 +331,8 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
   statystyki klastra i węzła. Etykiety serii to nazwy baz, nazwy węzłów i grupy sesji `pg_stat_activity_count` (rola, aplikacja, rodzaj backendu, stan,
   oczekiwanie: bez nich wiersze grup się zlewają i liczba sesji, z której liczy się budżet połączeń według ról, jest za niska);
   lista dozwolonych serii i ich etykiet jest w teście, który liczy też serie (ok. 140 przy trzech bazach, jednym węźle i 40
-  grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty 5432 i 9200, żeby okno
-  generatora i reindeksu było widoczne w metrykach.
+  grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty jego celów (5432, 9200,
+  6379, 15692 i 9180; regułę na serwerze odświeża `make -C infra/k8s closed-rule`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
 
 ## Budżet węzła
 

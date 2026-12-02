@@ -67,12 +67,11 @@ Przy nasyceniu mieszanki odczytu k6 (ok. 35 iteracji/s) zapas był w każdej us�
 | Węzeł | dostępne co najmniej 13,7 GiB, PSI pamięci ≤ 0,07%, 0 OOM i restartów, CPU do 60% | – |
 
 p95 mieszanki odczytu rośnie od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła; przyczyna nie należy
-do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-program/plan.md`, „Ryzyka do rozstrzygnięcia
-pomiarem”).
+do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-program/plan.md`, „Backlog”).
 
 ### Budżet połączeń Postgresa
 
-Ok. 50 ze 100 (`max_connections` bez zmiany): API 16 (najwyżej jedno na wątek), workery 2, `worker-indexing` według
+Ok. 50 ze 100 (`max_connections` bez zmiany): API 16 (trwałe, jedno na wątek przez całe życie poda), workery 2, `worker-indexing` według
 liczby replik, CronJoby 3, reindeks albo generator 4, kopia 1, eksporter Alloy 1, Keycloak 20 (`KC_DB_POOL_MAX_SIZE`),
 rezerwa superużytkownika 3. Zmierzone szczyty: `shop` 6, `keycloak` 6 przy imporcie kont (raport §5.4).
 

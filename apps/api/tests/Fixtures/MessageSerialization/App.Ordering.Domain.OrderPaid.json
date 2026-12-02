@@ -28,6 +28,13 @@
                     "Content-Type": "application/json"
                 }
             }
+        },
+        {
+            "serializer": "php",
+            "variant": "outbox",
+            "encoded": {
+                "body": "O:36:\\\"Symfony\\\\Component\\\\Messenger\\\\Envelope\\\":2:{s:44:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Envelope\\0stamps\\\";a:3:{s:46:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\\";a:1:{i:0;O:46:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\\":1:{s:55:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\0busName\\\";s:9:\\\"event.bus\\\";}}s:58:\\\"App\\\\Shared\\\\Infrastructure\\\\Observability\\\\CorrelationIdStamp\\\";a:1:{i:0;O:58:\\\"App\\\\Shared\\\\Infrastructure\\\\Observability\\\\CorrelationIdStamp\\\":1:{s:2:\\\"id\\\";s:36:\\\"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99\\\";}}s:45:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\OutboxStamp\\\";a:1:{i:0;O:45:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\OutboxStamp\\\":2:{s:60:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\OutboxStamp\\0transportName\\\";s:6:\\\"events\\\";s:59:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\OutboxStamp\\0senderStamps\\\";a:0:{}}}}s:45:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Envelope\\0message\\\";O:29:\\\"App\\\\Ordering\\\\Domain\\\\OrderPaid\\\":2:{s:7:\\\"orderId\\\";s:36:\\\"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60\\\";s:10:\\\"occurredAt\\\";O:17:\\\"DateTimeImmutable\\\":3:{s:4:\\\"date\\\";s:26:\\\"2026-01-02 03:04:05.123456\\\";s:13:\\\"timezone_type\\\";i:1;s:8:\\\"timezone\\\";s:6:\\\"+00:00\\\";}}}"
+            }
         }
     ]
 }

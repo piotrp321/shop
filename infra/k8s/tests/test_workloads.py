@@ -9,9 +9,15 @@ from support import (
 )
 
 STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
-STATELESS = {"api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit"}
+STATELESS = {
+    "api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit",
+    "redis-cache",
+}
 WORKERS = ("worker", "worker-commands", "worker-indexing")
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
+# Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
+# switched on, recreated because its volume of profiles is ReadWriteOnce.
+DIAGNOSTIC = {"api-profiler"}
 
 
 # A service line of the compose file: its name, and the anchor of a definition that others reuse (`worker: &worker`).
@@ -53,7 +59,7 @@ class WorkloadsTest(unittest.TestCase):
         expected = set(compose_services()) - {"rabbitmq-init", "e2e"}
         self.assertEqual(set(), expected - names)
         self.assertNotIn("rabbitmq-init", names)
-        self.assertEqual(STATEFUL | STATELESS, names - VERSION_JOBS)
+        self.assertEqual(STATEFUL | STATELESS, names - VERSION_JOBS - DIAGNOSTIC)
 
     def test_services_exist_for_the_compose_names(self):
         services = {s["metadata"]["name"] for s in of_kind("ci", "Service")}
@@ -70,11 +76,27 @@ class WorkloadsTest(unittest.TestCase):
 
     def test_stateless_services_are_single_replica_deployments(self):
         found = by_logical("prod", "Deployment")
-        self.assertEqual(STATELESS, set(found))
+        self.assertEqual(STATELESS | DIAGNOSTIC, set(found))
         for name, deployment in found.items():
-            if name == "worker-indexing":
-                continue  # its replicas are a value of the chart (tests/test_indexing.py)
+            if name in DIAGNOSTIC:
+                self.assertEqual(0, deployment["spec"]["replicas"], name)
+                continue
+            if name in ("worker-indexing", "store"):
+                continue  # their replicas are values of the chart (tests/test_indexing.py, StoreCacheTest)
             self.assertEqual(1, deployment["spec"]["replicas"], name)
+
+    def test_the_diagnostic_api_runs_the_environment_profiler_with_the_env_of_api(self):
+        # APP_ENV comes from a replacement in the text of the env of api: a change of that text must not leave it prod.
+        for case in ("prod", "ci"):
+            found = by_logical(case, "Deployment")
+            api, profiler = (containers(found[name])[0] for name in ("api", "api-profiler"))
+            names = [e["name"] for e in profiler["env"]]
+            self.assertEqual(1, names.count("APP_ENV"), case)
+            self.assertEqual("profiler", env_of(profiler)["APP_ENV"], case)
+            # Only port-forward reaches it, never the proxy in front of the cluster: it trusts no header with the address of the client.
+            expected = {k: v for k, v in env_of(api).items() if k != "CLIENT_IP_HEADER"}
+            self.assertEqual({**expected, "APP_ENV": "profiler", "PROFILER_DIR": "/var/profiler/symfony",
+                              "DIAGNOSTIC_FROM": "127.0.0.1/8 ::1"}, env_of(profiler), case)
 
     def test_keycloak_is_recreated_and_every_other_deployment_never_loses_capacity(self):
         # Keycloak does not support two versions on one database (its schema migrates at the start), so its old pod
@@ -84,7 +106,7 @@ class WorkloadsTest(unittest.TestCase):
             self.assertIn("keycloak", found, case)
             for name, deployment in found.items():
                 strategy = deployment["spec"]["strategy"]
-                if name == "keycloak":
+                if name == "keycloak" or name in DIAGNOSTIC:
                     self.assertEqual({"type": "Recreate"}, strategy, f"{case}: {name}")
                 else:
                     self.assertEqual("RollingUpdate", strategy["type"], f"{case}: {name}")
@@ -113,7 +135,7 @@ class WorkloadsTest(unittest.TestCase):
         # Elasticsearch is the image of its Dockerfile, which compose builds too: the official image is not in the chart.
         self.assertRegex(compose_service("elasticsearch"), r"\n    build:\n      context: \./infra/elasticsearch\n")
         self.assertEqual([], [image for image in used if "docker.elastic.co" in image])
-        self.assertEqual({"api", "store", "admin", "elasticsearch"}, {image.split("/")[-1].split(":")[0] for image in own})
+        self.assertEqual({"api", "store", "admin", "elasticsearch", "profiler"}, {image.split("/")[-1].split(":")[0] for image in own})
 
     def test_every_image_of_ci_is_pinned_but_ours_which_smoke_imports_by_tag(self):
         for workload in of_kind("ci", "Deployment", "StatefulSet", "Job", "CronJob"):
@@ -436,7 +458,8 @@ class BudgetRuleTest(unittest.TestCase):
         def big_init(copy):
             spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "9Gi"}, "limits": {"memory": "9Gi"}}}]
-        self.assertCaught(big_init, "store 9.00 GiB")
+        # Two replicas of store in prod, so the pod of 9 GiB counts twice.
+        self.assertCaught(big_init, "store 18.00 GiB")
 
     def test_a_native_sidecar_counts_with_the_containers(self):
         """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
@@ -594,6 +617,41 @@ class BudgetRuleTest(unittest.TestCase):
             container(copy)["args"] = ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "noeviction", "--maxmemory", "900mb"]
         self.assertCaught(later_size, "redis: the limit")
 
+    def test_the_cache_redis_evicts_keeps_nothing_on_a_disk_and_its_request_holds_maxmemory(self):
+        def container(copy):
+            return budget.containers(budget.find(copy, "Deployment", "redis-cache"))[0]
+
+        def args(*extra):
+            return ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no", *extra]
+
+        def without(copy):
+            container(copy)["args"] = ["redis-server", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+        self.assertCaught(without, "redis-cache: no --maxmemory")
+
+        def keeping(copy):
+            container(copy)["args"] = args("--maxmemory-policy", "noeviction")
+        self.assertCaught(keeping, "redis-cache: the policy is not allkeys-lru")
+
+        def saving(copy):
+            container(copy)["args"] = args("--save", "3600 1")
+        self.assertCaught(saving, "redis-cache: it keeps the cache on a disk")
+
+        def appending(copy):
+            container(copy)["args"] = args("--appendonly", "yes")
+        self.assertCaught(appending, "redis-cache: it keeps the cache on a disk")
+
+        def without_save(copy):
+            container(copy)["args"] = ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--appendonly", "no"]
+        self.assertCaught(without_save, "redis-cache: it keeps the cache on a disk")
+
+        def larger(copy):
+            container(copy)["args"] = args("--maxmemory", "512mb")
+        self.assertCaught(larger, "redis-cache: the request")
+
+        def small_limit(copy):
+            container(copy)["resources"]["limits"]["memory"] = "300Mi"
+        self.assertCaught(small_limit, "redis-cache: the limit")
+
     def test_the_cache_of_varnish_is_held_by_its_request(self):
         def change(copy):
             budget.containers(budget.find(copy, "Deployment", "varnish"))[0]["resources"]["requests"]["memory"] = "64Mi"
@@ -619,10 +677,24 @@ class ExplicitSettingsTest(unittest.TestCase):
         return match.group(1)
 
     def test_the_threads_of_frankenphp_are_16(self):
+        self.assertEqual(16, self.api_threads())
+
+    def test_the_threads_of_frankenphp_are_the_api_share_of_the_budget_of_the_connections(self):
+        """Every thread of the API keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md, R5, P6): the share
+        of the API in the budget comment of values.yaml is num_threads, and nothing lets the pool grow past it."""
+        budget = re.search(r"# The budget of the connections .*?: the API (\d+) ", (REPO / "infra/k8s/charts/shop/values.yaml").read_text(), re.S)
+        self.assertIsNotNone(budget, "values.yaml has no budget of the connections with the share of the API")
+        self.assertEqual(self.api_threads(), int(budget.group(1)))
+        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
+        self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
+
+    def api_threads(self):
         caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
         block = re.search(r"^\tfrankenphp \{\n(.*?)^\t\}", caddyfile, re.M | re.S)
         self.assertIsNotNone(block, "the global block of the Caddyfile has no `frankenphp { ... }`")
-        self.assertRegex(block.group(1), r"(?m)^\t\tnum_threads 16$")
+        threads = re.search(r"(?m)^\t\tnum_threads (\d+)$", block.group(1))
+        self.assertIsNotNone(threads, "the Caddyfile has no num_threads")
+        return int(threads.group(1))
 
     def test_the_workers_of_imgproxy_are_the_same_in_the_chart_and_in_compose(self):
         expected = self.compose_environment("imgproxy", "IMGPROXY_WORKERS")
@@ -651,3 +723,39 @@ class ExplicitSettingsTest(unittest.TestCase):
         for case in self.CASES:
             with self.subTest(case=case):
                 self.assertEqual(expected, containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
+
+    def test_the_cache_redis_is_the_same_in_the_chart_and_in_compose(self):
+        match = re.search(r"^    command: (\[.*\])$", compose_service("redis-cache"), re.M)
+        self.assertIsNotNone(match, "the redis-cache of compose has no command")
+        expected = json.loads(match.group(1))
+        self.assertEqual(
+            ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], expected)
+        for case in self.CASES:
+            with self.subTest(case=case):
+                self.assertEqual(expected, containers(by_logical(case, "Deployment")["redis-cache"])[0].get("args"))
+
+
+class StoreCacheTest(unittest.TestCase):
+    """The ISR cache of the store is shared by its replicas in the cache Redis (docs/features/product-page/spec.md, "Cache ISR"):
+    both Deployments of the store read it, never the Redis of the sessions, and prod runs two replicas of store."""
+
+    def test_both_deployments_of_the_store_keep_the_cache_in_the_cache_redis(self):
+        for case in ("prod", "ci", "load"):
+            for name in ("store", "store-checkout"):
+                with self.subTest(case=case, name=name):
+                    env = env_of(containers(by_logical(case, "Deployment")[name])[0])
+                    self.assertEqual("redis://redis-cache:6379", env.get("REDIS_CACHE_URL"))
+                    self.assertEqual("redis://redis:6379", env.get("REDIS_URL"))
+
+    def test_prod_and_load_run_two_replicas_of_store_and_one_of_store_checkout(self):
+        expected = {"prod": 2, "load": 2, "ci": 1}
+        for case, replicas in expected.items():
+            with self.subTest(case=case):
+                deployments = by_logical(case, "Deployment")
+                self.assertEqual(replicas, deployments["store"]["spec"]["replicas"])
+                self.assertEqual(1, deployments["store-checkout"]["spec"]["replicas"])
+
+    def test_the_cache_redis_has_no_volume(self):
+        for case in ("prod", "ci"):
+            with self.subTest(case=case):
+                self.assertNotIn("volumes", pod_spec(by_logical(case, "Deployment")["redis-cache"]))

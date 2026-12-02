@@ -286,8 +286,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   `WorkloadNotReady` odpala przy niedostępnej replice i przy zniknięciu workloadu, milczy przy niedostępności krótszej niż
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
   Sklep zamknięty na czas generowania danych (`make -C infra/k8s generate`, NetworkPolicy `shop-closed`) nie odpala
-  `WorkloadNotReady`: pody działają i są gotowe, a reguła odcina tylko ruch z Traefika (hosty odpowiadają 502); przepuszcza też Alloy z `monitoring` na TCP 5432 i 9200
-  (eksportery baz mierzą okno generatora i reindeksu). Strażnik
+  `WorkloadNotReady`: pody działają i są gotowe, a reguła odcina tylko ruch z Traefika (hosty odpowiadają 502); przepuszcza też Alloy z `monitoring` na TCP portów jego celów
+  (5432, 9200, 6379, 15692 i 9180: metryki okna generatora, reindeksu i pomiaru programu PERF). Strażnik
   Joba generatora zatrzymuje generator przy 32 GB wolnego, tuż przed progiem `NodeDiskFull` (85% zajętego miejsca), więc
   generowanie normalnie go nie wywołuje; ewentualne wyciszenie alertów na czas przebiegu robi ręcznie użytkownik.
 - **O7. Logi bez sekretów i danych klientów.** Alloy przetwarza każdą linię przed wysłaniem: te same etapy

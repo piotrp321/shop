@@ -2,12 +2,15 @@
 env:
   - name: RABBITMQ_DEFAULT_USER
     value: shop
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "rabbitmq") | nindent 2 }}
 ports:
   - name: amqp
     containerPort: 5672
   - name: management
     containerPort: 15672
+  # The plugin rabbitmq_prometheus of the image: the per-queue metrics that Alloy reads (argocd/apps/monitoring.yaml).
+  - name: prometheus
+    containerPort: 15692
 volumeMounts:
   - name: data
     mountPath: /var/lib/rabbitmq
@@ -25,7 +28,7 @@ readinessProbe:
   timeoutSeconds: 10
   failureThreshold: 30
 {{- end }}
-{{ include "shop.service" (dict "root" . "name" "rabbitmq" "ports" (list (dict "name" "amqp" "port" 5672) (dict "name" "management" "port" 15672))) }}
+{{ include "shop.service" (dict "root" . "name" "rabbitmq" "ports" (list (dict "name" "amqp" "port" 5672) (dict "name" "management" "port" 15672) (dict "name" "prometheus" "port" 15692))) }}
 ---
 {{ include "shop.statefulset" (dict "root" . "name" "rabbitmq" "wave" "-1" "image" .Values.images.rabbitmq
   "claims" (list (dict "name" "data" "size" .Values.storage.rabbitmq))

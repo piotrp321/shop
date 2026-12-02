@@ -277,7 +277,7 @@ case "$*" in
     else
       echo "elasticsearch 3 3 1 1 1 elasticsearch-r4 elasticsearch-r4"
     fi ;;
-  *"get deployments"*) echo "api 2 2 1 1 1"; echo "store 2 2 1 1 1" ;;
+  *"get deployments"*) echo "api 2 2 1 1 1"; echo "api-profiler 1 1 0  "; echo "store 2 2 1 1 1" ;;
   *"get jobs"*)
     n="$(reads jobs)"
     {

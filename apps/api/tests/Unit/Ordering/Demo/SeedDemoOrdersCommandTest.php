@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Ordering\Demo;
 
 use App\Ordering\UI\Console\SeedDemoOrdersCommand;
 use App\Tests\Unit\Ordering\SpyOrderingReset;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
@@ -31,9 +32,12 @@ final class SeedDemoOrdersCommandTest extends TestCase
         self::assertStringContainsString('orders removed', $tester->getDisplay());
     }
 
-    public function testProdWithoutForceResetRefusesWithoutAnyChange(): void
+    /** The image profiler of the cluster (APP_ENV=profiler) runs against the same data as prod. */
+    #[TestWith(['prod'])]
+    #[TestWith(['profiler'])]
+    public function testProdWithoutForceResetRefusesWithoutAnyChange(string $environment): void
     {
-        $tester = $this->tester('prod');
+        $tester = $this->tester($environment);
 
         self::assertSame(Command::FAILURE, $tester->execute([]));
         self::assertStringContainsString('--force-reset', $tester->getDisplay());

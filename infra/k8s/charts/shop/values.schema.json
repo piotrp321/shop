@@ -92,7 +92,8 @@
             "api",
             "store",
             "admin",
-            "elasticsearch"
+            "elasticsearch",
+            "profiler"
           ],
           "properties": {
             "api": {
@@ -108,6 +109,10 @@
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             },
             "elasticsearch": {
+              "type": "string",
+              "pattern": "^(sha256:[0-9a-f]{64})?$"
+            },
+            "profiler": {
               "type": "string",
               "pattern": "^(sha256:[0-9a-f]{64})?$"
             }
@@ -147,6 +152,9 @@
                 "pattern": "^sha256:[0-9a-f]{64}$"
               },
               "elasticsearch": {
+                "pattern": "^sha256:[0-9a-f]{64}$"
+              },
+              "profiler": {
                 "pattern": "^sha256:[0-9a-f]{64}$"
               }
             }
@@ -723,7 +731,8 @@
         "redis",
         "garageMeta",
         "garageData",
-        "backupWork"
+        "backupWork",
+        "profiler"
       ]
     },
     "elasticsearch": {
@@ -771,7 +780,8 @@
         "javaHeap",
         "mail",
         "mailFrom",
-        "mailFromName"
+        "mailFromName",
+        "backofficeOtp"
       ],
       "properties": {
         "javaHeap": {
@@ -792,6 +802,15 @@
         "mailFromName": {
           "type": "string",
           "minLength": 1
+        },
+        "backofficeOtp": {
+          "type": "string",
+          "enum": [
+            "required",
+            "conditional",
+            "off"
+          ],
+          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
         }
       }
     },
@@ -806,6 +825,7 @@
         "keycloak",
         "mailpit",
         "api",
+        "apiProfiler",
         "worker",
         "workerCommands",
         "workerIndexing",
@@ -1197,6 +1217,29 @@
             },
             "limits": {
               "type": "object"
+            }
+          }
+        },
+        "apiProfiler": {
+          "type": "object",
+          "required": [
+            "requests",
+            "limits"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
             }
           }
         },

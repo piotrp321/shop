@@ -17,7 +17,6 @@ use App\Inventory\Application\Command\Shortage;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -189,13 +188,7 @@ final class ReservationCommandsTest extends KernelTestCase
 
     private function dispatch(object $command): ReservationView
     {
-        try {
-            $envelope = $this->commandBus->dispatch($command);
-        } catch (HandlerFailedException $failure) {
-            $wrapped = array_values($failure->getWrappedExceptions());
-
-            throw 1 === \count($wrapped) ? $wrapped[0] : $failure;
-        }
+        $envelope = $this->commandBus->dispatch($command);
         $result = $envelope->last(HandledStamp::class)?->getResult();
         self::assertInstanceOf(ReservationView::class, $result);
 

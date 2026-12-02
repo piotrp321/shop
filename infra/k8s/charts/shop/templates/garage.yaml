@@ -1,5 +1,6 @@
 {{- define "shop.garage.container" -}}
-{{ include "shop.envFromSecret" . }}
+env:
+  {{- include "shop.secretEnv" (dict "root" . "set" "garage") | nindent 2 }}
 ports:
   - name: s3
     containerPort: 3900

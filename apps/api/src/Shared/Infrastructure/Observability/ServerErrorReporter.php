@@ -41,7 +41,7 @@ final readonly class ServerErrorReporter implements EventSubscriberInterface
     public function onException(ExceptionEvent $event): void
     {
         $exception = $event->getThrowable();
-        if (ExceptionStatus::of($exception) < 500 || ExceptionStatus::unwrapHandlerFailure($exception) instanceof TryAgainLater) {
+        if (ExceptionStatus::of($exception) < 500 || $exception instanceof TryAgainLater) {
             return;
         }
 

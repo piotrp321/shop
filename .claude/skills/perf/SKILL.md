@@ -20,7 +20,7 @@ zostanie uznana za skończoną, a przy wyborze konstrukcji zanim powstanie imple
 Wybierz najniższy, który rozstrzyga założenie.
 
 1. **Plan albo profil na danych w skali.** `EXPLAIN (ANALYZE, BUFFERS)` zapytania, Profile API Elasticsearcha, SPX
-   dla PHP (obraz deweloperski API). Wystarcza, gdy zmiana dodaje albo zmienia zapytanie na istniejącym modelu. Na
+   i Symfony Profiler dla PHP, inspektor Node (sekcja „Diagnostyka”). Wystarcza, gdy zmiana dodaje albo zmienia zapytanie na istniejącym modelu. Na
    danych `make seed` wynik niczego nie dowodzi: planer na małej tabeli wybiera inny plan.
 2. **Eksperyment na samej technologii przed implementacją.** Gdy zadanie wybiera model danych, mapowanie, strategię
    indeksu, cache albo kolejki: sama usługa (Postgres, Elasticsearch, Redis, RabbitMQ) z danymi w skali i zapytaniami
@@ -29,8 +29,10 @@ Wybierz najniższy, który rozstrzyga założenie.
    (np. `generate_series`) są uzasadnione, gdy generator nie ma potrzebnego rozmiaru albo rozkładu wartości: napisz
    wtedy, czego mu brakuje, odwzoruj szerokość wiersza i rozkłady, a wynik potwierdź na danych generatora w
    największym dostępnym profilu.
-3. **Pomiar całej ścieżki** istniejącym k6 na klastrze k3d z obrazami produkcyjnymi. Potrzebny, gdy wynik zależy od
-   współdziałania warstw (cache, Varnish, pule, kolejki) albo gdy trzeba potwierdzić budżet.
+3. **Pomiar całej ścieżki** na worf.pl (profil `server`) pętlą programu PERF: `docs/features/performance-program/plan.md`,
+   „Proces” i „Scenariusz”. Potrzebny, gdy wynik zależy od współdziałania warstw (cache, Varnish, pule, kolejki) albo
+   gdy trzeba potwierdzić budżet. Klaster k3d (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty,
+   ale nie jest wynikiem serwera.
 
 ## Dane w skali
 
@@ -64,6 +66,31 @@ Wybierz najniższy, który rozstrzyga założenie.
 - **Pamięć:** sterta Elasticsearcha i JVM, limity kontenerów, ładowanie zbioru do pamięci zamiast strumieniowania.
 - **Sieć:** liczba żądań na stronę, żądania sekwencyjne zamiast równoległych, rozmiar odpowiedzi.
 
+## Diagnostyka
+
+Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Cele klastra potrzebują
+`KUBE_DIR` (`make -C infra/k8s kubeconfig`), opis przy celach.
+
+| Pytanie | Lokalnie | worf.pl |
+|---|---|---|
+| Które zapytania SQL kosztują najwięcej | `make pg-top` (`RESET=1` przed przebiegiem) | `make -C infra/k8s pg-top` |
+| Gdzie czas jednego żądania PHP (SQL, zdarzenia, serializer, cache) | `?_profile=1` i `/_profiler` w `APP_ENV=dev` | `make -C infra/k8s profiler ON=1`, `profiler-forward`, `ON=0` |
+| Gdzie CPU w PHP (funkcje, flame graph) | SPX w obrazie `dev` | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
+| Gdzie CPU i pamięć w Node sklepu | `node --cpu-prof` / `--heap-prof` w kontenerze sklepu | `make -C infra/k8s node-inspect APP=store` i chrome://inspect |
+| Wolne zapytania Elasticsearcha | Profile API (`"profile": true`) | `make -C infra/k8s search-slowlog ON=1`, wpisy w Loki, `ON=0` na koniec okna |
+| Wątki API, kolejka żądań, kolejki RabbitMQ, Redis, PG, ES, k6 | `curl` na porcie 9180 API i 15692 RabbitMQ w sieci stosu | Grafana Cloud (metryki Alloy, `argocd/apps/monitoring.yaml`) |
+| Błędy i ślady rozproszone | lokalny Sentry nie istnieje: logi | Sentry (bez płatnego Profiling) |
+
+- Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` nie dostaje
+  ruchu sklepu, ale pisze do tych samych baz; odpowiada tylko z poda (port-forward, poza `/health`), a `measure`
+  odmawia, gdy ma replikę. Profile zawierają tokeny i dane osobowe z odpowiedzi (środowisko procesu z sekretami jest
+  z nich usuwane): leżą 48 h na jego wolumenie (`profiler ON=1|0` kasuje starsze, `CLEAN=1` wszystkie) i nie trafiają
+  do raportu w całości, tylko wnioski i liczby.
+- Liczba serii w Grafana Cloud jest ograniczona (darmowy plan): nowa metryka idzie przez listę dozwolonych metryk
+  i etykiet w `monitoring.yaml` i tabelę serii w `infra/k8s/tests/test_monitoring.py`; nigdy URL ani tekst zapytania
+  jako etykieta.
+- Działanie metryk sprawdza się na danych (seria w Grafanie, wynik `curl`), nie samą obecnością konfiguracji.
+
 ## Istniejące narzędzia najpierw
 
 Zanim napiszesz skrypt pomiarowy, sprawdź te (w programie PERF wielokrotnie powstawały ich duplikaty):
@@ -93,7 +120,8 @@ Brakujący scenariusz dopisz do istniejącego narzędzia.
 ## Serwer
 
 Pomiar albo operacja na serwerze demo wyłącznie celami `infra/k8s/Makefile`, po zgodzie właściciela w rozmowie,
-która nazywa operację, host i profil danych. Najpierw lokalnie.
+która nazywa operację, host i profil danych. Jedna zgoda na okno pomiarowe obejmuje wszystkie przebiegi i cele
+diagnostyczne tego okna, które nazywa. Wdrożenie wymaga osobnego polecenia. Najpierw lokalnie.
 
 ## Koniec pracy
 

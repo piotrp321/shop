@@ -6,7 +6,6 @@ namespace App\Pricing\UI\Http\DiscountCode;
 
 use App\Pricing\Domain\DiscountCode\InvalidDiscountCode;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -18,12 +17,13 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
  */
 final class DiscountCodeWriteFailures
 {
-    public static function translate(HandlerFailedException $failure, object $body): \Throwable
+    /**
+     * @param \Throwable $cause what the write threw; returned as it is when it has no meaning of its own
+     */
+    public static function translate(\Throwable $cause, object $body): \Throwable
     {
-        $wrapped = $failure->getWrappedExceptions();
-        $cause = 1 === \count($wrapped) ? reset($wrapped) : null;
         if (!$cause instanceof InvalidDiscountCode) {
-            return $failure;
+            return $cause;
         }
 
         return new UnprocessableEntityHttpException(previous: new ValidationFailedException($body, new ConstraintViolationList([

@@ -1,9 +1,9 @@
-import { revalidateTag } from "next/cache";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nextCacheTagOf } from "@/catalog/isr-tags";
+import { revalidateSharedCache } from "../../../cache-handler.mjs";
 import { POST } from "./route";
 
-vi.mock("next/cache", () => ({ revalidateTag: vi.fn() }));
+vi.mock("../../../cache-handler.mjs", () => ({ revalidateSharedCache: vi.fn() }));
 
 const SECRET = "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90";
 const PRODUCT_TAG = "product-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60";
@@ -28,7 +28,7 @@ const SAME_BUCKET_IDS = [
 let logs: ReturnType<typeof vi.spyOn>[];
 
 beforeEach(() => {
-  vi.mocked(revalidateTag).mockReset();
+  vi.mocked(revalidateSharedCache).mockReset().mockResolvedValue(undefined);
   vi.stubEnv("STORE_REVALIDATE_SECRET", SECRET);
   logs = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => {}));
 });
@@ -50,30 +50,33 @@ function revalidate(body: unknown, headers: Record<string, string> = {}): Promis
   );
 }
 
+/** The tags of the one revalidation of the shared cache; fails when there was none or more than one. */
+function revalidatedTags(): string[] {
+  expect(revalidateSharedCache).toHaveBeenCalledOnce();
+  return vi.mocked(revalidateSharedCache).mock.calls[0][0];
+}
+
 async function expectRefused(response: Response, status: number): Promise<void> {
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("private, no-store");
-  expect(revalidateTag).not.toHaveBeenCalled();
+  expect(revalidateSharedCache).not.toHaveBeenCalled();
 }
 
 describe("POST /api/revalidate", () => {
-  it("revalidates the Next.js tag of every tag with expire 0 and answers with their number", async () => {
+  it("revalidates the Next.js tag of every tag in the shared cache and answers with their number", async () => {
     const response = await revalidate({ tags: [PRODUCT_TAG, "catalog"] });
 
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(await response.json()).toEqual({ revalidated: 2 });
-    expect(vi.mocked(revalidateTag).mock.calls).toEqual([
-      [nextCacheTagOf(PRODUCT_TAG), { expire: 0 }],
-      ["catalog", { expire: 0 }],
-    ]);
+    expect(revalidatedTags()).toEqual([nextCacheTagOf(PRODUCT_TAG), "catalog"]);
     expect(nextCacheTagOf(PRODUCT_TAG)).toMatch(/^product-bucket-[0-9a-f]{4}$/);
   });
 
   it("never revalidates a tag with the id or the slug of a product", async () => {
     await revalidate({ tags: [PRODUCT_TAG, "product-slug-kurtka-puchowa-2"] });
 
-    const revalidated = vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag);
+    const revalidated = revalidatedTags();
     expect(revalidated).toHaveLength(2);
     for (const tag of revalidated) {
       expect(tag).toMatch(/^product-bucket-[0-9a-f]{4}$/);
@@ -91,24 +94,21 @@ describe("POST /api/revalidate", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revalidated: 100 });
-    expect(vi.mocked(revalidateTag).mock.calls).toEqual([["product-bucket-72c4", { expire: 0 }]]);
+    expect(revalidatedTags()).toEqual(["product-bucket-72c4"]);
   });
 
   it("revalidates a tag repeated in the body once and counts every tag of the body", async () => {
     const response = await revalidate({ tags: [PRODUCT_TAG, "catalog", PRODUCT_TAG, "catalog"] });
 
     expect(await response.json()).toEqual({ revalidated: 4 });
-    expect(vi.mocked(revalidateTag).mock.calls).toEqual([
-      [nextCacheTagOf(PRODUCT_TAG), { expire: 0 }],
-      ["catalog", { expire: 0 }],
-    ]);
+    expect(revalidatedTags()).toEqual([nextCacheTagOf(PRODUCT_TAG), "catalog"]);
   });
 
   it("accepts a JSON content type with parameters", async () => {
     const response = await revalidate({ tags: ["catalog"] }, { "content-type": "application/json; charset=utf-8" });
 
     expect(response.status).toBe(200);
-    expect(revalidateTag).toHaveBeenCalledTimes(1);
+    expect(revalidatedTags()).toEqual(["catalog"]);
   });
 
   it("accepts the tag of a product slug", async () => {
@@ -119,18 +119,14 @@ describe("POST /api/revalidate", () => {
     const response = await revalidate({ tags });
 
     expect(response.status).toBe(200);
-    expect(vi.mocked(revalidateTag).mock.calls).toEqual([
-      [nextCacheTagOf(PRODUCT_TAG), { expire: 0 }],
-      [nextCacheTagOf("product-slug-kurtka-puchowa-2"), { expire: 0 }],
-      [nextCacheTagOf(`product-slug-${"a".repeat(200)}`), { expire: 0 }],
-    ]);
+    expect(revalidatedTags()).toEqual(tags.map(nextCacheTagOf));
   });
 
   it("accepts 100 tags", async () => {
     const response = await revalidate({ tags: Array.from({ length: 100 }, () => "catalog") });
 
     expect(await response.json()).toEqual({ revalidated: 100 });
-    expect(vi.mocked(revalidateTag).mock.calls).toEqual([["catalog", { expire: 0 }]]);
+    expect(revalidatedTags()).toEqual(["catalog"]);
   });
 
   it.each([
@@ -181,6 +177,34 @@ describe("POST /api/revalidate", () => {
 
   it.each([["text/plain"], ["application/x-www-form-urlencoded"], [""]])("is 400 for the content type %j", async (contentType) => {
     await expectRefused(await revalidate({ tags: ["catalog"] }, { "content-type": contentType }), 400);
+  });
+
+  it.each([
+    ["a failure", new Error("The client is closed")],
+    ["a timeout", new Error("the cache Redis did not answer within 200 ms (revalidateTag)")],
+  ])("is 503, not a success, when the shared cache did not confirm the revalidation (%s)", async (_case, failure) => {
+    vi.mocked(revalidateSharedCache).mockRejectedValue(failure);
+
+    const response = await revalidate({ tags: [PRODUCT_TAG, "catalog"] });
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    expect(await response.json()).toEqual({ detail: "The shared cache did not confirm the revalidation." });
+    expect(revalidatedTags()).toEqual([nextCacheTagOf(PRODUCT_TAG), "catalog"]);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining(failure.message));
+  });
+
+  it("answers only after the shared cache confirmed the revalidation", async () => {
+    let confirm = () => {};
+    vi.mocked(revalidateSharedCache).mockReturnValue(new Promise<void>((resolve) => (confirm = resolve)));
+    let answered = false;
+
+    const response = revalidate({ tags: ["catalog"] }).finally(() => (answered = true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(answered).toBe(false);
+    confirm();
+
+    expect((await response).status).toBe(200);
   });
 
   it.each([["unset", undefined], ["empty", ""]])("is 503 when STORE_REVALIDATE_SECRET is %s", async (_case, value) => {

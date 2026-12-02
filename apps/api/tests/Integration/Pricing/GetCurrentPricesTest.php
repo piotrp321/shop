@@ -14,7 +14,6 @@ use App\Tests\Support\StatementCounter;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -145,8 +144,8 @@ final class GetCurrentPricesTest extends KernelTestCase
         try {
             $this->ask($ids);
             self::fail('Expected InvalidCurrentPricesQuery.');
-        } catch (HandlerFailedException $failure) {
-            self::assertInstanceOf(InvalidCurrentPricesQuery::class, array_values($failure->getWrappedExceptions())[0] ?? null);
+        } catch (InvalidCurrentPricesQuery) {
+            $this->addToAssertionCount(1);
         }
 
         self::assertSame(0, $this->counter->count() - $before);

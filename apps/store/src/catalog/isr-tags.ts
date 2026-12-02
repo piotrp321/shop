@@ -3,9 +3,9 @@ import { createHash } from "node:crypto";
 declare const nextCacheTagBrand: unique symbol;
 
 /**
- * A tag of the Next.js cache (`next: { tags }` of a read, `revalidateTag`). Its values come from this module only, so
- * no read carries a name built elsewhere: Next.js keeps every revalidated tag in memory until the process restarts,
- * and a tag with the id of an entity would grow that list without a bound.
+ * A tag of the Next.js cache (`next: { tags }` of a read, `/api/revalidate`). Its values come from this module only, so
+ * no read carries a name built elsewhere: Next.js keeps every tag revalidated through `revalidateTag` in memory until
+ * the process restarts, and a tag with the id of an entity would grow that list without a bound.
  */
 export type NextCacheTag = string & { readonly [nextCacheTagBrand]: true };
 

@@ -40,7 +40,7 @@ fi
 
 # The digests as the file has them (the first match of each key under digests).
 digest_of() { sed -n "s/^    $1: \(sha256:[0-9a-f]\{64\}\)\$/\1/p" "$file" | head -n 1; }
-for app in api store admin elasticsearch; do
+for app in api store admin elasticsearch profiler; do
   digest="$(digest_of "$app")"
   [ -n "$digest" ] || { echo "verify-images: no digest of $app in $file" >&2; exit 1; }
   printf '%s/%s:%s@%s\n' "$registry" "$app" "$sha" "$digest"

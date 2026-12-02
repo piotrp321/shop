@@ -36,10 +36,6 @@ final readonly class ListProductsHandler
         // The canonical (lower case) form is the only one used below: the tree and the index hold ids that way.
         $category = null === $query->categoryId ? null : CategoryId::fromString($query->categoryId);
         $categoryId = $category?->toString();
-        if (null !== $category) {
-            // The database decides whether the category exists; the search index is only a read model.
-            $this->categories->get($category);
-        }
         $facetCategories = $this->facetCategories($categoryId);
 
         $result = $this->search->search(new ProductSearchCriteria(
@@ -71,9 +67,12 @@ final readonly class ListProductsHandler
     }
 
     /**
-     * The children of the filter category, the roots without one, in tree order.
+     * The children of the filter category, the roots without one, in tree order. The tree is read from the database,
+     * so it also decides whether the filter category exists; the search index is only a read model.
      *
      * @return list<CategoryNode>
+     *
+     * @throws CategoryNotFound
      */
     private function facetCategories(?string $categoryId): array
     {
@@ -82,7 +81,7 @@ final readonly class ListProductsHandler
             return $nodes;
         }
 
-        return self::find($nodes, $categoryId)->children ?? [];
+        return (self::find($nodes, $categoryId) ?? throw new CategoryNotFound())->children;
     }
 
     /**

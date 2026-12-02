@@ -124,3 +124,19 @@ browser_console() {
     if [ "$status" -ne 0 ]; then tail -n 5 "$log" >&2; exit "$status"; fi
     grep ":CONSOLE" "$log" || true' browser "$@"
 }
+
+# forward_network: the Docker network of a port-forward (sets $forward_network). With KUBE_NETWORK host a network of its own, made here
+# and removed on exit with the container $forward_name: the default bridge would let every container on it reach the forwarded port
+# (kubectl listens on all addresses of its container), a published port of 127.0.0.1 limits only this computer. Another KUBE_NETWORK
+# (k3d) is used as it is.
+forward_name="shop-forward-$$"
+forward_network() {
+  if [ "$KUBE_NETWORK" != host ]; then
+    forward_network="$KUBE_NETWORK"
+    return
+  fi
+  forward_network="$forward_name"
+  docker network create "$forward_network" > /dev/null
+  trap 'docker rm -f "$forward_name" > /dev/null 2>&1 || true; docker network rm "$forward_network" > /dev/null 2>&1 || true' EXIT
+  trap 'exit 130' HUP INT TERM
+}

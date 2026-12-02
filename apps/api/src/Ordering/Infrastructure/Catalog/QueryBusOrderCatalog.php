@@ -10,9 +10,7 @@ use App\Ordering\Application\Port\CatalogVariant;
 use App\Ordering\Application\Port\OrderCatalog;
 use App\Ordering\Domain\ProductId;
 use App\Ordering\Domain\VariantId;
-use App\Ordering\Infrastructure\BusFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
@@ -31,11 +29,7 @@ final class QueryBusOrderCatalog implements OrderCatalog
 
     public function variants(array $variantIds): array
     {
-        try {
-            $summaries = $this->handle(new GetVariantSummaries(array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $summaries = $this->handle(new GetVariantSummaries(array_map(static fn (VariantId $id): string => $id->toString(), $variantIds)));
         \assert(\is_array($summaries));
 
         $variants = [];

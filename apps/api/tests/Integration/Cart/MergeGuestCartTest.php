@@ -9,7 +9,6 @@ use App\Cart\Application\Command\MergeResult;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DriverException;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -77,11 +76,8 @@ final class MergeGuestCartTest extends KernelTestCase
         try {
             $this->merge($guest);
             self::fail('The merge must fail.');
-        } catch (HandlerFailedException $failure) {
-            $wrapped = array_values($failure->getWrappedExceptions());
-            self::assertCount(1, $wrapped);
-            self::assertInstanceOf(DriverException::class, $wrapped[0]);
-            self::assertStringContainsString('forced failure of a merge', $wrapped[0]->getMessage());
+        } catch (DriverException $failure) {
+            self::assertStringContainsString('forced failure of a merge', $failure->getMessage());
         }
 
         self::assertSame(['status' => 'open', 'merged_into' => null, 'merged' => false], $this->guestState($guest));
@@ -99,7 +95,7 @@ final class MergeGuestCartTest extends KernelTestCase
         try {
             $this->merge($guest);
             self::fail('The merge must fail.');
-        } catch (HandlerFailedException) {
+        } catch (DriverException) {
         }
 
         self::assertSame(['status' => 'open', 'merged_into' => null, 'merged' => false], $this->guestState($guest));

@@ -87,6 +87,6 @@ final class QueryBusProductOfferFactsTest extends TestCase
                     new VariantOfferView('10000000-0000-4000-8000-000000000002', '', null, 'out_of_stock', false, null, null),
                 ], new FromPromotionView(null)), $query->productIds);
             }],
-        ]))]));
+        ]))], unwrapExceptions: true));
     }
 }

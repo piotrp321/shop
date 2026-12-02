@@ -94,11 +94,11 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 # Ingress to every pod of the namespace only from its pods: Traefik gets 502, the probes of the kubelet and the traffic between the pods
 # go on. The one thing more is Alloy of the namespace monitoring (its namespace by the label that the API server sets, its pod by the
-# labels of the Alloy resource monitoring-alloy) on the ports 5432 and 9200: its exporters of the databases, whose metrics are what is
-# looked at while the generator and the reindex run (argocd/apps/monitoring.yaml). The rule applies to every pod, so the ports are what
-# restricts it to Postgres and Elasticsearch (tests/test_generate_script.py: no other workload listens on them). No labels and no
-# annotations: Argo CD does not track it.
-rule_manifest='{"apiVersion":"networking.k8s.io/v1","kind":"NetworkPolicy","metadata":{"name":"shop-closed"},"spec":{"podSelector":{},"policyTypes":["Ingress"],"ingress":[{"from":[{"podSelector":{}}]},{"from":[{"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}},"podSelector":{"matchLabels":{"app.kubernetes.io/name":"alloy","app.kubernetes.io/instance":"monitoring-alloy"}}}],"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200}]}]}}'
+# labels of the Alloy resource monitoring-alloy) on the ports of its targets in the shop (argocd/apps/monitoring.yaml): Postgres 5432
+# and Elasticsearch 9200 (its exporters of the databases, looked at while the generator and the reindex run), Redis 6379 (its exporter),
+# the metrics of RabbitMQ 15692 and of FrankenPHP of the API 9180, whose metrics a measurement of the performance program needs, which
+# runs with the shop closed. The rule applies to every pod, so the ports are what restricts it to those workloads
+# (tests/test_generate_script.py: no other workload listens on them). No labels and no annotations: Argo CD does not track it.
 counts_sql="SELECT (SELECT count(*) FROM catalog_product), (SELECT count(*) FROM ordering_order)"
 
 # 1. Checks, without changes. The lock first: another make generate or make open runs.
@@ -205,9 +205,9 @@ rule="$(kc get networkpolicy shop-closed --ignore-not-found -o name)" || fail "c
 # A rule left by an earlier run is replaced by this one: no deployment writes it, so the rule of an older version of this script
 # (without the ingress of Alloy) would stay until the shop opens.
 if [ -n "$rule" ]; then
-  printf '%s' "$rule_manifest" | kc replace -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be replaced"
+  printf '%s' "$generate_rule_manifest" | kc replace -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be replaced"
 else
-  printf '%s' "$rule_manifest" | kc create -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be made"
+  printf '%s' "$generate_rule_manifest" | kc create -f - > /dev/null || fail "the NetworkPolicy shop-closed could not be made"
 fi
 stage=closed
 kubectl -n kube-system delete pods -l app.kubernetes.io/name=traefik --wait=true > /dev/null ||

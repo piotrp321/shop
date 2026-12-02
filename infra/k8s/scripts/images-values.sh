@@ -5,7 +5,7 @@
 # what is tested is what is deployed.
 #
 # Usage: images-values.sh <commit sha> <output file>
-# Environment: DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH (sha256:<64 hex> each).
+# Environment: DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH, DIGEST_PROFILER (sha256:<64 hex> each).
 # The SHA must be a full lowercase commit SHA and every digest well formed, otherwise the script fails and writes
 # nothing. The output depends only on the arguments and the digests: the same inputs give the same bytes.
 set -eu
@@ -15,7 +15,7 @@ fail() {
   exit "${2:-2}"
 }
 
-[ $# -eq 2 ] || fail "usage: images-values.sh <commit sha> <output file> (digests in DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH)"
+[ $# -eq 2 ] || fail "usage: images-values.sh <commit sha> <output file> (digests in DIGEST_API, DIGEST_STORE, DIGEST_ADMIN, DIGEST_ELASTICSEARCH, DIGEST_PROFILER)"
 sha="$1"
 out="$2"
 case "$sha" in
@@ -34,10 +34,12 @@ api="${DIGEST_API:-}"
 store="${DIGEST_STORE:-}"
 admin="${DIGEST_ADMIN:-}"
 elasticsearch="${DIGEST_ELASTICSEARCH:-}"
+profiler="${DIGEST_PROFILER:-}"
 check_digest DIGEST_API "$api"
 check_digest DIGEST_STORE "$store"
 check_digest DIGEST_ADMIN "$admin"
 check_digest DIGEST_ELASTICSEARCH "$elasticsearch"
+check_digest DIGEST_PROFILER "$profiler"
 
 # Written aside and moved into place, so a failure never leaves a half-written file.
 tmp="$(mktemp "$out.XXXXXX")" || fail "cannot write next to $out" 1
@@ -51,6 +53,7 @@ image:
     store: $store
     admin: $admin
     elasticsearch: $elasticsearch
+    profiler: $profiler
 VALUES
 mv "$tmp" "$out"
 trap - EXIT

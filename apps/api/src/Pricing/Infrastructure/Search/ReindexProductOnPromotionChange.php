@@ -21,7 +21,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  *
  * A change from the demo seed is acked without reindexing: `make seed` rebuilds the index after all the seeds.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class ReindexProductOnPromotionChange
 {
     public function __construct(private ProductIndexing $indexing)

@@ -1,5 +1,6 @@
 import createClient, { type Client, type ClientOptions } from "openapi-fetch";
 import type { NextCacheTag } from "@/catalog/isr-tags";
+import { isMenuTree, type MenuCategory } from "@/catalog/menu";
 import { conflictReason, type OrderConflictReason, type PaymentConflictReason, paymentConflictReason } from "@/checkout/problems";
 import type { components, paths } from "./schema";
 
@@ -9,9 +10,10 @@ export type ApiClient = Client<paths>;
  * The only place that talks to the API. Use it from the server only: `baseUrl` is the internal address.
  * `accessToken` adds a bearer header for endpoints that need a signed-in user.
  * `tags` are the Next.js cache tags of every read of the client (`next: { tags }` of fetch): a page that renders from
- * these reads is revalidated with `revalidateTag`. Only tags of `@/catalog/isr-tags` fit (`NextCacheTag`), never a
+ * these reads is revalidated by these tags (`/api/revalidate`). Only tags of `@/catalog/isr-tags` fit (`NextCacheTag`), never a
  * name built here or in the caller, so no read carries a tag with the id of an entity. openapi-fetch calls fetch with
  * a ready Request, so the tags travel as its second argument (`requestInitExt`).
+ * `revalidate` (seconds, with `tags`) keeps the reads in the data cache at most that long, also without a revalidation.
  * `timeoutMs` aborts a request (and the reading of its body) that takes longer: the call then throws a `TimeoutError`.
  */
 export function createApiClient(options: {
@@ -19,13 +21,15 @@ export function createApiClient(options: {
   accessToken?: string;
   fetch?: ClientOptions["fetch"];
   tags?: NextCacheTag[];
+  revalidate?: number;
   timeoutMs?: number;
 }): ApiClient {
   const client = createClient<paths>({
     baseUrl: options.baseUrl,
     fetch: options.fetch,
     headers: options.accessToken ? { Authorization: `Bearer ${options.accessToken}` } : undefined,
-    requestInitExt: options.tags === undefined ? undefined : { next: { tags: options.tags } },
+    requestInitExt:
+      options.tags === undefined ? undefined : { next: options.revalidate === undefined ? { tags: options.tags } : { tags: options.tags, revalidate: options.revalidate } },
   });
   const timeoutMs = options.timeoutMs;
   if (timeoutMs !== undefined) {
@@ -113,6 +117,22 @@ export async function loadSiteSwitches(): Promise<SiteSwitches> {
     };
   } catch {
     return DEFAULT_SITE_SWITCHES;
+  }
+}
+
+/**
+ * The panels of the department menu from the store's own `GET /api/menu` (route handler in app/api/menu), or `null`
+ * on any failure (status, network, a body that is not a menu tree); the menu then shows an error with a retry. Never
+ * rejects. The browser may keep the answer for the minute the route allows.
+ */
+export async function loadMenu(): Promise<MenuCategory[] | null> {
+  try {
+    const response = await fetch("/api/menu", { credentials: "same-origin" });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    return isMenuTree(body) ? body : null;
+  } catch {
+    return null;
   }
 }
 

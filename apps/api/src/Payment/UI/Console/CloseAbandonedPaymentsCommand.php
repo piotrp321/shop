@@ -16,7 +16,6 @@ use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
@@ -119,18 +118,12 @@ final readonly class CloseAbandonedPaymentsCommand
     }
 
     /**
-     * @throws \Throwable what the closing threw, unwrapped from the bus
+     * @throws \Throwable what the closing threw
      */
     private function close(PendingPayment $payment): AbandonedPaymentOutcome
     {
         $this->forget();
-        try {
-            $outcome = $this->commandBus->dispatch(new CloseAbandonedPayment($payment->orderId->toString(), $payment->paymentId->toString()))->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failed) {
-            $wrapped = $failed->getWrappedExceptions();
-
-            throw 1 === \count($wrapped) ? $wrapped[array_key_first($wrapped)] : $failed;
-        }
+        $outcome = $this->commandBus->dispatch(new CloseAbandonedPayment($payment->orderId->toString(), $payment->paymentId->toString()))->last(HandledStamp::class)?->getResult();
         \assert($outcome instanceof AbandonedPaymentOutcome);
 
         return $outcome;

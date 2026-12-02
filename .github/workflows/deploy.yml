@@ -68,8 +68,9 @@ env:
   SMOKE_REGISTRY: shop-smoke-sm-deploy
 
 jobs:
-  # Builds and pushes the four production images with the tag <commit sha>. An image that is already in the registry
-  # under that tag (a re-run of the same commit) is kept, not rebuilt, so one tag never gets two digests.
+  # Builds and pushes the five production images with the tag <commit sha>, always: an image already in the registry under
+  # that tag is never taken over, because any run of this repository with `packages: write` can push a tag (a re-run of the
+  # same commit rebuilds from the cache and moves the tag). Only the digests returned by the builds of this job go on.
   images:
     needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -86,6 +87,7 @@ jobs:
       store: ${{ steps.digests.outputs.store }}
       admin: ${{ steps.digests.outputs.admin }}
       elasticsearch: ${{ steps.digests.outputs.elasticsearch }}
+      profiler: ${{ steps.digests.outputs.profiler }}
       # The images values file, generated here once; the jobs that need it write these bytes and check the checksum.
       values: ${{ steps.values.outputs.values }}
       values_sha256: ${{ steps.values.outputs.sha256 }}
@@ -100,23 +102,6 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-
-      - name: Find the images that are already there
-        id: existing
-        run: |
-          for app in api store admin elasticsearch; do
-            ref="$IMAGE_PREFIX/$app:$GITHUB_SHA"
-            # stdout is the digest (it goes to the job output), stderr only tells why a lookup failed.
-            if digest="$(docker buildx imagetools inspect "$ref" --format '{{.Manifest.Digest}}' 2> "$RUNNER_TEMP/inspect-error")"; then
-              echo "$app=$digest" >> "$GITHUB_OUTPUT"
-              echo "$ref exists ($digest), it is kept"
-            elif grep -qiE 'not found|manifest unknown|name unknown|denied|unauthorized' "$RUNNER_TEMP/inspect-error"; then
-              echo "$ref is not there yet"
-            else
-              echo "::error::could not look up $ref: $(cat "$RUNNER_TEMP/inspect-error")"
-              exit 1
-            fi
-          done
 
       # Whether the builds of the store and the admin upload their source maps (see the header). `secrets.SENTRY_AUTH_TOKEN !=
       # ''` is a boolean: it is the only way this step sees the secret, never its value. A secret without the variables
@@ -137,7 +122,7 @@ jobs:
               fi
             done
             echo "upload=true" >> "$GITHUB_OUTPUT"
-            echo "Source maps of the store and the admin: upload enabled ($SENTRY_ORG, projects $SENTRY_PROJECT_STORE and $SENTRY_PROJECT_ADMIN) for the builds of this run; an image that already exists is not rebuilt, so its maps are not uploaded again." >> "$GITHUB_STEP_SUMMARY"
+            echo "Source maps of the store and the admin: upload enabled ($SENTRY_ORG, projects $SENTRY_PROJECT_STORE and $SENTRY_PROJECT_ADMIN) for the builds of this run." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "upload=false" >> "$GITHUB_OUTPUT"
             echo "Source maps of the store and the admin: upload skipped, the secret SENTRY_AUTH_TOKEN is not set (the images are built without maps)." >> "$GITHUB_STEP_SUMMARY"
@@ -147,7 +132,6 @@ jobs:
       # pulled and deployed.
       - name: Build and push api
         id: build-api
-        if: steps.existing.outputs.api == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/api
@@ -160,7 +144,6 @@ jobs:
 
       - name: Build and push store
         id: build-store
-        if: steps.existing.outputs.store == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/store
@@ -178,7 +161,6 @@ jobs:
 
       - name: Build and push admin
         id: build-admin
-        if: steps.existing.outputs.admin == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: apps/admin
@@ -196,7 +178,6 @@ jobs:
 
       - name: Build and push elasticsearch
         id: build-elasticsearch
-        if: steps.existing.outputs.elasticsearch == ''
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: infra/elasticsearch
@@ -206,18 +187,29 @@ jobs:
           cache-from: type=gha,scope=deploy-elasticsearch
           cache-to: type=gha,mode=max,scope=deploy-elasticsearch
 
-      # The digests of the four images, for the job outputs and the summary. Argo CD deploys by digest.
+      # The diagnostic image of the API (target profiler of apps/api): the same code as api with the Symfony Profiler and
+      # SPX, for the Deployment api-profiler, which has no replicas unless switched on (infra/k8s/CLAUDE.md).
+      - name: Build and push profiler
+        id: build-profiler
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: apps/api
+          target: profiler
+          push: true
+          provenance: false
+          tags: ${{ env.IMAGE_PREFIX }}/profiler:${{ github.sha }}
+          cache-from: type=gha,scope=deploy-profiler
+          cache-to: type=gha,mode=max,scope=deploy-profiler
+
+      # The digests of the five images, for the job outputs and the summary. Argo CD deploys by digest.
       - name: Digests of the images
         id: digests
         env:
-          EXISTING_API: ${{ steps.existing.outputs.api }}
-          EXISTING_STORE: ${{ steps.existing.outputs.store }}
-          EXISTING_ADMIN: ${{ steps.existing.outputs.admin }}
-          EXISTING_ELASTICSEARCH: ${{ steps.existing.outputs.elasticsearch }}
           BUILT_API: ${{ steps.build-api.outputs.digest }}
           BUILT_STORE: ${{ steps.build-store.outputs.digest }}
           BUILT_ADMIN: ${{ steps.build-admin.outputs.digest }}
           BUILT_ELASTICSEARCH: ${{ steps.build-elasticsearch.outputs.digest }}
+          BUILT_PROFILER: ${{ steps.build-profiler.outputs.digest }}
         run: |
           {
             echo "### Images of $GITHUB_SHA"
@@ -225,11 +217,10 @@ jobs:
             echo '| image | digest |'
             echo '| --- | --- |'
           } >> "$GITHUB_STEP_SUMMARY"
-          for app in api store admin elasticsearch; do
+          for app in api store admin elasticsearch profiler; do
             upper="$(printf '%s' "$app" | tr '[:lower:]' '[:upper:]')"
-            existing="EXISTING_$upper"
             built="BUILT_$upper"
-            digest="${!built:-${!existing:-}}"
+            digest="${!built:-}"
             if ! printf '%s' "$digest" | grep -Eq '^sha256:[0-9a-f]{64}$'; then
               echo "::error::no valid digest for $app (got '$digest')"
               exit 1
@@ -247,6 +238,7 @@ jobs:
           DIGEST_STORE: ${{ steps.digests.outputs.store }}
           DIGEST_ADMIN: ${{ steps.digests.outputs.admin }}
           DIGEST_ELASTICSEARCH: ${{ steps.digests.outputs.elasticsearch }}
+          DIGEST_PROFILER: ${{ steps.digests.outputs.profiler }}
         run: |
           sh infra/k8s/scripts/images-values.sh "$GITHUB_SHA" "$RUNNER_TEMP/values-images.yaml"
           sum="$(sha256sum "$RUNNER_TEMP/values-images.yaml" | cut -d' ' -f1)"
@@ -436,7 +428,7 @@ jobs:
 
   # The full test suites of the demo data generator (.github/workflows/demo-data.yml), which the standard CI does not run:
   # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci/spec.md). It reads the
-  # registry only: an image that is missing there is built here and kept in this job (the push only warns).
+  # registry only and never pulls the CI images from it: they are built in the job from the GitHub Actions cache.
   demo-data:
     needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

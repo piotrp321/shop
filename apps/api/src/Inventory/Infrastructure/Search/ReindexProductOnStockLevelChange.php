@@ -26,7 +26,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  *
  * A change from the demo seed is acked without reindexing: `make seed` rebuilds the index after all the seeds.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final class ReindexProductOnStockLevelChange
 {
     use HandleTrait;

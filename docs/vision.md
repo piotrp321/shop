@@ -36,7 +36,8 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   i zawiera warianty produktów z cenami i dostępnością. Catalog bierze je przez port do oferty Cart
   (`ProductOfferFacts`), więc „możliwy do kupienia” i cena „od” liczą się tak samo jak na kafelku, a Catalog nie
   zależy od Pricing, Inventory ani Cart. Zmiany cen i stanów aktualizują indeks przez zdarzenia.
-- **Redis** – cache (odczyty katalogu), limity dla rate limitera.
+- **Redis** – sesje sklepu i limity rate limitera (`noeviction`); osobny Redis cache (`allkeys-lru`) trzyma cache ISR
+  sklepu, wspólny dla jego replik.
 - **RabbitMQ** – komunikaty asynchroniczne przez Symfony Messenger: zdarzenia domenowe między contextami,
   indeksowanie w ES, e-maile, rewalidacja stron sklepu.
 - **Keycloak** – tożsamość użytkowników w dwóch osobnych realmach (szczegóły w sekcji „Klienci i pracownicy”).
@@ -111,7 +112,7 @@ Trzy warstwy cache, każda z jasną rolą:
 
 | Warstwa | Co trzyma | Unieważnianie |
 |---|---|---|
-| Next.js (ISR) | HTML stron produktów | rewalidacja na żądanie po zdarzeniu domenowym |
+| Next.js (ISR) | HTML stron produktów, wspólny dla replik sklepu w osobnym Redisie cache (LRU, bez zapisu na dysk) | rewalidacja na żądanie po zdarzeniu domenowym |
 | Varnish | odpowiedzi publicznych endpointów `GET` katalogu i wyszukiwarki | purge po tagach (xkey) po zdarzeniu domenowym |
 | Cloudflare | obrazy z imgproxy, statyczne zasoby | adresy obrazów są niezmienne, więc bez unieważniania |
 
@@ -153,7 +154,8 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
   Wyszukiwarka zawsze dostaje pełną treść, a ruch nie obciąża API przy każdym wejściu.
 - **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze przy każdym żądaniu (SSR), bez ISR.
   Odczyty idą przez Varnisha, który jest jedynym cache list (bez data cache Next.js), więc strona nie zależy od
-  rewalidacji. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii, a wszystkie jego linki są w HTML.
+  rewalidacji. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki działów, a niższe poziomy
+  wczytuje przeglądarka przy pierwszym otwarciu menu.
   Kolejność działów i podkategorii ustawia pracownik w panelu; poziom, którego nikt nie ułożył, jest alfabetyczny.
 - **Wyszukiwarka i filtry**: SSR, parametry w URL, kanoniczne adresy dla kombinacji filtrów,
   `noindex` dla kombinacji bez wartości SEO.

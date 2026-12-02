@@ -18,7 +18,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapQueryString;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -55,7 +54,7 @@ final class ListProductsController
         tags: ['Catalog'],
         parameters: [
             new OA\Parameter(name: 'category', in: 'query', required: false, description: 'Category id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid')),
-            new OA\Parameter(name: 'q', in: 'query', required: false, description: 'Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection, missing Polish characters and small typos are tolerated.', schema: new OA\Schema(type: 'string', minLength: 2, maxLength: 100)),
+            new OA\Parameter(name: 'q', in: 'query', required: false, description: 'Search phrase, 2 to 100 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators. Every word must match (name, category names or short description), Polish inflection and missing Polish characters are tolerated; small typos only when the phrase matches no product exactly (in the category, whatever the other filters).', schema: new OA\Schema(type: 'string', minLength: 2, maxLength: 100)),
             new OA\Parameter(
                 name: 'option',
                 in: 'query',
@@ -123,15 +122,10 @@ final class ListProductsController
                 ListProductsQuery::AVAILABLE === $query->available,
                 null === $query->sort ? null : ProductSort::from($query->sort),
             ));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; only a transient search failure becomes a 503 with Retry-After
-            // (spec overload-protection, R2), already logged as `search_unavailable` by the search.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof SearchUnavailable) {
-                throw new ProductListUnavailable($failure);
-            }
-
-            throw $failure;
+        } catch (SearchUnavailable $cause) {
+            // Only a transient search failure becomes a 503 with Retry-After (spec overload-protection, R2), already
+            // logged as `search_unavailable` by the search.
+            throw new ProductListUnavailable($cause);
         }
 
         $response = new JsonResponse($page);

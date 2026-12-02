@@ -112,8 +112,8 @@ ENV APP_ENV=prod \
 COPY docker/php/conf.d/prod.ini $PHP_INI_DIR/conf.d/zz-prod.ini
 COPY --from=build /app /app
 
-# Development image: adds the SPX profiler, built from a pinned release tag (ZTS-aware).
-FROM base AS dev
+# The SPX profiler, built from a pinned release tag (ZTS-aware), for the images dev and profiler.
+FROM base AS spx
 
 ARG SPX_VERSION=v0.4.22
 
@@ -126,6 +126,47 @@ RUN apt-get update \
     && ./configure \
     && make -j"$(nproc)" \
     && make install \
+    && mkdir -p /spx \
+    && cp "$(php-config --extension-dir)/spx.so" /spx/ \
+    && cp -r "$(php-config --prefix)/share/misc/php-spx" /spx/assets \
     && rm -rf /tmp/php-spx
 
+# The application of the image profiler: the dependencies with the dev packages (the Symfony Profiler) and a warmed cache
+# of the environment profiler, which is the configuration of prod with the profiler (config/packages/web_profiler.yaml).
+FROM base AS profiler-build
+
+ENV APP_ENV=profiler \
+    APP_DEBUG=1
+
+COPY composer.json composer.lock symfony.lock ./
+RUN composer install --no-interaction --no-progress --no-scripts --no-autoloader --prefer-dist
+
+COPY . .
+RUN composer dump-autoload --classmap-authoritative --no-interaction \
+    && SHOP_DB_HOST=warmup SHOP_DB_NAME=warmup SHOP_DB_USER=warmup SHOP_DB_PASSWORD=warmup \
+        bin/console cache:warmup --env=profiler \
+    && rm -rf var/log docker
+
+# Diagnostic image of the Deployment api-profiler (docs/features/performance-program/plan.md, "Proces"): the code of the
+# same revision as prod, with the Symfony Profiler and SPX, for single requests on demand. Never serves the shop and is
+# reached only through kubectl port-forward (infra/k8s/CLAUDE.md). APP_DEBUG=1 is what the collectors of the events and
+# the timeline need, so its times are those of a debug kernel: for the shape of a request, not for the budgets.
+FROM runtime AS profiler
+
+ENV APP_ENV=profiler \
+    APP_DEBUG=1
+
+COPY docker/php/conf.d/prod.ini $PHP_INI_DIR/conf.d/zz-prod.ini
+COPY docker/php/conf.d/spx-profiler.ini $PHP_INI_DIR/conf.d/zz-spx.ini
+COPY --from=spx /spx/spx.so /tmp/spx.so
+COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
+RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
+COPY --from=profiler-build /app /app
+
+# Development image: adds the SPX profiler.
+FROM base AS dev
+
+COPY --from=spx /spx/spx.so /tmp/spx.so
+COPY --from=spx /spx/assets /usr/local/share/misc/php-spx
+RUN mv /tmp/spx.so "$(php-config --extension-dir)/spx.so"
 COPY docker/php/conf.d/spx.ini $PHP_INI_DIR/conf.d/zz-spx.ini
