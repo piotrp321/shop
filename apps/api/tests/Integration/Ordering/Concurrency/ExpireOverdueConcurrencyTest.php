@@ -25,7 +25,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Messenger\Envelope;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Messenger\Stamp\ReceivedStamp;
@@ -211,10 +210,10 @@ final class ExpireOverdueConcurrencyTest extends KernelTestCase
                 $connection->beginTransaction();
                 try {
                     $result = $bus->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), self::GROSS * 2, 'PLN', $executedAt))->last(HandledStamp::class)?->getResult();
-                } catch (HandlerFailedException $failed) {
+                } catch (\Throwable $failed) {
                     $connection->rollBack();
 
-                    return array_values($failed->getWrappedExceptions())[0]::class;
+                    return $failed::class;
                 }
                 \assert($result instanceof MarkOrderPaidResult);
                 if (null !== $flag) {

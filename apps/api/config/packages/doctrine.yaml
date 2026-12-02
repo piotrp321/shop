@@ -6,6 +6,8 @@ doctrine:
         user: '%env(SHOP_DB_USER)%'
         password: '%env(SHOP_DB_PASSWORD)%'
         server_version: '18'
+        # An HTTP request gets a persistent connection (docs/features/api-runtime/spec.md, R1): the middleware of the
+        # driver sets `persistent` and, after it resets the session, the charset, so the PDO driver never gets it there.
         charset: utf8
     orm:
         naming_strategy: doctrine.orm.naming_strategy.underscore

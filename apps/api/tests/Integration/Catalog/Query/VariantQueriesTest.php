@@ -25,7 +25,6 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Support\StatementCounter;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -318,10 +317,6 @@ final class VariantQueriesTest extends KernelTestCase
 
     private function ask(object $query): mixed
     {
-        try {
-            return $this->queryBus->dispatch($query)->last(HandledStamp::class)?->getResult();
-        } catch (HandlerFailedException $failure) {
-            throw array_values($failure->getWrappedExceptions())[0];
-        }
+        return $this->queryBus->dispatch($query)->last(HandledStamp::class)?->getResult();
     }
 }

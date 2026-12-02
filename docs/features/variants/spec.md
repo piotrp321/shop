@@ -167,9 +167,7 @@ To dwie osobne operacje.
    `pricing_product_price` na `pricing_variant_price`). Każda cena, wpis historii cen, stan, wpis historii stanów,
    linia rezerwacji, klucz przyjęcia i linia koszyka zapisane przed migracjami wskazuje po nich wariant domyślny
    swojego produktu, z tym samym identyfikatorem. Catalog jest migrowany przed pozostałymi (bez kluczy obcych między
-   contextami, więc kolejność dotyczy tylko spójności danych). Testy migracji na bazie z danymi sprzed migracji
-   (`ProductVariantsMigrationTest`, `VariantPricesMigrationTest`, `VariantStockMigrationTest`,
-   `CartLinesByVariantMigrationTest`) sprawdzają każdy z tych rekordów.
+   contextami, więc kolejność dotyczy tylko spójności danych).
 2. **Dane demo** (`make seed`) to świadomy reset: `catalog:seed-demo`, `pricing:seed-demo` i `inventory:seed-demo`
    czyszczą swoje tabele i ładują katalog z wariantami od nowa (w `prod` tylko z `--force-reset`). Produkt demo
    (marka × model, slug bez koloru) ma inny identyfikator niż produkty demo sprzed wprowadzenia wariantów, bo

@@ -262,8 +262,9 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 2. Workflow buduje i wypycha obrazy `api`, `store`, `admin`, `elasticsearch` z tagiem SHA; wdrażane są po digeście
    (D4). Digesty czterech obrazów są w podsumowaniu runu i w outputach joba `images`, który raz generuje z nich plik
    `values-images.yaml` (output wieloliniowy z sumą kontrolną; kolejne joby zapisują te same bajty i sprawdzają sumę).
-   Obraz, który już ma ten tag (ponowny run tego samego commitu), zostaje bez przebudowy, więc jeden tag nie dostaje
-   drugiego digestu.
+   Job zawsze buduje obrazy (z cache GitHub Actions) i przekazuje dalej wyłącznie digesty własnych budowań: obrazu,
+   który już ma ten tag w rejestrze, nie przejmuje, bo tag może wypchnąć każdy przebieg workflowu repozytorium
+   z `packages: write`. Ponowny run tego samego commitu przesuwa tag na nowy digest; wdrożenie idzie po digeście.
 3. Smoke test na k3d (niżej) instaluje chart z tym plikiem: klaster pobiera obrazy z GHCR po digeście i test sprawdza,
    że pody api, store, admin i elasticsearch działają na tych digestach.
 4. Po zielonym smoke teście i zielonym `make -C infra/k8s check` (job `k8s-check`, równolegle z obrazami i smoke
@@ -447,11 +448,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
-    trzyma się w katalogach udostępnionych Dockerowi. Cel zapisuje bezwzględną ścieżkę w rejestrze
-    `~/.local/state/shop-ops/kube-dirs`.
-    `kubeconfig`, `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają bez zmian (kod różny od 0, komunikat po angielsku: zatrzymaj AO albo
-    poczekaj na koniec przebiegu), gdy działa AO albo jego wykonawca (`scripts/ao-guard.sh`, wołany w Makefile, nie w
-    skryptach, więc test dymny działa jak dotąd); błąd listy procesów jest odmową.
+    trzyma się w katalogach udostępnionych Dockerowi.
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).
   - `rerun JOB=…`: ponowienie Joba wersji (D11).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, po potwierdzeniu słowem `tak`; agent uruchamia
@@ -490,7 +487,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   instalatora; prawdziwe są sprawdzenia, zapisy plików i idempotencja), z odmową bez roota i na innym systemie przed
   zmianami. Ostatni krok sprawdza gitem na hoście, że `.gitignore` nie ignoruje certyfikatu
   `environments/prod/sealed-secrets.pem`. `check` chartu działa w części `checks part k8s` wymaganego
-  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie i w bramkach AO woła go główny
+  checku `checks`, gdy zmiana dotyka `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml` (`.github/scripts/scope.sh --k8s`; błąd skryptu: zawsze), w jobie `k8s-check` przy każdym wdrożeniu (`deploy` go wymaga), a lokalnie woła go główny
   `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`);
   zmiana realmów, której chart nie odzwierciedla, a która nie zmienia `infra/k8s/**` ani workflowów, przechodzi CI
   swojego PR i zatrzymuje dopiero wdrożenie. Testy skryptu `.github/scripts/deploy-ref.sh` (lokalne repo bare, także odrzucony
@@ -574,10 +571,9 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 8. `seal-secrets.sh` na ścieżce błędu nie zapisuje plików, a ponowne uruchomienie nie zmienia istniejących sekretów;
    po dodaniu certyfikatu do repo `check` wymaga zaszyfrowanej wartości dla każdego klucza `init-env.sh`.
 9. `bootstrap` przechodzi `shellcheck`, uruchomiony dwa razy w kontenerze z Ubuntu 26.04 (bez k3s) nie psuje
-   konfiguracji; cele z potwierdzeniem bez `tak` niczego nie zmieniają; cele z `KUBE_DIR` odmawiają bez zmian przy
-   działającym AO albo jego wykonawcy (testy na atrapie listy procesów w `make -C infra/k8s check`).
+   konfiguracji; cele z potwierdzeniem bez `tak` niczego nie zmieniają.
 10. Runbook prowadzi od pustego serwera do działającego środowiska (z próbami rulesetów, Access, poczty
-    i `ipAllowList`); wykonuje się go na serwerze, poza AO, z dostępami od użytkownika.
+    i `ipAllowList`); wykonuje się go na serwerze, z dostępami od użytkownika.
 
 ## Ryzyka
 

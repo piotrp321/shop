@@ -1,13 +1,16 @@
-// Checks on the production build that the ISR cache of the store lives only in memory, within its limit
-// (docs/features/product-page/spec.md, "Cache ISR"): visits pages of existing products and unique slugs of products
-// that do not exist (404 pages, which the ISR cache keeps too) until the entries overflow the memory cache, then checks
-// that the cache files on disk did not change and that the oldest entry was evicted (`x-nextjs-cache: MISS` again).
-// Run it in the store container: it reads the build in `.next` and asks the server at http://localhost:3000.
-// Exit codes: 0 the cache stays in memory; 1 it does not (a cache file was written, or an entry outlived the overflow);
-// 2 the check cannot say: STORE_MODE of the container is not `production`, the build or the API cannot be read, a page
-// answers an unexpected status, or a fresh page is not kept in the cache at all.
-import { readdirSync, readFileSync, statSync } from "node:fs";
+// Checks on the production build that the ISR cache of the store lives only in the memory of the cache Redis, within
+// its limit (docs/features/product-page/spec.md, "Cache ISR"): visits pages of existing products and unique slugs of
+// products that do not exist (404 pages, which the ISR cache keeps too) until the entries overflow `maxmemory` of the
+// cache Redis, then checks that the cache files on disk did not change and that an old entry was evicted
+// (`x-nextjs-cache: MISS` again). Run it in the store container: it reads the build in `.next`, the configuration of the
+// cache Redis at REDIS_CACHE_URL and asks the server at http://localhost:3000.
+// Exit codes: 0 the cache stays in the cache Redis; 1 it does not (a cache file was written, an entry outlived the
+// overflow, or the cache Redis keeps the entries without a limit, with another policy than allkeys-lru, or on its disk);
+// 2 the check cannot say: STORE_MODE of the container is not `production`, the cache Redis or the API cannot be read, a
+// page answers an unexpected status, or a fresh page is not kept in the cache at all.
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { createClient } from "redis";
 
 const STORE = "http://localhost:3000";
 const DIST = ".next";
@@ -15,10 +18,11 @@ const DIST = ".next";
 const CACHE_DIRS = [join(DIST, "server"), join(DIST, "cache")];
 const CONCURRENCY = 8;
 const BATCH = 100;
-// Probes: the first unique 404 pages, checked one after each batch; LRU evicts them first.
+// Probes: the first unique 404 pages, checked one after each batch; the LRU of Redis is approximate (sampled keys), so
+// it evicts the oldest of them first, not necessarily the very first.
 const PROBES = 100;
-// The flood stops at this multiple of the limit of the cache counted in HTML characters alone (an entry is at least its
-// HTML), so a cache that never evicts fails instead of running forever.
+// The flood stops at this multiple of maxmemory of the cache Redis counted in HTML characters alone (an entry is at
+// least its HTML), so a cache that never evicts fails instead of running forever.
 const OVERFLOW_FACTOR = 1.25;
 const TIMEOUT_MS = 30_000;
 // A network error or a 5xx of one request (e.g. a busy Varnish or API) is retried this many times before the check
@@ -67,13 +71,29 @@ function diff(before, after) {
   return changed;
 }
 
-let limit;
-try {
-  limit = JSON.parse(readFileSync(join(DIST, "required-server-files.json"), "utf8")).config.cacheMaxMemorySize;
-} catch (error) {
-  cannot(`cannot read the build config (${error instanceof Error ? error.message : "unknown error"}); run a production build first.`);
+/** The configuration of the cache Redis that bounds the cache: `maxmemory`, its policy and persistence. */
+async function cacheRedisConfig() {
+  const url = process.env.REDIS_CACHE_URL;
+  if (!url) cannot("REDIS_CACHE_URL is not set.");
+  const client = createClient({ url, socket: { connectTimeout: 2000, reconnectStrategy: false } });
+  client.on("error", () => {});
+  try {
+    await client.connect();
+    return await client.configGet(["maxmemory", "maxmemory-policy", "save", "appendonly"]);
+  } catch (error) {
+    cannot(`cannot read the configuration of the cache Redis (${error instanceof Error ? error.message : "unknown error"}).`);
+  } finally {
+    if (client.isOpen) await client.close();
+  }
 }
-if (!Number.isInteger(limit) || limit <= 0) cannot(`the build has no positive cacheMaxMemorySize (got ${limit}).`);
+
+const config = await cacheRedisConfig();
+const limit = Number(config.maxmemory);
+if (!Number.isInteger(limit) || limit <= 0) fail(`the cache Redis has no maxmemory (got "${config.maxmemory}"): the cache is not bounded.`);
+if (config["maxmemory-policy"] !== "allkeys-lru") fail(`the cache Redis evicts with "${config["maxmemory-policy"]}", not allkeys-lru.`);
+if (config.save !== "" || config.appendonly !== "no") {
+  fail(`the cache Redis persists to its disk (save "${config.save}", appendonly "${config.appendonly}").`);
+}
 
 async function visit(path, expectedStatus) {
   for (let attempt = 0; ; attempt++) {
@@ -150,8 +170,8 @@ if (changed.length > 0) {
   fail(`the ISR cache wrote to disk: ${changed.length} files changed, e.g. ${changed.slice(0, 5).join(", ")}`);
 }
 if (evicted === null) {
-  fail(`no entry was evicted after ${visited} unique 404 pages (limit ${limit} bytes): the cache is not bounded by memory.`);
+  fail(`no entry was evicted after ${visited} unique 404 pages (maxmemory ${limit} bytes): the cache is not bounded.`);
 }
 console.log(
-  `check-isr-memory-cache: no cache file written; the ${evicted.probe + 1}. oldest 404 page was evicted after ${evicted.visited} unique pages (limit ${limit} bytes).`,
+  `check-isr-memory-cache: no cache file written; the ${evicted.probe + 1}. oldest 404 page was evicted from the cache Redis after ${evicted.visited} unique pages (maxmemory ${limit} bytes).`,
 );

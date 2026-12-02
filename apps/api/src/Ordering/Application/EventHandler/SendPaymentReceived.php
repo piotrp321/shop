@@ -18,7 +18,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 /**
  * Sends the email "Płatność przyjęta" of a paid order once, like SendOrderConfirmation.
  */
-#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
+#[AsMessageHandler(bus: 'event.bus')]
 final readonly class SendPaymentReceived
 {
     public function __construct(

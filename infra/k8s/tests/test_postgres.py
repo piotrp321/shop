@@ -135,7 +135,7 @@ class ExistingDatabaseTest(unittest.TestCase):
                 self.assertEqual("postgres", env["PGHOST"]["value"])
                 self.assertEqual("postgres", env["PGUSER"]["value"])
                 self.assertEqual("POSTGRES_PASSWORD", env["PGPASSWORD"]["valueFrom"]["secretKeyRef"]["key"])
-                self.assertEqual([{"secretRef": {"name": "shop-secrets"}}], setup["envFrom"])
+                self.assertEqual("EXPORTER_DB_PASSWORD", env["EXPORTER_DB_PASSWORD"]["valueFrom"]["secretKeyRef"]["key"])
                 volume = next(v for v in spec["volumes"] if v["name"] == setup["volumeMounts"][0]["name"])
                 self.assertEqual("postgres-init", volume["configMap"]["name"])
 

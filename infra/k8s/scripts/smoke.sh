@@ -848,7 +848,8 @@ create_backup_tools_pod() {
   kc apply -f - > /dev/null <<YAML
 apiVersion: v1
 kind: Pod
-metadata: { name: smoke-backup-tools }
+# The label lets it through the NetworkPolicy garage-clients of the chart.
+metadata: { name: smoke-backup-tools, labels: { app.kubernetes.io/name: smoke-backup-tools } }
 spec:
   terminationGracePeriodSeconds: 0
   enableServiceLinks: false
@@ -1300,6 +1301,9 @@ apiVersion: v1
 kind: Pod
 metadata:
   name: smoke-tools
+  # The label lets it through the NetworkPolicies elasticsearch-clients and mailpit-clients of the chart.
+  labels:
+    app.kubernetes.io/name: smoke-tools
 spec:
   terminationGracePeriodSeconds: 0
   containers:

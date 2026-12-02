@@ -13,7 +13,6 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
@@ -108,8 +107,8 @@ final class PublishProductController
 
         try {
             $this->commandBus->dispatch(new PublishProduct($id, $publication->version, $staffMember->id()));
-        } catch (HandlerFailedException $failure) {
-            throw ProductWriteFailures::translate($failure, $publication);
+        } catch (\Throwable $cause) {
+            throw ProductWriteFailures::translate($cause, $publication);
         }
 
         return $this->responder->respond($id);

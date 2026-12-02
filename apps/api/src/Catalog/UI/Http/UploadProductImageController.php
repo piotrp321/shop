@@ -17,7 +17,6 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -102,14 +101,9 @@ final class UploadProductImageController
         try {
             /** @var StoredProductImage $image */
             $image = $this->handle(new StoreProductImage($contents));
-        } catch (HandlerFailedException $failure) {
-            // The sync bus wraps the handler's exception; an outage of the image storage is a 503.
-            $wrapped = $failure->getWrappedExceptions();
-            if (1 === \count($wrapped) && reset($wrapped) instanceof ProductImageStorageUnavailable) {
-                throw new ServiceUnavailableHttpException(previous: $failure);
-            }
-
-            throw $failure;
+        } catch (ProductImageStorageUnavailable $cause) {
+            // An outage of the image storage is a 503.
+            throw new ServiceUnavailableHttpException(previous: $cause);
         }
 
         $response = new JsonResponse(ImageUploadResponse::of($image), Response::HTTP_CREATED);

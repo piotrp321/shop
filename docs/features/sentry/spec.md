@@ -102,8 +102,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   - breadcrumbs `console` (przeglądarka i Node);
   - w sklepie argumenty poleceń Redisa w nazwie i danych spanu (`db.query.text`, `db.statement`): zostaje nazwa
     polecenia, a `cache.key` jest usuwany;
-  - w api i sklepie identyfikator koszyka gościa ze ścieżki `/guest-carts/<id>` (klucz dostępu do koszyka, nie format
-    Alloy) w adresach, nazwach transakcji, opisach i danych spanów, breadcrumbs i tekstach;
+  - w api i sklepie identyfikator koszyka gościa ze ścieżki `/guest-carts/<id>` (klucz dostępu do koszyka) w adresach,
+    nazwach transakcji, opisach i danych spanów, breadcrumbs i tekstach;
   - pola `extra` (w api zostaje tylko `correlation_id`) i wartości kontekstów poza `trace` (api).
 
   W komunikatach i wartościach wyjątków, komunikatach zdarzeń, breadcrumbs i opisach spanów filtr maskuje te same formaty co Alloy

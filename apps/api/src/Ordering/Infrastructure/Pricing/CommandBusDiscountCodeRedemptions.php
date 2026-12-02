@@ -7,12 +7,10 @@ namespace App\Ordering\Infrastructure\Pricing;
 use App\Ordering\Application\Port\DiscountCodeRedemptions;
 use App\Ordering\Domain\DiscountCodeRejected;
 use App\Ordering\Domain\OrderId;
-use App\Ordering\Infrastructure\BusFailure;
 use App\Pricing\Application\Command\DiscountCodeRejected as PricingDiscountCodeRejected;
 use App\Pricing\Application\Command\RedeemDiscountCode;
 use App\Pricing\Application\Command\ReleaseDiscountCodeUsage;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -31,22 +29,13 @@ final readonly class CommandBusDiscountCodeRedemptions implements DiscountCodeRe
     {
         try {
             $this->commandBus->dispatch(new RedeemDiscountCode($codeId, $orderId->toString(), $subtotalGross));
-        } catch (HandlerFailedException $failure) {
-            $cause = BusFailure::cause($failure);
-            if ($cause instanceof PricingDiscountCodeRejected) {
-                throw DiscountCodeRejected::of($cause->type, $cause->getMessage(), $cause->minimumOrderGross);
-            }
-
-            throw $cause;
+        } catch (PricingDiscountCodeRejected $rejection) {
+            throw DiscountCodeRejected::of($rejection->type, $rejection->getMessage(), $rejection->minimumOrderGross);
         }
     }
 
     public function release(OrderId $orderId): void
     {
-        try {
-            $this->commandBus->dispatch(new ReleaseDiscountCodeUsage($orderId->toString()));
-        } catch (HandlerFailedException $failure) {
-            throw BusFailure::cause($failure);
-        }
+        $this->commandBus->dispatch(new ReleaseDiscountCodeUsage($orderId->toString()));
     }
 }

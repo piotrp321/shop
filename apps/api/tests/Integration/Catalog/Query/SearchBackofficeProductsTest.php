@@ -21,7 +21,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Messenger\Exception\HandlerFailedException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Zenstruck\Foundry\Test\Factories;
@@ -406,14 +405,7 @@ final class SearchBackofficeProductsTest extends KernelTestCase
 
     private function ask(SearchBackofficeProducts $query): BackofficeProductPage
     {
-        try {
-            $stamp = $this->queryBus->dispatch($query)->last(HandledStamp::class);
-        } catch (HandlerFailedException $failure) {
-            // The bus wraps what the handler threw.
-            $wrapped = array_values($failure->getWrappedExceptions());
-
-            throw 1 === \count($wrapped) ? $wrapped[0] : $failure;
-        }
+        $stamp = $this->queryBus->dispatch($query)->last(HandledStamp::class);
         self::assertNotNull($stamp);
         $page = $stamp->getResult();
         self::assertInstanceOf(BackofficeProductPage::class, $page);

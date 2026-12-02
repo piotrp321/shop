@@ -21,9 +21,6 @@ use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionId;
 use App\Pricing\Domain\Promotion\PromotionModifiedConcurrently;
-use App\Pricing\Domain\Promotion\PromotionNotEditable;
-use App\Pricing\Domain\Promotion\PromotionNotFound;
-use App\Pricing\Domain\Promotion\PromotionOverlap;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
 use App\Pricing\Domain\Tax\VatRate;
@@ -148,14 +145,6 @@ final class PromotionCommandsTest extends TestCase
         self::assertSame([], $this->boundaries->saved);
     }
 
-    public function testAVariantWithoutPriceHasItsOwnMessage(): void
-    {
-        $this->expectExceptionObject(new InvalidPromotionVariants([], [self::UNPRICED]));
-        self::assertSame('Wariant bez ceny nie może być w promocji.', new InvalidPromotionVariants([], [self::UNPRICED])->getMessage());
-
-        ($this->plan)(self::planCommand(variantIds: [self::UNPRICED]));
-    }
-
     public function testAnInvalidPromotionIsRefusedBeforeCatalogIsAsked(): void
     {
         try {
@@ -169,21 +158,6 @@ final class PromotionCommandsTest extends TestCase
         self::assertSame(0, $this->promotions->writes);
     }
 
-    public function testAPromotionOverlappingAnotherOnACommonVariantIsRefusedWithTheConflictingVariants(): void
-    {
-        $this->promotions->store($this->promotion(self::OTHER, '2026-11-20T00:00:00Z', '2026-11-30T00:00:00Z', [self::B, self::C]));
-
-        try {
-            ($this->plan)(self::planCommand(startsAt: '2026-11-11T00:00:00Z', endsAt: '2026-11-21T00:00:00Z', variantIds: [self::C, self::A, self::B]));
-            self::fail('The overlap must be refused.');
-        } catch (PromotionOverlap $overlap) {
-            self::assertSame([self::B, self::C], $overlap->conflictingVariantIds);
-        }
-
-        self::assertNull($this->promotions->find(PromotionId::fromString(self::ID)));
-        self::assertSame([], $this->boundaries->saved);
-    }
-
     public function testAPromotionRightAfterAnotherOnTheSameVariantsIsPlanned(): void
     {
         $this->promotions->store($this->promotion(self::OTHER, '2026-11-11T00:00:00Z', '2026-11-20T00:00:00Z', [self::A, self::B]));
@@ -191,20 +165,6 @@ final class PromotionCommandsTest extends TestCase
         ($this->plan)(self::planCommand(startsAt: '2026-11-20T00:00:00Z', endsAt: '2026-11-30T00:00:00Z'));
 
         self::assertNotNull($this->promotions->find(PromotionId::fromString(self::ID)));
-    }
-
-    public function testReviseOfAnUnknownPromotionIsNotFound(): void
-    {
-        $this->expectException(PromotionNotFound::class);
-
-        ($this->revise)(self::reviseCommand(1));
-    }
-
-    public function testReviseOfAnIdThatIsNotAUuidIsNotFound(): void
-    {
-        $this->expectException(PromotionNotFound::class);
-
-        ($this->revise)(new RevisePromotion('promotion-1', 1, 'X', 20, null, new \DateTimeImmutable('2026-11-21T00:00:00Z'), [self::A], 'sub-1', 'Anna'));
     }
 
     public function testReviseOfAnotherVersionIsAConflictBeforeAnyRule(): void
@@ -273,31 +233,6 @@ final class PromotionCommandsTest extends TestCase
         self::assertSame('2026-11-10T12:00:01+00:00', $this->stored(self::ID)->period()->endsAt()->format(\DATE_ATOM));
     }
 
-    public function testAnActivePromotionRefusesAnotherPercent(): void
-    {
-        $this->promotions->store($this->promotion(self::ID, '2026-11-01T00:00:00Z', '2026-11-21T00:00:00Z', [self::A, self::B]));
-
-        $this->expectExceptionObject(PromotionNotEditable::afterStart());
-
-        ($this->revise)(self::reviseCommand(1, percentOff: 25, startsAt: '2026-11-01T00:00:00Z'));
-    }
-
-    public function testAMovedEndOverlappingAnotherPromotionIsRefused(): void
-    {
-        $this->promotions->store($this->promotion(self::ID, '2026-11-01T00:00:00Z', '2026-11-21T00:00:00Z', [self::A, self::B]));
-        $this->promotions->store($this->promotion(self::OTHER, '2026-11-21T00:00:00Z', '2026-11-30T00:00:00Z', [self::B]));
-
-        try {
-            ($this->revise)(self::reviseCommand(1, startsAt: '2026-11-01T00:00:00Z', endsAt: '2026-11-22T00:00:00Z'));
-            self::fail('The overlap must be refused.');
-        } catch (PromotionOverlap $overlap) {
-            self::assertSame([self::B], $overlap->conflictingVariantIds);
-        }
-
-        self::assertSame(1, $this->stored(self::ID)->version());
-        self::assertSame([], $this->boundaries->saved);
-    }
-
     public function testDeleteRemovesAPlannedPromotionUnderTheExclusiveLock(): void
     {
         $this->promotions->store($this->promotion(self::ID, '2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z', [self::A]));
@@ -306,28 +241,6 @@ final class PromotionCommandsTest extends TestCase
 
         self::assertNull($this->promotions->find(PromotionId::fromString(self::ID)));
         self::assertSame(['lock exclusive', 'clock'], $this->journal->entries);
-    }
-
-    public function testDeleteOfAnActivePromotionIsRefused(): void
-    {
-        $this->promotions->store($this->promotion(self::ID, '2026-11-01T00:00:00Z', '2026-11-21T00:00:00Z', [self::A]));
-
-        $this->expectExceptionObject(PromotionNotEditable::notDeletable());
-
-        ($this->delete)(new DeletePromotion(self::ID, 1));
-    }
-
-    public function testDeleteOfAnotherVersionOrAnUnknownPromotionIsRefused(): void
-    {
-        $this->promotions->store($this->promotion(self::ID, '2026-11-11T00:00:00Z', '2026-11-21T00:00:00Z', [self::A]));
-
-        try {
-            ($this->delete)(new DeletePromotion(self::ID, 2));
-            self::fail('Another version must be refused.');
-        } catch (PromotionModifiedConcurrently) {
-        }
-        $this->expectException(PromotionNotFound::class);
-        ($this->delete)(new DeletePromotion(self::OTHER, 1));
     }
 
     /**

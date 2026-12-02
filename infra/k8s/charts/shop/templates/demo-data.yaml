@@ -10,8 +10,8 @@ of every module (bin/seed-demo) and generates the profile on top of the seed (th
 demoData.minFreeGb, and TERM (the time limit of the profile, demoData.activeDeadlineSeconds) stops it within
 demoData.terminationGracePeriodSeconds. A failed run is never repeated. PGOPTIONS makes Postgres end a session of the generator a few
 seconds after its client is gone (a container killed without a signal).
-The container has the secret of the stack (as every Job of the api: its KC_BOOTSTRAP_ADMIN_PASSWORD is the password of the administrator
-of Keycloak, which the step of the accounts logs in with) and the login admin of the Job keycloak-config. When demoData.photosSecretName
+The container reads the keys of the api from the secret of the stack and KC_BOOTSTRAP_ADMIN_PASSWORD, the password of the administrator
+of Keycloak, which the step of the accounts logs in with, and the login admin of the Job keycloak-config. When demoData.photosSecretName
 names a Secret, only this container reads from it the four variables of the read access to the private bucket of the photo pool
 (the profiles other than small need them); the references are optional, so that a Job of the seed starts when the Secret is not there
 (make generate creates it for a run). The chart never creates that Secret and it has no key that writes.
@@ -89,7 +89,7 @@ spec:
                       optional: true
                 {{- end }}
                 {{- end }}
-              {{- include "shop.envFromSecret" . | nindent 14 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "demo-data") | nindent 16 }}
               volumeMounts:
                 - name: scripts
                   mountPath: /scripts

@@ -21,8 +21,7 @@ orkiestratora, ról ani obowiązkowego przebiegu.
 
 **Backlog** to GitHub Issues w `piotrp321/shop`. Etykieta `epic` to spójna grupa zmian z własną specyfikacją, `bug`
 błąd, `ux` problem użyteczności albo wyglądu, `tech-debt` porządki bez zmiany zachowania. Każde zgłoszenie należy do
-jednego backlogu: `app` (sklep, API, panel i ich infrastruktura), `ash` (proces, skille, narzędzia i CI repozytorium)
-albo `ao-frozen` (AO z `piotrp321/agentic-orchestrator`, bez priorytetu). Zgłoszenia `bug`, `ux` i `tech-debt` mają
+jednego backlogu: `app` (sklep, API, panel i ich infrastruktura), `ash` (proces, skille, narzędzia i CI repozytorium). Zgłoszenia `bug`, `ux` i `tech-debt` mają
 pola: środowisko, kroki odtworzenia, wynik oczekiwany i faktyczny, kryterium akceptacji, niewiadome (formularze
 w `.github/ISSUE_TEMPLATE/`); zgłoszenie z brakami dostaje `needs-info`. Zgłoszenie założone przez agenta ma etykietę
 `agent` i trafia do backlogu po triage właściciela. Kolejność ustala właściciel na tablicy GitHub Projects

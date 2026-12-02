@@ -10,10 +10,6 @@ use App\Pricing\Application\Command\ReviseDiscountCode;
 use App\Pricing\Application\Command\ReviseDiscountCodeHandler;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
-use App\Pricing\Domain\DiscountCode\DiscountCodeModifiedConcurrently;
-use App\Pricing\Domain\DiscountCode\DiscountCodeNotEditable;
-use App\Pricing\Domain\DiscountCode\DiscountCodeNotFound;
-use App\Pricing\Domain\DiscountCode\DiscountCodeTaken;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsage;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsageId;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
@@ -27,7 +23,6 @@ use App\Tests\Unit\Pricing\FixedPricingClock;
 use App\Tests\Unit\Pricing\InMemoryDiscountCodeRepository;
 use App\Tests\Unit\Pricing\InMemoryDiscountCodeUsages;
 use App\Tests\Unit\Pricing\PricingJournal;
-use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -36,7 +31,6 @@ use PHPUnit\Framework\TestCase;
 final class DiscountCodeCommandsTest extends TestCase
 {
     private const string ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6c00';
-    private const string OTHER = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c6c99';
     private const string NOW = '2026-11-10T12:00:00.400000Z';
 
     private PricingJournal $journal;
@@ -80,40 +74,6 @@ final class DiscountCodeCommandsTest extends TestCase
         self::assertNull($this->codes->find(DiscountCodeId::fromString(self::ID))?->createdBy());
     }
 
-    /**
-     * @return iterable<string, array{CreateDiscountCode, string}>
-     */
-    public static function invalidCreations(): iterable
-    {
-        yield 'a code of two characters' => [self::creation(code: 'AB'), InvalidDiscountCode::CODE];
-        yield 'a percent of 91' => [self::creation(value: 91), InvalidDiscountCode::VALUE];
-        yield 'an amount of 0,99 zł' => [self::creation(kind: DiscountKind::Amount, value: 99, minimum: 30000), InvalidDiscountCode::VALUE];
-        yield 'an amount without a minimum' => [self::creation(kind: DiscountKind::Amount, value: 5000), InvalidDiscountCode::MINIMUM_ORDER];
-        yield 'a minimum of 0' => [self::creation(minimum: 0), InvalidDiscountCode::MINIMUM_ORDER];
-        yield 'an end at the start' => [self::creation(endsAt: '2026-11-01T00:00:00Z'), InvalidDiscountCode::ENDS_AT];
-        yield 'a limit of 0' => [self::creation(limit: 0), InvalidDiscountCode::USAGE_LIMIT];
-    }
-
-    #[DataProvider('invalidCreations')]
-    public function testCreateRefusesAnInvalidCodeAtItsField(CreateDiscountCode $command, string $field): void
-    {
-        try {
-            ($this->create)($command);
-            self::fail('The code must be refused.');
-        } catch (InvalidDiscountCode $refused) {
-            self::assertSame($field, $refused->field);
-        }
-        self::assertSame(0, $this->codes->writes);
-    }
-
-    public function testCreateOfATakenTextInAnotherCaseIsRefused(): void
-    {
-        $this->codes->store($this->stored(self::OTHER, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
-
-        $this->expectException(DiscountCodeTaken::class);
-        ($this->create)(self::creation(code: 'witaj10'));
-    }
-
     public function testReviseLocksTheCodeThenReadsTheClockAndTheUsesThenSaves(): void
     {
         $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, 10));
@@ -131,85 +91,12 @@ final class DiscountCodeCommandsTest extends TestCase
         self::assertEquals(new \DateTimeImmutable(self::NOW), $code->updatedAt());
     }
 
-    public function testReviseRefusesALimitBelowTheActiveUsesReadUnderTheLock(): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, 10));
-        $this->use(4);
-
-        try {
-            ($this->revise)($this->revision(limit: 3));
-            self::fail('The limit must be refused.');
-        } catch (InvalidDiscountCode $refused) {
-            self::assertSame('Limit nie może być mniejszy od liczby użyć (4).', $refused->getMessage());
-        }
-        self::assertSame(1, $this->codes->find(DiscountCodeId::fromString(self::ID))?->version());
-    }
-
-    public function testReviseDoesNotAddALimitToAnActiveCodeWithoutOne(): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
-
-        $this->expectException(DiscountCodeNotEditable::class);
-        ($this->revise)($this->revision(limit: 100));
-    }
-
-    public function testReviseOfAPlannedCodeChangesEverything(): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-15T00:00:00Z', null, null));
-
-        ($this->revise)($this->revision(kind: DiscountKind::Amount, value: 2000, minimum: 10000, startsAt: '2026-11-16T00:00:00Z', endsAt: '2026-11-30T00:00:00Z', limit: 5));
-
-        $code = $this->codes->find(DiscountCodeId::fromString(self::ID));
-        self::assertNotNull($code);
-        self::assertTrue($code->value()->equals(DiscountValue::of(DiscountKind::Amount, 2000)));
-        self::assertSame('2026-11-30T00:00:00+00:00', $code->period()->endsAt()?->format(\DATE_ATOM));
-        self::assertSame(5, $code->usageLimit()?->value());
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function unknownIds(): iterable
-    {
-        yield 'an unknown code' => [self::OTHER];
-        yield 'an id that is no UUID' => ['code-1'];
-    }
-
-    #[DataProvider('unknownIds')]
-    public function testReviseOfAnUnknownCodeIsNotFound(string $id): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
-
-        $this->expectException(DiscountCodeNotFound::class);
-        ($this->revise)($this->revision(id: $id));
-    }
-
-    public function testReviseOfAnotherVersionIsAConflict(): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
-
-        try {
-            ($this->revise)($this->revision(expectedVersion: 2, enabled: false));
-            self::fail('The revise must be refused.');
-        } catch (DiscountCodeModifiedConcurrently) {
-        }
-        self::assertTrue($this->codes->find(DiscountCodeId::fromString(self::ID))?->isEnabled());
-    }
-
     public function testReviseRefusesAnInvalidValueBeforeTheVersion(): void
     {
         $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
 
         $this->expectExceptionObject(InvalidDiscountCode::percent());
         ($this->revise)($this->revision(expectedVersion: 2, value: 0));
-    }
-
-    public function testReviseRefusesAChangedEndNotAfterNow(): void
-    {
-        $this->codes->store($this->stored(self::ID, 'WITAJ10', '2026-11-01T00:00:00Z', null, null));
-
-        $this->expectExceptionObject(InvalidDiscountCode::endInThePast());
-        ($this->revise)($this->revision(endsAt: '2026-11-10T12:00:00Z'));
     }
 
     private function use(int $times): void

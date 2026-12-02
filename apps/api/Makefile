@@ -73,8 +73,10 @@ init-test:
 # run that already holds the memory of thousands of tests, exceeds memory_limit: `make test` then failed after
 # `var/cache/test*` was removed. PHPUnit runs with APP_DEBUG=0 (phpunit.dist.xml), so `test` and `test_messaging` are
 # warmed without debug; `test_oidc` is booted with debug by the tests (`'debug' => true`), which is the console default.
-# `test_redis_pool` is built by a test kernel class and is compiled by its own (early) tests.
+# `test_redis_pool` is built by a test kernel class and is compiled by its own (early) tests; it is removed here, as
+# without debug a compiled container is never checked against config/.
 warm-test-cache:
+	$(RUN) api rm -rf var/cache/test_redis_pool
 	$(RUN) api env APP_DEBUG=0 bin/console cache:warmup --env=test
 	$(RUN) api env APP_DEBUG=0 bin/console cache:warmup --env=test_messaging
 	$(RUN) api env APP_DEBUG=1 bin/console cache:warmup --env=test_oidc

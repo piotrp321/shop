@@ -143,7 +143,7 @@ final class PurgeExpiredCartsTest extends KernelTestCase
         // configuration, so the DAMA static connection is not used.
         $unreachable = DriverManager::getConnection(['host' => '127.0.0.1', 'port' => 1] + $params, new DbalConfiguration());
         $handler = new PurgeExpiredCartsHandler(new DbalExpiredCarts($unreachable), new SystemClock());
-        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([PurgeExpiredCarts::class => [$handler]]))]);
+        $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([PurgeExpiredCarts::class => [$handler]]))], unwrapExceptions: true);
         $application = new ConsoleApplication();
         $application->addCommand(new PurgeExpiredCartsCommand($bus));
         $tester = $this->applicationTester($application);
