@@ -122,9 +122,8 @@ dotychczasowe zachowanie trasy (503).
   z bieżącym identyfikatorem (brak bieżącego: nowy). Obsługa wiadomości odebranej z transportu (`ReceivedStamp`)
   ustawia bieżący identyfikator ze stempla na czas obsługi i przywraca poprzedni. Worker (`messenger:consume`,
   `messenger:failed:retry`) ustawia go już przy odebraniu wiadomości (`WorkerMessageReceivedEvent`) i przywraca poprzedni
-  dopiero po jej obsłudze (`WorkerRunningEvent`), więc wpisy listenerów ponowienia i kolejki `failed` też go mają. Przekaźnik outboxa
-  (`RelayDomainEventToBroker`) wysyła samo zdarzenie, więc zdarzenie w RabbitMQ dostaje identyfikator bieżący, czyli
-  ten z wiadomości outboxa. Stempel przechodzi przez serializer transportu `events` (`symfony_serializer`, nagłówki
+  dopiero po jej obsłudze (`WorkerRunningEvent`), więc wpisy listenerów ponowienia i kolejki `failed` też go mają. Outbox Messengera
+  przekazuje kopertę razem ze stemplem, więc zdarzenie w RabbitMQ ma identyfikator z wiadomości outboxa. Stempel przechodzi przez serializer transportu `events` (`symfony_serializer`, nagłówki
   AMQP) i transporty Doctrine.
 - Logi: procesor Monologa dopisuje `extra.correlation_id` do każdego wpisu, gdy identyfikator jest ustawiony.
   W `prod` Monolog zapisuje bufor żądania tylko przy błędzie (`fingers_crossed`), więc identyfikator łączy wpisy
