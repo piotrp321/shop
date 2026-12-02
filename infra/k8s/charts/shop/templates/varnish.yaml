@@ -6,7 +6,7 @@ env:
   # The malloc storage of the cache; the image reads it (the default is 100M).
   - name: VARNISH_SIZE
     value: {{ .Values.varnish.size | quote }}
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "varnish") | nindent 2 }}
 ports:
   - name: http
     containerPort: 80

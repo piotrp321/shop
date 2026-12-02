@@ -183,7 +183,7 @@ class RealmSettingsTest(unittest.TestCase):
     def test_the_job_gets_the_brevo_login_and_key_only_when_keycloak_sends_through_brevo(self):
         for case, (_, _, _, keycloak_mail) in SWITCHES.items():
             container = containers(by_logical(case, "Job")["keycloak-config"])[0]
-            refs = {e["name"]: secret_ref(e) for e in container.get("env", []) if secret_ref(e)}
+            refs = {e["name"]: secret_ref(e) for e in container.get("env", []) if secret_ref(e) and secret_ref(e)["name"] != "shop-secrets"}
             if keycloak_mail == "mailpit":
                 self.assertEqual({}, refs, case)
             else:

@@ -46,6 +46,6 @@ spec:
               command: ["bin/console", "app:messaging:check"]
               env:
                 {{- include "shop.apiEnv" . | nindent 16 }}
-              {{- include "shop.envFromSecret" . | nindent 14 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
               resources:
                 {{- include "shop.resources" (dict "root" . "resources" "check") | nindent 18 }}

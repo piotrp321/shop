@@ -35,7 +35,7 @@ env:
     value: "true"
   - name: JAVA_OPTS_KC_HEAP
     value: {{ .Values.keycloak.javaHeap | quote }}
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "keycloak") | nindent 2 }}
 ports:
   - name: http
     containerPort: 8080
