@@ -49,6 +49,8 @@ class RealmsTest(unittest.TestCase):
     def expected(self, realm, store_url, admin_url):
         text = (REPO / f"infra/keycloak/realms/{realm}.json").read_text()
         text = text.replace("${STORE_URL}", store_url).replace("${ADMIN_URL}", admin_url)
+        # The login flow of the default keycloak.backofficeOtp (required); the other mode: tests/test_switches.py.
+        text = text.replace("${BACKOFFICE_BROWSER_FLOW}", "browser-otp")
         document = json.loads(text)
         document.pop("users")
         return document

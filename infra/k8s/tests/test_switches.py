@@ -131,17 +131,27 @@ class RealmSettingsTest(unittest.TestCase):
                 case,
             )
 
-    def test_the_backoffice_realm_gets_only_the_password_policy_and_the_smtp(self):
+    def test_the_backoffice_realm_gets_only_the_password_policy_the_smtp_and_the_login_flow_with_totp(self):
         for case, (_, _, _, keycloak_mail) in SWITCHES.items():
             settings = json.loads(realm_data(case)["backoffice.settings.json"])
             self.assertEqual(
                 {
                     "passwordPolicy": json.loads((REALMS / "backoffice.json").read_text())["passwordPolicy"],
                     "smtpServer": self.expected_smtp(case, keycloak_mail),
+                    "browserFlow": "browser-otp",
                 },
                 settings,
                 case,
             )
+            self.assertEqual("browser-otp", json.loads(realm_data(case)["backoffice.json"])["browserFlow"], case)
+
+    def test_backoffice_otp_conditional_takes_the_built_in_flow_with_totp_only_for_the_accounts_that_have_it(self):
+        data = realm_data("ci-otp-conditional")
+        self.assertEqual("browser", json.loads(data["backoffice.settings.json"])["browserFlow"])
+        self.assertEqual("browser", json.loads(data["backoffice.json"])["browserFlow"])
+        self.assertNotIn("browserFlow", json.loads(data["shop.settings.json"]))
+        # The flow of the mode required stays in the realm, so that the way back is only the value.
+        self.assertIn("browser-otp", [flow["alias"] for flow in json.loads(data["backoffice.json"])["authenticationFlows"]])
 
     def test_the_clients_get_their_addresses_from_the_domain_and_the_store_its_secret(self):
         for case, store, admin in (

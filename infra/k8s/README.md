@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -187,11 +187,11 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
      od nowa.
    - `kubeconfig` zapisuje bezwzględną ścieżkę `KUBE_DIR` w rejestrze `~/.local/state/shop-ops/kube-dirs` (prywatny plik, jedna
      ścieżka w wierszu).
-   - `kubeconfig`, `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają pracy (kod różny od 0, bez żadnych zmian), gdy
+   - `kubeconfig`, `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają pracy (kod różny od 0, bez żadnych zmian), gdy
      działa AO (`python3 -m orchestrator … run`) albo jego wykonawca (proces `claude-agent` albo runner AO): zatrzymaj AO albo
      poczekaj na koniec przebiegu (wykonawca przeżywa śmierć AO, więc samo zatrzymanie AO nie zawsze wystarcza: poczekaj, aż
      skończą się jego procesy). Błąd `ps` też jest odmową. Test dymny (`smoke`) tych odmów nie dotyczy. Słowo `tak` w
-     `create-admin`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+     `create-admin`, `otp-remove`, `restore`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
 
 ## 3. Sekrety
 
@@ -546,6 +546,25 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
   zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Rewalidację na żądanie dostaje tylko `store`.
+
+### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
+
+Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
+stanu domyślnego.
+
+1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): `keycloak.backofficeOtp: conditional` w
+   `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia realmowi
+   `backoffice` wbudowany przepływ `browser`: TOTP podaje tylko konto, które ma je skonfigurowane. Powrót: wartość
+   `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto bez TOTP musi je skonfigurować.
+2. TOTP jednego konta (**zgoda użytkownika**, która nazywa login i host): `make -C infra/k8s otp-remove LOGIN=<login>
+   KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta, które potem loguje się samym hasłem. Przy `required` odmawia bez
+   zmian (kod 4), przy braku konta też (kod 3). Ponowne włączenie: akcja wymagana „Configure OTP” konta albo powrót do
+   `required`.
+3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
+   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
+   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
+   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
+   w oknie prywatnym pokazuje logowanie Access (6.).
 
 ## 8. Kopie zapasowe: lista, ćwiczenie odtworzenia, utrata serwera
 

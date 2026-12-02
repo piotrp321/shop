@@ -1,4 +1,4 @@
-.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -124,6 +124,14 @@ rerun:
 create-admin:
 	@sh scripts/ao-guard.sh create-admin
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
+
+# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
+# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
+# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
+# TOTP comes back with the required action CONFIGURE_TOTP. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+otp-remove:
+	@sh scripts/ao-guard.sh otp-remove
+	sh scripts/otp-remove.sh "$(LOGIN)"
 
 # Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
 # SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD
