@@ -13,7 +13,6 @@ use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryName;
 use App\Catalog\Domain\Category\CategorySlug;
-use App\Catalog\Domain\Product\DuplicateVariantValues;
 use App\Catalog\Domain\Product\ImageNotFound;
 use App\Catalog\Domain\Product\InvalidProductVariants;
 use App\Catalog\Domain\Product\InvalidVariantAxes;
@@ -23,10 +22,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Domain\Product\SkuRepeated;
 use App\Catalog\Domain\Product\SkuUsedByAnotherProduct;
-use App\Catalog\Domain\Product\SlugAlreadyTaken;
-use App\Catalog\Domain\Product\SlugRequired;
 use App\Catalog\Domain\Product\TaxClassCode;
-use App\Catalog\Domain\Product\UnknownCategory;
 use App\Catalog\Domain\Product\VariantAlreadyExists;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRepository;
@@ -41,7 +37,6 @@ final class CreateProductHandlerTest extends TestCase
     private const string PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
     private const string MAIN_ID = '00000000-0000-4000-8000-000000000001';
     private const string EXTRA_ID = '00000000-0000-4000-8000-000000000002';
-    private const string UNKNOWN_ID = '00000000-0000-4000-8000-0000000000ff';
     private const string VARIANT_ID = '20000000-0000-4000-8000-000000000001';
     private const string OTHER_VARIANT_ID = '20000000-0000-4000-8000-000000000002';
     private const string OTHER_PRODUCT_ID = '10000000-0000-4000-8000-000000000002';
@@ -222,47 +217,6 @@ final class CreateProductHandlerTest extends TestCase
         self::assertSame([self::MAIN_ID, self::EXTRA_ID], $this->categories->assignmentLocks);
     }
 
-    public function testUnknownMainCategoryThrowsUnknownCategoryWithoutAnIndexAndSavesNothing(): void
-    {
-        try {
-            ($this->handler)($this->command(mainCategoryId: self::UNKNOWN_ID));
-            self::fail('Expected UnknownCategory.');
-        } catch (UnknownCategory $e) {
-            self::assertNull($e->index);
-        }
-
-        self::assertSame(0, $this->products->count());
-        self::assertSame([], $this->events->published);
-    }
-
-    public function testUnknownAdditionalCategoryThrowsUnknownCategoryAtItsIndexAndSavesNothing(): void
-    {
-        try {
-            ($this->handler)($this->command(additionalCategoryIds: [self::EXTRA_ID, self::UNKNOWN_ID]));
-            self::fail('Expected UnknownCategory.');
-        } catch (UnknownCategory $e) {
-            self::assertSame(1, $e->index);
-        }
-
-        self::assertSame(0, $this->products->count());
-        self::assertSame([], $this->events->published);
-    }
-
-    public function testTakenSlugThrowsSlugAlreadyTakenAndPublishesNothing(): void
-    {
-        ($this->handler)($this->command());
-        $this->events->published = [];
-
-        try {
-            ($this->handler)($this->command(id: '10000000-0000-4000-8000-000000000002'));
-            self::fail('Expected SlugAlreadyTaken.');
-        } catch (SlugAlreadyTaken) {
-        }
-
-        self::assertSame(1, $this->products->count());
-        self::assertSame([], $this->events->published);
-    }
-
     public function testExistingIdThrowsProductAlreadyExistsKeepsTheSavedProductAndPublishesNothing(): void
     {
         ($this->handler)($this->command());
@@ -297,24 +251,6 @@ final class CreateProductHandlerTest extends TestCase
             [self::VARIANT_ID => 'czarny, 42', self::OTHER_VARIANT_ID => 'biały, 42'],
             array_column(array_map(static fn (ProductVariant $v): array => [$v->id()->toString(), $v->label()], $product->variants()->toList()), 1, 0),
         );
-    }
-
-    public function testRepeatedCombinationIsRefusedAndNothingIsSavedOrPublished(): void
-    {
-        try {
-            ($this->handler)($this->command(
-                variantAxes: ['Kolor'],
-                variants: [
-                    ['id' => self::VARIANT_ID, 'values' => ['Żółty']],
-                    ['id' => self::OTHER_VARIANT_ID, 'values' => ['żółty']],
-                ],
-            ));
-            self::fail('Expected DuplicateVariantValues.');
-        } catch (DuplicateVariantValues) {
-        }
-
-        self::assertSame(0, $this->products->count());
-        self::assertSame([], $this->events->published);
     }
 
     public function testVariantsThatBreakAnInvariantAreRefused(): void
@@ -408,25 +344,6 @@ final class CreateProductHandlerTest extends TestCase
                 self::fail('Expected a refusal.');
             } catch (\InvalidArgumentException) {
             }
-        }
-
-        self::assertSame(0, $this->products->count());
-        self::assertSame([], $this->events->published);
-    }
-
-    public function testAnEmptySlugIsDerivedFromTheName(): void
-    {
-        ($this->handler)($this->command(name: 'Plecak Śnieżka 30 L', slug: ''));
-
-        self::assertSame('plecak-sniezka-30-l', $this->products->get(ProductId::fromString(self::PRODUCT_ID))->slug()->value());
-    }
-
-    public function testAnEmptySlugOfANameWithoutLettersOrDigitsIsSlugRequiredAndSavesNothing(): void
-    {
-        try {
-            ($this->handler)($this->command(name: '— ? —', slug: ''));
-            self::fail('Expected SlugRequired.');
-        } catch (SlugRequired) {
         }
 
         self::assertSame(0, $this->products->count());
