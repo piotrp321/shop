@@ -126,18 +126,27 @@ final class ProductSearchQueryTest extends TestCase
         self::assertEquals($expected, $result);
     }
 
-    public function testTyposAreSearchedWhenTheConditionsLeaveNoExactHit(): void
+    /**
+     * The phrase decides between exact and typos, never the variant conditions: the count at a value of a facet stays
+     * the total after choosing it (S2).
+     */
+    public function testVariantConditionsLeavingNoExactHitDoNotSwitchToTypos(): void
     {
         $this->index(
-            self::product('Plecak miejski'),
-            self::product('Plecek miejski', variants: [self::variant(['Kolor' => 'czarne'], 5000, true)], fromGross: 5000),
+            self::product('Plecak miejski', variants: [self::variant(['Kolor' => 'niebieskie'], 5000, false)]),
+            self::product('Plecek miejski', variants: [self::variant(['Kolor' => 'czarne'], 5000, true), self::variant(['Kolor' => 'niebieskie'], 5000, true)], fromGross: 5000),
         );
 
-        $result = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]));
+        $black = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]));
+        $blue = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['niebieskie']]));
+        $exact = $this->phrase('plecak');
+        $available = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', availableOnly: true));
 
-        self::assertSame(['Plecek miejski'], $this->names($result));
-        self::assertSame(1, $result->total);
-        self::assertSame(['czarne' => 1], $this->options($result->facets->options)['Kolor']);
+        self::assertSame([[], 0], [$this->names($black), $black->total]);
+        self::assertSame(['niebieskie' => 1, 'czarne' => 0], $this->options($black->facets->options)['Kolor']);
+        self::assertSame([['Plecak miejski'], 1], [$this->names($blue), $blue->total]);
+        self::assertSame(0, $exact->facets->availableCount);
+        self::assertSame([[], 0], [$this->names($available), $available->total]);
     }
 
     public function testRelevanceTiesBreakByNameThenId(): void

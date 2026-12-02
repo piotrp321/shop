@@ -15,7 +15,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * The requests of a listing to Elasticsearch (spec search, M2, "Zapytanie", "Fasety", "Scenariusze błędów"): one
  * `_msearch` with the page of results and the facets grouped by their conditions, more `_msearch` only for a group with
- * more distinct tokens than the size of `terms`, and an error of any part is the error of the whole listing.
+ * more distinct tokens than the size of `terms` and for a phrase that matches nothing exactly (searched again with
+ * typos), and an error of any part is the error of the whole listing.
  */
 final class ListingRequestTest extends TestCase
 {
@@ -177,6 +178,31 @@ final class ListingRequestTest extends TestCase
         // Without conditions: the page, the facets and two searches of the price; the size of terms makes the facets
         // overflow, so the second and the third multi search are sent.
         $this->search($http, termsSize: 1 === $request ? null : 1)->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+    }
+
+    /**
+     * @return iterable<string, array{int, string, class-string<\Throwable>}>
+     */
+    public static function failedTypoSearches(): iterable
+    {
+        yield 'rejected' => [429, 'es_rejected_execution_exception', SearchUnavailable::class];
+        yield 'refused' => [400, 'search_phase_execution_exception', SearchIndexError::class];
+    }
+
+    /**
+     * The search with typos of a phrase without an exact match fails the listing like any part, never giving the empty
+     * exact listing.
+     *
+     * @param class-string<\Throwable> $failure
+     */
+    #[DataProvider('failedTypoSearches')]
+    public function testAFailedSearchWithTyposFailsTheWholeListing(int $status, string $type, string $failure): void
+    {
+        $http = new RecordingSearchHttpClient(self::clientFactory()->httpClient(10.0), ['request' => 2, 'part' => 0, 'status' => $status, 'type' => $type]);
+
+        $this->expectException($failure);
+
+        $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: substr(EdgeCaseCatalog::PHRASE, 0, -1).'q'));
     }
 
     private function recording(): RecordingSearchHttpClient

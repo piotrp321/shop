@@ -23,13 +23,18 @@ use App\Catalog\Domain\Product\ProductStatus;
  * searches: the axes (with the categories, the availability and the values of the selected axes), then the values of
  * every axis found ({@see axesSearches()}, {@see valuesSearches()}).
  *
- * The status is in every query, so no search ever sees a draft. The phrase matches exactly, or also with typos in the
- * second search of a listing whose exact one found nothing ({@see ElasticsearchProductSearch}).
+ * The status is in every query, so no search ever sees a draft. The phrase matches exactly, or with typos in the second
+ * search of a listing whose phrase matches nothing exactly ({@see ElasticsearchProductSearch}).
  */
 final readonly class ProductSearchQuery
 {
     public const int MAX_AXES = 10;
     public const int MAX_VALUES_PER_AXIS = 30;
+    /**
+     * The aggregation of a listing with a phrase and variant conditions that counts the products the phrase matches
+     * without them (in the category); without variant conditions that is the total.
+     */
+    public const string MATCHED = 'matched';
     /** The size of a terms aggregation over the tokens: on one shard every bucket when there are at most this many. */
     public const int TERMS_SIZE = 10_000;
 
@@ -47,8 +52,8 @@ final readonly class ProductSearchQuery
     /**
      * @param int  $termsSize the size of a terms aggregation over the tokens; smaller only in tests, to count every
      *                        group the way of a listing with more distinct tokens
-     * @param bool $typos     whether the phrase also matches with typos: the second search of a listing whose exact
-     *                        search found nothing
+     * @param bool $typos     whether the phrase matches with typos instead of exactly: the second search of a listing
+     *                        whose phrase matches nothing exactly
      */
     public function __construct(private ProductSearchCriteria $criteria, private int $termsSize = self::TERMS_SIZE, private bool $typos = false)
     {
@@ -99,6 +104,10 @@ final readonly class ProductSearchQuery
                     'filter' => ['term' => ['purchasable' => true]],
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
+            }
+            if ([] !== $all) {
+                // The total counts after the post filter; the products of the phrase (and the category) before it.
+                $aggregations[self::MATCHED] = ['filter' => ['match_all' => (object) []]];
             }
             // No "aggs" without any: three axes or more leave no group and no price range to count.
             $search = ['query' => $this->query([]), ...$page, ...self::aggs($aggregations)];
@@ -558,36 +567,32 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Every word must match, also across fields. With typos the exact branch is kept and a weaker typo branch is added,
-     * which needs the words in one field (cross_fields takes no fuzziness), so the exact matches rank above the others.
+     * Every word must match: exactly also across fields, or with typos, which needs the words in one field
+     * (cross_fields takes no fuzziness). The typo search runs only when nothing matches exactly, so it has no exact
+     * branch to rank above it.
      *
      * @return array<string, mixed>
      */
     private static function phrase(string $phrase, bool $typos): array
     {
-        $exact = ['multi_match' => [
-            'query' => $phrase,
-            'type' => 'cross_fields',
-            'operator' => 'and',
-            'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'short_description', 'short_description.folded'],
-        ]];
-        if (!$typos) {
-            return $exact;
-        }
-
-        return ['bool' => ['minimum_should_match' => 1, 'should' => [
-            $exact,
-            ['multi_match' => [
+        if ($typos) {
+            return ['multi_match' => [
                 'query' => $phrase,
                 'type' => 'most_fields',
                 'operator' => 'and',
                 'fuzziness' => 'AUTO',
                 'prefix_length' => 1,
                 'max_expansions' => 20,
-                'boost' => 0.3,
                 'fields' => ['name.folded^3', 'category_names.folded^2', 'short_description.folded'],
-            ]],
-        ]]];
+            ]];
+        }
+
+        return ['multi_match' => [
+            'query' => $phrase,
+            'type' => 'cross_fields',
+            'operator' => 'and',
+            'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'short_description', 'short_description.folded'],
+        ]];
     }
 
     /**
