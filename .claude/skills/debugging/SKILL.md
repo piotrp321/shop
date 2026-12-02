@@ -34,7 +34,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   wiadomość: `<id> -vv`). Ekran panelu „Stan systemu” (`/system`) pokazuje, które kolejki stoją; RabbitMQ ma konsolę
   zarządzania na `RABBITMQ_MANAGEMENT_PORT`, e-maile są w Mailpicie (`MAILPIT_PORT`).
 - **Sklep pokazuje stare dane.** Ustal warstwę: odczyty katalogu idą przez Varnish (TTL z `Cache-Control` API), strona
-  produktu w `STORE_MODE=production` ma cache ISR w pamięci procesu, `next dev` renderuje przy każdym żądaniu
+  produktu w `STORE_MODE=production` ma cache ISR w Redisie cache (`redis-cache`, wspólny dla replik), `next dev` renderuje przy każdym żądaniu
   (skill `store-caching`). Zmiana zapisana z pominięciem API nie unieważnia cache:
   `docker compose exec api bin/console storefront:cache:purge-all` czyści Varnish i sklep. Rozjazd indeksu z bazą:
   `catalog:reindex`.

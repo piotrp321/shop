@@ -545,7 +545,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   to ruch ponad przepustowość (PERF-5); `timeout` i `connection` to stan Elasticsearcha (pod `elasticsearch-0`).
 - **Dwa serwery sklepu**: koszyk, kasa, logowanie, `/api/site` i paczki JS (`/_next/static`) obsługuje Deployment
   `store-checkout`, resztę stron `store` (ten sam obraz, reguły w `templates/ingress.yaml`). Restart albo OOM `store` nie
-  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. Rewalidację na żądanie dostaje tylko `store`.
+  zatrzymuje zakupów; logi kasy są w kontenerze `store-checkout`. `store` ma w `prod` dwie repliki; cache ISR obu
+  Deploymentów jest w `redis-cache` (bez wolumenu, restart to pusty cache), więc rewalidacja wysłana do jednego poda
+  dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
+  unavailable` w kontenerach sklepu).
 
 ### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
 

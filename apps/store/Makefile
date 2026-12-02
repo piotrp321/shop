@@ -34,7 +34,8 @@ check-dynamic-routes:
 	$(RUN) store node scripts/check-dynamic-routes.mjs
 
 # Needs the seeded stack with STORE_MODE=production: visits product pages and unique 404 slugs until the ISR cache
-# overflows its memory limit and fails when a cache file was written to disk or the oldest entry was not evicted
-# (script exit code 1), or when it cannot tell: not production, no build or API, an unexpected status (exit code 2).
+# overflows maxmemory of the cache Redis and fails when a cache file was written to disk, no old entry was evicted or the
+# cache Redis has no maxmemory, another policy than allkeys-lru or persistence (script exit code 1), or when it cannot
+# tell: not production, no cache Redis or API, an unexpected status (exit code 2).
 check-isr-memory-cache:
 	$(RUN) store node scripts/check-isr-memory-cache.mjs

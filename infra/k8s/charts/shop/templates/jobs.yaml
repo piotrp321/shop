@@ -221,6 +221,8 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "varnish") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store") | nindent 4 }}
+    {{- /* The cache keys carry the build: a revalidation reaches only the pods of the new build. */}}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "store-checkout") | nindent 4 }}
   containers:
     - name: purge-caches
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
