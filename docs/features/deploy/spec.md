@@ -261,8 +261,9 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 2. Workflow buduje i wypycha obrazy `api`, `store`, `admin`, `elasticsearch` z tagiem SHA; wdrażane są po digeście
    (D4). Digesty czterech obrazów są w podsumowaniu runu i w outputach joba `images`, który raz generuje z nich plik
    `values-images.yaml` (output wieloliniowy z sumą kontrolną; kolejne joby zapisują te same bajty i sprawdzają sumę).
-   Obraz, który już ma ten tag (ponowny run tego samego commitu), zostaje bez przebudowy, więc jeden tag nie dostaje
-   drugiego digestu.
+   Job zawsze buduje obrazy (z cache GitHub Actions) i przekazuje dalej wyłącznie digesty własnych budowań: obrazu,
+   który już ma ten tag w rejestrze, nie przejmuje, bo tag może wypchnąć każdy przebieg workflowu repozytorium
+   z `packages: write`. Ponowny run tego samego commitu przesuwa tag na nowy digest; wdrożenie idzie po digeście.
 3. Smoke test na k3d (niżej) instaluje chart z tym plikiem: klaster pobiera obrazy z GHCR po digeście i test sprawdza,
    że pody api, store, admin i elasticsearch działają na tych digestach.
 4. Po zielonym smoke teście i zielonym `make -C infra/k8s check` (job `k8s-check`, równolegle z obrazami i smoke
