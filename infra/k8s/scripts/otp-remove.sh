@@ -40,7 +40,7 @@ cat <<EOT
 otp-remove: in the Keycloak of the namespace $namespace of the cluster of $KUBE_DIR/config:
   - removes the OTP credentials of the user $login of the realm backoffice: the account then logs in with the password only;
   - refuses without changes unless the realm has the login flow of keycloak.backofficeOtp: conditional.
-  TOTP comes back with the required action CONFIGURE_TOTP.
+  TOTP comes back with keycloak.backofficeOtp: required (set up at the next login of the account).
 EOT
 printf 'otp-remove: type tak to go on: '
 answer=""

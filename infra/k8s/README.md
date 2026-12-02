@@ -558,8 +558,8 @@ stanu domyślnego.
    `required` (domyślna) i wdrożenie; od kolejnego logowania każde konto bez TOTP musi je skonfigurować.
 2. TOTP jednego konta (**zgoda użytkownika**, która nazywa login i host): `make -C infra/k8s otp-remove LOGIN=<login>
    KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta, które potem loguje się samym hasłem. Przy `required` odmawia bez
-   zmian (kod 4), przy braku konta też (kod 3). Ponowne włączenie: akcja wymagana „Configure OTP” konta albo powrót do
-   `required`.
+   zmian (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP
+   konfiguruje je przy następnym logowaniu.
 3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
    aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
    i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie

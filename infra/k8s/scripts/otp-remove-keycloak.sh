@@ -4,7 +4,8 @@
 # the container (KC_CLI_PASSWORD, never an argument). Removes the OTP credentials of the user <login> of the realm
 # backoffice, so that the account logs in with the password only, which the realm allows only with the login flow of
 # keycloak.backofficeOtp=conditional (the built-in flow browser). With any other flow it refuses: there the account
-# would be made to set up TOTP again at the next login. TOTP comes back with the action CONFIGURE_TOTP. Prints no secret.
+# would be made to set up TOTP again at the next login, which is also how TOTP comes back (keycloak.backofficeOtp:
+# required). Prints no secret.
 #
 # Usage: otp-remove-keycloak.sh <login>
 # Exit codes: 0 removed (or the account had no OTP); 2 bad arguments; 3 no such user; 4 the realm requires TOTP
@@ -48,7 +49,10 @@ credentials="$(kc get "users/$id/credentials" -r "$realm" --fields id,type --for
 removed=0
 for line in $credentials; do
   [ "${line#*,}" = otp ] || continue
-  kc delete "users/$id/credentials/${line%%,*}" -r "$realm"
+  if ! kc delete "users/$id/credentials/${line%%,*}" -r "$realm"; then
+    echo "otp-remove: removing an OTP credential of the user $login failed after $removed removed; run it again" >&2
+    exit 1
+  fi
   removed=$((removed + 1))
 done
 
@@ -57,4 +61,4 @@ if [ "$removed" -eq 0 ]; then
 else
   echo "otp-remove: removed $removed OTP credential(s) of the user $login: the account logs in with the password only"
 fi
-echo "otp-remove: TOTP comes back with the required action CONFIGURE_TOTP (Keycloak, the account $login)"
+echo "otp-remove: TOTP comes back with keycloak.backofficeOtp: required (set up at the next login of the account)"

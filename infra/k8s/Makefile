@@ -128,7 +128,7 @@ create-admin:
 # TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
 # will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
 # changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
-# TOTP comes back with the required action CONFIGURE_TOTP. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 otp-remove:
 	@sh scripts/ao-guard.sh otp-remove
 	sh scripts/otp-remove.sh "$(LOGIN)"

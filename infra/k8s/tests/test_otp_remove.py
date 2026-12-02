@@ -63,7 +63,7 @@ class OtpRemoveInKeycloakTest(unittest.TestCase):
             [" ".join(call.split()[:4]) for call in self.changes(calls)],
         )
         self.assertIn("removed 2 OTP", result.stdout)
-        self.assertIn("CONFIGURE_TOTP", result.stdout)
+        self.assertIn("backofficeOtp: required", result.stdout)
 
     def test_looks_for_the_login_exactly(self):
         _, calls, _ = self.run_script("jan")
@@ -98,6 +98,9 @@ class OtpRemoveInKeycloakTest(unittest.TestCase):
             self.assertNotEqual(0, result.returncode, failing)
             self.assertNotIn("removed", result.stdout, failing)
             self.assertEqual(changed, len(self.changes(calls)), failing)
+        result, _, _ = self.run_script("jan", STUB_FAIL="credentials/c-otp2", STUB_CREDENTIALS="c-otp1,otp\nc-otp2,otp\n")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("after 1 removed", result.stderr)
 
     def test_never_prints_or_passes_the_password_of_the_administrator(self):
         result, calls, _ = self.run_script("jan", STUB_CREDENTIALS="c-otp,otp\n")
@@ -147,7 +150,7 @@ class OtpRemoveTest(unittest.TestCase):
     def test_it_says_what_it_will_do_before_it_asks(self):
         result, _, _ = self.run_script("jan", answer="nie\n")
         before = result.stdout.split("type tak")[0]
-        for part in ("jan", "backoffice", "OTP", "conditional", "CONFIGURE_TOTP", "shop"):
+        for part in ("jan", "backoffice", "OTP", "conditional", "required", "shop"):
             self.assertIn(part, before)
 
     def test_without_the_word_tak_nothing_runs(self):
