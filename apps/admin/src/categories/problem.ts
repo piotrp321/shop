@@ -1,4 +1,4 @@
-const PROBLEM_TYPES = "tag:piotrp321.github.io,2026:shop/problems/";
+import { problemDetail, problemType, violationsOf } from "@/api/problem";
 
 export const MODIFIED_MESSAGE = "Kategoria została w międzyczasie zmieniona – odśwież";
 
@@ -23,35 +23,24 @@ const BLOCKED_FALLBACK: Record<string, string> = {
 };
 const SLUG_TAKEN_FALLBACK = "Ten adres jest już zajęty przez inną kategorię na tym poziomie.";
 
-function detailOf(body: unknown, fallback: string): string {
-  const detail = typeof body === "object" && body !== null ? (body as { detail?: unknown }).detail : undefined;
-  return typeof detail === "string" && detail !== "" ? detail : fallback;
-}
-
 function conflict(body: unknown, status: number): CategoryProblem {
-  const type = typeof body === "object" && body !== null ? (body as { type?: unknown }).type : undefined;
-  const name = typeof type === "string" && type.startsWith(PROBLEM_TYPES) ? type.slice(PROBLEM_TYPES.length) : "";
+  const name = problemType(body) ?? "";
   if (name === "category-modified") {
     return { kind: "modified", message: MODIFIED_MESSAGE };
   }
   if (name === "category-slug-taken") {
-    return { kind: "slug-taken", message: detailOf(body, SLUG_TAKEN_FALLBACK) };
+    return { kind: "slug-taken", message: problemDetail(body) ?? SLUG_TAKEN_FALLBACK };
   }
   if (name in BLOCKED_FALLBACK) {
-    return { kind: "blocked", message: detailOf(body, BLOCKED_FALLBACK[name]!) };
+    return { kind: "blocked", message: problemDetail(body) ?? BLOCKED_FALLBACK[name]! };
   }
   return { kind: "failed", message: `Nie udało się zapisać zmiany kategorii (HTTP ${status}).` };
 }
 
 function invalid(body: unknown, status: number): CategoryProblem {
-  const violations = typeof body === "object" && body !== null ? (body as { violations?: unknown }).violations : undefined;
   const fields: { name?: string[]; slug?: string[] } = {};
   const general: string[] = [];
-  for (const violation of Array.isArray(violations) ? violations : []) {
-    const { propertyPath, title } = (violation ?? {}) as { propertyPath?: unknown; title?: unknown };
-    if (typeof title !== "string" || title === "") {
-      continue;
-    }
+  for (const { propertyPath, title } of violationsOf(body)) {
     if (propertyPath === "name" || propertyPath === "slug") {
       (fields[propertyPath] ??= []).push(title);
     } else {

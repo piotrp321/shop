@@ -1,5 +1,6 @@
 import { computed, type Ref, ref } from "vue";
 import { getApiClient } from "@/api/client";
+import { problemDetail } from "@/api/problem";
 import type { components } from "@/api/schema";
 
 /** Signed URLs of an image by output format (the file extension), widths ascending, as the API gives them. */
@@ -70,11 +71,9 @@ async function readMaxBytes(): Promise<number | null> {
 
 /** The message for a rejected upload; the `detail` of a 422 is Polish text from the API. */
 function failureMessage(status: number, body: unknown): string {
-  if (status === 422) {
-    const detail = typeof body === "object" && body !== null ? (body as { detail?: unknown }).detail : undefined;
-    if (typeof detail === "string" && detail !== "") {
-      return detail;
-    }
+  const detail = status === 422 ? problemDetail(body) : null;
+  if (detail !== null) {
+    return detail;
   }
   if (status === 503) {
     return "Magazyn zdjęć jest chwilowo niedostępny. Spróbuj ponownie.";

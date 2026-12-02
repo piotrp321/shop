@@ -1,5 +1,6 @@
 import { computed, type MaybeRefOrGetter, onMounted, onUnmounted, ref, toValue, watch } from "vue";
 import { getApiClient } from "@/api/client";
+import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
@@ -49,11 +50,6 @@ const TRACKING_TEXTS: ChangeTexts = {
   failed: "Nie udało się zapisać numeru przesyłki",
 };
 
-function problemDetail(body: unknown): string | null {
-  const detail = typeof body === "object" && body !== null ? (body as { detail?: unknown }).detail : undefined;
-  return typeof detail === "string" && detail !== "" ? detail : null;
-}
-
 /**
  * A 422 of the API: a violation of `note` goes to the note field, one of `trackingNumber` to the field of the number; a
  * violation of any other path and the `detail` of a 422 without violations are the dialog's message.
@@ -61,18 +57,11 @@ function problemDetail(body: unknown): string | null {
 function invalidChange(body: unknown, rejected: string): OrderChange {
   const fields: Partial<Record<ChangeField, string[]>> = {};
   const rest: string[] = [];
-  const violations = typeof body === "object" && body !== null ? (body as { violations?: unknown }).violations : undefined;
-  if (Array.isArray(violations)) {
-    for (const violation of violations) {
-      const { propertyPath, title } = (violation ?? {}) as { propertyPath?: unknown; title?: unknown };
-      if (typeof title !== "string" || title === "") {
-        continue;
-      }
-      if (propertyPath === "note" || propertyPath === "trackingNumber") {
-        (fields[propertyPath] ??= []).push(title);
-      } else {
-        rest.push(title);
-      }
+  for (const { propertyPath, title } of violationsOf(body)) {
+    if (propertyPath === "note" || propertyPath === "trackingNumber") {
+      (fields[propertyPath] ??= []).push(title);
+    } else {
+      rest.push(title);
     }
   }
   const hasViolations = fields.note !== undefined || fields.trackingNumber !== undefined || rest.length > 0;
