@@ -33,7 +33,7 @@ zmiana trafi do `main` albo na serwer.
 | Gałąź | Co przyjmuje | Metoda merge'a | Wymagane checki |
 |---|---|---|---|
 | robocze, `epic/*` | commity i PR-y zadań | dowolna | brak |
-| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick`, gałąź aktualna względem `develop` |
+| `develop` | PR epiku albo samodzielnej zmiany; PR synchronizacji z `main` po hotfixie | squash; merge commit tylko dla synchronizacji | `quick` (bez wymogu gałęzi aktualnej, D6) |
 | `promote/<data>` | nic: wskazuje commit `develop` | | |
 | `main` (domyślna, źródło wdrożeń) | PR z `promote/*`; PR hotfixu | merge commit; squash tylko dla hotfixu | `checks`, `e2e`, gałąź aktualna względem `main` |
 
@@ -86,10 +86,10 @@ Actions (`integration_id`), nie status wystawiony tokenem. Potwierdzenie wymaga 
 kandydata następuje po zakończeniu całego przebiegu PR, nie tylko bramek; wcześniejszy merge kończy się pełnym CI na
 `main`.
 
-**D6. `develop` i `main` wymagają gałęzi aktualnej względem bazy.** Po merge'u do `develop` nie ma CI, więc tylko
-wymóg aktualności gwarantuje, że drzewo każdego commita `develop` przeszło `quick`; bez niego dwa niezależnie zielone
-PR-y mogą razem zepsuć gałąź, a błąd wyjdzie w cudzym PR. Koszt to ponowny `quick` (ok. 5 min) po aktualizacji
-gałęzi, gdy w międzyczasie wszedł inny PR. Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
+**D6. `main` wymaga gałęzi aktualnej względem bazy, `develop` nie.** Na `develop` decyzja właściciela: PR nie czeka na
+aktualizację gałęzi i ponowny `quick` (ok. 5 min) po każdym wejściu innego PR. Konsekwencja: po merge'u do `develop`
+nie ma CI, więc drzewo commita `develop` nie musi być sprawdzone przez `quick`; dwa niezależnie zielone PR-y mogą razem
+zepsuć gałąź, a błąd wyjdzie w kolejnym PR do `develop` albo w pełnym CI kandydata. Na `main` wymóg robi z każdej zmiany `main` w trakcie weryfikacji
 kandydata (hotfix, wcześniejsza promocja) unieważnienie weryfikacji: PR nie da się zmergować, dopóki jego głowa nie
 zawiera czubka `main`, a wynik pełnego CI dotyczy połączenia głowy z `main`, więc po zmianie bazy jest nieaktualny.
 Kandydat jest zamrożony i nie przyjmuje merge commitu z `main` (D1), więc kandydat zawiera czubek `main` tylko wtedy,
@@ -144,7 +144,8 @@ Praca w `develop` trwa w tym czasie bez przerwy: `quick` nie zależy od stanu ka
 Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby kolejny kandydat go zawierał (D6).
 PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
 merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
-Gałąź `main` nie może być głową PR do `develop`: wymóg aktualności wymaga, żeby głowa zawierała czubek `develop`.
+Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: merge z `--delete-branch` usuwałby gałąź głowy, a workflow
+`merge-override` rozpoznaje synchronizację po prefiksie `sync/` (merge commit).
 
 ```bash
 git fetch origin
@@ -197,7 +198,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C6 | `ci-verified.sh` potwierdza wyłącznie pozytywnie: brak artefaktu, wygasły, inny workflow, nieudany albo trwający przebieg, fork, inne drzewo i błąd narzędzia dają „niepotwierdzone” | `.github/scripts/test_ci_verified.sh` |
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
-| C9 | Rulesety: `develop` wymaga `quick` i aktualnej gałęzi, jedynym aktorem bypass jest App workflowu `merge-override` (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest App workflowu `merge-override` (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
 | C10 | `ci.yml` nie ma wyzwalacza dla `epic/*` (PR tylko do `main` i `develop`, push tylko na `main`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie
