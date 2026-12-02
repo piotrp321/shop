@@ -293,7 +293,7 @@ redis:
   maxmemory: 512mb
 
 # The cache Redis (templates/redis-cache.yaml): the ISR cache of the store shared by its replicas (docs/features/product-page/spec.md,
-# "Cache ISR"). A product page takes 100-120 KB in it and a 404 page about 35 KB, so 256 MB hold about 2000 product pages; the least
+# "Cache ISR"). A product page takes about 190 KB in it and a 404 page about 95 KB, so 256 MB hold about 1300 product pages; the least
 # recently used ones are evicted and rendered again. The same maxmemory as in compose (tests/test_workloads.py).
 redisCache:
   maxmemory: 256mb

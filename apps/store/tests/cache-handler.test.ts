@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 import { type AddressInfo, createServer, type Server, type Socket } from "node:net";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, createCacheHandlers } from "../cache-handler.mjs";
+import { bounded, CACHE_QUEUE_MAX_LENGTH, CACHE_TIMEOUT_MS, createCacheHandlers } from "../cache-handler.mjs";
 
 // Spec: docs/features/product-page/spec.md, "Cache ISR". The shared cache of the replicas is the cache Redis
 // (REDIS_CACHE_URL), only in the production server; the build, `next dev` and a missing address run without it.
@@ -88,6 +88,28 @@ describe("createCacheHandlers", () => {
   });
 });
 
+describe("bounded", () => {
+  it("lets an answer that came while the event loop was busy win over its own timer", async () => {
+    // A render that holds the event loop past the limit: the answer of Redis is already in the socket when the timer
+    // fires, and it must not turn a hit into a miss (the timers run before the I/O in a turn of the event loop).
+    const server = createServer((socket) => socket.write("+PONG\r\n"));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { createConnection } = await import("node:net");
+    const socket = createConnection((server.address() as AddressInfo).port, "127.0.0.1");
+    try {
+      await new Promise((resolve) => socket.once("connect", resolve));
+      await new Promise((resolve) => setTimeout(resolve, 50)); // the answer waits in the socket, not yet read
+      const read = bounded("get", () => new Promise((resolve) => socket.once("data", resolve)));
+      const busyUntil = performance.now() + CACHE_TIMEOUT_MS + 100;
+      while (performance.now() < busyUntil);
+      await expect(read).resolves.toBeDefined();
+    } finally {
+      socket.destroy();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  });
+});
+
 describe("the handler while the cache Redis is down", () => {
   // A real client on a port where nothing listens: the reads fail at once (a miss: the page renders), the revalidation
   // fails loudly, so the log shows a revalidation that did not reach the shared cache.
@@ -115,18 +137,21 @@ describe("the handler while the cache Redis hangs", () => {
   let server: Server;
   let sockets: Socket[] = [];
   let hang = false;
+  let received = "";
   let url: string;
 
   beforeEach(async () => {
     hang = false;
+    received = "";
     sockets = [];
     server = createServer((socket) => {
       sockets.push(socket);
       socket.on("data", (data) => {
+        received += data.toString();
         if (hang) return;
         // Every command of the handshake and of the test before the hang gets an answer: OK, or no value for a read.
-        const commands = data.toString().split("\r\n").filter((line) => line.startsWith("*")).length;
-        socket.write("+OK\r\n".repeat(commands));
+        const lines = data.toString().split("\r\n");
+        for (const [i, line] of lines.entries()) if (line.startsWith("*")) socket.write(lines[i + 2]?.toUpperCase() === "GET" ? "$-1\r\n" : "+OK\r\n");
       });
     });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -138,14 +163,34 @@ describe("the handler while the cache Redis hangs", () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  async function connected() {
+  async function connected(buildId?: string) {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
-    const [handler] = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: url }, phase: "phase-production-server" });
+    const [handler] = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: url }, phase: "phase-production-server", buildId });
     await vi.waitFor(() => expect(console.info).toHaveBeenCalledWith("The cache Redis is connected."));
     hang = true;
     return handler;
   }
+
+  it("keeps the entries of a build apart from those of another build: a page refers to the chunks of its build", async () => {
+    const handler = await connected("build-1");
+    hang = false;
+    await expect(handler.get("/p/a", { implicitTags: [] })).resolves.toBeNull();
+    expect(received).toContain("store:build-1:/p/a");
+  });
+
+  it("bounds the cleanup at the start of the handler too", async () => {
+    const handler = await connected();
+    const started = performance.now();
+    await expect(handler.prepare?.()).rejects.toThrow(/did not answer within/);
+    expect(performance.now() - started).toBeLessThan(CACHE_TIMEOUT_MS + 100);
+  });
+
+  it("says a revalidation that ran out of time may still reach the cache, not that it was lost", async () => {
+    const handler = await connected();
+    await expect(handler.revalidateTag("catalog")).rejects.toThrow(/did not answer within/);
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining('The revalidation of the tag "catalog" did not finish within'));
+  });
 
   it("ends a read, a write and a revalidation within the timeout", async () => {
     const handler = await connected();

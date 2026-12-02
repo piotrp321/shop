@@ -312,10 +312,12 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
 - Cache przyrostowy sklepu (strony ISR, także 404, i cache `fetch`) jest w Redisie cache (`REDIS_CACHE_URL`, usługa
   `redis-cache` w compose i w chartcie), wspólnym dla obu Deploymentów sklepu (`store` w `prod` w dwóch replikach
   i `store-checkout`): `cacheHandler` w `next.config.ts` wskazuje `cache-handler.mjs` (handler `redis-strings`
-  z `@fortedigital/nextjs-cache-handler`, prefiks kluczy `store:`), `cacheMaxMemorySize: 0` (bez cache w pamięci
+  z `@fortedigital/nextjs-cache-handler`, prefiks kluczy `store:<buildId>:`), `cacheMaxMemorySize: 0` (bez cache w pamięci
   procesu przed nim) i `experimental.isrFlushToDisk: false`. Rewalidacja po tagach (`/api/revalidate`, P5), która
   trafia do jednego poda, usuwa wpisy z tym tagiem w Redisie, więc następne wejście na każdą instancję renderuje stronę
-  od nowa (także stronę 404 sluga, który właśnie został opublikowany).
+  od nowa (także stronę 404 sluga, który właśnie został opublikowany). Klucze niosą identyfikator buildu, bo strona
+  odwołuje się do chunków JS swojego buildu: nowy build nie serwuje stron poprzedniego, a wpisy starego buildu
+  wypiera LRU albo wygasają.
 - Redis cache: `maxmemory` 256 MB (`values.yaml`, `redisCache.maxmemory`, ta sama wartość w compose), `allkeys-lru`,
   bez RDB i AOF; restart to pusty cache. Ponad limitem Redis wypiera najdawniej używane klucze (LRU przybliżone,
   z próbki kluczy), a wypchnięta strona renderuje się od nowa przy następnym wejściu (`x-nextjs-cache: MISS`). Redis
@@ -326,19 +328,22 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   i RSC strony to tylko działy (poziomy 2 i 3 wczytuje przeglądarka), więc wpis nie rośnie z drzewem kategorii.
 - **Awaria Redisa cache.** Sklep nie czeka na Redis cache przy starcie i nie kolejkuje poleceń, gdy połączenie leży
   (`disableOfflineQueue`); każde wywołanie handlera (odczyt, zapis, rewalidacja) i nawiązanie połączenia ma limit 200 ms
-  (`CACHE_TIMEOUT_MS`), także gdy Redis przyjął polecenie i nie odpowiada (zawieszony albo przeciążony: node-redis nie
+  (`CACHE_TIMEOUT_MS`), tak samo sprzątanie haszu tagów przed pierwszym odczytem handlera (`prepare`), także gdy Redis przyjął polecenie i nie odpowiada (zawieszony albo przeciążony: node-redis nie
   przerywa polecenia już wysłanego, więc limit liczy sam handler, a poleceń czekających na odpowiedź jest najwyżej
-  1000, `CACHE_QUEUE_MAX_LENGTH`, kolejne kończą się od razu błędem). Odczyt, który
+  1000, `CACHE_QUEUE_MAX_LENGTH`, kolejne kończą się od razu błędem). Limit odrzuca dopiero po obsłudze wejścia-wyjścia
+  w swoim obrocie pętli zdarzeń, więc odpowiedź, która przyszła, gdy render blokował pętlę dłużej niż limit, nadal jest
+  trafieniem. Odczyt, który
   się nie uda, jest dla Next brakiem wpisu: strona renderuje się jak bez cache (bez 5xx), zapis przepada. Połączenie
   wraca samo (ponowienia co 0,1–2 s). Log: jedna linia na awarię i jedna na powrót, a każda rewalidacja, która nie
-  dotarła do Redisa, osobno (`The revalidation of the tag ... did not reach the shared cache`). Taki wpis zostaje do
-  końca swojego czasu (`revalidate`, 1 h dla strony produktu), jak odpowiedź w Varnishu do `s-maxage`.
+  dotarła do Redisa, osobno (`The revalidation of the tag ... did not reach the shared cache`; rewalidacja, która nie
+  skończyła się w limicie, ma w logu `did not finish within`, bo jej polecenia są wysłane i mogą jeszcze dojść). Wpis,
+  do którego rewalidacja nie dotarła, zostaje do końca swojego czasu (`revalidate`, 1 h dla strony produktu), jak odpowiedź w Varnishu do `s-maxage`.
 - Build (`next build`) i `next dev` nie używają Redisa cache (handler bez wpisów). Strony prerenderowane w buildzie
   (`/cart`, 404) nie trafiają do Redisa przy starcie: renderują się przy pierwszym wejściu i od tego czasu są w cache.
 - Poza cache przyrostowym sklep nie ma rosnących zapisów na dysk: optymalizator obrazów Next (`/_next/image`) nie
   działa przy własnym loaderze (`forbidden-loader`), a logi idą na stdout. Limit `ephemeral-storage` kontenera `store`
   (`docs/features/small-fixes/spec.md`, D4: 2 GiB w `prod`) zostaje zabezpieczeniem dysku węzła.
-- **Pamięć podu sklepu.** Cache nie zajmuje już sterty procesu sklepu; pamięć podu to renderowania w toku, ograniczone
+- **Pamięć podu sklepu.** Cache nie zajmuje sterty procesu sklepu; pamięć podu to renderowania w toku, ograniczone
   liczbą równoległych żądań. Request i limit `store` w `prod` zostają (768 MiB i 1 GiB na replikę), a CPU sklepu
   katalogu jest podzielony na dwie repliki po 200m (`environments/prod/values.yaml`).
 - **Tagi cache Next.** Nazwy tagów cache Next tworzy wyłącznie `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny
@@ -352,14 +357,15 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   kubełków i `catalog`), niezależnie od liczby produktów i liczby zmian; w pomiarze 131 072 różne tagi z dłuższymi
   nazwami zajęły 32 MB sterty, a sterta i RSS nie rosły między 2 mln a 24 mln rewalidacji
   (`docs/reports/isr-tag-revalidation-2026-11-24.md`).
-- Tagi wpisów trzyma handler w haszu `store:__sharedTags__` (pole na wpis), a czas wygaśnięcia wpisów (1,5 ×
-  `revalidate`) w `store:__sharedTagsTtl__`. Rewalidacja tagu przegląda oba hasze w całości (`HSCAN`) i usuwa przy tym
+- Tagi wpisów trzyma handler w haszu `store:<buildId>:__sharedTags__` (pole na wpis), a czas wygaśnięcia wpisów
+  (1,5 × `revalidate`) w `store:<buildId>:__sharedTagsTtl__`. Rewalidacja tagu przegląda oba hasze w całości (`HSCAN`) i usuwa przy tym
   pola wpisów po czasie; pole wpisu wypartego przez LRU zostaje do swojego czasu. Koszt rewalidacji rośnie więc
   z liczbą wpisów zapisanych w ostatnich 1,5 × `revalidate` (pomiar w „Ryzyka i ograniczenia”). Odczyt wpisu bez pola
   w haszu albo z tagiem rewalidowanym po jego zapisie usuwa wpis i daje `MISS`, więc wyparty hasz to same `MISS`,
   nigdy stara strona.
 - Testy: `tests/isr-cache.test.ts` (konfiguracja), `tests/cache-handler.test.ts` (build, dev, brak adresu, opcje
-  klienta, log awarii, odczyt i rewalidacja przy niedziałającym Redisie w limicie czasu),
+  klienta, log awarii, prefiks buildu, odczyt, zapis, sprzątanie i rewalidacja przy niedziałającym i zawieszonym
+  Redisie w limicie czasu, odpowiedź, która przyszła przy zablokowanej pętli zdarzeń),
   `tests/cache-handler.integration.test.ts` (dwa handlery jak dwie repliki na Redisie cache stosu: wpis zapisany przez
   jeden czyta drugi, rewalidacja przez drugi usuwa go dla obu, wpis z innym tagiem zostaje) i `make -C apps/store
   check-isr-memory-cache` na buildzie produkcyjnym (`scripts/check-isr-memory-cache.mjs`): Redis cache ma `maxmemory`,
@@ -522,10 +528,14 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   jedna rewalidacja trwa 13 ms przy 3 tys. pól, 58 ms przy 30 tys., 189 ms przy 100 tys. i 693 ms przy 300 tys. (hasz
   tagów 34 MiB, drugi tyle samo, oba wliczają się w `maxmemory`). Granicę daje liczba renderów sklepu w 90 min, nie
   konfiguracja. Rewalidacja biegnie po odpowiedzi `/api/revalidate`, więc nie wydłuża obsługi zdarzenia w API, ale
-  zajmuje CPU sklepu. Zgłoszone świadomie.
+  zajmuje CPU sklepu; od ok. 100 tys. pól przekracza limit 200 ms (log `did not finish within`) i kończy się w tle.
+  Zgłoszone świadomie; rozwiązaniem przy wzroście byłby indeks tag → klucze zamiast skanu całego hasza.
 - Rewalidacja wysłana, gdy Redis cache nie odpowiada, przepada (log w sklepie); strona zostaje do końca swojego
-  `revalidate` (1 h). Sklep odpowiada API na `/api/revalidate` przed zapisem w Redisie (Next wykonuje rewalidację po
+  `revalidate` (1 h). Dotyczy Redisa, który zachował wpisy (zerwane połączenie, zawieszenie); restart Redisa cache to
+  pusty cache. Sklep odpowiada API na `/api/revalidate` przed zapisem w Redisie (Next wykonuje rewalidację po
   odpowiedzi), więc ponowienia Messengera tego nie obejmują.
+- W trakcie wdrożenia sklepu działają pody dwóch buildów z osobnymi kluczami; rewalidacja, która trafi do poda starego
+  buildu, nie usuwa wpisów nowego. Zamyka to job `purge-caches` po rolloutach (rewalidacja `catalog`).
 - ISR działa tylko na buildzie produkcyjnym; `next dev` renderuje przy każdym żądaniu, więc lokalne E2E w trybie dev
   nie sprawdzają cache ISR (sprawdza je CI).
 - Między zapisem a unieważnieniem mijają sekundy (outbox → RabbitMQ → konsument); w tym czasie strona i Varnish

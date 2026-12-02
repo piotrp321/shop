@@ -21,11 +21,16 @@ export const CACHE_TIMEOUT_MS = 200;
  */
 export const CACHE_QUEUE_MAX_LENGTH = 1000;
 
-/** Ends `call()` after CACHE_TIMEOUT_MS whatever its command does; the command itself may still get its answer later. */
-function bounded(name, call) {
+/**
+ * Ends `call()` after CACHE_TIMEOUT_MS whatever its command does; the command itself may still get its answer later. The
+ * timer rejects only after the I/O of its turn of the event loop (setImmediate): when a render held the loop past the
+ * limit, an answer already in the socket still wins, instead of a hit turning into a miss and one more render.
+ */
+export function bounded(name, call) {
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`the cache Redis did not answer within ${CACHE_TIMEOUT_MS} ms (${name})`)), CACHE_TIMEOUT_MS);
+    const fail = () => reject(new Error(`the cache Redis did not answer within ${CACHE_TIMEOUT_MS} ms (${name})`));
+    timer = setTimeout(() => setImmediate(fail), CACHE_TIMEOUT_MS);
   });
   return Promise.race([call(), timeout]).finally(() => clearTimeout(timer));
 }
@@ -34,11 +39,12 @@ function bounded(name, call) {
  * The handlers of the cache: the cache Redis in the production server, none during the build (it has no Redis), in
  * `next dev` and without REDIS_CACHE_URL (logged); no handler means every read is a miss and nothing is kept. The client
  * fails fast while the connection is down (no queue of commands) and reconnects in the background; the start does not
- * wait for it.
+ * wait for it. The keys carry the build (`store:<buildId>:`): a page refers to the chunks of its build, so a new build never
+ * serves the pages of the one before; those are evicted or expire.
  *
- * @param {{ env: Record<string, string | undefined>, phase: string | undefined, createClient?: typeof createRedisClient }} options
+ * @param {{ env: Record<string, string | undefined>, phase: string | undefined, buildId?: string, createClient?: typeof createRedisClient }} options
  */
-export function createCacheHandlers({ env, phase, createClient = createRedisClient }) {
+export function createCacheHandlers({ env, phase, buildId, createClient = createRedisClient }) {
   if (phase === PHASE_PRODUCTION_BUILD || env.NODE_ENV !== "production") return [];
   const url = env.REDIS_CACHE_URL;
   if (!url) {
@@ -63,20 +69,26 @@ export function createCacheHandlers({ env, phase, createClient = createRedisClie
     console.info("The cache Redis is connected.");
   });
   client.connect().catch(() => {});
-  const redis = createRedisHandler({ client, keyPrefix: "store:", timeoutMs: CACHE_TIMEOUT_MS });
+  const redis = createRedisHandler({ client, keyPrefix: buildId ? `store:${buildId}:` : "store:", timeoutMs: CACHE_TIMEOUT_MS });
   return [
     {
       ...redis,
       get: (key, ctx) => bounded("get", () => redis.get(key, ctx)),
       set: (key, value, ctx) => bounded("set", () => redis.set(key, value, ctx)),
       delete: (key) => bounded("delete", () => redis.delete(key)),
-      // The library swallows a failed revalidation; the log is the one trace of an entry that stays until its time runs out.
+      // The cleanup of expired tags (a scan of the hash) that the library awaits before the first read of the handler.
+      prepare: () => bounded("prepare", () => redis.prepare()),
+      // The library swallows a failed revalidation; the log is the one trace of an entry that stays until its time runs
+      // out. A revalidation that ran out of time goes on (its commands are written) and may still reach the cache.
       async revalidateTag(tag) {
         try {
           await bounded("revalidateTag", () => redis.revalidateTag(tag));
         } catch (error) {
           const reason = error instanceof Error ? error.message : "unknown error";
-          console.error(`The revalidation of the tag "${tag}" did not reach the shared cache (${reason}).`);
+          const outcome = reason.includes("did not answer within")
+            ? `did not finish within ${CACHE_TIMEOUT_MS} ms; its commands may still reach the shared cache`
+            : "did not reach the shared cache";
+          console.error(`The revalidation of the tag "${tag}" ${outcome} (${reason}).`);
           throw error;
         }
       },
@@ -87,8 +99,8 @@ export function createCacheHandlers({ env, phase, createClient = createRedisClie
 // Next.js may create the handler more than once in a process; the connection is made once.
 const HANDLERS = Symbol.for("shop.store.cacheHandlers");
 
-CacheHandler.onCreation(() => {
-  globalThis[HANDLERS] ??= { handlers: createCacheHandlers({ env: process.env, phase: process.env.NEXT_PHASE }) };
+CacheHandler.onCreation(({ buildId }) => {
+  globalThis[HANDLERS] ??= { handlers: createCacheHandlers({ env: process.env, phase: process.env.NEXT_PHASE, buildId }) };
   return globalThis[HANDLERS];
 });
 
