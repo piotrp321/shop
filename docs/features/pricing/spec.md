@@ -466,9 +466,8 @@ z tokenem realmu `shop`: 401):
 | `GET /api/v1/admin/categories` | pracownik z rolą personelu | 200 drzewo kategorii (`GetCategoryTree`) |
 
 - Uprawnienie do zmiany ceny sprawdza `PriceVoter` w `Pricing_Infrastructure` na podstawie ról
-  `AuthenticatedStaffMember`. `marketing`, `support` i `warehouse` dostają 403. Zmiany promocji: `PromotionVoter`
-  (`MANAGE_PROMOTIONS`: `admin`, `marketing`), sprawdzany przed treścią; odczyt promocji ma każdy pracownik z rolą personelu
-  (konto bez roli personelu dostaje 403 na każdej trasie panelu poza `/admin/me`).
+  `AuthenticatedStaffMember`. `marketing`, `support` i `warehouse` dostają 403. Odczyt i zmiany promocji: `PromotionVoter`
+  (`MANAGE_PROMOTIONS`: `admin`, `marketing`), sprawdzany przed treścią zmiany; pozostali pracownicy dostają 403.
 - 409 cen, promocji i kodów mają schemat `PricingConflictProblem`: `type` `…/price-locked-by-promotion`,
   `…/promotion-overlap` (z rozszerzeniem `conflictingVariantIds`, posortowanym), `…/promotion-not-editable`,
   `…/discount-code-taken` („Taki kod już istnieje.”), `…/discount-code-not-editable` („Tej zmiany nie można wprowadzić

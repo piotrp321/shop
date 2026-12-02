@@ -59,9 +59,8 @@ Założenia techniczne, zaakceptowane razem ze specyfikacją 2026-11-24:
 
 ## Poza zakresem
 
-- Aktualizacja obrazów usług innych niż Keycloak (D2): Postgres 18.6 → 18.7, Elasticsearch 9.4.0, imgproxy v3.31.1,
-  RabbitMQ 4.4.0, Garage v2.4.0, Mailpit v1.27.11. Pierwszy PR Dependabota dla compose pokaże je razem; przyjęcie to
-  osobna zmiana.
+- Aktualizacja obrazów usług innych niż Keycloak (D2): RabbitMQ 4.4.0 i Garage v2.4.0. Pierwszy PR Dependabota dla
+  compose pokaże je razem; przyjęcie to osobna zmiana.
 - Skan obrazów (Trivy), CodeQL, suma kontrolna instalatora k3s i przypięcie chartów platformy (pozostałe części SA-16
   i SA-38). Zgłoszone przez Trivy podatności warstw obrazu `nginx-unprivileged:1.30.6-alpine` zostają: tag jest
   bieżący, a przypięcie skrótem ich nie usuwa.

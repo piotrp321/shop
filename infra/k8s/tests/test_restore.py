@@ -175,8 +175,9 @@ class AccessTest(unittest.TestCase):
         )
         self.assertEqual([], by_container["redis"])
         self.assertEqual([("RABBITMQADMIN_PASSWORD", "shop-secrets", "RABBITMQ_DEFAULT_PASS")], by_container["rabbitmq"])
-        # The reindex is the command of the API, with the environment of the API.
-        self.assertEqual([("*", "shop-secrets", "*")], by_container["api"])
+        # The reindex is the command of the API, with the keys of the API (the whole set: tests/test_secrets.py).
+        self.assertIn(("SHOP_DB_PASSWORD", "shop-secrets", "SHOP_DB_PASSWORD"), by_container["api"])
+        self.assertNotIn("POSTGRES_PASSWORD", {key for _, _, key in by_container["api"]})
 
 
 if __name__ == "__main__":

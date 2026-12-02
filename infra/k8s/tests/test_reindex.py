@@ -101,7 +101,6 @@ class ReindexCronJobTest(unittest.TestCase):
             one = container(case)
             (migrate,) = containers(by_logical(case, "Job")["migrate"])
             self.assertEqual(env_of(migrate), env_of(one), case)
-            self.assertEqual(migrate["envFrom"], one["envFrom"], case)
             self.assertIn("ELASTICSEARCH_URL", env_of(one), case)
 
     def test_the_pod_has_no_token_of_the_kubernetes_api_and_no_init_container(self):

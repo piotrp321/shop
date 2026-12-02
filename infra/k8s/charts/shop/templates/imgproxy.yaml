@@ -33,7 +33,7 @@ env:
   # The images processed at once (the default is 2 x the CPUs it sees): up to 50 MP each in memory, so the limit of the pod holds this many.
   - name: IMGPROXY_WORKERS
     value: {{ .Values.imgproxy.workers | quote }}
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "imgproxy") | nindent 2 }}
 ports:
   - name: http
     containerPort: 8080
@@ -47,5 +47,5 @@ readinessProbe:
 {{ include "shop.service" (dict "root" . "name" "imgproxy" "ports" (list (dict "name" "http" "port" 8080))) }}
 ---
 {{ include "shop.deployment" (dict "root" . "name" "imgproxy" "wave" "1" "image" .Values.images.imgproxy
-  "initContainers" (include "shop.wait" (dict "root" . "name" "garage-init" "secret" true "script" (include "shop.imgproxy.checkBuckets" .)))
+  "initContainers" (include "shop.wait" (dict "root" . "name" "garage-init" "secret" "garage-buckets" "script" (include "shop.imgproxy.checkBuckets" .)))
   "container" (include "shop.imgproxy.container" .)) }}

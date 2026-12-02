@@ -61,6 +61,9 @@ PLANTED = {
     "a value after the name of a parameter in Postgres": ["v-pg-param-19", "v-pg-last-20"],
     "a value in the message of Doctrine": ["id-v-api-uuid-21", "v-api-real-23"],
     "a quote and a backslash in the value in the message of Doctrine": ["v-api-quote-22"],
+    # The key to a guest cart and a discount code in the route log of the API (SA-39): real lines of the stack.
+    "the id of a guest cart": ["7f3c2a10-5b6e-4d8f-9a1b-c2d3e4f5a601", "7f3c2a10-5b6e-4d8f-9a1b-c2d3e4f5a602"],
+    "a discount code in a query string": ["V-CODE-QUERY-24"],
 }
 # What is needed to diagnose and must stay: the level, the message, the channel, the code of the response.
 KEPT = {
@@ -74,6 +77,7 @@ KEPT = {
         r'ERROR:  null value in column \"name\" of relation \"customer\" violates not-null constraint',
         r'Doctrine\\DBAL\\Exception\\DriverException', '"datetime":"2026-11-28T10:00:03.123456+00:00"', '"uri":"/api/v1/orders?page=2&', '"channel":"cache"', "Redis is down",
         '"channel":"mailer"', '"message":"Request headers"', '"status_code":429', "failed: smtp://", '"channel":"http_client"', "Keycloak returned 400", "invalid_grant", "SQLSTATE[23505]",
+        '"route":"cart_guest_get"', '"_rate_limit_query":"discountCode"', "/api/v1/guest-carts/[REDACTED]/items", '"method":"POST"',
     ],
     "keycloak": ['WARN  [org.keycloak.events]', 'type="LOGIN_ERROR"', 'error="invalid_user_credentials"', 'clientId="store"', 'realmId="shop"',
                  'error="user_not_found"', 'INFO  [org.keycloak.events]', 'userId="5b0c6bb1-1111-2222-3333-444455556666"', 'type="LOGIN"'],

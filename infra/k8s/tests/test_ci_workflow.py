@@ -95,6 +95,17 @@ class CiWorkflow(unittest.TestCase):
     def test_a_missing_report_job_is_found(self):
         self.assertTrue(problems(self.changed(lambda w: w["jobs"].pop("ci-report"))))
 
+    def test_only_a_pull_request_into_develop_pulls_ci_images_from_the_registry(self):
+        # Any run of the repository can push a tag to the registry (security audit 2026-12-02, N2), so a run that main or a
+        # deployment depends on builds every image from the GitHub Actions cache; ghcr-image.sh pulls only with GHCR_PULL=true.
+        self.assertEqual(
+            "${{ github.event_name == 'pull_request' && github.base_ref == 'develop' }}", workflow["env"]["GHCR_PULL"]
+        )
+        for gate in ("demo-data.yml", "store-checks.yml", "deploy.yml"):
+            text = (RENDER / "workflows" / f"{gate}.json").read_text()
+            self.assertNotIn("GHCR_PULL", text, gate)
+            self.assertNotIn("ghcr-image.sh pull", text, gate)
+
 
 
 class Context(dict):

@@ -45,11 +45,34 @@ argocd.argoproj.io/sync-wave: {{ . | quote }}
 {{ toYaml (index .root.Values.resources .resources) }}
 {{- end }}
 
-{{/* The environment of the containers that read the secret (as env_file does in the compose file). */}}
-{{- define "shop.envFromSecret" -}}
-envFrom:
-  - secretRef:
-      name: {{ .Values.secrets.name }}
+{{/*
+The keys of the secret a container reads, as env entries (never envFrom): each container gets only the keys it uses
+(security audit 2026-12-02, SA-05). Parameters: root, set (a key of the table below).
+*/}}
+{{- define "shop.secretEnv" -}}
+{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "STORE_REVALIDATE_SECRET" "PAYMENT_DEMO_TRANSFER_API_KEY" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_API_KEY" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" -}}
+{{- $sets := dict
+  "api" $api
+  "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
+  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET")
+  "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
+  "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET")
+  "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
+  "postgres-setup" (list "EXPORTER_DB_PASSWORD")
+  "rabbitmq" (list "RABBITMQ_DEFAULT_PASS")
+  "garage" (list "GARAGE_RPC_SECRET" "GARAGE_ADMIN_TOKEN")
+  "garage-init" (list "GARAGE_RPC_SECRET" "GARAGE_ADMIN_TOKEN" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY")
+  "garage-buckets" (list "GARAGE_ADMIN_TOKEN" "GARAGE_ACCESS_KEY_ID")
+  "imgproxy" (list "IMGPROXY_KEY" "IMGPROXY_SALT" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY")
+  "varnish" (list "VARNISH_PURGE_SECRET")
+-}}
+{{- range $key := required (printf "unknown secret set %q" .set) (index $sets .set) }}
+- name: {{ $key }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $.root.Values.secrets.name }}
+      key: {{ $key }}
+{{- end }}
 {{- end }}
 
 {{/* MAILER_FROM. */}}
@@ -61,7 +84,7 @@ envFrom:
 An initContainer that waits until a shell condition holds. It is named wait-for-<name>, where <name> is the logical
 name of what it waits for: `make check` reads these names to verify that every dependency is in an earlier wave.
 Parameters: root, name, and check (a shell condition) or script (a shell function body that returns non-zero until
-ready); optional: secret (true: the container reads the secret). Every connection in a check has a timeout
+ready); optional: secret (the set of keys of the secret it reads, shop.secretEnv). Every connection in a check has a timeout
 (nc -w, wget -T): without one, the first attempt at a service whose pod is not there yet hangs for minutes.
 */}}
 {{- define "shop.wait" -}}
@@ -82,7 +105,8 @@ ready); optional: secret (true: the container reads the secret). Every connectio
         sleep 2
       done
   {{- if .secret }}
-  {{- include "shop.envFromSecret" .root | nindent 2 }}
+  env:
+    {{- include "shop.secretEnv" (dict "root" .root "set" .secret) | nindent 4 }}
   {{- end }}
   resources:
     {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}

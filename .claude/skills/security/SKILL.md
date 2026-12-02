@@ -108,10 +108,13 @@ operacji pytaj o każdą z tych dróg:
 ## Sekrety i dane osobowe
 
 - Sekrety: w compose `infra/scripts/init-env.sh` i `.env.local`, w klastrze Sealed Secrets; reguły: główny `CLAUDE.md`,
-  „Serwer, GitHub i bezpieczeństwo agentów” i „Kontrakt API, obrazy, skala” (klucz imgproxy tylko w API). Nie zakładaj
-  izolacji między podami: kontenery czytające sekrety dostają cały Secret (`shop.envFromSecret` w
-  `infra/k8s/charts/shop/templates/_helpers.tpl`), a Elasticsearch działa bez uwierzytelnienia (SA-05, SA-06). Kod nie
-  może polegać na tym, że inny pod „nie zna” sekretu.
+  „Serwer, GitHub i bezpieczeństwo agentów” i „Kontrakt API, obrazy, skala” (klucz imgproxy tylko w API). W klastrze
+  każdy kontener dostaje tylko klucze sekretu, których używa (zestawy `shop.secretEnv` w
+  `infra/k8s/charts/shop/templates/_helpers.tpl`, test `infra/k8s/tests/test_secrets.py`; SA-05): nowy klucz dopisujesz
+  do zestawu kontenera, który go czyta. Zestaw `api` (API, workery i ich Joby) jest wspólny, więc kod API nie może
+  polegać na tym, że inny jego proces „nie zna” sekretu. Postgres, Redis, Elasticsearch, RabbitMQ, Garage i Mailpit
+  przyjmują połączenia tylko od podów z listy w `templates/network-policies.yaml` (SA-06); Redis i Elasticsearch nadal
+  działają bez uwierzytelnienia, więc każdy pod z tej listy ma do nich pełny dostęp.
 - Fronty są publiczne: `/config.js` panelu, DSN Sentry i bundle widzi każdy. Tokeny sklepu są tylko w sesji w Redisie,
   panelu tylko w pamięci (sekcje „Logowanie” obu aplikacji). Sekret w `NEXT_PUBLIC_*` albo `VITE_*` to wyciek.
 - Wartości z `STORE_SESSION_SECRET`: `apps/store/CLAUDE.md`, „Logowanie”. `signValue` podpisuje pięć rodzajów

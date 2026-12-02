@@ -15,7 +15,8 @@ args:
 ports:
   - name: postgres
     containerPort: 5432
-{{ include "shop.envFromSecret" . }}
+env:
+  {{- include "shop.secretEnv" (dict "root" . "set" "postgres") | nindent 2 }}
 volumeMounts:
   - name: data
     mountPath: /var/lib/postgresql
