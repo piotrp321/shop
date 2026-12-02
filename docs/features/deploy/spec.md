@@ -106,7 +106,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP. Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP i przepływ logowania
+  realmu `backoffice` z `keycloak.backofficeOtp`. Nie usuwa użytkowników, haseł ani zasobów. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
@@ -126,7 +127,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili) |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) to tryb wyłącznie na czas testów i pomiarów, domyślny i docelowy jest `required` |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -443,12 +444,12 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod CronJoba, np. `backup-work`), inny `Pending` w toku.
-  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `restore`, `backups`,
+  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
     trzyma się w katalogach udostępnionych Dockerowi. Cel zapisuje bezwzględną ścieżkę w rejestrze
     `~/.local/state/shop-ops/kube-dirs`.
-    `kubeconfig`, `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają bez zmian (kod różny od 0, komunikat po angielsku: zatrzymaj AO albo
+    `kubeconfig`, `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open` i `reindex` odmawiają bez zmian (kod różny od 0, komunikat po angielsku: zatrzymaj AO albo
     poczekaj na koniec przebiegu), gdy działa AO albo jego wykonawca (`scripts/ao-guard.sh`, wołany w Makefile, nie w
     skryptach, więc test dymny działa jak dotąd); błąd listy procesów jest odmową.
   - `status`: stan aplikacji Argo, podów i Jobów (tylko odczyt).

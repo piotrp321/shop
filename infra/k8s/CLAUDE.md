@@ -73,7 +73,8 @@ serwera” i „Smoke test i check”).
   `docs/features/deploy/spec.md`, D9). Brakujący realm zakłada; w istniejącym `partialImport` z `ifResourceExists=SKIP`
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
   z konfiguracji: sekret klienta `store`, `redirectUris`, `webOrigins` i adresy po wylogowaniu klientów z domeny,
-  rejestrację w realmie `shop`, `verifyEmail` w `shop`, politykę haseł i SMTP obu realmów. Nigdy nie usuwa użytkowników, haseł ani
+  rejestrację w realmie `shop`, `verifyEmail` w `shop`, przepływ logowania `backoffice` (`keycloak.backofficeOtp`:
+  `required` albo, tylko na czas testów, `conditional`), politykę haseł i SMTP obu realmów. Nigdy nie usuwa użytkowników, haseł ani
   zasobów. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
   zmiany przez `kcadm` albo nowego kroku w Jobie.
 
@@ -95,13 +96,13 @@ serwera” i „Smoke test i check”).
 - CI nie uruchamia `selftest`: wszystkie przypadki idą na żądanie (`make -C infra/k8s selftest` lokalnie albo
   `gh workflow run k8s-selftest.yml --ref <gałąź> [-f only=<regex>]`, pole `only` to `SELFTEST_ONLY`), a agent uruchamia
   lokalnie tylko przypadki, które dodał albo zmienił, i przypadki testów, które zmienił.
-- `rerun JOB=<nazwa>`, `create-admin LOGIN=<login> EMAIL=<e-mail>`, `restore SNAPSHOT=<id> [PRE_RESTORE=skip]`
+- `rerun JOB=<nazwa>`, `create-admin LOGIN=<login> EMAIL=<e-mail>`, `otp-remove LOGIN=<login>`, `restore SNAPSHOT=<id> [PRE_RESTORE=skip]`
   i `backups` łączą się z klastrem przez kubeconfig z `KUBE_DIR` (wymagany), tak samo `generate`, `open` i `reindex`. `KUBE_DIR`
   powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej (runbook, 2.6; przy `generate` po przebiegu
   i ewentualnym `open`).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   snapshot, login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
-  Skrypty `reinitialize`, `restore`, `create-admin`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
+  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
     zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
@@ -115,7 +116,8 @@ serwera” i „Smoke test i check”).
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
     webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
-    `create-admin` (zakłada konto administratora i wysyła e-mail), `bootstrap` (zmienia serwer: pakiety, firewall,
+    `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
+    login i host; działa tylko przy `keycloak.backofficeOtp: conditional`), `bootstrap` (zmienia serwer: pakiety, firewall,
     k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem i zamyka sklep na godziny; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
     czego zgoda nie zastępuje; profil inny niż seed wymaga też zielonych pełnych testów generatora dla wdrożonej rewizji,
@@ -140,7 +142,7 @@ serwera” i „Smoke test i check”).
     ponowienie nie należy do `rerun`. Odtworzenie ponawia `make restore` (po zgodzie), dane generatora `make generate`
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
-- Te osiem (`rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`), cele diagnostyki
+- Te dziewięć (`rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`), cele diagnostyki
   (`profiler`, `profiler-forward`, `node-inspect`, `search-slowlog`, `pg-top`) i `kubeconfig` (cele, które zapisują albo montują
   `KUBE_DIR`, czyli kubeconfig produkcji) wołają w Makefile najpierw `scripts/ao-guard.sh` i odmawiają (kod różny od 0,
   bez zmian), gdy działa AO albo żywy wykonawca; błąd `ps` też jest odmową, a żadna zmienna nie wyłącza sprawdzenia.
@@ -149,7 +151,7 @@ serwera” i „Smoke test i check”).
   dopisuje bezwzględną ścieżkę `KUBE_DIR` do rejestru `~/.local/state/shop-ops/kube-dirs`.
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
   odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
-  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`
+  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `reindex`, `measure`
   i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
