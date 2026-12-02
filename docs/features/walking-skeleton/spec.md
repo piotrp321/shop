@@ -167,7 +167,7 @@ są placeholderami podstawianymi przez Keycloak z env.
 | Rejestracja | włączona, login e-mailem, weryfikacja e-mail wymagana; formularz bez hasła (e-mail, imię, nazwisko), hasło klient ustawia po otwarciu linku z e-maila weryfikacyjnego i dopiero wtedy jest zalogowany | wyłączona |
 | Reset hasła | włączony | wyłączony |
 | SMTP | `mailpit:1025`, nadawca `sklep@example.com` | brak |
-| 2FA | brak | własny browser flow z formularzem OTP jako krok wymaganym; polityka TOTP: SHA1, 6 cyfr, 30 s; nowe konto dostaje wymaganą akcję `CONFIGURE_TOTP`; przełącznik `BACKOFFICE_BROWSER_FLOW` przy imporcie realmu (`browser`: TOTP tylko od konta, które je ma) jest tylko na czas testów |
+| 2FA | brak | własny browser flow z formularzem OTP jako krok wymaganym; polityka TOTP: SHA1, 6 cyfr, 30 s; nowe konto dostaje wymaganą akcję `CONFIGURE_TOTP`; przełączniki przy imporcie realmu, `BACKOFFICE_BROWSER_FLOW` (`browser`: TOTP tylko od konta, które je ma) i `BACKOFFICE_OTP_REQUIREMENT` (`DISABLED`: bez TOTP dla nikogo), są tylko na czas testów |
 | Sesja SSO | bezczynność 30 min; z „zapamiętaj mnie” bezczynność 30 dni | bezczynność 15 min, maksymalnie 8 h |
 | Brute force detection | włączone | włączone |
 | Role | brak | role realmu `admin`, `support`, `warehouse`, `marketing` |
