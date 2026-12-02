@@ -74,7 +74,7 @@ serwera” i „Smoke test i check”).
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
   z konfiguracji: sekret klienta `store`, `redirectUris`, `webOrigins` i adresy po wylogowaniu klientów z domeny,
   rejestrację w realmie `shop`, `verifyEmail` w `shop`, przepływ logowania `backoffice` (`keycloak.backofficeOtp`:
-  `required` albo, tylko na czas testów, `conditional`), politykę haseł i SMTP obu realmów. Nigdy nie usuwa użytkowników, haseł ani
+  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów. Nigdy nie usuwa użytkowników, haseł ani
   zasobów. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
   zmiany przez `kcadm` albo nowego kroku w Jobie.
 
@@ -117,7 +117,7 @@ serwera” i „Smoke test i check”).
     webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
-    login i host; działa tylko przy `keycloak.backofficeOtp: conditional`), `bootstrap` (zmienia serwer: pakiety, firewall,
+    login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
     k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem i zamyka sklep na godziny; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
     czego zgoda nie zastępuje; profil inny niż seed wymaga też zielonych pełnych testów generatora dla wdrożonej rewizji,

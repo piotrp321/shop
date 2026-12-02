@@ -14,8 +14,10 @@ HOST_SCRIPT = REPO / "infra/k8s/scripts/otp-remove.sh"
 KEYCLOAK_SCRIPT = REPO / "infra/k8s/scripts/otp-remove-keycloak.sh"
 ADMIN_PASSWORD = "bootstrap-admin-password-123"
 
-# Stub of kcadm.sh: one line per call in $STUB_LOG; answers the login flow of the realm (STUB_FLOW), the search for the
-# user (STUB_USER_ID), the credentials of the user (STUB_CREDENTIALS, lines id,type) and fails on STUB_FAIL.
+# Stub of kcadm.sh: one line per call in $STUB_LOG; answers the login flow of the realm (STUB_FLOW), the requirement of
+# the OTP form of browser-otp (STUB_OTP_FORM), the search for the user (STUB_USER_ID), the required actions of the user
+# (STUB_ACTIONS, comma-separated like the csv of kcadm), the credentials of the user (STUB_CREDENTIALS, lines id,type) and
+# fails on STUB_FAIL.
 KCADM = r"""#!/bin/sh
 echo "$*" >> "$STUB_LOG"
 [ "$1 $2" != "config credentials" ] || printf '%s' "${KC_CLI_PASSWORD:-}" > "$STUB_DIR/login"
@@ -26,6 +28,11 @@ case "$1 $2" in
   "get realms/backoffice") echo "${STUB_FLOW-browser}" ;;
   "get users") [ -z "${STUB_USER_ID:-}" ] || echo "$STUB_USER_ID" ;;
   "get users/"*"/credentials") printf '%s' "${STUB_CREDENTIALS:-}" ;;
+  "get users/"*) echo "${STUB_ACTIONS:-}" ;;
+  "get authentication/flows/browser-otp/executions")
+    printf 'auth-cookie,ALTERNATIVE\n,ALTERNATIVE\n'
+    [ -z "${STUB_OTP_FORM:-}" ] || echo "auth-otp-form,$STUB_OTP_FORM"
+    echo "auth-username-password-form,REQUIRED" ;;
 esac
 """
 
@@ -78,13 +85,39 @@ class OtpRemoveInKeycloakTest(unittest.TestCase):
         self.assertIn("has no OTP", result.stdout)
 
     def test_a_realm_that_requires_totp_is_refused_before_anything_else(self):
-        for flow in ("browser-otp", "", "browser x"):
-            result, calls, _ = self.run_script("jan", STUB_FLOW=flow, STUB_CREDENTIALS="c-otp,otp\n")
-            self.assertEqual(4, result.returncode, flow)
-            self.assertEqual([], self.changes(calls), flow)
-            self.assertFalse([call for call in calls if call.startswith("get users")], flow)
-            self.assertIn("keycloak.backofficeOtp: conditional", result.stderr, flow)
-            self.assertIn("nothing changed", result.stderr, flow)
+        for flow, otp_form in (("browser-otp", "REQUIRED"), ("browser-otp", ""), ("browser-otp", "CONDITIONAL"),
+                               ("", "DISABLED"), ("browser x", "DISABLED"), ("other", "DISABLED")):
+            case = f"{flow} {otp_form}"
+            result, calls, _ = self.run_script("jan", STUB_FLOW=flow, STUB_OTP_FORM=otp_form, STUB_CREDENTIALS="c-otp,otp\n",
+                                               STUB_ACTIONS="CONFIGURE_TOTP")
+            self.assertEqual(4, result.returncode, case)
+            self.assertEqual([], self.changes(calls), case)
+            self.assertFalse([call for call in calls if call.startswith("get users")], case)
+            self.assertIn("keycloak.backofficeOtp: conditional or off", result.stderr, case)
+            self.assertIn("nothing changed", result.stderr, case)
+
+    def test_the_mode_off_is_allowed_too(self):
+        result, calls, _ = self.run_script("jan", STUB_FLOW="browser-otp", STUB_OTP_FORM="DISABLED", STUB_CREDENTIALS="c-otp,otp\n")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual(["delete users/id-jan/credentials/c-otp -r backoffice"], [" ".join(c.split()[:4]) for c in self.changes(calls)])
+
+    def test_the_pending_configure_totp_is_removed_and_the_other_actions_stay(self):
+        for actions, kept in (("UPDATE_PROFILE,CONFIGURE_TOTP,VERIFY_EMAIL", '["UPDATE_PROFILE","VERIFY_EMAIL"]'),
+                              ("CONFIGURE_TOTP", "[]"), ("CONFIGURE_TOTP,UPDATE_PASSWORD", '["UPDATE_PASSWORD"]')):
+            for flow, otp_form in (("browser", ""), ("browser-otp", "DISABLED")):
+                result, calls, _ = self.run_script("jan", STUB_FLOW=flow, STUB_OTP_FORM=otp_form, STUB_ACTIONS=actions)
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual([f"update users/id-jan -r backoffice --merge -s requiredActions={kept}"],
+                                 [" ".join(c.split()[:7]) for c in self.changes(calls)], actions)
+                self.assertIn("removed the pending action CONFIGURE_TOTP", result.stdout)
+                self.assertIn("logs in with the password only", result.stdout)
+                self.assertNotIn("nothing changed", result.stdout)
+
+    def test_other_pending_actions_without_configure_totp_are_not_touched(self):
+        result, calls, _ = self.run_script("jan", STUB_ACTIONS="UPDATE_PROFILE,VERIFY_EMAIL", STUB_CREDENTIALS="c-otp,otp\n")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertFalse([call for call in self.changes(calls) if call.startswith("update")])
+        self.assertNotIn("pending", result.stdout)
 
     def test_no_such_user_changes_nothing(self):
         result, calls, _ = self.run_script("jan", STUB_USER_ID="", STUB_CREDENTIALS="c-otp,otp\n")
@@ -93,10 +126,12 @@ class OtpRemoveInKeycloakTest(unittest.TestCase):
         self.assertIn("no user jan", result.stderr)
 
     def test_a_failure_of_kcadm_stops_it_with_an_error(self):
-        for failing, changed in (("config credentials", 0), ("get realms", 0), ("get users", 0), ("credentials/c-otp1", 1)):
-            result, calls, _ = self.run_script("jan", STUB_FAIL=failing, STUB_CREDENTIALS="c-otp1,otp\nc-otp2,otp\n")
+        for failing, changed in (("config credentials", 0), ("get realms", 0), ("get authentication", 0), ("get users", 0),
+                                 ("update users", 1), ("credentials/c-otp1", 2)):
+            result, calls, _ = self.run_script("jan", STUB_FAIL=failing, STUB_FLOW="browser-otp", STUB_OTP_FORM="DISABLED",
+                                               STUB_ACTIONS="CONFIGURE_TOTP", STUB_CREDENTIALS="c-otp1,otp\nc-otp2,otp\n")
             self.assertNotEqual(0, result.returncode, failing)
-            self.assertNotIn("removed", result.stdout, failing)
+            self.assertNotIn("OTP credential(s)", result.stdout, failing)
             self.assertEqual(changed, len(self.changes(calls)), failing)
         result, _, _ = self.run_script("jan", STUB_FAIL="credentials/c-otp2", STUB_CREDENTIALS="c-otp1,otp\nc-otp2,otp\n")
         self.assertEqual(1, result.returncode)
@@ -150,7 +185,7 @@ class OtpRemoveTest(unittest.TestCase):
     def test_it_says_what_it_will_do_before_it_asks(self):
         result, _, _ = self.run_script("jan", answer="nie\n")
         before = result.stdout.split("type tak")[0]
-        for part in ("jan", "backoffice", "OTP", "conditional", "required", "shop"):
+        for part in ("jan", "backoffice", "OTP", "CONFIGURE_TOTP", "conditional", "off", "required", "shop"):
             self.assertIn(part, before)
 
     def test_without_the_word_tak_nothing_runs(self):

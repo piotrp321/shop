@@ -1,11 +1,12 @@
 #!/bin/sh
 # The part of `make -C infra/k8s otp-remove` that runs in the Keycloak container (otp-remove.sh pipes it to
 # `kubectl exec ... sh -s`), with the kcadm of the image and the password of the administrator from the environment of
-# the container (KC_CLI_PASSWORD, never an argument). Removes the OTP credentials of the user <login> of the realm
-# backoffice, so that the account logs in with the password only, which the realm allows only with the login flow of
-# keycloak.backofficeOtp=conditional (the built-in flow browser). With any other flow it refuses: there the account
-# would be made to set up TOTP again at the next login, which is also how TOTP comes back (keycloak.backofficeOtp:
-# required). Prints no secret.
+# the container (KC_CLI_PASSWORD, never an argument). Removes the pending action CONFIGURE_TOTP (other required actions
+# stay) and the OTP credentials of the user <login> of the realm backoffice, so that the account logs in with the password
+# only. It works only when the realm does not require TOTP: keycloak.backofficeOtp=conditional (the login flow is the
+# built-in browser) or off (the OTP form of browser-otp is disabled). Otherwise it refuses: there the account would be
+# made to set up TOTP again at the next login, which is also how TOTP comes back (keycloak.backofficeOtp: required).
+# Prints no secret.
 #
 # Usage: otp-remove-keycloak.sh <login>
 # Exit codes: 0 removed (or the account had no OTP); 2 bad arguments; 3 no such user; 4 the realm requires TOTP
@@ -33,9 +34,14 @@ KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" kc config credentials --server "$
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" >/dev/null
 
 flow="$(kc get "realms/$realm" --fields browserFlow --format csv --noquotes)"
-if [ "$flow" != browser ]; then
+otp_form=""
+if [ "$flow" = browser-otp ]; then
+  otp_form="$(kc get authentication/flows/browser-otp/executions -r "$realm" --fields providerId,requirement --format csv \
+    --noquotes | sed -n 's/^auth-otp-form,//p')"
+fi
+if [ "$flow" != browser ] && [ "$otp_form" != DISABLED ]; then
   echo "otp-remove: the realm $realm requires TOTP from every account (login flow '$flow'): nothing changed." >&2
-  echo "otp-remove: set keycloak.backofficeOtp: conditional in the values of the chart and deploy first." >&2
+  echo "otp-remove: set keycloak.backofficeOtp: conditional or off in the values of the chart and deploy first." >&2
   exit 4
 fi
 
@@ -43,6 +49,22 @@ id="$(kc get users -r "$realm" -q "username=$login" -q exact=true --fields id --
 if [ -z "$id" ]; then
   echo "otp-remove: no user $login in the realm $realm: nothing changed" >&2
   exit 3
+fi
+
+# The pending CONFIGURE_TOTP would ask for TOTP at the next login in any flow; the other actions are kept.
+actions="$(kc get "users/$id" -r "$realm" --fields requiredActions --format csv --noquotes)"
+kept=""
+pending=0
+for action in $(printf '%s' "$actions" | tr ',' ' '); do
+  if [ "$action" = CONFIGURE_TOTP ]; then
+    pending=1
+  else
+    kept="$kept${kept:+,}\"$action\""
+  fi
+done
+if [ "$pending" -eq 1 ]; then
+  kc update "users/$id" -r "$realm" --merge -s "requiredActions=[$kept]"
+  echo "otp-remove: removed the pending action CONFIGURE_TOTP of the user $login"
 fi
 
 credentials="$(kc get "users/$id/credentials" -r "$realm" --fields id,type --format csv --noquotes)"
@@ -56,8 +78,10 @@ for line in $credentials; do
   removed=$((removed + 1))
 done
 
-if [ "$removed" -eq 0 ]; then
+if [ "$removed" -eq 0 ] && [ "$pending" -eq 0 ]; then
   echo "otp-remove: the user $login has no OTP: nothing changed"
+elif [ "$removed" -eq 0 ]; then
+  echo "otp-remove: the user $login has no OTP credential: the account logs in with the password only"
 else
   echo "otp-remove: removed $removed OTP credential(s) of the user $login: the account logs in with the password only"
 fi
