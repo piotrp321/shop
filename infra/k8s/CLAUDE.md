@@ -84,7 +84,9 @@ serwera” i „Smoke test i check”).
   jest przy celu. Testy i pomiary bez serwera: `check`, `selftest`, `smoke`, `monitoring-smoke` (poza `check` i CI)
   i `load LOAD_OUT=<katalog poza repo>`. `measure` mierzy ścieżkę katalogu wdrożonego sklepu z Joba w klastrze (GET,
   `load/baseline.py`; sklep może zostać zamknięty): agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację
-  i host; niczego nie zmienia w danych, konfiguracji ani limitach, a Job i ConfigMap usuwa po sobie. Etap `k6` przyjmuje tylko
+  i host; niczego nie zmienia w danych, konfiguracji ani limitach poza zapisami etapu `shop` (spoza domyślnych), po którym
+  osobny Job z obrazem API sprawdza W13 bez zapisu danych (`demo-data:verify` i `app:messaging:check`; naruszenie albo
+  sprawdzenie, które nie przeszło, to kod 1, nie wynik), a Joby i ConfigMapy usuwa po sobie. Etap `k6` przyjmuje tylko
   scenariusze odczytu (`home`, `category`, `product`, `search`; walidacja przed utworzeniem czegokolwiek), wynik jest
   kompletny dopiero z markerem `##DONE`, bez `##FAILED` i z całym wynikiem każdego zamówionego etapu (wyniki pochodzą z całego
   logu Joba skopiowanego z poda; `kubectl logs` po rotacji kubeleta ma tylko koniec logu i jest jedynie awaryjny), a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.
