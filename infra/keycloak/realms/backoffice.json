@@ -64,7 +64,7 @@
         {
           "authenticator": "auth-otp-form",
           "authenticatorFlow": false,
-          "requirement": "REQUIRED",
+          "requirement": "${BACKOFFICE_OTP_REQUIREMENT}",
           "priority": 20,
           "userSetupAllowed": false
         }

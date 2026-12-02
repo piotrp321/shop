@@ -1,5 +1,6 @@
 #!/bin/sh
-# Merges one pull request into main although its required checks (`checks`, `e2e`) are not green. Only the workflow
+# Merges one pull request into main or develop although its required checks are not green (main: `checks` and `e2e`,
+# develop: `quick`). Only the workflow
 # .github/workflows/merge-override.yml runs it, and its job `merge` waits for the user's approval in the environment
 # `merge-override` (docs/features/agent-security/spec.md, R8). The script never checks out or runs code of the pull
 # request: it only talks to the API of GitHub.
@@ -8,17 +9,22 @@
 #   validate   checks the request and prints what would be merged; changes nothing. Refuses a pull request whose
 #              required checks are green: that one is merged the usual way.
 #   merge      checks the request again (the pull request may have changed while the run waited for the approval),
-#              then squash-merges it pinned to the given head commit, deletes its branch and leaves a comment.
+#              then merges it pinned to the given head commit, deletes its branch and leaves a comment. A promotion
+#              candidate (promote/* into main) and a synchronisation (sync/* into develop) get a merge commit, as their
+#              usual merge (docs/features/ci/spec.md); every other pull request is squashed.
 # Environment:
 #   PR                  the number of the pull request
 #   SHA                 its head commit, the full SHA (40 hex); a push after the request makes the merge fail
+#   BASE                main or develop: the branch the user asks to merge into (the run title names it); a pull
+#                       request into another branch, or retargeted after the request, is refused
 #   REASON              why the checks are skipped: one line of text without control characters, at most 1000 bytes.
 #                       It goes into the summary and the comment with its markdown escaped, like the title of the pull
 #                       request, so neither can draw a heading, a link or a mention the user did not write.
 #   GITHUB_REPOSITORY   owner/name
 #   GH_TOKEN            the token for reading (the job's GITHUB_TOKEN)
-#   MERGE_TOKEN         merge only: the installation token of the GitHub App that is the bypass actor of the ruleset
-#                       main-merge; the merge, the branch deletion and the comment use it, nothing else does
+#   MERGE_TOKEN         merge only: the installation token of the GitHub App that is the bypass actor of the rulesets
+#                       main-merge and develop-merge; the merge, the branch deletion and the comment use it, nothing
+#                       else does
 #   RUN_URL             merge only: the link of the workflow run, for the comment
 #   GITHUB_STEP_SUMMARY optional: the file of the run summary
 # Exit status: 0 done, 1 the request is refused (state of the pull request, another head commit, green checks),
@@ -66,6 +72,12 @@ if [ "$controls" -ne 0 ] || printf '%s' "$reason" | LC_ALL=C grep -q "$(printf '
     usage "reason must be one line without control characters"
 fi
 [ "$(printf '%s' "$reason" | wc -c | tr -d ' ')" -le 1000 ] || usage "reason must be at most 1000 bytes"
+want="${BASE:-}"
+case "$want" in
+    main) required="checks e2e" ;;
+    develop) required="quick" ;;
+    *) usage "base must be main or develop: '$want'" ;;
+esac
 [ -n "$repo" ] || usage "GITHUB_REPOSITORY is not set"
 if [ "$mode" = merge ]; then
     [ -n "${MERGE_TOKEN:-}" ] || usage "MERGE_TOKEN is not set (the token of the GitHub App)"
@@ -88,13 +100,16 @@ EOF
 
 [ "$state" = OPEN ] || refuse "pull request #$pr is $state, not open"
 [ "$draft" = false ] || refuse "pull request #$pr is a draft"
-[ "$base" = main ] || refuse "pull request #$pr targets $base, not main"
+[ "$base" = "$want" ] || refuse "pull request #$pr targets $base, not $want"
 [ "$fork" = false ] || refuse "pull request #$pr comes from a fork"
 [ "$head" = "$sha" ] || refuse "pull request #$pr: head is $head, not $sha (pushed after the request?)"
 
-# The check runs of the head commit named like the required checks: name, status, conclusion.
+# The check runs of the head commit named like the required checks: name, status, conclusion. The filter is built from
+# the fixed names above, never from an input.
+select=""
+for name in $required; do select="${select:+$select or }.name == \"$name\""; done
 runs="$(gh api "repos/$repo/commits/$sha/check-runs?per_page=100" --paginate \
-    -q '.check_runs[] | select(.name == "checks" or .name == "e2e") | [.name, .status, (.conclusion // "none")] | @tsv' 2> "$work/err")" \
+    -q ".check_runs[] | select($select) | [.name, .status, (.conclusion // \"none\")] | @tsv" 2> "$work/err")" \
     || broken "cannot read the check runs of $sha: $(cat "$work/err")"
 
 # check_state <name>: success when every run of that name passed for GitHub (success, skipped, neutral), missing
@@ -106,36 +121,42 @@ check_state() {
         !bad && $3 != "success" && $3 != "skipped" && $3 != "neutral" { bad = ($2 == "completed") ? $3 : $2 }
         END { if (!seen) print "missing"; else if (bad) print bad; else print "success" }'
 }
-checks="$(check_state checks)"
-e2e="$(check_state e2e)"
-
-say "pull request #$pr by $author: $title"
+say "pull request #$pr by $author into $base: $title"
 say "head commit: $sha, branch: $branch"
-say "checks: $checks"
-say "e2e: $e2e"
+green=true
+states=""
+for name in $required; do
+    state="$(check_state "$name")"
+    say "$name: $state"
+    [ "$state" = success ] || green=false
+    states="${states:+$states, }\`$name\`: $state"
+done
+
+case "$want:$branch" in
+    main:promote/*|develop:sync/*) method=merge ;;
+    *) method=squash ;;
+esac
 
 if [ "$mode" = validate ]; then
-    if [ "$checks" = success ] && [ "$e2e" = success ]; then
-        refuse "the required checks of pull request #$pr are green: merge it the usual way"
-    fi
-    summary "### Merge override of #$pr"
+    [ "$green" = false ] || refuse "the required checks of pull request #$pr are green: merge it the usual way"
+    summary "### Merge override of #$pr into $want"
     summary ""
-    summary "Approving the job \`merge\` squash-merges this pull request into main without green required checks."
+    summary "Approving the job \`merge\` merges this pull request into $want ($method) without green required checks."
     summary ""
     summary "- Pull request: https://github.com/$repo/pull/$pr by $(md "$author")"
     summary "- Title: $(md "$title")"
     summary "- Head commit: \`$sha\`"
-    summary "- Required checks: \`checks\`: $checks, \`e2e\`: $e2e"
+    summary "- Required checks: $states"
     summary "- Reason: $(md "$reason")"
     exit 0
 fi
 
-GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method=squash -f sha="$sha" > "$work/out" 2> "$work/err" \
+GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/$repo/pulls/$pr/merge" -f merge_method="$method" -f sha="$sha" > "$work/out" 2> "$work/err" \
     || broken "pull request #$pr is NOT merged, GitHub refused: $(cat "$work/out" "$work/err")"
-say "merge-override: merged pull request #$pr at $sha"
+say "merge-override: merged pull request #$pr into $want at $sha ($method)"
 summary "### Merge override of #$pr: merged"
 summary ""
-summary "Pull request #$pr is merged into main at \`$sha\` (\`checks\`: $checks, \`e2e\`: $e2e)."
+summary "Pull request #$pr is merged into $want at \`$sha\` ($method; $states)."
 summary ""
 summary "- Reason: $(md "$reason")"
 
@@ -148,7 +169,8 @@ fi
     echo
     echo "- Przebieg: ${RUN_URL:-brak}"
     echo "- Commit PR: \`$sha\`"
-    echo "- Stan wymaganych checków w chwili merge'a: \`checks\`: $checks, \`e2e\`: $e2e"
+    echo "- Gałąź docelowa: \`$want\`"
+    echo "- Stan wymaganych checków w chwili merge'a: $states"
     say "- Powód: $(md "$reason")"
 } > "$work/comment"
 if ! GH_TOKEN="$MERGE_TOKEN" gh pr comment "$pr" --repo "$repo" --body-file "$work/comment" > /dev/null 2> "$work/err"; then
