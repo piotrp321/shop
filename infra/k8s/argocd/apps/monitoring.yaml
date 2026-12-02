@@ -262,6 +262,21 @@ spec:
                 replace    = "[REDACTED]"
               }
 
+              // The id of a guest cart (the key to the cart, SA-39) in a path and under its key, and a discount code in a query
+              // string: the route log of the API has both (route_parameters, request_uri).
+              stage.replace {
+                expression = `/guest-carts/([^/?#\s"\\]+)`
+                replace    = "[REDACTED]"
+              }
+              stage.replace {
+                expression = `"cartId"\s*:\s*"((?:[^"\\]|\\.)*)"`
+                replace    = "[REDACTED]"
+              }
+              stage.replace {
+                expression = `(?i)[?&]discountCode=([^&#\s"\\]+)`
+                replace    = "[REDACTED]"
+              }
+
               // E-mail addresses, also with the @ written as %40 in a URL.
               stage.replace {
                 expression = `([^\s"'<>(),;:\[\]\\=@/%&?]+@[^\s"'<>(),;\[\]\\@/:]+\.[^\s"'<>(),;\[\]\\@/:.&?]{2,})`

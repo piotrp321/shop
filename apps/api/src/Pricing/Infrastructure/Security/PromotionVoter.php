@@ -10,8 +10,8 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * An administrator and marketing plan, change and delete promotions (Q1); reading them needs any staff role (the firewall
- * of the panel). Decided on the staff roles of the backoffice token, through the security contract of Backoffice.
+ * Only an administrator and marketing read, plan, change and delete promotions (Q1): the promotions are not data of the
+ * other staff roles (SA-32). Decided on the staff roles of the backoffice token, through the security contract of Backoffice.
  *
  * @extends Voter<string, null>
  */

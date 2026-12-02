@@ -20,6 +20,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\IsGranted;
 use Symfony\Component\Validator\ConstraintViolation;
 use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
@@ -39,7 +40,7 @@ final class ListDiscountCodesController
         operationId: 'listDiscountCodes',
         summary: 'Discount code list',
         description: 'A page of the discount codes, newest first (then by id), with the status at the time of the server and the '
-            .'number of active usages. Every staff member may read it. Page with the opaque `next` cursor as `after`, with the same '
+            .'number of active usages. Only an administrator and marketing may read it. Page with the opaque `next` cursor as `after`, with the same '
             .'filters; the first page (without `after`) also has the `total` of the matching codes, counted up to 10 000.',
         tags: ['Pricing'],
         parameters: [
@@ -52,9 +53,11 @@ final class ListDiscountCodesController
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: DiscountCodeListResponse::class))),
             new OA\Response(response: 400, description: 'Invalid query parameters or paging cursor (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
             new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new OA\Response(response: 403, description: 'The staff member may not read discount codes (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
             new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
         ],
     )]
+    #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]
     public function __invoke(#[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] DiscountCodeListQuery $query = new DiscountCodeListQuery()): JsonResponse
     {
         $status = $query->statusFilter();

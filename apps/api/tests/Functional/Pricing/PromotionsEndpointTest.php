@@ -115,11 +115,17 @@ final class PromotionsEndpointTest extends WebTestCase
      * @param list<string> $roles
      */
     #[DataProvider('readersAndOthers')]
-    public function testOtherStaffMayNotChangePromotionsAndAreAskedBeforeTheBody(array $roles): void
+    public function testOtherStaffMayNeitherReadNorChangePromotionsAndAreAskedBeforeTheBody(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
         $token = TestTokenFactory::staff($roles);
 
+        $this->request('GET', '/api/v1/admin/promotions', null, $token);
+        $this->assertProblem(403);
+        $this->request('GET', '/api/v1/admin/promotions/'.$id, null, $token);
+        $this->assertProblem(403);
+        $this->request('GET', '/api/v1/admin/promotions/'.self::UNKNOWN, null, $token);
+        $this->assertProblem(403);
         $this->request('POST', '/api/v1/admin/promotions', '{"garbage"', $token);
         $this->assertProblem(403);
         $this->request('PUT', '/api/v1/admin/promotions/'.$id, '{"garbage"', $token);
@@ -132,19 +138,17 @@ final class PromotionsEndpointTest extends WebTestCase
     /**
      * @return iterable<string, array{list<string>}>
      */
-    public static function staff(): iterable
+    public static function managers(): iterable
     {
         yield 'admin' => [['admin']];
         yield 'marketing' => [['marketing']];
-        yield 'support' => [['support']];
-        yield 'warehouse' => [['warehouse']];
     }
 
     /**
      * @param list<string> $roles
      */
-    #[DataProvider('staff')]
-    public function testEveryStaffMemberReadsPromotions(array $roles): void
+    #[DataProvider('managers')]
+    public function testAdminAndMarketingReadPromotions(array $roles): void
     {
         $id = $this->storedPromotion('+1 day', '+5 days', [$this->pricedVariant(5999)]);
         $token = TestTokenFactory::staff($roles);

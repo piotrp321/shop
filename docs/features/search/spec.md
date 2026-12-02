@@ -495,7 +495,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 
 ## Infrastruktura
 
-- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.4.0` i
+- `infra/elasticsearch/Dockerfile`: `FROM docker.elastic.co/elasticsearch/elasticsearch:9.4.10` i
   `elasticsearch-plugin install --batch analysis-stempel`. Usługa `elasticsearch` jest budowana z tego pliku (`build`),
   w CI też. Wtyczkę pokazuje `elasticsearch-plugin list` w kontenerze, a `_analyze` z `polish_stem` daje ten sam token
   dla „kurtki” i „kurtka” (`ProductIndexDefinitionTest`).

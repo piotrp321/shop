@@ -1436,7 +1436,8 @@ class ClosedShopAndMonitoring(Case):
     def test_only_the_targets_of_alloy_listen_on_the_ports_of_the_rule(self):
         """The rule has no destination of its own (it applies to every pod of the shop), so the ports are what restricts it: no other
         workload of the chart may declare one of them. api-profiler runs the Caddyfile of the API, so its port 9180 serves the same
-        metrics only (no route of the API)."""
+        metrics only (no route of the API). redis-cache listens on 6379 like redis: in the window Alloy reaches it too, which holds
+        only the ISR cache of public pages of the catalog (templates/redis-cache.yaml), no data of a session or a customer."""
         from support import logical, of_kind, pod_spec
 
         for case in ("prod", "ci", "load"):
@@ -1447,7 +1448,7 @@ class ClosedShopAndMonitoring(Case):
                     for port in container.get("ports", []):
                         if port.get("containerPort") in self.PORTS:
                             listening.setdefault(port["containerPort"], set()).add(logical(workload))
-            self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}, 6379: {"redis"}, 15692: {"rabbitmq"}, 9180: {"api"}},
+            self.assertEqual({5432: {"postgres"}, 9200: {"elasticsearch"}, 6379: {"redis", "redis-cache"}, 15692: {"rabbitmq"}, 9180: {"api"}},
                              listening, case)
 
 

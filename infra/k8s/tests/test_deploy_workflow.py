@@ -129,11 +129,19 @@ class Images(unittest.TestCase):
         self.assertIn('--target prod -t "$registry/$app:r1" "$TOOLS_REPO/apps/$app"', smoke)
         self.assertIn('-t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch"', smoke)
 
-    def test_an_existing_tag_is_kept_not_rebuilt(self):
+    def test_every_image_is_built_and_only_the_digests_of_these_builds_go_on(self):
+        """N1 (security audit 2026-12-02): a tag already in the registry may have been pushed by any run of the repository,
+        so the job never takes an image over: it builds all five, and the digests come from its own builds only."""
         by_id = {s["id"]: s for s in steps("images") if "id" in s and s["id"].startswith("build-")}
         self.assertEqual(sorted("build-" + a for a in APPS), sorted(by_id))
         for app in APPS:
-            self.assertEqual("steps.existing.outputs.%s == ''" % app, by_id["build-" + app]["if"])
+            self.assertNotIn("if", by_id["build-" + app])
+            self.assertIs(True, by_id["build-" + app]["with"]["push"])
+        digests = next(s for s in steps("images") if s.get("id") == "digests")
+        self.assertEqual(sorted("BUILT_" + a.upper() for a in APPS), sorted(digests["env"]))
+        for app in APPS:
+            self.assertEqual("${{ steps.build-%s.outputs.digest }}" % app, digests["env"]["BUILT_" + app.upper()])
+        self.assertNotIn("imagetools inspect", "\n".join(run_scripts("images")))
 
     def test_the_digests_of_all_five_images_and_the_values_file_are_job_outputs(self):
         self.assertEqual(sorted(APPS) + ["values", "values_sha256"], sorted(jobs["images"]["outputs"]))
@@ -192,13 +200,6 @@ class Smoke(unittest.TestCase):
         self.assertIn("GITHUB_STEP_SUMMARY", summary["run"])
         self.assertIn("peak memory", summary["run"])
         self.assertIn("peak disk", summary["run"])
-
-
-class ExistingImages(unittest.TestCase):
-    def test_the_job_output_gets_the_digest_only_not_the_warnings_of_the_lookup(self):
-        lookup = next(s for s in steps("images") if s.get("id") == "existing")["run"]
-        self.assertNotIn("2>&1", lookup)
-        self.assertIn('echo "$app=$digest" >> "$GITHUB_OUTPUT"', lookup)
 
 
 def step_index(job, name):
@@ -1046,10 +1047,8 @@ class SentrySourceMaps(unittest.TestCase):
         self.assertIn('echo "upload=true" >> "$GITHUB_OUTPUT"', script)
         self.assertIn('echo "upload=false" >> "$GITHUB_OUTPUT"', script)
         self.assertIn("upload skipped", script)
-        # The note is written before the builds, and a build is skipped for an image that exists: it says that the upload
-        # is on, not that the maps were sent.
+        # The note is written before the builds: it says that the upload is on, not that the maps were sent.
         self.assertIn("upload enabled", script)
-        self.assertIn("is not rebuilt, so its maps are not uploaded again", script)
         self.assertNotRegex(script, r"(?i)\buploaded to sentry\b")
         self.assertIn("GITHUB_STEP_SUMMARY", script)
         # The secret is set but the organisation or a project is not: the build must not go on to an upload that fails late.

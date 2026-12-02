@@ -34,7 +34,7 @@ env:
   {{- with include "shop.sentryEnv" (dict "root" . "app" "store") }}
   {{- . | trim | nindent 2 }}
   {{- end }}
-{{ include "shop.envFromSecret" . }}
+  {{- include "shop.secretEnv" (dict "root" . "set" "store") | nindent 2 }}
 ports:
   - name: http
     containerPort: 3000

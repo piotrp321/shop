@@ -8,7 +8,7 @@ const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
-function setup(roles: StaffMe["roles"] | null) {
+function setup(roles: StaffMe["roles"] | null, history = createMemoryHistory()) {
   setActivePinia(createPinia());
   if (roles !== null) {
     useAuthStore().staff = { id: "u1", username: "anna", roles };
@@ -17,7 +17,7 @@ function setup(roles: StaffMe["roles"] | null) {
     getUser: vi.fn().mockResolvedValue({ expired: false }),
     signinRedirect: vi.fn().mockResolvedValue(undefined),
   };
-  return createAppRouter(userManager, createMemoryHistory());
+  return createAppRouter(userManager, history);
 }
 
 describe("product routes", () => {
@@ -82,8 +82,8 @@ describe("product routes", () => {
 describe("promotion routes", () => {
   beforeEach(() => mocks.get.mockReset());
 
-  it("serves the list at /promotions and the page of a promotion at /promotions/:id to every signed-in staff member", async () => {
-    const router = setup(["support"]);
+  it.each([["admin"], ["marketing"]] as const)("serves the list at /promotions and the page of a promotion at /promotions/:id to %s", async (role) => {
+    const router = setup([role]);
 
     await router.push("/promotions");
     expect(router.currentRoute.value.name).toBe("promotions");
@@ -101,13 +101,27 @@ describe("promotion routes", () => {
     expect(router.currentRoute.value.name).toBe("promotion-new");
   });
 
-  it.each([[["support"]], [["warehouse"]], [[]]] as [StaffMe["roles"]][])("sends %j from /promotions/new to the list", async (roles) => {
-    const router = setup(roles);
+  it.each(
+    ["/promotions", "/promotions/new", "/promotions/promo-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [StaffMe["roles"], string][]),
+  )("sends %j from %s to the dashboard, marked as denied", async (roles, path) => {
+    const history = createMemoryHistory();
+    const router = setup(roles, history);
+
+    await router.push(path);
+
+    expect(router.currentRoute.value.name).toBe("dashboard");
+    expect(history.state.denied).toBe(true);
+  });
+
+  it("lets the list through when /me cannot be read, but not the new one: the API refuses the others", async () => {
+    const router = setup(null);
+    mocks.get.mockResolvedValue({ data: undefined, response: { status: 500 } });
+
+    await router.push("/promotions");
+    expect(router.currentRoute.value.name).toBe("promotions");
 
     await router.push("/promotions/new");
-
     expect(router.currentRoute.value.name).toBe("promotions");
-    expect(router.currentRoute.value.path).toBe("/promotions");
   });
 
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
@@ -124,8 +138,8 @@ describe("promotion routes", () => {
 describe("discount code routes", () => {
   beforeEach(() => mocks.get.mockReset());
 
-  it("serves the list at /discount-codes and the page of a code at /discount-codes/:id to every signed-in staff member", async () => {
-    const router = setup(["support"]);
+  it.each([["admin"], ["marketing"]] as const)("serves the list at /discount-codes and the page of a code at /discount-codes/:id to %s", async (role) => {
+    const router = setup([role]);
 
     await router.push("/discount-codes");
     expect(router.currentRoute.value.name).toBe("discount-codes");
@@ -143,13 +157,27 @@ describe("discount code routes", () => {
     expect(router.currentRoute.value.name).toBe("discount-code-new");
   });
 
-  it.each([[["support"]], [["warehouse"]], [[]]] as [StaffMe["roles"]][])("sends %j from /discount-codes/new to the list", async (roles) => {
-    const router = setup(roles);
+  it.each(
+    ["/discount-codes", "/discount-codes/new", "/discount-codes/code-1"].flatMap((path) => [[["support"], path], [["warehouse"], path], [[], path]] as [StaffMe["roles"], string][]),
+  )("sends %j from %s to the dashboard, marked as denied", async (roles, path) => {
+    const history = createMemoryHistory();
+    const router = setup(roles, history);
+
+    await router.push(path);
+
+    expect(router.currentRoute.value.name).toBe("dashboard");
+    expect(history.state.denied).toBe(true);
+  });
+
+  it("lets the list through when /me cannot be read, but not the new one: the API refuses the others", async () => {
+    const router = setup(null);
+    mocks.get.mockResolvedValue({ data: undefined, response: { status: 500 } });
+
+    await router.push("/discount-codes");
+    expect(router.currentRoute.value.name).toBe("discount-codes");
 
     await router.push("/discount-codes/new");
-
     expect(router.currentRoute.value.name).toBe("discount-codes");
-    expect(router.currentRoute.value.path).toBe("/discount-codes");
   });
 
   it("reads the roles from the API when the staff member is not loaded yet", async () => {
