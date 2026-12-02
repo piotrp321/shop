@@ -38,14 +38,29 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     ) {
     }
 
+    /**
+     * A phrase is matched exactly first; only a listing that finds nothing that way is searched again, whole (the page,
+     * the total and the facets), with the typo clause (spec search, "Zapytanie"). The typo clause on a frequent word
+     * matches nearly as many products as the exact one and costs a large part of the search, so it is paid only when needed.
+     */
     public function search(ProductSearchCriteria $criteria): SearchResult
+    {
+        $result = $this->listing($criteria, typos: false);
+        if (null !== $criteria->phrase && 0 === $result->total) {
+            return $this->listing($criteria, typos: true);
+        }
+
+        return $result;
+    }
+
+    private function listing(ProductSearchCriteria $criteria, bool $typos): SearchResult
     {
         // Elasticsearch rejects from + size beyond the result window. A page starting at or after its end only
         // counts the matches; a page crossing it is cut at its end.
         $from = ($criteria->page - 1) * $criteria->perPage;
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
-        $query = new ProductSearchQuery($criteria, $this->termsSize);
+        $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
         $responses = $this->multiSearch($query->searches($from, $size));
 
         $page = $responses[0];

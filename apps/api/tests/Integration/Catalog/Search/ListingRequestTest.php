@@ -83,6 +83,43 @@ final class ListingRequestTest extends TestCase
         self::assertArrayHasKey('aggs', $searches[0]);
     }
 
+    public function testAPhraseWithExactMatchesIsNotSearchedWithTypos(): void
+    {
+        $http = $this->recording();
+
+        $result = $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: EdgeCaseCatalog::PHRASE));
+
+        self::assertGreaterThan(0, $result->total);
+        self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
+        self::assertStringNotContainsString('fuzziness', json_encode($http->multiSearches(), \JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * Without an exact match the listing is searched again with the typo clause, whole: the page, the facets and
+     * their overflow come from the search with typos.
+     */
+    public function testAPhraseWithoutExactMatchesIsSearchedAgainWithTypos(): void
+    {
+        $http = $this->recording();
+        $overflowing = $this->recording();
+        $typo = substr(EdgeCaseCatalog::PHRASE, 0, -1).'q';
+
+        $result = $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: $typo, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $counted = $this->search($overflowing, termsSize: 1)->search(new ProductSearchCriteria(1, 4, phrase: $typo, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+
+        self::assertGreaterThan(0, $result->total);
+        self::assertSame(array_fill(0, 2, 'POST /'.$this->alias().'-published/_msearch'), $http->paths());
+        [$exact, $typos] = $http->multiSearches();
+        self::assertStringNotContainsString('fuzziness', json_encode($exact, \JSON_THROW_ON_ERROR));
+        self::assertStringContainsString('fuzziness', json_encode($typos, \JSON_THROW_ON_ERROR));
+        // The overflow of the facets is counted with the typos too: the exact search, then three of the typos.
+        self::assertSame(array_fill(0, 4, 'POST /'.$this->alias().'-published/_msearch'), $overflowing->paths());
+        foreach (\array_slice($overflowing->multiSearches(), 1) as $searches) {
+            self::assertStringContainsString('fuzziness', json_encode($searches, \JSON_THROW_ON_ERROR));
+        }
+        self::assertEquals($result, $counted);
+    }
+
     /**
      * @return iterable<string, array{ProductSearchCriteria}>
      */

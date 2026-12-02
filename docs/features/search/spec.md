@@ -292,15 +292,22 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 
 - `query`: status (filtr `term` `status: published`, zawsze), `category` (filtr `term` na `category_ancestor_ids`)
   i fraza. Status jest w `query`, więc wyniki, `total` i każda agregacja (fasety, `availableCount`, `price`) widzą
-  tylko produkty opublikowane. Bez frazy same filtry. Fraza: `bool.should` z
-  `minimum_should_match: 1`, w obu gałęziach wszystkie słowa muszą pasować, także gdy są w różnych polach:
+  tylko produkty opublikowane. Bez frazy same filtry. Fraza najpierw dokładnie, a z literówkami tylko wtedy, gdy
+  dokładne zapytanie nie daje wyników; w obu wszystkie słowa muszą pasować, także gdy są w różnych polach:
   - dokładne: `multi_match` typu `cross_fields`, `operator: and` na `name^3`, `name.folded^3`, `category_names^2`,
     `category_names.folded^2`, `short_description`, `short_description.folded`;
-  - literówki: `multi_match` typu `cross_fields` nie przyjmuje `fuzziness`, więc `multi_match` typu `most_fields` na
-    tych samych podpolach `folded` z tymi samymi wagami, `operator: and`, `fuzziness: AUTO`, `prefix_length: 1`,
+  - z literówkami (zapas): `bool.should` z `minimum_should_match: 1` z gałęzią dokładną i gałęzią literówek. Typ
+    `cross_fields` nie przyjmuje `fuzziness`, więc gałąź literówek to `multi_match` typu `most_fields` na tych samych
+    podpolach `folded` z tymi samymi wagami, `operator: and`, `fuzziness: AUTO`, `prefix_length: 1`,
     `max_expansions: 20`, z `boost: 0.3`, więc dopasowania dokładne są wyżej niż przybliżone; tu `operator: and`
     działa w obrębie jednego pola, więc fraza z literówką trafia, gdy wszystkie jej słowa są w jednym polu.
-- Ranking: nazwa > kategoria > opis (wagi pól), dokładne przed przybliżonymi (waga gałęzi).
+- Zapas uruchamia `total` równe 0 listingu z frazą, czyli po wszystkich warunkach (kategoria, osie, cena, dostępność):
+  wtedy cały listing (strona, `total`, fasety, zakres ceny i dalsze wyszukiwania przepełnienia) liczy się drugi raz
+  z gałęzią literówek, więc odpowiedź pochodzi w całości z zapytania, które dało wyniki. Fraza z dokładnymi
+  trafieniami nie pokazuje produktów pasujących tylko z literówką. Powód: gałąź literówek na częstym słowie trafia
+  prawie te same produkty co dokładna, a kosztuje 16–45% czasu wyszukiwania (mediany `took` na 10 mln produktów,
+  B15 programu wydajności), a fraza bez dokładnych trafień kosztuje dodatkowo tylko tanie puste zapytanie.
+- Ranking: nazwa > kategoria > opis (wagi pól), w zapasie dokładne przed przybliżonymi (waga gałęzi).
 - Koszt zapytania ograniczają: fraza do 100 znaków, `prefix_length` i `max_expansions` gałęzi literówek, limity
   `option` i okno wyników.
 - Warunek wariantu (S2: wszystkie warunki dotyczą tego samego wariantu) to zapytanie na polach produktu (M1), „kup.”
@@ -313,7 +320,7 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
     i `gross` w zakresie w jednym wariancie), zawężone już warunkami na polach produktu.
 - Listing bez frazy: warunek wariantu jest w `query` żądania wyników (bez agregacji w tym żądaniu); każda grupa faset
   ma własny zestaw warunków w swoim `query` (M2), więc `post_filter` nie jest potrzebny. Listing z frazą to jedno
-  wyszukiwanie w `_msearch` (tekst dopasowany raz): warunek wariantu wyników w `post_filter`, każda grupa faset jako
+  wyszukiwanie w `_msearch` (tekst dopasowany raz; zapas z literówkami to drugie takie `_msearch`): warunek wariantu wyników w `post_filter`, każda grupa faset jako
   agregacja `filter` ze swoim zestawem warunków.
 - Produkt bez wariantu możliwego do kupienia (`from_gross` brak) jest w wynikach bez `priceMin`, `priceMax`
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
@@ -607,7 +614,8 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 - Integracyjne: migracja slugów i unikalne indeksy (rodzeństwo, korzenie); adapter `ProductOfferFacts` (paczki po 48,
   produkt bez wariantów); ES: analizator (`_analyze`), fraza (odmiana, bez znaków, literówka, dwa słowa z jednym
   niepasującym także przy literówce, słowo bez polskich znaków razem ze słowem tylko w opisie,
-  ranking: trafienie w nazwie przed trafieniem w opisie, dokładne przed literówką), filtr wariantu (para
+  ranking: trafienie w nazwie przed trafieniem w opisie; fraza z dokładnym trafieniem bez produktów z literówką,
+  zapas z literówkami jako cały listing z `total` i fasetami, także gdy dokładne trafienia odpadają przez warunki), filtr wariantu (para
   wartości na jednym wariancie, nie na dwóch), cena i dostępność na tym samym wariancie, sortowania, fasety (liczba
   przy wartości = `total` po jej dodaniu, kilka wartości jednej osi, wybrana wartość z 0, `price`, `availableCount`,
   kategorie; ponad 10 osi i 30 wartości z rzadkimi wartościami na osi z pierwszej dziesiątki, kilka wybranych osi

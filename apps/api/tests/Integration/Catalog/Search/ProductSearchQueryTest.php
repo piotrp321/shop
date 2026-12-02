@@ -105,11 +105,39 @@ final class ProductSearchQueryTest extends TestCase
         self::assertSame(['Kask rowerowy', 'Latarka'], $this->names($this->phrase('kask')));
     }
 
-    public function testExactHitRanksAboveATypo(): void
+    public function testExactHitsLeaveTyposOut(): void
     {
         $this->index(self::product('Plecek miejski'), self::product('Plecak miejski'));
 
-        self::assertSame(['Plecak miejski', 'Plecek miejski'], $this->names($this->phrase('plecak')));
+        self::assertSame(['Plecak miejski'], $this->names($this->phrase('plecak')));
+        self::assertSame(['Plecek miejski'], $this->names($this->phrase('plecek')));
+    }
+
+    public function testTheListingOfTyposIsWholeWithItsTotalAndFacets(): void
+    {
+        $this->indexShoes();
+        $exact = new ProductSearchCriteria(1, 2, phrase: 'buty', options: ['Kolor' => ['czarne']], sort: ProductSort::Name, facetCategoryIds: [self::ROOT]);
+        $typo = new ProductSearchCriteria(1, 2, phrase: 'butx', options: ['Kolor' => ['czarne']], sort: ProductSort::Name, facetCategoryIds: [self::ROOT]);
+
+        $expected = $this->search($exact);
+        $result = $this->search($typo);
+
+        self::assertSame(4, $expected->total);
+        self::assertEquals($expected, $result);
+    }
+
+    public function testTyposAreSearchedWhenTheConditionsLeaveNoExactHit(): void
+    {
+        $this->index(
+            self::product('Plecak miejski'),
+            self::product('Plecek miejski', variants: [self::variant(['Kolor' => 'czarne'], 5000, true)], fromGross: 5000),
+        );
+
+        $result = $this->search(new ProductSearchCriteria(1, 24, phrase: 'plecak', options: ['Kolor' => ['czarne']]));
+
+        self::assertSame(['Plecek miejski'], $this->names($result));
+        self::assertSame(1, $result->total);
+        self::assertSame(['czarne' => 1], $this->options($result->facets->options)['Kolor']);
     }
 
     public function testRelevanceTiesBreakByNameThenId(): void

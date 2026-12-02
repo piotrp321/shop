@@ -23,7 +23,8 @@ use App\Catalog\Domain\Product\ProductStatus;
  * searches: the axes (with the categories, the availability and the values of the selected axes), then the values of
  * every axis found ({@see axesSearches()}, {@see valuesSearches()}).
  *
- * The status is in every query, so no search ever sees a draft.
+ * The status is in every query, so no search ever sees a draft. The phrase matches exactly, or also with typos in the
+ * second search of a listing whose exact one found nothing ({@see ElasticsearchProductSearch}).
  */
 final readonly class ProductSearchQuery
 {
@@ -44,10 +45,12 @@ final readonly class ProductSearchQuery
     public bool $priceOfProducts;
 
     /**
-     * @param int $termsSize the size of a terms aggregation over the tokens; smaller only in tests, to count every
-     *                       group the way of a listing with more distinct tokens
+     * @param int  $termsSize the size of a terms aggregation over the tokens; smaller only in tests, to count every
+     *                        group the way of a listing with more distinct tokens
+     * @param bool $typos     whether the phrase also matches with typos: the second search of a listing whose exact
+     *                        search found nothing
      */
-    public function __construct(private ProductSearchCriteria $criteria, private int $termsSize = self::TERMS_SIZE)
+    public function __construct(private ProductSearchCriteria $criteria, private int $termsSize = self::TERMS_SIZE, private bool $typos = false)
     {
         if ($termsSize < 1) {
             throw new \InvalidArgumentException(\sprintf('The size of a terms aggregation must be at least 1, got %d.', $termsSize));
@@ -548,27 +551,32 @@ final readonly class ProductSearchQuery
         }
         array_push($bool['filter'], ...$filters);
         if (null !== $this->criteria->phrase) {
-            $bool['must'] = [self::phrase($this->criteria->phrase)];
+            $bool['must'] = [self::phrase($this->criteria->phrase, $this->typos)];
         }
 
         return ['bool' => $bool];
     }
 
     /**
-     * Every word must match, in the exact branch also across fields; the typo branch is weaker and needs the words
-     * in one field (cross_fields takes no fuzziness).
+     * Every word must match, also across fields. With typos the exact branch is kept and a weaker typo branch is added,
+     * which needs the words in one field (cross_fields takes no fuzziness), so the exact matches rank above the others.
      *
      * @return array<string, mixed>
      */
-    private static function phrase(string $phrase): array
+    private static function phrase(string $phrase, bool $typos): array
     {
+        $exact = ['multi_match' => [
+            'query' => $phrase,
+            'type' => 'cross_fields',
+            'operator' => 'and',
+            'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'short_description', 'short_description.folded'],
+        ]];
+        if (!$typos) {
+            return $exact;
+        }
+
         return ['bool' => ['minimum_should_match' => 1, 'should' => [
-            ['multi_match' => [
-                'query' => $phrase,
-                'type' => 'cross_fields',
-                'operator' => 'and',
-                'fields' => ['name^3', 'name.folded^3', 'category_names^2', 'category_names.folded^2', 'short_description', 'short_description.folded'],
-            ]],
+            $exact,
             ['multi_match' => [
                 'query' => $phrase,
                 'type' => 'most_fields',
