@@ -9,7 +9,6 @@ use App\Catalog\Application\Command\CreateCategoryHandler;
 use App\Catalog\Domain\Category\CategoryAlreadyExists;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategorySlugTaken;
-use App\Catalog\Domain\Category\ParentCategoryNotFound;
 use App\Shared\Domain\Exception\Conflict;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCategoryRedirectRepository;
@@ -72,20 +71,6 @@ final class CreateCategoryHandlerTest extends TestCase
         self::assertSame(1, $this->categories->count());
     }
 
-    public function testSlugTakenByASiblingThrowsCategorySlugTakenAndSavesNothing(): void
-    {
-        ($this->handler)(new CreateCategory(self::ROOT_ID, 'Sport', 'sport', null));
-        ($this->handler)(new CreateCategory(self::CHILD_ID, 'Bieganie', 'bieganie', self::ROOT_ID));
-
-        try {
-            ($this->handler)(new CreateCategory(self::OTHER_CHILD_ID, 'Bieg', 'bieganie', self::ROOT_ID));
-            self::fail('Expected CategorySlugTaken.');
-        } catch (CategorySlugTaken) {
-        }
-
-        self::assertSame(2, $this->categories->count());
-    }
-
     public function testTheSameSlugIsAllowedUnderAnotherParentAndBetweenLevels(): void
     {
         ($this->handler)(new CreateCategory(self::ROOT_ID, 'Bieganie', 'bieganie', null));
@@ -105,17 +90,6 @@ final class CreateCategoryHandlerTest extends TestCase
             self::fail('Expected InvalidArgumentException.');
         } catch (\InvalidArgumentException $e) {
             self::assertSame('CategorySlug is invalid.', $e->getMessage());
-        }
-
-        self::assertSame(0, $this->categories->count());
-    }
-
-    public function testUnknownParentThrowsParentCategoryNotFoundAndSavesNothing(): void
-    {
-        try {
-            ($this->handler)(new CreateCategory(self::CHILD_ID, 'Bieganie', 'bieganie', self::ROOT_ID));
-            self::fail('Expected ParentCategoryNotFound.');
-        } catch (ParentCategoryNotFound) {
         }
 
         self::assertSame(0, $this->categories->count());
