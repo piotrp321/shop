@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Telemetry of Claude Code in the local stack (spec docs/features/telemetry/spec.md, R4). Python 3.9+, standard
+"""Telemetry of Claude Code in the local stack (spec docs/features/telemetry/spec.md). Python 3.9+, standard
 library only.
 
   telemetry.py snippet [--endpoint URL]
   telemetry.py check [--endpoint URL] [--grafana URL] [--timeout S]
 
 snippet: prints the JSON block with the key `env` for ~/.claude/settings.json of interactive sessions (the export
-variables and OTEL_LOG_*=0 of render_settings.py, shop.source=interactive, no export intervals); writes nothing.
-The endpoint is only http://127.0.0.1:<port> (default: DEFAULT_TELEMETRY_ENDPOINT of render_settings.py).
+variables and OTEL_LOG_*=0, shop.source=interactive, no export intervals); writes nothing.
+The endpoint is only http://127.0.0.1:<port> (default: DEFAULT_TELEMETRY_ENDPOINT).
 
 check: sends the gauge shop_telemetry_check with a random value to the OTLP endpoint (OTLP/HTTP, JSON) and asks
 Prometheus every 2 s through the Grafana proxy of the data source with the uid `prometheus` (the anonymous Viewer,
@@ -21,16 +21,15 @@ Exit codes: 0 success, 1 the check failed (the reason is one line on stderr), 2 
 """
 import argparse
 import http.client
-import importlib.util
 import json
 import math
 import os
 import random
+import re
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-SECURITY = os.path.join(HERE, '..', 'agent-security')
+DEFAULT_TELEMETRY_ENDPOINT = 'http://127.0.0.1:4318'   # OTLP/HTTP collector of the stack
 DEFAULT_GRAFANA = 'http://127.0.0.1:3030'
 DEFAULT_TIMEOUT = 60.0         # seconds `check` waits for the point
 POLL_INTERVAL = 2.0            # seconds between the queries of `check`
@@ -39,20 +38,38 @@ PROMETHEUS_UID = 'prometheus'  # uid of the Prometheus data source in the Grafan
 CHECK_METRIC = 'shop_telemetry_check'
 
 
-def _load(name, directory):
-    spec = importlib.util.spec_from_file_location('_telemetry_' + name, os.path.join(directory, name + '.py'))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+class SettingsError(Exception):
+    pass
 
 
-render_settings = _load('render_settings', SECURITY)
+# Matched whole (fullmatch: `$` would also match before a final newline), explicit ASCII digits.
+TELEMETRY_ENDPOINT_PATTERN = re.compile(r'http://127\.0\.0\.1:([1-9][0-9]{0,4})')
+EXPORT_ENV = (('CLAUDE_CODE_ENABLE_TELEMETRY', '1'), ('OTEL_METRICS_EXPORTER', 'otlp'),
+              ('OTEL_LOGS_EXPORTER', 'otlp'), ('OTEL_EXPORTER_OTLP_PROTOCOL', 'http/protobuf'))
+# No content: prompts, responses, tool details and content, raw API bodies (explicit 0, whatever the defaults are).
+NO_CONTENT_ENV = (('OTEL_LOG_USER_PROMPTS', '0'), ('OTEL_LOG_ASSISTANT_RESPONSES', '0'),
+                  ('OTEL_LOG_TOOL_DETAILS', '0'), ('OTEL_LOG_TOOL_CONTENT', '0'),
+                  ('OTEL_LOG_RAW_API_BODIES', '0'))
+
+
+def telemetry_endpoint(endpoint, option='--telemetry-endpoint'):
+    """The endpoint when it is exactly http://127.0.0.1:<port> with a port 1-65535; SettingsError otherwise."""
+    match = TELEMETRY_ENDPOINT_PATTERN.fullmatch(endpoint) if isinstance(endpoint, str) else None
+    if not match or int(match.group(1)) > 65535:
+        raise SettingsError('%s %r: adres telemetrii musi mieć postać http://127.0.0.1:<port> (port 1-65535, bez '
+                            'ścieżki, użytkownika, zapytania i fragmentu)' % (option, endpoint))
+    return endpoint
 
 
 def snippet(endpoint):
-    """The block for ~/.claude/settings.json; SettingsError for an endpoint other than http://127.0.0.1:<port>."""
-    render_settings.telemetry_endpoint(endpoint, option='--endpoint')   # the option of this command in the message
-    return {'env': render_settings.telemetry_env(endpoint, {'shop.source': 'interactive'}, intervals=False)}
+    """The block for ~/.claude/settings.json of an interactive session; SettingsError for a bad endpoint.
+    No export intervals: they are for runs that may end at any moment."""
+    telemetry_endpoint(endpoint, option='--endpoint')
+    env = dict(EXPORT_ENV)
+    env['OTEL_EXPORTER_OTLP_ENDPOINT'] = endpoint
+    env.update(NO_CONTENT_ENV)
+    env['OTEL_RESOURCE_ATTRIBUTES'] = 'shop.source=interactive'
+    return {'env': env}
 
 
 def _request(base, method, path, timeout, body=None, headers=None):
@@ -149,9 +166,9 @@ def build_parser():
     parser = _Parser(prog='telemetry.py', description='Telemetry of Claude Code in the local stack')
     commands = parser.add_subparsers(dest='command', required=True, parser_class=_Parser)
     snippet_parser = commands.add_parser('snippet', help='JSON block for ~/.claude/settings.json')
-    snippet_parser.add_argument('--endpoint', default=render_settings.DEFAULT_TELEMETRY_ENDPOINT)
+    snippet_parser.add_argument('--endpoint', default=DEFAULT_TELEMETRY_ENDPOINT)
     check_parser = commands.add_parser('check', help='a point through the stack')
-    check_parser.add_argument('--endpoint', default=render_settings.DEFAULT_TELEMETRY_ENDPOINT)
+    check_parser.add_argument('--endpoint', default=DEFAULT_TELEMETRY_ENDPOINT)
     check_parser.add_argument('--grafana', default=DEFAULT_GRAFANA)
     check_parser.add_argument('--timeout', type=_seconds, default=DEFAULT_TIMEOUT)
     return parser
@@ -163,10 +180,10 @@ def main(argv=None):
         if args.command == 'snippet':
             print(json.dumps(snippet(args.endpoint), indent=2))
             return 0
-        endpoint = render_settings.telemetry_endpoint(args.endpoint, option='--endpoint')
-        grafana = render_settings.telemetry_endpoint(args.grafana, option='--grafana')
+        endpoint = telemetry_endpoint(args.endpoint, option='--endpoint')
+        grafana = telemetry_endpoint(args.grafana, option='--grafana')
         ok, message = check_stack(endpoint, grafana, args.timeout)
-    except render_settings.SettingsError as e:
+    except SettingsError as e:
         print('telemetry: %s' % _why(e), file=sys.stderr)
         return 2
     print('telemetry: %s' % message, file=sys.stdout if ok else sys.stderr)

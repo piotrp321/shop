@@ -162,7 +162,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 ### Cel `make -C infra/k8s generate`
 
 `make -C infra/k8s generate PROFILE=<seed|medium|server> GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>`. Łączy się
-z klastrem przez kubeconfig z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`), woła `scripts/ao-guard.sh`. Zastępuje
+z klastrem przez kubeconfig z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`). Zastępuje
 dane sklepu, więc agent uruchamia go tylko po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil;
 skrypt pyta o słowo `tak`.
 
@@ -353,7 +353,6 @@ używanym przez `load.sh`, `generate.sh` i `open.sh`.
 - Cel `generate` wymaga zgody użytkownika w rozmowie i słowa `tak`; profil musi być tym z wdrożonych wartości.
 - `make -C infra/k8s rerun` odmawia Joba z etykietą generatora `app.kubernetes.io/name: demo-data` kodem 3 i wskazuje
   `make generate` (`rerun` odtworzyłby Job razem z `DEMO_DATA_CONFIRM`).
-- Cele `generate` i `open` wołają `ao-guard.sh` jak pozostałe cele z kubeconfigiem produkcji.
 - `generate`, `open` i `reindex` działają pojedynczo (blokada `demo-data-lock`, „Stan sklepu i blokada”).
 
 ### Kolejne wdrożenia
