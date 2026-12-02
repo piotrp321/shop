@@ -126,8 +126,10 @@ class Phase(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("ok:", result.stdout)
         suspend = self.index('patch cronjob order-expiry --type merge -p {"spec":{"suspend":true}}')
-        idle = self.index("get cronjob order-expiry", suspend)
-        place = self.index("checks place-order", idle)
+        suspend_check = self.index('patch cronjob queue-check --type merge -p {"spec":{"suspend":true}}', suspend)
+        idle = self.index("get cronjob order-expiry", suspend_check)
+        idle_check = self.index("get cronjob queue-check", idle)
+        place = self.index("checks place-order", idle_check)
         down = self.index("scale statefulset/rabbitmq --replicas=0", place)
         gone = self.index("get pods -l app.kubernetes.io/name=rabbitmq", down)
         overdue = self.index("WITH overdue AS", gone)
@@ -143,16 +145,21 @@ class Phase(unittest.TestCase):
         removed = self.index("messenger:failed:remove 42 --force", expiry_job)
         ok_job = self.index("create job queue-check-smoke-ok --from=cronjob/queue-check", removed)
         resumed = self.index('patch cronjob order-expiry --type merge -p {"spec":{"suspend":false}}', ok_job)
+        resumed_check = self.index('patch cronjob queue-check --type merge -p {"spec":{"suspend":false}}', resumed)
         self.assertGreater(self.index("delete job", ok_job), ok_job)
-        self.assertEqual(len(self.calls()) - 1, resumed, "the Jobs are removed and the CronJob resumed last")
+        self.assertEqual(len(self.calls()) - 1, resumed_check, "the Jobs are removed and the CronJobs resumed last")
 
-    def test_the_cronjob_order_expiry_is_suspended_for_the_whole_phase_and_resumed_once(self):
+    def test_the_cronjobs_order_expiry_and_queue_check_are_suspended_for_the_whole_phase_and_resumed_once(self):
         self.run_phase()
         patches = [call for call in self.calls() if "patch cronjob" in call]
-        self.assertEqual(2, len(patches), patches)
-        self.assertIn('"suspend":true', patches[0])
-        self.assertIn('"suspend":false', patches[1])
-        self.assertTrue(all("cronjob order-expiry" in call for call in patches))
+        self.assertEqual(4, len(patches), patches)
+        for cronjob in ("order-expiry", "queue-check"):
+            own = [call for call in patches if f"cronjob {cronjob} " in call]
+            self.assertEqual(2, len(own), own)
+            self.assertIn('"suspend":true', own[0])
+            self.assertIn('"suspend":false', own[1])
+        self.assertTrue(all('"suspend":true' in call for call in patches[:2]), "both are suspended before any work")
+        self.assertTrue(all('"suspend":false' in call for call in patches[2:]), "both are resumed only at the end")
 
     def test_the_two_orders_are_two_orders_and_each_has_its_own_message_moved(self):
         self.run_phase()

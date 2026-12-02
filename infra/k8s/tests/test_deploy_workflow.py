@@ -867,12 +867,15 @@ class MergeOverride(unittest.TestCase):
     def test_the_real_workflow_has_no_problems(self):
         self.assertEqual([], self.problems(self.workflow))
 
-    def test_it_starts_only_by_hand_with_the_three_inputs(self):
+    def test_it_starts_only_by_hand_with_the_four_inputs(self):
         self.assertEqual({"workflow_dispatch"}, set(self.workflow["on"]))
         inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual({"pr", "sha", "reason"}, set(inputs))
+        self.assertEqual({"pr", "base", "sha", "reason"}, set(inputs))
         for name, definition in inputs.items():
             self.assertIs(True, definition["required"], name)
+        # The base is picked from the two branches whose merge rulesets have the app as a bypass actor, never typed.
+        self.assertEqual("choice", inputs["base"]["type"])
+        self.assertEqual(["main", "develop"], inputs["base"]["options"])
 
     def test_only_the_job_merge_waits_in_the_environment(self):
         self.assertEqual("merge-override", environment_name(self.jobs["merge"]))
@@ -903,6 +906,7 @@ class MergeOverride(unittest.TestCase):
             self.assertEqual(f"sh .github/scripts/merge-override.sh {mode}", step["run"].strip())
             self.assertEqual("${{ inputs.pr }}", step["env"]["PR"])
             self.assertEqual("${{ inputs.sha }}", step["env"]["SHA"])
+            self.assertEqual("${{ inputs.base }}", step["env"]["BASE"])
             self.assertEqual("${{ inputs.reason }}", step["env"]["REASON"])
         for job in self.jobs.values():
             for step in job.get("steps", []):
@@ -915,9 +919,9 @@ class MergeOverride(unittest.TestCase):
         for name, job in self.jobs.items():
             self.assertNotIn("concurrency", job, name)
 
-    def test_the_title_of_the_run_names_the_pull_request_and_the_commit(self):
+    def test_the_title_of_the_run_names_the_pull_request_the_base_and_the_commit(self):
         # The title is what the list of runs, the notification and the approval request show.
-        self.assertEqual("Merge override of #${{ inputs.pr }} at ${{ inputs.sha }}", self.workflow["run-name"])
+        self.assertEqual("Merge override of #${{ inputs.pr }} into ${{ inputs.base }} at ${{ inputs.sha }}", self.workflow["run-name"])
 
     def test_every_run_step_has_pipefail(self):
         self.assertEqual("bash", self.workflow["defaults"]["run"]["shell"])

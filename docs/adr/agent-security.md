@@ -27,11 +27,11 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   „tylko `main`”. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
   `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
 - **R8. Merge tylko z zielonym CI; obejście tylko workflowem `merge-override`.** Rulesety `main`, `develop` i `epic` (zakaz
-  usuwania i force-pusha), `develop-merge` (PR i check `quick`) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora
-  bypass. `main-merge` ma jednego: GitHub App w trybie `pull_request`, której klucz jest sekretem środowiska `merge-override`
-  (tylko `main`, wymagane zatwierdzenie użytkownika). Nikt, także użytkownik, nie zmerguje PR do `main` bez zielonych `checks`
-  i `e2e` ani PR do `develop` bez zielonego `quick` własnym tokenem. Workflow `merge-override` merguje wskazany PR do `main`
-  z pominięciem checków dopiero po zatwierdzeniu użytkownika.
+  usuwania i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks`
+  i `e2e`) i `develop-merge` (PR i `quick`) mają jednego: GitHub App w trybie `pull_request`, której klucz jest sekretem
+  środowiska `merge-override` (tylko `main`, wymagane zatwierdzenie użytkownika). Nikt, także użytkownik, nie zmerguje PR
+  do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez zielonego `quick` własnym tokenem. Workflow
+  `merge-override` merguje wskazany PR do `main` albo `develop` z pominięciem checków dopiero po zatwierdzeniu użytkownika.
 
 ## Uzasadnienie
 
