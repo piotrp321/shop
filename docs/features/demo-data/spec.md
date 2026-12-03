@@ -357,6 +357,19 @@ warianty w `small`, w większych jeden na `produkty / 300000`, a rozbicie netto 
 sprawdzenia są pełne.
 Ograniczenia `CHECK` w tabelach odrzucają wiersz już przy `COPY`.
 
+Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru z `--load-orders`) ma dwie postacie. Pełne
+obejmuje całe tabele; ostatni ruch każdego wariantu liczy jednym przejściem (`DISTINCT ON` po sortowaniu ruchów, na
+30 mln wariantów 38,5 s w EXPLAIN), nie wyszukiwaniem na wariant (ok. 2 h i 365 GB odczytu). Zamówienia spoza generatora i
+scenariusza obciążenia (numer za ostatnim numerem profilu) wymienia osobne naruszenie: numer, status, właściciela,
+moment złożenia i początek adresu e-mail, nigdy cały adres. Sprawdzenie zawężone (`--scoped`) opiera się na zapisie
+ostatniej pełnej weryfikacji (tabela `demo_data_verification`: początek ostatniej pełnej weryfikacji bez naruszeń
+i moment, do którego dane są zweryfikowane, czyli ten początek, potem początek każdego zawężonego sprawdzenia bez
+naruszeń) i sprawdza tylko to, co zmieniło się po tym momencie (z zapasem 5 minut na zegary): zamówienia złożone albo ze
+zmienioną historią, płatnością lub rezerwacją oraz warianty z ruchem, zmienionym rekordem stanu lub rezerwacją, każdą
+linię ich cen, a liczbę zamówień profilu zawsze. Bez zapisu kończy się kodem 1 i niczego nie sprawdza. Pełna weryfikacja
+bez naruszeń ustawia zapis, z naruszeniem go usuwa; usuwa go też `demo-data:categories` (pierwszy krok po wyczyszczeniu
+danych), bo wygenerowane dane mają daty sprzed zapisu. Zawężone sprawdzenie nie obejmuje katalogu, cen ani kont.
+
 ### Konta w Keycloak
 
 - Krok kont tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora

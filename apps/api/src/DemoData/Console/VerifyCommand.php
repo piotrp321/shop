@@ -11,6 +11,7 @@ use App\DemoData\Profile\RunContextFactory;
 use App\DemoData\Verify\CatalogVerifier;
 use App\DemoData\Verify\OrdersVerifier;
 use App\DemoData\Verify\PricingVerifier;
+use App\DemoData\Verify\VerifiedState;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\MapInput;
 use Symfony\Component\Console\Attribute\Option;
@@ -34,7 +35,13 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * scenario out of the count of the profile and checks the line prices of every one of them, `--wait-load-orders=<s>`
  * waits first until none of them is new (paid or expired; one still new after the wait is a violation) and
  * `--only-orders` runs only the order and stock checks (the catalog and the prices change under the writes of the scenario).
- * Exit codes: 0 no violation, 1 violations (listed), a bad option or Keycloak not answering.
+ * A verification that finds no violation of the orders and the stock is recorded (VerifiedState: the moment it started);
+ * one that finds a violation forgets the record. `--scoped` is the check after a measurement of the load scenario that
+ * does not repeat the full one: it needs that record (without it nothing is checked, exit 1), checks only the order and
+ * stock checks of the orders and variants that changed since the moment up to which the data is verified (less a margin
+ * for the clocks), every line price of them, and on a pass moves the record to the start of its own check. The full
+ * verification stays the check of the data as a whole (run it at the end of a window of measurements).
+ * Exit codes: 0 no violation, 1 violations (listed), a bad option, no record for `--scoped` or Keycloak not answering.
  */
 #[AsCommand(name: 'demo-data:verify', description: 'Checks that the generated data is consistent; lists the violations.')]
 final readonly class VerifyCommand
@@ -46,6 +53,7 @@ final readonly class VerifyCommand
         private CatalogVerifier $catalog,
         private PricingVerifier $pricing,
         private OrdersVerifier $orders,
+        private VerifiedState $verified,
         private PersonDictionaries $people,
         private KeycloakAdminFactory $keycloak,
     ) {
@@ -73,6 +81,8 @@ final readonly class VerifyCommand
         ?int $waitLoadOrders = null,
         #[Option(description: 'Only the order and stock checks (and the accounts unless --no-accounts)')]
         bool $onlyOrders = false,
+        #[Option(description: 'Only the order and stock checks of what changed since the last verification (needs the record of a full one)')]
+        bool $scoped = false,
     ): int {
         if (null !== $waitLoadOrders && !$loadOrders) {
             $io->error('--wait-load-orders needs --load-orders');
@@ -93,15 +103,27 @@ final readonly class VerifyCommand
             return Command::FAILURE;
         }
 
+        $recorded = $this->verified->current();
+        if ($scoped && null === $recorded) {
+            $io->error('no full verification is recorded: run demo-data:verify (a full one, e.g. with --only-orders) first; nothing was checked');
+
+            return Command::FAILURE;
+        }
         $violations = null === $waitLoadOrders ? [] : $this->waitForLoadOrders($waitLoadOrders);
         if ($loadOrders) {
             $statuses = $this->orders->loadOrderStatuses();
             $io->note(\sprintf('orders of the load scenario: %d (%s)', array_sum($statuses), [] === $statuses ? 'none' : implode(', ', array_map(static fn (string $status, int $count): string => $status.' '.$count, array_keys($statuses), $statuses))));
         }
-        if (!$onlyOrders) {
+        $startedAt = $this->verified->now();
+        $since = null;
+        if ($scoped) {
+            $since = $recorded['through'];
+            $io->note(\sprintf('scoped to the changes since %s (less %s), relying on the full verification of %s', $since, VerifiedState::MARGIN, $recorded['full']));
+        }
+        if (!$onlyOrders && !$scoped) {
             $violations = [...$violations, ...$this->catalog->violations($context), ...$this->pricing->violations($context)];
         }
-        $violations = [...$violations, ...$this->orders->violations($context, $loadOrders)];
+        $violations = [...$violations, ...$this->orders->violations($context, $loadOrders, $since)];
         $reconciler = new AccountReconciler(max(1, $keycloak->pageSize));
         foreach ($realms as [$realm, $directory, $target]) {
             try {
@@ -115,11 +137,21 @@ final readonly class VerifyCommand
             }
         }
         if ([] !== $violations) {
+            if (!$scoped) {
+                $this->verified->forget();
+            }
             $io->error(\sprintf('%d violation(s):', \count($violations)));
             $io->listing($violations);
 
             return Command::FAILURE;
         }
+        if ($scoped) {
+            $this->verified->scoped($startedAt);
+            $io->success('the data that changed is consistent');
+
+            return Command::SUCCESS;
+        }
+        $this->verified->full($startedAt);
         $io->success('the generated data is consistent');
 
         return Command::SUCCESS;

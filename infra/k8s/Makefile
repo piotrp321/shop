@@ -170,7 +170,8 @@ closed-rule:
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
 # the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
 # stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 without writing
-# (demo-data:verify and app:messaging:check; a violation or a check that could not run is exit 1); asks for the word tak; refuses while
+# (demo-data:verify --scoped, what the run changed, relying on the record of a full verification, and app:messaging:check; a violation or a check
+# that could not run is exit 1; MEASURE_STAGES=w13 is the full check alone); asks for the word tak; refuses while
 # a Job (not a check CronJob) is active.
 # The stages and variables: the header of scripts/measure.sh.
 measure:

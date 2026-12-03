@@ -34,16 +34,26 @@
 #   After the Job of the stage shop (also one that failed: its writes may have run; a Job that failed or timed out is deleted
 #   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
 #   the CronJob queue-check, with its own resources (not in a pod that serves the shop). Its two commands write nothing to the
-#   data of the shop (a temporary table of the session aside): bin/console demo-data:verify --only-orders --no-accounts
-#   --load-orders --wait-load-orders (the stock against the reservations and the movements, the totals against the lines, a paid
-#   order with its reservation and a succeeded payment of its total, the line prices, the count of the orders of the profile
-#   without the orders of the scenario, after none of those is new) and bin/console app:messaging:check (its line "failed: 0";
-#   a queue that stands is no violation of W13). The log of the Job is w13.txt, the verdict w13=passed|failed in
-#   run-parameters.txt; a violation or a check that could not run is a measurement without W13 (exit 1). Not checked: the index
-#   of the search against the database and duplicate payments (two succeeded payments of one order); failed is read once, after
-#   demo-data:verify, so a message still in a queue then (RabbitMQ, a retry) is not awaited; an order placed by anyone but the
-#   generator and the scenario (an open shop) is counted as a violation.
-#   MEASURE_DEMO_PROFILE (required with shop)   the profile of the demo data on the cluster (demo-data:verify --demo-profile)
+#   data of the shop (a temporary table of the session and the record of the verification aside): bin/console demo-data:verify
+#   --only-orders --no-accounts --load-orders --wait-load-orders (the stock against the reservations and the movements, the totals
+#   against the lines, a paid order with its reservation and a succeeded payment of its total, the line prices, the count of the
+#   orders of the profile without the orders of the scenario, after none of those is new; an order that is neither of the generator
+#   nor of the scenario is named) and bin/console app:messaging:check (its line "failed: 0"; a queue that stands is no violation of
+#   W13). The log of the Job is w13.txt, the verdict w13=passed|failed in run-parameters.txt; a violation or a check that could
+#   not run is a measurement without W13 (exit 1). Not checked: the index of the search against the database and duplicate
+#   payments (two succeeded payments of one order); failed is read once, after demo-data:verify, so a message still in a queue
+#   then (RabbitMQ, a retry) is not awaited; an order placed by anyone but the generator and the scenario (an open shop) is
+#   counted as a violation.
+#   After a run the check is SCOPED (demo-data:verify --scoped, MEASURE_W13=scoped): only the orders, payments, variants and
+#   reservations that changed since the moment up to which the data is verified, which the database records (a full verification
+#   at its start, every scoped one after it at its own start). It relies on that record and refuses (exit 1: "no full verification
+#   is recorded", nothing checked) without it, so the FIRST thing of a window of measurements is a full verification of its initial
+#   state, and the LAST (and any time the state is in doubt, after a restore or a generation of the data) another one:
+#     make -C infra/k8s measure KUBE_DIR=<dir> MEASURE_OUT=<dir> MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profile> MEASURE_W13_WAIT=0
+#   The stage w13 alone runs only W13 (no measurement, no write but the record), the full one by default (MEASURE_W13=full):
+#   the checks of the data as a whole (on the server profile its stock query alone took 38.5 s on 30M variants in EXPLAIN, the scoped one reads only what the run changed).
+#   MEASURE_DEMO_PROFILE (required with shop and w13)   the profile of the demo data on the cluster (demo-data:verify --demo-profile)
+#   MEASURE_W13=scoped|full  the check of W13 (scoped after the stage shop, full for the stage w13 alone)
 #   MEASURE_W13_WAIT=2400  seconds demo-data:verify waits until no order of the scenario is new (the payment time of 30 min and
 #                             more), 0 to MEASURE_TIMEOUT
 #   MEASURE_SHOP_PROFILE=nominal   the profile (nominal, capacity, overload, spike, soak)
@@ -128,12 +138,17 @@ if has shop; then
     [ -n "${ADMIN_REFRESH_TOKEN:-}" ] || { echo "measure: the stage shop writes through the panel: set ADMIN_REFRESH_TOKEN (load/README.md, \"Token\")" >&2; exit 2; }
     case "$ADMIN_REFRESH_TOKEN" in *[!A-Za-z0-9._-]*) echo "measure: ADMIN_REFRESH_TOKEN is not a token (A-Z a-z 0-9 . _ -)" >&2; exit 2 ;; esac
   fi
+fi
+if has shop || has w13; then
   # The profile the data was generated with (the count of the orders of W13): no default, the cluster may hold any of them.
   demo_profile="${MEASURE_DEMO_PROFILE:-}"
-  case "$demo_profile" in "" | [!a-z]* | *[!a-z0-9-]*) echo "measure: the stage shop needs MEASURE_DEMO_PROFILE, the profile of the demo data on the cluster (got '$demo_profile')" >&2; exit 2 ;; esac
+  case "$demo_profile" in "" | [!a-z]* | *[!a-z0-9-]*) echo "measure: the stages shop and w13 need MEASURE_DEMO_PROFILE, the profile of the demo data on the cluster (got '$demo_profile')" >&2; exit 2 ;; esac
   w13_wait="${MEASURE_W13_WAIT:-2400}"
   case "$w13_wait" in 0) ;; "" | *[!0-9]* | 0*) echo "measure: MEASURE_W13_WAIT is not a number of seconds: $w13_wait" >&2; exit 2 ;; esac
   [ "$w13_wait" -le "$timeout" ] || { echo "measure: MEASURE_W13_WAIT ($w13_wait s) is longer than MEASURE_TIMEOUT ($timeout s)" >&2; exit 2; }
+  # After the stage shop: the scoped check (what that run changed, relying on the full one of the record); the stage w13 alone: the full one.
+  if has shop; then w13_mode="${MEASURE_W13:-scoped}"; else w13_mode="${MEASURE_W13:-full}"; fi
+  case "$w13_mode" in scoped | full) ;; *) echo "measure: MEASURE_W13 is not scoped or full: $w13_mode" >&2; exit 2 ;; esac
 fi
 job="perf-measure-$(date -u +%Y%m%d%H%M%S)"
 config="$job-script"
@@ -155,7 +170,7 @@ if has shop; then services="$services api keycloak"; fi
 for svc in $services; do
   kc get service "$svc" > /dev/null < /dev/null || { echo "measure: no Service $svc in the namespace $namespace; nothing changed" >&2; exit 1; }
 done
-if has shop; then
+if has shop || has w13; then
   kc get cronjob queue-check > /dev/null < /dev/null ||
     { echo "measure: no CronJob queue-check in the namespace $namespace (the Job of W13 takes its image and environment); nothing changed" >&2; exit 1; }
 fi
@@ -182,8 +197,12 @@ if has shop; then
   - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 (Origin $store_origin),
     http://api and http://keycloak:8080; it WRITES guest orders, prices +1 gr and receipts of 1 unit (the staff member of the token);
     metrics to Grafana under testid=$job-shop;
-  - then W13 in a Job $job-w13 (the image of the API), writing nothing: demo-data:verify (profile $demo_profile, the orders and
-    the stock, after up to $w13_wait s until no order of the scenario is new) and app:messaging:check (no message in failed).
+EOF
+fi
+if has shop || has w13; then
+  cat <<EOF
+  - W13 in a Job $job-w13 (the image of the API), writing nothing but the record of the verification: demo-data:verify (profile $demo_profile,
+    the orders and the stock, $w13_mode, after up to $w13_wait s until no order of the scenario is new) and app:messaging:check (no message in failed).
 EOF
 fi
 printf 'measure: type tak to go on: '
@@ -217,6 +236,8 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6 || has shop; then echo "k6_image=$k6_image"; fi
   if has shop; then echo "shop_profile=$shop_profile shop_env=$shop_env store_origin=$store_origin token=$shop_token testid=$job-shop demo_profile=$demo_profile w13_wait=$w13_wait"; fi
+  if has w13 && ! has shop; then echo "demo_profile=$demo_profile w13_wait=$w13_wait"; fi
+  if has shop || has w13; then echo "w13_mode=$w13_mode"; fi
 } > "$params"
 
 cleanup() {
@@ -566,7 +587,9 @@ $(network_ready store:3000 api:80 keycloak:8080)
 EOF
   echo "measure: Job $job-shop started at $(date -u +%H:%M:%S) UTC"
   wait_job "$job-shop" measure-shop /tmp/r shop
+fi
 
+if has shop || has w13; then
   # W13 (the header). A Job of the stage that did not succeed may still be writing (a timeout leaves its pod running): it is
   # deleted and its pod gone first, or nothing is checked.
   w13="$MEASURE_OUT/w13.txt"
@@ -574,9 +597,9 @@ EOF
   w13_problem=
   # The image, the environment and the wait for Postgres of the CronJob queue-check (a JSON list is a YAML flow sequence).
   spec='{.spec.jobTemplate.spec.template.spec'
-  if [ "$outcome" != succeeded ] &&
+  if [ "${outcome:-succeeded}" != succeeded ] &&
     ! kc delete job "$job-shop" --ignore-not-found --cascade=foreground --wait=true --timeout=300s > /dev/null 2>&1 < /dev/null; then
-    w13_problem="the Job $job-shop ($outcome) could not be deleted, it may still write"
+    w13_problem="the Job $job-shop (${outcome:-succeeded}) could not be deleted, it may still write"
   elif ! { w13_image="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].image}" < /dev/null)" && [ -n "$w13_image" ] &&
     w13_env="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].env}" < /dev/null)" &&
     w13_env_from="$(kc get cronjob queue-check -o "jsonpath=$spec.containers[0].envFrom}" < /dev/null)" &&
@@ -585,6 +608,8 @@ EOF
   else
     # The wait of the script ends before the deadline of the Job, so that the pod and its log are still there.
     w13_deadline=$((w13_wait + timeout))
+    w13_flag=
+    [ "$w13_mode" != scoped ] || w13_flag=" --scoped"
     if ! kc apply -f - > /dev/null 2>&1 <<EOF
 apiVersion: batch/v1
 kind: Job
@@ -605,7 +630,7 @@ spec:
       containers:
         - name: w13
           image: "$w13_image"
-          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --load-orders --wait-load-orders=$w13_wait; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
+          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --load-orders --wait-load-orders=$w13_wait$w13_flag; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
           env: ${w13_env:-[]}
           envFrom: ${w13_env_from:-[]}
           resources:
@@ -615,7 +640,7 @@ EOF
     then
       w13_problem="the Job $job-w13 could not be created"
     else
-      echo "measure: Job $job-w13 (W13: demo-data:verify, up to $w13_wait s for the orders of the scenario, then app:messaging:check) started at $(date -u +%H:%M:%S) UTC"
+      echo "measure: Job $job-w13 (W13 $w13_mode: demo-data:verify, up to $w13_wait s for the orders of the scenario, then app:messaging:check) started at $(date -u +%H:%M:%S) UTC"
       waited=0
       while :; do
         state="$(kc get job "$job-w13" -o jsonpath='{.status.succeeded}/{.status.failed}' 2> /dev/null < /dev/null || echo "?/?")"

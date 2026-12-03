@@ -452,7 +452,7 @@ class Results(unittest.TestCase):
         # The image, the environment and the wait for Postgres of the CronJob queue-check, its own resources (not a live pod).
         for line in ('image: "ghcr.io/example/api:abc"', 'env: [{"name":"APP_ENV","value":"prod"}]', 'envFrom: [{"secretRef":{"name":"shop-env"}}]',
                      'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure",
-                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --load-orders --wait-load-orders=2400; "
+                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --load-orders --wait-load-orders=2400 --scoped; "
                      "echo \"##VERIFY exit=$?\"; bin/console app:messaging:check; echo \"##MESSAGES exit=$?\""):
             self.assertIn(line, job)
         report = (out / "w13.txt").read_text()
@@ -460,6 +460,7 @@ class Results(unittest.TestCase):
         self.assertIn("failed: 0", report)
         parameters = (out / "run-parameters.txt").read_text()
         self.assertIn("demo_profile=medium w13_wait=2400", parameters)
+        self.assertIn("w13_mode=scoped", parameters)
         self.assertIn("w13=passed (not checked: the search index against the database, duplicate payments)", parameters)
         self.assertIn("measure: W13 passed", result.stdout)
         calls = (out.parent / "docker.log").read_text()
@@ -476,7 +477,40 @@ class Results(unittest.TestCase):
             with self.subTest(wait=wait):
                 result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT=wait)
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --load-orders --wait-load-orders={wait};", self.w13_job(out))
+                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --load-orders --wait-load-orders={wait} --scoped;", self.w13_job(out))
+
+    def test_the_check_after_a_run_is_scoped_and_MEASURE_W13_full_makes_it_the_full_one(self):
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13="full")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = self.w13_job(out)
+        self.assertIn("--load-orders --wait-load-orders=2400; echo", job)
+        self.assertNotIn("--scoped", job)
+        self.assertIn("w13_mode=full", (out / "run-parameters.txt").read_text())
+
+    def test_the_stage_w13_alone_is_the_full_check_without_any_measurement_or_write_of_the_load(self):
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT="0")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = self.w13_job(out)
+        self.assertIn("--only-orders --no-accounts --load-orders --wait-load-orders=0; echo", job)
+        self.assertNotIn("--scoped", job)
+        self.assertIn("w13=passed", (out / "run-parameters.txt").read_text())
+        applied = (out.parent / "applied.yaml").read_text()
+        self.assertNotIn("-shop", applied)
+        self.assertNotIn("kind: Secret", applied)
+        calls = (out.parent / "docker.log").read_text()
+        self.assertNotIn("get deployment store", calls)
+        # The same stage can be told to be scoped (after a run that was measured by hand).
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13="scoped")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("--wait-load-orders=2400 --scoped; echo", self.w13_job(out))
+
+    def test_a_scoped_check_that_cannot_rely_on_a_full_verification_is_a_measurement_without_W13(self):
+        log = "[ERROR] no full verification is recorded: run demo-data:verify (a full one, e.g. with --only-orders) first; nothing was checked\n##VERIFY exit=1\nfailed: 0\n##MESSAGES exit=0"
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_W13_LOG=log)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("demo-data:verify exit 1", result.stderr)
+        self.assertIn("no full verification is recorded", (out / "w13.txt").read_text())
+        self.assertIn("w13=failed", (out / "run-parameters.txt").read_text())
 
     def test_a_violation_or_a_failed_check_is_a_measurement_without_W13(self):
         for case, settings, reason in (
@@ -538,7 +572,7 @@ class Results(unittest.TestCase):
         self.assertFalse((out.parent / "applied.yaml").exists())
         for setting in ({"MEASURE_DEMO_PROFILE": ""}, {"MEASURE_DEMO_PROFILE": "Server; rm"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "-1"},
                         {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "1h"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "08"},
-                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "7201"}):
+                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "7201"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13": "partial"}):
             with self.subTest(setting=setting):
                 result, out = self.shop(self.SHOP_LOG, **setting)
                 self.assertEqual(2, result.returncode, result.stdout + result.stderr)
