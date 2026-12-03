@@ -61,7 +61,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch($query->searches($from, $size));
+        $responses = $this->multiSearch($query->searches($from, $size), $query->cachedSearches());
 
         $page = $responses[0];
         $hits = self::map($page['hits'] ?? null);
@@ -143,17 +143,18 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
     /**
      * @param list<array<string, mixed>> $searches
+     * @param list<int>                  $cached   the positions of the searches that ask for the request cache
      *
      * @return list<array<string, mixed>> the response of every search, in order
      *
      * @throws SearchUnavailable when Elasticsearch or a part of the search failed transiently
      * @throws SearchIndexError  when a part of the search failed for good
      */
-    private function multiSearch(array $searches): array
+    private function multiSearch(array $searches, array $cached = []): array
     {
         $body = [];
-        foreach ($searches as $search) {
-            $body[] = new \stdClass();
+        foreach ($searches as $position => $search) {
+            $body[] = \in_array($position, $cached, true) ? ['request_cache' => true] : new \stdClass();
             $body[] = $search;
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();

@@ -138,6 +138,22 @@ final readonly class ProductSearchQuery
     }
 
     /**
+     * The positions in {@see searches()} of the searches that ask Elasticsearch for its request cache (`request_cache`
+     * of their header line): the two searches of the price range, of size 1, which are the same for every page and sort
+     * of the category, as the facets are. A search of size 0 (the facets) is cached by default, the page never.
+     *
+     * @return list<int>
+     */
+    public function cachedSearches(): array
+    {
+        if ($this->isOneSearch() || !$this->priceOfProducts) {
+            return [];
+        }
+
+        return [1 + \count($this->groups), 2 + \count($this->groups)];
+    }
+
+    /**
      * The second multi search of the groups with more tokens than the size of terms: the ten axes without selection,
      * the categories and the availability by their tokens, and the thirty values of every selected axis with its
      * selected values.

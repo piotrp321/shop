@@ -9,6 +9,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -69,6 +70,22 @@ final class ListingRequestTest extends TestCase
         }
         // The same request, so the same entry of the request cache.
         self::assertContains($withoutOptions->multiSearches()[0][1], \array_slice($searches, 1));
+    }
+
+    /**
+     * The facets and the price range of a listing without a phrase are the same requests for every page and sort of its
+     * category, so the second listing takes them from the request cache of Elasticsearch: the facet search of size 0
+     * by default, the two price searches of size 1 because the listing asks for it. The page is searched again.
+     */
+    public function testTheFacetsAndThePriceRangeOfAListingAreAnsweredFromTheRequestCache(): void
+    {
+        $criteria = new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
+        $this->search($this->recording())->search($criteria);
+        $hits = $this->requestCacheHits();
+
+        $this->search($this->recording())->search(new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+
+        self::assertSame(3, $this->requestCacheHits() - $hits);
     }
 
     public function testAListingWithAPhraseMatchesTheTextOnce(): void
@@ -203,6 +220,20 @@ final class ListingRequestTest extends TestCase
         $this->expectException($failure);
 
         $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: substr(EdgeCaseCatalog::PHRASE, 0, -1).'q'));
+    }
+
+    private function requestCacheHits(): int
+    {
+        $response = self::esClient()->indices()->stats(['index' => $this->alias(), 'metric' => 'request_cache']);
+        \assert($response instanceof Elasticsearch);
+        $stats = $response->asArray()['_all'] ?? null;
+        self::assertIsArray($stats);
+        self::assertIsArray($stats['total'] ?? null);
+        self::assertIsArray($stats['total']['request_cache'] ?? null);
+        $hits = $stats['total']['request_cache']['hit_count'] ?? null;
+        self::assertIsInt($hits);
+
+        return $hits;
     }
 
     private function recording(): RecordingSearchHttpClient
