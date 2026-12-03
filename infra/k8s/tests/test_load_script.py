@@ -735,7 +735,7 @@ class LoadScript(unittest.TestCase):
 
     def test_wrong_options_of_the_data_end_with_2_before_any_docker_call(self):
         for name, value in (("DISCOVER_CHUNKS", "abc def"), ("DISCOVER_CHUNKS", "abc'),('x"), ("DISCOVER_CHUNKS", "a;b"),
-                            ("DISCOVER_CHUNK_COUNT", "three"), ("DISCOVER_PRODUCTS", "-1"), ("LOAD_DATA_TIMEOUT", "1h"),
+                            ("DISCOVER_CHUNK_COUNT", "three"), ("DISCOVER_PRODUCTS", "-1"), ("DISCOVER_PAGE_PRODUCTS", "-1"), ("LOAD_DATA_TIMEOUT", "1h"),
                             ("LOAD_DATA_POLL", "x"), ("LOAD_DATA_ANCHOR", "2026-11-18,x"), ("LOAD_DATA_ANCHOR", "2026 11"),
                             # Only what the schema of the chart takes (demoData.anchor): a date or a UTC moment.
                             ("LOAD_DATA_ANCHOR", "2026-11-01T00:00:00+01:00"), ("LOAD_DATA_ANCHOR", "2026-11-1")):
@@ -801,7 +801,7 @@ class LoadScript(unittest.TestCase):
             with self.subTest(env=env):
                 self.log.write_text("")
                 result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
-                                       STUB_K6_OUT=str(self.out), DISCOVER_PRODUCTS="10", **env)
+                                       STUB_K6_OUT=str(self.out), DISCOVER_PRODUCTS="10", DISCOVER_PAGE_PRODUCTS="20", **env)
                 self.assertEqual(0, result.returncode, result.stderr)
                 update = self.update_calls()
                 self.assertEqual(1, len(update))
@@ -811,6 +811,7 @@ class LoadScript(unittest.TestCase):
                     self.assertEqual([], [call for call in self.calls() if word in call], word)
                 for call in self.k6_calls():
                     self.assertIn("-e DISCOVER_PRODUCTS=10", call)
+                    self.assertIn("-e DISCOVER_PAGE_PRODUCTS=20", call)
                     self.assertNotIn("DISCOVER_CHUNKS", call)
                 self.assertIn("LOAD_DATA: seed", (self.out / "environment.txt").read_text())
                 self.assertIn("stub sizes of postgres", (self.out / "sizes.txt").read_text())

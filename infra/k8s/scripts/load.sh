@@ -828,7 +828,7 @@ checkout_vus="${LOAD_CHECKOUT_VUS:-$(( api_threads / 4 ))}"
     echo "LOAD_DATA: $LOAD_DATA (bin/generate-demo --profile=$LOAD_DATA, anchor ${LOAD_DATA_ANCHOR:-the start of the UTC day}; the Job took $data_seconds s, its steps in demo-data-steps.txt)"
   fi
   echo "products: $products; stock items raised by 100000: $raised ($stock_scope)"
-  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}"
+  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}; pool of the pages: ${DISCOVER_PAGE_PRODUCTS:-5000}"
   echo "sizes of the data: sizes.txt"
   echo "api threads (FrankenPHP): $api_threads; checkout virtual users: $checkout_vus"
   echo "k6 image: $K6_IMAGE"

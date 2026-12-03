@@ -61,7 +61,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   tu nie ma. Trzy żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
   kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
   i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
-  to realny błąd.
+  to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
+  się z przebiegami sprzed tej zmiany.
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
@@ -84,7 +85,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 
   | Opcja | Domyślnie | Znaczenie |
   |---|---|---|
-  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji i listę z API |
+  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji i listę z API; nie dotyczy puli stron (`readPageSlugs` losuje własne porcje), którą wyłącza `DISCOVER_PAGE_PRODUCTS=0` |
   | `DISCOVER_CHUNK_COUNT` | 3 | ile porcji wylosować, gdy nie podano `DISCOVER_CHUNKS` (nie więcej, niż ma API) |
   | `DISCOVER_PRODUCTS` | 60 | ile produktów w sumie (równo z każdej porcji); to liczba żądań szczegółów w `setup()` |
   | `DISCOVER_PAGE_PRODUCTS` | 5000 | ile adresów stron produktów w puli odczytu (z 50 losowych porcji); 0: tylko produkty z `DISCOVER_PRODUCTS`. Każdy użytkownik wirtualny trzyma kopię puli (około 50 B na adres) |

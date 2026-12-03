@@ -70,7 +70,7 @@ const PAGE_CHUNKS = 50;
 const PAGE_PHRASES = 2000; // the phrases made of the slugs; every one is kept in every virtual user, so they are limited
 
 function readPageSlugs() {
-  const wanted = Math.max(0, number('DISCOVER_PAGE_PRODUCTS', 5000));
+  const wanted = Math.max(0, Math.floor(number('DISCOVER_PAGE_PRODUCTS', 5000)));
   if (wanted === 0) {
     return [];
   }
