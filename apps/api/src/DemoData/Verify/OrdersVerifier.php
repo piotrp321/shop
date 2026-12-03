@@ -144,15 +144,16 @@ final readonly class OrdersVerifier
 
     /**
      * The orders past the last number of the generator (the number is its index from the first one) that are not of the
-     * load scenario (with $loadOrders): the number, the status, the owner, the moment of the placement and the start of the
-     * address (never the whole of it).
+     * load scenario (with $loadOrders): the number, the status, the owner, the minute of the placement and the domain of the
+     * address only when it is one reserved for tests (example.com, .org, .net), else `other`: the output reaches the logs, and the
+     * order may be a real customer's (never any part of the local part, never the exact second).
      *
      * @return list<string>
      */
     private function strangers(int $generated, bool $loadOrders): array
     {
         $rows = $this->connection->fetchAllNumeric(
-            "SELECT o.number, o.status, o.owner_type, to_char(o.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"'), left(split_part(o.email, '@', 1), 4) || '***@' || split_part(o.email, '@', 2), count(*) OVER ()
+            "SELECT o.number, o.status, o.owner_type, to_char(o.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI\"Z\"'), CASE WHEN lower(split_part(o.email, '@', 2)) IN ('example.com', 'example.org', 'example.net') THEN lower(split_part(o.email, '@', 2)) ELSE 'other' END, count(*) OVER ()
              FROM ordering_order o WHERE CAST(substr(o.number, 3) AS bigint) - ".OrderNumber::FIRST.' >= ?'.($loadOrders ? ' AND NOT ('.self::LOAD_ORDER.')' : '').'
              ORDER BY CAST(substr(o.number, 3) AS bigint) LIMIT '.(Listing::SHOWN + 1),
             [$generated],

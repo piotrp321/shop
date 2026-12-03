@@ -504,6 +504,18 @@ class Results(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         self.assertIn("--wait-load-orders=2400 --scoped; echo", self.w13_job(out))
 
+    def test_the_consent_prompt_of_the_stage_w13_alone_announces_the_record_it_writes_and_no_measurement(self):
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT="0")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("baseline.py", result.stdout)
+        self.assertNotIn("no data", result.stdout)
+        self.assertIn("record of the verification", result.stdout)
+        self.assertIn("sequential reads of the tables of the orders, the payments and the stock", result.stdout)
+        # A measurement of the catalog changes no data at all.
+        result, out = self.measure("", "", MEASURE_STAGES="single")
+        self.assertIn("load/baseline.py (GET only)", result.stdout)
+        self.assertIn("no data", result.stdout)
+
     def test_a_scoped_check_that_cannot_rely_on_a_full_verification_is_a_measurement_without_W13(self):
         log = "[ERROR] no full verification is recorded: run demo-data:verify (a full one, e.g. with --only-orders) first; nothing was checked\n##VERIFY exit=1\nfailed: 0\n##MESSAGES exit=0"
         result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_W13_LOG=log)

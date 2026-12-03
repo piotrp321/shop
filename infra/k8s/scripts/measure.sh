@@ -7,7 +7,7 @@
 # It runs load/baseline.py (the tool of PERF-0) in a Job of the namespace, in the image python of tools.sh, and reads the shop
 # through the Services varnish (the API) and store, so the shop can stay closed: the rule shop-closed lets the pods of the namespace
 # in, while Traefik and Cloudflare stay out. The measurement therefore has no network of the Internet and no ingress in it; the
-# times are those of the server. The stages but shop write nothing to the shop (GET only; the data of the demo is not touched); no
+# times are those of the server. The stages but shop and w13 write nothing to the shop (GET only; the data of the demo is not touched); w13 writes only the record of the verification (demo_data_verification); no
 # stage changes the configuration or a resource limit, and the Jobs are deleted at the end (the pod needs 256 Mi, the curl is installed by apk).
 #
 # Stages (every one is written to MEASURE_OUT as <stage>.jsonl and <stage>.txt, the report of baseline.py; the log of the Job is
@@ -51,7 +51,7 @@
 #   state, and the LAST (and any time the state is in doubt, after a restore or a generation of the data) another one:
 #     make -C infra/k8s measure KUBE_DIR=<dir> MEASURE_OUT=<dir> MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profile> MEASURE_W13_WAIT=0
 #   The stage w13 alone runs only W13 (no measurement, no write but the record), the full one by default (MEASURE_W13=full):
-#   the checks of the data as a whole (on the server profile its stock query alone took 38.5 s on 30M variants in EXPLAIN, the scoped one reads only what the run changed).
+#   the checks of the data as a whole (on the server profile its stock query alone took 38.5 s on 30M variants in EXPLAIN). The scoped one checks only what the run changed, but finds it by the times of rows that have no index (the history of the orders, the payments, the reservations, the stock records and movements): it reads those tables sequentially, about 10 GB on the server profile, 3 s in EXPLAIN with the tables in the cache of the operating system, so on a cold disk it is bounded by the speed of the disk.
 #   MEASURE_DEMO_PROFILE (required with shop and w13)   the profile of the demo data on the cluster (demo-data:verify --demo-profile)
 #   MEASURE_W13=scoped|full  the check of W13 (scoped after the stage shop, full for the stage w13 alone)
 #   MEASURE_W13_WAIT=2400  seconds demo-data:verify waits until no order of the scenario is new (the payment time of 30 min and
@@ -185,13 +185,21 @@ if has shop; then
   esac
 fi
 
-cat <<EOF
-measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:
+echo "measure: in the namespace $namespace of the cluster of $KUBE_DIR/config:"
+if has single || has open || has burst; then
+  cat <<EOF
   - a Job $job runs load/baseline.py (GET only) against http://varnish and http://store:3000 inside the cluster;
   - stages ($stages): single ($listings listings, $products products, cold then warm), open at $rates req/s (product pages) and $listing_rates req/s (listings), $step s each, burst of $burst x 3;
-  - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;
-  - results in $MEASURE_OUT.
 EOF
+else
+  echo "  - stages ($stages)"
+fi
+if has shop || has w13; then
+  echo "  - no configuration or resource limit changes (the data changes are listed below); the shop stays as it is (closed or open); the Jobs and their ConfigMaps are deleted at the end;"
+else
+  echo "  - no data, configuration or resource limit changes; the shop stays as it is (closed or open); the Job and its ConfigMap are deleted at the end;"
+fi
+echo "  - results in $MEASURE_OUT."
 if has shop; then
   cat <<EOF
   - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 (Origin $store_origin),
@@ -201,8 +209,9 @@ EOF
 fi
 if has shop || has w13; then
   cat <<EOF
-  - W13 in a Job $job-w13 (the image of the API), writing nothing but the record of the verification: demo-data:verify (profile $demo_profile,
-    the orders and the stock, $w13_mode, after up to $w13_wait s until no order of the scenario is new) and app:messaging:check (no message in failed).
+  - W13 in a Job $job-w13 (the image of the API), writing nothing but the record of the verification (demo_data_verification, one row): demo-data:verify (profile $demo_profile,
+    the orders and the stock, $w13_mode, after up to $w13_wait s until no order of the scenario is new; it adds
+    sequential reads of the tables of the orders, the payments and the stock to the load of the database: about 10 GB on the server profile) and app:messaging:check (no message in failed).
 EOF
 fi
 printf 'measure: type tak to go on: '

@@ -164,20 +164,25 @@ final class ScopedVerifyTest extends KernelTestCase
         self::assertStringContainsString('is not the effective price of its variant at the placement: '.$number, $this->display($tester));
     }
 
-    public function testAnOrderThatIsNeitherOfTheGeneratorNorOfTheLoadScenarioIsNamed(): void
+    public function testAnOrderThatIsNeitherOfTheGeneratorNorOfTheLoadScenarioIsNamedWithoutPersonalData(): void
     {
         $this->allSteps();
-        $number = $this->loadOrder(email: 'smoke.tester@example.com');
+        $test = $this->loadOrder(email: 'smoke.tester@example.com');
+        $real = $this->loadOrder(email: 'jan.kowalski@gmail.com');
         $this->loadOrder();
 
         $tester = $this->verify(['--only-orders' => true, '--load-orders' => true]);
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
         $display = $this->display($tester);
-        self::assertStringContainsString('has 5000 orders of the generator, the table has 5001', $display);
-        self::assertMatchesRegularExpression('/An order is neither of the generator nor of the load scenario: '.preg_quote($number, '/').' \(cancelled, guest, placed \d{4}-\d\d-\d\dT[\d:]+Z, smok\*+@example\.com\); 1 in all\./', $display);
-        // Only the start of the address, never the whole of it.
-        self::assertStringNotContainsString('smoke.tester', $display);
+        self::assertStringContainsString('has 5000 orders of the generator, the table has 5002', $display);
+        // The number, the status, the owner type, the minute of the placement and the domain only of a test one.
+        self::assertMatchesRegularExpression('/'.preg_quote($test, '/').' \(cancelled, guest, placed \d{4}-\d\d-\d\dT\d\d:\d\dZ, example\.com\)/', $display);
+        self::assertMatchesRegularExpression('/'.preg_quote($real, '/').' \(cancelled, guest, placed \d{4}-\d\d-\d\dT\d\d:\d\dZ, other\)/', $display);
+        self::assertStringContainsString('2 in all', $display);
+        foreach (['smoke', 'tester', 'jan', 'kowalski', 'gmail', '@'] as $personal) {
+            self::assertStringNotContainsString($personal, $display);
+        }
     }
 
     public function testTheNumberOfTheOrdersOfTheLoadScenarioIsNotListed(): void
@@ -200,6 +205,30 @@ final class ScopedVerifyTest extends KernelTestCase
         $this->step('demo-data:categories');
 
         self::assertFalse($this->connection()->fetchOne('SELECT 1 FROM demo_data_verification'));
+    }
+
+    public function testItNeverChecksTheAccountsInKeycloak(): void
+    {
+        $this->allSteps();
+        $this->fullVerification();
+
+        // Without --no-accounts: a full verification would ask Keycloak (not running in the tests) and fail.
+        $tester = $this->step('demo-data:verify', ['--scoped' => true]);
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
+    public function testTheMigratedSchemaKnowsTheTableOfTheRecord(): void
+    {
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(\Doctrine\ORM\EntityManagerInterface::class, $entityManager);
+
+        $updates = array_values(array_filter(
+            new \Doctrine\ORM\Tools\SchemaTool($entityManager)->getUpdateSchemaSql($entityManager->getMetadataFactory()->getAllMetadata()),
+            static fn (string $sql): bool => str_contains($sql, 'demo_data_verification'),
+        ));
+
+        self::assertSame([], $updates);
     }
 
     /**

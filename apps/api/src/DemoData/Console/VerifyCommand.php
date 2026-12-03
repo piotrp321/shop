@@ -38,7 +38,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  * A verification that finds no violation of the orders and the stock is recorded (VerifiedState: the moment it started);
  * one that finds a violation forgets the record. `--scoped` is the check after a measurement of the load scenario that
  * does not repeat the full one: it needs that record (without it nothing is checked, exit 1), checks only the order and
- * stock checks of the orders and variants that changed since the moment up to which the data is verified (less a margin
+ * stock checks (never the accounts) of the orders and variants that changed since the moment up to which the data is verified (less a margin
  * for the clocks), every line price of them, and on a pass moves the record to the start of its own check. The full
  * verification stays the check of the data as a whole (run it at the end of a window of measurements).
  * Exit codes: 0 no violation, 1 violations (listed), a bad option, no record for `--scoped` or Keycloak not answering.
@@ -81,7 +81,7 @@ final readonly class VerifyCommand
         ?int $waitLoadOrders = null,
         #[Option(description: 'Only the order and stock checks (and the accounts unless --no-accounts)')]
         bool $onlyOrders = false,
-        #[Option(description: 'Only the order and stock checks of what changed since the last verification (needs the record of a full one)')]
+        #[Option(description: 'Only the order and stock checks of what changed since the last verification (needs the record of a full one; never the accounts)')]
         bool $scoped = false,
     ): int {
         if (null !== $waitLoadOrders && !$loadOrders) {
@@ -96,7 +96,7 @@ final readonly class VerifyCommand
         }
         try {
             $context = $this->contexts->create($demoProfile, $seed, $products, $anchor, $orders);
-            $realms = $accounts ? $keycloak->realms($context, $this->people, $this->keycloak) : [];
+            $realms = $accounts && !$scoped ? $keycloak->realms($context, $this->people, $this->keycloak) : [];
         } catch (\InvalidArgumentException $e) {
             $io->error($e->getMessage());
 

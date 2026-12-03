@@ -361,14 +361,19 @@ Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru z 
 obejmuje całe tabele; ostatni ruch każdego wariantu liczy jednym przejściem (`DISTINCT ON` po sortowaniu ruchów, na
 30 mln wariantów 38,5 s w EXPLAIN), nie wyszukiwaniem na wariant (ok. 2 h i 365 GB odczytu). Zamówienia spoza generatora i
 scenariusza obciążenia (numer za ostatnim numerem profilu) wymienia osobne naruszenie: numer, status, właściciela,
-moment złożenia i początek adresu e-mail, nigdy cały adres. Sprawdzenie zawężone (`--scoped`) opiera się na zapisie
+minutę złożenia i domenę adresu e-mail tylko gdy jest zastrzeżona do testów (`example.com`, `.org`, `.net`), inaczej
+`other`: wynik trafia do logów, a zamówienie może być prawdziwego klienta. Sprawdzenie zawężone (`--scoped`) opiera się na zapisie
 ostatniej pełnej weryfikacji (tabela `demo_data_verification`: początek ostatniej pełnej weryfikacji bez naruszeń
 i moment, do którego dane są zweryfikowane, czyli ten początek, potem początek każdego zawężonego sprawdzenia bez
 naruszeń) i sprawdza tylko to, co zmieniło się po tym momencie (z zapasem 5 minut na zegary): zamówienia złożone albo ze
 zmienioną historią, płatnością lub rezerwacją oraz warianty z ruchem, zmienionym rekordem stanu lub rezerwacją, każdą
 linię ich cen, a liczbę zamówień profilu zawsze. Bez zapisu kończy się kodem 1 i niczego nie sprawdza. Pełna weryfikacja
-bez naruszeń ustawia zapis, z naruszeniem go usuwa; usuwa go też `demo-data:categories` (pierwszy krok po wyczyszczeniu
-danych), bo wygenerowane dane mają daty sprzed zapisu. Zawężone sprawdzenie nie obejmuje katalogu, cen ani kont.
+bez naruszeń ustawia zapis, z naruszeniem go usuwa; usuwa go też każdy reset danych, które sprawdzenie czyta (resety katalogu, cen, płatności, zamówień i stanów, więc
+`bin/seed-demo` i `make seed`) oraz `demo-data:categories` (generator), bo wygenerowane dane mają daty sprzed zapisu.
+Zawężone sprawdzenie nie obejmuje katalogu, cen ani kont (nigdy nie pyta Keycloaka). Zmiany bez znacznika czasu i brak stanu
+wariantu (`variantsWithoutStock`) wykrywa tylko pełna weryfikacja. Zmiany znajduje po czasach wierszy (historia zamówień,
+płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają indeksów po czasie, więc czyta je sekwencyjnie: na profilu
+`server` ok. 10 GB, 3 s w EXPLAIN z tabelami w pamięci podręcznej systemu; nowego indeksu na tych tabelach nie dodano.
 
 ### Konta w Keycloak
 

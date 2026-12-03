@@ -19,5 +19,7 @@ final readonly class DbalPaymentReset implements PaymentReset
     public function reset(): void
     {
         $this->connection->executeStatement('TRUNCATE payment_payment, payment_webhook_event');
+        // The record of a full verification (demo-data:verify) is about data that is gone now.
+        $this->connection->executeStatement('DELETE FROM demo_data_verification');
     }
 }
