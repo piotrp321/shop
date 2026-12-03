@@ -1,20 +1,18 @@
 # The full test suites of the demo data generator (the suites `demo-data` and `demo-data-orders` of apps/api/phpunit.dist.xml),
 # which the standard CI (ci.yml) does not run: it runs only the group demo-data-smoke (docs/features/ci/spec.md).
 #
-#   workflow_call       from deploy.yml: the job `deploy` needs it, so a failing suite blocks the deployment.
-#   workflow_dispatch   on demand: gh workflow run demo-data.yml --ref <branch> (also the rehearsal of a change of this file;
+#   workflow_dispatch   only on demand (a deployment does not run it): gh workflow run demo-data.yml --ref <branch> (also the rehearsal of a change of this file;
 #                       nothing starts on a pull request). The result for a commit is what
 #                       .github/scripts/demo-data-verified.sh reads before `make -C infra/k8s generate`.
 #
 # Not part of ci.yml on purpose: the required checks `checks` and `e2e` are jobs of ci.yml and nothing here can satisfy them.
-# It never pulls the CI image from the registry, where any run of the repository can push a tag (it gates a deployment;
+# It never pulls the CI image from the registry, where any run of the repository can push a tag (it gates make generate;
 # .github/scripts/ghcr-image.sh, GHCR_PULL): the api image is built in the job from the GitHub Actions cache of the CI.
 # The setup repeats the api part of ci.yml (the api image, the services, the dependencies); a change of the one
 # belongs in the other.
 name: Demo data
 
 on:
-  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -26,7 +24,7 @@ env:
   CI_RUN: docker compose run --rm --no-deps -T
 
 jobs:
-  # The job names end with "full": demo-data-verified.sh finds them by name, also under the caller's prefix.
+  # The job names end with "full": demo-data-verified.sh finds them by name.
   demo-data:
     name: demo data ${{ matrix.name }} full
     runs-on: ubuntu-24.04

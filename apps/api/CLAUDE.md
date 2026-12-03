@@ -16,8 +16,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   argumenty PHPUnit w `PHPUNIT_ARGS`, np. `make -C apps/api test-unit PHPUNIT_ARGS='--filter CartTest'`.
   Standardowe CI uruchamia suity `unit`, `integration` i `functional` z `phpunit.dist.xml` po nazwie, w osobnych
   częściach `checks`: nowa suita wymaga też nowej części w macierzy `checks-part` w `ci.yml`, inaczej CI jej nie uruchomi.
-  Suity `demo-data` i `demo-data-orders` (generator) biegną w `.github/workflows/demo-data.yml`: przed wdrożeniem (job
-  wdrożenia ich wymaga) i na żądanie (`gh workflow run demo-data.yml --ref <gałąź>`); standardowe CI uruchamia z nich
+  Suity `demo-data` i `demo-data-orders` (generator) biegną w `.github/workflows/demo-data.yml` tylko na żądanie
+  (`gh workflow run demo-data.yml --ref <gałąź>`), nie przed wdrożeniem; standardowe CI uruchamia z nich
   tylko grupę `demo-data-smoke` (`make -C apps/api test-demo-smoke`), więc nowy test generatora, który ma łapać błąd
   już w PR, dostaje tę grupę, a nowa suita generatora wymaga zmiany w `demo-data.yml`
 - `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)

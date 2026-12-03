@@ -471,7 +471,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 ### Testy i lokalnie
 
 - Testy API (`make -C apps/api test`; testy integracyjne generatora to suity `demo-data` i `demo-data-orders` (testy zamówień),
-  pełne biegną przed wdrożeniem i na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; `make -C infra/k8s generate` wymaga ich zielonego wyniku dla wdrożonej rewizji (`.github/scripts/demo-data-verified.sh`), a lokalny `make seed-scale` nie; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
+  pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; `make -C infra/k8s generate` wymaga ich zielonego wyniku dla wdrożonej rewizji (`.github/scripts/demo-data-verified.sh`), a lokalny `make seed-scale` nie; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
   osobno, na bazie `shop_test`, bez `bin/seed-demo` i bez czyszczenia cache sklepu (worker i Varnish nie obsługują
   `shop_test`): w procesie testu, w transakcji testu, a test determinizmu przy innej liczbie procesów w osobnej grupie
   z czyszczeniem tabel po sobie. Krok kont w testach pracuje na tymczasowych realmach zakładanych i usuwanych przez
