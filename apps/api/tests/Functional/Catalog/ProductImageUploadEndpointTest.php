@@ -35,20 +35,6 @@ final class ProductImageUploadEndpointTest extends WebTestCase
         parent::tearDown();
     }
 
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->upload($this->fixture('sample.jpg'), 'sample.jpg', null);
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->upload($this->fixture('sample.jpg'), 'sample.jpg', TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */

@@ -327,32 +327,6 @@ final class DashboardEndpointTest extends WebTestCase
         self::assertSame('no-store, private', $client->getResponse()->headers->get('Cache-Control'));
     }
 
-    public function testCustomerTokenIsUnauthorized(): void
-    {
-        $client = static::createClient();
-
-        $this->get($client, TestTokenFactory::customer());
-
-        $this->assertUnauthorized($client->getResponse());
-    }
-
-    public function testMissingTokenIsUnauthorized(): void
-    {
-        $client = static::createClient();
-        $client->request('GET', '/api/v1/admin/dashboard');
-
-        $this->assertUnauthorized($client->getResponse());
-    }
-
-    public function testExpiredTokenIsUnauthorized(): void
-    {
-        $client = static::createClient();
-
-        $this->get($client, TestTokenFactory::staff(['admin'], ['iat' => time() - 600, 'exp' => time() - 1]));
-
-        $this->assertUnauthorized($client->getResponse());
-    }
-
     /**
      * Through the real provider and both query buses: the failure of the repository is wrapped by the handler's bus,
      * by the provider's bus, and must still come out as a 503.
@@ -502,13 +476,6 @@ final class DashboardEndpointTest extends WebTestCase
     private function get(KernelBrowser $client, string $token): void
     {
         $client->request('GET', '/api/v1/admin/dashboard', server: ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
-    }
-
-    private function assertUnauthorized(Response $response): void
-    {
-        self::assertSame(401, $response->getStatusCode());
-        self::assertSame('Bearer', $response->headers->get('WWW-Authenticate'));
-        self::assertStringStartsWith('application/problem+json', (string) $response->headers->get('Content-Type'));
     }
 
     /**

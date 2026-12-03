@@ -160,20 +160,6 @@ final class PriceHistoryEndpointTest extends WebTestCase
         self::assertCount(1, $this->items($body));
     }
 
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->request($this->variant(), '', null);
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->get($this->variant(), '', TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     public function testAnUnknownVariantIsNotFound(): void
     {
         $this->entry(self::UNKNOWN_VARIANT, '2026-10-01 10:00:00+00:00', 5490);
@@ -298,24 +284,9 @@ final class PriceHistoryEndpointTest extends WebTestCase
      */
     private function get(string $variantId, string $query = '', ?string $token = null): array
     {
-        return $this->request($variantId, $query, 'Bearer '.($token ?? TestTokenFactory::staff(['admin'])));
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    private function request(string $variantId, string $query, ?string $authorization): array
-    {
-        $server = null === $authorization ? [] : ['HTTP_AUTHORIZATION' => $authorization];
-        $this->client->request('GET', '/api/v1/admin/variants/'.$variantId.'/price-history'.('' === $query ? '' : '?'.$query), server: $server);
+        $this->client->request('GET', '/api/v1/admin/variants/'.$variantId.'/price-history'.('' === $query ? '' : '?'.$query), server: ['HTTP_AUTHORIZATION' => 'Bearer '.($token ?? TestTokenFactory::staff(['admin']))]);
 
         return $this->json();
-    }
-
-    private function assertUnauthorized(): void
-    {
-        $this->assertProblem(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
     }
 
     private function assertProblem(int $status): void

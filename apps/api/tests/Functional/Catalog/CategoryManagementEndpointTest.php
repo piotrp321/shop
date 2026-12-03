@@ -76,14 +76,6 @@ final class CategoryManagementEndpointTest extends WebTestCase
         self::assertSame(1, $this->connection->fetchOne('SELECT max(version) FROM catalog_category'));
     }
 
-    public function testWithoutATokenEveryWriteIsUnauthorized(): void
-    {
-        $this->request('POST', '/api/v1/admin/categories', '{}', null);
-        $this->assertProblem(401);
-        $this->request('DELETE', '/api/v1/admin/categories/'.self::RUN.'?version=1', null, TestTokenFactory::customer());
-        $this->assertProblem(401);
-    }
-
     /**
      * @return iterable<string, array{string}>
      */

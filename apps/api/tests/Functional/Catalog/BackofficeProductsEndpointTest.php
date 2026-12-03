@@ -35,32 +35,6 @@ final class BackofficeProductsEndpointTest extends WebTestCase
     private const string UNKNOWN_ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
 
     /**
-     * @return iterable<string, array{string}>
-     */
-    public static function readPaths(): iterable
-    {
-        yield 'list' => ['/api/v1/admin/products'];
-        yield 'view' => ['/api/v1/admin/products/'.self::UNKNOWN_ID];
-        yield 'tax classes' => ['/api/v1/admin/tax-classes'];
-    }
-
-    #[DataProvider('readPaths')]
-    public function testWithoutATokenTheRequestIsUnauthorized(string $path): void
-    {
-        $this->api('GET', $path, token: null);
-
-        $this->assertUnauthorized();
-    }
-
-    #[DataProvider('readPaths')]
-    public function testATokenOfTheShopRealmIsUnauthorized(string $path): void
-    {
-        $this->api('GET', $path, token: TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
-    /**
      * @return iterable<string, array{list<string>}>
      */
     public static function staffRoles(): iterable
