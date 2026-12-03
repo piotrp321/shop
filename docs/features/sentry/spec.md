@@ -38,8 +38,9 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   `workflow_dispatch` na `main`) tokenem `SENTRY_AUTH_TOKEN` (sekret środowiska GitHub `sentry` bez zatwierdzenia i tylko dla `main`, w którym działa job `images`; montowany jako sekret budowania), dopasowane przez debug
   ID; po wysłaniu usuwane z obrazu. Bez sekretu krok wysyłki się pomija i obraz powstaje bez map. Panel używa zależności
   deweloperskiej `@sentry/vite-plugin`, sklep wtyczki z `@sentry/nextjs`.
-- **P4. Próbkowanie trace'ów.** `tracesSampleRate` z wartości chartu, w `prod` 0,1 dla api, sklepu i panelu; żądania
-  `/health` i sond nie są śledzone.
+- **P4. Próbkowanie trace'ów.** `tracesSampleRate` z wartości chartu, domyślnie i w `prod` 0: trace'y są
+  wyłączone, zdarzenia błędów działają. Wartość większa od 0 włącza je na czas diagnozy (serwer sklepu przy 0 nie
+  instaluje instrumentacji żądań); żądania `/health` i sond nie są śledzone.
 - **P5. Użytkownik w zdarzeniu.** Klient sklepu: brak identyfikacji. Pracownik panelu: tylko `id` (sub z `/me`), bez
   loginu i e-maila.
 - **P6. Logi jako zdarzenia.** Jawne logi aplikacji od `error` w górę (np. „requires a manual refund”) są zdarzeniami
@@ -258,7 +259,7 @@ użytkownika z runbooka (`infra/k8s/README.md`, sekcja 10).
 
 ## Ryzyka
 
-- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie): próbkowanie 0,1, brak zdarzeń z 4xx i jeden kanał
+- **Darmowy plan Sentry** (limity zdarzeń i spanów miesięcznie): trace'y wyłączone (próbkowanie 0), brak zdarzeń z 4xx i jeden kanał
   na źródło; przekroczenie gubi zdarzenia do końca miesiąca. Pomiar po wdrożeniu.
 - **Narzut SDK.** Trace'y kosztują czas żądania api; zdarzenia błędów wysyłane synchronicznie (D5). Worker
   (`messenger:consume`) musi izolować zakres między wiadomościami (D6, kryterium 2).
