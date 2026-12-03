@@ -90,7 +90,8 @@ używa `ApplicationTester` (`setAutoExit(false)`), bo `CommandTester` wyjątku n
   (znaki niedozwolone, przycinanie brzegów, tekst pusty, długość) jest wyłącznie w `App\Shared\Domain\Text`. Value
   objecty i klasy żądań tekstów pod tą regułą wołają `Text` zamiast własnych wzorców, a same value objecty zostają
   własne dla contextu (limity, komunikaty). Pola z listy „Pola tekstowe poza regułą”
-  (`docs/features/api-input-contract/spec.md`) mają własne reguły w swoich value objectach.
+  (`docs/features/api-input-contract/spec.md`) mają własne reguły w swoich value objectach. Tekst kursora list
+  koduje i odczytuje wyłącznie `App\Shared\Domain\CursorText`.
 - Odczyt z bazy nie waliduje tekstów pod regułą `Text`: repozytoria i handlery odczytu odtwarzają je z wiersza
   nazwanym konstruktorem bez walidacji i bez przycinania (`stored()`), więc wiersz zapisany przed ostrzejszą
   regułą daje się odczytać i przetworzyć. Regułę stosuje zapis przez domenę (żądanie, seedy). Generator danych demo

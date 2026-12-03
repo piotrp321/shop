@@ -7,19 +7,16 @@ namespace App\Ordering\Application\Query;
 use App\Ordering\Application\Port\ListedCustomer;
 use App\Ordering\Domain\ControlCharacters;
 use App\Ordering\Domain\OrderOwner;
+use App\Shared\Domain\CursorText;
 
 /**
  * The position after a customer in a sort of the customer list of the panel: the value of the sorted column (the
  * moment of the last order, the name as the sort compares it, the number of orders or the paid value) and the customer
- * id. Handed out as opaque text, base64url without padding of a JSON object `{"s": the key of the sort, "v": the value,
- * "i": the customer id}`; a cursor of one sort is no cursor of another.
+ * id. Handed out as opaque text (CursorText) of a JSON object `{"s": the key of the sort, "v": the value (a moment in
+ * microseconds), "i": the customer id}`; a cursor of one sort is no cursor of another.
  */
 final readonly class BackofficeCustomerCursor
 {
-    private const int MAX_TEXT_LENGTH = 2048;
-    /** UTC with microseconds, so a cursor keeps the whole precision of the stored moment. */
-    private const string TIME_FORMAT = 'Y-m-d\TH:i:s.uP';
-    private const string TIME_PATTERN = '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}\+00:00$/D';
     /** Longer than any lower(full_name) of a name of 100 characters. */
     private const int MAX_NAME_LENGTH = 400;
 
@@ -51,24 +48,13 @@ final readonly class BackofficeCustomerCursor
      */
     public static function decode(string $text, BackofficeCustomerSort $sort): self
     {
-        if ('' === $text || \strlen($text) > self::MAX_TEXT_LENGTH || 1 !== preg_match('/^[A-Za-z0-9_-]+$/D', $text)) {
-            throw new InvalidBackofficeCustomerCursor();
-        }
-        $json = base64_decode(strtr($text, '-_', '+/'), true);
-        if (false === $json) {
-            throw new InvalidBackofficeCustomerCursor();
-        }
-        try {
-            $data = json_decode($json, true, 2, \JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            throw new InvalidBackofficeCustomerCursor();
-        }
-        if (!\is_array($data) || 3 !== \count($data) || !isset($data['s'], $data['v'], $data['i']) || $sort->value !== $data['s'] || !self::isText($data['i'], OrderOwner::MAX_CUSTOMER_ID_LENGTH)) {
+        $data = CursorText::decode($text, ['s', 'v', 'i']) ?? throw new InvalidBackofficeCustomerCursor();
+        if ($sort->value !== $data['s'] || !self::isText($data['i'], OrderOwner::MAX_CUSTOMER_ID_LENGTH)) {
             throw new InvalidBackofficeCustomerCursor();
         }
 
         $value = match ($sort) {
-            BackofficeCustomerSort::LastOrderDescending => self::decodeMoment($data['v']),
+            BackofficeCustomerSort::LastOrderDescending => CursorText::decodeMoment($data['v'], CursorText::MICROSECONDS) ?? throw new InvalidBackofficeCustomerCursor(),
             BackofficeCustomerSort::Name => self::isName($data['v']) ? $data['v'] : throw new InvalidBackofficeCustomerCursor(),
             BackofficeCustomerSort::OrderCountDescending, BackofficeCustomerSort::PaidGrossDescending => \is_int($data['v']) && $data['v'] >= 0 ? $data['v'] : throw new InvalidBackofficeCustomerCursor(),
         };
@@ -80,11 +66,11 @@ final readonly class BackofficeCustomerCursor
     {
         $data = [
             's' => $this->sort->value,
-            'v' => $this->value instanceof \DateTimeImmutable ? $this->value->setTimezone(new \DateTimeZone('UTC'))->format(self::TIME_FORMAT) : $this->value,
+            'v' => $this->value instanceof \DateTimeImmutable ? CursorText::moment($this->value, CursorText::MICROSECONDS) : $this->value,
             'i' => $this->customerId,
         ];
 
-        return rtrim(strtr(base64_encode(json_encode($data, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE)), '+/', '-_'), '=');
+        return CursorText::encode($data);
     }
 
     /**
@@ -105,22 +91,5 @@ final readonly class BackofficeCustomerCursor
     private static function isText(mixed $value, int $maxLength): bool
     {
         return \is_string($value) && '' !== $value && mb_strlen($value) <= $maxLength && !ControlCharacters::in($value);
-    }
-
-    /**
-     * @throws InvalidBackofficeCustomerCursor
-     */
-    private static function decodeMoment(mixed $value): \DateTimeImmutable
-    {
-        // Only a moment written in the exact format of encode() is a cursor: "2026-02-31" would be moved to March.
-        if (!\is_string($value) || 1 !== preg_match(self::TIME_PATTERN, $value)) {
-            throw new InvalidBackofficeCustomerCursor();
-        }
-        $at = \DateTimeImmutable::createFromFormat('!'.self::TIME_FORMAT, $value);
-        if (false === $at || $at->format(self::TIME_FORMAT) !== $value || (int) $at->format('Y') < 1) {
-            throw new InvalidBackofficeCustomerCursor();
-        }
-
-        return $at;
     }
 }
