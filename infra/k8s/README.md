@@ -122,10 +122,12 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
       ```
 
       Bez terminala: Settings → Rules → Rulesets → `develop-merge` (albo `main-merge`) → **Bypass list** → Add bypass →
-      App workflowu (zakładka Apps) → tryb **For pull requests only** → Save changes.
+      App workflowu (zakładka Apps) i rola **Repository admin** (zakładka Roles), obie w trybie **For pull requests only**
+      → Save changes.
 
-      Oczekiwane: jeden aktor `Integration` w trybie `pull_request` i `current_user_can_bypass` równe `never`
-      (bypass ma App, nie konto).
+      Oczekiwane: aktorzy `Integration` (App) i `RepositoryRole` 5 (admin), obaj w trybie `pull_request`,
+      i `current_user_can_bypass` równe `pull_requests_only`. Użytkownik merguje wtedy PR z niezielonymi checkami na
+      stronie PR („Merge without waiting for requirements to be met”); agent tego nie robi (`CLAUDE.md`).
    4. Użycie: `gh workflow run merge-override.yml --ref main -f pr=<nr> -f base=main|develop -f sha=<commit głowy PR> -f reason=<powód>`
       (użytkownik albo sesja na jego wyraźne polecenie w rozmowie) albo bez terminala: Actions → Merge override →
       Run workflow, gałąź `main`, pola `pr`, `base` (lista: `main` albo `develop`), `sha` (pełny SHA ostatniego commita
@@ -139,8 +141,8 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
       odinstaluj App; od tej chwili nikt nim nie zmerguje. Potem wygeneruj nowy klucz i podmień sekret
       `MERGE_APP_PRIVATE_KEY` albo wycofaj obejście (niżej).
    6. Wycofanie: odinstaluj App i usuń środowisko `merge-override` (obejście przestaje działać), potem PR, który
-      przywraca w `tools/rulesets/main-merge.json`, `tools/rulesets/develop-merge.json` i teście pustą listę
-      `bypass_actors` i usuwa workflow, a po jego merge'u wgraj pliki jak w kroku 3.
+      usuwa App z `bypass_actors` w `tools/rulesets/main-merge.json`, `tools/rulesets/develop-merge.json` i w teście
+      i usuwa workflow, a po jego merge'u wgraj pliki jak w kroku 3.
 
 ## 2. Serwer: bootstrap
 

@@ -1,3 +1,8 @@
 {
-  "autoCompactWindow": 300000
+  "autoCompactWindow": 300000,
+  "permissions": {
+    "deny": [
+      "Bash(gh pr merge*--admin*)"
+    ]
+  }
 }
