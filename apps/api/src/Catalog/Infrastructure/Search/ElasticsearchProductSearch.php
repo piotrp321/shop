@@ -68,6 +68,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         // Without a phrase the page does not count its matches (sort pruning): the total is counted by the group with
         // the conditions of the page, a search of size 0.
         $total = $query->isOneSearch() ? self::map($hits['total'] ?? null)['value'] ?? null : self::totalOfGroups($query, $responses);
+        if (!$query->isOneSearch() && null === $total) {
+            throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
+        }
         if (!\is_int($total) || !\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
         }
