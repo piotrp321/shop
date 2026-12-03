@@ -74,9 +74,9 @@ serwera” i „Smoke test i check”).
   (`kube_pod_container_info`, `kube_pod_owner`, `kube_pod_status_ready`, `kube_pod_container_status_restarts_total`;
   pilnuje tego `check`). Metryki baz idą z dwóch eksporterów Alloy (`collectors.alloy.extraConfig`): nowa rodzina metryk
   dochodzi do listy w manifeście i do tabeli serii w `tests/test_monitoring.py`, etykiety z tekstem zapytania nie wychodzą
-  (lista `labelkeep`), a DSN roli `exporter` jest tylko w sekrecie `shop-exporter`, który `seal-secrets WHAT=shop` pieczętuje razem
-  z `EXPORTER_DB_PASSWORD` z jednej wartości (zapieczętowanego hasła nie da się odczytać: bez pliku `shop-exporter.yaml` skrypt
-  się zatrzymuje).
+  (lista `labelkeep`), a DSN roli `exporter` i kopia `REDIS_PASSWORD` są tylko w sekrecie `shop-exporter`, który `seal-secrets WHAT=shop` pieczętuje
+  razem z `EXPORTER_DB_PASSWORD` i `REDIS_PASSWORD` z tych samych wartości (zapieczętowanego hasła nie da się odczytać: bez
+  pliku `shop-exporter.yaml` albo bez kopii zapieczętowanego klucza skrypt się zatrzymuje).
 - Realmy w klastrze aktualizuje wyłącznie Job `keycloak-config` (pliki realmów z repo bez `users`, z adresami domeny;
   `docs/features/deploy/spec.md`, D9). Brakujący realm zakłada; w istniejącym `partialImport` z `ifResourceExists=SKIP`
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości

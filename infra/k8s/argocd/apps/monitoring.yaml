@@ -458,8 +458,10 @@ spec:
               }
 
               // Redis: memory, commands, the hits of the cache and the clients. No keys and no values (no check_keys, no scripts).
+              // Redis takes no command before AUTH: its password is the second value of the Secret shop-exporter.
               prometheus.exporter.redis "shop" {
                 redis_addr         = "redis.shop.svc.cluster.local:6379"
+                redis_password     = remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]
                 // Below the timeout of the scrape (10 s): a Redis that hangs is redis_up 0, the exporter itself stays up 1.
                 connection_timeout = "3s"
               }

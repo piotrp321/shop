@@ -791,7 +791,9 @@ class ExporterSecret(unittest.TestCase):
     def test_the_dsn_is_the_role_exporter_with_the_password_of_the_secret_of_the_shop(self):
         secrets = {name(s): s["stringData"] for s in of_kind("ci", "Secret")}
         password = secrets["shop-secrets"]["EXPORTER_DB_PASSWORD"]
-        self.assertEqual({"POSTGRES_EXPORTER_DSN": f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable"},
+        self.assertEqual({"POSTGRES_EXPORTER_DSN": f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable",
+                          # The exporter of Redis logs in with the password of Redis (it takes no command before AUTH).
+                          "REDIS_PASSWORD": secrets["shop-secrets"]["REDIS_PASSWORD"]},
                          secrets["shop-exporter"])
 
     def test_no_workload_of_the_shop_reads_it(self):
@@ -850,6 +852,10 @@ class ExportersRun(unittest.TestCase):
         self.assertEqual(0.0, by_name["elasticsearch_node_stats_up"])
         self.assertEqual(0.0, by_name["redis_up"])
 
+    def test_the_exporter_of_redis_logs_in_with_the_password_of_the_secret_of_the_exporter(self):
+        exporter = block(extra_config(), "prometheus.exporter.redis", "shop")
+        self.assertRegex(exporter, r'redis_password\s*=\s*remote\.kubernetes\.secret\.shop_exporter\.data\["REDIS_PASSWORD"\]')
+
     def test_the_exporter_of_redis_gives_up_on_redis_before_the_scrape_ends(self):
         # Otherwise a Redis that hangs makes the exporter itself look down (up 0 from the timeout of the scrape) instead of redis_up 0.
         exporter = block(extra_config(), "prometheus.exporter.redis", "shop")
@@ -866,15 +872,18 @@ class ExportersRun(unittest.TestCase):
             self.assertLessEqual(set(one["labels"]), allowed[one["labels"]["job"]], one)
         for text in ((RENDER / "exporters-sink.jsonl").read_text(), (RENDER / "exporters-alloy.log").read_text()):
             self.assertNotIn("planted-dsn-password", text)
+            self.assertNotIn("planted-redis-password", text)
 
     def test_the_run_used_the_exporters_of_the_manifest_with_the_one_substitution_of_the_secret(self):
         ran = (RENDER / "exporters-config.alloy").read_text()
         self.assertNotIn("remote.kubernetes", ran)
         for component, label in (("prometheus.exporter.postgres", "shop"), ("prometheus.exporter.elasticsearch", "shop"),
                                  ("prometheus.relabel", "shop_postgres"), ("prometheus.relabel", "shop_elasticsearch"),
-                                 ("prometheus.scrape", "shop_postgres"), ("prometheus.scrape", "shop_elasticsearch")):
+                                 ("prometheus.scrape", "shop_postgres"), ("prometheus.scrape", "shop_elasticsearch"),
+                                 ("prometheus.exporter.redis", "shop"), ("prometheus.scrape", "shop_redis")):
             wanted = block(extra_config(), component, label).replace('remote.kubernetes.secret.shop_exporter.data["POSTGRES_EXPORTER_DSN"]',
-                                                                    "local.file.shop_exporter.content")
+                                                                    "local.file.shop_exporter.content").replace(
+                'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]', "local.file.shop_exporter_redis.content")
             self.assertEqual(wanted, block(ran, component, label), f"{component} {label}")
 
 

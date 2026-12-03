@@ -126,6 +126,7 @@ final class RateLimitCheckCommandRedisTest extends WebTestCase
     {
         $redis = new \Redis();
         $redis->connect((string) getenv('REDIS_HOST'), 6379, 1.0);
+        $redis->auth((string) getenv('REDIS_PASSWORD'));
 
         return $redis;
     }

@@ -203,14 +203,36 @@ stage() { staged="$staged $1"; }
 # ---------------------------------------------------------------------------------------------------------------
 # shop: the keys of init-env.sh that the sealed secret lacks.
 # ---------------------------------------------------------------------------------------------------------------
+# exporter_check <key of shop-secrets> <key of shop-exporter> <what follows a new value>: an error when the key is sealed in shop-secrets
+# and shop-exporter lacks its copy, which cannot be made from a sealed value. Runs before anything is sealed.
+exporter_check() {
+  grep -q "^$1$tab" "$work/$name.pairs" || return 0
+  grep -q "^$2$tab" "$work/$exporter.old" && return 0
+  if [ -f "$out_dir/$exporter.yaml" ]; then
+    missing_what="$exporter.yaml has no key $2"
+  else
+    missing_what="$exporter.yaml is missing"
+  fi
+  fail "$missing_what, and $1 of shop-secrets.yaml is sealed, so it cannot be made from it: remove the line $1 from shop-secrets.yaml and run again ($3); nothing was written"
+}
+
 seal_shop() {
   name=shop-secrets
   path="$out_dir/$name.yaml"
   : > "$work/$name.pairs"
   [ ! -f "$path" ] || existing_pairs "$path" "$name" Opaque "$work/$name.pairs"
   exporter=shop-exporter
-  exporter_password_new=""
+  exporter_dsn_new=""
+  exporter_redis_new=""
   added=""
+  # Alloy reads the DSN of the role exporter and the password of Redis from the Secret shop-exporter, not from shop-secrets (a Role
+  # cannot give one key of a Secret, and shop-secrets holds the passwords of the databases). Each holds the same value as its key in
+  # shop-secrets, so the two are sealed together, from the one random value: a sealed value cannot be read back, so a key of
+  # shop-exporter missing next to its sealed key of shop-secrets is an error. The other key of shop-exporter stays as it is.
+  : > "$work/$exporter.old"
+  [ ! -f "$out_dir/$exporter.yaml" ] || existing_pairs "$out_dir/$exporter.yaml" "$exporter" Opaque "$work/$exporter.old"
+  exporter_check EXPORTER_DB_PASSWORD POSTGRES_EXPORTER_DSN "the migration sets the new password of the role exporter"
+  exporter_check REDIS_PASSWORD REDIS_PASSWORD "Redis takes the new password when its pod starts again"
   init_env_keys > "$work/keys"
   [ -s "$work/keys" ] || fail "no keys found in infra/scripts/init-env.sh"
   while read -r key prefix bytes; do
@@ -218,24 +240,34 @@ seal_shop() {
     [ "$prefix" != "-" ] || prefix=""
     random="$(random_hex "$bytes")" || exit 1
     add_pair "$work/$name.pairs" "$key" "$name" "$prefix$random"
-    # The password of the role exporter is sealed a second time, in the DSN of the Secret shop-exporter (below).
-    [ "$key" != EXPORTER_DB_PASSWORD ] || exporter_password_new="$prefix$random"
+    # Two values are sealed a second time, in the Secret shop-exporter (below).
+    case "$key" in
+      EXPORTER_DB_PASSWORD) exporter_dsn_new="postgresql://exporter:$prefix$random@postgres.$namespace.svc.cluster.local:5432/postgres?sslmode=disable" ;;
+      REDIS_PASSWORD) exporter_redis_new="$prefix$random" ;;
+    esac
     random=""
     added="$added $key"
   done < "$work/keys"
-  # Alloy reads the DSN of the role exporter from the Secret shop-exporter, not from shop-secrets (a Role cannot give one key of a
-  # Secret, and shop-secrets holds the passwords of the databases). The two hold the same password, so they are sealed together, from
-  # the one random value: a sealed password cannot be read back, so a missing shop-exporter.yaml next to a sealed password is an error.
-  if [ -n "$exporter_password_new" ]; then
+  if [ -n "$exporter_dsn_new$exporter_redis_new" ]; then
     : > "$work/$exporter.pairs"
-    add_pair "$work/$exporter.pairs" POSTGRES_EXPORTER_DSN "$exporter" \
-      "postgresql://exporter:$exporter_password_new@postgres.$namespace.svc.cluster.local:5432/postgres?sslmode=disable"
-    exporter_password_new=""
+    exporter_keys=""
+    if [ -n "$exporter_dsn_new" ]; then
+      add_pair "$work/$exporter.pairs" POSTGRES_EXPORTER_DSN "$exporter" "$exporter_dsn_new"
+      exporter_keys="$exporter_keys POSTGRES_EXPORTER_DSN (with the password of EXPORTER_DB_PASSWORD)"
+    else
+      grep "^POSTGRES_EXPORTER_DSN$tab" "$work/$exporter.old" >> "$work/$exporter.pairs"
+    fi
+    if [ -n "$exporter_redis_new" ]; then
+      add_pair "$work/$exporter.pairs" REDIS_PASSWORD "$exporter" "$exporter_redis_new"
+      exporter_keys="$exporter_keys REDIS_PASSWORD (the one of shop-secrets)"
+    else
+      grep "^REDIS_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs"
+    fi
+    grep -v -e "^POSTGRES_EXPORTER_DSN$tab" -e "^REDIS_PASSWORD$tab" "$work/$exporter.old" >> "$work/$exporter.pairs" || true
+    exporter_dsn_new="" exporter_redis_new=""
     write_file "$exporter" Opaque "$work/$exporter.yaml" "$work/$exporter.pairs"
     stage "$exporter"
-    echo "seal-secrets: $exporter.yaml gets the key: POSTGRES_EXPORTER_DSN (with the password of EXPORTER_DB_PASSWORD)"
-  elif grep -q "^EXPORTER_DB_PASSWORD$tab" "$work/$name.pairs" && [ ! -f "$out_dir/$exporter.yaml" ]; then
-    fail "$exporter.yaml is missing, and EXPORTER_DB_PASSWORD of shop-secrets.yaml is sealed, so the DSN cannot be made from it: remove the line EXPORTER_DB_PASSWORD from shop-secrets.yaml and run again (the migration sets the new password of the role exporter); nothing was written"
+    echo "seal-secrets: $exporter.yaml gets the keys:$exporter_keys"
   fi
   if [ -z "$added" ]; then
     echo "seal-secrets: shop-secrets.yaml has every key of init-env.sh, nothing to add"

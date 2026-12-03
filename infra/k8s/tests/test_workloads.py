@@ -555,13 +555,20 @@ class ExplicitSettingsTest(unittest.TestCase):
         return int(threads.group(1))
 
     def test_redis_has_the_same_maxmemory_and_policy_in_the_chart_and_in_compose(self):
+        # Both start the server with the password of their secret (tests/test_secrets.py, RedisPasswordTest), then the settings.
         match = re.search(r"^    command: (\[.*\])$", compose_service("redis"), re.M)
         self.assertIsNotNone(match, "the redis of compose has no command")
-        expected = json.loads(match.group(1))
-        self.assertEqual(["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
+        command = json.loads(match.group(1))
+        self.assertEqual(["sh", "-c"], command[:2])
+        start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" '
+        self.assertIn(start, command[2])
+        expected = command[2][command[2].index(start) + len(start):].split(" ")
+        self.assertEqual(["--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
         for case in self.CASES:
             with self.subTest(case=case):
-                self.assertEqual(expected, containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
+                self.assertEqual(
+                    ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", *expected],
+                    containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
 
 
 class StoreCacheTest(unittest.TestCase):
