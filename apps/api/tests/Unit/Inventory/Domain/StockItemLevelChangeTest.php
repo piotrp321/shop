@@ -112,6 +112,16 @@ final class StockItemLevelChangeTest extends TestCase
         self::assertSame([AvailabilityLevel::InStock, AvailabilityLevel::OutOfStock], [$events[0]->previousLevel ?? null, $events[0]->level ?? null]);
     }
 
+    public function testChangesBeforeTheNextSaveBackToTheSavedLevelRecordNothing(): void
+    {
+        $item = $this->item(10, 0);
+
+        self::reserve(5)($item);
+        self::release(5)($item);
+
+        self::assertSame([], $item->releaseEvents());
+    }
+
     private function item(int $physical, int $reserved): StockItem
     {
         return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, 1, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'));

@@ -38,7 +38,7 @@ Poza zakresem: wiele magazynów, lokalizacje, kompletacja. Nie powstają endpoin
 - Domena Inventory ma własne value objecty (`VariantId` itd.; `ProductId` tylko w liście stanów panelu) i nie importuje kodu innych contextów.
 - Operacja, która zmienia poziom dostępności wariantu (`AvailabilityLevel::of(available)`), publikuje
   `StockLevelChanged {variantId, level, source, occurredAt, previousLevel}` (`level` po zmianie, `previousLevel` zapisany
-  przed nią; kilka operacji przed zapisem to jedno zdarzenie od poziomu zapisanego); operacja bez zmiany poziomu nie
+  przed nią; kilka operacji przed zapisem to jedno zdarzenie od poziomu zapisanego, a powrót do niego nie publikuje nic); operacja bez zmiany poziomu nie
   publikuje nic. `DoctrineStockItemRepository::save` wpisuje zdarzenie do outboxu na tym samym połączeniu w transakcji
   `command.bus`, więc rollback (także do savepointu) wycofuje je ze zmianą stanu. Jedyny konsument
   (`Inventory_Infrastructure`) unieważnia cache sklepu produktu wariantu (`docs/features/product-page/spec.md`,

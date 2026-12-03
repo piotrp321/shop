@@ -232,9 +232,9 @@ final class StockItem
 
         $level = AvailabilityLevel::of($this->available());
         if ($level !== $levelBefore) {
-            // Several changes before the next save are one event from the saved level.
+            // Several changes before the next save are one event from the saved level, none when they return to it.
             $saved = $this->unsavedLevelChange->previousLevel ?? $levelBefore;
-            $this->unsavedLevelChange = new StockLevelChanged($this->id->toString(), $level, $origin->source(), $this->updatedAt, $saved);
+            $this->unsavedLevelChange = $level === $saved ? null : new StockLevelChanged($this->id->toString(), $level, $origin->source(), $this->updatedAt, $saved);
         }
     }
 
