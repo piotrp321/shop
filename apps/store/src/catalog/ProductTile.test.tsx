@@ -37,13 +37,17 @@ afterEach(cleanup);
 
 describe("ProductTile", () => {
   describe("links to the product page", () => {
-    it("links the name and the photo to /p/<slug>", () => {
+    it("has one link to /p/<slug>, named after the product, whose area covers the photo", () => {
       const { container } = render(<ProductTile product={product} offer={makeOffer(1)} sizes={SIZES} />);
 
-      expect(screen.getByRole("link", { name: product.name }).getAttribute("href")).toBe("/p/produkt-1");
       const links = [...container.querySelectorAll("a")];
-      expect(links.map((link) => link.getAttribute("href"))).toEqual(["/p/produkt-1", "/p/produkt-1"]);
-      expect(links[0].contains(container.querySelector("img"))).toBe(true);
+      expect(links).toHaveLength(1);
+      expect(screen.getByRole("link", { name: product.name })).toBe(links[0]);
+      expect(links[0].getAttribute("href")).toBe("/p/produkt-1");
+      // The link stretches over the photo (a pseudo-element over the box positioned around the photo and the name).
+      const box = links[0].closest(".relative");
+      expect(box?.contains(container.querySelector("img"))).toBe(true);
+      expect(links[0].className).toContain("after:absolute");
     });
 
     it("links a tile without a photo and without an offer too", () => {
@@ -305,15 +309,21 @@ describe("ProductTile promotion", () => {
 describe("tileOffer", () => {
   it("keeps only what the client part of the tile shows or sends", () => {
     const offer = makeOffer(1, {
-      variants: [makeVariant(1, 1, { promotion: { endsAt: "2026-12-31T23:00:00+00:00", lowestPriorGross: 9900 } }), makeVariant(1, 2)],
+      variants: [
+        makeVariant(1, 1, { promotion: { endsAt: "2026-12-31T23:00:00+00:00", lowestPriorGross: 9900 } }),
+        makeVariant(1, 2),
+        makeVariant(1, 3, { promotion: { endsAt: "2026-12-31T23:00:00+00:00", lowestPriorGross: null } }),
+      ],
     });
 
-    expect(tileOffer(offer)).toEqual({
+    // The Omnibus price only where the tile shows it: a variant without it sends no key at all.
+    expect(tileOffer(offer)).toStrictEqual({
       currency: offer.currency,
       variantAxes: offer.variantAxes,
       variants: [
-        { variantId: offer.variants[0].variantId, label: offer.variants[0].label, gross: offer.variants[0].gross, level: offer.variants[0].level, purchasable: true, promotion: { lowestPriorGross: 9900 } },
-        { variantId: offer.variants[1].variantId, label: offer.variants[1].label, gross: offer.variants[1].gross, level: offer.variants[1].level, purchasable: true, promotion: null },
+        { variantId: offer.variants[0].variantId, label: offer.variants[0].label, gross: offer.variants[0].gross, level: offer.variants[0].level, purchasable: true, lowestPriorGross: 9900 },
+        { variantId: offer.variants[1].variantId, label: offer.variants[1].label, gross: offer.variants[1].gross, level: offer.variants[1].level, purchasable: true },
+        { variantId: offer.variants[2].variantId, label: offer.variants[2].label, gross: offer.variants[2].gross, level: offer.variants[2].level, purchasable: true },
       ],
     });
   });
