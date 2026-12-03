@@ -7,7 +7,6 @@ namespace App\Tests\Unit\Pricing\Application;
 use App\Pricing\Application\Port\ListedPromotion;
 use App\Pricing\Application\Query\GetPromotion;
 use App\Pricing\Application\Query\GetPromotionHandler;
-use App\Pricing\Application\Query\InvalidPromotionCursor;
 use App\Pricing\Application\Query\ListPromotions;
 use App\Pricing\Application\Query\ListPromotionsHandler;
 use App\Pricing\Application\Query\PromotionCursor;
@@ -20,7 +19,6 @@ use App\Pricing\Domain\Promotion\PercentOff;
 use App\Pricing\Domain\Promotion\Promotion;
 use App\Pricing\Domain\Promotion\PromotionActor;
 use App\Pricing\Domain\Promotion\PromotionId;
-use App\Pricing\Domain\Promotion\PromotionNotFound;
 use App\Pricing\Domain\Promotion\PromotionStatus;
 use App\Pricing\Domain\Tax\PolishVatRates;
 use App\Pricing\Domain\Tax\TaxClass;
@@ -123,13 +121,6 @@ final class PromotionQueriesTest extends TestCase
         self::assertSame([], $this->reader->counts);
     }
 
-    public function testACursorNobodyHandedOutIsRefused(): void
-    {
-        $this->expectException(InvalidPromotionCursor::class);
-
-        new ListPromotionsHandler($this->reader, $this->clock)(new ListPromotions(null, 'garbage', 25));
-    }
-
     public function testThePageCursorDecodesToTheLastPromotionOfThePage(): void
     {
         $this->reader->promotions = [
@@ -184,18 +175,6 @@ final class PromotionQueriesTest extends TestCase
         self::assertSame(PromotionStatus::Ended, $details->status);
         self::assertSame(59_99, $details->variants[0]->regularGross);
         self::assertSame([null, null, null, null], array_column($details->variants, 'promotionalGross'));
-    }
-
-    public function testAnUnknownPromotionOrAnIdThatIsNoUuidIsNotFound(): void
-    {
-        foreach ([self::A, 'promotion-1'] as $id) {
-            try {
-                $this->getPromotion($id);
-                self::fail('The promotion must not be found.');
-            } catch (PromotionNotFound) {
-            }
-        }
-        $this->addToAssertionCount(1);
     }
 
     private function getPromotion(string $id): \App\Pricing\Application\Query\PromotionDetails

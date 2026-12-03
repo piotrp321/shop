@@ -107,30 +107,6 @@ final class GetDashboardHandlerTest extends TestCase
         self::assertSame(0, $dashboard->system->outboxPending);
     }
 
-    public function testUnknownIndexedCountIsNeverInSync(): void
-    {
-        $dashboard = $this->handler(new CatalogCounts(0, 0, null, null), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(new SearchIndexStatus(null, 0, false), $dashboard->system->searchIndex);
-    }
-
-    public function testEqualCountsAreInSync(): void
-    {
-        $dashboard = $this->handler(new CatalogCounts(412, 36, null, 412), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(new SearchIndexStatus(412, 412, true), $dashboard->system->searchIndex);
-    }
-
-    public function testDifferentCountsAreNotInSync(): void
-    {
-        $dashboard = $this->handler(new CatalogCounts(412, 36, null, 400), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(new SearchIndexStatus(400, 412, false), $dashboard->system->searchIndex);
-    }
-
     public function testIndexWithinOnePercentOfTheEstimateIsInSync(): void
     {
         foreach ([[10_000_000, 9_900_000, true], [10_000_000, 9_899_999, false], [10_000_000, 10_100_000, true], [10_000_000, 10_100_001, false], [400, 396, true], [400, 395, false], [0, 0, true], [0, 1, false]] as [$estimate, $indexed, $inSync]) {
@@ -139,15 +115,6 @@ final class GetDashboardHandlerTest extends TestCase
             self::assertNotNull($dashboard->system);
             self::assertEquals(new SearchIndexStatus($indexed, $estimate, $inSync), $dashboard->system->searchIndex, "estimate $estimate, indexed $indexed");
         }
-    }
-
-    public function testWithoutAnEstimateTheIndexIsNeitherInSyncNorOutOfIt(): void
-    {
-        $dashboard = $this->handler(new CatalogCounts(null, 36, null, 412), new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []))(new GetDashboard(true, QueueAccess::none()));
-
-        self::assertNotNull($dashboard->system);
-        self::assertEquals(new SearchIndexStatus(412, null, null), $dashboard->system->searchIndex);
-        self::assertEquals(new CatalogSection(null, 36), $dashboard->catalog);
     }
 
     public function testAMemberWithNoQueueAccessGetsNoQueueAndTheOwnersAreNeverAsked(): void

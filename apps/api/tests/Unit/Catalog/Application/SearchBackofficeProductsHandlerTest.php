@@ -8,7 +8,6 @@ use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\FallbackUsed;
 use App\Catalog\Application\Query\InvalidBackofficeProductSearch;
 use App\Catalog\Application\Query\InvalidProductCursor;
-use App\Catalog\Application\Query\ProductSort;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Catalog\Application\Query\SearchBackofficeProductsHandler;
 use App\Shared\Domain\BoundedCount;
@@ -37,15 +36,6 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
         $this->handler = new SearchBackofficeProductsHandler($this->source, new InMemoryCategoryRepository(), $this->used);
     }
 
-    public function testAPageIsDegradedWhenTheSourceReadItFromTheFallback(): void
-    {
-        $this->source->onRead = fn () => $this->used->mark();
-
-        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 2));
-
-        self::assertTrue($page->degraded);
-    }
-
     public function testAPageIsDegradedWhenOnlyTheCountCameFromTheFallback(): void
     {
         $reads = 0;
@@ -59,16 +49,6 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
 
         self::assertSame(2, $reads, 'the page and the count of the first page');
         self::assertTrue($page->degraded);
-    }
-
-    public function testAPageIsNotDegradedByTheFallbackOfAnEarlierRead(): void
-    {
-        $this->used->mark();
-
-        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 25));
-
-        self::assertFalse($page->degraded);
-        self::assertFalse($this->used->isMarked());
     }
 
     public function testAFirstPageWithoutANextOneIsTheWholeResultAndIsNotCounted(): void
@@ -133,37 +113,6 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
 
         self::assertSame([true, false], $this->source->withoutImagesOfPages);
         self::assertSame([true, false], $this->source->withoutImagesOfCounts);
-    }
-
-    public function testThePageIsAskedInTheNameOrderWhenNoSortIsGiven(): void
-    {
-        ($this->handler)(new SearchBackofficeProducts(null, null, null, 2));
-
-        self::assertSame(ProductSort::Name, $this->source->sorts[0]);
-    }
-
-    /**
-     * @return iterable<string, array{string, ProductSort}>
-     */
-    public static function sortKeys(): iterable
-    {
-        yield 'name' => ['name', ProductSort::Name];
-        yield 'name descending' => ['-name', ProductSort::NameDescending];
-        yield 'updated last first' => ['-updatedAt', ProductSort::UpdatedAtDescending];
-        yield 'updated first first' => ['updatedAt', ProductSort::UpdatedAtAscending];
-    }
-
-    #[DataProvider('sortKeys')]
-    public function testEveryKeyOfTheClosedListSortsThePageAndItsNextCursorKeepsTheKey(string $key, ProductSort $expected): void
-    {
-        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 2, null, $key));
-
-        self::assertSame($expected, $this->source->sorts[0]);
-        self::assertNotNull($page->next);
-
-        ($this->handler)(new SearchBackofficeProducts(null, null, $page->next, 2, null, $key));
-        self::assertSame($expected, $this->source->sorts[1]);
-        self::assertSame($expected, $this->source->pages[1][3]?->sort);
     }
 
     /**

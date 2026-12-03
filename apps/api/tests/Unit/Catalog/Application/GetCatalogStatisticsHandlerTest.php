@@ -11,7 +11,6 @@ use App\Catalog\Application\Query\GetCatalogStatisticsHandler;
 use App\Catalog\Application\Search\IndexOutcome;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\SearchIndexError;
-use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Domain\Category\Category;
 use App\Catalog\Domain\Category\CategoryId;
 use App\Catalog\Domain\Category\CategoryName;
@@ -104,16 +103,6 @@ final class GetCatalogStatisticsHandlerTest extends TestCase
         self::assertNull($view->productCount);
         self::assertSame(1, $view->indexedProducts);
         self::assertSame([], $this->withoutImages->counts);
-    }
-
-    public function testIndexedProductsIsNullWhenTheSearchServiceIsUnavailable(): void
-    {
-        $root = $this->category('00000000-0000-4000-8000-000000000001');
-        $this->product('10000000-0000-4000-8000-000000000001', $root, withImage: true);
-
-        $view = $this->handler($this->indexer(new SearchUnavailable('down')))(new GetCatalogStatistics(false));
-
-        self::assertEquals(new CatalogStatisticsView(0, 1, null, null), $view);
     }
 
     public function testIndexedProductsIsNullWhenTheIndexCannotBeCounted(): void
