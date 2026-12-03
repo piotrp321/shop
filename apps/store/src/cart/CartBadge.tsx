@@ -45,6 +45,7 @@ export function CartBadge({ children }: { children?: ReactNode }) {
     <>
       <Link
         href="/cart"
+        prefetch={false}
         className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 px-2.5 text-ui underline-offset-4 [grid-area:cart] hover:underline"
       >
         <ShoppingCartIcon aria-hidden className="size-5" />

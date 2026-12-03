@@ -26,6 +26,7 @@
 //   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, ADMIN_REFRESH_TOKEN (writes and freshness; load/README.md "Token")
 //   DISCOVER_PRODUCTS (60), DISCOVER_CHUNK_COUNT, DISCOVER_CHUNKS   the products of the run (lib/data.js); the pools below need
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
+//   DISCOVER_PAGE_PRODUCTS (5000)  the pool of the product pages and the search phrases, from 50 random chunks (lib/data.js)
 //   WRITE_VARIANTS (default: 10 s of the highest write rate), FRESHNESS_VARIANTS (default: the probes of FRESHNESS_TIMEOUT_SECONDS + 10)
 //   WRITE_PRICE_SHARE (0.5)        the share of the price changes among the writes; the rest are receipts
 //   FRESHNESS_POLL_MS (1000), FRESHNESS_TIMEOUT_SECONDS (120)
@@ -38,7 +39,7 @@ import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { number, text, apiUrl } from './lib/config.js';
 import { discover, pick, pickWeighted } from './lib/data.js';
-import { cart, category, checkout, product, search } from './lib/flows.js';
+import { cart, category, checkout, PAGE_FLOWS, product, search } from './lib/flows.js';
 import { apiParams, PanelSession } from './lib/admin.js';
 import { baseOptions, expectBusinessStatuses, newContext, nextIp } from './lib/http.js';
 import { iterationsDone, record } from './lib/metrics.js';
@@ -198,7 +199,7 @@ const FLOW_LIMITS = {
   cart_add: 'W5', cart_read: 'W5', cart_page: 'W5', checkout_cart: 'W5',
   checkout: 'W6',
 };
-const FLOWS = [...Object.keys(FLOW_LIMITS), 'price_read', 'price_change', 'receipt'];
+const FLOWS = [...Object.keys(FLOW_LIMITS), ...PAGE_FLOWS, 'price_read', 'price_change', 'receipt'];
 const thresholds = {};
 reportOn(thresholds, [...Object.keys(scenarios).map((name) => `scenario:${name}`), ...FLOWS.map((flow) => `flow:${flow}`), ...(PLAN.steps ? STEP_SECONDS.map((_, i) => `step:${i}`) : [])]);
 for (const name of Object.keys(scenarios)) {

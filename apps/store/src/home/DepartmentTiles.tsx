@@ -19,7 +19,7 @@ export function DepartmentTiles({ tiles }: { tiles: DepartmentTile[] }) {
           return (
             <li key={tile.id}>
               <h2>
-                <Link href={tile.href} className="block">
+                <Link href={tile.href} prefetch={false} className="block">
                   {photo === null ? (
                     <span className="block aspect-3/4 w-full rounded-md bg-muted" />
                   ) : (

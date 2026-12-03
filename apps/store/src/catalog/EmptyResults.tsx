@@ -9,11 +9,11 @@ export function EmptyResults({ basePath, state }: { basePath: string; state: Lis
       <p className="text-lg">Nie znaleźliśmy produktów.</p>
       {hasFilters(state) && (
         <Button asChild variant="outline">
-          <Link href={listingHref(basePath, clearedFilters(state))}>Wyczyść filtry</Link>
+          <Link href={listingHref(basePath, clearedFilters(state))} prefetch={false}>Wyczyść filtry</Link>
         </Button>
       )}
       {state.q !== undefined && (
-        <Link href="/" className="inline-block py-1.5 text-ui underline underline-offset-4">
+        <Link href="/" prefetch={false} className="inline-block py-1.5 text-ui underline underline-offset-4">
           Zobacz wszystkie produkty
         </Link>
       )}

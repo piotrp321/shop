@@ -99,7 +99,7 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
               <ul className="flex flex-col">
                 {facets.categories.map((category) => (
                   <li key={category.id}>
-                    <Link href={categoryFacetHref(mode, category.path, current)} className="inline-block py-1.25 text-ui underline-offset-4 hover:underline">
+                    <Link href={categoryFacetHref(mode, category.path, current)} prefetch={false} className="inline-block py-1.25 text-ui underline-offset-4 hover:underline">
                       {`${category.name} (${category.count})`}
                     </Link>
                   </li>
