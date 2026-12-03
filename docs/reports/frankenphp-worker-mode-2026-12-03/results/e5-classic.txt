@@ -1,0 +1,15 @@
+20:28:30 idle mem=84.25MiB  backends=none connected_clients:2 
+cart req=2 rps=8.6 bad=0 p50=113.2 p95=130.6 p99=132.1
+20:29:32 min1 mem=124.4MiB  backends=active:1 idle:15 connected_clients:18 
+20:30:35 min2 mem=124.3MiB  backends=active:1 idle:15 connected_clients:18 
+20:31:36 min3 mem=123.3MiB  backends=active:1 idle:15 connected_clients:18 
+20:32:38 min4 mem=124.5MiB  backends=active:1 idle:15 connected_clients:18 
+20:33:40 min5 mem=124.6MiB  backends=active:1 idle:15 connected_clients:18 
+20:34:41 min6 mem=126MiB  backends=active:3 idle:12 idle in transaction:1 connected_clients:18 
+20:35:43 min7 mem=126.1MiB  backends=active:1 idle:15 connected_clients:18 
+listing req=271376 rps=565.4 bad=0 p50=6.2 p95=12.0 p99=18.1
+order req=166628 rps=347.1 bad=0 p50=5.1 p95=9.8 p99=14.3
+product req=1147834 rps=2391.3 bad=0 p50=2.8 p95=6.1 p99=9.2
+20:36:45 min8 mem=124MiB  backends=idle:16 connected_clients:18 
+20:36:49 end mem=124MiB  backends=idle:16 connected_clients:18 
+20:36:51 heap=0 segv=0 restarts=0 oom=false running
