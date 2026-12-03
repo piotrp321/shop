@@ -24,27 +24,27 @@ final class StockItemLevelChangeTest extends TestCase
     private const string ID = '0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60';
 
     /**
-     * @return iterable<string, array{int, int, \Closure(StockItem): void, AvailabilityLevel, StockChangeSource}>
+     * @return iterable<string, array{int, int, \Closure(StockItem): void, AvailabilityLevel, AvailabilityLevel, StockChangeSource}>
      */
     public static function levelChanges(): iterable
     {
-        yield 'out_of_stock → low_stock by a receipt' => [0, 0, self::receive(3), AvailabilityLevel::LowStock, StockChangeSource::Staff];
-        yield 'out_of_stock → in_stock by a seed receipt' => [0, 0, self::receive(10, StockChangeOrigin::seed()), AvailabilityLevel::InStock, StockChangeSource::Seed];
-        yield 'low_stock → in_stock by a receipt' => [5, 0, self::receive(1), AvailabilityLevel::InStock, StockChangeSource::Staff];
-        yield 'low_stock → out_of_stock by a reservation' => [5, 2, self::reserve(3), AvailabilityLevel::OutOfStock, StockChangeSource::System];
-        yield 'in_stock → low_stock by a reservation' => [10, 0, self::reserve(5), AvailabilityLevel::LowStock, StockChangeSource::System];
-        yield 'in_stock → out_of_stock by a correction' => [10, 0, self::correct(0), AvailabilityLevel::OutOfStock, StockChangeSource::Staff];
-        yield 'out_of_stock → low_stock by a release' => [4, 4, self::release(1), AvailabilityLevel::LowStock, StockChangeSource::System];
-        yield 'low_stock → in_stock by a release' => [10, 6, self::release(2), AvailabilityLevel::InStock, StockChangeSource::System];
-        yield 'in_stock → low_stock by a correction' => [10, 0, self::correct(5), AvailabilityLevel::LowStock, StockChangeSource::Staff];
-        yield 'low_stock → out_of_stock by a correction' => [3, 1, self::correct(1), AvailabilityLevel::OutOfStock, StockChangeSource::Staff];
+        yield 'out_of_stock → low_stock by a receipt' => [0, 0, self::receive(3), AvailabilityLevel::OutOfStock, AvailabilityLevel::LowStock, StockChangeSource::Staff];
+        yield 'out_of_stock → in_stock by a seed receipt' => [0, 0, self::receive(10, StockChangeOrigin::seed()), AvailabilityLevel::OutOfStock, AvailabilityLevel::InStock, StockChangeSource::Seed];
+        yield 'low_stock → in_stock by a receipt' => [5, 0, self::receive(1), AvailabilityLevel::LowStock, AvailabilityLevel::InStock, StockChangeSource::Staff];
+        yield 'low_stock → out_of_stock by a reservation' => [5, 2, self::reserve(3), AvailabilityLevel::LowStock, AvailabilityLevel::OutOfStock, StockChangeSource::System];
+        yield 'in_stock → low_stock by a reservation' => [10, 0, self::reserve(5), AvailabilityLevel::InStock, AvailabilityLevel::LowStock, StockChangeSource::System];
+        yield 'in_stock → out_of_stock by a correction' => [10, 0, self::correct(0), AvailabilityLevel::InStock, AvailabilityLevel::OutOfStock, StockChangeSource::Staff];
+        yield 'out_of_stock → low_stock by a release' => [4, 4, self::release(1), AvailabilityLevel::OutOfStock, AvailabilityLevel::LowStock, StockChangeSource::System];
+        yield 'low_stock → in_stock by a release' => [10, 6, self::release(2), AvailabilityLevel::LowStock, AvailabilityLevel::InStock, StockChangeSource::System];
+        yield 'in_stock → low_stock by a correction' => [10, 0, self::correct(5), AvailabilityLevel::InStock, AvailabilityLevel::LowStock, StockChangeSource::Staff];
+        yield 'low_stock → out_of_stock by a correction' => [3, 1, self::correct(1), AvailabilityLevel::LowStock, AvailabilityLevel::OutOfStock, StockChangeSource::Staff];
     }
 
     /**
      * @param \Closure(StockItem): void $operation
      */
     #[DataProvider('levelChanges')]
-    public function testAnOperationChangingTheLevelRecordsTheNewLevelWithItsSource(int $physical, int $reserved, \Closure $operation, AvailabilityLevel $level, StockChangeSource $source): void
+    public function testAnOperationChangingTheLevelRecordsTheNewLevelWithItsSource(int $physical, int $reserved, \Closure $operation, AvailabilityLevel $previousLevel, AvailabilityLevel $level, StockChangeSource $source): void
     {
         $item = $this->item($physical, $reserved);
 
@@ -54,6 +54,7 @@ final class StockItemLevelChangeTest extends TestCase
         self::assertCount(1, $events);
         self::assertSame(self::ID, $events[0]->variantId);
         self::assertSame($level, $events[0]->level);
+        self::assertSame($previousLevel, $events[0]->previousLevel);
         self::assertSame($source, $events[0]->source);
         self::assertEquals($item->updatedAt(), $events[0]->occurredAt());
         self::assertSame([], $item->releaseEvents());
@@ -93,7 +94,7 @@ final class StockItemLevelChangeTest extends TestCase
         self::assertSame([], StockItem::unstored(VariantId::fromString(self::ID))->releaseEvents());
     }
 
-    public function testChangesBeforeTheNextSaveShareOneEventWithTheLastLevel(): void
+    public function testChangesBeforeTheNextSaveShareOneEventFromTheSavedLevelToTheLastLevel(): void
     {
         $item = $this->item(0, 0);
 
@@ -102,11 +103,13 @@ final class StockItemLevelChangeTest extends TestCase
 
         $events = $item->releaseEvents();
         self::assertCount(1, $events);
+        self::assertSame(AvailabilityLevel::OutOfStock, $events[0]->previousLevel);
         self::assertSame(AvailabilityLevel::InStock, $events[0]->level);
         self::assertSame(StockChangeSource::Seed, $events[0]->source);
 
         self::reserve(13)($item);
-        self::assertSame(AvailabilityLevel::OutOfStock, $item->releaseEvents()[0]->level ?? null);
+        $events = $item->releaseEvents();
+        self::assertSame([AvailabilityLevel::InStock, AvailabilityLevel::OutOfStock], [$events[0]->previousLevel ?? null, $events[0]->level ?? null]);
     }
 
     private function item(int $physical, int $reserved): StockItem

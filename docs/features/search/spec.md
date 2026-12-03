@@ -263,7 +263,9 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) → ponowienie, trwały → `failed`.
   `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak samo, ale `productId` jest
   w zdarzeniu, bez `GetVariant`.
-- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo.
+- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo, ale tylko przy
+  przejściu z albo do `out_of_stock`: dokument niesie tylko to, czy wariant można kupić, więc przejście
+  `in_stock`↔`low_stock` potwierdza bez zapisu. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
 - Zdarzenia ze źródła `seed` te handlery potwierdzają bez reindeksacji: `make seed` po seedach katalogu, cen, zamówień
   i stanów uruchamia `catalog:reindex` (synchronicznie), a dopiero potem `storefront:cache:purge-all`. Indeks jest pełny przed końcem
   `make seed`, a ok. 2 tys. zdarzeń seeda nie zajmuje workera.
