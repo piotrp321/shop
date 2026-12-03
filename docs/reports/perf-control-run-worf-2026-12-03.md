@@ -127,7 +127,7 @@ Szacunek jest przybliżony. Wynika z `kubectl top` i jednej rampy, a nie z trzec
 
 - **W13 trwa ok. 2 h na profilu `server` i sam obciąża dysk.** Zapytanie „ostatni ruch wariantu równy jego stanowi”
   (`OrdersVerifier`, `JOIN LATERAL` po `inventory_stock_movement` dla każdego wiersza `inventory_stock_item`) trwało
-  1 h 54 min. Odczytało 47,9 mln bloków z dysku (ok. 365 GB). W trakcie W13 kolejny pomiar nie jest czysty.
+  1 h 54 min. Odczytało 47,9 mln bloków z dysku (ok. 365 GB). W trakcie W13 kolejny pomiar nie jest czysty. W13 po przebiegu 3 nie skończyło się w limicie `measure.sh` (7800 s), więc przebieg 3 nie ma wyniku W13.
 - **W13 po przebiegu 1: exit 1.** Profil ma 5 000 000 zamówień generatora, a tabela 5 000 002, nie licząc 2331 zamówień
   scenariusza. Dwa zamówienia nie pochodzą ani z generatora, ani ze scenariusza. Najpewniej to zamówienia z wcześniejszych
   smoke testów albo prób, ale tego nie sprawdzono. Kolejki były puste, `failed: 0`.
