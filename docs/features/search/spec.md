@@ -55,7 +55,7 @@ Poza zakresem:
 | M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej, a `SEARCH_SHARDS` inne niż 1 w środowisku kontenera API jest odrzucane; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
-| M6 | Każde wyszukiwanie listingu (strona, fasety, zakres cen) korzysta z natywnego request cache Elasticsearcha (`request_cache: true` w nagłówku każdego wyszukiwania `_msearch`; unieważniany przy odświeżeniu); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
+| M6 | Wyszukiwania faset i zakresu cen listingu korzystają z natywnego request cache Elasticsearcha (`request_cache: true` w nagłówku wyszukiwania `_msearch`; unieważniany przy odświeżeniu); strona z trafieniami ma `request_cache: false` (wpis głębokiej strony ma setki KB i wypycha fasety, a powtórzenie tej samej strony przed odświeżeniem obsługuje Varnish); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
 | M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy aktywnym przebiegu przebudowy, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian, a przy indeksie przebiegu innej wersji (wdrożenie niezgodne w trakcie przebudowy) odmawia (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
 | M8 | Wymagania W8 i W9 bez zmian. Etap B nie buduje materializowanych faset; gdy pomiar na worf.pl pokaże, że model ich nie spełnia, etap kończy się raportem z wariantami i decyzją właściciela. |
 | M9 | Sklep czyta wyłącznie przez alias `<alias>-published` (filtr `term` `status: published`, ten sam indeks co `<alias>`) i tylko wyszukiwaniem (`_msearch`, `_search`, `_count`): Elasticsearch nakłada filtr aliasu na każde wyszukiwanie, a odczyt po identyfikatorze (GET, `mget`) by go ominął. Nowy indeks aliasu ma oba aliasy od początku, `setup` dodaje brakujący alias opublikowany do indeksu aliasu, a przebudowa (synchroniczna i `--async`) przepina oba w jednym żądaniu `_aliases`. Czytelnicy, którzy muszą widzieć szkice (przebudowa poddrzewa kategorii, liczba dokumentów, zapisy), zostają na `<alias>`. Warunek `status: published` w zapytaniu zostaje. Test `ElasticsearchClientUsersTest` wymienia klasy z klientem Elasticsearcha (`docs/features/admin-queries/spec.md`, D13). |
@@ -263,7 +263,9 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) → ponowienie, trwały → `failed`.
   `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak samo, ale `productId` jest
   w zdarzeniu, bez `GetVariant`.
-- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo.
+- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo, ale tylko przy
+  przejściu z albo do `out_of_stock`: dokument niesie tylko to, czy wariant można kupić, więc przejście
+  `in_stock`↔`low_stock` potwierdza bez zapisu. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
 - Zdarzenia ze źródła `seed` te handlery potwierdzają bez reindeksacji: `make seed` po seedach katalogu, cen, zamówień
   i stanów uruchamia `catalog:reindex` (synchronicznie), a dopiero potem `storefront:cache:purge-all`. Indeks jest pełny przed końcem
   `make seed`, a ok. 2 tys. zdarzeń seeda nie zajmuje workera.
@@ -328,15 +330,17 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 - Sortowanie: `relevance` → `_score`, potem `name.sort`, `id`; `name` → `name.sort`, `id`; `price_asc`/`price_desc` →
   `from_gross` (brakujące na końcu), potem `name.sort`, `id`.
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
-  `total` jest dokładny i uwzględnia warunek wariantu.
+  `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
+  (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
+  `size: 0` bez agregacji), a strona ma `track_total_hits: false`, więc sortowanie pomija segmenty bez lepszych
+  trafień; listing z frazą jest jednym wyszukiwaniem i liczy `total` na stronie.
 
 ### Fasety
 
 Odpowiedź `ProductPage` ma pole `facets`, liczone w tym samym `_msearch` co wyniki (M2). Każda faseta widzi status,
 frazę i kategorię oraz warunek wariantu bez swojego warunku. Faseta z tym samym zestawem warunków należy do jednej
 grupy, czyli jednego wyszukiwania `size: 0` z tymi warunkami w `query`. Wyszukiwania faset nie zależą od strony ani
-sortowania, więc trafiają do natywnego request cache (M6) także między stronami i sortowaniami listingu (strona z
-trafieniami trafia do niego przy tym samym adresie); listing bez frazy liczy fasety bez dopasowania tekstu:
+sortowania, więc trafiają do natywnego request cache (M6) także między stronami i sortowaniami listingu; listing bez frazy liczy fasety bez dopasowania tekstu:
 
 | Warunki faset | Jak liczone |
 |---|---|

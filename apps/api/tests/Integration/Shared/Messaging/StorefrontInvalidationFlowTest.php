@@ -48,7 +48,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
         [$productId, $variantId] = $this->catalogProduct();
         $this->publisher()->publish(
             new VariantPriceChanged($variantId, PriceChangeSource::Staff, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable()),
+            new StockLevelChanged($variantId, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
         );
 
         $this->consumeOutboxAndEvents(4);
@@ -114,7 +114,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
         [, $variantId] = $this->catalogProduct();
         $this->publisher()->publish(
             new VariantPriceChanged($variantId, PriceChangeSource::Seed, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable()),
+            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
         );
 
         $this->consumeOutboxAndEvents(4);

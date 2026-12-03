@@ -40,7 +40,7 @@ final class InvalidateStorefrontOnStockLevelChangeTest extends TestCase
     #[DataProvider('invalidatingSources')]
     public function testInvalidatesTheProductOfTheVariant(StockChangeSource $source): void
     {
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::InStock, $source, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::InStock, $source, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([self::VARIANT], $this->catalog->asked);
         self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
@@ -48,14 +48,14 @@ final class InvalidateStorefrontOnStockLevelChangeTest extends TestCase
 
     public function testAVariantUnknownToCatalogIsHandledWithoutInvalidation(): void
     {
-        $this->consumer()(new StockLevelChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ff', AvailabilityLevel::OutOfStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ff', AvailabilityLevel::OutOfStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::InStock));
 
         self::assertSame([], $this->cache->calls);
     }
 
     public function testASeedChangeIsHandledWithoutAskingCatalogOrInvalidating(): void
     {
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->cache->calls);
@@ -67,7 +67,7 @@ final class InvalidateStorefrontOnStockLevelChangeTest extends TestCase
 
         $this->expectExceptionObject($this->cache->failure);
 
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
     }
 
     private function consumer(): InvalidateStorefrontOnStockLevelChange

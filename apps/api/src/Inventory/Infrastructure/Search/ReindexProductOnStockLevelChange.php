@@ -19,7 +19,8 @@ use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * A changed availability level changes what can be bought and the "from" price of the product in the search index:
+ * A variant that can be bought now and could not before, or the other way round, changes the "from" price and the
+ * facets of the product in the search index:
  * Catalog's ProductIndexing writes the product again from its current state. The product comes from Catalog
  * (GetVariant on query.bus). Independent of the invalidation of the store's cache; idempotent, because the index keeps
  * the document of the newest read.
@@ -44,7 +45,8 @@ final class ReindexProductOnStockLevelChange
      */
     public function __invoke(StockLevelChanged $event): void
     {
-        if (StockChangeSource::Seed === $event->source) {
+        // The document holds only whether a variant can be bought, so a change between in and low stock writes nothing.
+        if (StockChangeSource::Seed === $event->source || !$event->changesWhetherItCanBeBought()) {
             return;
         }
         $variant = $this->handle(new GetVariant($event->variantId));
