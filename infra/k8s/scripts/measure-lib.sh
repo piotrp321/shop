@@ -49,7 +49,7 @@ shop_env_valid() {
     [ "$name" != "$setting" ] || { echo "measure: a setting of MEASURE_SHOP_ENV looks like NAME=value, got '$setting'" >&2; return 1; }
     case "$name" in "" | [!A-Z]* | *[!A-Z0-9_]*) echo "measure: not a name of a setting in MEASURE_SHOP_ENV: '$setting'" >&2; return 1 ;; esac
     case "$name" in
-      STORE_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | K6_*)
+      STORE_URL | CHECKOUT_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | K6_*)
         echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, ADMIN_REFRESH_TOKEN from the environment): '$setting'" >&2
         return 1
         ;;
