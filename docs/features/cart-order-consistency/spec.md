@@ -113,32 +113,23 @@ Poza zakresem:
 Po 409 `cart-changed` albo `order-total-changed`:
 
 1. Formularz zostaje zablokowany jak w trakcie składania zamówienia (pola, dostawa, płatność, kod), a region statusu
-   mówi dalej „Składamy zamówienie…”. Kasa czyta koszyk z tym samym kodem rabatowym.
+   mówi dalej „Składamy zamówienie…”. Kasa czyta koszyk z tym samym kodem rabatowym i sesję.
 2. Po odczycie, w jednym renderze: komunikat `role="alert"` z listą zmian, podsumowanie z serwera i odblokowany
-   formularz. Fokus idzie na komunikat według reguły F2 (`focusStayed`). Dane formularza, wybór płatności i dostawy
+   formularz. Fokus idzie na komunikat. Dane formularza, wybór płatności i dostawy
    (gdy metoda jest nadal dostępna) zostają. Następne kliknięcie to nowa próba z nowym `Idempotency-Key`.
 3. Koszyk pusty albo z pozycjami nie do kupienia po odczycie: dzisiejszy widok tych stanów zamiast formularza.
 4. 401 odczytu: dzisiejszy widok wygasłej sesji.
-5. Odczyt nieudany: komunikat „Koszyk albo kwota zamówienia się zmieniły, ale nie udało się wczytać aktualnego
-   podsumowania. Spróbuj ponownie.”. Podsumowanie jest oznaczone jako nieaktualne: następne kliknięcie „Zamawiam
-   z obowiązkiem zapłaty” najpierw czyta koszyk i pokazuje zmiany (punkt 2), a niczego nie zamawia.
+5. Odczyt nieudany: stan błędu strony „Nie udało się wczytać kasy” z „Spróbuj ponownie”, które czyta kasę od nowa
+   z tym samym kodem i zostawia wpisane dane.
 
 Komunikat:
 
 - Pierwszy akapit: „Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.” (`cart-changed`)
   albo „Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.” (`order-total-changed`).
-- **Niepewna próba.** Próba, której wynik nie dotarł do kasy (błąd sieci, 403, 5xx, odpowiedź bez numeru) albo której
-  klucz API uznało za użyty (`idempotency-key-reused`), mogła złożyć zamówienie. Kasa mówi wtedy „Nie wiemy, czy
-  zamówienie zostało złożone. Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz.” (ponowienie bez zmiany
-  formularza idzie tym samym kluczem). Od takiej próby do końca życia strony ekran kasy w każdym stanie pokazuje
-  dokładnie jedno: ten tekst (dopóki bieżący klucz jest kluczem tej próby) albo ostrzeżenie „Wcześniejsza próba mogła
-  złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.”. Ostrzeżenie zastępuje zdanie „Nie złożyliśmy
-  zamówienia.” w komunikatach rozbieżności i zmiany kupującego, jest akapitem pozostałych komunikatów odrzucenia
-  i błędu (także nad widokiem pustego koszyka), a gdy żadnego komunikatu nie ma (zdjęty przez klienta, żądanie
-  w drodze), zostaje samo nad formularzem, także gdy bieżąca próba ma inny klucz. Odrzucenie ponowienia niczego nie
-  rozstrzyga: dowodzi tylko, że zamówienia nie było w chwili sprawdzenia, a wcześniejsze żądanie w drodze nadal może
-  je złożyć. O tym, co jest na ekranie, decyduje render, nie miejsce, które ustawia albo zdejmuje komunikat. Lista
-  zmian, podsumowanie i świadome ponowne kliknięcie działają bez zmian.
+- **Niepewna próba.** Próba, której wynik nie dotarł do kasy (błąd sieci, 403, 5xx, odpowiedź bez numeru), mogła
+  złożyć zamówienie. Kasa blokuje wtedy formularz i zamiast innych komunikatów pokazuje „Spróbuj ponownie” (to samo
+  żądanie z tym samym kluczem) i „Zacznij od nowa” (z ostrzeżeniem, że to może być drugie zamówienie); próba przeżywa
+  przeładowanie strony. Opis: `docs/features/checkout/spec.md`, „Niepewna próba”.
 - Lista zmian, po jednej pozycji na zmianę, w kolejności podsumowania; `<nazwa>` to nazwa produktu z wariantem:
 
   | Zmiana między podsumowaniem pokazanym a nowym | Tekst |
@@ -216,19 +207,14 @@ adresu i znacznika drugiego konta.
 3. Tekst: „Od wczytania kasy zmieniło się konto: teraz to <adres konta>. Nie złożyliśmy zamówienia. Zamówienie
    będzie zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.” Gdy po odczycie sesji nie ma
    (wylogowanie po odrzuceniu): „Od wczytania kasy nastąpiło wylogowanie. Nie złożyliśmy zamówienia. Podaj adres
-   e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.” Gdy wcześniejsza próba miała niepewny wynik (błąd
-   sieci, 5xx: zamówienie mogło powstać) i API jej nie rozstrzygnęło, zamiast „Nie złożyliśmy zamówienia.” jest
-   „Wcześniejsza próba mogła złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.” (reguła niepewnej próby
-   w Z3).
+   e-mail, sprawdź dane i podsumowanie, potem zamów ponownie.”
 4. Koszyk może być inny (inny klient, scalenie przy logowaniu): kasa pokazuje go bez listy zmian, bo komunikat prosi
    o sprawdzenie podsumowania.
 5. Następne kliknięcie to świadome potwierdzenie: nowy `Idempotency-Key`, `buyer` i `expectedLines` z ostatniego
    odczytu. BFF sprawdza je od nowa, więc kolejna zmiana konta między odczytem a wysłaniem daje kolejne 409.
 6. Nagłówek strony (menu konta) pokazuje po tym odczycie tę samą sesję co kasa, także brak sesji po 401, bez
    dodatkowego żądania.
-7. Odczyt nieudany: komunikat „Kupujący się zmienił, ale nie udało się wczytać kasy. Spróbuj ponownie.”; kasa jest
-   oznaczona jako nieaktualna i następne kliknięcie najpierw czyta sesję i koszyk, a niczego nie zamawia. 401 odczytu
-   koszyka: widok wygasłej sesji.
+7. Odczyt nieudany: stan błędu strony jak w Z3 (punkt 5). 401 odczytu koszyka: widok wygasłej sesji.
 
 ## Granica ochrony zamówienia
 
@@ -273,9 +259,9 @@ Poza gwarancją:
 - Funkcja różnic: każdy wiersz tabeli zmian, brak różnic, kolejność, pozycja bez nazwy produktu.
 - `CheckoutPage` na wstrzymanych obietnicach: 409 → odczyt wstrzymany → formularz zablokowany, komunikatu nie ma,
   region mówi „Składamy zamówienie…”; próba zmiany pola i wyboru w tym czasie nic nie zmienia; po zwolnieniu
-  komunikat z listą i nowe podsumowanie są w tym samym renderze. Odczyt nieudany, 401, pusty koszyk, pozycje nie do
-  kupienia, kod odrzucony po zmianie koszyka, metoda dostawy niedostępna. Podsumowanie nieaktualne: kliknięcie czyta
-  koszyk i nie wysyła zamówienia. Nowy klucz po odrzuceniu. Fokus przeniesiony przez klienta w trakcie zostaje.
+  komunikat z listą i nowe podsumowanie są w tym samym renderze. Odczyt nieudany (stan błędu strony z ponowieniem
+  z kodem i zachowanymi danymi), 401, pusty koszyk, pozycje nie do kupienia, kod odrzucony po zmianie koszyka, metoda
+  dostawy niedostępna. Nowy klucz po odrzuceniu.
 - Treść żądania: `expectedLines` równe liniom podsumowania pokazanego, także po zastosowaniu kodu i po odczycie.
 - `GET /auth/session`: znacznik jest ten sam dla tego samego `sub` w dwóch sesjach i po odświeżeniu tokenu, inny
   dla innego `sub`; odpowiedź nie zawiera `sub`, identyfikatora sesji ani tokenów; gość dostaje `null`.
@@ -285,7 +271,7 @@ Poza gwarancją:
   `email` w żądaniu: 401, bez zamówienia gościa. Odświeżenie tokenu w trakcie żądania: zamówienie konta A.
 - Kasa po `checkout-buyer-changed` na wstrzymanych obietnicach: blokada do końca odczytu, komunikat i nowy kupujący
   w jednym renderze, zachowane pola; następne wysłanie niesie nowy znacznik i nowy klucz; drugie 409 po kolejnej
-  zmianie konta między odczytem a wysłaniem; odczyt nieudany i kasa nieaktualna (kliknięcie czyta, nie zamawia).
+  zmianie konta między odczytem a wysłaniem; odczyt nieudany: stan błędu strony z ponowieniem.
 
 ### E2E (`e2e/tests/cart-order-consistency.spec.ts`, dwie karty jednego kontekstu)
 
@@ -300,8 +286,9 @@ Poza gwarancją:
   kwotą w koszyku → brak zamówienia na obu kontach (brak e-maila zamówienia, koszyk B bez zmian), komunikat z adresem
   konta B, ponowny odczyt; drugie kliknięcie składa zamówienie konta B z potwierdzeniem na adres B.
 - R6: kasa konta A, w drugiej karcie wylogowanie → brak zamówienia, widok wygasłej sesji, żadnego zamówienia gościa.
-- R7: ponowienie po utraconej odpowiedzi i przelogowaniu → komunikat ostrzega, że wcześniejsza próba mogła złożyć
-  zamówienie; zamówienie konta A istnieje i jest jedno.
+- R7: odpowiedź na zamówienie konta A utracona → komunikat niepewnej próby, także po przeładowaniu strony, z zablokowanym
+  formularzem; „Spróbuj ponownie” idzie tym samym kluczem, API odpowiada 200 tym samym zamówieniem i jego płatnością;
+  zamówienie jest jedno.
 - Nagłówek strony w R4, R5 i R6 pokazuje tę samą sesję co kasa; 320 i 375 px z nazwą produktu bez spacji.
 - Istniejące przepływy zamówień (`checkout-guest`, `checkout-customer`, `delivery-checkout`, `discount-codes`,
   `store-ux-checkout`, `placeAndPayOrder` w `e2e/support/orders.ts`) przechodzą bez zmiany asercji i helperów.

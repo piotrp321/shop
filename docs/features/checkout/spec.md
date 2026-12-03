@@ -553,15 +553,15 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   więc słowo dłuższe niż ekran nie powoduje przewijania poziomego przy 320 i 375 px.
 - Status i ponowienie wczytania (`CheckoutPage.tsx`): jeden region `role="status"` (`data-testid="checkout-status"`)
   istnieje od pierwszego renderu przez wszystkie stany ekranu (wczytywanie, błąd, treść, pusty koszyk, wygasła sesja);
-  zmienia się tylko jego tekst („Wczytywanie…” w trakcie odczytu, także odczytu nieaktualnego podsumowania po kliknięciu
-  przycisku zamówienia, „Składamy zamówienie…” w trakcie składania zamówienia i odczytu koszyka po jego odrzuceniu za
-  rozbieżność koszyka albo kwoty, poza tym pusty) i jest jedynym miejscem tego tekstu. Region podsumowania (`checkout-summary-status`) i kodu rabatowego (`checkout-code-status`) są osobne. Po nieudanym
+  zmienia się tylko jego tekst („Wczytywanie…” w trakcie odczytu, „Składamy zamówienie…” w trakcie składania
+  zamówienia, jego ponowienia i odczytu kasy po jego odrzuceniu za rozbieżność koszyka, kwoty albo kupującego, poza tym
+  pusty) i jest jedynym miejscem tego tekstu. Region podsumowania (`checkout-summary-status`) i kodu rabatowego (`checkout-code-status`) są osobne. Po nieudanym
   odczycie kasy (`/api/cart` albo `/auth/session`) komunikat „Nie udało się wczytać kasy” jest w `role="alert"`,
   a „Spróbuj ponownie” poza nim. Na czas ponowienia przycisk zostaje na ekranie z `aria-disabled="true"` (nie
   `disabled`, więc zachowuje fokus; ponowna aktywacja nie wysyła żądania), komunikat znika, a region mówi
-  „Wczytywanie…”. Sukces: fokus na nagłówek „Kasa”; ponowny błąd: komunikat wraca, fokus na przycisku. Fokus
-  przenosi się tylko wtedy, gdy w chwili odpowiedzi jest nadal na przycisku albo na `<body>`; przeniesiony w trakcie
-  zostaje tam. Pierwszy odczyt kasy czeka na zakończenie akcji stron koszyka tej karty (`actionsFinished()`,
+  „Wczytywanie…”. Sukces: fokus na nagłówek „Kasa”; ponowny błąd: komunikat wraca, fokus na przycisku. Ponowienie
+  czyta podsumowanie z zastosowanym kodem i zostawia wpisane dane formularza (błąd odczytu po odrzuceniu zamówienia
+  pokazuje ten sam stan). Pierwszy odczyt kasy czeka na zakończenie akcji stron koszyka tej karty (`actionsFinished()`,
   `src/cart/cart-actions.ts`; zmiana zlecona w koszyku, gdy nawigacja do kasy była w drodze), z regionem „Wczytywanie…”
   do tego czasu; bez akcji albo po ich porzuceniu przy 401 czyta od razu. Ponowienie i odczyt po kodzie rabatowym nie
   czekają: w karcie z kasą nie ma już strony koszyka.
@@ -575,10 +575,9 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   „Wpisz kod rabatowy.”. Pole znika razem z formularzem (pusty koszyk, `hasExcludedLines`). Zastosowanie i usunięcie
   ogłasza obszar `role="status"`. W trakcie sprawdzania kodu „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
   `aria-disabled="true"` zamiast `disabled` (zachowują fokus) i nie wysyłają żądania. Po odpowiedzi fokus idzie na pole
-  kodu albo „Usuń kod” tylko wtedy, gdy jest nadal na elemencie, z którego wyszło sprawdzenie („Zastosuj”, pole kodu
-  z Enterem, „Usuń kod”), albo na `<body>`; przeniesiony w trakcie zostaje tam. Złożenie wysyła `discountCode` zastosowanego kodu (bez kodu: bez klucza)
+  kodu albo „Usuń kod”. Złożenie wysyła `discountCode` zastosowanego kodu (bez kodu: bez klucza)
   i `expectedTotalGross` z podsumowania po rabacie. Kod nie przeżywa przeładowania strony (stan tylko w pamięci
-  strony).
+  strony), chyba że niesie go niepewna próba (akapit „Niepewna próba” niżej).
 - Dostawa w kasie (stany; `CheckoutPage.tsx`):
   - Wstępnie zaznaczona jest metoda tylko wtedy, gdy przy wczytaniu kasy (wejście, „Spróbuj ponownie”) koszyk ma
     dokładnie jedną opcję; przy kilku nie ma wyboru domyślnego.
@@ -593,7 +592,7 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
     Mowa o wybranej metodzie, a bez wyboru o każdej, której dotyczy zmiana; przy zmianie, która niczego takiego nie
     zmienia, obszar jest pusty. Kwoty są z API. Wybór dostawy nie jest zablokowany w trakcie sprawdzania kodu: wybrana
     metoda to ta wybrana w chwili odpowiedzi odczytu (ta sama, którą pokazuje podsumowanie i niesie następne
-    zamówienie), także dla listy zmian w stanie nieaktualnym.
+    zamówienie).
   - Opcja z kosztem 0 pokazuje „Darmowa” i nie pokazuje „Do darmowej dostawy brakuje”, nawet gdy API poda brakującą kwotę.
   - Brak aktywnych metod (`options` puste) albo odczyt koszyka bez `delivery` (API sprzed dostawy): zamiast grupy
     `Alert` („Nie możemy teraz przyjąć zamówienia: brak dostępnych sposobów dostawy. Spróbuj później.”,
@@ -602,18 +601,14 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   - 409 `delivery-method-unavailable`: komunikat API nad formularzem z fokusem, nowy `Idempotency-Key`, ponowny odczyt
     podsumowania z zastosowanym kodem, wybór usunięty, gdy metody nie ma wśród opcji.
 - `Idempotency-Key`: UUID (`crypto.randomUUID`) tworzony przy wejściu na `/checkout` i używany ponownie przy
-  ponowieniu niepewnego wyniku (błąd sieci, 403, 5xx, 503). Klucz należy do jednej logicznej próby: nowy powstaje
+  ponowieniu niepewnej próby (akapit „Niepewna próba” niżej). Klucz należy do jednej logicznej próby: nowy powstaje
   po zmianie danych formularza, po zastosowaniu i usunięciu kodu rabatowego (żądanie niesie inny kod i kwotę), po 409
   `IdempotencyKeyReused`, po 409 `OrderTotalChanged` i `CartContentChanged` (żądanie niesie wtedy inną kwotę albo
   inne linie, które należą do odcisku żądania, a nic nie zostało złożone), po 409 `checkout-buyer-changed` (inny
-  kupujący) i po 409 kodu rabatowego. Odrzucony podgląd kodu klucza nie zmienia (żądanie
+  kupujący), po 409 kodu rabatowego i po „Zacznij od nowa” niepewnej próby. Odrzucony podgląd kodu klucza nie zmienia (żądanie
   zostaje, jakie było). Po 409 `CartEmpty`, `CartNotOrderable`,
   `InsufficientStockForOrder` i po nieznanym 409 klucz zostaje: ponowienie tym samym kluczem po ewentualnym sukcesie
   da powtórzenie 200, nie drugie zamówienie. Strona niczego nie ponawia sama: każdy POST to kliknięcie klienta.
-  Znany skutek reguły „zmiana danych = nowy klucz”: gdy wynik poprzedniej próby był niepewny (błąd sieci, 5xx, 503,
-  403), a zamówienie jednak powstało, zmiana pola i ponowne kliknięcie dają 409 `CartEmpty` (pusty koszyk), a nie
-  potwierdzenie; komunikat ma wtedy ostrzeżenie o wcześniejszej próbie (akapit „Niepewna próba” niżej). Drugiego
-  zamówienia nie ma, bo koszyk jest pusty.
 - `expectedTotalGross` = `totalGross` wybranej opcji dostawy z ostatnio wczytanego podsumowania, `deliveryMethodId` =
   jej `methodId`, `expectedLines` = `variantId` i `quantity` każdej linii tego samego podsumowania, w jego kolejności
   (także podsumowania wczytanego z kodem, bez kodu i po 409). Bez wybranej metody (także gdy wybranej nie ma już wśród opcji podsumowania) albo bez dostawcy
@@ -622,8 +617,9 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   a fokus idzie na pierwszą opcję pierwszej grupy z błędem (dostawa przed płatnością). Zmiana metody daje nowy klucz
   (inna treść żądania); po 409 `delivery-method-unavailable` komunikat jest nad formularzem, podsumowanie wczytuje się
   od nowa i powstaje nowy klucz.
-- Składanie zamówienia: od wysłania `POST /api/checkout` do odpowiedzi z błędem (po rozbieżności koszyka albo kwoty: do
-  końca odczytu koszyka) albo, po sukcesie, do opuszczenia strony formularz jest zablokowany i nic w nim się nie zmienia. Pola formularza i pole kodu są tylko do odczytu
+- Składanie zamówienia: od wysłania `POST /api/checkout` do odpowiedzi z błędem (po rozbieżności koszyka, kwoty albo
+  kupującego: do końca odczytu kasy) albo, po sukcesie, do opuszczenia strony, a także przez cały czas niepewnej próby,
+  formularz jest zablokowany i nic w nim się nie zmienia. Pola formularza i pole kodu są tylko do odczytu
   z `aria-disabled="true"` i wyglądem nieaktywnym; wybór dostawy i płatności ma `aria-disabled="true"` bez `disabled`
   i nie zmienia się po kliknięciu, dotyku, strzałkach ani Spacji; „Zastosuj”, „Usuń kod” i przycisk zamówienia mają
   `aria-disabled="true"` zamiast `disabled` i nie wysyłają żądania. Każda z tych kontrolek zachowuje fokus. Enter w polu,
@@ -651,33 +647,36 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
 | 409 nieznany (inny `type` albo brak) | `detail` (bez niego „Nie udało się złożyć zamówienia. Spróbuj ponownie.”) i link „Wróć do koszyka”, klucz zostaje, bez automatycznego ponawiania |
 | 404 koszyka | „Koszyk nie jest już dostępny.” i link do sklepu |
 | 401 | „Twoja sesja wygasła. Zaloguj się ponownie.” z linkiem (`returnTo=/checkout`) |
-| 403, 503, 5xx, błąd sieci, odpowiedź bez numeru zamówienia | „Nie wiemy, czy zamówienie zostało złożone. Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz.” (ponowienie z tym samym kluczem) |
+| 403, 503, 5xx, błąd sieci, odpowiedź bez numeru zamówienia | niepewna próba: zablokowany formularz i komunikat z „Spróbuj ponownie” i „Zacznij od nowa” (akapit „Niepewna próba” niżej) |
 
-Niepewna próba. Kasa pamięta do końca życia strony klucze prób, które mogły złożyć zamówienie, choć żadna odpowiedź
-o nim nie powiedziała: wynik niepewny (wiersz 403, 503, 5xx, błąd sieci) i 409 `IdempotencyKeyReused` (zamówienie
-z tym kluczem istnieje). Nowy klucz (zmiana formularza, dostawy, kodu) niczego o nich nie rozstrzyga i żadne
-odrzucenie też nie: odrzucenie API, także na ten sam klucz, dowodzi tylko, że zamówienia z tym kluczem nie było
-w chwili sprawdzenia, a niepewne żądanie mogło jeszcze dotrzeć do API i je złożyć; odrzucenia BFF przed API
-i odpowiedzi na inny klucz nie mówią o nim nic. Wynik zna tylko sukces (także powtórzenie 200), po którym strona i tak
-przechodzi dalej. Ostrzeżenie to „Wcześniejsza próba mogła złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.”.
-Niezmiennik ekranu: dopóki zostaje choć jeden taki klucz, nad formularzem w każdym stanie kasy (także w trakcie
-żądania i odczytu, po zdjęciu komunikatu i po zmianie danych) jest dokładnie jedno z:
+Niepewna próba (wynik 403, 503, 5xx, błąd sieci, odpowiedź bez numeru: zamówienie mogło powstać). Kasa zapisuje próbę,
+klucz i dokładne żądanie (`PlaceOrderInput`, bez tokenów), w stanie strony i w `sessionStorage` karty pod jednym kluczem
+(`src/checkout/pending-order.ts`; zapis, odczyt i usunięcie w `try/catch`: bez dostępu do magazynu próba żyje tylko
+w stronie). Dopóki próba zostaje:
 
-- komunikat wyniku niepewnego bez ostrzeżenia, dopóki bieżący klucz jest kluczem tej próby (następne kliknięcie ją
-  ponawia) i nie ma innej niepewnej próby; przy innej niepewnej próbie ma po tekście akapit ostrzeżenia;
-- komunikat rozbieżności koszyka i kwoty albo zmiany kupującego z ostrzeżeniem zamiast „Nie złożyliśmy zamówienia.”;
-- każdy inny komunikat odrzucenia albo błędu zamówienia (każdy wiersz tabeli, także komunikaty o nieudanym odczycie
-  i wygasłej sesji) z akapitem ostrzeżenia po swoim tekście; odrzucenie pokazane tylko przy polach (422 z błędami pól,
-  409 kodu rabatowego przy polu kodu) ma nad formularzem komunikat z samym ostrzeżeniem;
-- samo ostrzeżenie w tym samym miejscu, gdy komunikatu nie ma (zdjęty przy zmianie podsumowania, przed wysłaniem
-  zamówienia, w trakcie żądania) albo gdy był to komunikat wyniku niepewnego, a klucz się zmienił (edycja pola,
-  dostawy, kodu): „Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz” nie mówi już prawdy o następnym
-  kliknięciu. To ostrzeżenie nie jest komunikatem `role="alert"` (`role="note"`): pojawia się bez ponownego ogłoszenia
-  i bez przenoszenia fokusu.
-
-Komunikaty z ostrzeżeniem są ogłaszane i dostają fokus jak każdy komunikat (F2). O ostrzeżeniu decyduje render ze stanu
-niepewnych kluczy, bieżącego klucza i komunikatu (`aboveTheForm` w `CheckoutPage.tsx`), a nie miejsce, które komunikat
-ustawia albo zdejmuje. Bez niepewnej próby teksty są takie, jak w tabeli, a ostrzeżenia nie ma.
+- cały formularz jest zablokowany jak w trakcie składania (pola, dostawa, płatność, kod, przycisk zamówienia
+  z `aria-disabled`, bez `disabled`); nad nim jest jeden komunikat (`id="checkout-failure"`, `role="alert"`,
+  `tabIndex=-1`, fokus na nim): „Nie wiemy, czy zamówienie zostało złożone. „Spróbuj ponownie” wyśle to samo
+  zamówienie: jeśli zostało złożone, nie złożymy go drugi raz.” i „„Zacznij od nowa” zaczyna nowe zamówienie: jeśli
+  wcześniejsza próba je złożyła, będzie to drugie zamówienie. Zanim zaczniesz od nowa, sprawdź, czy w poczcie jest
+  potwierdzenie zamówienia.”, z przyciskami „Spróbuj ponownie” i „Zacznij od nowa” (w trakcie ponowienia oba
+  z `aria-disabled`, region statusu „Składamy zamówienie…”);
+- „Spróbuj ponownie” wysyła zapisane żądanie z zapisanym kluczem. API rozpoznaje powtórzenie przed blokadą koszyka,
+  więc odpowiada złożonym zamówieniem także przy pustym, wygasłym albo scalonym koszyku. Sukces: próba usunięta,
+  przejście dalej jak po każdym sukcesie. 409 `IdempotencyKeyReused` też dowodzi, że zamówienie z kluczem próby
+  istnieje: próba jest usuwana, komunikat mówi „Wcześniejsza próba złożyła zamówienie: potwierdzenie jest w poczcie.
+  Zamów ponownie tylko wtedy, gdy chcesz złożyć drugie zamówienie.”, a następne zamówienie idzie z nowym kluczem.
+  Formularz po rozstrzygnięciu ma dane próby, także gdy strony nie udało się wczytać. Każda inna odpowiedź próby nie
+  rozstrzyga, bo mógł jej udzielić BFF albo limit bez sprawdzenia klucza (401, 409 zmiany kupującego, 409 pustego
+  koszyka i 404 bez ciasteczka koszyka, 422 dostawcy, 429): próba zostaje, a w komunikacie, nad jego treścią, jest
+  przyczyna (link ponownego logowania, po którym kasa odtwarza próbę; „Od wczytania kasy zmieniło się konto. Wróć na
+  konto, z którego zamawiałeś, i spróbuj ponownie.”; „Koszyk nie jest już dostępny.”; komunikat limitu; w pozostałych
+  `detail` odpowiedzi). Znowu wynik niepewny: próba zostaje bez przyczyny. Fokus na komunikacie;
+- „Zacznij od nowa” usuwa próbę, tworzy nowy klucz, odblokowuje formularz z danymi próby i przenosi fokus na nagłówek
+  „Kasa”;
+- przeładowanie strony odtwarza ten stan: kasa czyta podsumowanie z kodem próby, wypełnia formularz, dostawę,
+  płatność i kod z zapisanego żądania i pokazuje komunikat, także nad pustym koszykiem (obok linku „Opłać
+  zamówienie R-…”) z fokusem na komunikacie. Wpis, który nie jest próbą, jest pomijany.
 
 Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `docs/features/cart-order-consistency/spec.md`,
 „Z2 i Z3”):
@@ -690,12 +689,7 @@ Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `doc
    i z liniami oraz kwotą nowego podsumowania.
 3. Komunikat: pierwszy akapit „Zawartość koszyka zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.”
    (`cart-changed`) albo „Kwota zamówienia zmieniła się od wczytania kasy. Nie złożyliśmy zamówienia.”
-   (`order-total-changed`; `detail` API nie jest pokazywany). Gdy w chwili pokazania komunikatu zostaje niepewna
-   próba tej strony (reguła niepewnej próby w akapicie „Zmiana kupującego”, punkt 3, także z innym kluczem i także
-   z tym samym kluczem, który właśnie odrzucono), zamiast „Nie złożyliśmy zamówienia.” jest „Wcześniejsza próba mogła
-   złożyć zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.”; dotyczy to także komunikatu z odczytu w kasie
-   nieaktualnej (punkt 5, również przez kod rabatowy), a lista, podsumowanie, link i fokus są takie same (akapit
-   „Niepewna próba” wyżej). Potem lista zmian (`src/checkout/cart-changes.ts`, czysta
+   (`order-total-changed`; `detail` API nie jest pokazywany). Potem lista zmian (`src/checkout/cart-changes.ts`, czysta
    funkcja dwóch `CartView` i wybranej metody: porównuje wartości z API, niczego nie liczy), potem „Sprawdź podsumowanie
    i zamów ponownie.” z linkiem „Przejdź do koszyka”. Gdy porównanie nie znajduje różnic, bez listy. Pozycja listy (po
    jednej na zmianę, w kolejności podsumowania: linie pokazane, nowe linie, rabat, dostawa, kwota; `<nazwa>` to nazwa
@@ -717,24 +711,10 @@ Rozbieżność koszyka i kwoty (409 `cart-changed` i `order-total-changed`; `doc
 4. Koszyk pusty albo z `hasExcludedLines` po odczycie: zamiast formularza widok tych stanów z własnym linkiem do
    koszyka, a komunikat ma pierwszy akapit i listę, bez ostatniego akapitu i bez drugiego linku. Kod odrzucony przy
    odczycie: komunikat przy polu kodu jak przy każdym odczycie, kod zdjęty, wiersz „Rabat” w liście.
-5. 401 odczytu: komunikat wygasłej sesji. Odczyt nieudany: „Koszyk albo kwota zamówienia się zmieniły, ale nie udało
-   się wczytać aktualnego podsumowania. Spróbuj ponownie.”, a podsumowanie jest nieaktualne (także po 401): następne
-   kliknięcie „Zamawiam z obowiązkiem zapłaty” niczego nie zamawia, tylko czyta koszyk z tą samą blokadą formularza
-   (region statusu: „Wczytywanie…”) i pokazuje komunikat z punktu 3 (albo znowu ten o nieudanym odczycie); dopiero
-   kolejne kliknięcie składa zamówienie. Reguła: dopóki klient nie zobaczył listy zmian względem podsumowania
-   odrzuconego zamówienia (albo komunikatu bez listy, gdy różnic nie ma), kliknięcie nie zamawia, a komunikat na
-   ekranie jest prawdziwy. Dlatego udany odczyt podsumowania w inny sposób w stanie nieaktualnym (zastosowanie kodu,
-   „Usuń kod”, kod odrzucony przez podsumowanie albo przez 400, po którym kasa czyta podsumowanie bez kodu) od razu
-   zastępuje komunikat o nieudanym odczycie komunikatem z punktu 3: lista zmian względem podsumowania odrzuconego
-   zamówienia i metody wybranej w chwili odpowiedzi odczytu, z tym samym pierwszym akapitem; dopiero kolejne kliknięcie
-   zamawia. Dotyczy to także kodu zastosowanego po nieudanym odczycie, zanim strona go wyrenderowała (stan nieaktualny
-   jest ustawiany od razu, nie dopiero z renderem). Nieudane albo 401 sprawdzenie kodu zostawia stan nieaktualny.
-6. Komunikat z listą zmian opisuje różnicę z chwili odrzuconego zamówienia. Znika, gdy po jego pokazaniu klient sam
-   zmieni podsumowanie: udane zastosowanie kodu, „Usuń kod” albo wybór innej metody dostawy; inaczej przeczyłby
-   podsumowaniu obok. Zostaje przy edycji pól, wyborze płatności, kodzie odrzuconym (przez podsumowanie albo 400)
-   i nieudanym sprawdzeniu kodu. Zniknięcie nie przenosi fokusu, a fokus i ogłoszenia kodu i dostawy są jak zawsze.
-   Przy niepewnej próbie na miejscu komunikatu zostaje samo ostrzeżenie (akapit „Niepewna próba” wyżej).
-   Komunikaty innego rodzaju zostają, a odczyt przez kod w stanie nieaktualnym pokazuje listę zmian (punkt 5).
+5. Odczyt jest wspólny dla rozbieżności i zmiany kupującego: podsumowanie z zastosowanym kodem i sesja naraz. 401
+   podsumowania: komunikat wygasłej sesji. Inny błąd odczytu: stan błędu strony („Nie udało się wczytać kasy”
+   i „Spróbuj ponownie” z fokusem), bez komunikatu zamówienia; ponowienie czyta kasę z kodem i zostawia wpisane dane.
+6. Komunikat zostaje do następnego zamówienia, także gdy klient potem sam zmieni podsumowanie (kod, dostawa).
 
 Zmiana kupującego (409 `checkout-buyer-changed`: logowanie, wylogowanie albo inne konto w innej karcie;
 `docs/features/cart-order-consistency/spec.md`, Z4). Kasa wysyła w `buyer` kupującego, którego pokazuje: `"guest"`
@@ -744,7 +724,7 @@ z którego wyszło kliknięcie).
 1. Formularz zostaje zablokowany jak w trakcie składania zamówienia, region statusu mówi dalej „Składamy
    zamówienie…”. Kasa czyta od nowa sesję (`/auth/session`) i koszyk z zastosowanym kodem; komunikatu jeszcze nie ma,
    a sama odpowiedź sesji niczego nie zmienia na ekranie.
-2. Po obu odczytach, w jednym renderze: komunikat (`role="alert"`, `tabIndex=-1`, fokus według F2), kupujący
+2. Po obu odczytach, w jednym renderze: komunikat (`role="alert"`, `tabIndex=-1`, z fokusem), kupujący
    i podsumowanie z odczytu, odblokowany formularz. Wpisane pola (imię i nazwisko, telefon, adres), wybór płatności
    i dostawy (gdy metoda jest nadal wśród opcji) zostają; imię nie jest wypełniane od nowa z drugiego konta. Pole
    e-mail pojawia się albo znika według nowej sesji. Koszyk innego konta jest pokazany bez listy zmian (pusty albo
@@ -757,18 +737,10 @@ z którego wyszło kliknięcie).
 3. Tekst: „Od wczytania kasy zmieniło się konto: teraz to <adres konta>. Nie złożyliśmy zamówienia. Zamówienie będzie
    zamówieniem tego konta: sprawdź dane i podsumowanie, potem zamów ponownie.”, a bez sesji po odczycie: „Od
    wczytania kasy nastąpiło wylogowanie. Nie złożyliśmy zamówienia. Podaj adres e-mail, sprawdź dane i podsumowanie,
-   potem zamów ponownie.”. Wcześniejsza próba mogła jednak złożyć zamówienie, czego BFF, który odrzuca przed API, nie
-   wie: dopóki zostaje niepewna próba (akapit „Niepewna próba” wyżej), komunikat w obu wariantach (także z odczytu
-   w kasie nieaktualnej, punkt 5) mówi zamiast „Nie złożyliśmy zamówienia.”: „Wcześniejsza próba mogła złożyć
-   zamówienie. Sprawdź pocztę, zanim zamówisz ponownie.”. `detail` 409 `checkout-buyer-changed` z BFF nie jest
-   pokazywany.
+   potem zamów ponownie.”. `detail` 409 `checkout-buyer-changed` z BFF nie jest pokazywany.
 4. Następne kliknięcie to nowa próba: nowy klucz, `buyer` i `expectedLines` z ostatniego odczytu. Kolejna zmiana konta
    między odczytem a kliknięciem daje kolejne 409 i kolejny odczyt.
-5. Odczyt nieudany (sesja albo koszyk): „Kupujący się zmienił, ale nie udało się wczytać kasy. Spróbuj ponownie.”,
-   kupujący i podsumowanie zostają jak były, a kasa jest nieaktualna (stan ustawiany od razu, jak w punkcie 5
-   rozbieżności): następne kliknięcie „Zamawiam z obowiązkiem zapłaty” niczego nie zamawia, tylko czyta sesję i koszyk
-   z blokadą formularza (region „Wczytywanie…”) i pokazuje komunikat z punktu 3. Odczyt podsumowania przez kod
-   rabatowy nie czyta sesji, więc stanu nie zmienia. 401 odczytu koszyka: komunikat wygasłej sesji, kasa nieaktualna.
+5. Odczyt nieudany albo 401: jak w punkcie 5 rozbieżności.
 
 Granica ochrony zamówienia: zamówienie powstaje tylko wtedy, gdy w chwili złożenia koszyk na serwerze ma te same
 pozycje i ilości co podsumowanie pokazane w kasie, ta sama jest kwota do zapłaty i ten sam kupujący (gość albo to samo
@@ -776,15 +748,11 @@ konto); inaczej 409 (kasa konta bez sesji: 401), a kasa pokazuje, co się zmieni
 nie staje się zamówieniem gościa. Poza gwarancją: `docs/features/cart-order-consistency/spec.md`, „Granica ochrony
 zamówienia”.
 
-Po odrzuceniu fokus przechodzi na komunikat błędu (`role="alert"`, `tabIndex=-1`); po 422 z błędami pól na pierwsze
-błędne pole (w kolejności formularza), które ma `aria-invalid` i `aria-describedby` na swój komunikat; po odrzuconym
-kodzie na pole kodu; po rozbieżności koszyka albo kwoty dopiero po odczycie koszyka. Dzieje się tak tylko wtedy, gdy
-w chwili odpowiedzi (po rozbieżności: w chwili końca odczytu) fokus jest nadal na elemencie, z którego
-wyszło wysłanie (przycisk albo pole, w którym naciśnięto Enter), albo na `<body>`. Gdy klient przeszedł w tym czasie
-do innej kontrolki, fokus zostaje tam, a odrzucenie ogłasza `role="alert"`: komunikat nad formularzem, a po 422
-z błędami pól albo dostawcy same teksty tych błędów przy polach i przy grupie „Sposób płatności” (te same teksty, bez
-zmiany wyglądu). Gdy fokus idzie na pierwsze błędne pole, błędy przy polach nie są w `role="alert"`; opisuje je
-`aria-describedby` pola.
+Po odpowiedzi fokus zawsze przechodzi w określone miejsce: na komunikat nad formularzem (`role="alert"`,
+`tabIndex=-1`; po rozbieżności i zmianie kupującego dopiero po odczycie), po 422 z błędami pól na pierwsze błędne pole
+(w kolejności formularza; ma `aria-invalid` i `aria-describedby` na swój komunikat, który nie jest `role="alert"`), po
+błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie na pole kodu, po błędzie odczytu na
+„Spróbuj ponownie” strony.
 
 ## Scenariusze błędów
 
@@ -943,37 +911,26 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   UI (pięć przyczyn 409 i nieznany 409: komunikat, link do koszyka, formularz, ten sam albo nowy klucz przy kolejnym
   kliknięciu, brak automatycznego drugiego POST), `expectedLines` równe liniom pokazanego podsumowania (w jego
   kolejności, także po zastosowaniu i usunięciu kodu i po odczycie po 409), 409 `cart-changed`
-  i `order-total-changed` na wstrzymanym odczycie koszyka (do odpowiedzi formularz zablokowany, bez komunikatu, region
-  „Składamy zamówienie…”, zmiana pola i wyboru nic nie zmienia; potem komunikat z listą i nowe podsumowanie w jednym
-  renderze, sprawdzane obserwatorem DOM; fokus według F2; pusty koszyk, `hasExcludedLines`, 401, kod odrzucony przy
-  odczycie, metoda dostawy znika, brak różnic; odczyt nieudany i podsumowanie nieaktualne: kliknięcie czyta koszyk
-  i nie wysyła zamówienia, ponowny błąd, 401; kod zastosowany, usunięty, odrzucony przez podsumowanie i przez 400
-  w stanie nieaktualnym: od razu lista zmian względem podsumowania odrzuconego zamówienia i zamawia dopiero kolejne
-  kliknięcie; nieudane i 401 sprawdzenie kodu: stan zostaje, kliknięcie tylko czyta), 409 `checkout-buyer-changed` na
-  wstrzymanych odczytach sesji i koszyka (blokada do końca obu odczytów, sama odpowiedź sesji niczego nie pokazuje;
-  komunikat, kupujący i podsumowanie w jednym renderze; gość → konto, konto A → konto B, konto → wylogowanie; zachowane
-  pola; następne wysłanie z nowym znacznikiem, kluczem i liniami; drugie 409 i drugi odczyt; kod w odczycie; fokus F2;
-  pusty koszyk; 401; odczyt nieudany i kasa nieaktualna: kliknięcie czyta sesję i koszyk, nie zamawia, a odczyt kodu
-  stanu nie zmienia), niepewna próba (`failed` albo `IdempotencyKeyReused`) przed odrzuceniem: ostrzeżenie zamiast
-  „Nie złożyliśmy zamówienia.” po zmianie kupującego i w komunikacie rozbieżności (z innym kluczem, z tym samym
-  kluczem po odrzuceniu API, w kasie nieaktualnej, także przez kod rabatowy), ostrzeżenie po tekście pozostałych
-  komunikatów (pusty koszyk, klucz użyty, 404, 401, 422, 429, nieudany odczyt), nad formularzem po 422 pól i po 409
-  kodu, wynik niepewny bez ostrzeżenia przy jedynej niepewnej próbie i z nim przy wcześniejszej innej, bez niepewnej
-  próby (także po 429) teksty jak w tabeli, oraz strażnik: po niepewnej próbie (wynik niepewny albo klucz użyty, ten
-  sam i inny klucz) każdy wynik inny niż sukces (każdy status, każda przyczyna 409 z `detail` i bez) nie zostawia
-  na ekranie „Nie złożyliśmy zamówienia” ani, poza tekstem zastępczym odrzucenia bez `detail`, „Nie udało się złożyć
-  zamówienia”, i ma ostrzeżenie albo tekst wyniku niepewnego dokładnie raz; drugi strażnik dróg, które zmieniają
-  komunikat bez odpowiedzi na zamówienie, po niepewnej próbie (inna dostawa, zastosowanie i usunięcie kodu po
-  komunikacie zmian, 401 kodu, kliknięcie w kasie nieaktualnej, edycja pola po wyniku niepewnym, kolejne żądanie
-  w drodze): ostrzeżenie albo tekst wyniku niepewnego dokładnie raz, samo ostrzeżenie bez `role="alert"` i bez
-  przeniesienia fokusu, bez niepewnej próby żadnego ostrzeżenia; funkcja różnic `cart-changes.test.ts` (każdy wiersz tabeli, kolejność,
-  brak różnic, pozycja bez produktu, kwoty z API bez sumowania), ponowienie z tym samym kluczem po błędzie, nowy klucz po zmianie
-  danych, fokus po odrzuceniu, pusty koszyk, `hasExcludedLines`, region statusu (ten sam węzeł od wczytywania do treści),
-  „Spróbuj ponownie” (przycisk z `aria-disabled` w trakcie, fokus po sukcesie, ponownym błędzie i przeniesiony w trakcie),
-  link „Zaloguj się” według przełączników (przed odczytem, wyłączone konta, włączone konta), blokada w trakcie
-  składania zamówienia (pola, wybory, kod, jedno żądanie, blokada w chwili przejścia po sukcesie, odblokowanie po
-  błędzie z zachowanymi wartościami), fokus po odrzuceniu i po sprawdzeniu kodu pod warunkiem pozostania fokusu (wysłanie
-  przyciskiem i Enterem z „Miejscowość”, 422 i błąd) oraz oba błędy wyboru jednym kliknięciem.
+  i `order-total-changed` na wstrzymanym odczycie (do odpowiedzi formularz zablokowany, bez komunikatu, region
+  „Składamy zamówienie…”; potem komunikat z listą i nowe podsumowanie w jednym renderze, sprawdzane obserwatorem DOM;
+  pusty koszyk, `hasExcludedLines`, 401, kod odrzucony przy odczycie, metoda dostawy znika, brak różnic; odczyt
+  nieudany: stan błędu strony z fokusem na „Spróbuj ponownie”, ponowienie z kodem i zachowanymi danymi), 409
+  `checkout-buyer-changed` na wstrzymanych odczytach sesji i koszyka (blokada do końca obu odczytów; komunikat,
+  kupujący i podsumowanie w jednym renderze; gość → konto, konto A → konto B, konto → wylogowanie; zachowane pola;
+  następne wysłanie z nowym znacznikiem, kluczem i liniami; drugie 409 i drugi odczyt; kod w odczycie; pusty koszyk;
+  401; odczyt nieudany; sesja przekazana nagłówkowi), niepewna próba (fokus na komunikacie, zapis `{key, input}`
+  w `sessionStorage`, blokada całego formularza, ponowienie tym samym żądaniem i kluczem z blokadą przycisków
+  w trakcie, każda odpowiedź poza zamówieniem i kluczem użytym: próba zostaje z przyczyną, klucz
+  użyty: komunikat złożonego zamówienia i nowy klucz, „Zacznij od nowa”: nowy klucz i fokus na „Kasa”; po przeładowaniu: fokus na komunikacie, formularz z żądania, kod
+  próby w odczycie, pusty koszyk z „Opłać zamówienie”, ponowienie i „Zacznij od nowa”, wpis uszkodzony albo bez pól formularza pominięty;
+  magazyn rzucający wyjątkiem), funkcja różnic `cart-changes.test.ts` (każdy wiersz tabeli, kolejność, brak różnic,
+  pozycja bez produktu, kwoty z API bez sumowania), nowy klucz po zmianie danych, fokus po odrzuceniu (komunikat,
+  pierwsze błędne pole, także po przeniesieniu fokusu w trakcie żądania), pusty koszyk, `hasExcludedLines`, region
+  statusu (ten sam węzeł od wczytywania do treści), „Spróbuj ponownie” strony (przycisk z `aria-disabled` w trakcie,
+  fokus po sukcesie i ponownym błędzie), link „Zaloguj się” według przełączników (przed odczytem, wyłączone konta,
+  włączone konta), blokada w trakcie składania zamówienia (pola, wybory, kod, jedno żądanie, blokada w chwili przejścia
+  po sukcesie, odblokowanie po błędzie z zachowanymi wartościami), fokus po sprawdzeniu kodu (wysłanie przyciskiem
+  i Enterem, fokus przeniesiony w trakcie do innego pola zostaje tam) oraz oba błędy wyboru jednym kliknięciem.
 - `/checkout/confirmation` i `PaymentConfirmation`: z ciasteczkiem, bez, z niepoprawnym podpisem, każdy stan płatności
   (`docs/features/payment/spec.md`).
 - `CartPage`: przycisk „Przejdź do kasy” aktywny i nieaktywny.
@@ -992,14 +949,15 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   uruchomieniu).
 - `store-ux-checkout.spec.ts`: ponowienie wczytania kasy po błędzie `/api/cart` i `/auth/session` (odpowiedź ponowienia
   wstrzymana: przycisk z fokusem i `aria-disabled`, drugi Enter bez żądania, region „Wczytywanie…”; sukces: fokus na
-  „Kasa”; ponowny błąd: komunikat i fokus na przycisku; fokus przeniesiony w trakcie zostaje), ten sam węzeł regionu
+  „Kasa”, także gdy klient przeniósł go w trakcie; ponowny błąd: komunikat i fokus na przycisku), ten sam węzeł regionu
   statusu, brak przewijania poziomego przy 320 i 375 px oraz link „Zaloguj się” przy podstawionym `/api/site`
   (wyłączone konta, włączone, błąd odczytu; odpowiedź wstrzymana). Składanie zamówienia z `POST /api/checkout`
   wstrzymanym w przeglądarce i zakończonym odpowiedzią podstawioną przez test (500 albo 422), więc bez zamówienia:
   wpisywanie w pola i w pole kodu, mysz, dotyk, strzałki i Spacja na wyborach oraz „Zastosuj” niczego nie zmieniają,
-  przycisk ma fokus i `aria-disabled`, region „Składamy zamówienie…”, jeden POST; wysłanie Enterem z „Miejscowość”
-  (po 422 fokus na pierwszym błędnym polu; po przejściu Tab w trakcie fokus zostaje, a po 500 komunikat, po 422 błąd
-  pola jest w `role="alert"`); pusty formularz przy 375 px
+  przycisk ma fokus i `aria-disabled`, region „Składamy zamówienie…”, jeden POST; po 500 formularz zostaje
+  zablokowany z fokusem na komunikacie niepewnej próby, a „Zacznij od nowa” go odblokowuje z zachowanymi danymi;
+  wysłanie Enterem z „Miejscowość” i przejście Tab w trakcie (po 500 fokus na komunikacie, po 422 na pierwszym błędnym
+  polu); pusty formularz przy 375 px
   z dotykiem: oba błędy wyboru, fokus na pierwszym sposobie dostawy w widoku, bez POST; brak przewijania poziomego
   przy 320 i 375 px.
 - `cart-order-consistency.spec.ts` (dwie karty jednego kontekstu, zmiany koszyka w drugiej karcie żądaniami do BFF
@@ -1022,8 +980,9 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   przewijania poziomego; tak samo podsumowanie, wybór dostawy i komunikat z listą zmian z nazwą produktu, etykietą
   wariantu i nazwą metody dostawy bez spacji dłuższymi niż ekran i kodem rabatowym o 64 znakach (odczyty koszyka
   i odpowiedź 409 `cart-changed` podstawione w przeglądarce, nic nie jest zamawiane). R7 (kasa Jana, odpowiedź na
-  zamówienie utracona po jego złożeniu, logowanie Anny w drugiej karcie przed ponowieniem: 409 na ten sam klucz,
-  komunikat „Wcześniejsza próba mogła złożyć zamówienie…” z adresem Anny; zamówienie Jana istnieje i jest opłacane).
+  zamówienie utracona po jego złożeniu: komunikat niepewnej próby, także po przeładowaniu, z zablokowanym formularzem;
+  „Spróbuj ponownie” wysyła to samo żądanie tym samym kluczem, API odpowiada 200 tym samym zamówieniem, strona
+  przechodzi do jego płatności; e-maile zamówienia i płatności tego numeru).
 - `payment-resume.spec.ts`: powrót ze strony symulatora na `/checkout`, link „Opłać zamówienie R-…”, „Wróć do
   płatności” otwiera tę samą sesję, płatność się udaje.
 - E2E składają zamówienia na wariantach z dużym stanem i je opłacają; rezerwacje opłaconych zamówień zostają do
