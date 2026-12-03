@@ -4,7 +4,7 @@ import type { components } from "@/api/schema";
 import { CATALOG_TAG } from "./isr-tags";
 import { type MenuCategory, menuTree } from "./menu";
 
-type CategoryNode = components["schemas"]["CategoryNode"];
+export type CategoryNode = components["schemas"]["CategoryNode"];
 
 /**
  * The category tree (`GET /api/v1/categories`) through Varnish (`API_CATALOG_URL`) like the other catalog reads. The
@@ -39,6 +39,8 @@ export const loadCategoryTreeForRequest = cache(() => loadCategoryTree());
  * the menu and the rest of the page (the cart, for one) does not depend on the catalog.
  */
 export async function loadMenuCategories(): Promise<CategoryNode[] | null> {
+  // TEMPORARY experiment: the tree from memory.
+  if (process.env.EXP_MEMORY === "1") return (await import("@/exp/data.json")).default.tree as unknown as CategoryNode[];
   try {
     return await loadCategoryTreeForRequest();
   } catch (error) {
