@@ -191,7 +191,9 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   trwałe PDO wraca z puli wątku z resetem sesji i jednym ponownym połączeniem z R2 jak w trybie klasycznym (Z15, Z16).
   Zamknięcie na początku żądania obsługuje wyjątek, który ucieka z `handle()` bez `terminate` (Z13): jego transakcję
   cofa PDO przy zamknięciu, zamiast przejąć instrukcje następnego żądania (Z17). Do tego czasu transakcja i jej blokady
-  czekają na następne żądanie wątku, najdłużej `idle_in_transaction_session_timeout` (60 s, PERF-1).
+  czekają na następne żądanie wątku, najdłużej `idle_in_transaction_session_timeout` (60 s, PERF-1). Profil limitów
+  czasu takiego żądania (`DatabaseTimeouts`) kończy reset usług, więc nie przechodzi na następne żądanie, które odpada
+  w routerze przed ustawieniem własnego.
 - Tylko w trybie web (`app.database.persistent_connections`): konsola i workery Messengera resetują usługi po każdej
   wiadomości i trzymają zwykłe połączenie, którego zamknięcie kosztowałoby nowe zestawienie przy każdej wiadomości.
 - Redis (R4) i Elasticsearch (R6) mają już połączenia trwałe na wątek, które przeżywają koniec żądania; tryb worker ich
