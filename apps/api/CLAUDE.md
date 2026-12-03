@@ -82,7 +82,11 @@ używa `ApplicationTester` (`setAutoExit(false)`), bo `CommandTester` wyjątku n
 - Domena nie jest mapowana przez Doctrine. Persystencja przez rekordy w `<Context>/Infrastructure/Persistence/Doctrine`
   mapowane atrybutami, z relacjami między rekordami. Repozytoria mapują agregat ↔ rekord, a agregat odtwarzają
   przez `reconstitute()`, które nie zapisuje zdarzeń.
-- Warstwa Application: handlery komend i zapytań na szynach Symfony Messenger, porty jako interfejsy.
+- Warstwa Application: handlery komend i zapytań na szynach Symfony Messenger, porty jako interfejsy. Port powstaje,
+  gdy bez niego warstwa naruszyłaby Deptrac, gdy chowa system zewnętrzny albo niedeterminizm, gdy handler podejmuje
+  decyzje, które test na dublerze sprawdza taniej niż test na bazie (a dubler nie odtwarza SQL), albo gdy jest druga
+  implementacja. Handler, który tylko czyta i mapuje wiersze, jest w `<Context>/Infrastructure` i ma test
+  integracyjny; zapytanie i widok zostają w Application jako kontrakt.
 - UI: kontrolery HTTP i komendy konsoli. Tylko tłumaczą wejście na komendę/zapytanie i wynik na odpowiedź.
 - Context nigdy nie importuje Domain innego contextu. Używaj zdarzeń domenowych albo portu w warstwie aplikacji.
 - Brak wspólnych value objectów między contextami. Każdy context ma własne (np. `Price` w Pricing i `Amount` w Payment).
