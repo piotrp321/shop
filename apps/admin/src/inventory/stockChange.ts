@@ -1,4 +1,5 @@
 import { getApiClient } from "@/api/client";
+import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 import type { ListedStock } from "./stockPage";
 
@@ -20,12 +21,6 @@ export const CONFLICT_MESSAGE = "Stan został w międzyczasie zmieniony – odś
 
 const CHANGE_FIELDS: readonly string[] = ["quantity", "physical", "reason", "note"];
 
-/** The `detail` of a problem details body, if it has a non-empty one. */
-function problemDetail(body: unknown): string | null {
-  const detail = typeof body === "object" && body !== null ? (body as { detail?: unknown }).detail : undefined;
-  return typeof detail === "string" && detail !== "" ? detail : null;
-}
-
 /**
  * A 422 of the API: each violation goes to the field its `propertyPath` names; a violation of any other path and
  * the `detail` of a 422 without violations (the stock would exceed 1 000 000) are the dialog's message.
@@ -33,18 +28,11 @@ function problemDetail(body: unknown): string | null {
 function invalidChange(body: unknown): StockChange {
   const fields: Partial<Record<ChangeField, string[]>> = {};
   const rest: string[] = [];
-  const violations = typeof body === "object" && body !== null ? (body as { violations?: unknown }).violations : undefined;
-  if (Array.isArray(violations)) {
-    for (const violation of violations) {
-      const { propertyPath, title } = (violation ?? {}) as { propertyPath?: unknown; title?: unknown };
-      if (typeof title !== "string" || title === "") {
-        continue;
-      }
-      if (typeof propertyPath === "string" && CHANGE_FIELDS.includes(propertyPath)) {
-        (fields[propertyPath as ChangeField] ??= []).push(title);
-      } else {
-        rest.push(title);
-      }
+  for (const { propertyPath, title } of violationsOf(body)) {
+    if (CHANGE_FIELDS.includes(propertyPath)) {
+      (fields[propertyPath as ChangeField] ??= []).push(title);
+    } else {
+      rest.push(title);
     }
   }
   const joined = Object.fromEntries(Object.entries(fields).map(([field, titles]) => [field, titles.join(" ")]));

@@ -1,4 +1,5 @@
 import { getApiClient } from "@/api/client";
+import { problemDetail, problemType, violationsOf } from "@/api/problem";
 import type { ListedPrice } from "./pricePage";
 
 /** How a price change ended; the messages are for the staff member. */
@@ -10,35 +11,19 @@ export type PriceChange =
   | { status: "failed"; message: string };
 
 export const CONFLICT_MESSAGE = "Cena została w międzyczasie zmieniona – odśwież";
-const PRICE_LOCKED_TYPE = "tag:piotrp321.github.io,2026:shop/problems/price-locked-by-promotion";
 
 /** The reason of a rejected request from a problem details body (`violations[].title`, else `detail`), if it has one. */
 function problemMessage(body: unknown): string | null {
-  if (typeof body !== "object" || body === null) {
-    return null;
-  }
-  const { violations, detail } = body as { violations?: unknown; detail?: unknown };
-  if (Array.isArray(violations)) {
-    const titles = violations
-      .map((violation) => (violation as { title?: unknown } | null)?.title)
-      .filter((title): title is string => typeof title === "string" && title !== "");
-    if (titles.length > 0) {
-      return titles.join(" ");
-    }
-  }
-  return typeof detail === "string" && detail !== "" ? detail : null;
+  const titles = violationsOf(body).map((violation) => violation.title);
+  return titles.length > 0 ? titles.join(" ") : problemDetail(body);
 }
 
 /** The `detail` of a 409 saying the variant is in an active promotion; null for any other 409. */
 function lockedDetail(body: unknown): string | null {
-  if (typeof body !== "object" || body === null) {
+  if (problemType(body) !== "price-locked-by-promotion") {
     return null;
   }
-  const { type, detail } = body as { type?: unknown; detail?: unknown };
-  if (type !== PRICE_LOCKED_TYPE) {
-    return null;
-  }
-  return typeof detail === "string" && detail !== "" ? detail : "Cena wariantu w aktywnej promocji nie może się zmienić.";
+  return problemDetail(body) ?? "Cena wariantu w aktywnej promocji nie może się zmienić.";
 }
 
 function changeFailure(status: number, body: unknown): PriceChange {

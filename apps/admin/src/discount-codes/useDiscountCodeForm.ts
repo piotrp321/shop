@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
+import { problemDetail, problemType, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
@@ -43,7 +44,6 @@ export interface DiscountCodeFormOptions {
 /** How an action ended; null when it did not start or its answer came after the form was left. */
 export type ActionResult = "success" | "failure" | null;
 
-const PROBLEM_PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 const FIELD_ROOTS = new Set(["code", "kind", "value", "minimumOrderGross", "startsAt", "endsAt", "usageLimit"]);
 
 /** The version of a code changed while the staff member edited it: the draft stays. */
@@ -68,22 +68,6 @@ function fromView(view: DiscountCodeView): DiscountCodeFormData {
     usageLimit: view.usageLimit === null ? "" : String(view.usageLimit),
     enabled: view.enabled,
   };
-}
-
-function problemField(body: unknown, field: "detail" | "type"): string | null {
-  const value = typeof body === "object" && body !== null ? (body as Record<string, unknown>)[field] : undefined;
-  return typeof value === "string" && value !== "" ? value : null;
-}
-
-function violationsOf(body: unknown): { propertyPath: string; title: string }[] {
-  const violations = typeof body === "object" && body !== null ? (body as { violations?: unknown }).violations : undefined;
-  if (!Array.isArray(violations)) {
-    return [];
-  }
-  return violations.filter(
-    (violation): violation is { propertyPath: string; title: string } =>
-      typeof violation?.propertyPath === "string" && typeof violation?.title === "string",
-  );
 }
 
 type Report = (path: string, title: string) => void;
@@ -354,7 +338,7 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
       }
     }
     if (violations.length === 0) {
-      error.value = problemField(body, "detail") ?? `API odrzuciło dane (HTTP ${status}).`;
+      error.value = problemDetail(body) ?? `API odrzuciło dane (HTTP ${status}).`;
     } else if (unplaced.length > 0) {
       error.value = unplaced.join(" ");
     }
@@ -362,8 +346,8 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
 
   /** Returns whether the staff member may ask for the code as the API has it (`safety.offerRestore`). */
   function conflictFailure(body: unknown): boolean {
-    const type = problemField(body, "type")?.replace(PROBLEM_PREFIX, "") ?? null;
-    const detail = problemField(body, "detail");
+    const type = problemType(body);
+    const detail = problemDetail(body);
     if (type === "discount-code-taken") {
       addFieldError("code", safety.withDuplicateNote(detail ?? "Taki kod już istnieje."));
       return false;
@@ -423,7 +407,7 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
         onRefused: (refusedStatus, refusedBody) => {
           if (failure(refusedStatus, refusedBody)) {
             // What this 409 says about the server, for the button that stays after „Odrzuć”.
-            const ofVersion = problemField(refusedBody, "type") === "about:blank";
+            const ofVersion = problemType(refusedBody) === "about:blank";
             safety.offerRestore(ofVersion || error.value === null ? OTHER_VERSION_MESSAGE : error.value);
           }
         },
