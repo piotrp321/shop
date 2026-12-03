@@ -45,7 +45,7 @@ resources:
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
-  keycloak: { requests: { cpu: 250m, memory: 1792Mi }, limits: { memory: 1792Mi } }
+  keycloak: { requests: { cpu: 100m, memory: 1792Mi }, limits: { memory: 1792Mi } }
   mailpit: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 256Mi } }
   # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it; the limit stays 2 GiB, below the 16 x 256M
   # of memory_limit that the threads could take.
@@ -60,13 +60,15 @@ resources:
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
-  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load; store-checkout waits
-  # for the API (0.15-0.2 of a core in the run of the checkout alone, 2026-12-03).
+  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load. store-checkout also
+  # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
+  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6. Its request is the most the deployment wave of the
+  # budget leaves, taken from Keycloak and imgproxy (both below 0.05 of a core).
   store: { requests: { cpu: 500m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
-  storeCheckout: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
+  storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
-  imgproxy: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
+  imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
