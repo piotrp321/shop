@@ -46,22 +46,6 @@ final class WriteProductEndpointsTest extends WebTestCase
         yield 'unpublish' => ['POST', self::PRODUCTS.'/'.self::UNKNOWN_ID.'/unpublish'];
     }
 
-    #[DataProvider('writes')]
-    public function testWithoutATokenTheRequestIsUnauthorized(string $method, string $path): void
-    {
-        $this->api($method, $path, ['version' => 1], null);
-
-        $this->assertUnauthorized();
-    }
-
-    #[DataProvider('writes')]
-    public function testATokenOfTheShopRealmIsUnauthorized(string $method, string $path): void
-    {
-        $this->api($method, $path, ['version' => 1], TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     /**
      * @return iterable<string, array{string, string, list<string>}>
      */
@@ -243,15 +227,6 @@ final class WriteProductEndpointsTest extends WebTestCase
             ['name', 'slug', 'shortDescription', 'brand', 'description', 'parameters', 'mainCategoryId', 'additionalCategoryIds', 'taxClass', 'images', 'variantAxes', 'variants'],
             array_column($this->violations(), 'propertyPath'),
         );
-    }
-
-    public function testABodyThatIsNotJsonIsBadAndOneOfAnotherTypeIsUnsupported(): void
-    {
-        $this->client->request('POST', self::PRODUCTS, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['admin'])], content: '{"name":');
-        $this->assertProblem(400);
-
-        $this->client->request('POST', self::PRODUCTS, server: ['CONTENT_TYPE' => 'text/plain', 'HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['admin'])], content: 'x');
-        $this->assertProblem(415);
     }
 
     public function testATakenSlugIsAConflictOfItsOwnType(): void

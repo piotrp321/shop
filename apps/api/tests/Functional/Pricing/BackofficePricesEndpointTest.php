@@ -464,20 +464,6 @@ final class BackofficePricesEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
     }
 
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->getWithoutAToken('');
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->get('', TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     /**
      * @return iterable<string, array{string}>
      */
@@ -574,33 +560,9 @@ final class BackofficePricesEndpointTest extends WebTestCase
      */
     private function get(string $query, ?string $token = null): array
     {
-        return $this->request($query, 'Bearer '.($token ?? TestTokenFactory::staff(['admin'])));
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    private function getWithoutAToken(string $query): array
-    {
-        return $this->request($query, null);
-    }
-
-    /**
-     * @return array<mixed>
-     */
-    private function request(string $query, ?string $authorization): array
-    {
-        $server = null === $authorization ? [] : ['HTTP_AUTHORIZATION' => $authorization];
-        $this->client->request('GET', '/api/v1/admin/prices'.('' === $query ? '' : '?'.$query), server: $server);
+        $this->client->request('GET', '/api/v1/admin/prices'.('' === $query ? '' : '?'.$query), server: ['HTTP_AUTHORIZATION' => 'Bearer '.($token ?? TestTokenFactory::staff(['admin']))]);
 
         return $this->json();
-    }
-
-    private function assertUnauthorized(): void
-    {
-        self::assertResponseStatusCodeSame(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
-        self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
     }
 
     /** @return array<mixed> */

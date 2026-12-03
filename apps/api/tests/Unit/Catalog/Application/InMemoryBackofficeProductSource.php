@@ -20,8 +20,6 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
 {
     /** @var list<array{?string, ?CategoryPath, ?ProductStatus, ?ProductCursor, int}> */
     public array $pages = [];
-    /** @var list<ProductSort> the sort of each page read, in the order of */
-    public array $sorts = [];
     /** @var list<array{?string, ?CategoryPath, ?ProductStatus}> */
     public array $counts = [];
     /** @var list<bool> whether each page read was limited to the products without images */
@@ -49,7 +47,6 @@ final class InMemoryBackofficeProductSource implements BackofficeProductSource
         $this->onRead?->__invoke();
         $this->withoutImagesOfPages[] = $withoutImages;
         $this->pages[] = [$term, $category, $status, $after, $limit];
-        $this->sorts[] = $sort;
 
         return \array_slice($this->products, 0, $limit);
     }

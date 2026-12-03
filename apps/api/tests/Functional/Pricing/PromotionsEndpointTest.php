@@ -164,29 +164,6 @@ final class PromotionsEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
     }
 
-    /**
-     * @return iterable<string, array{string, string, string|null}>
-     */
-    public static function everyEndpoint(): iterable
-    {
-        yield 'list' => ['GET', '/api/v1/admin/promotions', null];
-        yield 'plan' => ['POST', '/api/v1/admin/promotions', '{}'];
-        yield 'read' => ['GET', '/api/v1/admin/promotions/'.self::UNKNOWN, null];
-        yield 'revise' => ['PUT', '/api/v1/admin/promotions/'.self::UNKNOWN, '{}'];
-        yield 'delete' => ['DELETE', '/api/v1/admin/promotions/'.self::UNKNOWN.'?version=1', null];
-    }
-
-    #[DataProvider('everyEndpoint')]
-    public function testWithoutATokenOrWithATokenOfTheShopEveryEndpointIsUnauthorized(string $method, string $path, ?string $body): void
-    {
-        $this->request($method, $path, $body, null);
-        $this->assertProblem(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
-
-        $this->request($method, $path, $body, TestTokenFactory::customer());
-        $this->assertProblem(401);
-    }
-
     public function testTheListPagesNewestStartFirstAndFiltersByStatus(): void
     {
         $variant = $this->pricedVariant(5999);

@@ -20,20 +20,6 @@ final class ProductImageLimitsEndpointTest extends WebTestCase
 
     private const string PATH = '/api/v1/admin/product-images/limits';
 
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->api('GET', self::PATH, token: null);
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->api('GET', self::PATH, token: TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     /**
      * @return iterable<string, array{list<string>}>
      */

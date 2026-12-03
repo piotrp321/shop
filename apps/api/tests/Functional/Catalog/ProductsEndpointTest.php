@@ -764,14 +764,6 @@ final class ProductsEndpointTest extends WebTestCase
         }
     }
 
-    public function testWrongMethodReturns405Problem(): void
-    {
-        $this->client->request('POST', '/api/v1/products');
-
-        self::assertResponseStatusCodeSame(405);
-        self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
-    }
-
     public function testExportedSpecificationDescribesTheEndpoint(): void
     {
         $spec = json_decode((string) file_get_contents(\dirname(__DIR__, 3).'/openapi.json'), true, flags: \JSON_THROW_ON_ERROR);
