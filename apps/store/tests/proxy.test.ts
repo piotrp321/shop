@@ -8,18 +8,18 @@ const rewriteOf = (url: string) => run(url).headers.get("x-middleware-rewrite");
 
 describe("the proxy of the listings", () => {
   it("rewrites a listing to its entry of the HTML cache", () => {
-    expect(rewriteOf("/c/bieganie?page=2&sort=nazwa")).toBe(`http://store.test${listingCachePath("/c/bieganie", new URLSearchParams("page=2&sort=nazwa"))}`);
+    expect(rewriteOf("/szukaj?q=buty&page=2&sort=nazwa")).toBe(`http://store.test${listingCachePath("/szukaj", new URLSearchParams("q=buty&page=2&sort=nazwa"))}`);
     expect(rewriteOf("/")).toBe(`http://store.test${listingCachePath("/", new URLSearchParams())}`);
     expect(rewriteOf("/szukaj?q=buty")).toBe(`http://store.test${listingCachePath("/szukaj", new URLSearchParams("q=buty"))}`);
   });
 
   // The router's `_rsc` stays on the request (Next.js checks it), out of the entry.
   it("keeps only the router's _rsc on the rewritten request", () => {
-    expect(rewriteOf("/c/bieganie?page=2&_rsc=abc")).toBe(`http://store.test${listingCachePath("/c/bieganie", new URLSearchParams("page=2"))}?_rsc=abc`);
+    expect(rewriteOf("/?page=2&_rsc=abc")).toBe(`http://store.test${listingCachePath("/", new URLSearchParams("page=2"))}?_rsc=abc`);
   });
 
   it("answers the internal route asked for directly with 404, so it is no second address of a listing", () => {
-    const internal = listingCachePath("/c/bieganie", new URLSearchParams("page=2"))!;
+    const internal = listingCachePath("/", new URLSearchParams("page=2"))!;
     expect(rewriteOf(internal)).toBe("http://store.test/listing-cache");
     expect(rewriteOf("/listing-cache")).toBe("http://store.test/listing-cache");
   });
@@ -30,6 +30,6 @@ describe("the proxy of the listings", () => {
   });
 
   it("runs only on the listings and the internal route", () => {
-    expect(config.matcher).toEqual(["/", "/c/:path*", "/szukaj", "/listing-cache/:path*"]);
+    expect(config.matcher).toEqual(["/", "/szukaj", "/listing-cache/:path*"]);
   });
 });

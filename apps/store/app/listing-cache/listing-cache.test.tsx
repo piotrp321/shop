@@ -6,11 +6,9 @@ vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal
 
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
 import { LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath } from "@/catalog/listing-cache";
-import CategoryPage, { generateMetadata as categoryMetadata } from "../c/[...path]/page";
 import Home, { generateMetadata as homeMetadata } from "../page";
 import SearchPage, { generateMetadata as searchMetadata } from "../szukaj/page";
 import SearchSlot from "../@search/szukaj/page";
-import * as cachedCategory from "./[query]/c/[...path]/page";
 import * as cachedHome from "./[query]/page";
 import * as cachedSearch from "./[query]/szukaj/page";
 import * as cachedSearchSlot from "../@search/listing-cache/[query]/szukaj/page";
@@ -75,14 +73,6 @@ describe("a listing rendered for the HTML cache", () => {
     }
   });
 
-  it("is the category page of the same path and parameters", async () => {
-    for (const search of ["", FILTERS]) {
-      expect(await render(cachedCategory.default, cachedCategory.generateMetadata, cachedProps("/c/bieganie/buty", search))).toEqual(
-        await render(CategoryPage, categoryMetadata, publicProps(search, ["bieganie", "buty"])),
-      );
-    }
-  });
-
   it("is the search page of the same parameters, with the phrase in the search box of the header", async () => {
     for (const search of ["q=%C5%BC%C3%B3%C5%82te+kurtki", `q=kurtki&kategoria=bieganie%2Fbuty&${FILTERS}`]) {
       expect(await render(cachedSearch.default, cachedSearch.generateMetadata, cachedProps("/szukaj", search))).toEqual(await render(SearchPage, searchMetadata, publicProps(search)));
@@ -93,7 +83,7 @@ describe("a listing rendered for the HTML cache", () => {
   // `force-static` makes cookies() and headers() empty, so no entry shared by every visitor holds anything of one of them;
   // the revalidation bounds the age of the HTML (W16).
   it("is static, the same for every visitor, and kept for the lifetime of a listing", () => {
-    for (const route of [cachedHome, cachedCategory, cachedSearch]) {
+    for (const route of [cachedHome, cachedSearch]) {
       expect(route.dynamic).toBe("force-static");
       expect(route.revalidate).toBe(LISTING_HTML_REVALIDATE_SECONDS);
     }

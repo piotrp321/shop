@@ -152,12 +152,12 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
   a po zmianie ceny lub stanu API wysyła rewalidację na żądanie (zdarzenie domenowe → purge Varnisha → webhook do
   Next.js).
   Wyszukiwarka zawsze dostaje pełną treść, a ruch nie obciąża API przy każdym wejściu.
-- **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze, HTML w cache ISR najwyżej 6 s
-  pod kluczem z adresu i wszystkich parametrów, bez danych klienta i bez rewalidacji na żądanie. Render czyta przez
-  Varnisha (bez data cache Next.js). Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki
+- **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze, odczyty przez Varnisha (bez data
+  cache Next.js). HTML listy `/` jest w cache ISR najwyżej 6 s pod kluczem z adresu i parametrów listingu, bez danych
+  klienta i bez rewalidacji na żądanie; strona kategorii renderuje się przy każdym żądaniu. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki
   działów, a niższe poziomy wczytuje przeglądarka przy pierwszym otwarciu menu.
   Kolejność działów i podkategorii ustawia pracownik w panelu; poziom, którego nikt nie ułożył, jest alfabetyczny.
-- **Wyszukiwarka i filtry**: renderowane na serwerze z takim samym cache HTML jak strony kategorii, parametry w URL,
+- **Wyszukiwarka i filtry**: renderowane na serwerze z takim samym cache HTML jak lista `/`, parametry w URL,
   kanoniczne adresy dla kombinacji filtrów, `noindex` dla kombinacji bez wartości SEO.
 - **Koszyk, checkout, konto klienta**: renderowane po stronie klienta, `noindex`.
 - **Metadane**: tytuł, opis, Open Graph (z obrazem z imgproxy), `canonical` generowane per strona
@@ -458,7 +458,7 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
 - Transactional outbox dla zdarzeń domenowych.
 - Elasticsearch wyłącznie jako model odczytu, z polską analizą tekstu przez wtyczkę `analysis-stempel` (własny obraz
   zamiast gotowego z rejestru).
-- ISR z rewalidacją na żądanie dla stron produktów zamiast SSR przy każdym żądaniu; strony kategorii, lista
+- ISR z rewalidacją na żądanie dla stron produktów zamiast SSR przy każdym żądaniu; lista `/`
   i wyszukiwarka mają HTML w cache ISR najwyżej 6 s bez tagów produktów, nad odczytami przez Varnisha (adres kategorii
   i filtry w URL).
 - Varnish z tagami (xkey) tylko przed publicznymi odczytami API; trzy warstwy cache i ich unieważnianie.

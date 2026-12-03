@@ -39,7 +39,7 @@ Poza zakresem:
 | S1 | Filtry: podkategorie, wartości osi wariantów (każda oś z wyników osobno), zakres ceny brutto (od–do, pełne złote), „Tylko dostępne”. Bez filtra marki. |
 | S2 | Wartości różnych osi muszą należeć do jednego wariantu („czarne” i „42” = jest wariant czarny w rozmiarze 42); kilka wartości jednej osi to „lub”. „Tylko dostępne” i zakres ceny dotyczą tego samego wariantu i tylko wariantów możliwych do kupienia (cena, jaką pokazuje wybór wariantu na kafelku). Liczba przy wartości filtra to liczba wyników po jej dodaniu (przy osi z wyborem: po wybraniu tylko tej wartości tej osi). |
 | S3 | Sortowanie: „Trafność” (domyślne przy wyszukiwaniu), „Nazwa A–Z” (domyślne na listingu), „Cena rosnąco”, „Cena malejąco” (po cenie „od” z kafelka, bez względu na filtry; produkty bez ceny na końcu). |
-| S4 | HTML stron listingu jest w cache ISR pod kluczem z adresu i wszystkich parametrów (filtry w parametrach URL), najwyżej 6 s, bez danych klienta; render czyta API przez Varnisha („Cache HTML listingów”). |
+| S4 | HTML listy `/` i wyszukiwarki `/szukaj` jest w cache ISR pod kluczem z adresu i wszystkich parametrów (filtry w parametrach URL), najwyżej 6 s; strona kategorii renderuje się przy każdym żądaniu; bez danych klienta; render czyta API przez Varnisha („Cache HTML listingów”). |
 | S5 | SEO: indeksowane są tylko `/`, `/c/<ścieżka>` i ich kolejne strony bez filtrów, sortowania i frazy; każda inna kombinacja i cała `/szukaj` ma `noindex, follow` i kanoniczny adres listingu bez filtrów. |
 | S6 | Adres kategorii to ścieżka slugów od korzenia: `/c/turystyka/biwak/namioty`. Slug jest unikalny wśród rodzeństwa, nie globalnie. `/?category=<id>` przekierowuje trwale na `/c/<ścieżka>`. |
 | S7 | Mega menu: na szerokim ekranie pasek działów (kategorie główne), panel działu z kategoriami 2. poziomu i ich dziećmi (3. poziom) oraz linkiem „Wszystko z działu”; na wąskim ekranie przycisk „Menu” z rozwijaną listą trzech poziomów. Linki działów są w HTML każdej strony; poziomy 2 i 3 ładują się przy pierwszym otwarciu menu (`GET /api/menu`), więc nie ma ich w HTML. Głębsze poziomy przez podkategorie na stronie kategorii. |
@@ -63,7 +63,7 @@ Poza zakresem:
 ## Przepływ danych
 
 ```
-sklep (ISR /, /c/<ścieżka>, /szukaj) → Varnish (API_CATALOG_URL) → GET /api/v1/categories, GET /api/v1/products
+sklep (ISR /, /szukaj; SSR /c/<ścieżka>) → Varnish (API_CATALOG_URL) → GET /api/v1/categories, GET /api/v1/products
                                                                     (q, filtry, sort, fasety) → Elasticsearch
 ProductCreated, ProductChanged ─────────────→ Catalog IndexProduct ──┐
 VariantPriceChanged → Pricing_Infrastructure ┬→ Catalog ProductIndexing::reindex ─→ dokument: Catalog (DBAL)
@@ -440,8 +440,11 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 
 ### Cache HTML listingów
 
-- `proxy.ts` przepisuje `/`, `/c/<ścieżka>` i `/szukaj` na wewnętrzną trasę
-  `/listing-cache/q<parametry>[/c/<ścieżka>|/szukaj]` (`src/catalog/listing-cache.ts`). Segment `q…` to wszystkie
+- `proxy.ts` przepisuje `/` i `/szukaj` na wewnętrzną trasę `/listing-cache/q<parametry>[/szukaj]` (`src/catalog/listing-cache.ts`). Adres z parametrem, którego strony listingu nie czytają
+  (`utm_*`, `gclid`, dowolny inny), nie jest przepisywany i renderuje się przy żądaniu bez cache, żeby takie adresy
+  nie zapełniały Redisa cache; tak samo stary adres `/?category=<id>`. Strona kategorii `/c/<ścieżka>` nie jest
+  w cache: stary adres przemianowanej kategorii jest przekierowaniem 308, a Next.js (16.4–16.6) wysyła nagłówek
+  `Location` przekierowania renderowanego dla wpisu ISR dwa razy. Segment `q…` to wszystkie
   parametry adresu poza `_rsc` (parametr żądań routera klienta), posortowane po nazwie (kolejność wartości
   powtórzonego parametru zostaje), w base64url: ten sam listing z parametrami w innej kolejności ma jeden wpis,
   a adresy, które mogą wyrenderować się inaczej, nigdy nie dzielą wpisu. Wejście wprost na `/listing-cache/...` daje 404.
@@ -450,7 +453,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   publiczną z parametrami odczytanymi z segmentu. HTML i RSC trafiają do wspólnego cache ISR w Redisie cache
   (`cache-handler.mjs`, „Cache ISR” w `docs/features/product-page/spec.md`). Handler usuwa wpis po 1,5 × `revalidate`,
   a do tego czasu podaje stary i renderuje go w tle, więc HTML listingu ma najwyżej 6 s; tyle samo żyje wpis z błędem
-  katalogu, 404 nieznanej kategorii i przekierowanie `/?category=<id>`.
+  katalogu.
 - Świeżość tylko czasem, bez tagów produktów: rewalidacja tagu przegląda cały hasz tagów Redisa cache, więc wpisy
   listingów z tagami produktów podrożyłyby każdą z 50 rewalidacji na sekundę, a 6 s mieści się w W16
   (`docs/features/performance-program/plan.md`) razem z purge Varnisha pod spodem. Wpis dziedziczy tylko tag

@@ -110,10 +110,13 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 ## Listing `/`, `/c/[...path]` i `/szukaj`
 
-- Wszystkie trzy są Server Components ze wspólnym widokiem `CatalogListing`, a ich HTML jest w cache ISR: `proxy.ts`
-  przepisuje adres na wewnętrzną trasę ISR `app/listing-cache/[query]/...` (`src/catalog/listing-cache.ts`), której
+- Wszystkie trzy są Server Components ze wspólnym widokiem `CatalogListing`. HTML `/` i `/szukaj` jest w cache ISR:
+  `proxy.ts` przepisuje adres na wewnętrzną trasę ISR `app/listing-cache/[query]/...` (`src/catalog/listing-cache.ts`), której
   segment niesie wszystkie parametry adresu, więc wpis w Redisie cache ma klucz z adresu i każdego filtra, sortowania,
-  strony i frazy. Świeżość daje tylko czas (`revalidate = 4`, wpis ma najwyżej 6 s, W16), bez tagów produktów; nie
+  strony i frazy. Adres z parametrem, którego strona nie czyta (`utm_*`, `gclid`), renderuje się przy żądaniu bez
+  cache: nowy parametr listingu dopisz do `LISTING_PARAMS`. `/c/...` i `/?category=<id>` renderują się przy żądaniu,
+  bo przekierowanie renderowane dla wpisu ISR ma w Next.js podwójny `Location`; nie dodawaj ich do cache, dopóki
+  E2E przekierowań (`catalog.spec.ts`, `catalog-admin.spec.ts`) nie przejdą w `STORE_MODE=production`. Świeżość daje tylko czas (`revalidate = 4`, wpis ma najwyżej 6 s, W16), bez tagów produktów; nie
   dodawaj stronom listingu `revalidateTag` ani dłuższego `revalidate`. Trasa ma `force-static`: `cookies()`
   i `headers()` są w niej puste, więc nic zależnego od klienta nie trafia do wpisu. Nowa trasa listingu potrzebuje
   wpisu w `listingCachePath`, w matcherze `proxy.ts` i trasy pod `app/listing-cache/` (test
