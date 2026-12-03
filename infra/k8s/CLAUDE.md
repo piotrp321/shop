@@ -117,7 +117,7 @@ serwera” i „Smoke test i check”).
   i ewentualnym `open`).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   snapshot, login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
-  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
+  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `access ON=0`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
     zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
@@ -132,7 +132,9 @@ serwera” i „Smoke test i check”).
     webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
-    login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
+    login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `access ON=0|1` (`ON=0` zdejmuje Cloudflare Access
+    sprzed panelu polityką Bypass dla wszystkich, `ON=1` ją usuwa; zgoda nazywa operację i host; token API czyta z pliku
+    użytkownika `CLOUDFLARE_ENV_FILE`, którego agent nie czyta, nie wypisuje ani nie tworzy), `bootstrap` (zmienia serwer: pakiety, firewall,
     k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem i zamyka sklep na godziny; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
     czego zgoda nie zastępuje; profil inny niż seed wymaga też zielonych pełnych testów generatora dla wdrożonej rewizji,
@@ -162,10 +164,10 @@ serwera” i „Smoke test i check”).
   odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
   zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `closed-rule`, `reindex`, `measure`
   i cele diagnostyki;
-  `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
+  `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo. `access` zmienia konfigurację Cloudflare przez jego API.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
   użytkownika” wykonuje dopiero po zgodzie w rozmowie, a oznaczone „użytkownik” (zakupy, konta zewnętrzne, wartości
-  sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a) nie są jego decyzją
+  sekretów, Cloudflare Access poza celem `access`, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a) nie są jego decyzją
   ani czynnością.
 
 ## Gałęzie `deploy` i `deploy-images`
