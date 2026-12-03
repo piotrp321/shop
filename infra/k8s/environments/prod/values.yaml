@@ -135,6 +135,9 @@ workers:
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
+  # TOTP only for an account that has it, for the measurements: otp-remove takes it off one account (README, 7.). Back to
+  # required when the measurements end.
+  backofficeOtp: conditional
   # E-mail verification, password reset and create-admin go out through Brevo.
   mail: brevo
 
