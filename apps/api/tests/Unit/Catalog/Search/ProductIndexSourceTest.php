@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Catalog\Infrastructure\Search\ProductNameOrder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -74,6 +75,17 @@ final class ProductIndexSourceTest extends TestCase
         uasort($keys, static fn (array $a, array $b): int => $a <=> $b);
         self::assertSame($byId, array_keys($keys));
         self::assertCount(\count($ids), array_unique(array_map(static fn (array $key): string => $key[0].':'.$key[1], $keys)));
+    }
+
+    #[TestWith(['p1'])]
+    #[TestWith(['0198A1F0-0000-7000-8000-000000000001'])]
+    #[TestWith(['0198a1f0-0000-7000-8000-00000000000g'])]
+    #[TestWith(['0198a1f0000070008000000000000001'])]
+    public function testADocumentWhoseIdIsNotALowercaseUuidIsRefused(string $id): void
+    {
+        $this->expectException(SearchIndexError::class);
+
+        ProductIndexDefinition::source(self::document(id: $id));
     }
 
     public function testTheNumbersOfTheIdAreMappedForTheSortOnlyAndNotKeptInTheSource(): void

@@ -209,6 +209,33 @@ final class ProductIndexDefinitionTest extends TestCase
         }
     }
 
+    /**
+     * Until the rebuild after a deploy the alias points at an index of the previous definition, without id_hi and id_lo:
+     * the listing still answers (ties unbroken) instead of failing on a sort by an unmapped field.
+     */
+    public function testTheListingWorksOnAnIndexWithoutTheNumbersOfTheId(): void
+    {
+        $body = new ProductIndexDefinition(0)->body();
+        $mappings = $body['mappings'];
+        \assert(\is_array($mappings['properties'] ?? null));
+        unset($mappings['properties']['id_hi'], $mappings['properties']['id_lo']);
+        $mappings['_source'] = ['excludes' => ['name_order']];
+        self::esClient()->indices()->create(['index' => $this->alias().'-previous', 'body' => ['settings' => $body['settings'], 'mappings' => $mappings, 'aliases' => [$this->alias() => new \stdClass()]]]);
+        foreach (['0198a1f0-0000-7000-8000-000000000002', self::ID] as $id) {
+            $source = ProductIndexDefinition::source(self::document(id: $id));
+            unset($source['id_hi'], $source['id_lo']);
+            self::esClient()->index(['index' => $this->alias().'-previous', 'id' => $id, 'body' => $source, 'refresh' => 'true']);
+        }
+
+        foreach (ProductSort::cases() as $sort) {
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
+            \assert($response instanceof Elasticsearch);
+
+            self::assertCount(2, \is_array($hits = self::at($response->asArray(), 'hits', 'hits')) ? $hits : [], $sort->value);
+        }
+    }
+
     public function testTheVersionOfTheProductIsReadFromTheDocValues(): void
     {
         $this->maintenance()->setup();

@@ -247,11 +247,11 @@ final readonly class ProductIndexDefinition
      */
     private static function idOrder(string $id): array
     {
-        $bytes = hex2bin(str_replace('-', '', $id));
-        if (false === $bytes || 16 !== \strlen($bytes)) {
-            throw new SearchIndexError('A search document needs the id of a product as a UUID.');
+        // Lowercase only: the order of the numbers is the order of the text of the id, which the database keeps lowercase.
+        if (1 !== preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $id)) {
+            throw new SearchIndexError('A search document needs the id of a product as a lowercase UUID.');
         }
-        [, $high, $low] = unpack('J2', $bytes) ?: throw new SearchIndexError('A search document needs the id of a product as a UUID.');
+        [, $high, $low] = unpack('J2', (string) hex2bin(str_replace('-', '', $id))) ?: throw new SearchIndexError('A search document needs the id of a product as a lowercase UUID.');
         \assert(\is_int($high) && \is_int($low));
 
         return ['id_hi' => $high ^ \PHP_INT_MIN, 'id_lo' => $low ^ \PHP_INT_MIN];
