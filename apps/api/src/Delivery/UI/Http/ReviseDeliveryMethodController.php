@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Delivery\UI\Http;
 
 use App\Delivery\Application\Command\ReviseDeliveryMethod;
+use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -42,14 +43,14 @@ final readonly class ReviseDeliveryMethodController
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ReviseDeliveryMethodRequest::class))),
         responses: [
             new OA\Response(response: 200, description: 'The method as saved.', content: new OA\JsonContent(ref: new Model(type: DeliveryMethodResponse::class))),
-            new OA\Response(response: 400, description: 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member is no administrator (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such method, also an id that is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'The method changed since the given version (`about:blank`), another method has the name (`delivery-method-name-taken`) or the method would be the 21st active one (`delivery-method-limit-reached`); see `DeliveryConflictProblem`. Nothing is changed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/DeliveryConflictProblem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member is no administrator (problem details).'),
+            new ProblemResponse(404, 'No such method, also an id that is not a UUID (problem details).'),
+            new ProblemResponse(409, 'The method changed since the given version (`about:blank`), another method has the name (`delivery-method-name-taken`) or the method would be the 21st active one (`delivery-method-limit-reached`); see `DeliveryConflictProblem`. Nothing is changed.', 'DeliveryConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(DeliveryAttributes::MANAGE_DELIVERY_METHODS)]

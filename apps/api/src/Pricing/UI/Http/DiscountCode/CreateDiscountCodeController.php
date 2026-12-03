@@ -8,6 +8,7 @@ use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Pricing\Application\Command\CreateDiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountKind;
 use App\Pricing\UI\Http\Promotion\Rfc3339;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -42,13 +43,13 @@ final readonly class CreateDiscountCodeController
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateDiscountCodeRequest::class))),
         responses: [
             new OA\Response(response: 201, description: 'The created code (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: DiscountCodeResponse::class))),
-            new OA\Response(response: 400, description: 'The body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not change discount codes (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'Another code has the same text (`discount-code-taken`, see `PricingConflictProblem`). Nothing is changed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PricingConflictProblem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not change discount codes (problem details).'),
+            new ProblemResponse(409, 'Another code has the same text (`discount-code-taken`, see `PricingConflictProblem`). Nothing is changed.', 'PricingConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type (problem details with `violations`, each at its field, with a Polish `title`).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(DiscountCodeAttributes::MANAGE_DISCOUNT_CODES)]

@@ -7,6 +7,7 @@ namespace App\Inventory\UI\Http;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Command\StockView;
+use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -54,46 +55,14 @@ final class CorrectStockController
                 description: 'The stock as saved, or as it was when nothing changed.',
                 content: new OA\JsonContent(ref: new Model(type: StockStateResponse::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'The body is not valid JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 403,
-                description: 'The staff member is neither an administrator nor in the warehouse (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'No such variant, or the id is not a UUID (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 409,
-                description: 'The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 415,
-                description: 'The body is not JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 422,
-                description: 'The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
+            new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
+            new ProblemResponse(409, 'The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details).'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(self::MANAGE_STOCK)]

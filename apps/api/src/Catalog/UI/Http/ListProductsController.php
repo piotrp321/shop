@@ -13,6 +13,7 @@ use App\Catalog\Application\Search\SearchUnavailable;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
+use App\Shared\UI\Http\ProblemResponse;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -77,21 +78,9 @@ final class ListProductsController
                 description: 'A page of products.',
                 content: new OA\JsonContent(ref: '#/components/schemas/ProductPage'),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'Invalid query parameters (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'The `category` filter names a category that does not exist (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, 'Invalid query parameters (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'The `category` filter names a category that does not exist (problem details).'),
             new OA\Response(
                 response: 503,
                 description: 'The search service is unavailable or busy (problem details with a `detail` for the client and '

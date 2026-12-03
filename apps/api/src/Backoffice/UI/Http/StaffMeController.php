@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Backoffice\UI\Http;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -27,16 +28,8 @@ final class StaffMeController
                 description: 'The staff member.',
                 content: new OA\JsonContent(ref: new Model(type: StaffMeResponse::class)),
             ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     public function __invoke(#[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse

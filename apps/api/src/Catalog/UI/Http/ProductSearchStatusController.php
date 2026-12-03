@@ -7,6 +7,7 @@ namespace App\Catalog\UI\Http;
 use App\Catalog\Application\Query\GetProductSearchStatus;
 use App\Catalog\Application\Query\ProductSearchStatus;
 use App\Catalog\Application\Search\SearchUnavailable;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -54,21 +55,9 @@ final class ProductSearchStatusController
                 description: 'Whether the index holds the product at that version or a later one.',
                 content: new OA\JsonContent(ref: new Model(type: ProductSearchStatusResponse::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'The `version` is missing or is not a positive integer (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'No such product, or the id is not a UUID (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, 'The `version` is missing or is not a positive integer (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(404, 'No such product, or the id is not a UUID (problem details).'),
             new OA\Response(
                 response: 503,
                 description: 'The search index cannot be reached (`Retry-After` tells the seconds to wait), or the keys of the token issuer cannot be fetched (problem details without detail).',

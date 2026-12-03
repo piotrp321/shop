@@ -10,6 +10,7 @@ use App\Catalog\Application\Query\SitemapCutNotPublished;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -48,11 +49,7 @@ final class SitemapProductChunksController
                 description: 'The chunks, at least one.',
                 content: new OA\JsonContent(ref: new Model(type: SitemapChunkList::class)),
             ),
-            new OA\Response(
-                response: 401,
-                description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
             new OA\Response(
                 response: 503,
                 description: 'No cut of the chunks is published yet (the worker has been asked to cut them; `Retry-After` tells the seconds to wait), or a token was sent and the keys of its issuer cannot be fetched (problem details without detail), or a query of the database ran longer than its time limit and was cancelled (problem details with a Polish `detail`; `Retry-After` tells the seconds to wait).',
