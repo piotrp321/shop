@@ -65,7 +65,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
         $page = $responses[0];
         $hits = self::map($page['hits'] ?? null);
-        $total = self::map($hits['total'] ?? null)['value'] ?? null;
+        // Without a phrase the page does not count its matches (sort pruning): the total is counted by the group with
+        // the conditions of the page, a search of size 0.
+        $total = $query->isOneSearch() ? self::map($hits['total'] ?? null)['value'] ?? null : self::totalOfGroups($query, $responses);
         if (!\is_int($total) || !\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
         }
@@ -153,8 +155,10 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     {
         $body = [];
         foreach ($searches as [$header, $search]) {
-            // Every search asks for the request cache (M6): the same listing again is answered from it until the next refresh.
-            $body[] = ['request_cache' => true] + $header;
+            // Every search asks for the request cache (M6) unless its header says otherwise: the facets of the same
+            // listing again are answered from it until the next refresh, a page of results is not cached (its entry is
+            // large and seldom repeated before Varnish answers it).
+            $body[] = $header + ['request_cache' => true];
             $body[] = $search;
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();
@@ -538,6 +542,22 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     private static function total(array $response): int
     {
         return self::int(self::map(self::map($response['hits'] ?? null)['total'] ?? null)['value'] ?? null);
+    }
+
+    /**
+     * The total of a listing of several searches: the count of the group with the conditions of the page.
+     *
+     * @param list<array<string, mixed>> $responses the responses of the multi search, the page first
+     */
+    private static function totalOfGroups(ProductSearchQuery $query, array $responses): ?int
+    {
+        foreach ($query->groups as $index => $group) {
+            if ($group->total && isset($responses[1 + $index])) {
+                return self::total($responses[1 + $index]);
+            }
+        }
+
+        return null;
     }
 
     /**

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\ProductSearchCriteria;
+use App\Catalog\Application\Search\ProductSort;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
@@ -73,21 +74,78 @@ final class ListingRequestTest extends TestCase
     }
 
     /**
-     * Every search of a listing asks for the request cache of Elasticsearch: the same listing again (another visitor
-     * of the same page, filter and sort) is answered from it, the page with its hits, the facets and the price range.
+     * @return iterable<string, array{ProductSearchCriteria}>
      */
-    public function testARepeatedListingIsAnsweredFromTheRequestCache(): void
+    public static function listingsWithoutAPhrase(): iterable
     {
-        $criteria = new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
-        $this->search($this->recording())->search($criteria);
-        $hits = $this->requestCacheHits();
+        $categories = EdgeCaseCatalog::facetCategories(null);
+        yield 'no condition' => [new ProductSearchCriteria(1, 4, facetCategoryIds: $categories)];
+        yield 'a category, sorted by price' => [new ProductSearchCriteria(2, 4, categoryId: EdgeCaseCatalog::SPORT, sort: ProductSort::PriceDesc, facetCategoryIds: $categories)];
+        yield 'one axis' => [new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], facetCategoryIds: $categories)];
+        yield 'available only' => [new ProductSearchCriteria(1, 4, availableOnly: true, facetCategoryIds: $categories)];
+        yield 'a price range and an axis' => [new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny']], priceMax: 20000)];
+        yield 'two axes, no category facet' => [new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny'], EdgeCaseCatalog::ROZMIAR => ['M']])];
+        yield 'three axes' => [new ProductSearchCriteria(1, 4, options: [EdgeCaseCatalog::KOLOR => ['czarny'], EdgeCaseCatalog::ROZMIAR => ['M'], 'Materiał' => ['wełna']])];
+        yield 'a page beyond the result window' => [new ProductSearchCriteria(10_001, 1)];
+    }
+
+    /**
+     * The exact total makes Elasticsearch visit every matching product to sort them; without it the page skips the
+     * products that cannot be on it (spec search, "Zapytanie"). The total comes from the search of size 0 with the same
+     * query, where counting costs nothing: a group of facets with the conditions of the listing, or a search that only
+     * counts when no group has them.
+     */
+    #[DataProvider('listingsWithoutAPhrase')]
+    public function testThePageDoesNotCountAndTheSearchOfSizeZeroWithItsQueryCountsTheTotal(ProductSearchCriteria $criteria): void
+    {
         $http = $this->recording();
 
         $this->search($http)->search($criteria);
 
         [$searches] = $http->multiSearches();
-        self::assertGreaterThan(3, \count($searches));
-        self::assertSame(\count($searches), $this->requestCacheHits() - $hits);
+        $page = array_shift($searches);
+        self::assertFalse($page['track_total_hits']);
+        $counting = array_values(array_filter($searches, static fn (array $search): bool => true === $search['track_total_hits'] && $search['query'] === $page['query']));
+        self::assertCount(1, $counting);
+        self::assertSame(0, $counting[0]['size']);
+    }
+
+    /**
+     * A search of size 0 (facets, counts) asks for the request cache of Elasticsearch: the same facets again (another
+     * page, sort or visitor of the listing) are answered from it. The page of results does not: it differs with the
+     * page and the sort, its entry is large, and the same listing again is answered by Varnish, so its entry would only
+     * push the facets out of the cache.
+     */
+    public function testARepeatedListingTakesAllButThePageFromTheRequestCache(): void
+    {
+        $criteria = new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
+        $first = $this->recording();
+        $this->search($first)->search($criteria);
+        $hits = $this->requestCacheHits();
+        $http = $this->recording();
+
+        $this->search($http)->search($criteria);
+
+        [$headers] = $http->multiSearchHeaders();
+        self::assertGreaterThan(3, \count($headers));
+        self::assertFalse($headers[0]['request_cache']);
+        foreach (\array_slice($headers, 1) as $header) {
+            self::assertTrue($header['request_cache']);
+        }
+        self::assertSame(\count($headers) - 1, $this->requestCacheHits() - $hits);
+    }
+
+    public function testAPhraseListingIsOneSearchWithAnExactTotalWithoutTheRequestCache(): void
+    {
+        $http = $this->recording();
+
+        $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: EdgeCaseCatalog::PHRASE));
+
+        [$searches] = $http->multiSearches();
+        [$headers] = $http->multiSearchHeaders();
+        self::assertCount(1, $searches);
+        self::assertTrue($searches[0]['track_total_hits']);
+        self::assertFalse($headers[0]['request_cache']);
     }
 
     public function testAListingWithAPhraseMatchesTheTextOnce(): void
