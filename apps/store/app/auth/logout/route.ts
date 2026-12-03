@@ -1,22 +1,7 @@
-import type { NextRequest } from "next/server";
 import { readSignedValue, SESSION_COOKIE } from "@/auth/cookies";
 import { clearSessionCookie, logFailure, noStore, redirectTo, withAuthDeps } from "@/auth/responses";
+import { refuseForeignWrite } from "@/cart/bff";
 import { clearOrderConfirmation } from "@/checkout/cookies";
-
-/**
- * SameSite=Lax already keeps the session cookie off cross-site POSTs. On top of that a request whose `Origin` is
- * not the store, or that the browser marks as not same-origin (`Sec-Fetch-Site: cross-site` or `same-site`, e.g.
- * the admin panel on another port of the same host), is refused. Requests without either header (non-browser
- * clients, old browsers) are let through.
- */
-function isSameOrigin(request: NextRequest, storeUrl: string): boolean {
-  const origin = request.headers.get("origin");
-  if (origin !== null && origin !== new URL(storeUrl).origin) {
-    return false;
-  }
-  const site = request.headers.get("sec-fetch-site");
-  return site !== "cross-site" && site !== "same-site";
-}
 
 /** Logout is a POST; a GET (link, prefetch, image) changes nothing. */
 export function GET() {
@@ -29,8 +14,10 @@ export function GET() {
  * to Keycloak's end_session endpoint with `id_token_hint`, which ends the Keycloak session and returns to the store.
  */
 export const POST = withAuthDeps(async (request, { config, oidc, sessions }) => {
-  if (!isSameOrigin(request, config.storeUrl)) {
-    return noStore(new Response(null, { status: 403 }));
+  // The CSRF guard of the BFF writes (`Origin` equal to the store's, here without a body): a request without it is refused too.
+  const refused = refuseForeignWrite(request, config.storeUrl, false);
+  if (refused) {
+    return noStore(refused);
   }
 
   let target = new URL("/", config.storeUrl);
