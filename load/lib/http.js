@@ -57,9 +57,12 @@ function keepSecureCookies(res, jar, base) {
   }
 }
 
+// The requests of kind `page` (what the browser asks for after the HTML, lib/flows.js) carry neither the step of the ramp nor the
+// scenario of the run (the tag `scenario` is replaced by `page`), so the criteria, the steps and the scenarios of the reports
+// count only what they counted before them; the numbers of these requests are those of kind:page.
 function tagsOf(ctx, flow, kind) {
   const tags = { flow, kind };
-  if (ctx.step !== undefined) {
+  if (ctx.step !== undefined && kind !== 'page') {
     tags.step = String(ctx.step);
   }
   return tags;
@@ -71,7 +74,7 @@ function send(method, base, host, ctx, path, flow, kind, body, extra) {
     headers.Host = host;
   }
   const tags = tagsOf(ctx, flow, kind);
-  const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}` }, timeout: '60s' };
+  const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}`, ...(kind === 'page' ? { scenario: 'page' } : {}) }, timeout: '60s' };
   const res = method === 'GET' ? http.get(base + path, params) : http.post(base + path, body, params);
   record(res, tags);
   keepSecureCookies(res, ctx.jar, base);

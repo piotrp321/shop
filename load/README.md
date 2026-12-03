@@ -58,7 +58,9 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   bez kliknięcia: `/api/site` (`SiteSwitchesProvider`), `/auth/session` (`AccountMenu`) i `/api/cart/summary` (`CartBadge`).
   Mają tag `kind=page` i `flow=page_site|page_session|page_cart_summary`, więc `kind=read` i przepływy stron zostają
   takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
-  tu nie ma.
+  tu nie ma. Żądania `page` nie mają tagu `step` ani `scenario` ramp/browse (zamiast niego `scenario=page`), więc progi
+  kroków, liczby kroków i scenariuszy w wynikach liczą dokładnie to, co przed ich dodaniem; w `shop.js` próg
+  `http_req_failed` (`rate==0`) obejmuje je jednak, bo to prawdziwe żądania przeglądarki, a 503 to realny błąd.
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
@@ -68,7 +70,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   nigdy listowany w całości, więc liczba żądań w `setup()` nie zależy od jego rozmiaru:
   - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/c/<ścieżka>`) i dostawcy płatności;
   - strony produktów i frazy wyszukiwania: `DISCOVER_PAGE_PRODUCTS` adresów `/p/<slug>` (5000) z mapy strony, równo z 50
-    losowych porcji wybranych ze wszystkich porcji API (bez szczegółów i stanów, więc `setup()` czyta tylko 50 porcji);
+    losowych porcji wybranych ze wszystkich porcji API (bez szczegółów i stanów; poza tym `setup()` czyta porcje produktów koszyka z `DISCOVER_CHUNK_COUNT` albo `DISCOVER_CHUNKS` i dwa razy listę porcji);
     do fraz dochodzą słowa ze slugów (do 2000);
   - produkty koszyka i checkoutu: z losowych porcji mapy strony. Klucze porcji daje `GET /api/v1/sitemap/product-chunks`, a produkty porcji
     `GET /api/v1/sitemap/products?chunk=…` (tylko opublikowane). Z każdej wybranej porcji losowana jest równa część
