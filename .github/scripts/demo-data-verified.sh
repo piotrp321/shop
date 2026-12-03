@@ -1,9 +1,8 @@
 #!/bin/sh
 # Whether the full test suites of the demo data generator passed for a commit (docs/features/ci/spec.md):
-#   demo-data-verified.sh <sha>     exit 0 only when some Actions run of exactly that commit (a deployment, or demo-data.yml
-#                                   started by hand) has both jobs "demo data generator full" and "demo data orders full"
-#                                   (under the caller's prefix in a deployment) concluded with success. Anything else is a
-#                                   refusal: not verified, failed, no run, no network, an error of gh. Exit 1, the message says
+#   demo-data-verified.sh <sha>     exit 0 only when some Actions run of exactly that commit (demo-data.yml started by hand)
+#                                   has both jobs "demo data generator full" and "demo data orders full" concluded with
+#                                   success. Anything else is a refusal: not verified, failed, no run, no network, an error of gh. Exit 1, the message says
 #                                   how to verify; usage errors exit 2.
 # REPO (default GITHUB_REPOSITORY, else the repository of the checkout) selects the repository.
 set -u
@@ -19,7 +18,7 @@ fi
 
 refuse() {
   echo "demo-data-verified.sh: the full demo data suites are not verified for $sha: $1" >&2
-  echo "demo-data-verified.sh: verify them with: gh workflow run demo-data.yml --ref <branch of this commit> (a deployment of the commit runs them too)" >&2
+  echo "demo-data-verified.sh: verify them with: gh workflow run demo-data.yml --ref <branch of this commit>" >&2
   exit 1
 }
 

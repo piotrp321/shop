@@ -82,7 +82,7 @@ class ShopSettings(unittest.TestCase):
     def test_a_setting_of_the_stage_itself_or_a_value_that_could_break_the_manifest_is_refused(self):
         for env in (
             "ADMIN_REFRESH_TOKEN=abc",  # the token comes from the environment only
-            "STORE_URL=http://elsewhere", "API_URL=http://x", "KEYCLOAK_URL=http://x", "STORE_ORIGIN=https://x",
+            "STORE_URL=http://elsewhere", "CHECKOUT_URL=http://x", "API_URL=http://x", "KEYCLOAK_URL=http://x", "STORE_ORIGIN=https://x",
             "SHOP_PROFILE=soak", "SHOP_RESULT=/tmp/x", "HOME=/", "K6_PROMETHEUS_RW_SERVER_URL=http://x", "K6_NO_THRESHOLDS=true",
             "CAPACITY_SCALE", "=1", "lower=1", "1ABC=1", "CAPACITY_SCALE=",
             'CAPACITY_SCALE="1"', "CAPACITY_SCALE=1}", "CAPACITY_SCALE=$(id)", "CAPACITY_SCALE=1#x", "CAPACITY_SCALE=a\\nb",
@@ -656,7 +656,10 @@ class NetworkReady(unittest.TestCase):
 
     def test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak_and_w13_for_postgres(self):
         jobs = self.jobs(MEASURE_STAGES="shop", ADMIN_REFRESH_TOKEN=Results.TOKEN, MEASURE_DEMO_PROFILE="server")
-        self.check(jobs[next(name for name in jobs if name.endswith("-shop"))], ["store:3000", "api:80", "keycloak:8080"])
+        shop = jobs[next(name for name in jobs if name.endswith("-shop"))]
+        self.check(shop, ["store:3000", "store-checkout:3000", "api:80", "keycloak:8080"])
+        # The routes of the checkout go to store-checkout, as the ingress sends them (load/lib/config.js, CHECKOUT_PATHS).
+        self.assertIn('{name: CHECKOUT_URL, value: "http://store-checkout:3000"}', shop)
         # W13 takes the initContainers of the CronJob queue-check (network-ready for postgres in the chart): its two commands read
         # only Postgres (demo-data:verify --only-orders --no-accounts; app:messaging:check, the Doctrine transports and failed).
         w13 = jobs[next(name for name in jobs if name.endswith("-w13"))]

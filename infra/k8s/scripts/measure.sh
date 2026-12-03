@@ -25,7 +25,7 @@
 #                             (iterations per second of the first step, the rise per step), MEASURE_K6_MAX_VUS=300, the CPU of the pod 2
 #                             Only the kinds home, category, product and search are accepted (cart POSTs): anything else is refused with exit 2
 #                             before the cluster is touched.
-#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://store:3000, http://api
+#   The stage shop (not in the default) runs load/shop.js (k6, in its own Job, the CPU of the pod 2) against http://store:3000 (the routes of the checkout: http://store-checkout:3000, as the ingress), http://api
 #   (the API itself, not Varnish) and http://keycloak:8080, with the public address of the store (the Origin the BFF accepts) read
 #   from the Deployment store. It WRITES: guest orders (load-<n>@example.com), prices +1 gr and receipts of 1 unit through the panel
 #   under the staff member of the token. Its metrics go to Grafana (Alloy, k6 output experimental-prometheus-rw) under the label
@@ -202,7 +202,7 @@ fi
 echo "  - results in $MEASURE_OUT."
 if has shop; then
   cat <<EOF
-  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 (Origin $store_origin),
+  - the stage shop: a Job $job-shop runs load/shop.js, profile $shop_profile${shop_env:+ ($shop_env)}, against http://store:3000 and http://store-checkout:3000 (Origin $store_origin),
     http://api and http://keycloak:8080; it WRITES guest orders, prices +1 gr and receipts of 1 unit (the staff member of the token);
     metrics to Grafana under testid=$job-shop;
 EOF
@@ -567,13 +567,14 @@ spec:
       restartPolicy: Never
       enableServiceLinks: false
       automountServiceAccountToken: false
-$(network_ready store:3000 api:80 keycloak:8080)
+$(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)
       containers:
         - name: k6
           image: $k6_image
           command: [sh, /m/run.sh]
           env:
             - {name: STORE_URL, value: "http://store:3000"}
+            - {name: CHECKOUT_URL, value: "http://store-checkout:3000"}
             - {name: STORE_ORIGIN, value: "$store_origin"}
             - {name: API_URL, value: "http://api"}
             - {name: KEYCLOAK_URL, value: "http://keycloak:8080"}

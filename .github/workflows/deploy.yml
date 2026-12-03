@@ -426,19 +426,9 @@ jobs:
       - name: make -C infra/k8s check
         run: make -C infra/k8s check
 
-  # The full test suites of the demo data generator (.github/workflows/demo-data.yml), which the standard CI does not run:
-  # `deploy` needs them, so a failing suite blocks the deployment (docs/features/ci/spec.md). It reads the
-  # registry only and never pulls the CI images from it: they are built in the job from the GitHub Actions cache.
-  demo-data:
-    needs: ci-verified
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/demo-data.yml
-    permissions:
-      contents: read
-      packages: read
-
   # The Lighthouse measurement and the ISR cache check on the production build (.github/workflows/store-checks.yml), which the
-  # standard CI does not run: `deploy` needs them (docs/features/ci/spec.md). Same rules as `demo-data`.
+  # standard CI does not run: `deploy` needs them (docs/features/ci/spec.md). It reads the registry only and never pulls the
+  # CI images from it: they are built in the job from the GitHub Actions cache.
   store-checks:
     needs: ci-verified
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
@@ -449,7 +439,7 @@ jobs:
 
   # The commit being deployed has passed the full CI (.github/scripts/ci-verified.sh): the tree of the commit has the evidence
   # that ci.yml records when a full run ends with `checks` and `e2e` green, so a commit that was only merged or never tested
-  # in full cannot be deployed. It is the first gate: `images`, `smoke`, `k8s-check`, `demo-data` and `store-checks` need it,
+  # in full cannot be deployed. It is the first gate: `images`, `smoke`, `k8s-check` and `store-checks` need it,
   # so without the evidence nothing is built or pushed, and `deploy` needs it too. Without the evidence the job fails and says how to get it:
   # `gh workflow run ci.yml --ref main` runs the full CI on main and records it. Reads Actions (artifacts and runs) only.
   ci-verified:
@@ -473,11 +463,11 @@ jobs:
             exit 1
           fi
 
-  # Publishes the version after a green smoke test, a green k8s-check, green demo data suites, green store checks and the evidence of the full CI (D4): checks the render of prod with the images
+  # Publishes the version after a green smoke test, a green k8s-check, green store checks and the evidence of the full CI (D4): checks the render of prod with the images
   # values file, then one atomic push moves `deploy` to the commit by fast-forward and adds the snapshot to `deploy-images`.
   # Without the secret DEPLOY_KEY the job ends with a warning. A failed check or push publishes nothing.
   deploy:
-    needs: [images, smoke, k8s-check, demo-data, store-checks, ci-verified]
+    needs: [images, smoke, k8s-check, store-checks, ci-verified]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

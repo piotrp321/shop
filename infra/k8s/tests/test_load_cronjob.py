@@ -96,6 +96,7 @@ class SettingsTest(unittest.TestCase):
         for case, origin in origins.items():
             env = env_of(container(case))
             self.assertEqual("http://store:3000", env["STORE_URL"], case)
+            self.assertEqual("http://store-checkout:3000", env["CHECKOUT_URL"], case)
             self.assertEqual("http://api", env["API_URL"], case)
             self.assertEqual(origin, env["STORE_ORIGIN"], case)
             self.assertEqual("/tmp", env["HOME"], case)
