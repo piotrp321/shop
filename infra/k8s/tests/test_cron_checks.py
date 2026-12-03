@@ -30,8 +30,7 @@ class TheCheckWaitsForItsServiceTest(unittest.TestCase):
     def test_the_wait_connects_to_the_port_of_its_service(self):
         for case in CASES:
             for cronjob, (service, port) in WAITS.items():
-                script = "\n".join(init_container(case, cronjob, "network-ready")["args"])
-                self.assertIn(f"for target in {service}:{port}; do", script, f"{case} {cronjob}")
+                self.assertEqual([f"{service}:{port}"], init_container(case, cronjob, "network-ready")["args"][2:], f"{case} {cronjob}")
 
     def test_a_wait_that_never_ends_ends_with_the_job(self):
         # The Job has no retry; the deadline of the Job ends a wait on a service that never answers.

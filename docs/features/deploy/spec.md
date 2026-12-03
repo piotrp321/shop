@@ -218,7 +218,9 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
   initContainer `network-ready`: co 0,2 s próbuje połączenia TCP z każdą usługą joba i przepuszcza dalej, gdy wszystkie
   je przyjmą; po 60 s od startu kończy pod błędem z nazwą usługi. Pod ma jeden adres, więc dopuszczenie initContainera
   dotyczy też kontenera głównego. Joby fali 0 i CronJob `load` mają zamiast tego oczekiwanie bez limitu na swoją usługę
-  (przy instalacji usługa może jeszcze startować), a `backup-verify` nie łączy się z usługami klastra.
+  (przy instalacji usługa może jeszcze startować), a `backup-verify` nie łączy się z usługami klastra. Joby pomiaru
+  (`make measure`), które działają przy zamkniętym sklepie (reguła `shop-closed` obejmuje wszystkie pody), mają ten sam
+  initContainer z tego samego pliku `files/scripts/network-ready.sh`; Job W13 bierze initContainery CronJoba `queue-check`.
 - Middleware Traefika: `ipAllowList` (D6) na wszystkich ingressach; `X-Robots-Tag: noindex` na wszystkich hostach,
   gdy `noindex: true`; `hsts` (`Strict-Transport-Security: max-age=31536000`, bez `includeSubDomains` i `preload`)
   na wszystkich hostach, tylko gdy `ingress.tls` (`prod`; profil `ci` jest bez TLS i bez HSTS). Pozostałe nagłówki

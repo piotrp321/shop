@@ -42,7 +42,8 @@ serwera” i „Smoke test i check”).
   Kontroler NetworkPolicy k3s odrzuca połączenia nowego poda przez ok. 200 ms po starcie, więc każdy Job i CronJob, który
   łączy się z usługą przestrzeni `shop` zaraz po starcie, ma initContainer `shop.networkReady` z listą tych usług (czeka,
   aż każda przyjmie połączenie z poda, najwyżej 60 s); nowy Job trafia do tabeli `tests/test_network_ready.py` z usługami
-  albo do wyjątków z powodem.
+  albo do wyjątków z powodem. Job tworzony skryptem (`scripts/measure.sh`) dostaje ten sam initContainer z
+  `files/scripts/network-ready.sh` (jedno źródło skryptu, `network_ready` w `measure.sh`).
 - Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
   i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
   poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).

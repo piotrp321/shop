@@ -4,7 +4,8 @@ The NetworkPolicy controller of k3s (kube-router) admits a new pod into each pol
 first container starts, and rejects its connections before that ("Connection refused"). A short-lived pod that connects as soon
 as it starts therefore waits in network-ready until a TCP connection from the pod to each service it uses succeeds.
 
-The render: every Job and CronJob of the chart is either in NETWORK (with the services its containers use) or in EXEMPT (with
+The script is files/scripts/network-ready.sh, the targets its arguments; scripts/measure.sh puts the same file into its Jobs
+(tests/test_measure.py). The render: every Job and CronJob of the chart is either in NETWORK (with the services its containers use) or in EXEMPT (with
 the reason), so a new Job that is in neither fails the test; network-ready probes exactly those services, on a port the Service
 of that name exposes, from a pod that the policy of the service admits, and runs before every container that is not a wait for
 a rollout. The script: against stubs of nc, date and sleep, it goes on once every service connected, retries a refused one every
@@ -18,9 +19,10 @@ import subprocess
 import tempfile
 import unittest
 
-from support import by_logical, of_kind, pod_spec
+from support import REPO, by_logical, of_kind, pod_spec
 
 CASES = ("prod", "prod-backup", "ci", "load")
+SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/network-ready.sh"
 KUBECTL = "registry.k8s.io/kubectl:"
 
 # Job or CronJob -> the services its containers connect to.
@@ -60,10 +62,9 @@ def network_ready(workload):
 
 
 def targets(container):
-    """The host:port pairs of the script (the list of its for loop)."""
-    script = container["args"][0]
-    line = next(line for line in script.splitlines() if line.strip().startswith("for target in "))
-    return line.strip()[len("for target in "):-len("; do")].split()
+    """The host:port pairs: the arguments of the script (sh -c <script> network-ready <host:port>...)."""
+    assert container["command"] == ["sh", "-c"] and container["args"][1] == "network-ready", container
+    return container["args"][2:]
 
 
 def service_ports(case):
@@ -147,6 +148,12 @@ class TheRenderTest(unittest.TestCase):
                 self.assertNotIn("env", container, f"{case} {name}: it reads no secret")
                 self.assertNotIn("volumeMounts", container, f"{case} {name}")
 
+    def test_the_script_is_the_one_file_that_scripts_measure_sh_uses_too(self):
+        for case in CASES:
+            for name, workload in jobs(case).items():
+                if name in NETWORK:
+                    self.assertEqual(SCRIPT.read_text(), network_ready(workload)["args"][0], f"{case} {name}")
+
     def test_an_exempt_job_starts_with_its_retrying_wait(self):
         for case in CASES:
             for name, workload in jobs(case).items():
@@ -181,8 +188,8 @@ echo "sleep $*" >> "$STUB_DIR/log"
 
 
 class TheScriptTest(unittest.TestCase):
-    def script(self):
-        return network_ready(jobs("ci")["reindex"])["args"][0]
+    def arguments(self):
+        return network_ready(jobs("ci")["reindex"])["args"]
 
     def run_script(self, refuse, step=0):
         with tempfile.TemporaryDirectory() as stub_dir:
@@ -195,7 +202,7 @@ class TheScriptTest(unittest.TestCase):
             for host, times in refuse.items():
                 (stubs / f"refuse-{host}").write_text(str(times))
             env = dict(os.environ, PATH=f"{stub_dir}:{os.environ['PATH']}", STUB_DIR=stub_dir)
-            result = subprocess.run(["sh", "-c", self.script()], env=env, capture_output=True, text=True, timeout=30)
+            result = subprocess.run(["sh", "-c", *self.arguments()], env=env, capture_output=True, text=True, timeout=30)
             log = (stubs / "log").read_text().splitlines() if (stubs / "log").exists() else []
             return result, log
 
