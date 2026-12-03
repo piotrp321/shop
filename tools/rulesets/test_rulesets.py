@@ -12,19 +12,17 @@ than `always`, another rule next to `creation` and `update`, either of them miss
 `main-merge` (pull request and the required checks `checks` and `e2e`) and `epic-merge` (pull request only: epic branches
 have no automatic CI, so a required check would block every merge into them; the tests refuse one). `main`, `epic` and
 `epic-merge` have no bypass actor, so nobody, the repository owner included, pushes directly, deletes the branch or
-force-pushes. `main-merge` (and `develop-merge`, below) has exactly two bypass actors, both in the mode `pull_request`
-(they can bypass when they merge a pull request, never with a direct push): the GitHub App of the workflow merge-override
-(.github/workflows/merge-override.yml; its key is a secret of the environment `merge-override`, so using it takes the
-approval of the user) and the role Repository admin (the owner merges from the page of the pull request; agents share
-that role through the owner's token and are forbidden by the rule in CLAUDE.md, not by GitHub;
-docs/features/agent-security/spec.md, R8). The tests try the ways of adding another bypass actor (any actor type and
-mode, another role, another app, a third actor, an actor on `epic-merge` or on a ruleset with the unconditional rules)
-and of weakening the rules.
+force-pushes. `main-merge` (and `develop-merge`, below) has exactly one bypass actor, the role Repository admin in the
+mode `pull_request` (it can bypass when it merges a pull request, never with a direct push): the owner merges from the
+page of the pull request; agents share that role through the owner's token and are forbidden by the rule in CLAUDE.md,
+not by GitHub (docs/features/agent-security/spec.md, R8). The tests try the ways of adding another bypass actor (any
+actor type and mode, another role, an app, a second actor, an actor on `epic-merge` or on a ruleset with the
+unconditional rules) and of weakening the rules.
 
 `develop` (the branch that pull requests of work branches go into; the promotion candidate `promote/<date>` is cut from it
 and goes into main) has the same split: `develop` (deletion and non-fast-forward) and `develop-merge` (pull request and the
 one required check `quick`, without the strict policy: a branch need not be up to date with develop). `develop` has no bypass actor;
-`develop-merge` has the same two actors as `main-merge`. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
+`develop-merge` has the same single actor as `main-merge`. The merge methods of `main-merge` and `develop-merge` are exactly `merge` and `squash` (no `rebase`). The tests try
 an extra bypass actor, a missing or extra required check, a wider ref pattern, `rebase` allowed and the strict policy off
 on main.
 The required checks of `main-merge` and `develop-merge` are bound to the GitHub Actions app (`integration_id` 15368), so a commit status
@@ -55,16 +53,15 @@ MERGE_METHODS = {"merge", "squash"}
 GITHUB_ACTIONS_APP = 15368
 PINNED_BASES = ("main", "develop")
 BASES = ("main", "epic", "develop")
-# The GitHub App of the workflow merge-override (its App ID; infra/k8s/README.md, "Merge override"). Installed on this
-# repository only; it merges a pull request into main or develop past the required checks after the user's approval.
-MERGE_APP_ID = 5890224
-MERGE_APP_ACTOR = {"actor_id": MERGE_APP_ID, "actor_type": "Integration", "bypass_mode": "pull_request"}
+# A GitHub App as a bypass actor: no ruleset has one, so it is refused like any other actor.
+SOME_APP_ID = 5890224
+SOME_APP_ACTOR = {"actor_id": SOME_APP_ID, "actor_type": "Integration", "bypass_mode": "pull_request"}
 # The role Repository admin (actor_id 5), the owner's role: the owner merges a pull request past the required checks from
 # its page. Agents act with the owner's token, so GitHub gives them the same bypass; CLAUDE.md forbids them to use it.
 OWNER_ROLE_ACTOR = {"actor_id": 5, "actor_type": "RepositoryRole", "bypass_mode": "pull_request"}
-# The bypass actors of the merge ruleset of each branch ruleset, exactly and in this order (the order GitHub returns):
-# the app and the admin role on main-merge and develop-merge, nobody on epic-merge.
-MERGE_BYPASS = {"main": [MERGE_APP_ACTOR, OWNER_ROLE_ACTOR], "epic": [], "develop": [MERGE_APP_ACTOR, OWNER_ROLE_ACTOR]}
+# The bypass actors of the merge ruleset of each branch ruleset, exactly: the admin role on main-merge and develop-merge,
+# nobody on epic-merge.
+MERGE_BYPASS = {"main": [OWNER_ROLE_ACTOR], "epic": [], "develop": [OWNER_ROLE_ACTOR]}
 
 
 def load(name):
@@ -172,7 +169,7 @@ def merge_problems(plain, merge):
         found.append(f"{base}-merge: the merge methods are {methods}, not exactly merge and squash")
     allowed = MERGE_BYPASS.get(base, [])
     if merge.get("bypass_actors") != allowed:
-        who = "only the app of the workflow merge-override and the role Repository admin, in the mode pull_request" if allowed else "nobody"
+        who = "only the role Repository admin, in the mode pull_request" if allowed else "nobody"
         found.append(f"{base}-merge: wrong bypass actors ({who} may merge without green checks and e2e)")
     return found
 
@@ -315,16 +312,12 @@ class MergeRulesets(unittest.TestCase):
         for base in BASES:
             self.assertEqual([], merge_problems(load(f"{base}.json"), load(f"{base}-merge.json")), base)
 
-    def test_only_the_merge_app_and_the_admin_role_can_bypass_and_only_on_main_merge_and_develop_merge(self):
-        self.assertEqual([MERGE_APP_ACTOR, OWNER_ROLE_ACTOR], load("main-merge.json")["bypass_actors"])
+    def test_only_the_admin_role_can_bypass_and_only_on_main_merge_and_develop_merge(self):
+        self.assertEqual([OWNER_ROLE_ACTOR], load("main-merge.json")["bypass_actors"])
         self.assertEqual([], load("epic-merge.json")["bypass_actors"])
-        self.assertEqual([MERGE_APP_ACTOR, OWNER_ROLE_ACTOR], load("develop-merge.json")["bypass_actors"])
+        self.assertEqual([OWNER_ROLE_ACTOR], load("develop-merge.json")["bypass_actors"])
         for base in BASES:
             self.assertEqual([], load(f"{base}.json")["bypass_actors"], base)
-
-    def test_the_merge_app_is_a_real_app_id(self):
-        self.assertIs(int, type(MERGE_APP_ID))
-        self.assertGreater(MERGE_APP_ID, 0)
 
     def test_names_and_ref_patterns(self):
         for base in BASES:
@@ -363,13 +356,13 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
     """Each way of adding another bypass actor or weakening the merge rules must be caught."""
 
     BYPASS_ACTORS = (
-        {"actor_type": "Integration", "actor_id": MERGE_APP_ID + 1, "bypass_mode": "pull_request"},
+        {"actor_type": "Integration", "actor_id": SOME_APP_ID + 1, "bypass_mode": "pull_request"},
         {"actor_type": "Integration", "actor_id": 15368, "bypass_mode": "pull_request"},
-        {"actor_type": "Integration", "actor_id": MERGE_APP_ID, "bypass_mode": "always"},
-        {"actor_type": "Integration", "actor_id": MERGE_APP_ID, "bypass_mode": "exempt"},
-        {"actor_type": "Integration", "actor_id": str(MERGE_APP_ID), "bypass_mode": "pull_request"},
-        {"actor_type": "Integration", "actor_id": MERGE_APP_ID, "bypass_mode": "pull_request", "extra": True},
-        {"actor_type": "User", "actor_id": MERGE_APP_ID, "bypass_mode": "pull_request"},
+        {"actor_type": "Integration", "actor_id": SOME_APP_ID, "bypass_mode": "always"},
+        {"actor_type": "Integration", "actor_id": SOME_APP_ID, "bypass_mode": "exempt"},
+        {"actor_type": "Integration", "actor_id": str(SOME_APP_ID), "bypass_mode": "pull_request"},
+        {"actor_type": "Integration", "actor_id": SOME_APP_ID, "bypass_mode": "pull_request", "extra": True},
+        {"actor_type": "User", "actor_id": SOME_APP_ID, "bypass_mode": "pull_request"},
         {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request"},
         {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "always"},
         {"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "exempt"},
@@ -399,16 +392,17 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
 
     def test_any_other_bypass_actor_on_the_merge_ruleset(self):
         for actor in self.BYPASS_ACTORS:
-            def replace(merge, actor=actor):
-                merge["bypass_actors"] = [dict(actor)]
-            self.assert_caught(self.keep, replace, "-merge: wrong bypass actors")
+            if actor != OWNER_ROLE_ACTOR:  # in place of the admin role, the same actor would be the committed file
+                def replace(merge, actor=actor):
+                    merge["bypass_actors"] = [dict(actor)]
+                self.assert_caught(self.keep, replace, "-merge: wrong bypass actors")
 
             def add(merge, actor=actor):
                 merge["bypass_actors"] = list(merge["bypass_actors"]) + [dict(actor)]
             self.assert_caught(self.keep, add, "-merge: wrong bypass actors")
 
     def test_a_bypass_list_of_another_shape(self):
-        for value in (None, {}, [{}], dict(MERGE_APP_ACTOR), [[dict(MERGE_APP_ACTOR)]]):
+        for value in (None, {}, [{}], dict(OWNER_ROLE_ACTOR), [[dict(OWNER_ROLE_ACTOR)]]):
             def change(merge, value=value):
                 merge["bypass_actors"] = value
             self.assert_caught(self.keep, change, "-merge: wrong bypass actors")
@@ -417,28 +411,25 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
             del merge["bypass_actors"]
         self.assert_caught(self.keep, drop, "-merge: wrong bypass actors")
 
-    def test_the_merge_app_on_epic_merge_or_twice(self):
-        epic = load("epic-merge.json")
-        epic["bypass_actors"] = [dict(MERGE_APP_ACTOR)]
-        self.assertIn("epic-merge: wrong bypass actors (nobody may", " ".join(merge_problems(load("epic.json"), epic)))
-        for actors in ([MERGE_APP_ACTOR, MERGE_APP_ACTOR], [MERGE_APP_ACTOR, OWNER_ROLE_ACTOR, MERGE_APP_ACTOR],
-                       [MERGE_APP_ACTOR, OWNER_ROLE_ACTOR, OWNER_ROLE_ACTOR], [OWNER_ROLE_ACTOR, OWNER_ROLE_ACTOR]):
-            main = load("main-merge.json")
-            main["bypass_actors"] = [dict(actor) for actor in actors]
-            self.assertIn("main-merge: wrong bypass actors (only the app", " ".join(merge_problems(load("main.json"), main)))
+    def test_the_admin_role_on_epic_merge_or_twice(self):
         epic = load("epic-merge.json")
         epic["bypass_actors"] = [dict(OWNER_ROLE_ACTOR)]
         self.assertIn("epic-merge: wrong bypass actors (nobody may", " ".join(merge_problems(load("epic.json"), epic)))
+        for actors in ([OWNER_ROLE_ACTOR, OWNER_ROLE_ACTOR], [OWNER_ROLE_ACTOR, SOME_APP_ACTOR],
+                       [SOME_APP_ACTOR, OWNER_ROLE_ACTOR]):
+            main = load("main-merge.json")
+            main["bypass_actors"] = [dict(actor) for actor in actors]
+            self.assertIn("main-merge: wrong bypass actors (only the role", " ".join(merge_problems(load("main.json"), main)))
 
-    def test_a_merge_ruleset_without_the_app_or_the_admin_role_differs_from_the_ruleset_on_github(self):
+    def test_a_merge_ruleset_without_the_admin_role_or_with_an_app_differs_from_the_ruleset_on_github(self):
         for base in PINNED_BASES:
-            for actors in ([], [MERGE_APP_ACTOR], [OWNER_ROLE_ACTOR]):
+            for actors in ([], [SOME_APP_ACTOR]):
                 merge = load(f"{base}-merge.json")
                 merge["bypass_actors"] = [dict(actor) for actor in actors]
                 self.assertIn(f"{base}-merge: wrong bypass actors", " ".join(merge_problems(load(f"{base}.json"), merge)), actors)
 
     def test_bypass_actor_on_the_plain_ruleset(self):
-        for actor in ({"actor_type": "RepositoryRole", "actor_id": 5, "bypass_mode": "pull_request"}, MERGE_APP_ACTOR):
+        for actor in (OWNER_ROLE_ACTOR, SOME_APP_ACTOR):
             def change(plain, actor=actor):
                 plain["bypass_actors"] = [dict(actor)]
             self.assert_caught(change, self.keep, "has a bypass actor")
@@ -555,18 +546,15 @@ class AttemptsToWeakenTheMergeRulesets(unittest.TestCase):
         self.assertIn("the ref pattern is not exactly", " ".join(merge_problems(plain, merge)))
 
     def test_an_extra_bypass_actor_on_the_develop_rulesets(self):
-        # develop.json: no actor at all, the merge app included (it would lift deletion and non-fast-forward for it).
-        for actor in self.BYPASS_ACTORS + (dict(MERGE_APP_ACTOR),):
+        # develop.json: no actor at all, the admin role included (it would lift deletion and non-fast-forward for it).
+        for actor in self.BYPASS_ACTORS + (dict(OWNER_ROLE_ACTOR),):
             plain = load("develop.json")
             plain["bypass_actors"] = [dict(actor)]
             self.assertTrue(merge_problems(plain, load("develop-merge.json")), actor)
-        # develop-merge.json: the merge app and the admin role; any other actor in place of either or next to them.
-        both = [dict(MERGE_APP_ACTOR), dict(OWNER_ROLE_ACTOR)]
-        for actors in [[dict(actor)] for actor in self.BYPASS_ACTORS] + [
-            [dict(MERGE_APP_ACTOR), dict(actor)] for actor in self.BYPASS_ACTORS if actor != OWNER_ROLE_ACTOR
-        ] + [[dict(actor), dict(OWNER_ROLE_ACTOR)] for actor in self.BYPASS_ACTORS] + [
-            both + [dict(actor)] for actor in self.BYPASS_ACTORS
-        ] + [[dict(MERGE_APP_ACTOR), dict(MERGE_APP_ACTOR)], []]:
+        # develop-merge.json: the admin role alone; any other actor in its place or next to it, or the role twice.
+        for actors in [[dict(actor)] for actor in self.BYPASS_ACTORS if actor != OWNER_ROLE_ACTOR] + [
+            [dict(OWNER_ROLE_ACTOR), dict(actor)] for actor in self.BYPASS_ACTORS
+        ] + [[dict(actor), dict(OWNER_ROLE_ACTOR)] for actor in self.BYPASS_ACTORS] + [[dict(OWNER_ROLE_ACTOR)] * 2, []]:
             merge = load("develop-merge.json")
             merge["bypass_actors"] = actors
             self.assertIn("develop-merge: wrong bypass actors", " ".join(merge_problems(load("develop.json"), merge)), actors)

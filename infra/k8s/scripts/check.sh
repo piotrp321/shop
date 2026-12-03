@@ -281,7 +281,7 @@ do_shellcheck() {
   step "shellcheck"
   # shellcheck disable=SC2046 # the file names have no spaces
   shellcheck -x -P SCRIPTDIR $(cd "$TOOLS_REPO/infra/k8s" && ls scripts/*.sh charts/shop/files/scripts/*.sh tests/bootstrap/*.sh) \
-    ../../.github/scripts/deploy-ref.sh ../../.github/scripts/merge-override.sh ../../load/k6.sh ../../load/smoke.sh ../../load/test/cookies.sh \
+    ../../.github/scripts/deploy-ref.sh ../../load/k6.sh ../../load/smoke.sh ../../load/test/cookies.sh \
     ../../infra/postgres/init/10-create-databases.sh ../../infra/postgres/init/20-monitoring.sh ../../infra/postgres/test-config.sh \
     ../../load/writes.sh ../../load/test/write-state.sh
 }

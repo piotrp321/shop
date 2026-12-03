@@ -45,7 +45,7 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
 7. **Autonomia z twardymi granicami.** Właściciel rozstrzyga decyzje produktowe, biznesowe i istotne architektoniczne,
    merguje (albo wyraźnie poleca merge wskazanego PR), zatwierdza wdrożenie i operacje na serwerze. Zabezpieczenia
    agentów są techniczne i wynikają z modelu zagrożeń ([`agent-security.md`](agent-security.md)): CI z rulesetami,
-   bramka pochodzenia treści z GitHuba, sekrety środowisk, `merge-override`. Agent nie wykonuje samodzielnie
+   bramka pochodzenia treści z GitHuba, sekrety środowisk. Agent nie wykonuje samodzielnie
    destrukcyjnych operacji produkcyjnych, w tym rollbacku.
 8. **Bez Auto-fix, `/ship` i `/steward`.** W aplikacji desktopowej dostarczanie komentarzy z PR jest tym samym
    przełącznikiem co Auto-fix, więc włączenie go omijałoby bramkę pochodzenia. Sesja czeka na CI skryptem

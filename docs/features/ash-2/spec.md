@@ -260,7 +260,7 @@ Modelu sesji nie zmienia się w trakcie (unieważnia cache). Żadnego własnego 
 | zasada naprawy naruszonej gwarancji | błędne odroczenia (10 z 29 ucieczek w ASH 1.0) | instrukcja, wyjątki widoczne w PR |
 | `perf` | założenia skali i wydajności | instrukcja; brak weryfikacji blokuje gotowość |
 | `verifier` | ślepe plamy autora przy zmianach ryzykownych | instrukcja |
-| bramka `github_trust.py`, model zagrożeń, sekrety, merge-override | wstrzyknięcie poleceń, nieuprawniony merge | platforma i narzędzie |
+| bramka `github_trust.py`, model zagrożeń, sekrety | wstrzyknięcie poleceń, nieuprawniony merge | platforma i narzędzie |
 
 **Wydajność.** Budżety gorących ścieżek są raz w `docs/vision.md`, z wyników PERF. Sesja wybiera najtańszą
 weryfikację, która naprawdę potwierdza założenie: plan zapytania albo profil na danych w skali; eksperyment na samej
@@ -318,7 +318,7 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 
 | Element | Los |
 |---|---|
-| CI, rulesety, `merge-override`, `scope.sh`, `ci-wait.sh` | zachować |
+| CI, rulesety, `scope.sh`, `ci-wait.sh` | zachować |
 | `tools/agent-security`, `docs/adr/agent-security.md`, `tools/rulesets` | zachować |
 | E2E, `make e2e-agent` z pomocnikami, k6 w `load/` | zachować |
 | telemetria Claude Code (eksport OpenTelemetry z `~/.claude/settings.json`), lokalny stos `agent-observability` (kolektor, Prometheus, Loki, Grafana, dashboardy), `tools/telemetry` | zachować w całości; nie zależą od `tools/metrics` |
@@ -397,7 +397,7 @@ Liczby w nawiasach to oferty z 56 przeczytanych.
 | Tokeny i koszty (11) | kontekst, modele, porównanie przed i po | pomiar epików, analizy kosztu CI i tokenów | brak |
 | Ewaluacje (22) | ewaluacje skilli: skuteczność, wybór, koszt | EVALS 2.0, eksperyment oceny odroczeń | ewaluacje funkcji LLM w produkcie |
 | Obserwowalność (17) | istniejąca telemetria agentów, Grafana, Sentry | budowa tej telemetrii | narzędzia typu Langfuse |
-| Bramki jakości | CI, rulesety, przegląd, weryfikacja skali | to samo plus merge-override | brak |
+| Bramki jakości | CI, rulesety, przegląd, weryfikacja skali | to samo | brak |
 | Spec-driven development (16) | specyfikacje proporcjonalne z danymi, kiedy się opłacają | specyfikacja i plan każdego epiku | brak |
 | Human-in-the-loop (5 wprost) | decyzje, merge, wdrożenie, serwer | akceptacje i zgody | brak |
 | Bezpieczeństwo, guardrails, prompt injection (31; guardrails 11) | bramka pochodzenia treści utrzymana także kosztem rezygnacji z Auto-fix | epik AGENT-SECURITY, model zagrożeń | brak; ponad wymagania ofert |
