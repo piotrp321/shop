@@ -35,7 +35,7 @@ export function SiteHeader({ categories, search }: { categories: CategoryNode[] 
           "xl:grid-cols-[auto_minmax(0,1fr)_auto_auto_14rem]"
         }
       >
-        <Link href="/" className="mr-3 [grid-area:brand] text-2xl leading-none font-bold tracking-brand lg:mr-4 xl:mr-6">
+        <Link href="/" prefetch={false} className="mr-3 [grid-area:brand] text-2xl leading-none font-bold tracking-brand lg:mr-4 xl:mr-6">
           {STORE_NAME}
         </Link>
         {categories !== null && categories.length > 0 && <MegaMenu departments={menuDepartments(categories)} />}

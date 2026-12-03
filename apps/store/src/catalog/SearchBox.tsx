@@ -148,6 +148,7 @@ export function SearchBox({ phrase }: { phrase?: string }) {
         ref={form}
         id={FORM_ID}
         action="/szukaj"
+        prefetch={false}
         role="search"
         data-state={open ? "open" : "closed"}
         className={
