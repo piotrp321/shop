@@ -16,11 +16,11 @@ use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
-use Doctrine\ORM\Query;
 
 /**
- * Categories through their records, by the general rule. One exception (apps/api/CLAUDE.md): the paths of a moved
- * subtree change with one DBAL UPDATE, and the records of the identity map are refreshed after it.
+ * Categories through their records, by the general rule. Two exceptions (apps/api/CLAUDE.md): the whole tree is read
+ * with one DBAL SELECT, and the paths of a moved subtree change with one DBAL UPDATE; after both the records of the
+ * identity map are refreshed.
  */
 final readonly class DoctrineCategoryRepository implements CategoryRepository
 {
@@ -68,21 +68,36 @@ final readonly class DoctrineCategoryRepository implements CategoryRepository
     }
 
     /**
-     * Refreshes the records the identity map already holds: a change of the tree reads under the lock what the
-     * others committed, also in a process that read the tree before.
+     * One plain read of every row, without records: every listing of the store reads the whole tree, and hydrating it
+     * through the ORM was the costliest part of a listing in PHP (SPX on the server, 2026-12-02). The records the
+     * identity map already holds are refreshed, so a command of the tree that reads under its lock and saves next does
+     * not write over what the others committed.
      */
     public function all(): array
     {
-        /** @var list<CategoryRecord> $records */
-        $records = $this->entityManager->createQueryBuilder()
-            ->select('c')
-            ->from(CategoryRecord::class, 'c')
-            ->orderBy('c.path', 'ASC')
-            ->getQuery()
-            ->setHint(Query::HINT_REFRESH, true)
-            ->getResult();
+        /** @var list<array{id: string, parent_id: string|null, name: string, slug: string, path: string, position: int, version: int}> $rows */
+        $rows = $this->entityManager->getConnection()->fetchAllAssociative(
+            'SELECT id, parent_id, name, slug, path, position, version FROM catalog_category ORDER BY path',
+        );
 
-        return array_map($this->toDomain(...), $records);
+        foreach ($this->entityManager->getUnitOfWork()->getIdentityMap()[CategoryRecord::class] ?? [] as $record) {
+            if ($record instanceof CategoryRecord) {
+                $this->entityManager->refresh($record);
+            }
+        }
+
+        return array_map(
+            static fn (array $row): Category => Category::reconstitute(
+                CategoryId::fromString($row['id']),
+                CategoryName::stored($row['name']),
+                new CategorySlug($row['slug']),
+                null === $row['parent_id'] ? null : CategoryId::fromString($row['parent_id']),
+                CategoryPath::fromString($row['path']),
+                $row['position'],
+                $row['version'],
+            ),
+            $rows,
+        );
     }
 
     public function count(): int
