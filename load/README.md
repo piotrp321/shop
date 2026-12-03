@@ -53,7 +53,16 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/c/<ścieżka>` 20%, strona produktu
   `/p/<slug>` 35%, wyszukiwarka `/szukaj?q=…` 25% (połowa z jednym filtrem: opcja z facetów, przedział ceny, dostępne,
   sortowanie albo druga strona), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
-  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć.
+  dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/c/…`,
+  `/p/…`, `/szukaj`) iteracja wykonuje trzy żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
+  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`), `/auth/session` (`AccountMenu`) i `/api/cart/summary` (`CartBadge`).
+  Mają tag `kind=page` i `flow=page_site|page_session|page_cart_summary`, więc `kind=read` i przepływy stron zostają
+  takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
+  tu nie ma. Trzy żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
+  kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
+  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
+  to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
+  się z przebiegami sprzed tej zmiany.
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422
@@ -62,7 +71,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Dane wejściowe czyta `setup()` (`lib/data.js`) z publicznego API; pusty katalog przerywa przebieg. Katalog nie jest
   nigdy listowany w całości, więc liczba żądań w `setup()` nie zależy od jego rozmiaru:
   - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/c/<ścieżka>`) i dostawcy płatności;
-  - produkty: z losowych porcji mapy strony. Klucze porcji daje `GET /api/v1/sitemap/product-chunks`, a produkty porcji
+  - strony produktów i frazy wyszukiwania: `DISCOVER_PAGE_PRODUCTS` adresów `/p/<slug>` (5000) z mapy strony, równo z 50
+    losowych porcji wybranych ze wszystkich porcji API (bez szczegółów i stanów; poza tym `setup()` czyta porcje produktów koszyka z `DISCOVER_CHUNK_COUNT` albo `DISCOVER_CHUNKS` i dwa razy listę porcji);
+    do fraz dochodzą słowa ze slugów (do 2000);
+  - produkty koszyka i checkoutu: z losowych porcji mapy strony. Klucze porcji daje `GET /api/v1/sitemap/product-chunks`, a produkty porcji
     `GET /api/v1/sitemap/products?chunk=…` (tylko opublikowane). Z każdej wybranej porcji losowana jest równa część
     produktów; dla każdego `setup()` czyta `GET /api/v1/products/<slug>` (identyfikator i nazwa) i `product-offers`
     (warianty możliwe do kupienia, używane przez koszyk i checkout);
@@ -73,9 +85,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 
   | Opcja | Domyślnie | Znaczenie |
   |---|---|---|
-  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji i listę z API |
+  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji i listę z API; nie dotyczy puli stron (`readPageSlugs` losuje własne porcje), którą wyłącza `DISCOVER_PAGE_PRODUCTS=0` |
   | `DISCOVER_CHUNK_COUNT` | 3 | ile porcji wylosować, gdy nie podano `DISCOVER_CHUNKS` (nie więcej, niż ma API) |
   | `DISCOVER_PRODUCTS` | 60 | ile produktów w sumie (równo z każdej porcji); to liczba żądań szczegółów w `setup()` |
+  | `DISCOVER_PAGE_PRODUCTS` | 5000 | ile adresów stron produktów w puli odczytu (z 50 losowych porcji); 0: tylko produkty z `DISCOVER_PRODUCTS`. Każdy użytkownik wirtualny trzyma kopię puli (około 50 B na adres) |
 
   Klucz, którego API nie wydało, albo wartość opcji, która nie jest liczbą nieujemną, kończy `setup()` czytelnym błędem
   (kod 107), a porcje bez opublikowanych produktów, tak jak pusty katalog, błędem „no products”. `setup()` loguje liczbę

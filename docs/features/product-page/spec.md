@@ -294,7 +294,7 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
     trwa do chwili przed `endsAt`, więc koniec o 00:00 czasu warszawskiego daje poprzedni dzień); to formatowanie
     daty z API, nie logika cenowa. Wariant bez promocji nie ma `priceValidUntil`;
   - `BreadcrumbList`: „Wszystkie produkty” i kategorie ścieżki z bezwzględnymi adresami `/c/<ścieżka>`.
-- Kafelek listy: nazwa i zdjęcie to link do `/p/<slug>`; reszta kafelka bez zmian.
+- Kafelek listy: nazwa to jedyny link do `/p/<slug>`, którego obszar obejmuje też zdjęcie; reszta kafelka bez zmian.
 
 ### Rewalidacja (`POST /api/revalidate`)
 

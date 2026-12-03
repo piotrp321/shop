@@ -65,13 +65,20 @@ function tagsOf(ctx, flow, kind) {
   return tags;
 }
 
-function send(method, base, host, ctx, path, flow, kind, body, extra) {
+const ACCEPT = 'text/html,application/xhtml+xml,application/json';
+
+// The params of a request of the store (the client address, the Host header of the cluster, the tags of the flow and its name).
+function paramsOf(ctx, flow, kind, extra) {
   const headers = { 'CF-Connecting-IP': ctx.ip, ...extra };
-  if (host !== '') {
-    headers.Host = host;
+  if (storeHost !== '') {
+    headers.Host = storeHost;
   }
+  return { headers, jar: ctx.jar, tags: { ...tagsOf(ctx, flow, kind), name: `${flow}` }, timeout: '60s' };
+}
+
+function send(method, base, ctx, path, flow, kind, body, extra) {
   const tags = tagsOf(ctx, flow, kind);
-  const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}` }, timeout: '60s' };
+  const params = paramsOf(ctx, flow, kind, extra);
   const res = method === 'GET' ? http.get(base + path, params) : http.post(base + path, body, params);
   record(res, tags);
   keepSecureCookies(res, ctx.jar, base);
@@ -87,13 +94,27 @@ export function storeBaseFor(path) {
 
 // A page or an endpoint of the store, as the browser asks for it.
 export function storeGet(ctx, path, flow, kind) {
-  return send('GET', storeBaseFor(path), storeHost, ctx, path, flow, kind, null, { Accept: 'text/html,application/xhtml+xml,application/json' });
+  return send('GET', storeBaseFor(path), ctx, path, flow, kind, null, { Accept: ACCEPT });
+}
+
+// GET requests the browser sends at once (the [flow, path] pairs, all of the kind given), in one http.batch of k6, each with its own
+// tags as storeGet has them. Returns the answers in the order of the pairs.
+export function storeGetAll(ctx, requests, kind) {
+  const calls = requests.map(([flow, path]) => {
+    return ['GET', storeBaseFor(path) + path, null, paramsOf(ctx, flow, kind, { Accept: ACCEPT })];
+  });
+  const responses = http.batch(calls);
+  responses.forEach((res, i) => {
+    record(res, tagsOf(ctx, requests[i][0], kind));
+    keepSecureCookies(res, ctx.jar, storeBaseFor(requests[i][1]));
+  });
+  return responses;
 }
 
 // A write of the BFF of the store: JSON with the Origin of the store (it refuses any other).
 export function storePost(ctx, path, flow, kind, payload, extra) {
   const headers = { 'Content-Type': 'application/json', Origin: storeOrigin, ...extra };
-  return send('POST', storeBaseFor(path), storeHost, ctx, path, flow, kind, JSON.stringify(payload), headers);
+  return send('POST', storeBaseFor(path), ctx, path, flow, kind, JSON.stringify(payload), headers);
 }
 
 function apiRequest(path) {

@@ -67,7 +67,7 @@ export function AccountMenu() {
   return (
     <div className="flex items-center">
       <span className="sr-only">Zalogowany jako {result.session.name}</span>
-      <Link href="/konto/zamowienia" title="Moje zamówienia" className={accountLink}>
+      <Link href="/konto/zamowienia" prefetch={false} title="Moje zamówienia" className={accountLink}>
         <PackageIcon aria-hidden className="size-5" />
         <span className="sr-only">Moje zamówienia</span>
       </Link>

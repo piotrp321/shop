@@ -130,6 +130,9 @@ Klienta API generuje `make api-client` z katalogu głównego.
   i `docs/features/catalog-page-metadata/spec.md`.
 - Wszystkie adresy strony (paginacja, linki kategorii, chipy) buduje `listingHref(basePath, state, patch)` z adresu
   listingu bez parametrów (`basePath`) i jego parametrów (`state`).
+- Linki i formularze nagłówka, listingu, strony głównej i stopki (`Link`, `Form` z `next/form`) mają `prefetch={false}`:
+  automatyczny prefetch na buildzie produkcyjnym pyta serwer o render każdego widocznego celu, więc jedno wejście na
+  listing dawało kilkanaście dodatkowych renderów. Nowy link na tych stronach dostaje `prefetch={false}`.
 
 ## Strona główna `/`
 
