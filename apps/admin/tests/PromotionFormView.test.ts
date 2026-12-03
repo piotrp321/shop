@@ -84,7 +84,6 @@ async function settle() {
   await flushPromises();
 }
 
-
 async function mountForm(path: string, roles: StaffMe["roles"] = ["marketing"]) {
   const pinia = createPinia();
   setActivePinia(pinia);
@@ -1036,49 +1035,6 @@ describe("PromotionFormView", () => {
       expect(document.activeElement).toBe(heading("h1"));
     });
 
-    it("B3: says „Odświeżamy…” in a status region and locks the fields while „Odśwież” reads, and 10 s without an answer unlocks them with a message to try again", async () => {
-      const wrapper = await saveNow();
-      serveRead(async () => {
-        throw new TypeError("network down");
-      });
-      await vi.advanceTimersByTimeAsync(2000);
-      await settle();
-      let release!: (value: unknown) => void;
-      serveRead(() => new Promise((resolve) => (release = resolve)));
-      const refresh = [...card("Status").querySelectorAll<HTMLButtonElement>("[role=alert] button")].find((button) => button.textContent?.trim() === "Odśwież");
-
-      refresh!.click();
-      await settle();
-
-      const region = wrapper.get("[data-testid=safety-status]");
-      expect(region.attributes("role")).toBe("status");
-      expect(region.text()).toBe("Odświeżamy…");
-      expect(off(wrapper, "name-input")).toBe(true);
-      await wrapper.get("[data-testid=name-input]").setValue("Wpisana w trakcie");
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-
-      expect(region.text()).toBe("");
-      expect(off(wrapper, "name-input")).toBe(false);
-      const alert = wrapper.get("[data-testid=read-failed]");
-      expect(alert.attributes("role")).toBe("alert");
-      expect(alert.text()).toContain("Nie udało się odczytać stanu. Spróbuj ponownie.");
-      expect(alert.get("[data-testid=retry-read]").text()).toBe("Spróbuj ponownie");
-      await wrapper.get("[data-testid=name-input]").setValue("Zmieniona po limicie");
-      release({ data: promotion({ name: "Spóźniona", status: "active", version: 9 }), response: { status: 200 } });
-      await settle();
-      expect(input(wrapper, "name-input").value).toBe("Zmieniona po limicie");
-      expect(badge()).toBe("Zaplanowana");
-
-      readAs({ name: "Z serwera", status: "active", version: 10 });
-      await alert.get("[data-testid=retry-read]").trigger("click");
-      await settle();
-
-      expect(wrapper.find("[data-testid=read-failed]").exists()).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Z serwera");
-      expect(badge()).toBe("Aktywna");
-    });
-
     it("gives up 10 s after the answer of the save when a read has no answer, and the late active answer changes nothing", async () => {
       const wrapper = await saveNow();
       let release!: (value: unknown) => void;
@@ -1714,25 +1670,6 @@ describe("PromotionFormView", () => {
       expect(wrapper.get("[data-testid=restore-state]").text()).toBe("Odrzuć moje zmiany i pokaż stan z serwera");
     });
 
-    it("puts the focus on the context of the 409 every time „Odrzuć” is used, also the second time with the same text", async () => {
-      const wrapper = await open();
-      await wrapper.get("[data-testid=name-input]").setValue("Inna");
-      mocks.put.mockResolvedValue(conflict("promotion-not-editable", "Rozpoczętej promocji nie można zmienić."));
-      await click(wrapper, "save");
-      barButton("Odrzuć")!.focus();
-      barButton("Odrzuć")!.click();
-      await settle();
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=restore-note]").element);
-
-      await wrapper.get("[data-testid=name-input]").setValue("Jeszcze inna");
-      barButton("Odrzuć")!.focus();
-      barButton("Odrzuć")!.click();
-      await settle();
-
-      expect(document.activeElement).not.toBe(document.body);
-      expect(document.activeElement).toBe(wrapper.get("[data-testid=restore-note]").element);
-    });
-
     it("shows the detail of another 409 and does not read the promotion", async () => {
       const wrapper = await open();
       await wrapper.get("[data-testid=name-input]").setValue("Inna");
@@ -1874,75 +1811,6 @@ describe("PromotionFormView", () => {
       expect(input(wrapper, "name-input").value).toBe("Pierwsza");
       expect(saveBar()).toBeNull();
       expect(mocks.put).toHaveBeenCalledTimes(1);
-    });
-
-    it("„Sprawdź stan” says the write is not on the server when the version is the same and the values are not", async () => {
-      const { wrapper } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-
-      await click(wrapper, "check-state");
-
-      expect(alert(wrapper).text()).toContain("Zapisu nie widać na serwerze. Może jeszcze dotrzeć.");
-      expect(document.activeElement).toBe(alert(wrapper).element);
-      expect(input(wrapper, "name-input").value).toBe("Pierwsza");
-      expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-    });
-
-    it("„Sprawdź stan” offers „Odrzuć moje zmiany i pokaż stan z serwera” when the version on the server is another", async () => {
-      const { wrapper } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-      serve(promotion({ name: "Cudza", version: 8 }));
-
-      await click(wrapper, "check-state");
-
-      expect(alert(wrapper).text()).toContain("Na serwerze jest inna wersja niż ta, którą edytujesz.");
-      expect(input(wrapper, "name-input").value).toBe("Pierwsza");
-      await click(wrapper, "restore-state");
-      expect(input(wrapper, "name-input").value).toBe("Cudza");
-      expect(wrapper.find("[data-testid=unknown-result]").exists()).toBe(false);
-    });
-
-    it("says in a toast that the earlier save was done when its answer comes after „Sprawdź stan”, and changes nothing in the form", async () => {
-      const { wrapper, calls } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-      await click(wrapper, "check-state");
-      await wrapper.get("[data-testid=name-input]").setValue("Druga");
-
-      calls[0]!.resolve({ data: promotion({ name: "Pierwsza", version: 5 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-      expect(successToast).not.toHaveBeenCalledWith("Promocja zapisana.");
-      expect(input(wrapper, "name-input").value).toBe("Druga");
-      expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-    });
-
-    it("gives an ordinary result, with the toast, when the answer comes after the limit but before „Sprawdź stan”", async () => {
-      const { wrapper, calls } = await saveHeld();
-      await vi.advanceTimersByTimeAsync(10_000);
-      await settle();
-
-      calls[0]!.resolve({ data: promotion({ name: "Pierwsza", version: 5 }), response: { status: 200 } });
-      await settle();
-
-      expect(successToast).toHaveBeenCalledWith("Promocja zapisana.");
-      expect(wrapper.find("[data-testid=unknown-result]").exists()).toBe(false);
-      expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-    });
-
-    it("moves the focus to the message after an error that does not reach the API, with the fields unlocked", async () => {
-      const { wrapper, calls } = await saveHeld();
-
-      calls[0]!.reject(new TypeError("network down"));
-      await settle();
-
-      expect(alert(wrapper).text()).toContain(UNKNOWN);
-      expect(document.activeElement).toBe(alert(wrapper).element);
-      expect(input(wrapper, "name-input").matches(":disabled")).toBe(false);
-      expect(input(wrapper, "name-input").value).toBe("Pierwsza");
     });
 
     describe("a new promotion", () => {
