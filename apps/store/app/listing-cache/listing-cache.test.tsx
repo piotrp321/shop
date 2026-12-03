@@ -84,7 +84,7 @@ describe("a listing rendered for the HTML cache", () => {
 
   // The same reads; how many of them is in app/page.requests.test.tsx, where `cache` keeps them within one request.
   it("is the category page of the same path and parameters", async () => {
-    for (const [pathname, search] of [["/c/bieganie", ""], ["/c/bieganie/buty", FILTERS], ["/c/rower/kaski", "q=kurtki&kategoria=bieganie"]] as const) {
+    for (const [pathname, search] of [["/c/bieganie", ""], ["/c/bieganie/buty", FILTERS], ["/c/rower/kaski", "sort=nazwa&page=2"]] as const) {
       const path = pathname.slice(3).split("/");
       const cached = await render(cachedCategory.default, cachedCategory.generateMetadata, cachedProps(pathname, search));
       const live = await render(CategoryPage, categoryMetadata, publicProps(search, path));

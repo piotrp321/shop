@@ -113,8 +113,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Wszystkie trzy są Server Components ze wspólnym widokiem `CatalogListing`. HTML wszystkich trzech jest w cache ISR:
   `proxy.ts` przepisuje adres na wewnętrzną trasę ISR `app/listing-cache/[query]/...` (`src/catalog/listing-cache.ts`), której
   segment niesie wszystkie parametry adresu, więc wpis w Redisie cache ma klucz z adresu i każdego filtra, sortowania,
-  strony i frazy. Adres z parametrem, którego strona nie czyta (`utm_*`, `gclid`), renderuje się przy żądaniu bez
-  cache: nowy parametr listingu dopisz do `LISTING_PARAMS`. Przekierowanie nigdy nie trafia do wpisu, bo renderowane
+  strony i frazy. Adres z parametrem, którego strona nie czyta (`utm_*`, `gclid`, `q` na `/` i `/c/`), renderuje się przy
+  żądaniu bez cache: nowy parametr listingu dopisz do `LIST_PARAMS` albo `SEARCH_PARAMS`. Przekierowanie nigdy nie trafia do wpisu, bo renderowane
   dla wpisu ISR ma w Next.js podwójny `Location` (vercel/next.js#95913): `/?category=<id>` renderuje się przy żądaniu,
   a `/c/...` idzie do cache tylko dla ścieżki z bieżącego drzewa (`isCurrentCategoryAddress`; stary i nieznany adres
   przy żądaniu), a trasa cache kategorii rzuca błąd zamiast przekierować. Nie zmieniaj tego, dopóki E2E przekierowań

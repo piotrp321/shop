@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TREE } from "./fixtures";
-import { isCurrentCategoryAddress, LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath, readListingCacheQuery } from "./listing-cache";
+import { type isCurrentCategoryAddress, LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath, readListingCacheQuery } from "./listing-cache";
 
 const pathOf = (pathname: string, search = "") => listingCachePath(pathname, new URLSearchParams(search));
 
@@ -70,6 +70,13 @@ describe("the path of a listing in the HTML cache", () => {
     for (const search of ["utm_source=x", "page=2&gclid=abc", "q=buty&x=1", "empty=", "category=buty"]) {
       expect(pathOf("/szukaj", search)).toBeNull();
       expect(pathOf("/", search)).toBeNull();
+      expect(pathOf("/c/bieganie", search)).toBeNull();
+    }
+    // A list ignores the phrase and its category: each value would be another entry of the same HTML.
+    for (const search of ["q=buty", "kategoria=bieganie", "page=2&q=x"]) {
+      expect(pathOf("/", search)).toBeNull();
+      expect(pathOf("/c/bieganie", search)).toBeNull();
+      expect(pathOf("/szukaj", search)).not.toBeNull();
     }
     expect(pathOf("/", "page=2&_rsc=1x2y3")).not.toBeNull();
   });
@@ -84,11 +91,16 @@ describe("a category address in the HTML cache", () => {
   let reads: number;
   let tree: () => Response;
   const requests: Request[] = [];
+  // A fresh module per test: the paths of the tree live in it.
+  let isCurrent: typeof isCurrentCategoryAddress;
+  const treeOf = (categories: typeof TREE) => () => new Response(JSON.stringify(categories), { headers: { "Content-Type": "application/json" } });
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const LIFETIME = LISTING_HTML_REVALIDATE_SECONDS * 1000;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     reads = 0;
     requests.length = 0;
-    tree = () => new Response(JSON.stringify(TREE), { headers: { "Content-Type": "application/json" } });
+    tree = treeOf(TREE);
     vi.stubEnv("API_CATALOG_URL", "http://catalog.test");
     vi.stubGlobal(
       "fetch",
@@ -99,6 +111,8 @@ describe("a category address in the HTML cache", () => {
       }),
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.resetModules();
+    ({ isCurrentCategoryAddress: isCurrent } = await import("./listing-cache"));
   });
 
   afterEach(() => {
@@ -107,43 +121,54 @@ describe("a category address in the HTML cache", () => {
     vi.restoreAllMocks();
   });
 
-  // Each test starts past the lifetime of whatever an earlier one read.
-  let clock = 1_000_000;
-  const later = () => (clock += 100_000);
-
   it("is cached only for a path of the current tree, matched slug by slug like the page", async () => {
-    const now = later();
-    expect(await isCurrentCategoryAddress("/c/bieganie", now)).toBe(true);
-    expect(await isCurrentCategoryAddress("/c/bieganie/buty/trailowe", now)).toBe(true);
-    expect(await isCurrentCategoryAddress("/c/rower/kaski", now)).toBe(true);
+    expect(await isCurrent("/c/bieganie", 0)).toBe(true);
+    expect(await isCurrent("/c/bieganie/buty/trailowe", 0)).toBe(true);
+    expect(await isCurrent("/c/rower/kaski", 0)).toBe(true);
     // An old address (a redirect), an unknown one (404) and a slug in another case render on the request.
     for (const pathname of ["/c/bieganie/kaski", "/c/biegi", "/c/Bieganie", "/c/buty", "/c/bieganie/buty/trailowe/x", "/c/", "/szukaj"]) {
-      expect(await isCurrentCategoryAddress(pathname, now)).toBe(false);
+      expect(await isCurrent(pathname, 0)).toBe(false);
     }
     expect(reads).toBe(1);
   });
 
+  it("reads the tree once for the requests that come before the first read ends", async () => {
+    expect(await Promise.all([isCurrent("/c/bieganie", 0), isCurrent("/c/rower", 0), isCurrent("/c/biegi", 0)])).toEqual([true, true, false]);
+    expect(reads).toBe(1);
+  });
+
   it("reads the tree again after the lifetime of a listing entry, so a renamed category reaches its redirect", async () => {
-    const now = later();
-    expect(await isCurrentCategoryAddress("/c/rower", now)).toBe(true);
-    tree = () => new Response(JSON.stringify(TREE.filter((category) => category.slug !== "rower")), { headers: { "Content-Type": "application/json" } });
-    expect(await isCurrentCategoryAddress("/c/rower", now + LISTING_HTML_REVALIDATE_SECONDS * 1000 - 1)).toBe(true);
-    expect(await isCurrentCategoryAddress("/c/rower", now + LISTING_HTML_REVALIDATE_SECONDS * 1000)).toBe(false);
+    expect(await isCurrent("/c/rower", 0)).toBe(true);
+    tree = treeOf(TREE.filter((category) => category.slug !== "rower"));
+    expect(await isCurrent("/c/rower", LIFETIME - 1)).toBe(true);
+    // The request that starts the next read, and those during it, answer from the last tree instead of waiting for the API.
+    expect(await isCurrent("/c/rower", LIFETIME)).toBe(true);
+    await settled();
+    expect(await isCurrent("/c/rower", LIFETIME + 1)).toBe(false);
     expect(reads).toBe(2);
   });
 
   it("renders every category address on the request for the same time when the tree cannot be read", async () => {
-    const now = later();
     tree = () => new Response("unavailable", { status: 503 });
-    expect(await isCurrentCategoryAddress("/c/bieganie", now)).toBe(false);
-    tree = () => new Response(JSON.stringify(TREE), { headers: { "Content-Type": "application/json" } });
-    expect(await isCurrentCategoryAddress("/c/bieganie", now + 1)).toBe(false);
-    expect(await isCurrentCategoryAddress("/c/bieganie", now + LISTING_HTML_REVALIDATE_SECONDS * 1000)).toBe(true);
+    expect(await isCurrent("/c/bieganie", 0)).toBe(false);
+    tree = treeOf(TREE);
+    expect(await isCurrent("/c/bieganie", LIFETIME - 1)).toBe(false);
+    await isCurrent("/c/bieganie", LIFETIME);
+    await settled();
+    expect(await isCurrent("/c/bieganie", LIFETIME + 1)).toBe(true);
     expect(reads).toBe(2);
   });
 
+  it("drops the last tree when a later read fails", async () => {
+    expect(await isCurrent("/c/bieganie", 0)).toBe(true);
+    tree = () => new Response("unavailable", { status: 503 });
+    await isCurrent("/c/bieganie", LIFETIME);
+    await settled();
+    expect(await isCurrent("/c/bieganie", LIFETIME + 1)).toBe(false);
+  });
+
   it("keeps the tree read out of the Next.js data cache", async () => {
-    await isCurrentCategoryAddress("/c/bieganie", later());
+    await isCurrent("/c/bieganie", 0);
     const request = requests[0]!;
     expect(new URL(request.url).href).toBe("http://catalog.test/api/v1/categories");
     expect(request.cache).toBe("no-store");

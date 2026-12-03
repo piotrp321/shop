@@ -25,12 +25,14 @@ export const LISTING_HTML_REVALIDATE_SECONDS = 4;
 const RSC_PARAM = "_rsc";
 
 /**
- * The parameters of a listing (`readListingState`). An address with any other one (`utm_*`, `gclid`, `fbclid`, a random
- * one) renders on the request as before and is not cached: each such address would be an entry of its own in the cache
- * Redis, pushing out the product pages, and a field more in its tags hash. So does the old `/?category=<id>`, a redirect:
- * Next.js sends the `Location` of a redirect rendered for an ISR entry twice.
+ * The parameters a listing reads (`readListingState`): `/` and `/c/<path>` read the list ones, `/szukaj` also the phrase
+ * and its category. An address with any other one (`utm_*`, `gclid`, `fbclid`, a random one, or `q` on a list, which it
+ * ignores) renders on the request as before and is not cached: each such address would be an entry of its own in the
+ * cache Redis, pushing out the product pages, and a field more in its tags hash. So does the old `/?category=<id>`, a
+ * redirect: Next.js sends the `Location` of a redirect rendered for an ISR entry twice.
  */
-const LISTING_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "page", "q", "kategoria"]);
+const LIST_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "page"]);
+const SEARCH_PARAMS = new Set([...LIST_PARAMS, "q", "kategoria"]);
 
 /**
  * The internal path of a listing address, or `null` for any other address and for a listing with a parameter it does
@@ -42,7 +44,8 @@ export function listingCachePath(pathname: string, searchParams: URLSearchParams
   const isListing = pathname === "/" || pathname === "/szukaj" || categorySlugs(pathname) !== null;
   if (!isListing) return null;
   const params = [...searchParams].filter(([name]) => name !== RSC_PARAM);
-  if (params.some(([name]) => !LISTING_PARAMS.has(name))) return null;
+  const read = pathname === "/szukaj" ? SEARCH_PARAMS : LIST_PARAMS;
+  if (params.some(([name]) => !read.has(name))) return null;
   const entries = params.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // `q` keeps the segment from being empty for an address without parameters.
   const segment = `q${Buffer.from(new URLSearchParams(entries).toString()).toString("base64url")}`;
@@ -76,24 +79,34 @@ function categoryPaths(categories: CategoryNode[], parent = "", into = new Set<s
   return into;
 }
 
-let currentPaths: { readAt: number; paths: Promise<Set<string> | null> } | null = null;
+/** The paths of the last read, and the read that replaces them once it ends. */
+let currentPaths: { readAt: number; paths: Set<string> | null } | null = null;
+let pendingRead: Promise<Set<string> | null> | null = null;
 
 /**
  * Whether a category address leads to a category of the current tree, so its listing may go to the HTML cache. An old
  * address of a renamed category is a redirect, and Next.js sends the `Location` of a redirect rendered for an ISR entry
  * twice (vercel/next.js#95913): such an address, like an unknown one, renders on the request. The proxy asks this for
  * every category address, so the process keeps the paths of the tree for the lifetime of a listing entry: a renamed
- * category reaches the redirect within that time, and before it the cached route refuses the old path
- * (`app/listing-cache/[query]/c/[...path]`). The tree is read through Varnish, outside the Next.js data cache; a
- * failed read is `false` for the same time, so the address renders on the request as before.
+ * category reaches the redirect within that time (plus the read of the next tree), and before it the cached route
+ * refuses the old path (`app/listing-cache/[query]/c/[...path]`). The tree is read through Varnish, outside the Next.js
+ * data cache. Only the first request waits for a read: later ones answer from the last paths while the next read runs,
+ * so a slow API does not hold the cached listings. A failed read is `false` for the same time, so the address renders
+ * on the request as before.
  */
 export async function isCurrentCategoryAddress(pathname: string, now = Date.now()): Promise<boolean> {
   const slugs = categorySlugs(pathname);
   if (slugs === null) return false;
-  if (currentPaths === null || now - currentPaths.readAt >= LISTING_HTML_REVALIDATE_SECONDS * 1000) {
-    currentPaths = { readAt: now, paths: readCategoryPaths() };
+  if (pendingRead === null && (currentPaths === null || now - currentPaths.readAt >= LISTING_HTML_REVALIDATE_SECONDS * 1000)) {
+    const read = readCategoryPaths();
+    pendingRead = read;
+    void read.then((paths) => {
+      currentPaths = { readAt: now, paths };
+      pendingRead = null;
+    });
   }
-  return (await currentPaths.paths)?.has(slugs.join("/")) ?? false;
+  const paths = currentPaths === null ? await pendingRead : currentPaths.paths;
+  return paths?.has(slugs.join("/")) ?? false;
 }
 
 async function readCategoryPaths(): Promise<Set<string> | null> {

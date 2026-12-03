@@ -440,12 +440,13 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 
 ### Cache HTML listingów
 
-- `proxy.ts` przepisuje `/`, `/szukaj` i `/c/<ścieżka>` na wewnętrzną trasę `/listing-cache/q<parametry>[/szukaj|/c/<ścieżka>]` (`src/catalog/listing-cache.ts`). Adres z parametrem, którego strony listingu nie czytają
-  (`utm_*`, `gclid`, dowolny inny), nie jest przepisywany i renderuje się przy żądaniu bez cache, żeby takie adresy
+- `proxy.ts` przepisuje `/`, `/szukaj` i `/c/<ścieżka>` na wewnętrzną trasę `/listing-cache/q<parametry>[/szukaj|/c/<ścieżka>]` (`src/catalog/listing-cache.ts`). Adres z parametrem, którego jego strona nie czyta
+  (`utm_*`, `gclid`, dowolny inny, a na `/` i `/c/` także `q` i `kategoria`), nie jest przepisywany i renderuje się przy żądaniu bez cache, żeby takie adresy
   nie zapełniały Redisa cache; tak samo stary adres `/?category=<id>`. Next.js (16.4–16.6) wysyła nagłówek `Location`
   przekierowania renderowanego dla wpisu ISR dwa razy (vercel/next.js#95913), więc przekierowanie nigdy nie trafia do
   wpisu: proxy przepisuje adres kategorii tylko wtedy, gdy ścieżka slugów jest w bieżącym drzewie, które proces trzyma
-  w pamięci tyle, ile żyje wpis listingu (4 s; odczyt przez Varnisha, poza data cache Next). Stary adres przemianowanej
+  w pamięci tyle, ile żyje wpis listingu (4 s; odczyt przez Varnisha, poza data cache Next; na pierwszy odczyt czeka
+  tylko pierwsze żądanie procesu, kolejne w czasie odświeżania odpowiadają z poprzedniego drzewa). Stary adres przemianowanej
   kategorii (przekierowanie 308) i nieznany (404) renderują się przy żądaniu jak dotąd, a po błędzie odczytu drzewa
   każdy adres kategorii przez te same 4 s. Trasa wewnętrzna kategorii sprawdza ścieżkę w drzewie swojego renderu
   i dla ścieżki, której w nim nie ma (kategoria przemianowana po odczycie drzewa w proxy), rzuca błąd zamiast
