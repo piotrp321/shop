@@ -93,8 +93,13 @@ serwera” i „Smoke test i check”).
   i `load LOAD_OUT=<katalog poza repo>`. `measure` mierzy ścieżkę katalogu wdrożonego sklepu z Joba w klastrze (GET,
   `load/baseline.py`; sklep może zostać zamknięty): agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację
   i host; niczego nie zmienia w danych, konfiguracji ani limitach poza zapisami etapu `shop` (spoza domyślnych), po którym
-  osobny Job z obrazem API sprawdza W13 bez zapisu danych (`demo-data:verify` i `app:messaging:check`; naruszenie albo
-  sprawdzenie, które nie przeszło, to kod 1, nie wynik), a Joby i ConfigMapy usuwa po sobie. Etap `k6` przyjmuje tylko
+  osobny Job z obrazem API sprawdza W13 (`demo-data:verify --scoped`, czyli tylko to, co zmienił przebieg, i
+  `app:messaging:check`; naruszenie albo sprawdzenie, które nie przeszło, to kod 1, nie wynik). Job W13 zapisuje wyłącznie
+  jeden wiersz `demo_data_verification` (zapis weryfikacji), a czyta tabele historii zamówień, płatności, rezerwacji
+  i stanów sekwencyjnie (ok. 10 GB na profilu `server`, bo czasy zmian nie mają indeksów); pytanie o zgodę (`measure`
+  etapu `w13` bez pomiaru) podaje oba fakty. Zawężone sprawdzenie opiera się
+  na zapisie pełnej weryfikacji i bez niego odmawia: przed pierwszym przebiegiem okna i po jego końcu uruchom pełną
+  (`MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profil> MEASURE_W13_WAIT=0`, zgoda jak dla każdego pomiaru), a Joby i ConfigMapy usuwa po sobie. Etap `k6` przyjmuje tylko
   scenariusze odczytu (`home`, `category`, `product`, `search`; walidacja przed utworzeniem czegokolwiek), wynik jest
   kompletny dopiero z markerem `##DONE`, bez `##FAILED` i z całym wynikiem każdego zamówionego etapu (wyniki pochodzą z całego
   logu Joba skopiowanego z poda; `kubectl logs` po rotacji kubeleta ma tylko koniec logu i jest jedynie awaryjny), a `run-parameters.txt` zapisuje rewizję, skróty narzędzi, obrazy, zmienne i seed.

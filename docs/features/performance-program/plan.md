@@ -67,9 +67,12 @@ scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
 | `soak` | W14: 2 h przy 70% przepustowości z zapisami |
 
 Dowodem utrzymania tempa jest `dropped_iterations == 0`; progi W1–W7 są `thresholds` k6 według tagów. Poprawność
-(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify` (zamówienia i stany) i `app:messaging:check`
-(`failed`); zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności jednego zamówienia) nie
-sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
+(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify --scoped` (zamówienia i stany tylko z danych,
+które zmienił przebieg, na podstawie zapisu pełnej weryfikacji stanu początkowego; bez zapisu odmawia; zmiany znajduje po
+czasach wierszy bez indeksów, więc czyta sekwencyjnie ok. 10 GB tabel na profilu `server`) i
+`app:messaging:check` (`failed`). Pełną weryfikację (`MEASURE_STAGES=w13`) robi się przed pierwszym przebiegiem okna
+pomiarowego i po jego końcu; zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności
+jednego zamówienia) nie sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
 PostgreSQL i Elasticsearcha, używany tylko wtedy, gdy porównanie go wymaga; przebieg nie wymaga przywracania danych.
 Zapisy podnoszą cenę o 1 gr (nigdy poniżej ceny z początku, więc najniższa cena z 30 dni się nie zmienia) i przyjmują
 stan, bez wariantów z rezerwacją.

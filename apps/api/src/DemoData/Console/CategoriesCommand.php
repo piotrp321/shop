@@ -6,6 +6,7 @@ namespace App\DemoData\Console;
 
 use App\DemoData\Catalog\CatalogLoader;
 use App\DemoData\Profile\RunContextFactory;
+use App\DemoData\Verify\VerifiedState;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Attribute\Option;
 use Symfony\Component\Console\Command\Command;
@@ -13,7 +14,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
  * Step 1a of the generator: the categories of the tail (the departments of the seed catalog are reused). Written once
- * before the parts of the products. Adds rows only, so running it again changes nothing.
+ * before the parts of the products. Adds rows only, so running it again changes nothing but the record of
+ * demo-data:verify, which it forgets (VerifiedState).
  * Exit codes: 0 done, 1 refused (bad option) or failed.
  */
 #[AsCommand(name: 'demo-data:categories', description: 'Writes the categories of the generated catalog (step 1, run once before demo-data:products).')]
@@ -22,6 +24,7 @@ final readonly class CategoriesCommand
     public function __construct(
         private RunContextFactory $contexts,
         private CatalogLoader $loader,
+        private VerifiedState $verified,
     ) {
     }
 
@@ -44,6 +47,8 @@ final readonly class CategoriesCommand
             return Command::FAILURE;
         }
 
+        // The first step after the reset of the data: what demo-data:verify verified is gone (the generated data postdates no record).
+        $this->verified->forget();
         $report = $this->loader->prepareCategories($context);
         $io->success(\sprintf('categories: %d written, %d already there', $report['created'], $report['existing']));
 
