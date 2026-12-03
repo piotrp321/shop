@@ -9,6 +9,8 @@ import { LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath
 import Home, { generateMetadata as homeMetadata } from "../page";
 import SearchPage, { generateMetadata as searchMetadata } from "../szukaj/page";
 import SearchSlot from "../@search/szukaj/page";
+import CategoryPage, { generateMetadata as categoryMetadata } from "../c/[...path]/page";
+import * as cachedCategory from "./[query]/c/[...path]/page";
 import * as cachedHome from "./[query]/page";
 import * as cachedSearch from "./[query]/szukaj/page";
 import * as cachedSearchSlot from "../@search/listing-cache/[query]/szukaj/page";
@@ -80,10 +82,28 @@ describe("a listing rendered for the HTML cache", () => {
     }
   });
 
+  // The same reads; how many of them is in app/page.requests.test.tsx, where `cache` keeps them within one request.
+  it("is the category page of the same path and parameters", async () => {
+    for (const [pathname, search] of [["/c/bieganie", ""], ["/c/bieganie/buty", FILTERS], ["/c/rower/kaski", "sort=nazwa&page=2"]] as const) {
+      const path = pathname.slice(3).split("/");
+      const cached = await render(cachedCategory.default, cachedCategory.generateMetadata, cachedProps(pathname, search));
+      const live = await render(CategoryPage, categoryMetadata, publicProps(search, path));
+      expect({ ...cached, requested: new Set(cached.requested) }).toEqual({ ...live, requested: new Set(live.requested) });
+    }
+  });
+
+  // A category renamed after the proxy read its tree: the public page would redirect, and Next.js would keep that
+  // redirect in the entry with a doubled `Location` (vercel/next.js#95913). An error is never kept in an entry.
+  it("refuses a category path that is not in the tree of the render instead of keeping its redirect", async () => {
+    await expect(cachedCategory.default(cachedProps("/c/bieganie/kaski", ""))).rejects.toThrow("not in the current tree");
+    await expect(cachedCategory.generateMetadata(cachedProps("/c/bieganie/kaski", ""))).rejects.toThrow("not in the current tree");
+    expect(requested.some((path) => path.includes("redirect"))).toBe(false);
+  });
+
   // `force-static` makes cookies() and headers() empty, so no entry shared by every visitor holds anything of one of them;
   // the revalidation bounds the age of the HTML (W16).
   it("is static, the same for every visitor, and kept for the lifetime of a listing", () => {
-    for (const route of [cachedHome, cachedSearch]) {
+    for (const route of [cachedHome, cachedSearch, cachedCategory]) {
       expect(route.dynamic).toBe("force-static");
       expect(route.revalidate).toBe(LISTING_HTML_REVALIDATE_SECONDS);
     }
