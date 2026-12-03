@@ -74,18 +74,23 @@ final class ListingRequestTest extends TestCase
 
     /**
      * The facets and the price range of a listing without a phrase are the same requests for every page and sort of its
-     * category, so the second listing takes them from the request cache of Elasticsearch: the facet search of size 0
+     * category, so the second listing takes them from the request cache of Elasticsearch: the facet searches of size 0
      * by default, the two price searches of size 1 because the listing asks for it. The page is searched again.
      */
     public function testTheFacetsAndThePriceRangeOfAListingAreAnsweredFromTheRequestCache(): void
     {
-        $criteria = new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
-        $this->search($this->recording())->search($criteria);
+        $this->search($this->recording())->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
         $hits = $this->requestCacheHits();
+        $http = $this->recording();
 
-        $this->search($this->recording())->search(new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $this->search($http)->search(new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
 
-        self::assertSame(3, $this->requestCacheHits() - $hits);
+        [$searches] = $http->multiSearches();
+        $facets = \count(array_filter($searches, static fn (array $search): bool => 0 === ($search['size'] ?? null)));
+        $prices = \count(array_filter($searches, static fn (array $search): bool => 1 === ($search['size'] ?? null)));
+        self::assertGreaterThan(0, $facets);
+        self::assertSame(2, $prices);
+        self::assertSame($facets + $prices, $this->requestCacheHits() - $hits);
     }
 
     public function testAListingWithAPhraseMatchesTheTextOnce(): void
