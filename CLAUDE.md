@@ -105,8 +105,9 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
 
 - **Autonomia.** Sesja sama analizuje, projektuje, implementuje, testuje, weryfikuje i doprowadza PR do zielonego CI.
   Właściciela pyta tylko o decyzję produktową albo biznesową, istotną decyzję architektury (agregaty, value objecty,
-  granice modułów, persystencja, nowa zależność, zmiana zasady albo specyfikacji) i zmianę przyjętych wymagań. Pytania
-  zbiera razem, każde z rekomendacją, i dalej robi to, co od odpowiedzi nie zależy.
+  granice modułów, persystencja, nowa zależność, zmiana zasady albo specyfikacji) i zmianę przyjętych wymagań; drobne
+  decyzje implementacyjne i UX, które nie zmieniają istotnych wymagań produktowych, podejmuje sama. Pytania zbiera
+  razem, każde z rekomendacją, i dalej robi to, co od odpowiedzi nie zależy.
 - **Dokumenty proporcjonalnie.** Drobna poprawka nie potrzebuje dokumentu. Większa funkcja ma jedną specyfikację
   w `docs/features/<funkcja>/` ze sprawdzalnymi wymaganiami. Zmiana złożona albo ryzykowna zaczyna się od skilla
   `design`; plan powstaje, gdy praca rozkłada się na kilka PR-ów. Decyzja podjęta w rozmowie trafia do specyfikacji,
@@ -124,32 +125,31 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
     `store-sentry`. Panel: `admin-patterns` (listy, formularze, okna i ich testy), `admin-runtime` (konfiguracja,
     obraz produkcyjny, Sentry).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
-  zepsute. Konfigurację i infrastrukturę weryfikują komendy. Skrypty, komendy i cele Makefile sprawdzamy także na
-  ścieżce błędu (brak pliku, błąd narzędzia, niedziałająca usługa, brak zależności) i pokazujemy wynik obu ścieżek,
-  a zadania ustawiające reguły (lint, Deptrac, CORS i podobne) także na próbach obejścia. Testy na usługach stosu
-  trafiają do CI w tym samym PR co kod, razem z uruchomieniem usług, których potrzebują.
+  zepsute. Zakres jest proporcjonalny do ryzyka: przypadek ma jeden test, wspólny mechanizm testuje się raz, a test
+  redundantny albo szczegółu implementacji wolno usunąć (skill `testing`). Konfigurację i infrastrukturę weryfikują
+  komendy. Testy na usługach stosu trafiają do CI w tym samym PR co kod, razem z uruchomieniem ich usług.
 - **Przegląd.** Nietrywialna zmiana przechodzi jeden niezależny przegląd całości w świeżym kontekście: natywne
   `/code-review` na `develop...<gałąź>` na poziomie `medium`, przy zmianie ryzykownej `high`. Zmianę w płatnościach,
   zamówieniach, stanach, uprawnieniach, współbieżności i operacjach na danych oraz większą zmianę interfejsu
-  sprawdza dodatkowo agent `verifier` (skille `qa` i `ui`). Znalezisko najpierw weryfikujesz; potwierdzoną konkretną
-  ścieżkę błędu naprawiasz niezależnie od etykiety wagi, szukasz tej samej wady w całym kodzie (`git grep`)
-  i testujesz granicę klasy, nie przykład. Prośba o tempo albo oszczędzanie limitów zmienia model, effort
-  i równoległość; nie zwalnia z przeglądu, z weryfikacji na działającej aplikacji ani z testu przed kodem.
+  sprawdza dodatkowo agent `verifier` (skille `qa` i `ui`). Znalezisko najpierw weryfikujesz. Potwierdzone naruszenie
+  gwarancji (pieniądze, zamówienia, stany, dane, uprawnienia, bezpieczeństwo, dostępność) naprawiasz niezależnie od
+  etykiety wagi, w tej zmianie i w całej klasie (`git grep`): raz, we wspólnym mechanizmie, z testem granicy klasy.
+  Niedogodność interfejsu naprawiasz najprostszym bezpiecznym zachowaniem (istniejący stan błędu, ponowne wczytanie,
+  blokada do odpowiedzi), bez nowego stanu. Sesja nie odracza sama potwierdzonego błędu ani istotnego ryzyka
+  wydajności; uzasadniony powód, by czegoś nie naprawiać, podaje właścicielowi jednym zdaniem. Prośba o tempo zmienia
+  model, effort i równoległość; nie zwalnia z przeglądu, weryfikacji na działającej aplikacji ani testu przed kodem.
 - **Kiedy praca jest skończona.** Każde wymaganie jest sprawdzone; `make check` i testy zmienianych aplikacji
   przechodzą (pokaż wynik, nie deklaruj); zmiana zachowania jest sprawdzona na działającej aplikacji w zakresie
-  proporcjonalnym do ryzyka (skill `qa`); przegląd nie zostawił potwierdzonego błędu; istotne założenie wydajności jest zweryfikowane; `quick` PR-a jest zielone.
-  Do `develop` nie biegną w CI testy integracyjne, funkcjonalne ani E2E, więc sesja uruchamia je lokalnie dla
-  zmienianego obszaru (skill `testing`) i opis PR podaje, co uruchomiono i z jakim wynikiem; pełne CI sprawdza dopiero
-  kandydat do `main`.
-- **Bez samodzielnych odroczeń.** Sesja nie odracza sama potwierdzonego błędu ani nierozstrzygniętego istotnego
-  ryzyka wydajności, także na prośbę o tempo. Uzasadniony powód, by czegoś nie naprawiać, podaje właścicielowi jednym
-  zdaniem w opisie PR i w wiadomości.
-- **Istniejące narzędzia najpierw.** Przed nowym skryptem, narzędziem albo mechanizmem sprawdź, czy projekt, używana
-  technologia albo Claude Code już go nie ma. Dotyczy zwłaszcza pomiarów, testów, telemetrii, infrastruktury i samego
-  sposobu pracy agentów: bez własnego schedulera, orkiestratora, frameworka ani hooków.
+  proporcjonalnym do ryzyka (skill `qa`); przegląd nie zostawił potwierdzonego błędu; istotne założenie wydajności
+  jest zweryfikowane; `quick` PR-a jest zielone. Do `develop` nie biegną w CI testy integracyjne, funkcjonalne ani
+  E2E, więc sesja uruchamia je lokalnie dla zmienianego obszaru i opis PR podaje wynik.
 - **Prostota.** Najprostsze rozwiązanie spełniające rzeczywiste wymagania, także jakościowe (bezpieczeństwo,
-  spójność danych, idempotencja, niezawodność) i skali. Bez refaktoryzacji kodu niezwiązanego z zadaniem; `/simplify`
-  wtedy, gdy zmiana jest duża albo przegląd wskazał powtórzenia.
+  spójność danych, idempotencja, niezawodność, dostępność) i skali. Przed każdą zmianą rozważ, czy da się usunąć
+  mechanizm, uprościć zachowanie albo użyć natywnej możliwości technologii, projektu albo Claude Code (sprawdzonej
+  w dokumentacji używanej wersji); to samo dotyczy pracy agentów: bez własnego schedulera, orkiestratora, frameworka
+  ani hooków. Uproszczenie zachowania i usunięcie zbędnego kodu jest pełnoprawną naprawą błędu, jeśli gwarancje
+  zostają. Klocek techniczny (parser błędu, kursor, zegar, walidator) istnieje raz: kopię zastępujesz wspólnym kodem
+  w tej samej zmianie. Poza tym bez refaktoryzacji kodu niezwiązanego z zadaniem; `/simplify`, gdy zmiana jest duża.
 - **Subagenci i modele.** Subagenta używa sesja, gdy daje to konkretną korzyść: obszerne wyjście (testy, logi,
   szerokie szukanie, dokumentacja), niezależna weryfikacja, praca równoległa bez wspólnych plików w osobnym worktree
   z własnym stosem (osobny `.env` worktree, patrz „Środowisko”), praca rutynowa na tańszym modelu. Nie przy zadaniach
@@ -238,13 +238,12 @@ Obowiązuje autora i reviewera, w części, której dotyczy zmiana:
   handler, zapytanie, indeks, klucz kursora). Przypadki wyszukuje się w kodzie (`git grep` miejsc, które porównują
   albo liczą klucz z tego tekstu), nie z pamięci.
 - **Klawiatura, focus, etykiety:** każda kontrolka działa z klawiatury i ma etykietę; po akcji (zapis, dialog, błąd)
-  focus trafia w sensowne miejsce; asynchroniczne statusy i błędy są w `aria-live`.
+  focus trafia według jednego wzorca na komunikat, pierwsze błędne pole albo nagłówek, nigdy na `body`;
+  asynchroniczne statusy i błędy są w `aria-live`.
 - **Stany:** loading, empty i error dla każdego zapytania; ekran 375 px.
-- **Przypadki brzegowe:** wartości puste i graniczne, limity, paginacja, współbieżna zmiana (także zmiana w trakcie
-  własnego żądania: formularz, który po odpowiedzi żądania (zapisu, ale też odczytu: „Odśwież”, ponowne wczytanie po
-  błędzie, odczyt stanu po zapisie) nadpisuje pola, ich stan bazowy albo nawiguje, w trakcie tego żądania blokuje pola
-  albo zachowuje zmiany wpisane w tym czasie; test wstrzymuje odpowiedź, zmienia pole i dopiero wtedy ją zwalnia);
-  brak, utrata i uszkodzenie danych wejściowych, powtórne uruchomienie.
+- **Przypadki brzegowe:** wartości puste i graniczne, limity, paginacja, współbieżna zmiana; brak, utrata
+  i uszkodzenie danych wejściowych, powtórne uruchomienie. Formularz blokuje pola na czas własnego żądania, którego
+  odpowiedź nadpisuje pola albo nawiguje: jednym wspólnym mechanizmem aplikacji, testowanym raz.
 
 ## Dokumentacja
 

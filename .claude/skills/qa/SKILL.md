@@ -54,8 +54,8 @@ Dla zmiany od poziomu „wymagania i pasujące ścieżki błędu” wzwyż:
    `CLAUDE.md`.
 3. Podejrzenie sprawdź próbą. Test, który padł, nie jest jeszcze błędem aplikacji: najpierw wyklucz błąd własnego
    skryptu (selektor, czas oczekiwania, stan po poprzednim kroku).
-4. Potwierdzone znalezisko: najpierw test regresji na najniższym poziomie, który je łapie, i który pada; potem
-   poprawka; potem `git grep` tej samej wady w pozostałym kodzie i test na granicy klasy, nie tylko na przykładzie.
+4. Potwierdzone znalezisko naprawiasz według głównego `CLAUDE.md` („Przegląd”); test regresji na najniższym
+   poziomie, który je łapie, najpierw pada.
 
 ## Ścieżki błędu, które tu uciekały
 
@@ -65,8 +65,9 @@ Dla zmiany od poziomu „wymagania i pasujące ścieżki błędu” wzwyż:
 - **Powtórne uruchomienie** na już zapisanym wyniku: komenda, migracja, import, generator, ponowione żądanie
   z `Idempotency-Key`, ponownie dostarczona wiadomość.
 - **Równoległość.** Dwa żądania z tym samym kluczem, dwie karty, podwójne kliknięcie, dwa polecenia operatora,
-  edycja formularza w trakcie zapisu albo odczytu, który nadpisuje pola. Wąskie okno wyścigu to zwykłe użycie; liczy
-  się naruszona gwarancja, nie rzadkość wyzwalacza.
+  edycja formularza w trakcie własnego żądania. Wąskie okno wyścigu to zwykłe użycie; liczy się naruszona gwarancja,
+  nie rzadkość wyzwalacza. W interfejsie po podwójnej awarii wystarcza, że użytkownik nie traci danych, nie
+  powtórzy nieświadomie operacji i ma drogę wyjścia.
 - **Skutek poza transakcją.** Płatność, e-mail, wiadomość w kolejce, zewnętrzne API przy ponowieniu, limicie czasu
   klienta i błędzie po wysłaniu. Sprawdź wywołania portu, nie tylko stan bazy.
 - **Zasada przekrojowa.** Wymaganie „dla każdego wyjścia albo miejsca danego rodzaju” sprawdź w każdym takim miejscu,
@@ -76,14 +77,11 @@ Dla zmiany od poziomu „wymagania i pasujące ścieżki błędu” wzwyż:
   ścieżka odczytu nie wczyta albo wczyta błędnie, a kontrola kończy się kodem 0, jest błędem.
 - **Odpowiedź błędna, ale 2xx.** Wynik niezgodny z kontraktem dla równoważnego wejścia (UUID wielkimi literami daje
   pustą listę), wartość zmieniona bez komunikatu (przycięta nazwa).
-- **Błąd wejścia.** Złe dane dają 4xx z polem naruszenia i komunikatem po polsku, nigdy 500; duplikat różniący się
-  wielkością liter; wartości z `apps/api/tests/Support/InputConformance/InputValues.php` pasujące do typu pola.
+- **Błąd wejścia.** Wartości z `apps/api/tests/Support/InputConformance/InputValues.php` pasujące do typu pola.
 - **Uprawnienia.** Rola bez dostępu jest zablokowana w API (status odpowiedzi `/api/v1/admin/...`), nie tylko przez
   ukrycie przycisku. Model ról, granice zaufania i klasy dziur z audytów: skill `security`.
 - **Awaria usługi.** Niedostępny Redis, Elasticsearch, RabbitMQ albo dostawca płatności w trakcie operacji: co widzi
   użytkownik i co zostaje zapisane.
-- **Zmiana reguły porównania albo normalizacji:** przypadki wynikają z różnicy starej i nowej reguły (główny
-  `CLAUDE.md`, „Lista jakości”).
 
 Etap demo: przestój przy wdrożeniu, niezgodność z poprzednią wersją i potrzeba odtworzenia danych demo nie są
 błędem, gdy zmiana opisuje sposób przejścia.
@@ -100,5 +98,4 @@ przed jego pracą i ma być pusty po niej. Każdą różnicę obejrzyj i cofnij,
 
 ## Wynik
 
-W opisie PR krótko: co sprawdzono na stosie i czym, co zostało niesprawdzone i dlaczego. Potwierdzony błąd jest
-naprawiony w tej zmianie; uzasadniony powód, by go nie naprawiać, idzie do właściciela jednym zdaniem.
+W opisie PR krótko: co sprawdzono na stosie i czym, co zostało niesprawdzone i dlaczego.

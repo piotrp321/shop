@@ -142,8 +142,8 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
   decyzję produktową, biznesową, istotną architektoniczną albo zmianę przyjętych wymagań; pytania zbiera razem,
   z rekomendacją, i dalej robi to, co od odpowiedzi nie zależy.
 - **Kiedy praca jest skończona.** Wymagania są sprawdzalne i sprawdzone; testy przechodzą; zmiana zachowania
-  przećwiczona na działającej aplikacji; nietrywialna zmiana przeszła niezależny przegląd całości; potwierdzona
-  konkretna ścieżka błędu jest naprawiona, a ta sama wada wyszukana w całym kodzie; istotne założenie wydajności jest
+  przećwiczona na działającej aplikacji; nietrywialna zmiana przeszła niezależny przegląd całości; potwierdzone
+  naruszenie gwarancji jest naprawione, a ta sama wada wyszukana w całym kodzie; istotne założenie wydajności jest
   zweryfikowane albo przyniesione właścicielowi; `quick` PR-a do `develop` jest zielone, a testy integracyjne,
   funkcjonalne i E2E zmienianego obszaru uruchomiono lokalnie i opis PR podaje wynik (pełne CI sprawdza dopiero
   kandydat do `main`, `docs/features/ci/spec.md`).
@@ -152,11 +152,11 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
 - **Dokumenty proporcjonalnie.** Proste zadanie bez dokumentu; większa funkcja z jednym dokumentem; złożona ze
   specyfikacją, planem przy pracy na kilka PR-ów i przeglądem projektu. Decyzja z rozmowy trafia do pliku od razu.
 - **Testy.** Test przed kodem dla logiki domeny i poprawek błędów; test ma realnie wykrywać naprawiany błąd; bez
-  dokumentowania przebiegu. Osłabiony albo wyłączony istniejący test bez podstawy w wymaganiach jest błędem.
-- **Istniejące narzędzia najpierw.** Przed nowym skryptem, narzędziem albo mechanizmem sprawdź, czy projekt albo
-  używana technologia już go nie ma. Dotyczy zwłaszcza pomiarów, testów, telemetrii i infrastruktury.
-- **Prostota.** Najprostsze rozwiązanie spełniające rzeczywiste wymagania, także jakościowe i skali. Bez
-  refaktoryzacji kodu niezwiązanego z zadaniem.
+  dokumentowania przebiegu. Zakres proporcjonalny do ryzyka: przypadek ma jeden test, a test redundantny wolno
+  usunąć; test osłabiony po to, żeby przeszła zmiana, jest błędem.
+- **Prostota.** Najprostsze rozwiązanie spełniające rzeczywiste wymagania, także jakościowe i skali: najpierw
+  usunięcie mechanizmu, uproszczenie zachowania albo natywna możliwość technologii. Bez refaktoryzacji kodu
+  niezwiązanego z zadaniem.
 - **Subagenci i modele.** Zasady z sekcji 4 i 5 w trzech zdaniach.
 - **Komunikacja.** Krótka wiadomość przy zdarzeniu (otwarty PR, wynik przeglądu, blokada, gotowe do merge'a); przed
   długą operacją przewidywana godzina końca; powiadomienie na telefon tylko przy gotowości do merge'a, potrzebnej
@@ -257,7 +257,7 @@ Modelu sesji nie zmienia się w trakcie (unieważnia cache). Żadnego własnego 
 | testy pisane ze skillem `testing` | błędy logiki; testy, które niczego nie sprawdzają | CI wykonuje |
 | `qa` na działającej aplikacji | ścieżki błędu, współbieżność, integracje | instrukcja |
 | `/code-review` całej zmiany | błędy widoczne dopiero w całości, złamane zasady `CLAUDE.md` | instrukcja |
-| zasada naprawy konkretnej ścieżki błędu | błędne odroczenia (10 z 29 ucieczek w ASH 1.0) | instrukcja, wyjątki widoczne w PR |
+| zasada naprawy naruszonej gwarancji | błędne odroczenia (10 z 29 ucieczek w ASH 1.0) | instrukcja, wyjątki widoczne w PR |
 | `perf` | założenia skali i wydajności | instrukcja; brak weryfikacji blokuje gotowość |
 | `verifier` | ślepe plamy autora przy zmianach ryzykownych | instrukcja |
 | bramka `github_trust.py`, model zagrożeń, sekrety, merge-override | wstrzyknięcie poleceń, nieuprawniony merge | platforma i narzędzie |
