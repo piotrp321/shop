@@ -592,7 +592,12 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   `make -C infra/k8s reindex`. Między wdrożeniem a przepięciem aliasu nowa wersja czyta indeks starej definicji: listing
   nie pokazuje poprawnych wyników ani faset, a zapis dokumentu nowej definicji do starego indeksu (`dynamic: strict`)
   jest trwale odrzucany, więc wiadomości reindeksacji z tego czasu trafiają do `failed`; do nowego indeksu trafiają przez
-  alias przebudowy. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze
+  alias przebudowy. Nawet gdy stary indeks obsługuje zapytania nowej wersji (np. nowe pole tylko z `unmapped_type`),
+  listing pokazuje ceny, dostępność i treść produktów z chwili wdrożenia aż do przepięcia aliasu, więc okno trwa tyle co
+  przebudowa (10 mln: ok. 7,3 h jednym procesem, krócej z `indexing-scale`). Mechanizm nie ma drogi bez tego okna:
+  przebudowa buduje definicję kodu, który ją uruchamia, więc nowej definicji nie da się zbudować przed wdrożeniem,
+  a wdrożenie niezgodne w trakcie przebudowy `setup` odrzuca. Koszyk i kasa liczą z bazy, więc okno nie dotyczy kwot
+  zamówień. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze
   sobą zgodne i nie muszą być. Wycofanie: revert zmiany na `main`, wdrożenie i znów `reindex` (ta sama procedura
   w drugą stronę). Działa, bo `setup` każdej wersji od M7 ostrzega zamiast odmawiać. Kroki są w runbooku.
 
@@ -612,7 +617,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 | Wybrana wartość osi bez wyników | lista pusta, wartość widoczna z liczbą 0, „Wyczyść filtry” |
 | Błąd jednej części `_msearch` (przejściowy albo trwały) | cała odpowiedź 503 albo 500, bez częściowych faset |
 | Więcej różnych tokenów w listingu niż rozmiar `terms` | dalsze wyszukiwania liczą grupę dokładnie, z regułami osi i wartości wybranych; nigdy ucięte fasety ani błąd |
-| Indeks starej definicji po wdrożeniu (M7) | `setup` ostrzega; do przebudowy listing niepoprawny, zapisy reindeksacji w `failed` |
+| Indeks starej definicji po wdrożeniu (M7) | `setup` ostrzega; do przebudowy listing niepoprawny albo ze stanem z chwili wdrożenia, zapisy reindeksacji w `failed` |
 | Produkt łamiący regułę modelu (ponad 2 opcje w wariancie, powtórzona krotka, U+001E/U+001F w osi albo wartości) | `SearchIndexError` z identyfikatorem produktu: przebudowa kończy się błędem, wiadomość reindeksacji w `failed` |
 | Zapis do aliasu przebudowy nieudany | przejściowo: wiadomość ponawiana, po wyczerpaniu prób w `failed`; trwale: wiadomość od razu w `failed` (jak błąd trwały pozycji głównej) |
 
