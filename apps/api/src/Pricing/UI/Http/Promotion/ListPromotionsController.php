@@ -8,6 +8,7 @@ use App\Pricing\Application\Query\InvalidPromotionCursor;
 use App\Pricing\Application\Query\ListPromotions;
 use App\Pricing\Application\Query\PromotionList;
 use App\Pricing\Domain\Promotion\PromotionStatus;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -47,10 +48,10 @@ final class ListPromotionsController
         ],
         responses: [
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: new Model(type: PromotionListResponse::class))),
-            new OA\Response(response: 400, description: 'Invalid query parameters or paging cursor (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not read promotions (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not read promotions (problem details).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(PromotionAttributes::MANAGE_PROMOTIONS)]

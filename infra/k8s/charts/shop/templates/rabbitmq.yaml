@@ -14,16 +14,11 @@ ports:
 volumeMounts:
   - name: data
     mountPath: /var/lib/rabbitmq
-# Ubuntu 26.04 (containerd/containerd#12886): the AppArmor profile of containerd denies signals between the processes of
-# an exec, so the probe below (gosu + the Erlang CLI) hangs until its timeout and the pod never becomes ready. Unconfined
-# until the fix of containerd reaches k3s; the other containers keep the default profile (test_workloads AppArmorTest).
-securityContext:
-  appArmorProfile:
-    type: Unconfined
+# A TCP probe of the AMQP listener, which the broker opens once it has booted. The Erlang CLI (rabbitmq-diagnostics) starts a
+# VM of its own: about 1 s of CPU a call, 0.3-0.4 of a core of the 8 vCPU at a probe every 5 s (the control run of 2026-12-03).
 readinessProbe:
-  exec:
-    # Runs as the server user: as root, an early probe on a fresh volume creates a root-owned .erlang.cookie.
-    command: ["gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "ping"]
+  tcpSocket:
+    port: amqp
   periodSeconds: 5
   timeoutSeconds: 10
   failureThreshold: 30

@@ -45,7 +45,7 @@ afterEach(() => {
 describe("createCacheHandlers", () => {
   it("connects nothing during the build: the build has no cache Redis", () => {
     const { create, createClient } = fakeClient();
-    const env = { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" };
+    const env = { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379", REDIS_CACHE_PASSWORD: "cache-password" };
     expect(createCacheHandlers({ env, phase: "phase-production-build", createClient })).toEqual([]);
     expect(create).not.toHaveBeenCalled();
   });
@@ -66,13 +66,32 @@ describe("createCacheHandlers", () => {
     expect(error).toHaveBeenCalledWith(expect.stringContaining("REDIS_CACHE_URL is not set"));
   });
 
+  it("without REDIS_CACHE_PASSWORD renders without a cache and says so: the cache Redis takes no command before AUTH", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { create, createClient } = fakeClient();
+    for (const password of [undefined, ""]) {
+      const env = { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379", REDIS_CACHE_PASSWORD: password };
+      expect(createCacheHandlers({ env, phase: "phase-production-server", createClient })).toEqual([]);
+    }
+    expect(create).not.toHaveBeenCalled();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("REDIS_CACHE_PASSWORD is not set"));
+  });
+
   it("in the production server keeps the cache in the cache Redis, failing fast while it is down", () => {
     const { client, createClient } = fakeClient();
-    const env = { NODE_ENV: "production", REDIS_URL: "redis://redis:6379", REDIS_CACHE_URL: "redis://redis-cache:6379" };
+    const env = {
+      NODE_ENV: "production",
+      REDIS_URL: "redis://redis:6379",
+      REDIS_PASSWORD: "sessions-password",
+      REDIS_CACHE_URL: "redis://redis-cache:6379",
+      REDIS_CACHE_PASSWORD: "cache-password",
+    };
     const handlers = createCacheHandlers({ env, phase: "phase-production-server", createClient });
     expect(handlers.map((handler) => handler.name)).toEqual(["redis-strings"]);
     expect(client.options).toMatchObject({
       url: "redis://redis-cache:6379",
+      // Its own password, apart from the address (never the password of the Redis of the sessions).
+      password: "cache-password",
       disableOfflineQueue: true,
       socket: { connectTimeout: CACHE_TIMEOUT_MS },
     });
@@ -83,7 +102,7 @@ describe("createCacheHandlers", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const info = vi.spyOn(console, "info").mockImplementation(() => {});
     const { client, createClient } = fakeClient();
-    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", buildId: "b", createClient });
+    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379", REDIS_CACHE_PASSWORD: "cache-password" }, phase: "phase-production-server", buildId: "b", createClient });
     client.emit("error", new Error("connect ECONNREFUSED"));
     client.emit("error", new Error("connect ECONNREFUSED"));
     expect(error).toHaveBeenCalledOnce();
@@ -97,7 +116,7 @@ describe("createCacheHandlers", () => {
   it("says when the server gives no build id: the entries of every build would share their keys", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const { createClient } = fakeClient();
-    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", createClient });
+    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379", REDIS_CACHE_PASSWORD: "cache-password" }, phase: "phase-production-server", createClient });
     expect(error).toHaveBeenCalledWith(expect.stringContaining("no build id"));
   });
 
@@ -105,7 +124,7 @@ describe("createCacheHandlers", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const { client, createClient } = fakeClient();
     client.connect.mockRejectedValueOnce(new Error("connect ECONNREFUSED"));
-    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379" }, phase: "phase-production-server", createClient });
+    createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://redis-cache:6379", REDIS_CACHE_PASSWORD: "cache-password" }, phase: "phase-production-server", createClient });
     await new Promise((resolve) => setImmediate(resolve));
     expect(client.connect).toHaveBeenCalledOnce();
   });
@@ -191,7 +210,7 @@ describe("revalidateSharedCache", () => {
 
   it("rejects when the cache Redis is down", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const handlers = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://127.0.0.1:1" }, phase: "phase-production-server", buildId: "b" });
+    const handlers = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: "redis://127.0.0.1:1", REDIS_CACHE_PASSWORD: "cache-password" }, phase: "phase-production-server", buildId: "b" });
 
     await expect(revalidateSharedCache(["catalog"], handlers)).rejects.toThrow();
   });
@@ -205,6 +224,7 @@ describe("revalidateSharedCache", () => {
       vi.spyOn(process, "cwd").mockReturnValue(dir);
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("REDIS_CACHE_URL", "redis://127.0.0.1:1");
+      vi.stubEnv("REDIS_CACHE_PASSWORD", "cache-password");
       delete (globalThis as Record<symbol, unknown>)[registry];
 
       await expect(revalidateSharedCache(["catalog"])).rejects.toThrow("build id");
@@ -220,7 +240,7 @@ describe("revalidateSharedCache", () => {
 describe("the handler while the cache Redis is down", () => {
   // A real client on a port where nothing listens: the reads fail at once (a miss: the page renders), the revalidation
   // fails loudly, so the log shows a revalidation that did not reach the shared cache.
-  const env = { NODE_ENV: "production", REDIS_CACHE_URL: "redis://127.0.0.1:1" };
+  const env = { NODE_ENV: "production", REDIS_CACHE_URL: "redis://127.0.0.1:1", REDIS_CACHE_PASSWORD: "cache-password" };
 
   it("fails a read within the timeout instead of waiting for the connection", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
@@ -273,7 +293,7 @@ describe("the handler while the cache Redis hangs", () => {
   async function connected(buildId?: string) {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(console, "info").mockImplementation(() => {});
-    const [handler] = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: url }, phase: "phase-production-server", buildId });
+    const [handler] = createCacheHandlers({ env: { NODE_ENV: "production", REDIS_CACHE_URL: url, REDIS_CACHE_PASSWORD: "cache-password" }, phase: "phase-production-server", buildId });
     await vi.waitFor(() => expect(console.info).toHaveBeenCalledWith("The cache Redis is connected."));
     hang = true;
     return handler;
@@ -297,6 +317,7 @@ describe("the handler while the cache Redis hangs", () => {
       vi.spyOn(process, "cwd").mockReturnValue(dir);
       vi.stubEnv("NODE_ENV", "production");
       vi.stubEnv("REDIS_CACHE_URL", url);
+      vi.stubEnv("REDIS_CACHE_PASSWORD", "cache-password");
       vi.spyOn(console, "info").mockImplementation(() => {});
       vi.spyOn(console, "error").mockImplementation(() => {});
       delete (globalThis as Record<symbol, unknown>)[registry];

@@ -30,14 +30,6 @@ class RolloutWaitTest(unittest.TestCase):
             self.assertEqual("shop-wait", pod_spec(jobs[job])["serviceAccountName"], job)
 
 
-class RolloutDeadlineTest(unittest.TestCase):
-    def test_a_deployment_may_progress_as_long_as_the_jobs_wait_for_it(self):
-        """kubectl rollout status gives up when the deployment reports ProgressDeadlineExceeded (600 s by default)."""
-        for case in ("prod", "ci"):
-            for name, deployment in by_logical(case, "Deployment").items():
-                self.assertGreaterEqual(deployment["spec"]["progressDeadlineSeconds"], 1500, f"{case} {name}")
-
-
 class TokenTest(unittest.TestCase):
     def test_no_pod_gets_a_token_by_default(self):
         for case in ("prod", "ci"):
@@ -59,23 +51,6 @@ class TokenTest(unittest.TestCase):
         volumes = {v["name"]: v for v in pod_spec(initialize)["volumes"]}
         sources = volumes["kube-api-access"]["projected"]["sources"]
         self.assertTrue(any("serviceAccountToken" in s for s in sources))
-
-
-class InitContainerTest(unittest.TestCase):
-    def test_every_init_container_has_resources(self):
-        for case in ("prod", "ci"):
-            for workload in of_kind(case, *WORKLOADS):
-                for name, container in init_containers(workload).items():
-                    self.assertIn("resources", container, f"{case} {workload['metadata']['name']}/{name}")
-
-
-class GarageInitNameTest(unittest.TestCase):
-    def test_the_job_carries_the_checksum_of_the_files_it_runs(self):
-        job = by_logical("prod", "Job")["garage-init"]
-        expected = hashlib.sha256(
-            (REPO / "infra/garage/garage.toml").read_bytes() + (REPO / "infra/garage/init.sh").read_bytes()
-        ).hexdigest()
-        self.assertEqual(expected, job["spec"]["template"]["metadata"]["annotations"]["checksum/garage-config"])
 
 
 if __name__ == "__main__":

@@ -42,11 +42,18 @@ services:
     image: redis:8.10.3
     # maxmemory with noeviction: a full Redis refuses writes and answers reads, no key (a session, a limiter) disappears. The same
     # arguments as the chart (infra/k8s/charts/shop/values.yaml, redis), checked by infra/k8s/tests/test_workloads.py.
-    command: ["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"]
+    # No command before AUTH: the password is REDIS_PASSWORD of .env.local, read by the shell of the container ($$: not
+    # interpolated by compose); exec gives the server to the entrypoint of the image, which runs it as the user redis.
+    # An empty password would start Redis without one, so the container stops instead. redis-cli reads the password
+    # from REDISCLI_AUTH and exits 0 on an error reply, so the healthcheck looks for PONG.
+    command: ["sh", "-c", ": \"$${REDIS_PASSWORD:?REDIS_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_PASSWORD\" --maxmemory 512mb --maxmemory-policy noeviction"]
+    env_file:
+      - path: ./.env.local
+        required: true
     volumes:
       - redis-data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s
       start_interval: 1s
       start_period: 30s
@@ -57,11 +64,15 @@ services:
   # docs/features/product-page/spec.md, "Cache ISR"). A cache only: allkeys-lru evicts the least recently used entries when
   # it is full, and nothing is written to disk. Never the Redis above: its keys must not be evicted. The same arguments as
   # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
+  # No command before AUTH, with a password of its own (REDIS_CACHE_PASSWORD of .env.local), started like the Redis above.
   redis-cache:
     image: redis:8.10.3
-    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    command: ["sh", "-c", ": \"$${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_CACHE_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru --save \"\" --appendonly no"]
+    env_file:
+      - path: ./.env.local
+        required: true
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s
       start_interval: 1s
       start_period: 30s
@@ -155,9 +166,11 @@ services:
       # STORE_CLIENT_SECRET comes from .env.local.
       ADMIN_URL: http://localhost:${ADMIN_PORT:-5173}
       STORE_URL: http://localhost:${STORE_PORT:-3000}
-      # The login flow of the panel at the import of the realm backoffice: browser-otp (password and TOTP for everyone) or,
-      # for tests only, browser (TOTP only for an account that has it set up); keycloak.backofficeOtp of the chart.
+      # TOTP of the panel at the import of the realm backoffice (keycloak.backofficeOtp of the chart): the login flow
+      # browser-otp (password and TOTP for everyone) or, for tests only, browser (TOTP only for an account that has it set
+      # up), and the OTP form of browser-otp: REQUIRED or, for tests only, DISABLED (no TOTP for anyone).
       BACKOFFICE_BROWSER_FLOW: ${BACKOFFICE_BROWSER_FLOW:-browser-otp}
+      BACKOFFICE_OTP_REQUIREMENT: ${BACKOFFICE_OTP_REQUIREMENT:-REQUIRED}
     # Maps our secret name to the one Keycloak expects.
     entrypoint:
       - /bin/bash

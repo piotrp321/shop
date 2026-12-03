@@ -106,6 +106,5 @@ class NoSourceMaps(unittest.TestCase):
         # The docstring of the module lists the checks of `basic` (its lines wrap).
         self.assertIn("source maps", " ".join(text.split('"""', 2)[1].split()))
 
-
 if __name__ == "__main__":
     unittest.main()

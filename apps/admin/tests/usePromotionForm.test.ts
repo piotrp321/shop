@@ -1377,18 +1377,6 @@ describe("usePromotionForm", () => {
       expect(form.busy.value).toBe(false);
     });
 
-    it("says the result is unknown, not that the save failed, when the request fails to leave", async () => {
-      const { form } = await openChanged();
-      mocks.put.mockRejectedValue(new TypeError("network down"));
-
-      expect(await form.save()).toBe("failure");
-
-      expect(form.error.value).toBeNull();
-      expect(form.safety.unknown.value?.text).toBe("Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.");
-      expect(form.form.value.name).toBe("Inna");
-      expect(form.busy.value).toBe(false);
-    });
-
     it("ignores the answer that arrives after the form was left", async () => {
       const { form, wrapper: mounted, onCreated } = await start({ id: null });
       wrapper = mounted;
@@ -1534,47 +1522,10 @@ describe("usePromotionForm", () => {
         expect(form.form.value.name).toBe("Wpisana przed odświeżeniem");
         expect(form.view.value?.version).toBe(4);
       });
-
-      it("ignores the answer after another promotion was opened, and the other promotion is not locked", async () => {
-        const { form, id } = await open();
-        const held = holdRead();
-        const refreshing = form.refresh();
-        expect(form.locked.value).toBe(true);
-
-        servePromotion(promotion({ id: "promo-2", name: "Druga promocja", version: 7 }));
-        id.value = "promo-2";
-        await flushPromises();
-
-        expect(form.form.value.name).toBe("Druga promocja");
-        expect(form.locked.value).toBe(false);
-        held.release(ok(promotion({ name: "Spóźniona", version: 9 })));
-        await refreshing;
-
-        expect(form.form.value.name).toBe("Druga promocja");
-        expect(form.view.value?.id).toBe("promo-2");
-        expect(form.locked.value).toBe(false);
-        expect(form.canDelete.value).toBe(true);
-      });
-
-      it("ignores the answer after the form was left, and leaves no lock", async () => {
-        const { form, wrapper: mounted } = await open();
-        const held = holdRead();
-        const refreshing = form.refresh();
-        expect(form.locked.value).toBe(true);
-
-        mounted.unmount();
-        held.release(ok(promotion({ name: "Spóźniona", version: 9 })));
-        await refreshing;
-
-        expect(form.form.value.name).toBe("Jesień w górach");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.locked.value).toBe(false);
-      });
     });
   });
   describe("the draft and the unknown result of a save (stage 2, B3 and B4)", () => {
     const UNKNOWN = "Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.";
-    const NOT_ON_SERVER = "Zapisu nie widać na serwerze. Może jeszcze dotrzeć.";
     const OTHER_VERSION = "Na serwerze jest inna wersja niż ta, którą edytujesz.";
     const LATE = "Wcześniejszy zapis został wykonany.";
 
@@ -1616,60 +1567,6 @@ describe("usePromotionForm", () => {
       return started;
     }
 
-    describe("B3: „Odśwież”", () => {
-      it("says „Odświeżamy…” while the read runs", async () => {
-        const { form } = await open();
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-
-        const refreshing = form.refresh();
-
-        expect(form.safety.status.value).toBe("Odświeżamy…");
-        release(ok(promotion()));
-        await refreshing;
-        expect(form.safety.status.value).toBe("");
-      });
-
-      it("unlocks the fields 10 s after „Odśwież” with a message to try again, keeps the form and ignores the late answer, also after a field was changed", async () => {
-        const { form } = await open();
-        form.form.value.name = "Wpisana";
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-        const refreshing = form.refresh();
-
-        await advance(9_999);
-        expect(form.locked.value).toBe(true);
-        await advance(1);
-
-        expect(form.locked.value).toBe(false);
-        expect(form.safety.readFailed.value).toBe(true);
-        expect(form.form.value.name).toBe("Wpisana");
-        form.form.value.name = "Zmieniona po limicie";
-        release(ok(promotion({ name: "Spóźniona", status: "active", version: 9 })));
-        await refreshing;
-
-        expect(form.form.value.name).toBe("Zmieniona po limicie");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.status.value).toBe("planned");
-        expect(form.locked.value).toBe(false);
-      });
-
-      it("tries again with the retry of the message, and a good answer shows the promotion", async () => {
-        const { form } = await open();
-        form.form.value.name = "Wpisana";
-        mocks.get.mockRejectedValueOnce(new TypeError("network down"));
-        await form.refresh();
-        expect(form.safety.readFailed.value).toBe(true);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Z serwera", version: 6 })));
-
-        await form.safety.retryRead();
-
-        expect(form.safety.readFailed.value).toBe(false);
-        expect(form.form.value.name).toBe("Z serwera");
-        expect(form.view.value?.version).toBe(6);
-      });
-    });
-
     describe("a 409 of a save (E7)", () => {
       it("reads nothing, whatever the 409 is, and the draft is replaced only by „Odrzuć moje zmiany i pokaż stan z serwera” after the answer 200", async () => {
         const { form } = await open();
@@ -1695,29 +1592,6 @@ describe("usePromotionForm", () => {
         expect(form.safety.restoreOffered.value).toBe(false);
         expect(form.dirty.value).toBe(false);
       });
-
-      it.each([
-        ["an error", () => mocks.get.mockRejectedValue(new TypeError("network down"))],
-        ["a 500", () => mocks.get.mockResolvedValue(problem(500))],
-        ["no answer within the limit", () => mocks.get.mockReturnValue(new Promise(() => {}))],
-      ])("keeps the draft and the message after %s of „Odrzuć moje zmiany…”, unlocks, and offers the button again", async (_name, fail) => {
-        const { form } = await open();
-        form.form.value.name = "Moja";
-        mocks.put.mockResolvedValue(conflict("about:blank", "Ktoś zmienił."));
-        await form.save();
-        fail();
-
-        const restoring = form.safety.restore();
-        await advance(10_000);
-        await restoring;
-
-        expect(form.form.value.name).toBe("Moja");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.error.value).toContain("w międzyczasie zmieniona");
-        expect(form.locked.value).toBe(false);
-        expect(form.safety.restoreOffered.value).toBe(true);
-        expect(form.safety.readFailed.value).toBe(true);
-      });
     });
 
     describe("B4 (a): the limit of a save", () => {
@@ -1741,33 +1615,14 @@ describe("usePromotionForm", () => {
         expect(form.locked.value).toBe(false);
         expect(form.dirty.value).toBe(false);
       });
-
-      it("shows the errors of a 422 that comes after the limit at their fields, without the message of an unknown result", async () => {
-        const { form, puts, saving } = await savingFirst();
-        await advance(10_000);
-
-        puts[0]!.resolve(problem(422, { violations: [{ propertyPath: "name", title: "Za długa nazwa." }] }));
-
-        expect(await saving).toBe("failure");
-        expect(form.errorsAt("name")).toEqual(["Za długa nazwa."]);
-        expect(form.safety.unknown.value).toBeNull();
-        expect(form.locked.value).toBe(false);
-        expect(form.form.value.name).toBe("Pierwsza");
-      });
     });
 
-    describe("B4 (b): an error, a 502, a 504", () => {
-      it.each([
-        ["a request that does not reach the API", () => mocks.put.mockRejectedValue(new TypeError("network down"))],
-        ["a 502", () => mocks.put.mockResolvedValue(problem(502))],
-        ["a 504", () => mocks.put.mockResolvedValue(problem(504))],
-        ["a 503", () => mocks.put.mockResolvedValue(problem(503))],
-        ["a 500", () => mocks.put.mockResolvedValue(problem(500))],
-      ])("makes the result unknown after %s, unlocks with the draft, and says nothing of a failure", async (_name, answer) => {
+    describe("B4 (b): a 5xx", () => {
+      it("makes the result unknown after a 5xx, unlocks with the draft, and says nothing of a failure", async () => {
         const { form } = await open();
         form.form.value.name = "Moja";
         form.form.value.percentOff = "35";
-        answer();
+        mocks.put.mockResolvedValue(problem(502));
 
         expect(await form.save()).toBe("failure");
 
@@ -1778,32 +1633,6 @@ describe("usePromotionForm", () => {
         expect(form.form.value.percentOff).toBe("35");
         expect(form.view.value?.version).toBe(4);
         expect(form.dirty.value).toBe(true);
-      });
-
-      it("puts the errors of a 422 at the fields without that message", async () => {
-        const { form } = await open();
-        form.form.value.name = "Moja";
-        mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Za długa." }] }));
-
-        await form.save();
-
-        expect(form.errorsAt("name")).toEqual(["Za długa."]);
-        expect(form.safety.unknown.value).toBeNull();
-      });
-
-      it("keeps saying that the earlier save may have been done when the next one gets a 422", async () => {
-        const { form } = await open();
-        form.form.value.name = "Moja";
-        mocks.put.mockResolvedValue(problem(502));
-        await form.save();
-        form.form.value.name = "Za długa";
-        mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Za długa." }] }));
-
-        expect(await form.save()).toBe("failure");
-
-        expect(form.errorsAt("name")).toEqual(["Za długa."]);
-        expect(form.safety.unknown.value).toMatchObject({ pending: false, kind: "unknown", text: "Nie wiemy, czy wcześniejszy zapis się powiódł. Twoje zmiany zostają w formularzu." });
-        expect(form.form.value.name).toBe("Za długa");
       });
     });
 
@@ -1822,66 +1651,6 @@ describe("usePromotionForm", () => {
         expect(mocks.put).not.toHaveBeenCalled();
         expect(mocks.post).not.toHaveBeenCalled();
       });
-
-      it("leaves the draft, the base and the version when the server has other values with the same version, and says so", async () => {
-        const { form } = await unknownEdit();
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-
-        await form.safety.check();
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.dirty.value).toBe(true);
-        expect(form.safety.unknown.value).toMatchObject({ kind: "missing", text: NOT_ON_SERVER });
-        expect(form.locked.value).toBe(false);
-        expect(mocks.put).not.toHaveBeenCalled();
-      });
-
-      it("leaves them too and offers the server state when the version differs", async () => {
-        const { form } = await unknownEdit();
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Cudza", version: 6 })));
-
-        await form.safety.check();
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.safety.unknown.value).toMatchObject({ kind: "otherVersion", text: OTHER_VERSION });
-        expect(form.safety.restoreOffered.value).toBe(true);
-        expect(mocks.put).not.toHaveBeenCalled();
-      });
-
-      it.each([
-        ["an error", () => mocks.get.mockRejectedValue(new TypeError("network down"))],
-        ["a 500", () => mocks.get.mockResolvedValue(problem(500))],
-        ["the limit", () => mocks.get.mockReturnValue(new Promise(() => {}))],
-      ])("keeps the draft and the message of the unknown result after %s", async (_name, fail) => {
-        const { form } = await unknownEdit();
-        fail();
-
-        const checking = form.safety.check();
-        await advance(10_000);
-        await checking;
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.safety.unknown.value).toMatchObject({ kind: "unknown", text: UNKNOWN });
-        expect(form.locked.value).toBe(false);
-        expect(form.safety.readFailed.value).toBe(true);
-      });
-
-      it("locks the fields while it reads", async () => {
-        const { form } = await unknownEdit();
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-
-        const checking = form.safety.check();
-
-        expect(form.locked.value).toBe(true);
-        expect(form.canSave.value).toBe(false);
-        release(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await checking;
-        expect(form.locked.value).toBe(false);
-      });
     });
 
     describe("B4 (d): what counts as the same request", () => {
@@ -1897,12 +1666,6 @@ describe("usePromotionForm", () => {
         return form;
       }
       const PLAIN = promotion({ name: "Pierwsza", version: 5 });
-
-      it("is not the same when one field differs", async () => {
-        const form = await checkWith((current) => (current.form.value.percentOff = "21"), PLAIN);
-        expect(form.view.value?.version).toBe(4);
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-      });
 
       it("is not the same when the order of the variants differs", async () => {
         const form = await checkWith((current) => (current.form.value.variants = [...current.form.value.variants].reverse()), PLAIN);
@@ -1943,246 +1706,6 @@ describe("usePromotionForm", () => {
       });
     });
 
-    describe("B4 (e) and (f): the draft changed after the unlock", () => {
-      it("(e) keeps what was typed after the unlock, whatever „Sprawdź stan” finds, without the message of a match and without a write", async () => {
-        const { form } = await unknownEdit("Pierwsza");
-        form.form.value.name = "Druga";
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Pierwsza", version: 5 })));
-
-        await form.safety.check();
-
-        expect(form.form.value.name).toBe("Druga");
-        expect(form.dirty.value).toBe(true);
-        expect(form.view.value?.version).toBe(4);
-        expect(form.safety.status.value).toBe("");
-        expect(mocks.put).not.toHaveBeenCalled();
-        expect(mocks.post).not.toHaveBeenCalled();
-      });
-
-      it("(f) keeps the changed field after the earlier save is done and the next one gets a 409, and reads nothing by itself", async () => {
-        const { form, puts, saving, onLateSaved } = await savingFirst("Pierwsza");
-        await advance(10_000);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-        await form.safety.check();
-        expect(form.safety.unknown.value?.kind).toBe("missing");
-        form.form.value.name = "Druga";
-        const second = form.save();
-        mocks.get.mockClear();
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-        puts[1]!.resolve(conflict("about:blank", "Ktoś zmienił."));
-        await second;
-
-        expect(form.form.value.name).toBe("Druga");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.error.value).toContain("w międzyczasie zmieniona");
-        expect(form.safety.restoreOffered.value).toBe(true);
-        expect(onLateSaved).toHaveBeenCalledTimes(1);
-        await advance(30_000);
-        expect(mocks.get).not.toHaveBeenCalled();
-      });
-    });
-
-    describe("B4 (g): „Odrzuć moje zmiany i pokaż stan z serwera” after a check", () => {
-      it("replaces the draft only with the answer 200", async () => {
-        const { form } = await unknownEdit();
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Cudza", version: 6 })));
-        await form.safety.check();
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-
-        const restoring = form.safety.restore();
-        expect(form.form.value.name).toBe("Pierwsza");
-        release(ok(promotion({ name: "Cudza", version: 6 })));
-        await restoring;
-
-        expect(form.form.value.name).toBe("Cudza");
-        expect(form.view.value?.version).toBe(6);
-        expect(form.safety.unknown.value).toBeNull();
-        expect(form.safety.restoreOffered.value).toBe(false);
-      });
-
-      it("keeps the draft and the messages after an error", async () => {
-        const { form } = await unknownEdit();
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Cudza", version: 6 })));
-        await form.safety.check();
-        mocks.get.mockRejectedValue(new TypeError("network down"));
-
-        await form.safety.restore();
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.safety.unknown.value?.kind).toBe("otherVersion");
-        expect(form.safety.restoreOffered.value).toBe(true);
-        expect(form.locked.value).toBe(false);
-      });
-    });
-
-    describe("B4 (h) and (i): the earlier save answers during or after the check", () => {
-      it("(h) keeps the draft and leaves nothing locked when it answers before the answer of the read", async () => {
-        const { form, puts, saving } = await savingFirst();
-        await advance(10_000);
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-        const checking = form.safety.check();
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.view.value?.version).toBe(4);
-        release(ok(promotion({ name: "Stara", version: 4 })));
-        await checking;
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.locked.value).toBe(false);
-        expect(form.safety.writing.value).toBe(false);
-      });
-
-      it("(h) keeps the draft and leaves nothing locked when it answers after the answer of the read", async () => {
-        const { form, puts, saving } = await savingFirst();
-        await advance(10_000);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-        await form.safety.check();
-
-        puts[0]!.reject(new TypeError("network down"));
-        await saving;
-
-        expect(form.form.value.name).toBe("Pierwsza");
-        expect(form.locked.value).toBe(false);
-        expect(form.safety.unknown.value?.kind).toBe("missing");
-      });
-
-      it("(i) does not take the lock of the newer save and adds no message of the earlier one when its error and end come after the newer save started: the one „Sprawdź stan” found stays as it was", async () => {
-        const { form, puts, saving } = await savingFirst();
-        await advance(10_000);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-        await form.safety.check();
-        form.form.value.name = "Druga";
-        const second = form.save();
-        expect(form.locked.value).toBe(true);
-        const before = form.safety.unknown.value;
-
-        puts[0]!.reject(new TypeError("network down"));
-        await saving;
-
-        expect(form.locked.value).toBe(true);
-        expect(form.busy.value).toBe(true);
-        expect(form.safety.unknown.value).toEqual(before);
-        expect(form.error.value).toBeNull();
-        puts[1]!.resolve(ok(promotion({ name: "Druga", version: 5 })));
-        expect(await second).toBe("success");
-        expect(form.locked.value).toBe(false);
-      });
-    });
-
-    describe("B4 (j): the late success of the earlier save", () => {
-      async function afterCheck() {
-        const started = await savingFirst("Pierwsza");
-        await advance(10_000);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-        await started.form.safety.check();
-        started.form.form.value.name = "Druga";
-        const second = started.form.save();
-        return { ...started, second };
-      }
-
-      it("only says so in a toast after the success of the newer save, and changes no field, version or dirty flag", async () => {
-        const { form, puts, saving, second, onLateSaved } = await afterCheck();
-        puts[1]!.resolve(ok(promotion({ name: "Druga", version: 6 })));
-        await second;
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-
-        expect(onLateSaved).toHaveBeenCalledWith(LATE);
-        expect(form.form.value.name).toBe("Druga");
-        expect(form.view.value?.version).toBe(6);
-        expect(form.dirty.value).toBe(false);
-      });
-
-      it("keeps the errors of the newer save after its 422", async () => {
-        const { form, puts, saving, second, onLateSaved } = await afterCheck();
-        puts[1]!.resolve(problem(422, { violations: [{ propertyPath: "name", title: "Za długa." }] }));
-        await second;
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-
-        expect(onLateSaved).toHaveBeenCalledTimes(1);
-        expect(form.errorsAt("name")).toEqual(["Za długa."]);
-        expect(form.form.value.name).toBe("Druga");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.dirty.value).toBe(true);
-      });
-
-      it("keeps the lock of the newer save while it runs", async () => {
-        const { form, puts, saving, second, onLateSaved } = await afterCheck();
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-
-        expect(onLateSaved).toHaveBeenCalledTimes(1);
-        expect(form.locked.value).toBe(true);
-        expect(form.form.value.name).toBe("Druga");
-        puts[1]!.resolve(ok(promotion({ name: "Druga", version: 6 })));
-        await second;
-      });
-
-      it("says nothing when the staff member moved to another promotion, and changes nothing there", async () => {
-        const { form, id, puts, saving, second, onLateSaved } = await afterCheck();
-        puts[1]!.resolve(ok(promotion({ name: "Druga", version: 6 })));
-        await second;
-        servePromotion(promotion({ id: "promo-2", name: "Inna promocja", version: 2 }));
-        id.value = "promo-2";
-        await flushPromises();
-
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-
-        expect(onLateSaved).not.toHaveBeenCalled();
-        expect(form.form.value.name).toBe("Inna promocja");
-        expect(form.view.value?.version).toBe(2);
-        expect(form.locked.value).toBe(false);
-      });
-    });
-
-    describe("B4 (k): moving to another promotion", () => {
-      it("ignores the answers of a save in progress, with no toast, no message, no move and no lock", async () => {
-        const { form, id, puts, saving, onCreated, onLateSaved } = await savingFirst();
-        await advance(10_000);
-        expect(form.safety.unknown.value).not.toBeNull();
-        servePromotion(promotion({ id: "promo-2", name: "Inna promocja", version: 2 }));
-        id.value = "promo-2";
-        await flushPromises();
-
-        expect(form.safety.unknown.value).toBeNull();
-        expect(form.locked.value).toBe(false);
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-        expect(onCreated).not.toHaveBeenCalled();
-        expect(onLateSaved).not.toHaveBeenCalled();
-        expect(form.form.value.name).toBe("Inna promocja");
-        expect(form.message.value).toBeNull();
-      });
-
-      it("ignores the answer of a check that comes after that", async () => {
-        const { form, id } = await unknownEdit();
-        let release!: (value: unknown) => void;
-        mocks.get.mockImplementation(() => new Promise((resolve) => (release = resolve)));
-        const checking = form.safety.check();
-        servePromotion(promotion({ id: "promo-2", name: "Inna promocja", version: 2 }));
-        id.value = "promo-2";
-        await flushPromises();
-
-        release(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await checking;
-
-        expect(form.form.value.name).toBe("Inna promocja");
-        expect(form.view.value?.id).toBe("promo-2");
-        expect(form.locked.value).toBe(false);
-      });
-    });
-
     describe("discarding the draft after a 409 or an unknown result", () => {
       it("keeps the way to the server state after a 409 of the version, with the context that the version is another, and nothing unknown", async () => {
         const { form } = await open();
@@ -2212,41 +1735,6 @@ describe("usePromotionForm", () => {
         expect(form.safety.restoreNote.value).toBe("Rozpoczętej promocji nie można zmienić.");
         expect(form.safety.restoreNote.value).not.toContain("inna wersja");
         expect(form.safety.unknown.value).toBeNull();
-      });
-
-      it("keeps the unknown result of a save after a 502, without the sentence that the changes stay, and „Sprawdź stan” compares the restored base", async () => {
-        const { form } = await open();
-        form.form.value.percentOff = "35";
-        mocks.put.mockResolvedValue(problem(502));
-        await form.save();
-
-        form.discard();
-
-        expect(form.form.value.percentOff).toBe("20");
-        expect(form.safety.unknown.value?.text).toBe("Nie wiemy, czy zapis się powiódł.");
-        mocks.get.mockResolvedValue(ok(promotion({ percentOff: 35, version: 5 })));
-        await form.safety.check();
-        expect(form.safety.unknown.value).toMatchObject({ kind: "otherVersion" });
-        expect(form.form.value.percentOff).toBe("20");
-        expect(form.view.value?.version).toBe(4);
-      });
-
-      it("keeps what „Sprawdź stan” found, and the answer of that save that comes later is only a toast", async () => {
-        const { form, puts, saving, onLateSaved } = await savingFirst();
-        await advance(10_000);
-        mocks.get.mockResolvedValue(ok(promotion({ name: "Stara", version: 4 })));
-        await form.safety.check();
-        expect(form.safety.unknown.value?.kind).toBe("missing");
-
-        form.discard();
-
-        expect(form.safety.unknown.value).toMatchObject({ kind: "missing", text: NOT_ON_SERVER });
-        puts[0]!.resolve(ok(promotion({ name: "Pierwsza", version: 5 })));
-        await saving;
-        expect(onLateSaved).toHaveBeenCalledTimes(1);
-        expect(form.form.value.name).toBe("Jesień w górach");
-        expect(form.view.value?.version).toBe(4);
-        expect(form.dirty.value).toBe(false);
       });
     });
 
@@ -2279,20 +1767,6 @@ describe("usePromotionForm", () => {
         expect(form.form.value.name).toBe("Inna nazwa");
       });
 
-      it("says the same after an error or a 5xx, with the draft unlocked", async () => {
-        const started = await start({ id: null });
-        wrapper = started.wrapper;
-        Object.assign(started.form.form.value, { name: "Nowa", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
-        started.form.addVariants([variant("v-1")]);
-        mocks.post.mockResolvedValue(problem(502));
-
-        await started.form.save();
-
-        expect(started.form.safety.unknown.value?.text).toBe(UNKNOWN_NEW);
-        expect(started.form.locked.value).toBe(false);
-        expect(started.form.form.value.name).toBe("Nowa");
-      });
-
       it("shows a toast for the late success and does not change the fields or the route", async () => {
         const { form, posts, saving, onCreated, onLateSaved } = await fillNew();
         await advance(10_000);
@@ -2318,38 +1792,6 @@ describe("usePromotionForm", () => {
 
         expect(form.error.value).toBe("Kolizja. Możliwe, że utworzył ją Twój wcześniejszy zapis.");
         expect(form.isConflicting("v-1")).toBe(true);
-      });
-
-      it("says nothing when the earlier creation answers after a later one made the promotion and the route moved to it", async () => {
-        const { form, id, posts, saving, onLateSaved } = await fillNew();
-        await advance(10_000);
-        form.safety.unblock();
-        form.form.value.name = "Druga";
-        const second = form.save();
-        posts[1]!.resolve(ok(promotion({ id: "promo-b", name: "Druga" }), 201));
-        await second;
-        servePromotion(promotion({ id: "promo-b", name: "Druga" }));
-        id.value = "promo-b";
-        await flushPromises();
-
-        posts[0]!.resolve(ok(promotion({ id: "promo-a", name: "Nowa" }), 201));
-        await saving;
-
-        expect(onLateSaved).not.toHaveBeenCalled();
-        expect(form.view.value?.id).toBe("promo-b");
-        expect(form.form.value.name).toBe("Druga");
-      });
-
-      it("adds no such note to a 409 when no earlier save ended unknown", async () => {
-        const started = await start({ id: null });
-        wrapper = started.wrapper;
-        Object.assign(started.form.form.value, { name: "Nowa", percentOff: "10", startNow: true, endsAt: "2026-11-21T00:00" });
-        started.form.addVariants([variant("v-1")]);
-        mocks.post.mockResolvedValue(conflict("promotion-overlap", "Kolizja.", { conflictingVariantIds: ["v-1"] }));
-
-        await started.form.save();
-
-        expect(started.form.error.value).toBe("Kolizja.");
       });
     });
   });

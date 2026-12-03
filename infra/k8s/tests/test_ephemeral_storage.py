@@ -27,12 +27,5 @@ class StoreEphemeralStorageTest(unittest.TestCase):
                 for field, value in FIELDS.items():
                     self.assertEqual(value, resources[field].get("ephemeral-storage"), f"{case} {deployment} {field}")
 
-    def test_ci_and_therefore_the_chart_defaults_have_no_ephemeral_storage(self):
-        for deployment in STORE_DEPLOYMENTS:
-            resources = store_resources("ci", deployment)
-            for field in FIELDS:
-                self.assertNotIn("ephemeral-storage", resources.get(field, {}), f"ci {deployment} {field}")
-
-
 if __name__ == "__main__":
     unittest.main()

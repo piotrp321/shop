@@ -85,6 +85,17 @@ final readonly class ProductSearchQuery
      */
     public function searches(int $from, int $size): array
     {
+        return array_map(static fn (array $search): array => $search[1], $this->multiSearch($from, $size));
+    }
+
+    /**
+     * The searches of {@see searches()}, each with the header line of the multi search that sends it (the multi search
+     * adds the request cache of Elasticsearch to every header).
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}> the header and the body of every search
+     */
+    public function multiSearch(int $from, int $size): array
+    {
         $options = self::options($this->criteria);
         $all = $this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced());
         $page = [
@@ -115,22 +126,22 @@ final readonly class ProductSearchQuery
                 $search['post_filter'] = ['bool' => ['filter' => $all]];
             }
 
-            return [$search];
+            return [[[], $search]];
         }
 
-        $searches = [['query' => $this->query($all), ...$page]];
+        $searches = [[[], ['query' => $this->query($all), ...$page]]];
         foreach ($this->groups as $group) {
-            $searches[] = $this->groupSearch($group, $this->firstAggregations($group));
+            $searches[] = [[], $this->groupSearch($group, $this->firstAggregations($group))];
         }
         if ($this->priceOfProducts) {
             foreach (['from_gross' => 'asc', 'max_gross' => 'desc'] as $field => $order) {
-                $searches[] = [
+                $searches[] = [[], [
                     'query' => $this->query([['term' => ['purchasable' => true]]]),
                     'size' => 1,
                     '_source' => false,
                     'track_total_hits' => false,
                     'sort' => [[$field => $order]],
-                ];
+                ]];
             }
         }
 

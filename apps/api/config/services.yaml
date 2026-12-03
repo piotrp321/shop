@@ -381,6 +381,7 @@ services:
     App\Shared\Infrastructure\Health\Probe\RedisProbe:
         arguments:
             $host: '%env(REDIS_HOST)%'
+            $password: '%env(REDIS_PASSWORD)%'
     App\Shared\Infrastructure\Health\Probe\ElasticsearchProbe:
         arguments:
             $baseUrl: '%env(ELASTICSEARCH_URL)%'
@@ -445,7 +446,6 @@ services:
     App\Catalog\Application\Port\DemoCatalogSource: '@App\Catalog\Infrastructure\Demo\YamlDemoCatalogSource'
     App\Catalog\Application\Port\BackofficeProductSource: '@App\Catalog\Infrastructure\Search\IndexFirstBackofficeProductSource'
     App\Catalog\Application\Port\ProductIndexStatus: '@App\Catalog\Infrastructure\Search\ElasticsearchProductIndexStatus'
-    App\Catalog\Application\Port\ProductEditSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductEditSource'
     App\Catalog\Application\Port\VariantSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalVariantSource'
     App\Catalog\Application\Port\ProductDetailsSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductDetailsSource'
     App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'

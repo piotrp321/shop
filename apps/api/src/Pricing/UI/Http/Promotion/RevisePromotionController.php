@@ -6,6 +6,7 @@ namespace App\Pricing\UI\Http\Promotion;
 
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Pricing\Application\Command\RevisePromotion;
+use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -43,14 +44,14 @@ final readonly class RevisePromotionController
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: RevisePromotionRequest::class))),
         responses: [
             new OA\Response(response: 200, description: 'The promotion as saved.', content: new OA\JsonContent(ref: new Model(type: PromotionResponse::class))),
-            new OA\Response(response: 400, description: 'The body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not change promotions (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such promotion, also an id that is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'The promotion changed since the given version (`about:blank`), its status does not allow the change (`promotion-not-editable`), or variants are in another promotion of an overlapping period (`promotion-overlap`); see `PricingConflictProblem`. Nothing is changed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PricingConflictProblem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: 'A field is invalid, a key is missing or of a wrong type, or an added variant does not exist or has no current price (problem details with `violations`, a variant at `variantIds[<index>]`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not change promotions (problem details).'),
+            new ProblemResponse(404, 'No such promotion, also an id that is not a UUID (problem details).'),
+            new ProblemResponse(409, 'The promotion changed since the given version (`about:blank`), its status does not allow the change (`promotion-not-editable`), or variants are in another promotion of an overlapping period (`promotion-overlap`); see `PricingConflictProblem`. Nothing is changed.', 'PricingConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'A field is invalid, a key is missing or of a wrong type, or an added variant does not exist or has no current price (problem details with `violations`, a variant at `variantIds[<index>]`).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(PromotionAttributes::MANAGE_PROMOTIONS)]

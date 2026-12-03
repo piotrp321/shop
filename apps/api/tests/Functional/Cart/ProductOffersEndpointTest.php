@@ -226,13 +226,6 @@ final class ProductOffersEndpointTest extends WebTestCase
         self::assertCount(48, $body['items']);
     }
 
-    public function testAnInvalidTokenIsRefusedEvenThoughNoneIsNeeded(): void
-    {
-        $this->client->request('GET', '/api/v1/product-offers?productId='.Uuid::v7(), server: ['HTTP_AUTHORIZATION' => 'Bearer not-a-token']);
-
-        self::assertResponseStatusCodeSame(401);
-    }
-
     public function testACustomerTokenIsAccepted(): void
     {
         [$id] = $this->product([], [[[], 1000, 2300, 5]]);

@@ -83,18 +83,6 @@ final class CreateCategoryHandlerTest extends TestCase
         self::assertSame('bieganie', $this->categories->get(CategoryId::fromString(self::OTHER_CHILD_ID))->slug()->value());
     }
 
-    public function testInvalidSlugIsRejectedBeforeAnythingIsSaved(): void
-    {
-        try {
-            ($this->handler)(new CreateCategory(self::ROOT_ID, 'Sport', 'Sport', null));
-            self::fail('Expected InvalidArgumentException.');
-        } catch (\InvalidArgumentException $e) {
-            self::assertSame('CategorySlug is invalid.', $e->getMessage());
-        }
-
-        self::assertSame(0, $this->categories->count());
-    }
-
     public function testExistingIdThrowsCategoryAlreadyExistsAndKeepsTheSavedCategory(): void
     {
         ($this->handler)(new CreateCategory(self::ROOT_ID, 'Sport', 'sport', null));

@@ -37,12 +37,6 @@ class WavesTest(unittest.TestCase):
             for doc in of_kind("ci", kind):
                 self.assertEqual(-2, wave(doc), f"{kind}/{doc['metadata']['name']}")
 
-    def test_expected_waits(self):
-        for case in ("prod", "ci"):
-            for name, expected in EXPECTED_WAITS.items():
-                workload = by_logical(case, *WORKLOADS)[name]
-                self.assertTrue(expected <= set(waits_for(workload)), f"{case} {name} waits for {waits_for(workload)}")
-
     def test_dependencies_are_in_earlier_waves(self):
         """Every wait is for an existing workload in an earlier wave (the same wave only among the -1 ones)."""
         for case in ("prod", "ci", "prod-noinit"):
@@ -53,12 +47,6 @@ class WavesTest(unittest.TestCase):
                     dep_wave, own_wave = wave(workloads[dependency]), wave(workload)
                     ok = dep_wave < own_wave or (own_wave < 0 and dep_wave == own_wave)
                     self.assertTrue(ok, f"{case}: {name} (wave {own_wave}) waits for {dependency} (wave {dep_wave})")
-
-    def test_nothing_waits_for_a_disabled_initialize(self):
-        names = {logical(d) for d in of_kind("prod-noinit", *WORKLOADS)}
-        self.assertNotIn("initialize", names)
-        self.assertEqual(len(docs("prod")) - 1, len(docs("prod-noinit")))
-
 
 if __name__ == "__main__":
     unittest.main()

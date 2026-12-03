@@ -145,6 +145,7 @@ final class RedisRateLimitTest extends WebTestCase
         self::assertIsString($host);
         $observer = new \Redis();
         $observer->connect($host, 6379, 1.0);
+        $observer->auth((string) getenv('REDIS_PASSWORD'));
         // Clients of Redis from the address of this process, by id: the healthcheck of compose (`redis-cli ping` in the
         // Redis container) connects from another address, so it does not count.
         $ownId = $observer->client('id');

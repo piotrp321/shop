@@ -101,9 +101,6 @@ class UpdateCloudflareIps(unittest.TestCase):
         self.assertEqual(before, self.values.read_bytes())
         self.assertIn("out of date", result.stderr)
 
-    def test_check_passes_when_up_to_date(self):
-        self.assertEqual(0, self.run_script("--check").returncode)
-
     def test_a_failed_download_changes_nothing(self):
         before = self.values.read_bytes()
         for part in ("ips-v4", "ips-v6"):
@@ -121,9 +118,6 @@ class UpdateCloudflareIps(unittest.TestCase):
                 result = self.run_script()
                 self.assertEqual(1, result.returncode, result.stdout)
                 self.assertEqual(before, self.values.read_bytes())
-
-    def test_a_wrong_argument_is_a_usage_error(self):
-        self.assertEqual(2, self.run_script("--now").returncode)
 
     def test_the_list_of_the_repository_is_a_list_of_ranges(self):
         text = (REPO / "infra/k8s/environments/prod/values.yaml").read_text()

@@ -4,6 +4,8 @@ export type AuthConfig = {
   storeUrl: string;
   apiInternalUrl: string;
   redisUrl: string;
+  /** The password of Redis, apart from the address, so that no message that prints the address carries it. */
+  redisPassword: string;
   /** Keycloak as the browser sees it; also the token issuer. */
   keycloakPublicUrl: string;
   /** Keycloak over the compose network: discovery, keys, token endpoint. */
@@ -22,6 +24,7 @@ const VARIABLES = {
   storeUrl: "STORE_URL",
   apiInternalUrl: "API_INTERNAL_URL",
   redisUrl: "REDIS_URL",
+  redisPassword: "REDIS_PASSWORD",
   keycloakPublicUrl: "KEYCLOAK_PUBLIC_URL",
   keycloakInternalUrl: "KEYCLOAK_INTERNAL_URL",
   clientSecret: "STORE_CLIENT_SECRET",

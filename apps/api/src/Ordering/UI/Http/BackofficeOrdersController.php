@@ -9,6 +9,7 @@ use App\Ordering\Application\Query\BackofficeOrderSort;
 use App\Ordering\Application\Query\InvalidBackofficeOrderCursor;
 use App\Ordering\Application\Query\ListBackofficeOrders;
 use App\Ordering\Domain\OrderStatus;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -61,9 +62,9 @@ final class BackofficeOrdersController
         ],
         responses: [
             new OA\Response(response: 200, description: 'A page of the list. Possibly an empty one.', content: new OA\JsonContent(ref: '#/components/schemas/BackofficeOrderList')),
-            new OA\Response(response: 400, description: 'Invalid query parameters or paging cursor, also a cursor of the other sort (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not see orders (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'Invalid query parameters or paging cursor, also a cursor of the other sort (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not see orders (problem details).'),
             new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (90 s) and was cancelled, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken and the list is refused at once: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled or a refused query).', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
         ],
     )]

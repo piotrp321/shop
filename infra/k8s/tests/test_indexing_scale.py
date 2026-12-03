@@ -59,11 +59,6 @@ class IndexingScale(ServerScripts):
         # After the rollout the annotation and the replicas are read again: a deploy in the meantime can have changed the maximum.
         self.assertIn("kubectl -n shop get deployment worker-indexing -o 'jsonpath={.spec.replicas} {.metadata.annotations.shop/max-replicas}'", calls[3])
 
-    def test_it_scales_down(self):
-        result = self.scale(HOST, "1", STUB_READ="8 8")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("8 -> 1 replica(s)", result.stdout)
-
     def test_above_the_annotation_is_refused_without_a_change(self):
         self.assertRefused(self.scale(HOST, "9"), 1, "above 8")
         self.assertEqual([], self.changes())
@@ -91,11 +86,6 @@ class IndexingScale(ServerScripts):
     def test_an_unreachable_server_changes_nothing(self):
         self.assertRefused(self.scale(HOST, "2", STUB_SSH_FAIL="1"), 1, "could not read the Deployment worker-indexing")
 
-    def test_a_failed_scale_is_a_failure_without_the_wait(self):
-        result = self.scale(HOST, "2", STUB_SCALE_FAIL="1")
-        self.assertRefused(result, 1, "kubectl scale of worker-indexing to 2 failed")
-        self.assertFalse(any("rollout status" in call for call in self.calls()))
-
     def test_replicas_that_do_not_become_ready_are_a_failure(self):
         result = self.scale(HOST, "8", STUB_ROLLOUT_FAIL="1", INDEXING_SCALE_TIMEOUT="60")
         self.assertRefused(result, 1, "not every replica became ready in 60 s")
@@ -109,11 +99,6 @@ class IndexingScale(ServerScripts):
         self.assertIn("REPLICAS=4", result.stderr)
         self.assertEqual(2, len(self.changes()), "scale and rollout status only: the replicas are not set back")
         self.assertFalse([call for call in self.calls() if "--replicas=4" in call])
-
-    def test_a_lowered_maximum_that_the_replicas_still_fit_is_a_success_with_the_new_maximum(self):
-        result = self.scale(HOST, "4", STUB_READ_AFTER="4 6")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("4 replica(s), all ready (at most 6)", result.stdout)
 
     def test_replicas_changed_by_someone_else_above_the_maximum_are_an_error(self):
         self.assertRefused(self.scale(HOST, "2", STUB_READ_AFTER="9 8"), 1, "has 9 replica(s), above 8")

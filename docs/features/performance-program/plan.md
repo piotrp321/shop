@@ -67,9 +67,12 @@ scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
 | `soak` | W14: 2 h przy 70% przepustowości z zapisami |
 
 Dowodem utrzymania tempa jest `dropped_iterations == 0`; progi W1–W7 są `thresholds` k6 według tagów. Poprawność
-(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify` (zamówienia i stany) i `app:messaging:check`
-(`failed`); zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności jednego zamówienia) nie
-sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
+(W13) sprawdza po przebiegu etap `shop` celu `measure`: `demo-data:verify --scoped` (zamówienia i stany tylko z danych,
+które zmienił przebieg, na podstawie zapisu pełnej weryfikacji stanu początkowego; bez zapisu odmawia; zmiany znajduje po
+czasach wierszy bez indeksów, więc czyta sekwencyjnie ok. 10 GB tabel na profilu `server`) i
+`app:messaging:check` (`failed`). Pełną weryfikację (`MEASURE_STAGES=w13`) robi się przed pierwszym przebiegiem okna
+pomiarowego i po jego końcu; zgodności indeksu wyszukiwarki z bazą ani podwójnych płatności (dwie udane płatności
+jednego zamówienia) nie sprawdza żadne polecenie. Spójny stan danych dla porównań daje snapshot
 PostgreSQL i Elasticsearcha, używany tylko wtedy, gdy porównanie go wymaga; przebieg nie wymaga przywracania danych.
 Zapisy podnoszą cenę o 1 gr (nigdy poniżej ceny z początku, więc najniższa cena z 30 dni się nie zmienia) i przyjmują
 stan, bez wariantów z rezerwacją.
@@ -217,7 +220,7 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B11 | błędy CronJobów (`sitemap-cut`, `cart-purge`, „Connection refused” w starych podach) | `perf-writes-z2-2026-12-01.md` | – |
 | B12 | niezmierzone na serwerze: W5, W6, W7, W10–W14, W16–W18, W20 | – | – |
 | B13 | strona sklepu: w każdym HTML-u całe drzewo kategorii (poziomy 1–3 mega-menu) w RSC; render strony to ok. 1 rdzeń przy 20–30 stronach/s (B2) | profil CPU Node (`make node-inspect`), 2026-12-02 | rozmiar drzewa w RSC i jego serializacja; decyzja: w HTML tylko działy, panele ładowane przy pierwszym otwarciu z trasy z cache (zmiana SEO przyjęta) |
-| B14 | sklep ma jedną replikę i ISR w pamięci procesu; rewalidacja trafia do jednego poda | `apps/store/next.config.ts`, `StorefrontCache` | decyzja: ≥ 2 repliki (2 × 200m zamiast 1 × 400m) i wspólny cache ISR w osobnym Redisie (`@fortedigital/nextjs-cache-handler`, `redis-strings`, maxmemory 256 MB, `allkeys-lru`, bez trwałości); istniejący Redis zostaje `noeviction` |
+| B14 | sklep ma jedną replikę i ISR w pamięci procesu; rewalidacja trafia do jednego poda | `apps/store/next.config.ts`, `StorefrontCache` | decyzja: ≥ 2 repliki (requesty CPU: `environments/prod/values.yaml`) i wspólny cache ISR w osobnym Redisie (`@fortedigital/nextjs-cache-handler`, `redis-strings`, maxmemory 256 MB, `allkeys-lru`, bez trwałości); istniejący Redis zostaje `noeviction` |
 | B15 | wyszukiwanie „buty”: handler 731 ms, ES 587 ms | Symfony Profiler + SPX, `api-profiler`, 2026-12-02 | zrobione (#1055): fraza najpierw dokładnie, fuzzy tylko, gdy dokładne nie ma wyników; na `perf-server` (porównawczo) „buty” ok. 334 ms zamiast ok. 587 ms; reszta to dopasowanie, scoring i agregacje nad ok. 1,4 mln trafień, W1 niepotwierdzone |
 | B16 | stały koszt każdego żądania API: połączenie PDO 13–20 ms | SPX, 2026-12-02 | to B8 (wariant A) |
 | B17 | panel: wyszukiwanie zamówień 1,5 s (5 mln), klientów 550 ms (1 mln), filtr zwrotów po terminie 335 ms | Symfony Profiler, 2026-12-02; EXPLAIN na `perf-server` | zamówienia: nieaktualne statystyki planera po zapisach testów (ta sama strona po indeksie sortu 0,8 ms); klienci: zimne IO przy poprawnym planie; zwroty po terminie: 0,13 ms na indeksie częściowym, nie odtwarza się; bez zmian w kodzie, ocena po przebiegu kontrolnym |
@@ -225,6 +228,8 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
 | B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
 | B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --load-orders` i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
+| B22 | `nominal` sklepu: węzeł ok. 85% CPU, oba pody `store` nasycone, strony p50 ok. 9 s; odczyty osobno do 60 it/s i checkout osobno w normie | `perf-control-run-worf-2026-12-03.md` | koszt listingu ok. 100 ms CPU (sklep ok. 40, ES ok. 50, API ok. 8); W10 na 8 vCPU wymaga ok. 50 ms; decyzja właściciela (2026-12-03): cache HTML listingów we wspólnym cache ISR w Redisie (natywnie w Next.js, W16, poprawność filtrów, izolacja danych klientów, zimne listingi bez zmian; zmierzyć trafienia i CPU) oraz niższy koszt zapytań i agregacji ES (natywnie, bez ograniczania faset i ich dokładności bez zgody); bez zwiększania zasobów VPS i bez obniżania W1–W20; podział CPU requests w ramach 8 vCPU według zużycia |
+| B23 | W13 na `server` trwa ok. 2 h i czyta ok. 365 GB z dysku (zapytanie ostatniego ruchu wariantu) | jw. | decyzja właściciela (2026-12-03): po przebiegu kontrola danych zmienionych w pomiarze przy wcześniej zweryfikowanym stanie początkowym, pełna weryfikacja na końcu; pochodzenie dwóch zamówień spoza generatora i scenariusza ustalić, nie pomijać ich |
 
 Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:
 merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia

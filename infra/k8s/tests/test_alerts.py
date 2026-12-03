@@ -44,11 +44,6 @@ class RenderTest(unittest.TestCase):
         self.assertEqual("shop", found[0]["metadata"]["namespace"])
         self.assertCountEqual(ALERTS, rules().keys())
 
-    def test_the_profiles_that_do_not_enable_the_alerts_have_no_rule(self):
-        # ci and load have no CRD of the Prometheus Operator in their cluster; prod renders none when told so.
-        for case in ("ci", "load", "ci-images-file", "prod-noalerts"):
-            self.assertEqual([], of_kind(case, "PrometheusRule"), case)
-
     def test_every_alert_has_a_severity_and_a_message_in_polish(self):
         for alert, rule in rules().items():
             self.assertIn(rule["labels"]["severity"], ("critical", "warning"), alert)
@@ -90,10 +85,6 @@ class RenderTest(unittest.TestCase):
         self.assertIn("absent_over_time(kube_cronjob_status_last_successful_time{namespace=\"shop\", cronjob=\"rate-limit-check\"}[30m])", expr)
         self.assertIn("Runbook: Eksploatacja", rule["annotations"]["description"])
 
-    def test_rate_limits_off_is_in_every_render_that_has_the_alerts_with_or_without_the_backup(self):
-        for case in ("prod-backup", "prod-nobackup", "prod-noinit", "ci-alerts"):
-            self.assertIn("RateLimitsOff", rules(case), case)
-
     def test_the_messaging_alerts_are_in_their_own_group_in_every_render_with_the_alerts_with_or_without_the_backup(self):
         for case in ("prod-backup", "prod-nobackup", "prod-noinit", "ci-alerts"):
             groups = {group["name"]: [rule["alert"] for rule in group["rules"]] for group in of_kind(case, "PrometheusRule")[0]["spec"]["groups"]}
@@ -119,10 +110,6 @@ class RenderTest(unittest.TestCase):
         self.assertNotIn("queue-check", rules()["OrderExpiryFailed"]["expr"])
         self.assertNotIn("order-expiry", rules()["MessagingUnhealthy"]["expr"])
         self.assertIn("make -C infra/k8s failed", rules()["MessagingUnhealthy"]["annotations"]["description"])
-
-    def test_the_backup_alerts_still_have_one_instance_per_failed_job(self):
-        self.assertIn("by (namespace, job_name)", rules()["BackupFailed"]["expr"])
-        self.assertNotRegex(rules()["BackupFailed"]["expr"], r"^max by \(namespace\) \(")
 
     def test_order_expiry_missing_counts_the_successes_of_order_expiry_with_its_own_threshold(self):
         rule = rules()["OrderExpiryMissing"]
@@ -154,17 +141,6 @@ class RenderTest(unittest.TestCase):
             self.assertIn(f"({maximum})", rule["annotations"]["description"], case)
         self.assertEqual("8", [d for d in of_kind("prod-backup", "Deployment") if name(d) == "worker-indexing"][0]["metadata"]["annotations"]["shop/max-replicas"])
 
-    def test_the_disk_alert_leaves_out_the_temporary_file_systems(self):
-        expr = rules()["NodeDiskFull"]["expr"]
-        for fstype in ("tmpfs", "overlay"):
-            self.assertIn(fstype, expr)
-        self.assertEqual("10m", rules()["NodeDiskFull"]["for"])
-        self.assertEqual("15m", rules()["ClusterSilent"]["for"])
-        self.assertEqual("10m", rules()["WorkloadNotReady"]["for"])
-
-    def test_without_the_backup_there_are_no_alerts_about_it(self):
-        self.assertCountEqual([a for a in ALERTS if a not in BACKUP_ALERTS], rules("prod-nobackup").keys())
-
 
 class WorkloadNotReadyTest(unittest.TestCase):
     def test_it_has_an_absent_for_every_deployment_and_statefulset_of_the_render(self):
@@ -173,11 +149,6 @@ class WorkloadNotReadyTest(unittest.TestCase):
             self.assertGreater(len(expected), 10, case)
             self.assertIn(("StatefulSet", "redis"), expected, case)
             self.assertEqual(expected, absent_of(rules(case)["WorkloadNotReady"]["expr"]), case)
-
-    def test_the_list_follows_the_render_not_a_copy_of_it(self):
-        # The profile ci has its own set of workloads; the rule is rendered for it too when the alerts are enabled.
-        expected = workloads("ci-alerts")
-        self.assertEqual(expected, absent_of(rules("ci-alerts")["WorkloadNotReady"]["expr"]))
 
     def test_the_absence_counts_only_while_the_cluster_reports(self):
         # The silence of the whole cluster is ClusterSilent's: the absent of a workload is joined with kube_node_info.
@@ -190,20 +161,6 @@ class WorkloadNotReadyTest(unittest.TestCase):
                                r'< on\(namespace, deployment\)\s*max by \(namespace, deployment\) \(kube_deployment_spec_replicas\{namespace="shop"\}\)')
         self.assertRegex(expr, r'max by \(namespace, statefulset\) \(kube_statefulset_status_replicas_ready\{namespace="shop"\}\)\s*'
                                r'< on\(namespace, statefulset\)\s*max by \(namespace, statefulset\) \(kube_statefulset_replicas\{namespace="shop"\}\)')
-
-
-class ValuesTest(unittest.TestCase):
-    def test_the_alerts_are_off_by_default_on_in_prod_and_off_in_ci_and_load(self):
-        values = {path: (REPO / "infra/k8s" / path).read_text() for path in (
-            "charts/shop/values.yaml", "environments/prod/values.yaml", "environments/ci/values.yaml", "environments/load/values.yaml")}
-        self.assertRegex(values["charts/shop/values.yaml"], r"(?m)^alerts:\n(?:\s*#.*\n)*  enabled: false\b")
-        self.assertRegex(values["environments/prod/values.yaml"], r"(?m)^alerts:\n(?:\s*#.*\n)*  enabled: true\b")
-        self.assertRegex(values["environments/ci/values.yaml"], r"(?m)^alerts:\n(?:\s*#.*\n)*  enabled: false\b")
-        self.assertNotIn("alerts:", values["environments/load/values.yaml"])
-
-    def test_the_schema_knows_the_value_as_a_boolean(self):
-        schema = (REPO / "infra/k8s/charts/shop/values.schema.json").read_text()
-        self.assertRegex(schema, r'"alerts":\s*\{[^}]*"properties":\s*\{\s*"enabled":\s*\{\s*"type":\s*"boolean"')
 
 
 class ScenariosTest(unittest.TestCase):

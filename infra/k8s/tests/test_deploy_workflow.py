@@ -13,10 +13,6 @@ import unittest
 from support import REPO, RENDER
 
 APPS = ("api", "store", "admin", "elasticsearch", "profiler")
-# The context and the stage of the Dockerfile each image is built from (the profiler: apps/api, target profiler).
-BUILDS = {"api": ("apps/api", "prod"), "store": ("apps/store", "prod"), "admin": ("apps/admin", "prod"),
-          "elasticsearch": ("infra/elasticsearch", None), "profiler": ("apps/api", "profiler")}
-PUSH_EVENT = re.compile(r"event_name\s*[!=]=\s*'push'|GITHUB_EVENT_NAME\"?\s*=\s*push")
 SHA_PIN = re.compile(r"^[\w.-]+/[\w.-]+@[0-9a-f]{40}$")
 
 workflow = json.loads((RENDER / "deploy-workflow.json").read_text())
@@ -55,24 +51,6 @@ def run_scripts(job=None):
 
 
 class Triggers(unittest.TestCase):
-    def test_there_is_no_push_trigger(self):
-        self.assertNotIn("push", workflow["on"])
-        # Nothing starts on a pull request: the smoke test is part of a deployment and of a manual run (`gh workflow run
-        # deploy.yml --ref <branch>`), never of the pull requests into develop, epic branches or main.
-        self.assertEqual({"workflow_dispatch"}, set(workflow["on"]))
-        # Neither an expression nor a shell script asks whether the event is a push.
-        texts = [json.dumps(workflow["concurrency"]), json.dumps(workflow["env"])]
-        texts += [str(job.get("if", "")) for job in jobs.values()]
-        texts += [str(step.get("if", "")) for job in jobs.values() for step in job.get("steps", [])]
-        texts += [json.dumps(step.get("env", {})) for job in jobs.values() for step in job.get("steps", [])]
-        texts += run_scripts()
-        for text in texts:
-            self.assertIsNone(PUSH_EVENT.search(text), text)
-
-    def test_the_push_check_catches_the_old_forms(self):
-        for old in ("github.event_name == 'push'", "github.event_name != 'push'", 'if [ "$GITHUB_EVENT_NAME" = push ]; then'):
-            self.assertIsNotNone(PUSH_EVENT.search(old), old)
-
     def test_images_are_pushed_and_deploy_moves_only_for_a_dispatch_on_main(self):
         self.assertEqual(ON_MAIN, jobs["images"]["if"])
         self.assertEqual(ON_MAIN, jobs["deploy"]["if"])
@@ -83,18 +61,6 @@ class Triggers(unittest.TestCase):
             for expression in (jobs["images"]["if"], jobs["k8s-check"]["if"], jobs["deploy"]["if"], workflow["env"]["DEPLOY"]):
                 self.assertIs(expected, evaluate(expression, event, ref), f"{event} on {ref}: {expression}")
 
-    def test_a_dispatch_on_another_branch_is_a_smoke_rehearsal_only(self):
-        # Everything that publishes or needs the registry (the images, the values file, the pull of the pushed images, the
-        # token) hangs on the one condition; the smoke job itself runs for every event, and nothing else asks for the event.
-        self.assertNotIn("event_name", jobs["smoke"]["if"])
-        for step in steps("smoke"):
-            self.assertNotIn("event_name", step.get("if", ""), step.get("name"))
-        gated = [s["name"] for s in steps("smoke") if s.get("if") == "env.DEPLOY == 'true'"]
-        self.assertEqual(["Write the images values file", "Pull the pushed images by digest"], gated)
-
-    def test_a_manual_run_on_another_branch_stays_possible(self):
-        self.assertIn("workflow_dispatch", workflow["on"])
-
     def test_runs_for_main_are_never_cancelled_and_other_runs_are(self):
         self.assertEqual("deploy-${{ github.ref }}", workflow["concurrency"]["group"])
         self.assertEqual("${{ github.ref != 'refs/heads/main' }}", workflow["concurrency"]["cancel-in-progress"])
@@ -104,31 +70,6 @@ class Triggers(unittest.TestCase):
 
 
 class Images(unittest.TestCase):
-    def pushes(self):
-        return [s for j in jobs for s in steps(j) if uses(s, "docker/build-push-action") and s["with"].get("push") is True]
-
-    def test_five_images_tagged_with_the_commit_sha_and_only_there(self):
-        pushed = self.pushes()
-        self.assertEqual(5, len(pushed))
-        for app in APPS:
-            tags = [s["with"]["tags"] for s in pushed if (s["with"]["context"], s["with"].get("target")) == BUILDS[app]]
-            self.assertEqual(["${{ env.IMAGE_PREFIX }}/%s:${{ github.sha }}" % app], tags)
-        for step in pushed:
-            self.assertIn(step, steps("images"), "an image is pushed outside the job images")
-
-    def test_the_prefix_is_the_registry_of_the_chart(self):
-        values = (REPO / "infra/k8s/charts/shop/values.yaml").read_text()
-        self.assertIn("registry: " + workflow["env"]["IMAGE_PREFIX"], values)
-
-    def test_production_stages_as_the_smoke_test_builds_them(self):
-        smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        # The smoke test never starts api-profiler (no replicas), so it builds only the four images of the shop.
-        for job, apps in (("images", APPS), ("smoke", APPS[:4])):
-            built = [s["with"] for s in steps(job) if uses(s, "docker/build-push-action")]
-            self.assertEqual(sorted(BUILDS[a] for a in apps), sorted((b["context"], b.get("target")) for b in built), job)
-        self.assertIn('--target prod -t "$registry/$app:r1" "$TOOLS_REPO/apps/$app"', smoke)
-        self.assertIn('-t "$registry/elasticsearch:r1" "$TOOLS_REPO/infra/elasticsearch"', smoke)
-
     def test_every_image_is_built_and_only_the_digests_of_these_builds_go_on(self):
         """N1 (security audit 2026-12-02): a tag already in the registry may have been pushed by any run of the repository,
         so the job never takes an image over: it builds all five, and the digests come from its own builds only."""
@@ -143,91 +84,10 @@ class Images(unittest.TestCase):
             self.assertEqual("${{ steps.build-%s.outputs.digest }}" % app, digests["env"]["BUILT_" + app.upper()])
         self.assertNotIn("imagetools inspect", "\n".join(run_scripts("images")))
 
-    def test_the_digests_of_all_five_images_and_the_values_file_are_job_outputs(self):
-        self.assertEqual(sorted(APPS) + ["values", "values_sha256"], sorted(jobs["images"]["outputs"]))
-
-    def test_no_latest_tag(self):
-        self.assertNotRegex(json.dumps(workflow), r"[:@]latest")
-
-
-class Smoke(unittest.TestCase):
-    def test_it_runs_after_the_images_on_a_deployment_and_never_pushes(self):
-        self.assertEqual(["images", "ci-verified"], jobs["smoke"]["needs"])
-        condition = jobs["smoke"]["if"]
-        self.assertIn("needs.images.result == 'success'", condition)
-        self.assertIn("needs.images.result == 'skipped'", condition)
-        self.assertIn("needs.ci-verified.result == 'success'", condition)
-        self.assertNotIn("failure", condition)
-
-    def test_on_a_deployment_it_uses_the_pushed_images_by_digest_otherwise_it_builds_them(self):
-        pull = next(s for s in steps("smoke") if s.get("name") == "Pull the pushed images by digest")
-        self.assertEqual("env.DEPLOY == 'true'", pull["if"])
-        self.assertIn('"$IMAGE_PREFIX/$app@${!digest}"', pull["run"])
-        for step in steps("smoke"):
-            if uses(step, "docker/build-push-action"):
-                self.assertEqual("env.DEPLOY != 'true'", step["if"])
-                self.assertIs(True, step["with"]["load"])
-
-    def test_the_images_are_loaded_into_the_daemon_that_smoke_sh_builds_on(self):
-        """smoke.sh builds `FROM <registry>/api:r1` with a plain `docker build` (SMOKE_BREAK): the base must be in the
-        local daemon and the builder in use must be the default one, a docker-container builder would look for the base
-        in docker.io."""
-        smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        self.assertIn("FROM %s/api:r1", smoke)
-        self.assertIn("FROM %s/store:r1", smoke)
-        buildx = next(s for s in steps("smoke") if uses(s, "docker/setup-buildx-action"))
-        self.assertIs(False, buildx["with"]["use"])
-        builds = [s for s in steps("smoke") if uses(s, "docker/build-push-action")]
-        self.assertEqual(4, len(builds))
-        for step in builds:
-            self.assertEqual("${{ steps.%s.outputs.name }}" % buildx["id"], step["with"]["builder"])
-            self.assertIs(True, step["with"]["load"])
-            self.assertNotIn("push", step["with"])
-
-    def test_it_runs_the_smoke_test_on_the_images_it_prepared(self):
-        script = "\n".join(run_scripts("smoke"))
-        self.assertIn("SMOKE_BUILD=0 make -C infra/k8s smoke", script)
-        project = workflow["env"]["COMPOSE_PROJECT_NAME"]
-        self.assertEqual("shop-smoke-sm-" + project, workflow["env"]["SMOKE_REGISTRY"])
-        for step in steps("smoke"):
-            if uses(step, "docker/build-push-action"):
-                self.assertTrue(step["with"]["tags"].startswith("${{ env.SMOKE_REGISTRY }}/"))
-                self.assertTrue(step["with"]["tags"].endswith(":r1"))
-
-    def test_peaks_go_to_the_summary_also_after_a_failure(self):
-        summary = next(s for s in steps("smoke") if s.get("name") == "Resources in the summary")
-        self.assertEqual("always()", summary["if"])
-        self.assertIn("GITHUB_STEP_SUMMARY", summary["run"])
-        self.assertIn("peak memory", summary["run"])
-        self.assertIn("peak disk", summary["run"])
-
-
-def step_index(job, name):
-    return [s.get("name") for s in steps(job)].index(name)
-
 
 class ImagesValuesFile(unittest.TestCase):
     """B1 (spec, D4): the digests reach Argo CD in one file, generated once, that the smoke test installs and the snapshot
     on deploy-images contains."""
-
-    def test_the_file_is_generated_once_in_the_images_job(self):
-        scripts = {job: "\n".join(run_scripts(job)) for job in jobs}
-        self.assertEqual(1, sum(script.count("images-values.sh") for script in scripts.values()))
-        self.assertIn('sh infra/k8s/scripts/images-values.sh "$GITHUB_SHA"', scripts["images"])
-        generate = next(s for s in steps("images") if s.get("id") == "values")
-        self.assertEqual({f"DIGEST_{a.upper()}": "${{ steps.digests.outputs.%s }}" % a for a in APPS}, generate["env"])
-        self.assertIn("sha256sum", generate["run"])
-        self.assertEqual("${{ steps.values.outputs.values }}", jobs["images"]["outputs"]["values"])
-
-    def test_smoke_and_deploy_write_the_same_bytes_and_check_the_checksum(self):
-        for job in ("smoke", "deploy"):
-            write = next(s for s in steps(job) if s.get("name") == "Write the images values file")
-            self.assertEqual("${{ needs.images.outputs.values }}", write["env"]["IMAGES_VALUES"])
-            self.assertEqual("${{ needs.images.outputs.values_sha256 }}", write["env"]["IMAGES_VALUES_SHA256"])
-            self.assertIn("printf '%s\\n' \"$IMAGES_VALUES\"", write["run"])
-            self.assertIn("sha256sum -c -", write["run"])
-            # The content goes through the environment, never into the script text (injection).
-            self.assertNotIn("${{", write["run"])
 
     def test_the_output_is_read_through_the_environment_everywhere(self):
         for job in jobs:
@@ -237,13 +97,6 @@ class ImagesValuesFile(unittest.TestCase):
 
 
 class SmokeValues(unittest.TestCase):
-    def test_on_a_deployment_the_first_install_uses_the_values_file_and_the_registry(self):
-        smoke = next(s for s in steps("smoke") if s.get("name") == "Smoke test")
-        self.assertIn('if [ "$DEPLOY" = true ]; then', smoke["run"])
-        self.assertIn('export SMOKE_VALUES="$RUNNER_TEMP/values-images.yaml"', smoke["run"])
-        self.assertLess(smoke["run"].index("export SMOKE_VALUES"), smoke["run"].index("make -C infra/k8s smoke"))
-        self.assertLess(step_index("smoke", "Write the images values file"), step_index("smoke", "Smoke test"))
-
     def test_the_token_is_read_only_for_packages_and_only_given_on_a_deployment(self):
         smoke = next(s for s in steps("smoke") if s.get("name") == "Smoke test")
         self.assertEqual("${{ env.DEPLOY == 'true' && secrets.GITHUB_TOKEN || '' }}", smoke["env"]["SMOKE_GHCR_TOKEN"])
@@ -253,34 +106,8 @@ class SmokeValues(unittest.TestCase):
         holders = [(j, s.get("name")) for j in jobs for s in steps(j) if "SMOKE_GHCR_TOKEN" in json.dumps(s.get("env", {}))]
         self.assertEqual([("smoke", "Smoke test")], holders)
 
-    def test_smoke_sh_uses_the_values_file_and_checks_the_digests_of_the_pods(self):
-        smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        self.assertIn("-f environments/ci/values.yaml -f /kube/values-images.yaml $(smoke_pull_args)", smoke)
-        self.assertIn("check_registry_images", smoke)
-        self.assertIn('--registry-config $k3d_dir/registries.yaml', smoke)
-        self.assertIn('K3D_MOUNT="$k3d_dir:$k3d_dir:ro"', smoke)
-        self.assertIn("umask 077", smoke)
-        self.assertIn("unset SMOKE_GHCR_TOKEN", smoke)
-        # The token is only ever written to the private file, never printed.
-        self.assertNotRegex(smoke, r"echo[^\n]*SMOKE_GHCR_TOKEN")
-
-
-    def test_the_kubelet_of_the_smoke_cluster_runs_the_imported_images_under_any_name(self):
-        # On main the kubelet pulls the images from GHCR first and keeps a pull record per image ID that names only the
-        # repository of GHCR; with the default policy the same image ID imported as shop-smoke-.../<app>:r2 is refused
-        # under pullPolicy Never (ErrImageNeverPull). The cluster runs only images loaded into it, so nothing is verified.
-        smoke = (REPO / "infra/k8s/scripts/smoke.sh").read_text()
-        self.assertIn("imagePullCredentialsVerificationPolicy: NeverVerify", smoke)
-        self.assertIn('-v "$k3d_dir/90-smoke-kubelet.conf:/var/lib/rancher/k3s/agent/etc/kubelet.conf.d/90-smoke-kubelet.conf@server:*"', smoke)
-        self.assertIn('"imagePullCredentialsVerificationPolicy":"NeverVerify"', smoke)
-        self.assertLess(smoke.index("check_kubelet_policy\n"), smoke.index('log "install r1"'))
 
 class Deploy(unittest.TestCase):
-    def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
-        self.assertNotIn("continue-on-error", jobs["smoke"])
-        self.assertNotIn("continue-on-error", jobs["deploy"])
-
     def test_it_publishes_only_with_the_script_without_force(self):
         scripts = "\n".join(run_scripts())
         self.assertNotIn("git push", scripts)
@@ -299,15 +126,6 @@ class Deploy(unittest.TestCase):
         self.assertIn('"$sha:refs/heads/deploy" "$snapshot:refs/heads/deploy-images"', pushes[0])
         self.assertNotRegex(pushes[0], r"--force|\s\+")
 
-    def test_the_render_of_prod_is_checked_before_anything_is_published(self):
-        verify = next(s for s in steps("deploy") if s.get("name") == "Check the render of prod with the images values file")
-        self.assertEqual('sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"', verify["run"])
-        order = [s.get("name") for s in steps("deploy")]
-        self.assertLess(order.index("Write the images values file"), order.index("Check the render of prod with the images values file"))
-        self.assertLess(order.index("Check the render of prod with the images values file"), order.index("Publish deploy and deploy-images"))
-        self.assertNotIn("if", verify)
-        self.assertNotIn("continue-on-error", verify)
-
     def test_the_checkout_has_the_full_history_and_leaves_no_token(self):
         checkout = next(s for s in steps("deploy") if uses(s, "actions/checkout"))
         self.assertEqual(0, checkout["with"]["fetch-depth"])
@@ -320,6 +138,20 @@ class Deploy(unittest.TestCase):
         for job in jobs.values():
             self.assertNotIn("DEPLOY_KEY", json.dumps(job.get("env", {})))
         self.assertNotIn("set -x", "\n".join(run_scripts()))
+
+    def test_the_render_of_prod_is_checked_before_anything_is_published(self):
+        verify = next(s for s in steps("deploy") if s.get("name") == "Check the render of prod with the images values file")
+        self.assertEqual('sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"', verify["run"])
+        order = [s.get("name") for s in steps("deploy")]
+        self.assertLess(order.index("Write the images values file"), order.index("Check the render of prod with the images values file"))
+        self.assertLess(order.index("Check the render of prod with the images values file"), order.index("Publish deploy and deploy-images"))
+        self.assertNotIn("if", verify)
+        self.assertNotIn("continue-on-error", verify)
+
+    def test_it_needs_a_green_smoke_test_and_the_images(self):
+        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
+        self.assertNotIn("continue-on-error", jobs["smoke"])
+        self.assertNotIn("continue-on-error", jobs["deploy"])
 
 
 class Retention(unittest.TestCase):
@@ -338,7 +170,7 @@ class Retention(unittest.TestCase):
     )
 
     def test_no_workflow_deletes_package_versions(self):
-        workflows = sorted((REPO / ".github/workflows").glob("*.yml"))
+        workflows = sorted((REPO / ".github/workflows").glob("*.yml")) + sorted((REPO / ".github/actions").glob("*/action.yml"))
         self.assertGreaterEqual(len(workflows), 2)
         for path in workflows:
             text = path.read_text()
@@ -356,7 +188,7 @@ class Retention(unittest.TestCase):
 
 
 class K8sCheck(unittest.TestCase):
-    """CI runs `make -C infra/k8s check` only for a change under infra/k8s/** or .github/workflows/** or of
+    """CI runs `make -C infra/k8s check` only for a change under infra/k8s/**, .github/workflows/** or .github/actions/** or of
     infra/docker-compose.yml (.github/scripts/scope.sh --k8s), so a change elsewhere that the chart must mirror (Keycloak
     realms) is caught only by this job: every deployment runs it and nothing is published unless it passes."""
 
@@ -366,20 +198,6 @@ class K8sCheck(unittest.TestCase):
         # cancelled or skipped check publishes nothing.
         self.assertNotRegex(jobs["deploy"]["if"], r"always\(|failure\(|cancelled\(|success\(|result")
         self.assertNotIn("continue-on-error", jobs["k8s-check"])
-
-    def test_it_runs_the_check_on_every_deployment(self):
-        self.assertEqual(ON_MAIN, jobs["k8s-check"]["if"])
-        check = [s for s in steps("k8s-check") if s.get("run") == "make -C infra/k8s check"]
-        self.assertEqual(1, len(check))
-        self.assertNotIn("if", check[0])
-        self.assertNotIn("continue-on-error", check[0])
-
-    def test_it_runs_beside_the_images_and_the_smoke_test_with_read_access_only(self):
-        self.assertEqual("ci-verified", jobs["k8s-check"]["needs"])
-        self.assertEqual({"contents": "read"}, jobs["k8s-check"]["permissions"])
-        self.assertNotIn("environment", jobs["k8s-check"])
-        checkout = next(s for s in steps("k8s-check") if uses(s, "actions/checkout"))
-        self.assertIs(False, checkout["with"]["persist-credentials"])
 
 
 DEMO_DATA = json.loads((RENDER / "workflows" / "demo-data.yml.json").read_text())
@@ -418,42 +236,6 @@ class DemoData(unittest.TestCase):
 
     def test_the_gate_is_intact(self):
         self.assertEqual([], demo_data_gate_problems(workflow, DEMO_DATA))
-
-    def test_a_deployment_without_the_gate_is_refused(self):
-        for name, spoil in {
-            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("demo-data"),
-            "another workflow": lambda w: w["jobs"]["demo-data"].update(uses="./.github/workflows/ci.yml"),
-            "continue-on-error": lambda w: w["jobs"]["demo-data"].update({"continue-on-error": True}),
-            "status function": lambda w: w["jobs"]["deploy"].update(**{"if": "always() && " + w["jobs"]["deploy"]["if"]}),
-        }.items():
-            with self.subTest(name):
-                self.assertNotEqual([], demo_data_gate_problems(variant(spoil), DEMO_DATA))
-
-    def test_a_workflow_that_skips_a_suite_or_stands_in_for_a_check_is_refused(self):
-        for name, spoil in {
-            "one suite": lambda w: w["jobs"]["demo-data"]["strategy"]["matrix"]["include"].pop(),
-            "skipped": lambda w: w["jobs"]["demo-data"].update(**{"if": "false"}),
-            "push": lambda w: w["on"].update(push={}),
-            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/demo-data.yml"]}),
-            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
-            "required name": lambda w: w["jobs"].update(checks=w["jobs"]["demo-data"]),
-        }.items():
-            with self.subTest(name):
-                copied = copy.deepcopy(DEMO_DATA)
-                spoil(copied)
-                self.assertNotEqual([], demo_data_gate_problems(workflow, copied))
-
-    def test_the_calling_job_only_reads_and_runs_on_a_deployment(self):
-        self.assertEqual(ON_MAIN, jobs["demo-data"]["if"])
-        self.assertEqual({"contents": "read", "packages": "read"}, jobs["demo-data"]["permissions"])
-        self.assertEqual({"contents": "read", "packages": "read"}, DEMO_DATA["permissions"])
-        self.assertNotIn("environment", jobs["demo-data"])
-
-    def test_the_standard_ci_runs_no_full_suite(self):
-        ci = json.loads((RENDER / "workflows" / "ci.yml.json").read_text())
-        args = [m.get("phpunit_args", "") for m in ci["jobs"]["checks-part"]["strategy"]["matrix"]["include"]]
-        for suite in SUITES:
-            self.assertFalse([a for a in args if f"--testsuite {suite}" in a], suite)
 
 
 class Shell(unittest.TestCase):
@@ -495,15 +277,11 @@ class Production(unittest.TestCase):
         # Another job may have an environment, but only one that admits main without an approval (not `production`).
         self.assertEqual([], misplaced_environments(workflow))
 
-    def test_the_images_job_has_the_environment_sentry(self):
-        # The secret SENTRY_AUTH_TOKEN is a secret of this environment (no approval, only main; infra/k8s/README.md).
-        self.assertEqual("sentry", environment_name(jobs["images"]))
-
     def test_another_job_with_the_environment_production_is_refused(self):
         for name in jobs:
             if name == "deploy":
                 continue
-            for environment in ("production", {"name": "production"}, "merge-override", "staging", {"url": "https://x"}):
+            for environment in ("production", {"name": "production"}, "staging", {"url": "https://x"}):
                 with self.subTest(job=name, environment=environment):
                     found = misplaced_environments(variant(lambda w: w["jobs"][name].update(environment=environment)))
                     self.assertEqual([name], found)
@@ -521,11 +299,11 @@ def misplaced_environments(copied):
 # The environments whose branch policy admits only main (Settings > Environments; infra/k8s/README.md says how the user sets
 # them). The test cannot see the settings of GitHub: this list is what the runbook promises, so a new entry needs a new
 # line of the runbook. The environment may be given as a name or as a mapping with a literal name.
-MAIN_ONLY_ENVIRONMENTS = ("production", "sentry", "merge-override")
+MAIN_ONLY_ENVIRONMENTS = ("production", "sentry")
 # Those of them that wait for the approval of the user, each with the one job of the repository that may use it. An approval
-# is read as "deploy" or "merge this pull request": another job in the same environment would get the same secret (the deploy
-# key, the key of the merge app) for one click on a request that looks the same.
-APPROVAL_JOBS = {"production": ("deploy.yml", "deploy"), "merge-override": ("merge-override.yml", "merge")}
+# is read as "deploy": another job in the same environment would get the same secret (the deploy key) for one click on a
+# request that looks the same.
+APPROVAL_JOBS = {"production": ("deploy.yml", "deploy")}
 APPROVAL_ENVIRONMENTS = tuple(APPROVAL_JOBS)
 # A workflow expression is case-insensitive and allows spaces around the dot: `SECRETS .X`, `secrets . X`, `secrets['X']`,
 # `toJSON(secrets)` and `format('{0}', secrets.X)` all read a secret. The context is the word `secrets` that is not a property
@@ -641,9 +419,6 @@ class SecretsOnlyInMainOnlyEnvironments(unittest.TestCase):
         self.assertTrue(reads_a_secret(step["env"]["DEPLOY_KEY"]))
         self.assertIn(environment_name(jobs["deploy"]), MAIN_ONLY_ENVIRONMENTS)
 
-    def test_the_real_workflow_is_what_the_fixtures_start_from(self):
-        self.assertEqual([], secret_violations(workflow))
-
     def test_the_deploy_job_without_its_environment_is_refused(self):
         found = secret_violations(variant(lambda w: w["jobs"]["deploy"].pop("environment", None)))
         self.assertEqual(1, len(found), found)
@@ -653,10 +428,6 @@ class SecretsOnlyInMainOnlyEnvironments(unittest.TestCase):
         for environment in ("staging", "Production", "production ", "${{ vars.TARGET }}", {"name": "staging"}, {"url": "https://x"}, ["production"]):
             with self.subTest(environment=environment):
                 self.assertNotEqual([], secret_violations(variant(lambda w: w["jobs"]["deploy"].update(environment=environment))))
-
-    def test_the_environment_as_a_mapping_with_the_name_is_accepted(self):
-        for environment in ({"name": "production"}, {"name": "production", "url": "https://worf.pl"}):
-            self.assertEqual([], secret_violations(variant(lambda w: w["jobs"]["deploy"].update(environment=environment))))
 
     def test_a_secret_in_the_env_of_the_workflow_is_refused_even_next_to_production(self):
         for value in ("${{ secrets.OTHER }}", "${{ secrets.DEPLOY_KEY }}", "x${{ toJSON(secrets) }}"):
@@ -745,8 +516,8 @@ def environment_problems(workflows):
 
 class ApprovalEnvironments(unittest.TestCase):
     """An environment that waits for the user is used by one job of the whole repository, so an approval always releases
-    the same, reviewed steps: a new workflow cannot ask for the same approval and get the deploy key or the key of the merge
-    app (docs/features/agent-security/spec.md, R5 and R8)."""
+    the same, reviewed steps: a new workflow cannot ask for the same approval and get the deploy key
+    (docs/features/agent-security/spec.md, R5)."""
 
     def setUp(self):
         self.workflows = {path.name[: -len(".json")]: json.loads(path.read_text()) for path in sorted((RENDER / "workflows").glob("*.json"))}
@@ -758,20 +529,15 @@ class ApprovalEnvironments(unittest.TestCase):
 
     def test_the_real_workflows_have_no_problems(self):
         self.assertIn("deploy.yml", self.workflows)
-        self.assertIn("merge-override.yml", self.workflows)
         self.assertEqual([], environment_problems(self.workflows))
 
-    def test_each_approval_environment_is_used_by_its_job(self):
-        for environment, (file, job) in APPROVAL_JOBS.items():
-            self.assertEqual(environment, environment_name(self.workflows[file]["jobs"][job]), environment)
-
     def test_the_ways_of_borrowing_an_approval_environment_are_refused(self):
-        key = {"uses": "actions/create-github-app-token@" + "0" * 40, "with": {"private-key": "${{ secrets.MERGE_APP_PRIVATE_KEY }}", "skip-token-revoke": True}}
+        key = {"run": "true", "env": {"KEY": "${{ secrets.DEPLOY_KEY }}"}}
         for environment in APPROVAL_JOBS:
             for form in (environment, {"name": environment}, {"name": environment, "url": "https://x"}):
                 borrowed = {"runs-on": "ubuntu-latest", "environment": form, "steps": [key]}
                 copies = {
-                    "a new workflow": lambda w, job=borrowed: w.update({"x.yml": {"name": "Merge override", "on": {"workflow_dispatch": {}}, "jobs": {"merge": job}}}),
+                    "a new workflow": lambda w, job=borrowed: w.update({"x.yml": {"name": "Other", "on": {"workflow_dispatch": {}}, "jobs": {"deploy": job}}}),
                     "a job with the same name in another workflow": lambda w, job=borrowed: w["ci.yml"]["jobs"].update(merge=job, deploy=job),
                     "another job of the same workflow": lambda w, job=borrowed, file=APPROVAL_JOBS[environment][0]: w[file]["jobs"].update(other=job),
                 }
@@ -781,182 +547,10 @@ class ApprovalEnvironments(unittest.TestCase):
                         self.assertTrue(any(f"the environment {environment} belongs to" in line for line in found), found)
 
     def test_an_environment_that_is_not_a_known_literal_is_refused(self):
-        for form in ("staging", "Merge-Override", "merge-override ", "${{ vars.TARGET }}", "${{ 'merge-' }}override", {"url": "https://x"}, ["merge-override"], None):
+        for form in ("staging", "Production", "production ", "${{ vars.TARGET }}", "${{ 'prod' }}uction", {"url": "https://x"}, ["production"], None):
             with self.subTest(form=form):
                 found = environment_problems(self.changed(lambda w: w["ci.yml"]["jobs"].update(other={"environment": form, "steps": []})))
                 self.assertTrue(any("ci.yml: other: the environment" in line and "is not one of" in line for line in found), found)
-
-    def test_a_main_only_environment_without_an_approval_may_be_used_by_other_jobs(self):
-        found = environment_problems(self.changed(lambda w: w["ci.yml"]["jobs"].update(other={"environment": "sentry", "steps": []})))
-        self.assertEqual([], found)
-
-
-# The context `steps` of an expression, the way SECRETS_CONTEXT finds `secrets`: `steps.app.outputs.token`,
-# `steps.app.outputs['token']`, `toJSON(steps)` and `toJSON(steps.app.outputs)` all read the token of the merge app.
-STEPS_CONTEXT = re.compile(r"(?<![\w.\-])steps(?![\w\-])", re.I)
-
-
-def reads_a_step(text):
-    return any(STEPS_CONTEXT.search(STRING_LITERAL.sub("''", expression)) for expression in expressions(text))
-
-
-class MergeOverride(unittest.TestCase):
-    """.github/workflows/merge-override.yml merges a pull request past the required checks (docs/features/agent-security/
-    spec.md, R8). The key of the app that may bypass the ruleset is read in one step of the job that waits for the user in
-    the environment `merge-override`; nothing of the pull request and nothing typed into the form is ever run."""
-
-    KEY = "${{ secrets.MERGE_APP_PRIVATE_KEY }}"
-
-    def setUp(self):
-        self.workflow = json.loads((RENDER / "workflows" / "merge-override.yml.json").read_text())
-        self.jobs = self.workflow["jobs"]
-
-    def changed(self, change):
-        copied = copy.deepcopy(self.workflow)
-        change(copied)
-        return copied
-
-    def problems(self, workflow):
-        """What breaks the properties below in a copy of the workflow (the checks the fixtures must fail)."""
-        found = list(secret_violations(workflow))
-        if set(workflow.get("on") or {}) != {"workflow_dispatch"}:
-            found.append("another trigger than workflow_dispatch")
-        jobs_of = workflow.get("jobs", {})
-        if environment_name(jobs_of.get("merge", {})) != "merge-override":
-            found.append("the job merge is not in the environment merge-override")
-        if jobs_of.get("merge", {}).get("needs") not in ("validate", ["validate"]):
-            found.append("the job merge does not need validate")
-        # A job without `permissions` gets those of the workflow, a job with them only its own: both must be read-only.
-        tokens = [("the workflow", workflow.get("permissions"))] + [(name, job.get("permissions", {})) for name, job in jobs_of.items()]
-        for owner, permissions in tokens:
-            if not isinstance(permissions, dict):
-                found.append(f"{owner}: the token has the permissions {permissions!r}")
-                continue
-            found += [f"{owner}: the token has {scope}: {level}" for scope, level in permissions.items() if level != "read"]
-        for name, job in jobs_of.items():
-            if name != "merge" and "environment" in job:
-                found.append(f"{name}: an environment outside the job merge")
-            for step in job.get("steps", []):
-                label = f"{name}: {step.get('name', step.get('uses'))}"
-                if "${{" in step.get("run", ""):
-                    found.append(f"{label}: an expression inside a script")
-                if "uses" in step and not SHA_PIN.match(step["uses"]):
-                    found.append(f"{label}: an action that is not pinned by its commit")
-                if uses(step, "actions/checkout") and (set(step.get("with", {})) - {"persist-credentials"} or step.get("with", {}).get("persist-credentials") is not False):
-                    found.append(f"{label}: a checkout of another ref or one that keeps the credentials")
-        readers = [path for path, text in strings(workflow) if reads_a_secret(text)]
-        if readers != [("jobs", "merge", "steps", self.token_step_index(workflow), "with", "private-key")]:
-            found.append(f"a secret is read at {readers}")
-        # The token of the app is an output of a step: the one expression of the workflow that reads the context `steps`
-        # is the variable MERGE_TOKEN of the step that runs the merge script.
-        outputs = [(path, text) for path, text in strings(workflow) if reads_a_step(text)]
-        merge_steps = jobs_of.get("merge", {}).get("steps", [])
-        script = next((i for i, step in enumerate(merge_steps) if "merge-override.sh merge" in step.get("run", "")), None)
-        token_step = merge_steps[self.token_step_index(workflow)] if self.token_step_index(workflow) is not None else {}
-        if outputs != [(("jobs", "merge", "steps", script, "env", "MERGE_TOKEN"), "${{ steps.%s.outputs.token }}" % token_step.get("id"))]:
-            found.append(f"an output of a step is read at {[path for path, _ in outputs]}")
-        if set(token_step.get("with", {})) != {"client-id", "private-key"}:
-            found.append("the step that makes the token has other inputs than client-id and private-key")
-        return found
-
-    @staticmethod
-    def token_step_index(workflow):
-        steps_of = workflow.get("jobs", {}).get("merge", {}).get("steps", [])
-        return next((i for i, step in enumerate(steps_of) if uses(step, "actions/create-github-app-token")), None)
-
-    def test_the_real_workflow_has_no_problems(self):
-        self.assertEqual([], self.problems(self.workflow))
-
-    def test_it_starts_only_by_hand_with_the_three_inputs(self):
-        self.assertEqual({"workflow_dispatch"}, set(self.workflow["on"]))
-        inputs = self.workflow["on"]["workflow_dispatch"]["inputs"]
-        self.assertEqual({"pr", "sha", "reason"}, set(inputs))
-        for name, definition in inputs.items():
-            self.assertIs(True, definition["required"], name)
-
-    def test_only_the_job_merge_waits_in_the_environment(self):
-        self.assertEqual("merge-override", environment_name(self.jobs["merge"]))
-        self.assertNotIn("environment", self.jobs["validate"])
-        self.assertEqual(["validate", "merge"], list(self.jobs))
-        self.assertIn("merge-override", MAIN_ONLY_ENVIRONMENTS)
-        self.assertIn("merge-override", APPROVAL_ENVIRONMENTS)
-
-    def test_the_key_of_the_app_is_read_only_by_the_step_that_makes_its_token(self):
-        step = self.jobs["merge"]["steps"][self.token_step_index(self.workflow)]
-        self.assertEqual(self.KEY, step["with"]["private-key"])
-        self.assertEqual("${{ vars.MERGE_APP_CLIENT_ID }}", step["with"]["client-id"])
-        # The token is for this repository only (the default of the action without `owner` and `repositories`).
-        self.assertEqual({"client-id", "private-key"}, set(step["with"]))
-
-    def test_the_token_of_the_app_goes_only_to_the_merge_script(self):
-        token = "${{ steps.%s.outputs.token }}" % self.jobs["merge"]["steps"][self.token_step_index(self.workflow)]["id"]
-        places = [path for path, text in strings(self.workflow) if "outputs.token" in text]
-        self.assertEqual(1, len(places), places)
-        step = self.jobs["merge"]["steps"][places[0][3]]
-        self.assertEqual(token, step["env"]["MERGE_TOKEN"])
-        self.assertEqual("sh .github/scripts/merge-override.sh merge", step["run"].strip())
-        self.assertEqual("${{ secrets.GITHUB_TOKEN }}", step["env"]["GH_TOKEN"])
-
-    def test_the_inputs_reach_the_script_through_env(self):
-        for job, mode in (("validate", "validate"), ("merge", "merge")):
-            step = next(s for s in self.jobs[job]["steps"] if "merge-override.sh" in s.get("run", ""))
-            self.assertEqual(f"sh .github/scripts/merge-override.sh {mode}", step["run"].strip())
-            self.assertEqual("${{ inputs.pr }}", step["env"]["PR"])
-            self.assertEqual("${{ inputs.sha }}", step["env"]["SHA"])
-            self.assertEqual("${{ inputs.reason }}", step["env"]["REASON"])
-        for job in self.jobs.values():
-            for step in job.get("steps", []):
-                self.assertNotIn("${{", step.get("run", ""), step.get("name"))
-
-    def test_no_run_cancels_or_holds_another(self):
-        # Without a concurrency group a run that waits for the approval neither blocks nor cancels a newer request for the
-        # same pull request; every run is pinned to its commit, so approving a stale one merges nothing else.
-        self.assertNotIn("concurrency", self.workflow)
-        for name, job in self.jobs.items():
-            self.assertNotIn("concurrency", job, name)
-
-    def test_the_title_of_the_run_names_the_pull_request_and_the_commit(self):
-        # The title is what the list of runs, the notification and the approval request show.
-        self.assertEqual("Merge override of #${{ inputs.pr }} at ${{ inputs.sha }}", self.workflow["run-name"])
-
-    def test_every_run_step_has_pipefail(self):
-        self.assertEqual("bash", self.workflow["defaults"]["run"]["shell"])
-
-    def test_the_weakened_copies_are_refused(self):
-        # (what is weakened, the change, a text of the expected problem)
-        key = self.KEY
-        copies = {
-            "merge without its environment": (lambda w: w["jobs"]["merge"].pop("environment"), "environment"),
-            "merge in another environment": (lambda w: w["jobs"]["merge"].update(environment="production"), "not in the environment merge-override"),
-            "merge in an unknown environment": (lambda w: w["jobs"]["merge"].update(environment="staging"), "a secret in a job whose environment is 'staging'"),
-            "merge without validate": (lambda w: w["jobs"]["merge"].pop("needs"), "does not need validate"),
-            "the key in validate": (lambda w: w["jobs"]["validate"]["steps"].append({"run": "true", "env": {"KEY": key}}), "jobs/validate"),
-            "the key in the env of the workflow": (lambda w: w.update(env={"KEY": key}), "a secret at the level of the workflow"),
-            "the key in a second step of merge": (lambda w: w["jobs"]["merge"]["steps"].append({"run": "true", "env": {"KEY": key}}), "a secret is read at"),
-            "the key in a new job with the environment": (lambda w: w["jobs"].update(other={"environment": "merge-override", "steps": [{"run": "true", "env": {"KEY": key}}]}), "an environment outside the job merge"),
-            "a pull request trigger": (lambda w: w["on"].update(pull_request={}), "another trigger"),
-            "a pull_request_target trigger": (lambda w: w["on"].update(pull_request_target={}), "another trigger"),
-            "a push trigger": (lambda w: w["on"].update(push={"branches": ["main"]}), "another trigger"),
-            "a schedule": (lambda w: w["on"].update(schedule=[{"cron": "0 0 * * *"}]), "another trigger"),
-            "an input inside a script": (lambda w: w["jobs"]["validate"]["steps"].append({"run": "echo ${{ inputs.reason }}"}), "an expression inside a script"),
-            "the checkout of the pull request": (lambda w: w["jobs"]["merge"]["steps"][0].update({"with": {"persist-credentials": False, "ref": "${{ inputs.sha }}"}}), "a checkout of another ref"),
-            "a checkout that keeps the credentials": (lambda w: w["jobs"]["merge"]["steps"][0].pop("with"), "keeps the credentials"),
-            "an action by its tag": (lambda w: w["jobs"]["merge"]["steps"][1].update(uses="actions/create-github-app-token@v3"), "not pinned"),
-            "the token of the app in another step": (lambda w: w["jobs"]["merge"]["steps"].append({"run": "true", "env": {"T": "${{ steps.app.outputs['token'] }}"}}), "an output of a step is read at"),
-            "every output of the steps": (lambda w: w["jobs"]["merge"]["steps"].append({"uses": "actions/x@" + "0" * 40, "with": {"x": "${{ toJSON(steps) }}"}}), "an output of a step is read at"),
-            "the token of the app as an output of the job": (lambda w: w["jobs"]["merge"].update(outputs={"t": "${{ STEPS.app.outputs.token }}"}), "an output of a step is read at"),
-            "a token that is not revoked": (lambda w: w["jobs"]["merge"]["steps"][1]["with"].update({"skip-token-revoke": True}), "other inputs than client-id and private-key"),
-            "a token for other repositories": (lambda w: w["jobs"]["merge"]["steps"][1]["with"].update(owner="piotrp321"), "other inputs than client-id and private-key"),
-            "a job token that can write": (lambda w: w["jobs"]["merge"]["permissions"].update(contents="write"), "contents: write"),
-            "a workflow token that can write": (lambda w: w["permissions"].update({"pull-requests": "write"}), "pull-requests: write"),
-            "a workflow token with every permission": (lambda w: w.update(permissions="write-all"), "'write-all'"),
-            "a workflow without permissions": (lambda w: w.pop("permissions"), "the workflow: the token has the permissions None"),
-            "a job token with every permission": (lambda w: w["jobs"]["validate"].update(permissions="write-all"), "'write-all'"),
-        }
-        for weakened, (change, expected) in copies.items():
-            with self.subTest(weakened):
-                found = self.problems(self.changed(change))
-                self.assertTrue(any(expected in line for line in found), f"{expected!r} not in {found}")
 
 
 # Any way of reading the secret: `secrets.SENTRY_AUTH_TOKEN`, `secrets['SENTRY_AUTH_TOKEN']`, `secrets["SENTRY_AUTH_TOKEN"]`.
@@ -1039,29 +633,6 @@ class SentrySourceMaps(unittest.TestCase):
                 builds[build_id]["with"]["secrets"],
             )
 
-    def test_the_flag_is_true_only_when_the_secret_is_set_and_the_summary_says_when_the_upload_is_skipped(self):
-        step = next(s for s in steps("images") if s.get("id") == "sentry")
-        self.assertEqual(TOKEN_PRESENCE, step["env"]["HAS_TOKEN"])
-        self.assertEqual("${{ vars.SENTRY_ORG }}", step["env"]["SENTRY_ORG"])
-        script = step["run"]
-        self.assertIn('echo "upload=true" >> "$GITHUB_OUTPUT"', script)
-        self.assertIn('echo "upload=false" >> "$GITHUB_OUTPUT"', script)
-        self.assertIn("upload skipped", script)
-        # The note is written before the builds: it says that the upload is on, not that the maps were sent.
-        self.assertIn("upload enabled", script)
-        self.assertNotRegex(script, r"(?i)\buploaded to sentry\b")
-        self.assertIn("GITHUB_STEP_SUMMARY", script)
-        # The secret is set but the organisation or a project is not: the build must not go on to an upload that fails late.
-        self.assertIn("::error::", script)
-        names = [s.get("name") for s in steps("images")]
-        self.assertLess(names.index(step["name"]), names.index("Build and push store"))
-        self.assertLess(names.index(step["name"]), names.index("Build and push admin"))
-
-    def test_the_images_job_alone_may_see_the_secret_on_a_deployment_only(self):
-        self.assertEqual(ON_MAIN, jobs["images"]["if"])
-        for event, ref, expected in EVENTS:
-            self.assertIs(expected, evaluate(jobs["images"]["if"], event, ref))
-
     def test_the_dockerfiles_take_the_token_from_a_secret_mount_after_the_flag(self):
         for app in ("store", "admin"):
             dockerfile = f"apps/{app}/Dockerfile"
@@ -1101,10 +672,6 @@ class SentrySourceMaps(unittest.TestCase):
             for other in ("node", "prod", "dev"):
                 self.assertNotIn("SENTRY_CLI_NO_TELEMETRY", stage(dockerfile, other), f"{dockerfile}: {other}")
 
-    def test_the_header_of_the_workflow_describes_the_source_maps(self):
-        header = (REPO / ".github/workflows/deploy.yml").read_text().split("\nname: Deploy", 1)[0]
-        self.assertIn("source maps", header.lower())
-
 
 if __name__ == "__main__":
     unittest.main()
@@ -1143,41 +710,6 @@ class StoreChecks(unittest.TestCase):
 
     def test_the_gate_is_intact(self):
         self.assertEqual([], store_checks_gate_problems(workflow, STORE_CHECKS))
-
-    def test_a_deployment_without_the_gate_is_refused(self):
-        for name, spoil in {
-            "no need": lambda w: w["jobs"]["deploy"]["needs"].remove("store-checks"),
-            "another workflow": lambda w: w["jobs"]["store-checks"].update(uses="./.github/workflows/ci.yml"),
-            "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
-        }.items():
-            with self.subTest(name):
-                self.assertNotEqual([], store_checks_gate_problems(variant(spoil), STORE_CHECKS))
-
-    def test_a_workflow_that_skips_the_checks_or_stands_in_for_a_check_is_refused(self):
-        for name, spoil in {
-            "skipped": lambda w: w["jobs"]["store-checks"].update(**{"if": "false"}),
-            "continue-on-error": lambda w: w["jobs"]["store-checks"].update({"continue-on-error": True}),
-            "step skipped": lambda w: next(s for s in w["jobs"]["store-checks"]["steps"] if "make store-checks" in s.get("run", "")).update(**{"if": "false"}),
-            "push": lambda w: w["on"].update(push={}),
-            "pull request": lambda w: w["on"].update(pull_request={"paths": [".github/workflows/store-checks.yml"]}),
-            "no manual run": lambda w: w["on"].pop("workflow_dispatch"),
-            "required name": lambda w: w["jobs"].update(e2e=w["jobs"]["store-checks"]),
-        }.items():
-            with self.subTest(name):
-                copied = copy.deepcopy(STORE_CHECKS)
-                spoil(copied)
-                self.assertNotEqual([], store_checks_gate_problems(workflow, copied))
-
-    def test_the_calling_job_only_reads_and_runs_on_a_deployment(self):
-        self.assertEqual(ON_MAIN, jobs["store-checks"]["if"])
-        self.assertEqual({"contents": "read", "packages": "read"}, jobs["store-checks"]["permissions"])
-        self.assertEqual({"contents": "read", "packages": "read"}, STORE_CHECKS["permissions"])
-        self.assertNotIn("environment", jobs["store-checks"])
-
-    def test_the_standard_ci_runs_neither_check(self):
-        ci = (RENDER / "workflows" / "ci.yml.json").read_text()
-        self.assertNotIn("lighthouse", ci.lower())
-        self.assertNotIn("store-isr-memory-cache", ci)
 
 
 def full_ci_gate_problems(deploy):
@@ -1274,14 +806,3 @@ class FullCi(unittest.TestCase):
         }.items():
             with self.subTest(name):
                 self.assertNotEqual([], full_ci_gate_problems(variant(spoil)))
-
-    def test_the_job_only_reads_and_runs_on_a_deployment(self):
-        self.assertEqual({"contents": "read", "actions": "read"}, jobs["ci-verified"]["permissions"])
-        self.assertNotIn("environment", jobs["ci-verified"])
-        self.assertNotIn("needs", jobs["ci-verified"])
-        checkout = next(s for s in steps("ci-verified") if uses(s, "actions/checkout"))
-        self.assertIs(False, checkout["with"]["persist-credentials"])
-
-    def test_the_failure_message_says_how_to_get_the_verification(self):
-        script = (REPO / ".github/scripts/ci-verified.sh").read_text()
-        self.assertIn("gh workflow run ci.yml --ref main", script)

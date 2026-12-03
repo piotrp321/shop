@@ -183,6 +183,34 @@ final class ProbesTest extends KernelTestCase
         self::assertLessThan(1.5, $elapsed);
     }
 
+    /**
+     * Redis of the stack takes no command before AUTH: PING without the password, or with a wrong one, is an error reply.
+     *
+     * @return iterable<string, array{string}>
+     */
+    public static function wrongRedisPasswords(): iterable
+    {
+        yield 'no password' => [''];
+        yield 'a wrong password' => ['not-the-password'];
+        yield 'a password with the bytes of the protocol' => ["x\r\nPING"];
+    }
+
+    #[DataProvider('wrongRedisPasswords')]
+    public function testRedisProbeWithoutTheRightPasswordIsDown(string $password): void
+    {
+        $result = (new RedisProbe((string) getenv('REDIS_HOST'), 6379, $password))->probe();
+
+        self::assertFalse($result->up);
+        self::assertNull($result->latencyMs);
+    }
+
+    public function testRedisProbeWithThePasswordIsUp(): void
+    {
+        $result = (new RedisProbe((string) getenv('REDIS_HOST'), 6379, (string) getenv('REDIS_PASSWORD')))->probe();
+
+        self::assertTrue($result->up);
+    }
+
     public function testPostgresProbeOfAnUnreachableDatabaseIsDown(): void
     {
         $connection = DriverManager::getConnection(['driver' => 'pdo_pgsql', 'host' => '127.0.0.1', 'port' => 1, 'user' => 'x', 'password' => 'x', 'dbname' => 'x']);

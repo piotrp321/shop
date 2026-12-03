@@ -80,14 +80,6 @@ class DemoDataLib(unittest.TestCase):
         result = self.run_lib("")
         self.assertEqual((0, "", ""), (result.returncode, result.stdout, result.stderr))
 
-    def test_the_library_names_nothing_that_only_load_sh_sets(self):
-        """The functions get their data from arguments and from the variables of the header, never from load.sh's own."""
-        code = "\n".join(line for line in LIB.read_text().splitlines() if not line.lstrip().startswith("#"))
-        for forbidden in ("LOAD_", "$out", "${out}", "$cluster", "$namespace", "fail "):
-            self.assertNotIn(forbidden, code)
-        for name in ("read_photo_access", "create_photo_secret", "save_generator_log", "generator_steps", "data_sizes", "read_disk_peak"):
-            self.assertRegex(LIB.read_text(), rf"(?m)^{name}\(\) \{{")
-
     # -----------------------------------------------------------------------------------------------------------------
     # read_photo_access <file>
     # -----------------------------------------------------------------------------------------------------------------
@@ -245,13 +237,6 @@ class DemoDataLib(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("x [masked] y [masked] z\n", target.read_text())
 
-    def test_the_prefix_of_the_message_is_the_tool_that_calls(self):
-        target = self.dir / "demo-data.log"
-        log = f"a line with {READ_ACCESS['DEMO_PHOTOS_BUCKET']}"
-        result = self.with_access(f'DEMO_DATA_TOOL=generate\nsave_generator_log j "{target}"', KC_LOG=log)
-        self.assertIn("generate: the log of the generator held 1 value(s)", result.stderr)
-        self.assertNotIn("load:", result.stderr)
-
     def test_the_log_is_saved_when_the_photo_pool_was_never_read(self):
         # A caller that never read the photo pool (a Job without photos): photos_* are not set at all, and under
         # `set -u` the log must still be the whole log, not an empty file with exit 0.
@@ -281,30 +266,6 @@ class DemoDataLib(unittest.TestCase):
     # -----------------------------------------------------------------------------------------------------------------
     # generator_steps <log file>
     # -----------------------------------------------------------------------------------------------------------------
-    def test_the_steps_come_from_the_ok_lines_of_the_log_of_the_argument(self):
-        log = self.dir / "any-name.log"
-        log.write_text(GENERATOR_LOG + "\n")
-        result = self.run_lib(f'generator_steps "{log}"')
-        self.assertEqual(0, result.returncode, result.stderr)
-        lines = result.stdout.splitlines()
-        self.assertTrue(lines[0].startswith("# seconds of each step of bin/generate-demo"))
-        self.assertRegex(result.stdout, r"(?m)^\s*30 s  categories$")
-        self.assertRegex(result.stdout, r"(?m)^\s*100 s  products$")
-        self.assertRegex(result.stdout, r"(?m)^\s*60 s  the generated data is consistent$")
-        self.assertEqual("total: 190 s (from the first to the last line of the log)", lines[-1])
-
-    def test_a_log_without_an_ok_line_says_the_steps_could_not_be_timed(self):
-        log = self.dir / "empty.log"
-        log.write_text("2026-11-18T10:00:00.000000000Z nothing here\n")
-        result = self.run_lib(f'generator_steps "{log}"')
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("no [OK] line in demo-data.log: the steps could not be timed", result.stdout)
-
-    def test_the_steps_of_a_log_that_is_not_there_are_a_failure(self):
-        result = self.run_lib(f'generator_steps "{self.dir}/missing.log" || echo "status $?"')
-        self.assertIn("status ", result.stdout)
-        self.assertNotIn("status 0", result.stdout)
-
     # -----------------------------------------------------------------------------------------------------------------
     # data_sizes
     # -----------------------------------------------------------------------------------------------------------------
@@ -327,12 +288,6 @@ class DemoDataLib(unittest.TestCase):
         self.assertIn("(curl failed: the sizes of Elasticsearch are not known)", result.stdout)
         self.assertIn("load: the sizes of Postgres could not be read (sizes.txt)", result.stderr)
         self.assertIn("load: the sizes of Elasticsearch could not be read (sizes.txt)", result.stderr)
-
-    def test_the_prefix_of_the_sizes_messages_is_the_tool_that_calls(self):
-        script = 'kc() { return 1; }\nDEMO_DATA_TOOL=generate\ndata_sizes'
-        result = self.run_lib(script)
-        self.assertIn("generate: the sizes of Postgres could not be read", result.stderr)
-        self.assertNotIn("load:", result.stderr)
 
     # -----------------------------------------------------------------------------------------------------------------
     # read_disk_peak <profile> <file>

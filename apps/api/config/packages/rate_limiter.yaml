@@ -16,8 +16,8 @@ parameters:
     # The Redis of the limiters, shared by their counters and their locks (config/packages/lock.yaml). Persistent: a PHP
     # thread keeps one connection between its requests (phpredis 6.4 in a ZTS build, Dockerfile), so a request with a
     # limit opens none (#992). The one DSN of the pooled connection: a connection taken from the pool keeps the timeouts
-    # of the DSN that opened it.
-    rate_limiter.redis_dsn: 'redis://%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05&persistent=1'
+    # of the DSN that opened it. Redis takes no command before AUTH: the password (REDIS_PASSWORD) is in the DSN.
+    rate_limiter.redis_dsn: 'redis://:%env(urlencode:REDIS_PASSWORD)%@%env(REDIS_HOST)%:6379?timeout=0.05&read_timeout=0.05&persistent=1'
 
 framework:
     cache:

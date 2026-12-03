@@ -75,7 +75,9 @@ function diff(before, after) {
 async function cacheRedisConfig() {
   const url = process.env.REDIS_CACHE_URL;
   if (!url) cannot("REDIS_CACHE_URL is not set.");
-  const client = createClient({ url, socket: { connectTimeout: 2000, reconnectStrategy: false } });
+  const password = process.env.REDIS_CACHE_PASSWORD;
+  if (!password) cannot("REDIS_CACHE_PASSWORD is not set.");
+  const client = createClient({ url, password, socket: { connectTimeout: 2000, reconnectStrategy: false } });
   client.on("error", () => {});
   try {
     await client.connect();

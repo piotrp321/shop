@@ -608,101 +608,32 @@ jobs:
           sh .github/scripts/background.sh start image-admin sh .github/scripts/ghcr-image.sh pull "$admin" shop-admin
           sh .github/scripts/background.sh start image-e2e sh .github/scripts/ghcr-image.sh pull "$e2e" shop-e2e
 
-      # The service images are pulled in the background while the application images are built; the stack starts once
-      # the pull is done (compose needs .env.local to read its configuration). The Elasticsearch image is built here
-      # too (the official image plus the Polish analysis plugin, infra/elasticsearch/Dockerfile), so `make up` finds it
-      # and does not build it one after another with the rest of the stack.
-      - name: Pull the service images in the background
+      # The service images, the app images (the prebuilt ones waited for, the others built from the cache of the CI) and the
+      # stack in the background (.github/actions/start-stack, shared with store-checks.yml).
+      - name: Start the stack
+        id: stack
         if: env.FULL_CI == 'true'
-        run: |
-          sh infra/scripts/init-env.sh
-          sh .github/scripts/background.sh start pull sh -c \
-          'docker compose pull --quiet --ignore-buildable && docker compose build --quiet elasticsearch'
-
-      # An app image the registry does not have is built from the GitHub Actions cache that the `apps` part of `checks-part` writes
-      # (same contexts, targets and scopes), so this job only reads it. `make up` then finds the images and builds only
-      # garage-init. All workers (`worker`, `worker-commands` and `worker-indexing`) run one image of the api (same context and target) tagged
-      # `shop-worker` (infra/docker-compose.yml), hence the second tag; no third image is built.
-      # `missing` lists the images the registry does not have: the steps below build and push them.
-      - name: Wait for the prebuilt images
-        id: missing
-        if: env.FULL_CI == 'true'
-        run: |
-          missing=
-          for image in api store admin; do
-            sh .github/scripts/background.sh wait "image-$image" || missing="$missing $image"
-          done
-          echo "apps=$missing" | tee -a "$GITHUB_OUTPUT"
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: env.FULL_CI == 'true' && steps.missing.outputs.apps != ''
-
-      - name: Build api and worker image
-        if: env.FULL_CI == 'true' && contains(steps.missing.outputs.apps, 'api')
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        uses: ./.github/actions/start-stack
         with:
-          context: apps/api
-          target: dev
-          tags: |
-            shop-api
-            shop-worker
-            ${{ steps.images.outputs.api }}
-          load: true
-          cache-from: type=gha,scope=api
-
-      - name: Build store image
-        if: env.FULL_CI == 'true' && contains(steps.missing.outputs.apps, 'store')
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/store
-          tags: |
-            shop-store
-            ${{ steps.images.outputs.store }}
-          load: true
-          cache-from: type=gha,scope=store
-
-      - name: Build admin image
-        if: env.FULL_CI == 'true' && contains(steps.missing.outputs.apps, 'admin')
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: apps/admin
-          tags: |
-            shop-admin
-            ${{ steps.images.outputs.admin }}
-          load: true
-          cache-from: type=gha,scope=admin
+          prebuilt: 'true'
 
       - name: Push the app images built here
-        if: env.FULL_CI == 'true' && steps.missing.outputs.apps != ''
+        if: env.FULL_CI == 'true' && steps.stack.outputs.missing != ''
         env:
-          MISSING: ${{ steps.missing.outputs.apps }}
+          MISSING: ${{ steps.stack.outputs.missing }}
           API_REF: ${{ steps.images.outputs.api }}
           STORE_REF: ${{ steps.images.outputs.store }}
           ADMIN_REF: ${{ steps.images.outputs.admin }}
         run: |
           for image in $MISSING; do
             case "$image" in
-              api) sh .github/scripts/ghcr-image.sh push "$API_REF" ;;
-              store) sh .github/scripts/ghcr-image.sh push "$STORE_REF" ;;
-              admin) sh .github/scripts/ghcr-image.sh push "$ADMIN_REF" ;;
+              api) ref="$API_REF" ;;
+              store) ref="$STORE_REF" ;;
+              admin) ref="$ADMIN_REF" ;;
             esac
+            docker tag "shop-$image" "$ref"
+            sh .github/scripts/ghcr-image.sh push "$ref"
           done
-
-      # The store and admin images carry node_modules installed from these lock files (the cached image layer is keyed
-      # on their content), and Docker copies them into the empty volumes. Their containers run `npm ci` only when
-      # package-lock.json is newer than that install, and the checkout is always newer than a cached layer: an old
-      # date keeps the install from the image.
-      - name: Date the front lock files before the image install
-        if: env.FULL_CI == 'true'
-        run: touch -d '2000-01-01T00:00:00Z' apps/store/package-lock.json apps/admin/package-lock.json
-
-      # Starts every service, runs the migrations and starts the workers (`exec` needs -T), in the background while
-      # the e2e image is built and the tests are type-checked.
-      - name: Start the stack in the background
-        if: env.FULL_CI == 'true'
-        run: >-
-          sh .github/scripts/background.sh start stack sh -c
-          'sh .github/scripts/background.sh wait pull && make up RUN="docker compose exec -T"'
 
       - name: Wait for the prebuilt e2e image
         id: missing-e2e
@@ -713,7 +644,7 @@ jobs:
           echo "e2e=$status" | tee -a "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: env.FULL_CI == 'true' && steps.missing-e2e.outputs.e2e == 'missing' && steps.missing.outputs.apps == ''
+        if: env.FULL_CI == 'true' && steps.missing-e2e.outputs.e2e == 'missing' && steps.stack.outputs.missing == ''
 
       # Only the e2e parts build the Playwright image. Both build it when the registry lacks it (same content tag, so the
       # push below is the same image twice), as both do for a missing app image next to the `checks-part` parts.

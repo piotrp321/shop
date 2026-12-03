@@ -7,6 +7,7 @@ namespace App\Catalog\UI\Http;
 use App\Catalog\Application\Query\BackofficeCategoryNode;
 use App\Catalog\Application\Query\GetBackofficeCategoryTree;
 use App\Catalog\UI\Http\Category\BackofficeCategoryNodeResponse;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -49,21 +50,9 @@ final class BackofficeCategoryTreeController
                 description: 'Root categories with their descendants. Every node has its `slug` (unique among its siblings), `path` (the slugs from the root to the node joined with `/`, e.g. `turystyka/biwak/namioty`) and `version`. An empty catalogue gives an empty array.',
                 content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: BackofficeCategoryNodeResponse::class))),
             ),
-            new OA\Response(
-                response: 400,
-                description: '`withCounts` has another value than `true` (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, '`withCounts` has another value than `true` (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     public function __invoke(Request $request): JsonResponse

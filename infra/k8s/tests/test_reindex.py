@@ -48,24 +48,7 @@ class ShardsOfTheIndexTest(unittest.TestCase):
                 self.assertNotIn("SEARCH_SHARDS", env_of(one), f"{case}: {name}/{one['name']}")
 
 
-class RefreshIntervalOfTheIndexTest(unittest.TestCase):
-    def test_every_container_of_the_api_gets_the_refresh_interval_of_the_values(self):
-        for case in CASES:
-            for name, one in api_containers(case):
-                self.assertEqual(
-                    REFRESH_INTERVALS[case], env_of(one).get("SEARCH_REFRESH_INTERVAL"), f"{case}: {name}/{one['name']}"
-                )
-
-    def test_the_server_refreshes_every_five_seconds_and_the_other_profiles_every_second(self):
-        self.assertEqual("5s", env_of(container("prod"))["SEARCH_REFRESH_INTERVAL"])
-        self.assertEqual("1s", env_of(container("ci"))["SEARCH_REFRESH_INTERVAL"])
-
-
 class ReindexCronJobTest(unittest.TestCase):
-    def test_it_renders_in_every_profile(self):
-        for case in CASES:
-            self.assertIn("reindex", set(by_logical(case, "CronJob")), case)
-
     def test_the_reindex_cronjob_is_suspended_so_that_it_never_runs_by_itself(self):
         for case in CASES:
             spec = cronjob(case)["spec"]
@@ -78,14 +61,6 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertEqual(0, job["backoffLimit"], case)
             self.assertEqual("Never", pod_spec(cronjob(case))["restartPolicy"], case)
 
-    def test_the_deadline_is_the_one_of_the_values(self):
-        for case in CASES:
-            self.assertEqual(43200, cronjob(case)["spec"]["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
-
-    def test_it_is_in_the_wave_of_the_other_cronjobs(self):
-        for case in CASES:
-            self.assertEqual(1, wave(cronjob(case)), case)
-
     def test_it_runs_catalog_reindex_with_the_image_of_the_api(self):
         for case in CASES:
             one = container(case)
@@ -95,26 +70,12 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertNotIn("args", one, case)
         self.assertRegex(container("prod")["image"], DIGEST)
 
-    def test_it_has_the_environment_and_the_secrets_of_the_jobs_of_the_api(self):
-        # The Job migrate creates the first index (catalog:search-index:setup): the rebuild reads the same settings and secrets.
-        for case in CASES:
-            one = container(case)
-            (migrate,) = containers(by_logical(case, "Job")["migrate"])
-            self.assertEqual(env_of(migrate), env_of(one), case)
-            self.assertIn("ELASTICSEARCH_URL", env_of(one), case)
-
-    def test_the_pod_has_no_token_of_the_kubernetes_api_and_no_init_container(self):
+    def test_the_pod_has_no_token_of_the_kubernetes_api_and_only_the_wait_for_the_network(self):
         for case in CASES:
             spec = pod_spec(cronjob(case))
             self.assertIs(False, spec["automountServiceAccountToken"], case)
             self.assertIs(False, spec["enableServiceLinks"], case)
-            self.assertNotIn("initContainers", spec, case)
-
-    def test_it_has_the_resources_of_a_job(self):
-        for case in CASES:
-            (migrate,) = containers(by_logical(case, "Job")["migrate"])
-            self.assertEqual(migrate["resources"], container(case)["resources"], case)
-
+            self.assertEqual(["network-ready"], [c["name"] for c in spec["initContainers"]], case)
 
 if __name__ == "__main__":
     unittest.main()

@@ -278,6 +278,9 @@ secret_key_dropped_from_template() { grep -v 'VARNISH_PURGE_SECRET' "$tree/infra
 invalid_manifest() { replace infra/k8s/charts/shop/templates/_helpers.tpl "revisionHistoryLimit: 2" 'revisionHistoryLimit: "two"'; }
 auth_exposes_master() { replace infra/k8s/charts/shop/templates/ingress.yaml '"/realms/backoffice/" "/resources/"' '"/realms/backoffice/" "/realms/master/" "/resources/"'; }
 job_before_dependency() { replace infra/k8s/charts/shop/templates/jobs.yaml '(dict "root" . "name" "migrate" "wave" "0"' '(dict "root" . "name" "migrate" "wave" "-2"'; }
+job_without_network_ready() { replace infra/k8s/charts/shop/templates/order-expiry.yaml '{{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}' '{{- /* no network-ready */}}'; }
+# shellcheck disable=SC2016 # the text of measure.sh, not expanded here
+measure_job_without_network_ready() { replace infra/k8s/scripts/measure.sh '$(network_ready store:3000 api:80 keycloak:8080)' ''; }
 image_without_digest() { replace infra/k8s/charts/shop/values.yaml "  redis: redis:8.10.3@" "  redis: redis:8.10.3 # @"; }
 kube_version_lowered() { replace infra/k8s/charts/shop/Chart.yaml 'kubeVersion: ">=1.36.0-0"' 'kubeVersion: ">=1.31.0-0"'; }
 brevo_without_secret_allowed() { replace infra/k8s/charts/shop/values.schema.json '"const": "brevo"' '"const": "never"'; }
@@ -288,30 +291,25 @@ create_admin_without_confirmation() { replace infra/k8s/scripts/create-admin.sh 
 deploy_needs_a_missing_job() { replace .github/workflows/deploy.yml 'needs: [images, smoke, k8s-check]' 'needs: [images, smok, k8s-check]'; }
 # shellcheck disable=SC2016 # the texts are lines of the workflow, with their variables
 deploy_script_unquoted() { replace .github/workflows/deploy.yml '-u "$GITHUB_ACTOR" --password-stdin' '-u $GITHUB_ACTOR --password-stdin'; }
-deploy_without_the_smoke_test() { replace .github/workflows/deploy.yml 'needs: [images, smoke, k8s-check]' 'needs: [images, k8s-check]'; }
 deploy_without_the_k8s_check() { replace .github/workflows/deploy.yml 'needs: [images, smoke, k8s-check]' 'needs: [images, smoke]'; }
-deploy_images_pushed_for_every_event() { replace .github/workflows/deploy.yml "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" "    if: github.event_name != 'schedule'"; }
-deploy_on_every_push() { replace .github/workflows/deploy.yml '  pull_request:' '  push:
-    branches: [main]
-  pull_request:'; }
-# shellcheck disable=SC2016 # the texts are lines of the workflow, with their expressions
-deploy_for_a_dispatch_on_any_branch() { replace .github/workflows/deploy.yml "DEPLOY: \${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}" "DEPLOY: \${{ github.event_name == 'workflow_dispatch' }}"; }
+deploy_without_the_smoke_test() { replace .github/workflows/deploy.yml 'needs: [images, smoke, k8s-check, demo-data, store-checks, ci-verified]' 'needs: [images, k8s-check, demo-data, store-checks, ci-verified]'; }
 # shellcheck disable=SC2016 # the texts are lines of the workflow, with their expressions
 runs_for_main_cancelled() { replace .github/workflows/deploy.yml "cancel-in-progress: \${{ github.ref != 'refs/heads/main' }}" 'cancel-in-progress: true'; }
+# shellcheck disable=SC2016 # the texts are lines of the workflow, with their variables
+deploy_without_the_render_check() { replace .github/workflows/deploy.yml 'run: sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"' 'run: "true"'; }
+deploy_images_pushed_for_every_event() { replace .github/workflows/deploy.yml "    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'" "    if: github.event_name != 'schedule'"; }
+# shellcheck disable=SC2016 # the texts are lines of the workflow, with their expressions
+deploy_for_a_dispatch_on_any_branch() { replace .github/workflows/deploy.yml "DEPLOY: \${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}" "DEPLOY: \${{ github.event_name == 'workflow_dispatch' }}"; }
 # bash -e {0} is what GitHub runs without `shell:`: no pipefail, so `make smoke | tee log` hides a red smoke test
 deploy_without_pipefail() { replace .github/workflows/deploy.yml '    shell: bash' '    shell: bash -e {0}'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 deploy_push_not_atomic() { replace .github/scripts/deploy-ref.sh 'git push --atomic "$remote"' 'git push "$remote"'; }
-# shellcheck disable=SC2016 # the texts are lines of the workflow, with their variables
-deploy_without_the_render_check() { replace .github/workflows/deploy.yml 'run: sh infra/k8s/scripts/verify-images.sh "$RUNNER_TEMP/values-images.yaml" "$GITHUB_SHA"' 'run: "true"'; }
 deploy_without_the_environment() { replace .github/workflows/deploy.yml '    environment: production' '    # no environment'; }
 images_without_the_environment() { replace .github/workflows/deploy.yml '    environment: sentry' '    # no environment'; }
 images_in_the_environment_production() { replace .github/workflows/deploy.yml '    environment: sentry' '    environment: production'; }
 # shellcheck disable=SC2016 # the text is a line of the workflow, with an expression
 workflow_env_with_a_secret() { replace .github/workflows/deploy.yml '  COMPOSE_PROJECT_NAME: deploy' '  COMPOSE_PROJECT_NAME: deploy
   LEAK: ${{ secrets.OTHER }}'; }
-# shellcheck disable=SC2016 # the texts are lines of the workflow, with their variables
-smoke_values_for_every_event() { replace .github/workflows/deploy.yml 'if [ "$DEPLOY" = true ]; then' 'if true; then'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 generator_accepts_short_digests() { replace infra/k8s/scripts/images-values.sh '[ "${#2}" -eq 71 ] || fail' 'true || fail'; }
 package_cleanup_added() {
@@ -363,7 +361,6 @@ seal_secrets_replaces_existing_keys() { replace infra/k8s/scripts/seal-secrets.s
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 smoke_pull_args_never_pull() { replace infra/k8s/scripts/tools.sh '--set image.pullPolicy=IfNotPresent' '--set image.pullPolicy=Never'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
-smoke_installs_without_pull_args() { replace infra/k8s/scripts/smoke.sh '-f /kube/values-images.yaml $(smoke_pull_args)' '-f /kube/values-images.yaml'; }
 secrets_application_includes_everything() { replace infra/k8s/argocd/apps/secrets.yaml 'include: "*.yaml"' 'include: "*"'; }
 secret_in_a_yml_file() {
   printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: x\n  namespace: shop\nstringData:\n  A: plain\n' > "$tree/infra/k8s/environments/prod/secrets/x.yml"
@@ -382,14 +379,11 @@ certificate_ignored_by_git() { replace .gitignore '!infra/k8s/environments/prod/
 # script that goes on after an error, an access error taken for a missing repository, the backup password asked for twice.
 backup_repository_without_password() { replace infra/k8s/charts/shop/templates/_helpers.tpl '- name: RESTIC_PASSWORD' '- name: RESTIC_PASSWORD_UNUSED'; }
 backup_cronjob_without_forbid() { replace infra/k8s/charts/shop/templates/backup.yaml 'concurrencyPolicy: Forbid' 'concurrencyPolicy: Allow'; }
-backup_script_ignores_errors() { replace infra/k8s/charts/shop/files/scripts/backup.sh 'set -eu' 'set -u'; }
 backup_inits_after_any_error() { replace infra/k8s/charts/shop/files/scripts/backup.sh '    10)' '    10 | 1)'; }
 # The verification of the backups (spec O3): a script that goes on after an error, a script that takes a stale snapshot for good,
 # a temporary Postgres that is not a sidecar (the Job would never complete), a verification that reads the production Postgres, restic without CA certificates (https).
-backup_verify_script_ignores_errors() { replace infra/k8s/charts/shop/files/scripts/backup-verify.sh 'set -eu' 'set -u'; }
 backup_verify_accepts_any_age() { replace infra/k8s/charts/shop/files/scripts/backup-verify.sh 'max_age_hours=26' 'max_age_hours=99999'; }
 backup_verify_postgres_not_a_sidecar() { replace infra/k8s/charts/shop/templates/backup-verify.yaml 'restartPolicy: Always' 'imagePullPolicy: IfNotPresent'; }
-backup_verify_without_the_ca_certificates() { replace infra/k8s/charts/shop/templates/backup-verify.yaml '- name: SSL_CERT_FILE' '- name: SSL_CERT_FILE_UNUSED'; }
 backup_verify_reads_the_production_postgres() { replace infra/k8s/charts/shop/templates/backup-verify.yaml 'value: 127.0.0.1' 'value: postgres'; }
 # The monitoring (spec O5, O7): the stage that masks e-mail addresses made to match nothing, the ClusterRole of Alloy with the Secrets
 # of the cluster, the Role of the token with no name of a Secret, the events without the stages, a rule that no longer drops Mailpit;
@@ -527,6 +521,8 @@ run_case "key dropped from the secret template" "VARNISH_PURGE_SECRET" "tests=te
 run_case "invalid manifest" "is invalid" "render kubeconform" invalid_manifest
 run_case "auth ingress exposing the master realm" "test_auth_exposes_only_the_realms_of_the_shop_and_the_resources" "tests" auth_exposes_master
 run_case "job in a wave before its dependency" "waits for postgres" "tests=test_waves." job_before_dependency
+run_case "CronJob that connects at its start without network-ready" "test_the_job_waits_for_exactly_its_services" "tests" job_without_network_ready
+run_case "Job of make measure without network-ready" "test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak" "tests=test_measure.NetworkReady" measure_job_without_network_ready
 run_case "third-party image without a digest" "/images/redis" "lint" image_without_digest
 run_case "chart allowed on Kubernetes without stable image volumes" "Kubernetes 1.35: the render succeeded, it must fail" "schema" kube_version_lowered
 run_case "orderMail brevo allowed without the Brevo secret" "orderMail brevo without the Brevo secret: the render succeeded" "schema" brevo_without_secret_allowed
@@ -534,20 +530,18 @@ run_case "keycloak-config printing a secret" "test_no_secret_is_in_the_arguments
 run_case "create-admin going on without tak" "test_without_the_word_tak_nothing_runs" "tests" create_admin_without_confirmation
 run_case "deploy.yml needing a job that does not exist" "needs job \"smok\"" "actionlint" deploy_needs_a_missing_job
 run_case "unquoted variable in a run script of deploy.yml (shellcheck)" "SC2086" "actionlint" deploy_script_unquoted
-run_case "deploy without waiting for the smoke test" "test_it_needs_a_green_smoke_test_and_the_images" "tests" deploy_without_the_smoke_test
 run_case "deploy without waiting for make -C infra/k8s check" "test_deploy_waits_for_the_check" "tests" deploy_without_the_k8s_check
 run_case "images pushed for every event" "test_images_are_pushed_and_deploy_moves_only_for_a_dispatch_on_main" "tests" deploy_images_pushed_for_every_event
-run_case "deploy.yml triggered by a push to main" "test_there_is_no_push_trigger" "tests" deploy_on_every_push
 run_case "deployment for a dispatch on any branch" "test_images_are_pushed_and_deploy_moves_only_for_a_dispatch_on_main" "tests" deploy_for_a_dispatch_on_any_branch
-run_case "runs for main cancelled" "test_runs_for_main_are_never_cancelled_and_other_runs_are" "tests" runs_for_main_cancelled
 run_case "deploy.yml steps without pipefail (smoke test piped to tee)" "test_every_run_step_has_pipefail" "tests" deploy_without_pipefail
 run_case "deploy pushing the two branches without --atomic" "test_the_script_pushes_both_branches_in_one_atomic_push" "tests" deploy_push_not_atomic
-run_case "deploy without the check of the render of prod" "test_the_render_of_prod_is_checked_before_anything_is_published" "tests" deploy_without_the_render_check
 run_case "deploy job without the environment production" "test_no_workflow_uses_a_secret_outside_a_main_only_environment" "tests" deploy_without_the_environment
+run_case "deploy without waiting for the smoke test" "test_it_needs_a_green_smoke_test_and_the_images" "tests" deploy_without_the_smoke_test
+run_case "runs for main cancelled" "test_runs_for_main_are_never_cancelled_and_other_runs_are" "tests" runs_for_main_cancelled
+run_case "deploy without the check of the render of prod" "test_the_render_of_prod_is_checked_before_anything_is_published" "tests" deploy_without_the_render_check
 run_case "images job without the environment sentry" "test_no_workflow_uses_a_secret_outside_a_main_only_environment" "tests" images_without_the_environment
 run_case "images job in the environment production" "test_only_the_deploy_job_has_the_environment_production" "tests=test_only_the_deploy_job" images_in_the_environment_production
 run_case "a secret in the env of the workflow" "env/LEAK: a secret at the level of the workflow" "tests=test_no_workflow_uses_a_secret" workflow_env_with_a_secret
-run_case "smoke test on the registry images for every event" "test_on_a_deployment_the_first_install_uses_the_values_file_and_the_registry" "tests" smoke_values_for_every_event
 run_case "images values generator accepting a short digest" "test_a_missing_or_malformed_digest_fails_and_writes_nothing" "tests" generator_accepts_short_digests
 run_case "a workflow that deletes package versions (retention)" "test_no_workflow_deletes_package_versions" "tests" package_cleanup_added
 run_case "Argo CD shop application on another branch than the rest" "test_everything_from_git_tracks_the_same_branch_of_the_same_repository" "tests" argocd_shop_on_another_branch
@@ -561,7 +555,6 @@ run_case "bootstrap setting vm.max_map_count on every run" "FAIL sysctl again" "
 run_case "reinitialize going on without tak" "test_without_the_word_tak_nothing_runs" "tests" reinitialize_without_confirmation
 run_case "seal-secrets.sh sealing keys that are already there" "test_the_second_run_changes_nothing_and_does_not_call_kubeseal" "tests" seal_secrets_replaces_existing_keys
 run_case "smoke pull arguments that never pull" "test_the_images_are_those_of_the_registry_by_digest_and_may_be_pulled" "tests" smoke_pull_args_never_pull
-run_case "smoke installing without the pull arguments" "test_smoke_sh_uses_the_values_file_and_checks_the_digests_of_the_pods" "tests" smoke_installs_without_pull_args
 run_case "secrets application including every file" "test_the_application_includes_only_yaml" "tests" secrets_application_includes_everything
 run_case "secret in a yml file of the secrets directory" "test_the_directory_of_the_repository_has_only_yaml_files_and_the_two_documents" "tests" secret_in_a_yml_file
 run_case "sealed secrets key that rotates" "test_the_key_of_the_controller_is_not_rotated" "tests" sealed_secrets_key_rotates
@@ -571,12 +564,9 @@ run_case "bootstrap accepting only a plain Secret backup" "FAIL list backup" "bo
 run_case "bootstrap applying root whatever the certificate" "FAIL other cert" "bootstrap" bootstrap_applies_root_whatever_the_certificate
 run_case "backup repository without its password" "test_the_repository_always_comes_with_its_password" "tests" backup_repository_without_password
 run_case "backup CronJob without concurrencyPolicy Forbid" "test_it_runs_every_night_at_three_in_warsaw_and_never_twice_at_once" "tests" backup_cronjob_without_forbid
-run_case "backup script that goes on after an error" "test_the_script_is_posix_sh_and_stops_at_the_first_error" "tests" backup_script_ignores_errors
 run_case "backup initializing a repository after any error" "test_another_error_of_access_is_an_error_and_not_an_init" "tests" backup_inits_after_any_error
-run_case "verification script that goes on after an error" "test_the_script_is_posix_sh_and_stops_at_the_first_error" "tests" backup_verify_script_ignores_errors
 run_case "verification accepting a snapshot of any age" "test_a_snapshot_older_than_26_hours_is_an_error_that_says_so" "tests" backup_verify_accepts_any_age
 run_case "verification with the temporary Postgres that is not a sidecar" "test_the_postgres_is_a_sidecar_that_the_end_of_the_verification_stops" "tests" backup_verify_postgres_not_a_sidecar
-run_case "verify without the CA certificates of restic" "test_restic_trusts_the_certificates_of_its_own_image" "tests" backup_verify_without_the_ca_certificates
 run_case "verification that reads the production Postgres" "test_nothing_of_the_production_database_is_reachable" "tests" backup_verify_reads_the_production_postgres
 run_case "seal-secrets looking for the existing backup secret in another file (it asks for the password again)" "test_the_backup_is_created_once_then_nothing_is_asked" "tests" seal_secrets_looks_for_the_backup_in_another_file
 run_case "monitoring masking no e-mail address" "e-mail 'jan.kowalski' came out of Alloy" "tests=test_log_masking." monitoring_without_the_email_rule

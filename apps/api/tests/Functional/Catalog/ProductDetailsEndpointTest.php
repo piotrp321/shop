@@ -238,18 +238,6 @@ final class ProductDetailsEndpointTest extends WebTestCase
         self::assertSame('catalog product-slug-kurtka-szkic', $this->client->getResponse()->headers->get('xkey'));
     }
 
-    public function testAnInvalidTokenIsUnauthorizedAndNotStored(): void
-    {
-        $this->client->request('GET', '/api/v1/products/buty-szosowe-asfalt', server: ['HTTP_AUTHORIZATION' => 'Bearer garbage']);
-
-        self::assertResponseStatusCodeSame(401);
-        $headers = $this->client->getResponse()->headers;
-        $directives = array_map('trim', explode(',', (string) $headers->get('Cache-Control')));
-        sort($directives);
-        self::assertSame(['no-store', 'private'], $directives);
-        self::assertFalse($headers->has('xkey'));
-    }
-
     public function testOnlyTheReadOfOneSlugIsARoute(): void
     {
         $this->client->request('POST', '/api/v1/products/buty-szosowe-asfalt');

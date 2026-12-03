@@ -33,6 +33,8 @@ final readonly class DbalCatalogReset implements CatalogReset
             // The outbox (events not yet forwarded to the broker) and the batches of the reindexing runs.
             // `failed` stays for inspection, the queues of the other modules for their seeds.
             $connection->executeStatement("DELETE FROM messenger_messages WHERE queue_name IN ('outbox', 'jobs')");
+            // The record of a full verification (demo-data:verify) is about data that is gone now.
+            $connection->executeStatement('DELETE FROM demo_data_verification');
         }));
         $this->imageStorage->purge();
     }

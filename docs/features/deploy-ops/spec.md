@@ -210,7 +210,8 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
     i ma jawną listę kolektorów (`database`, `stat_bgwriter`, `stat_checkpointer`, `stat_database`, `wal`,
     `long_running_transactions`), nigdy `stat_statements`, więc tekst zapytań nie wychodzi z klastra. DSN to wartość typu `secret`
     z sekretu `shop-exporter` (klucz `POSTGRES_EXPORTER_DSN`; SealedSecret pieczętowany razem z `EXPORTER_DB_PASSWORD`, w profilu
-    `ci` robi go chart), nigdy w ConfigMapie ani w tekście konfiguracji;
+    `ci` robi go chart), nigdy w ConfigMapie ani w tekście konfiguracji; z tego sekretu (klucz `REDIS_PASSWORD`, ta sama wartość co
+    w `shop-secrets`) eksporter Redisa bierze hasło Redisa;
   - `prometheus.exporter.elasticsearch` (`elasticsearch.shop`, `all = true`) zbiera zdrowie klastra i statystyki węzłów, bez
     indeksów, shardów, migawek i ustawień;
   - każdy ma `prometheus.scrape` (60 s) i `prometheus.relabel`: lista rodzin metryk (27 Postgresa, 30 Elasticsearcha) i lista
@@ -509,12 +510,10 @@ Kroki w sekcjach 3, 7, 8 i 9, z oznaczeniami jak w DEPLOY:
   klastra oraz token `grafana-cloud`, z kontem kube-state-metrics listę obiektów klastra (bez sekretów i ConfigMap); może też
   zatrzymać zbieranie (zmienić albo usunąć Alloy) i bez limitów przestrzeni zająć zasoby węzła. Istniejących Deploymentów
   kube-state-metrics i swojego ani DaemonSetu `monitoring-node-exporter` nie zmieni.
-- **Sieć klastra jest otwarta.** Klaster nie ma stałej NetworkPolicy (jedyna, tymczasowa `shop-closed` zamyka sklep na czas
-  generowania danych: `docs/features/demo-scale/spec.md`, i nie ogranicza ruchu między podami), Redis działa bez hasła i trzyma sesje sklepu z tokenami
-  OIDC klientów, a Elasticsearch działa bez security. Każdy pod w `monitoring`, także przejęty operator bez tworzenia
-  czegokolwiek, sięga po sieci do `redis.shop:6379` (sesje klientów, podszycie się pod klienta) i do Elasticsearcha, tak samo
-  jak każdy pod w `shop` i każdy obcy obraz tam (Keycloak, Varnish, imgproxy, Elasticsearch). Polityki dopuszczania i RBAC
-  monitoringu tego nie ograniczają; zamknięcie wymaga NetworkPolicy z domyślną odmową, hasła Redisa i security
-  Elasticsearcha.
+- **Sieć klastra.** Usługi danych przyjmują połączenia tylko od podów ze swojej listy w
+  `charts/shop/templates/network-policies.yaml`, a z przestrzeni `monitoring` tylko od Alloy na porcie metryk. Redis sesji
+  (`REDIS_PASSWORD`) i Redis cache sklepu (`REDIS_CACHE_PASSWORD`) wymagają w klastrze każdy własnego hasła. Elasticsearch
+  działa bez security: każdy pod z listy jego klientów i Alloy (port 9200) czyta i zmienia indeks. Tymczasowa reguła
+  `shop-closed` zamyka sklep na czas generowania danych (`docs/features/demo-scale/spec.md`).
 - **Zależności w ruchu.** Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x,
   `destinations` w 4.x); wersja przypięta, aktualizacja to osobna zmiana.

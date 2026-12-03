@@ -9,6 +9,7 @@ use App\Catalog\Domain\Category\CategorySlugPath;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -50,10 +51,10 @@ final class CategoryRedirectController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The current address.', content: new OA\JsonContent(ref: new Model(type: CategoryRedirectResponse::class))),
-            new OA\Response(response: 400, description: 'The `path` parameter is missing or not 1 to 4 slugs joined with `/` (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'The address leads to no category (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The `path` parameter is missing or not 1 to 4 slugs joined with `/` (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'The address leads to no category (problem details).'),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function __invoke(Request $request): JsonResponse

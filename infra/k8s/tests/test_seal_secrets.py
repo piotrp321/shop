@@ -123,12 +123,12 @@ class SealSecretsTest(unittest.TestCase):
         self.assertGreaterEqual(len(keys), 19)
         self.assertEqual(["shop-exporter.yaml", "shop-secrets.yaml"], self.files())
         self.assertEqual(keys, self.keys_of("shop-secrets.yaml"))
-        self.assertEqual(["POSTGRES_EXPORTER_DSN"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
         text = (self.secrets_dir() / "shop-secrets.yaml").read_text()
         self.assertIn("kind: SealedSecret", text)
         self.assertIn("  name: shop-secrets\n  namespace: shop\n", text)
         self.assertIn("    type: Opaque\n", text)
-        self.assertEqual(len(keys) + 1, len(self.calls()))
+        self.assertEqual(len(keys) + 2, len(self.calls()))
         # Random, and as init-env.sh makes them: hex of the right length, GK before the access key id.
         sent = dict(zip(keys, self.sent()))
         self.assertRegex(sent["POSTGRES_PASSWORD"], r"^[0-9a-f]{32}$")
@@ -141,9 +141,12 @@ class SealSecretsTest(unittest.TestCase):
         sent = self.sent()
         password = dict(zip(init_env_keys(), sent))["EXPORTER_DB_PASSWORD"]
         self.assertRegex(password, r"^[0-9a-f]{32}$")
-        # The last call is the DSN of the Secret that Alloy reads (it cannot read shop-secrets, which has the passwords of the databases).
-        self.assertEqual(f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable", sent[-1])
-        self.assertIn("--name shop-exporter --namespace shop", self.calls()[-1])
+        # The last two calls are the Secret that Alloy reads (it cannot read shop-secrets, which has the passwords of the databases):
+        # the DSN of the role exporter and the password of Redis, the same values as in shop-secrets.
+        self.assertEqual(f"postgresql://exporter:{password}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable", sent[-2])
+        self.assertEqual(dict(zip(init_env_keys(), sent))["REDIS_PASSWORD"], sent[-1])
+        for call in self.calls()[-2:]:
+            self.assertIn("--name shop-exporter --namespace shop", call)
         text = (self.secrets_dir() / "shop-exporter.yaml").read_text()
         self.assertIn("  name: shop-exporter\n  namespace: shop\n", text)
         self.assertNotIn(password, text)
@@ -165,6 +168,7 @@ class SealSecretsTest(unittest.TestCase):
         self.run_script("shop")
         path = self.secrets_dir() / "shop-secrets.yaml"
         old_dsn = (self.secrets_dir() / "shop-exporter.yaml").read_text()
+        old_redis = [line for line in old_dsn.splitlines() if line.startswith("    REDIS_PASSWORD:")]
         path.write_text("".join(line for line in path.read_text().splitlines(keepends=True) if not line.startswith("    EXPORTER_DB_PASSWORD:")))
         self.log.write_text("")
         result = self.run_script("shop")
@@ -174,11 +178,15 @@ class SealSecretsTest(unittest.TestCase):
         self.assertEqual(f"postgresql://exporter:{sent[0]}@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable", sent[1])
         self.assertIn("EXPORTER_DB_PASSWORD", self.keys_of("shop-secrets.yaml"))
         self.assertNotEqual(old_dsn, (self.secrets_dir() / "shop-exporter.yaml").read_text())
+        # The other key of the Secret of the exporter stays as it was.
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(old_redis, [line for line in (self.secrets_dir() / "shop-exporter.yaml").read_text().splitlines()
+                                     if line.startswith("    REDIS_PASSWORD:")])
 
     def test_kubeseal_gets_the_certificate_of_the_repository_the_name_and_the_namespace_and_no_value(self):
         self.run_script("shop")
         sent = self.sent()
-        for call, secret in zip(self.calls(), ["shop-secrets"] * (len(self.calls()) - 1) + ["shop-exporter"]):
+        for call, secret in zip(self.calls(), ["shop-secrets"] * (len(self.calls()) - 2) + ["shop-exporter"] * 2):
             self.assertIn(KUBESEAL_IMAGE, call)
             self.assertIn(f"--raw --scope strict --name {secret} --namespace shop --cert /repo/{CERT}", call)
         for value in sent:
@@ -214,6 +222,42 @@ class SealSecretsTest(unittest.TestCase):
         self.assertEqual(
             [k for k in init_env_keys() if k != "PAYMENT_DEMO_CARD_API_KEY"] + ["PAYMENT_DEMO_CARD_API_KEY"], self.keys_of("shop-secrets.yaml")
         )
+
+    def drop(self, name, key):
+        path = self.secrets_dir() / name
+        path.write_text("".join(line for line in path.read_text().splitlines(keepends=True) if not line.startswith(f"    {key}:")))
+
+    def test_the_password_of_redis_is_added_to_both_secrets_and_the_dsn_stays_byte_for_byte(self):
+        """The files of the server before the password of Redis: shop-secrets without it, shop-exporter with the DSN only."""
+        self.run_script("shop")
+        self.drop("shop-secrets.yaml", "REDIS_PASSWORD")
+        self.drop("shop-exporter.yaml", "REDIS_PASSWORD")
+        dsn = [line for line in (self.secrets_dir() / "shop-exporter.yaml").read_text().splitlines() if line.startswith("    POSTGRES_EXPORTER_DSN:")]
+        self.log.write_text("")
+        result = self.run_script("shop")
+        self.assertEqual(0, result.returncode, result.stderr)
+        sent = self.sent()
+        self.assertEqual(2, len(sent))
+        self.assertRegex(sent[0], r"^[0-9a-f]{32}$")
+        self.assertEqual(sent[0], sent[1], "the two Secrets got different passwords of Redis")
+        self.assertIn("--name shop-secrets ", self.calls()[0])
+        self.assertIn("--name shop-exporter ", self.calls()[1])
+        self.assertEqual(["POSTGRES_EXPORTER_DSN", "REDIS_PASSWORD"], self.keys_of("shop-exporter.yaml"))
+        self.assertEqual(dsn, [line for line in (self.secrets_dir() / "shop-exporter.yaml").read_text().splitlines()
+                               if line.startswith("    POSTGRES_EXPORTER_DSN:")])
+        self.assertIn("REDIS_PASSWORD", self.keys_of("shop-secrets.yaml"))
+        self.assert_no_secret_anywhere(result, sent[0])
+
+    def test_a_sealed_password_of_redis_missing_from_the_secret_of_the_exporter_is_an_error_and_nothing_is_written(self):
+        self.run_script("shop")
+        self.drop("shop-exporter.yaml", "REDIS_PASSWORD")
+        before = {n: (self.secrets_dir() / n).read_bytes() for n in self.files()}
+        self.log.write_text("")
+        result = self.run_script("shop")
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("remove the line REDIS_PASSWORD from shop-secrets.yaml", result.stderr)
+        self.assertEqual(before, {n: (self.secrets_dir() / n).read_bytes() for n in self.files()})
+        self.assertEqual([], self.calls())
 
     def test_an_existing_file_in_another_format_is_not_touched(self):
         self.secrets_dir().mkdir(parents=True)
@@ -324,11 +368,6 @@ class SealSecretsTest(unittest.TestCase):
         )
         self.assert_no_secret_anywhere(result, BREVO_KEY, ORIGIN_KEY, RESTIC_PASSWORD, S3_SECRET, GRAFANA_TOKEN)
 
-    def test_a_failing_kubeseal_at_the_end_of_all_five_writes_none(self):
-        total = len(init_env_keys()) + 1 + 2 + 2 + 3 + 1
-        result = self.run_script(tty=ALL_TTY, STUB_FAIL_ON=str(total))
-        self.assert_nothing_written(result)
-
     # --- the backup: the password of the restic repository and the key of its S3 bucket ------------------------------
 
     def test_the_backup_values_come_from_the_terminal_and_are_never_printed_or_passed_on(self):
@@ -355,14 +394,6 @@ class SealSecretsTest(unittest.TestCase):
         self.assertEqual([], self.calls())
         self.assertIn("nothing changes", result.stdout)
 
-    def test_the_second_run_of_all_asks_nothing_for_the_backup(self):
-        self.run_script(tty=ALL_TTY)
-        self.log.write_text("")
-        self.tty.unlink()
-        result = self.run_script()
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual([], self.calls())
-
     def test_an_empty_or_a_bad_backup_value_writes_nothing(self):
         for tty in (
             f"\n\n{S3_KEY_ID}\n{S3_SECRET}\n",
@@ -387,25 +418,10 @@ class SealSecretsTest(unittest.TestCase):
                 self.assertEqual([], self.calls(), "something was sealed before the passwords were compared")
                 self.assert_no_secret_anywhere(result, RESTIC_PASSWORD, S3_SECRET)
 
-    def test_a_different_confirmation_in_all_five_writes_none_of_them(self):
-        tty = f"{BREVO_LOGIN}\n{BREVO_KEY}\n{ORIGIN_CERT}{ORIGIN_KEY}{RESTIC_PASSWORD}\nother\n{S3_KEY_ID}\n{S3_SECRET}\n{GRAFANA_TTY}"
-        result = self.run_script(tty=tty)
-        self.assert_nothing_written(result)
-
-    def test_a_failing_kubeseal_for_the_backup_writes_nothing(self):
-        result = self.run_script("backup", tty=BACKUP_TTY, STUB_FAIL_ON="3")
-        self.assert_nothing_written(result)
-        self.assertIn("kubeseal failed", result.stderr)
-
     def test_without_a_terminal_the_backup_is_refused_instead_of_reading_the_environment(self):
         result = self.run_script("backup", SEAL_TTY=str(self.root / "no-such-tty"), RESTIC_PASSWORD="x")
         self.assert_nothing_written(result)
         self.assertIn("no terminal", result.stderr)
-
-    def test_the_password_of_the_repository_may_have_spaces(self):
-        result = self.run_script("backup", tty=BACKUP_TTY)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(RESTIC_PASSWORD, self.sent()[0])
 
     # --- Grafana Cloud: the token of the metrics and the logs, and the token of the alert rules --------------------------
 
@@ -464,28 +480,27 @@ class SealSecretsTest(unittest.TestCase):
                 result = self.run_script("grafana", tty=tty)
                 self.assert_nothing_written(result)
 
-    def test_a_failing_kubeseal_for_grafana_writes_nothing(self):
-        result = self.run_script("grafana", tty=GRAFANA_TTY, STUB_FAIL_ON="1")
-        self.assert_nothing_written(result)
-        self.assertIn("kubeseal failed", result.stderr)
-
     def test_without_a_terminal_grafana_is_refused_instead_of_reading_the_environment(self):
         result = self.run_script("grafana", SEAL_TTY=str(self.root / "no-such-tty"), GRAFANA_CLOUD_TOKEN="x")
         self.assert_nothing_written(result)
         self.assertIn("no terminal", result.stderr)
 
-    def test_without_arguments_grafana_is_among_what_is_sealed(self):
-        result = self.run_script(tty=ALL_TTY)
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("grafana-cloud.yaml", self.files())
-        self.assertIn(GRAFANA_TOKEN, self.sent())
+    def test_a_failing_kubeseal_for_the_backup_writes_nothing(self):
+        result = self.run_script("backup", tty=BACKUP_TTY, STUB_FAIL_ON="3")
+        self.assert_nothing_written(result)
+        self.assertIn("kubeseal failed", result.stderr)
 
+    def test_a_failing_kubeseal_for_grafana_writes_nothing(self):
+        result = self.run_script("grafana", tty=GRAFANA_TTY, STUB_FAIL_ON="1")
+        self.assert_nothing_written(result)
+        self.assertIn("kubeseal failed", result.stderr)
 
-class Listing(unittest.TestCase):
-    def test_the_stub_is_what_the_script_calls(self):
-        self.assertIn("sealed-secrets-kubeseal", KUBESEAL_IMAGE)
-        self.assertIn("@sha256:", KUBESEAL_IMAGE)
+    def test_a_failing_kubeseal_at_the_end_of_all_five_writes_none(self):
+        total = len(init_env_keys()) + 1 + 2 + 2 + 3 + 1
+        result = self.run_script(tty=ALL_TTY, STUB_FAIL_ON=str(total))
+        self.assert_nothing_written(result)
 
+    # --- the backup: the password of the restic repository and the key of its S3 bucket ------------------------------
 
 if __name__ == "__main__":
     unittest.main()

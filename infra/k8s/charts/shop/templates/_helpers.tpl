@@ -50,11 +50,11 @@ The keys of the secret a container reads, as env entries (never envFrom): each c
 (security audit 2026-12-02, SA-05). Parameters: root, set (a key of the table below).
 */}}
 {{- define "shop.secretEnv" -}}
-{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "STORE_REVALIDATE_SECRET" "PAYMENT_DEMO_TRANSFER_API_KEY" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_API_KEY" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" -}}
+{{- $api := list "SHOP_DB_PASSWORD" "RABBITMQ_DEFAULT_PASS" "GARAGE_ACCESS_KEY_ID" "GARAGE_SECRET_ACCESS_KEY" "IMGPROXY_KEY" "IMGPROXY_SALT" "VARNISH_PURGE_SECRET" "STORE_REVALIDATE_SECRET" "PAYMENT_DEMO_TRANSFER_API_KEY" "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET" "PAYMENT_DEMO_CARD_API_KEY" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "REDIS_PASSWORD" -}}
 {{- $sets := dict
   "api" $api
   "demo-data" (append $api "KC_BOOTSTRAP_ADMIN_PASSWORD")
-  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET")
+  "store" (list "STORE_CLIENT_SECRET" "STORE_SESSION_SECRET" "STORE_REVALIDATE_SECRET" "REDIS_PASSWORD" "REDIS_CACHE_PASSWORD")
   "keycloak" (list "KEYCLOAK_DB_PASSWORD" "KC_BOOTSTRAP_ADMIN_PASSWORD")
   "keycloak-config" (list "KC_BOOTSTRAP_ADMIN_PASSWORD" "STORE_CLIENT_SECRET")
   "postgres" (list "POSTGRES_PASSWORD" "SHOP_DB_PASSWORD" "KEYCLOAK_DB_PASSWORD" "EXPORTER_DB_PASSWORD")
@@ -108,6 +108,39 @@ ready); optional: secret (the set of keys of the secret it reads, shop.secretEnv
   env:
     {{- include "shop.secretEnv" (dict "root" .root "set" .secret) | nindent 4 }}
   {{- end }}
+  resources:
+    {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
+{{- end }}
+
+{{/*
+The initContainer network-ready of a Job or CronJob pod whose containers connect to services of this namespace as soon as they start
+(issue #1081). The NetworkPolicy controller of k3s (kube-router) admits a new pod into each policy that selects a server only ~200 ms
+after its first container starts; until then it rejects the pod's connections, which a client sees as "Connection refused" (every
+<service>-clients policy of network-policies.yaml and the rule shop-closed, which selects every pod). The containers of a pod share
+its address: once a TCP connection from this container to each service succeeds, the pod is admitted and the next containers'
+connections pass. Each service is tried every 0.2 s up to 60 s after the start; then the container, and so the pod, fails with
+the service it could not reach. The script is files/scripts/network-ready.sh (the Jobs of scripts/measure.sh run the same file),
+its arguments the host:port targets. The image is the alpine of the chart (busybox nc), the one of shop.wait, whatever the image of
+the Job. Parameters: root, services (logical names of the table below; the port is one that the Service of that name exposes,
+tests/test_network_ready.py).
+*/}}
+{{- define "shop.networkReady" -}}
+{{- $ports := dict "postgres" 5432 "redis" 6379 "elasticsearch" 9200 "rabbitmq" 5672 "garage" 3900 "keycloak" 8080 "varnish" 80 "store" 3000 -}}
+{{- $targets := list -}}
+{{- range $service := required "shop.networkReady: services is required" .services -}}
+{{- $port := required (printf "shop.networkReady: no port for the service %q" $service) (get $ports $service) -}}
+{{- $targets = append $targets (printf "%s:%v" $service $port) -}}
+{{- end }}
+- name: network-ready
+  image: {{ .root.Values.images.alpine }}
+  command: ["sh", "-c"]
+  args:
+    - |
+      {{- .root.Files.Get "files/scripts/network-ready.sh" | trimSuffix "\n" | nindent 6 }}
+    - network-ready
+    {{- range $targets }}
+    - {{ . }}
+    {{- end }}
   resources:
     {{- include "shop.resources" (dict "root" .root "resources" "init") | nindent 4 }}
 {{- end }}

@@ -61,7 +61,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         [$from, $size] = $from >= $this->maxResultWindow ? [0, 0] : [$from, min($criteria->perPage, $this->maxResultWindow - $from)];
 
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
-        $responses = $this->multiSearch($query->searches($from, $size));
+        $responses = $this->multiSearch($query->multiSearch($from, $size));
 
         $page = $responses[0];
         $hits = self::map($page['hits'] ?? null);
@@ -110,7 +110,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             return;
         }
 
-        $responses = $this->multiSearch($query->axesSearches($overflowing));
+        $responses = $this->multiSearch(self::withoutHeaders($query->axesSearches($overflowing)));
         $axes = [];
         foreach ($overflowing as $position => $index) {
             $aggregations = $query->isOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
@@ -123,7 +123,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             return;
         }
 
-        $responses = $this->multiSearch($query->valuesSearches($axes));
+        $responses = $this->multiSearch(self::withoutHeaders($query->valuesSearches($axes)));
         $position = 0;
         foreach ($axes as $index => $names) {
             $aggregations = $query->isOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
@@ -142,7 +142,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     }
 
     /**
-     * @param list<array<string, mixed>> $searches
+     * @param list<array{array<string, mixed>, array<string, mixed>}> $searches the header line and the body of every search
      *
      * @return list<array<string, mixed>> the response of every search, in order
      *
@@ -152,8 +152,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     private function multiSearch(array $searches): array
     {
         $body = [];
-        foreach ($searches as $search) {
-            $body[] = new \stdClass();
+        foreach ($searches as [$header, $search]) {
+            // Every search asks for the request cache (M6): the same listing again is answered from it until the next refresh.
+            $body[] = ['request_cache' => true] + $header;
             $body[] = $search;
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();
@@ -175,6 +176,16 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         }
 
         return $responses;
+    }
+
+    /**
+     * @param list<array<string, mixed>> $searches
+     *
+     * @return list<array{array<string, mixed>, array<string, mixed>}> every search with an empty header line
+     */
+    private static function withoutHeaders(array $searches): array
+    {
+        return array_map(static fn (array $search): array => [[], $search], $searches);
     }
 
     /**

@@ -99,6 +99,15 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertSame(0, $this->indexer->countDocuments());
     }
 
+    public function testForgetsTheRecordOfTheVerification(): void
+    {
+        $this->connection->executeStatement('INSERT INTO demo_data_verification (id, full_at, through_at) VALUES (1, now(), now())');
+
+        $this->reset()->reset();
+
+        self::assertFalse($this->connection->fetchOne('SELECT 1 FROM demo_data_verification'));
+    }
+
     public function testResetOfAnEmptyCatalogSucceeds(): void
     {
         $this->reset()->reset();

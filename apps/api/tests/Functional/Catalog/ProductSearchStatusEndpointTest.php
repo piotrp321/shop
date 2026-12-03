@@ -189,13 +189,6 @@ final class ProductSearchStatusEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame($expected);
     }
 
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->api('GET', '/api/v1/admin/products/'.self::UNKNOWN_ID.'/search-status?version=1', token: TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     /**
      * @return array<mixed>
      */

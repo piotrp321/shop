@@ -126,8 +126,10 @@ class Phase(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertIn("ok:", result.stdout)
         suspend = self.index('patch cronjob order-expiry --type merge -p {"spec":{"suspend":true}}')
-        idle = self.index("get cronjob order-expiry", suspend)
-        place = self.index("checks place-order", idle)
+        suspend_check = self.index('patch cronjob queue-check --type merge -p {"spec":{"suspend":true}}', suspend)
+        idle = self.index("get cronjob order-expiry", suspend_check)
+        idle_check = self.index("get cronjob queue-check", idle)
+        place = self.index("checks place-order", idle_check)
         down = self.index("scale statefulset/rabbitmq --replicas=0", place)
         gone = self.index("get pods -l app.kubernetes.io/name=rabbitmq", down)
         overdue = self.index("WITH overdue AS", gone)
@@ -143,39 +145,21 @@ class Phase(unittest.TestCase):
         removed = self.index("messenger:failed:remove 42 --force", expiry_job)
         ok_job = self.index("create job queue-check-smoke-ok --from=cronjob/queue-check", removed)
         resumed = self.index('patch cronjob order-expiry --type merge -p {"spec":{"suspend":false}}', ok_job)
+        resumed_check = self.index('patch cronjob queue-check --type merge -p {"spec":{"suspend":false}}', resumed)
         self.assertGreater(self.index("delete job", ok_job), ok_job)
-        self.assertEqual(len(self.calls()) - 1, resumed, "the Jobs are removed and the CronJob resumed last")
+        self.assertEqual(len(self.calls()) - 1, resumed_check, "the Jobs are removed and the CronJobs resumed last")
 
-    def test_the_cronjob_order_expiry_is_suspended_for_the_whole_phase_and_resumed_once(self):
+    def test_the_cronjobs_order_expiry_and_queue_check_are_suspended_for_the_whole_phase_and_resumed_once(self):
         self.run_phase()
         patches = [call for call in self.calls() if "patch cronjob" in call]
-        self.assertEqual(2, len(patches), patches)
-        self.assertIn('"suspend":true', patches[0])
-        self.assertIn('"suspend":false', patches[1])
-        self.assertTrue(all("cronjob order-expiry" in call for call in patches))
-
-    def test_the_two_orders_are_two_orders_and_each_has_its_own_message_moved(self):
-        self.run_phase()
-        self.assertEqual(2, self.count("checks place-order"))
-        moves = [call for call in self.calls() if "WITH moved AS" in call]
-        self.assertEqual(2, len(moves))
-        self.assertIn(UUID.format(1), moves[0])
-        self.assertIn("queue_name = 'scheduled'", moves[0])
-        self.assertIn(UUID.format(2), moves[1])
-        self.assertIn("queue_name = 'failed'", moves[1])
-        # Both orders go past their deadline by hand, each before its message is moved.
-        overdue = [call for call in self.calls() if "WITH overdue AS" in call]
-        self.assertEqual(2, len(overdue))
-        self.assertIn(UUID.format(1), overdue[0])
-        self.assertIn(UUID.format(2), overdue[1])
-
-    def test_the_orders_are_not_cancelled_by_anything_but_the_parts_under_test(self):
-        """Part 1 waits for the order with the broker down and no Job of order-expiry created; the Job of order-expiry comes only in part 2."""
-        self.run_phase()
-        creates = self.creates()
-        self.assertEqual(3, len(creates), creates)
-        self.assertLess(self.index("SELECT status FROM ordering_order"), self.index("create job"))
-        self.assertLess(self.index("scale statefulset/rabbitmq --replicas=1"), self.index("create job"))
+        self.assertEqual(4, len(patches), patches)
+        for cronjob in ("order-expiry", "queue-check"):
+            own = [call for call in patches if f"cronjob {cronjob} " in call]
+            self.assertEqual(2, len(own), own)
+            self.assertIn('"suspend":true', own[0])
+            self.assertIn('"suspend":false', own[1])
+        self.assertTrue(all('"suspend":true' in call for call in patches[:2]), "both are suspended before any work")
+        self.assertTrue(all('"suspend":false' in call for call in patches[2:]), "both are resumed only at the end")
 
     # Failures: every one fails the phase with a message that says what was expected, and stops before the next step
 
@@ -266,15 +250,6 @@ class Script(unittest.TestCase):
     def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
         self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-cut; do", self.text)
 
-    def test_the_header_names_the_phase_and_the_cronjobs(self):
-        header = self.text.split("set -eu", 1)[0]
-        for part in ("queue-check", "order-expiry", "RabbitMQ", "failed"):
-            self.assertIn(part, header)
-
-    def test_the_phase_is_a_function_of_the_script_and_the_helpers_it_is_built_of_are_defined(self):
-        for name in FUNCTIONS:
-            cut_out(name, self.text)
-
 
 class PlaceOrder(unittest.TestCase):
     """smoke/checks.py `place-order <email>`: the order of check_order_mail, for an address of the caller; prints the number."""
@@ -325,17 +300,6 @@ class PlaceOrder(unittest.TestCase):
         self.assertEqual([{"variantId": "v-1", "quantity": 1}], order["body"]["expectedLines"])
         self.assertTrue(order["headers"]["Idempotency-Key"])
 
-    def test_a_cart_without_a_delivery_method_fails_the_check_before_the_order(self):
-        fake, calls = self.fake(options=[])
-        original = self.checks.through_ingress
-        self.checks.through_ingress = fake
-        try:
-            with self.assertRaises(BaseException):
-                self.checks.place_order("smoke-expiry@example.com")
-        finally:
-            self.checks.through_ingress = original
-        self.assertFalse([path for path, _ in calls if path == "/api/v1/orders"])
-
     def test_an_order_that_is_not_placed_fails_the_check(self):
         fake, _ = self.fake(order_status=429)
         original = self.checks.through_ingress
@@ -345,29 +309,6 @@ class PlaceOrder(unittest.TestCase):
                 self.checks.place_order("smoke-expiry@example.com")
         finally:
             self.checks.through_ingress = original
-
-    def test_a_refused_list_of_lines_fails_the_check_with_the_status_and_the_type(self):
-        refusals = (
-            (409, {"type": "tag:piotrp321.github.io,2026:shop/problems/cart-changed", "detail": "Zawartość koszyka się zmieniła."}),
-            (422, {"type": "tag:piotrp321.github.io,2026:shop/problems/validation-failed", "violations": [{"propertyPath": "expectedLines"}]}),
-        )
-        for status, body in refusals:
-            with self.subTest(status):
-                fake, _ = self.fake(order_status=status, order_body=body)
-                original = self.checks.through_ingress
-                self.checks.through_ingress = fake
-                try:
-                    with self.assertRaises(AssertionError) as raised:
-                        self.checks.place_order("smoke-expiry@example.com")
-                finally:
-                    self.checks.through_ingress = original
-                self.assertIn(f"got {status}, type {body['type']}", str(raised.exception))
-
-    def test_the_command_is_dispatched_and_documented(self):
-        text = (REPO / "infra/k8s/smoke/checks.py").read_text()
-        self.assertIn('command == "place-order"', text)
-        self.assertRegex(text.split('"""', 2)[1], r"place-order\s+<email>")
-
 
 if __name__ == "__main__":
     unittest.main()

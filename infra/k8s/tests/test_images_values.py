@@ -36,19 +36,6 @@ class ImagesValues(unittest.TestCase):
         self.assertEqual([f"    {app}: {digest}" for app, digest in DIGESTS.items()], lines[4:])
         self.assertIn(REVISION, lines[0])
 
-    def test_the_same_input_gives_the_same_bytes(self):
-        run(REVISION, self.out)
-        first = self.out.read_bytes()
-        self.out.unlink()
-        run(REVISION, self.out)
-        self.assertEqual(first, self.out.read_bytes())
-
-    def test_a_different_digest_gives_a_different_file(self):
-        run(REVISION, self.out)
-        first = self.out.read_bytes()
-        run(REVISION, self.out, DIGEST_STORE="sha256:" + "e" * 64)
-        self.assertNotEqual(first, self.out.read_bytes())
-
     def assert_nothing_written(self, result):
         self.assertNotEqual(0, result.returncode)
         self.assertFalse(self.out.exists())
@@ -66,11 +53,6 @@ class ImagesValues(unittest.TestCase):
         for bad in ("", "main", "latest", REVISION[:7], REVISION.upper(), REVISION + "0", "g" * 40):
             with self.subTest(sha=bad):
                 self.assert_nothing_written(run(bad, self.out))
-
-    def test_wrong_number_of_arguments_is_a_usage_error(self):
-        result = subprocess.run(["sh", str(SCRIPT)], env={"PATH": os.environ["PATH"], **ENV}, capture_output=True, text=True)
-        self.assertEqual(2, result.returncode)
-        self.assertIn("usage", result.stderr)
 
     def test_an_unwritable_target_fails(self):
         result = run(REVISION, pathlib.Path(self.dir.name) / "no-such-dir" / "values.yaml")

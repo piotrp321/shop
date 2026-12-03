@@ -11,6 +11,17 @@ import { formatPrice } from "./format-price";
 import { PromotionNotice } from "./PromotionNotice";
 
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
+type VariantOffer = ProductOffer["variants"][number];
+
+/**
+ * The part of an offer the tile needs on the client. The page sends it in the RSC payload of every tile (a listing keeps
+ * that payload in the shared cache too), so the rest of the offer, which the server renders, stays out of it.
+ */
+export type TileOfferData = Pick<ProductOffer, "currency" | "variantAxes"> & {
+  variants: (Pick<VariantOffer, "variantId" | "label" | "gross" | "level" | "purchasable"> & {
+    promotion: { lowestPriorGross: number | null } | null;
+  })[];
+};
 
 /**
  * The interactive part of a tile of a product with a purchasable variant. With one variant only, „Do koszyka” adds it.
@@ -23,7 +34,7 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
  * and the level of the chosen variant, and „Do koszyka”. A visually hidden live region announces the expansion and every
  * choice. Everything shown comes from the offer of the API.
  */
-export function TileOffer({ offer, children }: { offer: ProductOffer; children: ReactNode }) {
+export function TileOffer({ offer, children }: { offer: TileOfferData; children: ReactNode }) {
   const groupName = useId();
   const [expanded, setExpanded] = useState(false);
   const [chosenId, setChosenId] = useState("");

@@ -14,6 +14,7 @@ export const testConfig: AuthConfig = {
   storeUrl: "http://localhost:3000",
   apiInternalUrl: "http://api",
   redisUrl: "redis://redis:6379",
+  redisPassword: "test-redis-password",
   keycloakPublicUrl: "http://localhost:8080",
   keycloakInternalUrl: "http://keycloak:8080",
   clientSecret: "test-client-secret",
@@ -141,7 +142,7 @@ export async function connectTestRedis(): Promise<RedisClient> {
   if (!url) {
     throw new Error("REDIS_URL is not set: the integration tests run in the store container (make -C apps/store test).");
   }
-  const redis = createRedisClient(url, { database: 1 });
+  const redis = createRedisClient(url, { database: 1, password: process.env.REDIS_PASSWORD });
   const unreachable = new Promise<never>((_, reject) =>
     setTimeout(() => reject(new Error(`Redis at ${url} is not reachable. Is the redis service running?`)), 3000),
   );

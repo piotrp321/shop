@@ -12,17 +12,17 @@ check:
 	sh scripts/check.sh
 
 # The checks fail on injected errors (a broken template, a secret key missing from the chart, an invalid manifest, an
-# auth ingress exposing the master realm, a job in a wave before its dependency, an image without a digest, a chart
+# auth ingress exposing the master realm, a job in a wave before its dependency, a CronJob or a Job of make measure without network-ready, an image without a digest, a chart
 # allowed on Kubernetes older than 1.36, Brevo allowed without its secret, keycloak-config printing a secret,
 # create-admin going on without tak, deploy.yml needing a job that does not exist, an unquoted variable in its scripts, no
-# smoke test before deploy, images pushed for every event, deploy.yml triggered by a push, a deployment for a dispatch on any
+# smoke test before deploy, images pushed for every event, a deployment for a dispatch on any
 # branch, runs for main cancelled, steps of deploy.yml without pipefail,
 # the two deploy branches pushed without --atomic, no check of the render before the push, a short digest accepted by
 # the images values generator, a workflow that deletes package versions, the certificate of Sealed Secrets ignored by git,
 # deploy.yml missing, a backup repository without its password, the backup CronJob without concurrencyPolicy Forbid, the
-# backup script that goes on after an error or takes any access error for a missing repository, the verification of the
-# backups that goes on after an error, takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
-# reaches the production Postgres, runs restic without CA certificates, seal-secrets that asks for the backup password again, restore
+# backup script that takes any access error for a missing repository, the verification of the
+# backups that takes a snapshot of any age, runs a temporary Postgres that is not a sidecar or
+# reaches the production Postgres, seal-secrets that asks for the backup password again, restore
 # going on without tak, the monitoring (Alloy) with no masking of e-mail addresses in the logs, with a ClusterRole of Alloy or a Role that read all
 # Secrets, with the RBAC of the chart of the operator, a Role of the operator that changes RBAC objects, the operator watching the whole
 # cluster, the Alloy resource making its own RBAC, with the cluster events not masked like the logs of the pods, collecting the logs of Mailpit, a chart of the monitoring
@@ -169,8 +169,9 @@ closed-rule:
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
 # the user in the conversation that names the operation and the host. Changes no data, configuration or limit, except the writes of the
-# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 without writing
-# (demo-data:verify and app:messaging:check; a violation or a check that could not run is exit 1); asks for the word tak; refuses while
+# stage shop (not in the default, needs MEASURE_DEMO_PROFILE), after which a Job of the image of the API checks W13 (it writes only the record of the verification)
+# (demo-data:verify --scoped, what the run changed, relying on the record of a full verification, and app:messaging:check; a violation or a check
+# that could not run is exit 1; MEASURE_STAGES=w13 is the full check alone); asks for the word tak; refuses while
 # a Job (not a check CronJob) is active.
 # The stages and variables: the header of scripts/measure.sh.
 measure:

@@ -174,6 +174,8 @@ final class AdminRouteAccessTest extends WebTestCase
                 $failures[] = \sprintf('%s %s: %d instead of 401', $method, $url, $response->getStatusCode());
             } elseif ('Bearer' !== $response->headers->get('WWW-Authenticate')) {
                 $failures[] = \sprintf('%s %s: no Bearer challenge', $method, $url);
+            } elseif (!str_starts_with((string) $response->headers->get('Content-Type'), 'application/problem+json')) {
+                $failures[] = \sprintf('%s %s: not a problem document', $method, $url);
             }
         }
 

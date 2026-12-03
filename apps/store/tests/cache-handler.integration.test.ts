@@ -8,7 +8,10 @@ import { createCacheHandlers } from "../cache-handler.mjs";
 const url = process.env.REDIS_CACHE_URL;
 if (!url) throw new Error("REDIS_CACHE_URL is not set: the integration tests of the cache need the cache Redis of the stack.");
 
-const env = { NODE_ENV: "production", REDIS_CACHE_URL: url };
+const password = process.env.REDIS_CACHE_PASSWORD;
+if (!password) throw new Error("REDIS_CACHE_PASSWORD is not set: the cache Redis of the stack takes no command before AUTH.");
+
+const env = { NODE_ENV: "production", REDIS_CACHE_URL: url, REDIS_CACHE_PASSWORD: password };
 const run = `${Date.now().toString(36)}-${process.pid}`;
 // The build id of the run keeps its keys (`store:<run>:...`, the hashes of tags included) apart from the store's.
 const replica = () => createCacheHandlers({ env, phase: "phase-production-server", buildId: run })[0];
@@ -46,7 +49,7 @@ describe("the shared cache of two replicas", () => {
   });
 
   afterAll(async () => {
-    const admin = createClient({ url });
+    const admin = createClient({ url, password });
     await admin.connect();
     for await (const keys of admin.scanIterator({ MATCH: `store:${run}:*` })) if (keys.length > 0) await admin.unlink(keys);
     await admin.close();

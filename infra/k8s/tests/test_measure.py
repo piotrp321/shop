@@ -452,7 +452,7 @@ class Results(unittest.TestCase):
         # The image, the environment and the wait for Postgres of the CronJob queue-check, its own resources (not a live pod).
         for line in ('image: "ghcr.io/example/api:abc"', 'env: [{"name":"APP_ENV","value":"prod"}]', 'envFrom: [{"secretRef":{"name":"shop-env"}}]',
                      'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure",
-                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --load-orders --wait-load-orders=2400; "
+                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --load-orders --wait-load-orders=2400 --scoped; "
                      "echo \"##VERIFY exit=$?\"; bin/console app:messaging:check; echo \"##MESSAGES exit=$?\""):
             self.assertIn(line, job)
         report = (out / "w13.txt").read_text()
@@ -460,6 +460,7 @@ class Results(unittest.TestCase):
         self.assertIn("failed: 0", report)
         parameters = (out / "run-parameters.txt").read_text()
         self.assertIn("demo_profile=medium w13_wait=2400", parameters)
+        self.assertIn("w13_mode=scoped", parameters)
         self.assertIn("w13=passed (not checked: the search index against the database, duplicate payments)", parameters)
         self.assertIn("measure: W13 passed", result.stdout)
         calls = (out.parent / "docker.log").read_text()
@@ -476,7 +477,52 @@ class Results(unittest.TestCase):
             with self.subTest(wait=wait):
                 result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT=wait)
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --load-orders --wait-load-orders={wait};", self.w13_job(out))
+                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --load-orders --wait-load-orders={wait} --scoped;", self.w13_job(out))
+
+    def test_the_check_after_a_run_is_scoped_and_MEASURE_W13_full_makes_it_the_full_one(self):
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13="full")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = self.w13_job(out)
+        self.assertIn("--load-orders --wait-load-orders=2400; echo", job)
+        self.assertNotIn("--scoped", job)
+        self.assertIn("w13_mode=full", (out / "run-parameters.txt").read_text())
+
+    def test_the_stage_w13_alone_is_the_full_check_without_any_measurement_or_write_of_the_load(self):
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT="0")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        job = self.w13_job(out)
+        self.assertIn("--only-orders --no-accounts --load-orders --wait-load-orders=0; echo", job)
+        self.assertNotIn("--scoped", job)
+        self.assertIn("w13=passed", (out / "run-parameters.txt").read_text())
+        applied = (out.parent / "applied.yaml").read_text()
+        self.assertNotIn("-shop", applied)
+        self.assertNotIn("kind: Secret", applied)
+        calls = (out.parent / "docker.log").read_text()
+        self.assertNotIn("get deployment store", calls)
+        # The same stage can be told to be scoped (after a run that was measured by hand).
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13="scoped")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertIn("--wait-load-orders=2400 --scoped; echo", self.w13_job(out))
+
+    def test_the_consent_prompt_of_the_stage_w13_alone_announces_the_record_it_writes_and_no_measurement(self):
+        result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT="0")
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        self.assertNotIn("baseline.py", result.stdout)
+        self.assertNotIn("no data", result.stdout)
+        self.assertIn("record of the verification", result.stdout)
+        self.assertIn("sequential reads of the tables of the orders, the payments and the stock", result.stdout)
+        # A measurement of the catalog changes no data at all.
+        result, out = self.measure("", "", MEASURE_STAGES="single")
+        self.assertIn("load/baseline.py (GET only)", result.stdout)
+        self.assertIn("no data", result.stdout)
+
+    def test_a_scoped_check_that_cannot_rely_on_a_full_verification_is_a_measurement_without_W13(self):
+        log = "[ERROR] no full verification is recorded: run demo-data:verify (a full one, e.g. with --only-orders) first; nothing was checked\n##VERIFY exit=1\nfailed: 0\n##MESSAGES exit=0"
+        result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", STUB_W13_LOG=log)
+        self.assertEqual(1, result.returncode, result.stdout + result.stderr)
+        self.assertIn("demo-data:verify exit 1", result.stderr)
+        self.assertIn("no full verification is recorded", (out / "w13.txt").read_text())
+        self.assertIn("w13=failed", (out / "run-parameters.txt").read_text())
 
     def test_a_violation_or_a_failed_check_is_a_measurement_without_W13(self):
         for case, settings, reason in (
@@ -538,7 +584,7 @@ class Results(unittest.TestCase):
         self.assertFalse((out.parent / "applied.yaml").exists())
         for setting in ({"MEASURE_DEMO_PROFILE": ""}, {"MEASURE_DEMO_PROFILE": "Server; rm"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "-1"},
                         {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "1h"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "08"},
-                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "7201"}):
+                        {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13_WAIT": "7201"}, {"MEASURE_DEMO_PROFILE": "server", "MEASURE_W13": "partial"}):
             with self.subTest(setting=setting):
                 result, out = self.shop(self.SHOP_LOG, **setting)
                 self.assertEqual(2, result.returncode, result.stdout + result.stderr)
@@ -550,6 +596,72 @@ class Results(unittest.TestCase):
         result, _ = self.measure(full, full)
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
         self.assertIn("stage(s): open-product-2", result.stderr)
+
+
+def network_ready(job):
+    """The initContainer network-ready of a Job manifest of measure.sh: (its image, its script without the indentation, its
+    targets), or None. The layout is the one measure.sh writes (network_ready)."""
+    lines = job.splitlines()
+    try:
+        start = lines.index("        - name: network-ready")
+    except ValueError:
+        return None
+    block = lines[start + 1 : lines.index("      containers:", start)]
+    image = next(line.split("image: ", 1)[1] for line in block if line.startswith("          image: "))
+    args = block.index("          args:")
+    assert block[args - 1] == "          command: [sh, -c]" and block[args + 1] == "            - |", block
+    end = block.index("            - network-ready")
+    script = "".join(line[14:] + "\n" for line in block[args + 2 : end])
+    targets = []
+    for line in block[end + 1 :]:
+        if not line.startswith("            - "):
+            break
+        targets.append(line[len("            - "):])
+    return image, script, targets
+
+
+class NetworkReady(unittest.TestCase):
+    """The Jobs of measure.sh run while the shop is closed, when the rule shop-closed selects every pod (store, varnish, api and
+    keycloak among them): their first connections would be refused for ~200 ms (issue #1081). Each starts with network-ready,
+    the file of the chart in the alpine image of the chart, for exactly the Services its commands use."""
+
+    SCRIPT = (REPO / "infra/k8s/charts/shop/files/scripts/network-ready.sh").read_text()
+    ALPINE = next(line.split(": ", 1)[1] for line in (REPO / "infra/k8s/charts/shop/values.yaml").read_text().splitlines() if line.startswith("  alpine: "))
+
+    def jobs(self, **settings):
+        results = Results()
+        results.enterContext = self.enterContext
+        _, out = results.measure("", "", STUB_NO_EXEC="1", **settings)
+        applied = (out.parent / "applied.yaml").read_text()
+        return {part.split("\n  name: ", 1)[1].split("\n", 1)[0]: part for part in applied.split("---\n") if "kind: Job" in part}
+
+    def check(self, job, targets):
+        found = network_ready(job)
+        self.assertIsNotNone(found, job)
+        image, script, actual = found
+        self.assertEqual(self.ALPINE, image)
+        self.assertEqual(self.SCRIPT, script)
+        self.assertEqual(targets, actual)
+        self.assertIn("limits: {memory: 128Mi}", job[job.index("- name: network-ready") : job.index("      containers:")])
+        self.assertEqual(0, subprocess.run(["sh", "-n", "-c", script]).returncode)
+
+    def test_the_jobs_of_the_reading_stages_wait_for_store_and_varnish(self):
+        for stages, suffix in (("single open burst", ""), ("k6", "-k6")):
+            with self.subTest(stages=stages):
+                jobs = self.jobs(MEASURE_STAGES=stages)
+                self.assertEqual(1, len(jobs), list(jobs))
+                name, job = next(iter(jobs.items()))
+                self.assertTrue(name.startswith("perf-measure-") and name.endswith(suffix), name)
+                self.check(job, ["store:3000", "varnish:80"])
+
+    def test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak_and_w13_for_postgres(self):
+        jobs = self.jobs(MEASURE_STAGES="shop", ADMIN_REFRESH_TOKEN=Results.TOKEN, MEASURE_DEMO_PROFILE="server")
+        self.check(jobs[next(name for name in jobs if name.endswith("-shop"))], ["store:3000", "api:80", "keycloak:8080"])
+        # W13 takes the initContainers of the CronJob queue-check (network-ready for postgres in the chart): its two commands read
+        # only Postgres (demo-data:verify --only-orders --no-accounts; app:messaging:check, the Doctrine transports and failed).
+        w13 = jobs[next(name for name in jobs if name.endswith("-w13"))]
+        self.assertIn('initContainers: [{"name":"wait-postgres"', w13)
+        self.assertIsNone(network_ready(w13))
 
 
 if __name__ == "__main__":

@@ -189,6 +189,7 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
+    {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish" "store")) | nindent 4 }}
   containers:
     - name: initialize
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -223,6 +224,7 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "store") | nindent 4 }}
     {{- /* The cache keys carry the build: a revalidation reaches only the pods of the new build. */}}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store-checkout") | nindent 4 }}
+    {{- include "shop.networkReady" (dict "root" .root "services" (list "varnish" "store")) | nindent 4 }}
   containers:
     - name: purge-caches
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -253,6 +255,7 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
+    {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres")) | nindent 4 }}
   containers:
     - name: backfill
       image: {{ include "shop.appImage" (dict "root" .root "app" "api") }}
@@ -307,6 +310,8 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}
           containers:
             - name: cart-purge-expired
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}

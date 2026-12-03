@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Pricing\UI\Http\Promotion;
 
 use App\Pricing\Application\Command\DeletePromotion;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -41,12 +42,12 @@ final readonly class DeletePromotionController
         ],
         responses: [
             new OA\Response(response: 204, description: 'Deleted.'),
-            new OA\Response(response: 400, description: 'The version is missing or not a positive integer (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not change promotions (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such promotion, also an id that is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'The promotion changed since the given version (`about:blank`) or is not planned (`promotion-not-editable`); see `PricingConflictProblem`. Nothing is changed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PricingConflictProblem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The version is missing or not a positive integer (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not change promotions (problem details).'),
+            new ProblemResponse(404, 'No such promotion, also an id that is not a UUID (problem details).'),
+            new ProblemResponse(409, 'The promotion changed since the given version (`about:blank`) or is not planned (`promotion-not-editable`); see `PricingConflictProblem`. Nothing is changed.', 'PricingConflictProblem'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(PromotionAttributes::MANAGE_PROMOTIONS)]

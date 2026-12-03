@@ -7,6 +7,7 @@ namespace App\Payment\UI\Http;
 use App\Payment\Application\OrderNotFound;
 use App\Payment\Application\PaymentAccess;
 use App\Shared\Infrastructure\Http\RateLimit;
+use App\Shared\UI\Http\ProblemResponse;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -45,14 +46,14 @@ final readonly class GuestPaymentController
         responses: [
             new OA\Response(response: 201, description: 'The payment started.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentView')),
             new OA\Response(response: 200, description: 'The payment of an earlier request with this key for the same order and provider, as it is now.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentView')),
-            new OA\Response(response: 400, description: 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such order for this token: unknown, an id that is no UUID, a missing or wrong `Order-Access-Token`, or an order of a customer (problem details, one text for all).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'The order is paid, cancelled or past its deadline, another payment is in progress (a concurrent start, or the pending one was executed at its provider), or the key was used by another request. Problem details with a stable `type` (see `PaymentConflictProblem`) and a Polish `detail`.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PaymentConflictProblem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: '`provider` is missing, empty or not one of the providers (problem details with a Polish violation).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).'),
+            new ProblemResponse(401, 'An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.'),
+            new ProblemResponse(404, 'No such order for this token: unknown, an id that is no UUID, a missing or wrong `Order-Access-Token`, or an order of a customer (problem details, one text for all).'),
+            new ProblemResponse(409, 'The order is paid, cancelled or past its deadline, another payment is in progress (a concurrent start, or the pending one was executed at its provider), or the key was used by another request. Problem details with a stable `type` (see `PaymentConflictProblem`) and a Polish `detail`.', 'PaymentConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, '`provider` is missing, empty or not one of the providers (problem details with a Polish violation).'),
             new OA\Response(response: 429, description: 'Too many payment starts from the address of the client: the rate limit of the payment start. Nothing is started, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The provider did not answer properly in 5 s, nothing changed; or a token of a session was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, 'The provider did not answer properly in 5 s, nothing changed; or a token of a session was sent and the keys of its issuer cannot be fetched (problem details without detail).'),
         ],
     )]
     public function start(
@@ -77,9 +78,9 @@ final readonly class GuestPaymentController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The status.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentStatusView')),
-            new OA\Response(response: 401, description: 'An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such order for this token (problem details, one text for every case).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token of a session was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, 'An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.'),
+            new ProblemResponse(404, 'No such order for this token (problem details, one text for every case).'),
+            new ProblemResponse(503, 'A token of a session was sent and the keys of its issuer cannot be fetched (problem details without detail).'),
         ],
     )]
     public function status(Request $request, string $orderId): JsonResponse
