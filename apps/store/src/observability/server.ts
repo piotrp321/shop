@@ -15,7 +15,8 @@ export function initServerSentry(config: SentryConfig, env: Record<string, strin
     environment: config.environment ?? undefined,
     release: config.release ?? undefined,
     // A rate of 0 leaves the option out: with any number the SDK sets up the OpenTelemetry instrumentation of every
-    // request even when it samples none of them, so tracing is fully off and only errors are reported.
+    // request even when it samples none of them. Tracing is then off only without SENTRY_TRACES_SAMPLE_RATE, which
+    // the SDK reads itself; the chart sets it only above 0 (spec P4).
     tracesSampleRate: config.tracesSampleRate > 0 ? config.tracesSampleRate : undefined,
     tracePropagationTargets: apiPropagationTargets(env),
     // A transaction per request, sent through `beforeSendTransaction` (the filter). The default of this SDK streams
