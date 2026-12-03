@@ -14,12 +14,13 @@
 #            merge commit for promote/* into main and sync/* into develop), deletes its branch and leaves a comment
 #            with the link of this run.
 #
-# Who may bypass: the rulesets `main-merge` and `develop-merge` (tools/rulesets/) have one bypass actor, a GitHub App
-# installed on this repository only, in the mode "pull requests only". Its private key is the secret
+# Who may bypass: the rulesets `main-merge` and `develop-merge` (tools/rulesets/) have two bypass actors in the mode
+# "pull requests only": the role of the repository admin (the owner merges from the page of the pull request; CLAUDE.md
+# forbids agents, which share the owner's token, to use it) and a GitHub App installed on this repository only. Its private key is the secret
 # MERGE_APP_PRIVATE_KEY of the environment `merge-override`, which admits main only and requires the approval of the
 # user, so a workflow on any other branch gets neither the key nor the approval, and no other job of any workflow may
-# use that environment (infra/k8s/README.md; tests/test_deploy_workflow.py). The role of the repository admin has no
-# bypass, so no token of the user's account merges past the checks by itself: it takes the approval of this environment.
+# use that environment (infra/k8s/README.md; tests/test_deploy_workflow.py). This workflow is the agents' only way past
+# the checks: started on the user's explicit command, merged only after the user's approval of this environment.
 #
 # The title of the run names the pull request, the base and the commit, so the request the user approves from a
 # notification is the one they mean; a pull request retargeted after the request is refused. Two requests for one pull

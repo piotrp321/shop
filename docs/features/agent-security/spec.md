@@ -16,9 +16,10 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
 
 - Treść z GitHuba od autora bez prawa zapisu do repozytorium (issue, tytuł, PR, komentarz) nie trafia do żadnego
   agenta; agent dostaje tylko numer, autora i link. Pochodzenie sprawdza skrypt, nie prompt (R1).
-- Wymagań merge'a do `main` (PR, checki `checks` i `e2e`), do `develop` (PR, check `quick`) i `epic/*` (PR) ani zakazu
-  usuwania i force-pusha nie pomija własnym tokenem nikt, także użytkownik: rola admin nie jest aktorem bypass. Merge do
-  `main` albo `develop` z pominięciem checków robi tylko workflow `merge-override`, po zatwierdzeniu użytkownika (R8).
+- Zakazu usuwania i force-pusha `main`, `develop` i `epic/*` ani wymogu PR do `epic/*` nie pomija nikt. Wymagane checki
+  merge'a do `main` (`checks`, `e2e`) i do `develop` (`quick`) pomija tylko użytkownik: na stronie PR (bypass roli admina)
+  albo workflowem `merge-override` po swoim zatwierdzeniu. Agent nie używa bypassu roli admina; zakaz jest zasadą
+  w `CLAUDE.md` (R8).
 - Wdrożenie na produkcję wymaga zatwierdzenia przez użytkownika; sekrety Actions poza `GITHUB_TOKEN` dostaje tylko kod
   z `main` (R5).
 - Model zagrożeń i luki, których ta specyfikacja nie zamyka, są w `docs/adr/agent-security.md`.
@@ -31,12 +32,13 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
   `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`.
 - P5. Zgłoszenia zewnętrzne agenci i użytkownik widzą jako numer, autora i link; użytkownik, który chce się nimi zająć,
   przepisuje je we własne issue.
-- P13. Nikt, także użytkownik, nie zmerguje PR do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez zielonego
-  `quick` własnym tokenem: rulesety merge'a (`main-merge`, `develop-merge`, `epic-merge`) i rulesety zakazu usuwania
-  i force-pusha (`main`, `develop`, `epic`) nie mają aktora roli ani konta. Bypass nadaje się roli, nie tokenowi: gdyby
-  ruleset merge'a miał aktora `RepositoryRole` admin, bypass dostałby każdy token tej roli. Przy jednej tożsamości bypass
-  może więc mieć tylko osobny aktor, którego użycie zatwierdza użytkownik: GitHub App workflowu `merge-override` w
-  `main-merge` i `develop-merge`, z kluczem w sekrecie środowiska `merge-override` (tylko `main`, wymagane zatwierdzenie użytkownika, jak P3).
+- P13. Użytkownik merguje PR do `main` i `develop` z pominięciem wymaganych checków na stronie PR: `main-merge`
+  i `develop-merge` mają aktora `RepositoryRole` admin w trybie `pull_request`. Bypass nadaje się roli, nie tokenowi,
+  więc dostają go też agenci z tokenem użytkownika; agentom zabrania go zasada w `CLAUDE.md` (bez wyjątku, także na
+  polecenie użytkownika) i reguła `deny` dla `gh pr merge --admin` w `.claude/settings.json`. Drugim aktorem obu
+  rulesetów jest GitHub App workflowu `merge-override`, z kluczem w sekrecie środowiska `merge-override` (tylko `main`,
+  wymagane zatwierdzenie użytkownika, jak P3). `epic-merge` i rulesety zakazu usuwania i force-pusha (`main`, `develop`,
+  `epic`) nie mają aktora bypass.
 
 ## Bramka pochodzenia treści (R1)
 
@@ -84,23 +86,25 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
 
 ## Merge i obejście (R8)
 
-Rulesety `main`, `develop` i `epic` dzielą się po dwa: zakaz usuwania i force-pusha osobno od wymagań merge'a. Rola admin
-ani konto użytkownika nie są aktorem bypass w żadnym z nich:
+Rulesety `main`, `develop` i `epic` dzielą się po dwa: zakaz usuwania i force-pusha osobno od wymagań merge'a. Aktora
+bypass mają tylko `main-merge` i `develop-merge`:
 
 | Plik w `tools/rulesets/` | Wzorzec | Reguły | Aktor bypass |
 |---|---|---|---|
 | `main.json` | `~DEFAULT_BRANCH` | `deletion`, `non_fast_forward` | brak |
-| `main-merge.json` | jak `main` | `pull_request` i `required_status_checks` (`checks`, `e2e`) | GitHub App workflowu `merge-override` (`Integration`), tryb `pull_request` |
+| `main-merge.json` | jak `main` | `pull_request` i `required_status_checks` (`checks`, `e2e`) | GitHub App workflowu `merge-override` (`Integration`) i rola admin (`RepositoryRole` 5), oba w trybie `pull_request` |
 | `develop.json` | `refs/heads/develop` | `deletion`, `non_fast_forward` | brak |
-| `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, bez wymogu aktualnej gałęzi) | GitHub App workflowu `merge-override` (`Integration`), tryb `pull_request` |
+| `develop-merge.json` | `refs/heads/develop` | `pull_request` (squash albo merge commit) i `required_status_checks` (`quick`, tylko od GitHub Actions, bez wymogu aktualnej gałęzi) | GitHub App workflowu `merge-override` (`Integration`) i rola admin (`RepositoryRole` 5), oba w trybie `pull_request` |
 | `epic.json` | `refs/heads/epic/*` | `deletion`, `non_fast_forward` | brak |
 | `epic-merge.json` | `refs/heads/epic/*` | `pull_request` (squash albo merge commit), bez wymaganych checków (epik jest weryfikowany lokalnie i przy wejściu do `develop`) | brak |
 
 - Pliki są zgodne z rulesetami w GitHubie (`gh api repos/piotrp321/shop/rulesets/<id>`); zmiana pliku wymaga aktualizacji
   rulesetu przez użytkownika.
-- Nikt, także użytkownik, nie zmerguje PR do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez zielonego `quick`
-  i nie wypchnie zmian bezpośrednio: `current_user_can_bypass` jest `never` dla tokenu użytkownika. Czerwone CI naprawia się
-  kolejnym commitem w PR.
+- Nikt nie wypchnie zmian bezpośrednio na `main` ani `develop` (tryb `pull_request` obu aktorów). Użytkownik może
+  zmergować PR z niezielonymi wymaganymi checkami na stronie PR: „Merge without waiting for requirements to be met
+  (bypass rules)”; `current_user_can_bypass` rulesetów merge'a to `pull_requests_only`. Agent tej opcji nie używa
+  (`CLAUDE.md`): czerwone CI naprawia kolejnym commitem w PR, a obejście zostawia użytkownikowi albo workflowowi
+  `merge-override` na jego wyraźne polecenie.
 - **Obejście: workflow `.github/workflows/merge-override.yml`** (skrypt `.github/scripts/merge-override.sh`). Merguje jeden
   PR do `main` albo `develop` mimo niezielonych wymaganych checków (awaria CI albo GitHuba, pilna poprawka). Start tylko
   ręczny (`workflow_dispatch` na `main`: `gh workflow run` albo formularz Actions → Merge override → Run workflow)
@@ -128,11 +132,14 @@ ani konto użytkownika nie są aktorem bypass w żadnym z nich:
   - Uruchamia użytkownik albo główna sesja na jego wyraźne polecenie w rozmowie, które wskazuje PR i mówi o pominięciu CI.
     Zatwierdza wyłącznie użytkownik. Agent nie zatwierdza środowiska `merge-override` ani nie dodaje aktora bypass; to chroni
     zasada w `CLAUDE.md`, bo sesja z tokenem użytkownika technicznie mogłaby kliknąć zatwierdzenie.
+  - Dla użytkownika workflow jest drogą bez strony PR (np. z telefonu przez formularz); zwykle wystarcza merge z bypassem
+    na stronie PR.
 - Testy: `tools/rulesets/test_rulesets.py` sprawdza, że rulesety bez reguł merge'a mają `deletion` i `non_fast_forward`,
   rulesety merge'a ich nie mają; `main`, `develop`, `epic` i `epic-merge` mają puste `bypass_actors`, a `main-merge`
-  i `develop-merge` dokładnie jednego aktora: `Integration` o identyfikatorze App w trybie `pull_request`. Test łapie próby
-  osłabienia (inny identyfikator App, inny typ aktora, tryb `always` albo `exempt`, drugi aktor, brak aktora w `main-merge`
-  albo `develop-merge`, aktor w `epic-merge` albo w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`MergeOverride`): jedyny wyzwalacz to `workflow_dispatch`, klucz App
+  i `develop-merge` dokładnie dwóch aktorów w tej kolejności: `Integration` o identyfikatorze App i `RepositoryRole` 5
+  (admin), oba w trybie `pull_request`. Test łapie próby osłabienia (inny identyfikator App, inna rola, inny typ aktora,
+  tryb `always` albo `exempt`, trzeci aktor, brak któregoś z dwóch w `main-merge` albo `develop-merge`, aktor
+  w `epic-merge` albo w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`MergeOverride`): jedyny wyzwalacz to `workflow_dispatch`, klucz App
   czyta jeden krok jobu `merge`, token App trafia tylko do skryptu, żaden skrypt nie zawiera wyrażenia, checkout nie wskazuje
   innego refa. `ApprovalEnvironments` pilnuje, że środowisko `merge-override` używa tylko job `merge` tego workflowu, a
   `production` tylko job `deploy` w `deploy.yml`. Skrypt ma testy z atrapą `gh` (`.github/scripts/test_merge_override.sh`).
@@ -148,7 +155,7 @@ ani konto użytkownika nie są aktorem bypass w żadnym z nich:
 - Środowisko GitHub `sentry` (R5): polityka gałęzi „tylko `main`”, bez wymaganego zatwierdzenia, sekret środowiska
   `SENTRY_AUTH_TOKEN` (job `images` ma `environment: sentry`). Źródło: użytkownik (runbook `infra/k8s/README.md`).
 - Rulesety z R8 w GitHubie zgodne z `tools/rulesets/`: `main`, `develop`, `epic` i `epic-merge` bez aktora bypass,
-  `main-merge` i `develop-merge` z jednym aktorem, GitHub App workflowu `merge-override`. Źródło: użytkownik (wymaga uprawnień admina repozytorium).
+  `main-merge` i `develop-merge` z dwoma aktorami: GitHub App workflowu `merge-override` i rola Repository admin. Źródło: użytkownik (wymaga uprawnień admina repozytorium).
 - GitHub App workflowu `merge-override` (Contents RW, Pull requests RW, Workflows RW; instalacja tylko na `piotrp321/shop`)
   i środowisko GitHub `merge-override`: wymagane zatwierdzenie przez użytkownika, „Prevent self-review” wyłączone, polityka
   gałęzi „tylko `main`”, sekret środowiska `MERGE_APP_PRIVATE_KEY`, zmienna środowiska `MERGE_APP_CLIENT_ID`. Źródło:
@@ -162,7 +169,7 @@ ani konto użytkownika nie są aktorem bypass w żadnym z nich:
 | Autor issue zmienił login albo usunął konto (`ghost`) | rekord niezaufany |
 | Wdrożenie czeka na zatwierdzenie | GitHub pokazuje oczekujące wdrożenie; użytkownik zatwierdza w GitHubie |
 | Ruleset `main-merge`, `develop-merge` albo `epic-merge` nie jest założony | merge nie jest wymuszony; użytkownik zakłada rulesety (R8) |
-| PR do `main` albo `develop` z czerwonym CI | GitHub odmawia merge'a każdemu tokenowi; naprawa kolejnym commitem w PR, a w razie potrzeby workflow `merge-override` po zatwierdzeniu użytkownika (R8) |
+| PR do `main` albo `develop` z czerwonym CI | zwykły merge jest zablokowany; agent naprawia kolejnym commitem w PR; użytkownik może zmergować z bypassem na stronie PR albo workflowem `merge-override` (R8) |
 | Workflow `merge-override`: złe wejście, PR zamknięty, szkic, inna baza, fork, inny SHA głowy albo zielone checki | job `validate` kończy się błędem z przyczyną przed prośbą o zatwierdzenie; nic nie jest mergowane |
 | Workflow `merge-override`: brak zatwierdzenia, odrzucenie, push do PR po uruchomieniu albo odmowa GitHuba przy merge'u | PR bez zmian; job `merge` kończy się błędem z odpowiedzią GitHuba albo nie startuje |
 
@@ -175,9 +182,10 @@ ani konto użytkownika nie są aktorem bypass w żadnym z nich:
 3. Workflowy: test potwierdza `environment: production` w jobie `deploy` i brak kontekstu `secrets` poza `secrets.GITHUB_TOKEN`
    w jobach bez środowiska ograniczonego do `main`; test nie przechodzi na kopii `deploy.yml` bez środowiska ani na atrapach
    z `env:` workflowu, `secrets['X']`, `toJSON(secrets)` i `secrets: inherit`.
-4. Rulesety (R8): test struktury `tools/rulesets/test_rulesets.py` przechodzi. Odbiór: `current_user_can_bypass` rulesetów
-   `main-merge`, `develop-merge` i `epic-merge` to `never` z tokenem użytkownika, a `bypass_actors` w GitHubie jest puste
-   w `epic-merge` i równe wyłącznie GitHub App workflowu `merge-override` w `main-merge` i `develop-merge`; wynik w raporcie odbioru.
+4. Rulesety (R8): test struktury `tools/rulesets/test_rulesets.py` przechodzi. Odbiór: `current_user_can_bypass` z tokenem
+   użytkownika to `never` w `epic-merge` i `pull_requests_only` w `main-merge` i `develop-merge`, a `bypass_actors`
+   w GitHubie jest puste w `epic-merge` i równe GitHub App workflowu `merge-override` i roli admin w `main-merge`
+   i `develop-merge`; wynik w raporcie odbioru.
 5. Obejście (R8): testy skryptu `merge-override.sh` z atrapą `gh` i test workflowu przechodzą. Odbiór przy pierwszym użyciu: PR
    z niezielonymi wymaganymi checkami zostaje zmergowany dopiero po zatwierdzeniu użytkownika, z komentarzem (do `main` z uruchomionym CI
    `main`); uruchomienie z błędnym SHA albo złą bazą kończy się w `validate`.
