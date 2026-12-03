@@ -6,6 +6,8 @@ namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\IndexOutcome;
 use App\Catalog\Application\Search\ProductDocument;
+use App\Catalog\Application\Search\ProductSearchCriteria;
+use App\Catalog\Application\Search\ProductSort;
 use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\VariantDocument;
 use App\Catalog\Domain\Product\ProductStatus;
@@ -13,6 +15,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ProductFacetTokens;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Catalog\Infrastructure\Search\ProductNameOrder;
+use App\Catalog\Infrastructure\Search\ProductSearchQuery;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\TestCase;
 
@@ -76,7 +79,7 @@ final class ProductIndexDefinitionTest extends TestCase
         // The version of the product: only its doc values are read (docvalue_fields), never searched.
         self::assertSame(['type' => 'long', 'index' => false], self::at($properties, 'product_version'));
         // The sort reads the doc values, so the key is not kept in the _source that every hit of the store would carry.
-        self::assertSame(['name_order'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
+        self::assertSame(['name_order', 'id_hi', 'id_lo'], self::at($mapping->asArray(), $index, 'mappings', '_source', 'excludes'));
         $ngram = self::at($properties, 'name', 'fields', 'ng');
         self::assertIsArray($ngram);
         self::assertSame('text', $ngram['type'] ?? null);
@@ -179,6 +182,31 @@ final class ProductIndexDefinitionTest extends TestCase
         sort($inOrder, \SORT_STRING);
         self::assertSame($inOrder, $sorted);
         self::assertEqualsCanonicalizing(array_map(ProductNameOrder::of(...), $names), $keys);
+    }
+
+    /**
+     * Products with the same name and price come in the order of their ids in every sort of the listing, also when the
+     * ids differ in the sign bit of a half of the numbers of the id.
+     */
+    public function testTheListingBreaksTiesOfTheNameAndThePriceByTheId(): void
+    {
+        $this->maintenance()->setup();
+        $ids = ['ffffffff-0000-7000-8000-000000000001', '0198a1f0-0000-7000-8000-000000000002', '0198a1f0-0000-7000-7fff-000000000003', '80000000-0000-7000-8000-000000000004', '7fffffff-0000-7000-8000-000000000005'];
+        foreach ($ids as $id) {
+            $this->indexer()->index(self::document(id: $id));
+        }
+        self::esClient()->indices()->refresh(['index' => $this->alias()]);
+        sort($ids, \SORT_STRING);
+
+        foreach ([ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Relevance] as $sort) {
+            [[, $page]] = new ProductSearchQuery(new ProductSearchCriteria(1, 10, phrase: ProductSort::Relevance === $sort ? 'kurtka' : null, sort: $sort))->multiSearch(0, 10);
+            $response = self::esClient()->search(['index' => $this->alias(), 'body' => $page]);
+            \assert($response instanceof Elasticsearch);
+            $hits = self::at($response->asArray(), 'hits', 'hits');
+            \assert(\is_array($hits));
+
+            self::assertSame($ids, array_map(static fn (mixed $hit): mixed => \is_array($hit) ? $hit['_id'] ?? null : null, $hits), $sort->value);
+        }
     }
 
     public function testTheVersionOfTheProductIsReadFromTheDocValues(): void
