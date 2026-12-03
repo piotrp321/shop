@@ -562,6 +562,22 @@ class ExplicitSettingsTest(unittest.TestCase):
                     ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", *expected],
                     containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
 
+    def test_the_cache_redis_has_the_same_arguments_in_the_chart_and_in_compose(self):
+        # Both start the server with its own password (tests/test_secrets.py, RedisCachePasswordTest), then the settings.
+        match = re.search(r"^    command: (\[.*\])$", compose_service("redis-cache"), re.M)
+        self.assertIsNotNone(match, "the redis-cache of compose has no command")
+        command = json.loads(match.group(1))
+        self.assertEqual(["sh", "-c"], command[:2])
+        start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_CACHE_PASSWORD" '
+        self.assertIn(start, command[2])
+        rest = command[2][command[2].index(start) + len(start):]
+        self.assertEqual('--maxmemory 256mb --maxmemory-policy allkeys-lru --save "" --appendonly no', rest)
+        for case in self.CASES:
+            with self.subTest(case=case):
+                args = containers(by_logical(case, "Deployment")["redis-cache"])[0].get("args")
+                self.assertEqual(["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory"], args[:4])
+                self.assertEqual(["--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], args[5:])
+
 
 class StoreCacheTest(unittest.TestCase):
     """The ISR cache of the store is shared by its replicas in the cache Redis (docs/features/product-page/spec.md, "Cache ISR"):

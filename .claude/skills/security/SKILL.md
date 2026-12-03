@@ -114,8 +114,8 @@ operacji pytaj o każdą z tych dróg:
   do zestawu kontenera, który go czyta. Zestaw `api` (API, workery i ich Joby) jest wspólny, więc kod API nie może
   polegać na tym, że inny jego proces „nie zna” sekretu. Postgres, Redis, Elasticsearch, RabbitMQ, Garage i Mailpit
   przyjmują połączenia tylko od podów z listy w `templates/network-policies.yaml` (SA-06); Redis sesji i limiterów wymaga
-  hasła `REDIS_PASSWORD`, ale Elasticsearch i Redis cache sklepu działają bez uwierzytelnienia, więc każdy pod z ich listy
-  ma do nich pełny dostęp.
+  hasła `REDIS_PASSWORD`, a Redis cache sklepu własnego hasła `REDIS_CACHE_PASSWORD` (żaden nie zna hasła drugiego), ale
+  Elasticsearch działa bez uwierzytelnienia, więc każdy pod z jego listy ma do niego pełny dostęp.
 - Fronty są publiczne: `/config.js` panelu, DSN Sentry i bundle widzi każdy. Tokeny sklepu są tylko w sesji w Redisie,
   panelu tylko w pamięci (sekcje „Logowanie” obu aplikacji). Sekret w `NEXT_PUBLIC_*` albo `VITE_*` to wyciek.
 - Wartości z `STORE_SESSION_SECRET`: `apps/store/CLAUDE.md`, „Logowanie”. `signValue` podpisuje pięć rodzajów
