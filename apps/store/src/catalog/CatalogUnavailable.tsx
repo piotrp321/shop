@@ -20,7 +20,7 @@ export function CatalogUnavailable({ title, crumbs, retryHref, intro }: { title:
       <p role="status" aria-live="polite" className="text-lg">
         {CATALOG_UNAVAILABLE_MESSAGE}
       </p>
-      {/* A fresh request for the same address, without prefetch: the listing renders on every request. */}
+      {/* A fresh request for the same address, without prefetch: the cached listing is at most 6 s old (listing-cache.ts), so a later retry renders it again. */}
       <Link href={retryHref} prefetch={false} className="inline-block py-1.5 text-ui underline underline-offset-4">
         Spróbuj ponownie
       </Link>

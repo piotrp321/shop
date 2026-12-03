@@ -172,8 +172,8 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   przestawione zdarzenie powoduje najwyżej dodatkowe odświeżenie z bieżących danych (wyjątek: wyścig w „Ryzykach”).
 - Zakres: tag `product-<id>` mają szczegóły produktu, oferta (`/api/v1/product-offers`, także oferta strony listy
   z wieloma produktami) i strona listy produktów w API. Purge tagu usuwa więc z Varnisha każdą odpowiedź, w której
-  produkt występuje: stronę produktu (przez jej ofertę) i każdą stronę listy (lista `/` sklepu nie jest cache'owana
-  przez ISR, renderuje się przy każdym żądaniu i czyta ofertę przez Varnish). Rewalidacja ISR dotyczy stron
+  produkt występuje: stronę produktu (przez jej ofertę) i każdą stronę listy (HTML listingów sklepu jest w cache ISR
+  najwyżej 6 s bez tagów produktów, a render czyta ofertę przez Varnish). Rewalidacja ISR dotyczy stron
   produktu z tym tagiem.
 - Komenda `bin/console storefront:cache:purge-all` (`Shared_UI`) unieważnia tag `catalog` w obu warstwach. Woła ją
   `make seed` na końcu. Każdą z dwóch warstw próbuje do 5 razy co 5 s (startujący sklep, kompilacja trasy w `next dev`).
@@ -535,7 +535,9 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 
 - Rewalidacja przegląda cały hasz tagów Redisa cache (`HSCAN`, „Cache ISR”): przy zwykłym ruchu to kilka tysięcy pól,
   ale seria unikalnych adresów (np. robot na nieznanych slugach) dodaje pole na każdy adres na 1,5 × `revalidate`
-  (90 min), także po wyparciu wpisu. Wtedy każda rewalidacja czyta cały hasz do pamięci sklepu, a seria zdarzeń
+  (90 min), także po wyparciu wpisu. Każdy render listingu (`docs/features/search/spec.md`, „Cache HTML listingów”)
+  też dodaje pole, które najbliższa rewalidacja po jego wygaśnięciu (6 s) usuwa; bez rewalidacji pola listingów
+  rosną z liczbą renderów listingów. Wtedy każda rewalidacja czyta cały hasz do pamięci sklepu, a seria zdarzeń
   (np. zmiana wielu cen) mnoży ten koszt. Pomiar porównawczy (stos Compose pod obciążeniem innych stosów, 2026-12-02):
   jedna rewalidacja trwa 13 ms przy 3 tys. pól, 58 ms przy 30 tys., 189 ms przy 100 tys. i 693 ms przy 300 tys. (hasz
   tagów 34 MiB, drugi tyle samo, oba wliczają się w `maxmemory`). Granicę daje liczba renderów sklepu w 90 min, nie
