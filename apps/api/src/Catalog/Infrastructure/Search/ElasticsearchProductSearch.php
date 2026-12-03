@@ -153,7 +153,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     {
         $body = [];
         foreach ($searches as [$header, $search]) {
-            $body[] = [] === $header ? new \stdClass() : $header;
+            // Every search asks for the request cache (M6): the same listing again is answered from it until the next refresh.
+            $body[] = ['request_cache' => true] + $header;
             $body[] = $search;
         }
         $response = ElasticsearchErrorClassifier::request('search', fn () => $this->client->msearch(['index' => ElasticsearchSearchIndexMaintenance::publishedAliasOf($this->alias), 'body' => $body]))->asArray();

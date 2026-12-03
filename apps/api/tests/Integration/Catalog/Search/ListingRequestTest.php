@@ -73,24 +73,21 @@ final class ListingRequestTest extends TestCase
     }
 
     /**
-     * The facets and the price range of a listing without a phrase are the same requests for every page and sort of its
-     * category, so the second listing takes them from the request cache of Elasticsearch: the facet searches of size 0
-     * by default, the two price searches of size 1 because the listing asks for it. The page is searched again.
+     * Every search of a listing asks for the request cache of Elasticsearch: the same listing again (another visitor
+     * of the same page, filter and sort) is answered from it, the page with its hits, the facets and the price range.
      */
-    public function testTheFacetsAndThePriceRangeOfAListingAreAnsweredFromTheRequestCache(): void
+    public function testARepeatedListingIsAnsweredFromTheRequestCache(): void
     {
-        $this->search($this->recording())->search(new ProductSearchCriteria(1, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $criteria = new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
+        $this->search($this->recording())->search($criteria);
         $hits = $this->requestCacheHits();
         $http = $this->recording();
 
-        $this->search($http)->search(new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null)));
+        $this->search($http)->search($criteria);
 
         [$searches] = $http->multiSearches();
-        $facets = \count(array_filter($searches, static fn (array $search): bool => 0 === ($search['size'] ?? null)));
-        $prices = \count(array_filter($searches, static fn (array $search): bool => 1 === ($search['size'] ?? null)));
-        self::assertGreaterThan(0, $facets);
-        self::assertSame(2, $prices);
-        self::assertSame($facets + $prices, $this->requestCacheHits() - $hits);
+        self::assertGreaterThan(3, \count($searches));
+        self::assertSame(\count($searches), $this->requestCacheHits() - $hits);
     }
 
     public function testAListingWithAPhraseMatchesTheTextOnce(): void

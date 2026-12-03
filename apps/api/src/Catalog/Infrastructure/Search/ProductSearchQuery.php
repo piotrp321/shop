@@ -89,9 +89,8 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * The searches of {@see searches()}, each with the header line of the multi search that sends it. The two searches
-     * of the price range, of size 1, ask for the request cache of Elasticsearch: they are the same for every page and
-     * sort of the category, as the facets are. A search of size 0 (the facets) is cached by default, the page never.
+     * The searches of {@see searches()}, each with the header line of the multi search that sends it (the multi search
+     * adds the request cache of Elasticsearch to every header).
      *
      * @return list<array{array<string, mixed>, array<string, mixed>}> the header and the body of every search
      */
@@ -136,7 +135,7 @@ final readonly class ProductSearchQuery
         }
         if ($this->priceOfProducts) {
             foreach (['from_gross' => 'asc', 'max_gross' => 'desc'] as $field => $order) {
-                $searches[] = [['request_cache' => true], [
+                $searches[] = [[], [
                     'query' => $this->query([['term' => ['purchasable' => true]]]),
                     'size' => 1,
                     '_source' => false,

@@ -66,8 +66,8 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 - Liczba przy wartości to liczba produktów (`reverse_nested` w agregacjach `nested`), nigdy wariantów. Limity
   10 osi i 30 wartości stosuje API przy budowie odpowiedzi.
 - Okno wyników to 10 000 (`index.max_result_window`): strona za oknem jest pusta z prawdziwym `total`.
-- Fasety (żądania `size: 0`) i dwa wyszukiwania „top 1” zakresu cen (`request_cache: true` w nagłówku `_msearch`,
-  `ProductSearchQuery::multiSearch()`) korzystają z natywnego request cache Elasticsearcha, ważnego do odświeżenia indeksu;
+- Każde wyszukiwanie listingu (strona, fasety, zakres cen: `request_cache: true` w nagłówku `_msearch`,
+  `ElasticsearchProductSearch::multiSearch()`) korzysta z natywnego request cache Elasticsearcha, ważnego do odświeżenia indeksu;
   aplikacyjnego cache wyników ani materializowanych liczników nie ma. Odpowiedź listy trzyma Varnish najwyżej 60 s,
   więc przynależność do filtrów ceny i dostępności jest ewentualnie spójna (reindeksacja + TTL).
 
