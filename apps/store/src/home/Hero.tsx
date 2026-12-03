@@ -41,7 +41,7 @@ export function Hero({ href }: { href: string | null }) {
         <p className="mt-4 max-w-[34ch] text-lg lg:max-w-[30ch] lg:text-xl">{HERO.text}</p>
         {href !== null && (
           <Button asChild size="lg" className="mt-6 px-7 focus-visible:outline-inverse-foreground">
-            <Link href={href}>{HERO.link.label}</Link>
+            <Link href={href} prefetch={false}>{HERO.link.label}</Link>
           </Button>
         )}
       </div>

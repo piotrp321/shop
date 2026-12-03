@@ -33,8 +33,8 @@ const isTransient = (status: number) => status === 429 || status >= 500;
  * The catalog reads go through Varnish (`API_CATALOG_URL`), never straight to the API: they are public and cached.
  * The cart, the merge and the login use `API_INTERNAL_URL` (see `src/auth/deps.ts`).
  *
- * The HTML of a listing is kept for at most 6 s in the shared cache (`listing-cache.ts`) and the reads behind it only
- * in Varnish, so each list read says `cache: "no-store"` (no Next.js data cache, no `next.revalidate`, no tags).
+ * The listing pages render on every request and Varnish is their only cache, so each list read says
+ * `cache: "no-store"` (no Next.js data cache, no `next.revalidate`, no tags).
  */
 function catalogClient() {
   const baseUrl = process.env.API_CATALOG_URL;

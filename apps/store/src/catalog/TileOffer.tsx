@@ -14,13 +14,12 @@ type ProductOffer = components["schemas"]["ProductOfferResponse"];
 type VariantOffer = ProductOffer["variants"][number];
 
 /**
- * The part of an offer the tile needs on the client. The page sends it in the RSC payload of every tile (a listing keeps
- * that payload in the shared cache too), so the rest of the offer, which the server renders, stays out of it.
+ * The part of an offer the tile needs on the client. The page sends it in the RSC payload of every tile, so the rest of
+ * the offer, which the server renders, stays out of it.
  */
 export type TileOfferData = Pick<ProductOffer, "currency" | "variantAxes"> & {
-  variants: (Pick<VariantOffer, "variantId" | "label" | "gross" | "level" | "purchasable"> & {
-    promotion: { lowestPriorGross: number | null } | null;
-  })[];
+  /** `lowestPriorGross` only for a variant in a promotion that has the Omnibus price. */
+  variants: (Pick<VariantOffer, "variantId" | "label" | "gross" | "level" | "purchasable"> & { lowestPriorGross?: number })[];
 };
 
 /**
@@ -66,7 +65,7 @@ export function TileOffer({ offer, children }: { offer: TileOfferData; children:
           <p data-testid="price" className="text-lg leading-snug font-semibold">
             {formatPrice(chosen.gross, offer.currency)}
           </p>
-          <PromotionNotice lowestPriorGross={chosen.promotion?.lowestPriorGross} currency={offer.currency} />
+          <PromotionNotice lowestPriorGross={chosen.lowestPriorGross} currency={offer.currency} />
           <AvailabilityLabel level={chosen.level} />
         </>
       ) : (
