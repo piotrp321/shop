@@ -13,7 +13,7 @@ export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
             {item.href === undefined ? (
               <span aria-current="page">{item.name}</span>
             ) : (
-              <Link href={item.href} className="underline-offset-4 hover:underline">
+              <Link href={item.href} prefetch={false} className="underline-offset-4 hover:underline">
                 {item.name}
               </Link>
             )}

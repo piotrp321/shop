@@ -16,7 +16,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
   return (
     <footer data-surface="inverse" className="bg-inverse pt-7 pb-4 text-inverse-foreground lg:pt-9 lg:pb-4.5">
       <div className="mx-auto flex max-w-content flex-col gap-2 px-gutter pb-4 lg:flex-row lg:items-start lg:justify-between lg:pb-5">
-        <Link href="/" className="inline-block self-start text-brand-sm leading-none font-bold tracking-brand lg:text-2xl">
+        <Link href="/" prefetch={false} className="inline-block self-start text-brand-sm leading-none font-bold tracking-brand lg:text-2xl">
           {STORE_NAME}
         </Link>
         {categories !== null && categories.length > 0 && (
@@ -24,7 +24,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
             <ul className="columns-2 gap-x-6 lg:gap-x-16">
               {categories.map((category) => (
                 <li key={category.id} className="break-inside-avoid">
-                  <Link href={categoryHref(category.path)} className="inline-block py-2.5 underline-offset-4 hover:underline lg:py-1.25">
+                  <Link href={categoryHref(category.path)} prefetch={false} className="inline-block py-2.5 underline-offset-4 hover:underline lg:py-1.25">
                     {category.name}
                   </Link>
                 </li>
