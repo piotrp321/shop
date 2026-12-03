@@ -17,6 +17,9 @@ takes traffic of a measurement, so they do not touch the results.
 imagePullPolicy: {{ .Values.image.pullPolicy }}
 env:
   {{- regexReplaceAll "- name: APP_ENV\n  value: prod" (include "shop.apiEnv" .) "- name: APP_ENV\n  value: profiler" | nindent 2 }}
+  # A kernel per request (values.yaml, api.phpMode): SPX profiles a whole script, in the worker mode hundreds of requests.
+  - name: API_PHP_MODE
+    value: classic
   - name: PROFILER_DIR
     value: /var/profiler/symfony
   # The Symfony Profiler answers only the pod itself (a port-forward), apps/api/docker/frankenphp/Caddyfile.

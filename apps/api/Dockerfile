@@ -53,7 +53,7 @@ RUN mv /tmp/redis.so "$(php-config --extension-dir)/redis.so" \
     && test "$(php -r 'echo phpversion("redis");')" = "$PHPREDIS_VERSION"
 
 COPY docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/zz-app.ini
-COPY docker/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+COPY docker/frankenphp/Caddyfile docker/frankenphp/php-worker.caddy docker/frankenphp/php-worker-dev.caddy docker/frankenphp/php-classic.caddy /etc/frankenphp/
 
 WORKDIR /app
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

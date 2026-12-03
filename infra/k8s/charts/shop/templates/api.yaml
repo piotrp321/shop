@@ -126,6 +126,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 imagePullPolicy: {{ .Values.image.pullPolicy }}
 env:
   {{- include "shop.apiEnv" . | nindent 2 }}
+  # How PHP runs the API: worker or classic (values.yaml, api.phpMode).
+  - name: API_PHP_MODE
+    value: {{ .Values.api.phpMode | quote }}
   # The rate limits count by the address of this header (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
   {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}

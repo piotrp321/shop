@@ -1,6 +1,7 @@
 import json
 import re
 import unittest
+from pathlib import Path
 
 import budget
 from support import (
@@ -14,6 +15,7 @@ STATELESS = {
     "redis-cache",
 }
 WORKERS = ("worker", "worker-commands", "worker-indexing")
+FRANKENPHP = REPO / "apps/api/docker/frankenphp"
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
 # switched on, recreated because its volume of profiles is ReadWriteOnce.
@@ -530,21 +532,46 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertEqual(16, self.api_threads())
 
     def test_the_threads_of_frankenphp_are_the_api_share_of_the_budget_of_the_connections(self):
-        """Every thread of the API keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md, R5, P6): the share
-        of the API in the budget comment of values.yaml is num_threads, and nothing lets the pool grow past it."""
+        """Every thread of the API that runs a request keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md,
+        R5, R7, P6): the share of the API in the budget comment of values.yaml is the threads of every mode, and nothing lets the pool
+        grow past it."""
         budget = re.search(r"# The budget of the connections .*?: the API (\d+) ", (REPO / "infra/k8s/charts/shop/values.yaml").read_text(), re.S)
         self.assertIsNotNone(budget, "values.yaml has no budget of the connections with the share of the API")
         self.assertEqual(self.api_threads(), int(budget.group(1)))
-        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
-        self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
+
+    def test_every_mode_of_php_the_caddyfile_names_is_a_file_of_the_image(self):
+        """API_PHP_MODE selects php-<mode>.caddy (R7): the default of the Caddyfile, the mode of the chart and of compose and the
+        classic of the diagnostic API are files that the Dockerfile copies."""
+        caddyfile = (FRANKENPHP / "Caddyfile").read_text()
+        default = re.search(r"import /etc/frankenphp/php-\{\$API_PHP_MODE:([a-z-]+)\}\.caddy", caddyfile)
+        self.assertIsNotNone(default, "the Caddyfile does not import the file of API_PHP_MODE")
+        copied = re.search(r"^COPY (docker/frankenphp/Caddyfile .*) /etc/frankenphp/$", (REPO / "apps/api/Dockerfile").read_text(), re.M)
+        self.assertIsNotNone(copied, "the Dockerfile does not copy the Caddyfile")
+        files = {Path(f).name for f in copied.group(1).split()}
+        self.assertEqual({"Caddyfile"} | {f.name for f in FRANKENPHP.glob("php-*.caddy")}, files)
+        modes = {"Caddyfile": default.group(1), "compose": self.compose_environment("api", "API_PHP_MODE").split(":-")[-1].rstrip("}")}
+        for case in self.CASES:
+            workloads = by_logical(case, "Deployment")
+            for workload in ("api", "api-profiler"):
+                modes[f"{case}/{workload}"] = env_of(containers(workloads[workload])[0]).get("API_PHP_MODE")
+        self.assertEqual("classic", modes["prod/api-profiler"], "SPX of the diagnostic API profiles one request only in the classic mode")
+        for where, mode in modes.items():
+            with self.subTest(where=where):
+                self.assertIn(f"php-{mode}.caddy", files)
 
     def api_threads(self):
-        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
-        block = re.search(r"^\tfrankenphp \{\n(.*?)^\t\}", caddyfile, re.M | re.S)
-        self.assertIsNotNone(block, "the global block of the Caddyfile has no `frankenphp { ... }`")
-        threads = re.search(r"(?m)^\t\tnum_threads (\d+)$", block.group(1))
-        self.assertIsNotNone(threads, "the Caddyfile has no num_threads")
-        return int(threads.group(1))
+        """The threads that run requests, the same in every mode: the workers of index.php (num) in a worker mode, num_threads in the
+        classic one; max_threads in none."""
+        threads = set()
+        for path in sorted(FRANKENPHP.glob("php-*.caddy")):
+            text = path.read_text()
+            self.assertNotIn("max_threads", text, f"max_threads in {path.name} would let the API hold more connections than the budget says")
+            worker = re.search(r"(?ms)^worker \{\n\tfile /app/public/index\.php\n.*?^\tnum (\d+)$", text)
+            count = worker or re.search(r"(?m)^num_threads (\d+)$", text)
+            self.assertIsNotNone(count, f"{path.name} names no number of threads")
+            threads.add(int(count.group(1)))
+        self.assertEqual(1, len(threads), f"the modes run requests on different numbers of threads: {threads}")
+        return threads.pop()
 
     def test_redis_has_the_same_maxmemory_and_policy_in_the_chart_and_in_compose(self):
         # Both start the server with the password of their secret (tests/test_secrets.py, RedisPasswordTest), then the settings.

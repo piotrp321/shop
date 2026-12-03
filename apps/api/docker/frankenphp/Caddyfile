@@ -2,11 +2,13 @@
 	admin off
 	auto_https off
 
-	# The threads that run PHP, written down: the default is twice the CPUs the process sees, which differs between the server (16), a
-	# machine with more cores and a smaller one. 16 are the connections the budget of Postgres counts for the API
-	# (infra/k8s/charts/shop/values.yaml, postgres); changing the number is a decision of the performance program (PERF-3, PERF-4).
+	# How PHP runs the API (docs/features/api-runtime/spec.md, R7): API_PHP_MODE names one of the files next to this one, worker (the
+	# default: the worker mode, the kernel of Symfony serves one request after another), worker-dev (the same, restarted when the code
+	# changes: the local stack and CI) or classic (a kernel per request), the switch back without a new image. Any other value stops
+	# the server at its start. Each file writes down the threads that run requests: 16, the connections the budget of Postgres counts
+	# for the API (infra/k8s/charts/shop/values.yaml, postgres); changing the number is a decision of the performance program.
 	frankenphp {
-		num_threads 16
+		import /etc/frankenphp/php-{$API_PHP_MODE:worker}.caddy
 	}
 
 	# The metrics of Caddy and FrankenPHP (busy threads, the queue of requests waiting for a thread, the times of the

@@ -12,7 +12,10 @@ profil `server`, rewizja `ca64acce`). Twierdzenia o kodzie dotyczą `main` `ca64
 Kryterium programu: przepustowość strony produktu i koszyka w API co najmniej 3 razy większa niż na linii bazowej;
 W13 i W14 spełnione.
 
-Zakres: `apps/api/src/Shared/Infrastructure/Persistence`, `apps/api/config/packages/doctrine.yaml`,
+Etap 2 (R7): tryb worker FrankenPHP dla całego API, z przełącznikiem w konfiguracji, na podstawie eksperymentów
+z 2026-12-03 [`frankenphp-worker-mode-2026-12-03.md`](../../reports/frankenphp-worker-mode-2026-12-03.md).
+
+Zakres: `apps/api/src/Shared/Infrastructure/Persistence`, `apps/api/docker/frankenphp` (R7), `apps/api/config/packages/doctrine.yaml`,
 `apps/api/src/Catalog/Infrastructure/Persistence/Doctrine/PostgresFallbackSlots.php`,
 `apps/api/src/Catalog/Infrastructure/Search/ElasticsearchClientFactory.php` (R6), `apps/api/tests`, komentarz
 budżetu połączeń w `infra/k8s/charts/shop/values.yaml`, `apps/api/CLAUDE.md` (zasada stanu sesji), `docs/reports/`.
@@ -21,15 +24,15 @@ budżetu połączeń w `infra/k8s/charts/shop/values.yaml`, `apps/api/CLAUDE.md`
 
 | Poza PERF-4 | Epik |
 |---|---|
-| tryb worker FrankenPHP; decyzja tylko na podstawie pomiaru po PERF-4 (D5) | osobny epik albo PERF-4 etap 2 |
+| pomiar trybu worker na serwerze (przepustowość, W13, W14) | PERF-9 |
 | `max_wait_time`, limity współbieżności Varnisha i Traefika, budżet `V × (S + C) + T_r × I ≤ N − Z` przy N = 16; PERF-4 zmienia czas zajęcia wątku przez żądanie (dane dla S, C, I w raporcie, §5) | PERF-3 |
 | limity czasu bazy (`statement_timeout`, profile tras), `max_connections`, pamięć Postgresa | PERF-1 (PERF-4 ich nie zmienia, zachowuje działanie) |
 | repliki API (każda replika to stałe +16 połączeń) | PERF-5 |
 | czas blokad w zamówieniu, indeksy zapisu | PERF-8 |
 
 Liczba wątków API należy do PERF-4 (zgodnie z granicami PERF-3): przy trwałych połączeniach każdy wątek to stałe połączenie
-z PostgreSQL. PERF-4 zostawia `num_threads 16` bez `max_threads`; zwiększenie N to osobna decyzja po pomiarze A, razem
-z budżetem połączeń (R5, P6).
+z PostgreSQL. PERF-4 zostawia 16 wątków żądań w każdym trybie (R7) bez `max_threads`; zwiększenie N to osobna decyzja
+po pomiarze, razem z budżetem połączeń (R5, P6).
 
 ## Stan wyjściowy
 
@@ -62,6 +65,19 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | Z10 | trwałe połączenia nie psują idempotencji zamówień ani spójności rezerwacji przy równoległych żądaniach | tak w próbie: 2923 zamówienia z podwójnym `Idempotency-Key`, 0 rozbieżności sum, linii i rezerwacji, 0 `failed` | §6.3 |
 | Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów. Odtworzone skryptem z samych zależności: wyzwalaczem jest nieudane **leniwe** połączenie Symfony z Redisem (`lazy: true`) w procesie ze stanem między żądaniami; bez `lazy` 0 awarii w 857 tys. żądań; tryb worker pada tak samo (2 z 2). Ten sam skrypt na phpredis 6.4.0RC1: 0 awarii w 3 przebiegach (584–797 tys. żądań) | §6.2, [raport phpredis](../../reports/perf-4-phpredis-6-4-2026-11-30.md) §3 |
 | Z12 | limiter koszyka nie otwiera nowego połączenia z Redisem na żądanie (#992) | tak: jedno trwałe połączenie bez `lazy` na wątek (phpredis 6.4.0RC1), 16 klientów Redisa przez całe życie procesu, 0 nowych połączeń na żądanie przy N=32 i w 20 min ciągłego zapisu; phpredis 6.3.0 w buildzie ZTS wyłącza połączenia trwałe, więc otwierał nowe połączenie przy każdym żądaniu z limitem, aż do wyczerpania portów efemerycznych | §6.2, [raport phpredis](../../reports/perf-4-phpredis-6-4-2026-11-30.md) §3–§4 |
+
+Założenia trybu worker (R7), eksperymenty E1–E5 z 2026-12-03 na obrazie `prod`, FrankenPHP 1.13.6, PHP 8.5, lokalny
+stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego innymi stosami są porównawcze.
+
+| # | Założenie | Wynik | Źródło |
+|---|---|---|---|
+| Z13 | Symfony Runtime obsługuje tryb worker bez własnego kodu | tak: `FrankenPhpWorkerRunner` (`symfony/runtime`) obsługuje żądania w pętli, resetuje usługi `kernel.reset` przy starcie następnego żądania i kończy skrypt po 500 żądaniach (`FRANKENPHP_LOOP_MAX`), a FrankenPHP uruchamia go od nowa w tym samym wątku. Wyjątek, który ucieka z `handle()`, pomija `send()` i `terminate()`, a wątek obsługuje dalej | `vendor/symfony/runtime/Runner/FrankenPhpWorkerRunner.php`, §2 |
+| Z14 | stan żądania nie przechodzi do następnego żądania tego samego jądra (klient, token, koszyk, panel, zamówienie) | tak przy resecie usług; po wyłączeniu resetu test izolacji pada (token poprzedniego klienta przechodzi do żądania anonimowego: 200 zamiast 401) | `RequestIsolationInOneKernelTest`, §3 |
+| Z15 | trwałe połączenie z #1065 odnawia się po zerwaniu w trybie worker | nie bez R7: obiekt połączenia DBAL żyje w jądrze między żądaniami, więc `connect()` z resetem i ponownym połączeniem nie biegnie; po `pg_terminate_backend` i po restarcie PostgreSQL 16 × 500 na 64. Z zamknięciem połączenia między żądaniami (R7): 0 × 500 w obu scenariuszach, 16 połączeń, ostrzeżenie o zastąpionym połączeniu na każdy wątek | §4 (E1) |
+| Z16 | reset sesji (R2) biegnie przy każdym żądaniu z bazą | tak z R7: liczba `DISCARD ALL` i `SET NAMES` równa liczbie żądań z bazą (173 na 173); bez R7 raz na wątek (16) | §4 (E2) |
+| Z17 | transakcja pozostawiona przez żądanie nie przechodzi do następnego żądania wątku | tak przy normalnym końcu żądania, błędzie krytycznym i `exit` (wątek startuje od nowa, PDO cofa transakcję). Wyjątek, który ucieka z `handle()`, zostawia transakcję i jej blokady do następnego żądania wątku (najdłużej `idle_in_transaction_session_timeout`, 60 s); bez zamknięcia na początku żądania następne żądanie wykonywało się w tej transakcji: 201 przy zapisie koszyka, 0 wierszy w bazie. Z R7: zapis zachowany | §5 (E3) |
+| Z18 | awaria zależności nie kładzie procesu w trybie worker | tak: PostgreSQL, Elasticsearch i Redis w czterech rodzajach awarii (odmowa, zatrzymany kontener, `pause`, `DROP`): proces żyje, 0 × `zend_mm_heap`, po powrocie 0 błędów; w trakcie kody jak w classic (PostgreSQL 500, wyszukiwarka 503, Redis fail open). `DROP` PostgreSQL 60 s: wątki kończą się na `max_execution_time` i startują od nowa, pierwsze żądanie po powrocie czeka na retransmisję TCP (ok. 45 s) | §6 (E4) |
+| Z19 | pamięć i połączenia trybu worker są stałe w długim przebiegu | tak: 20 min mieszanego ruchu (produkt, lista, koszyk, zamówienia), 14 338 restartów skryptu: pamięć 169–202 MiB bez trendu (classic 124 MiB, limit 2 GiB), 16 połączeń z PostgreSQL, stała liczba klientów Redisa, 0 awarii; zamówienia z podwójnym `Idempotency-Key` bez rozbieżności | §7 (E5) |
 
 ## Rozwiązanie
 
@@ -151,6 +167,31 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
   rozwidlony (`pcntl_fork` w testach współbieżności) dzieliłby gniazdo z rodzicem. Z tego samego powodu środowiska
   `test` i `test_oidc` mają je wyłączone, a trwałe połączenie sprawdza test fabryki.
 
+### R7. Tryb worker FrankenPHP (D5, D9)
+
+- API działa w trybie worker FrankenPHP: `public/index.php` przez Symfony Runtime (`FrankenPhpWorkerRunner`), jądro
+  i kontener usług żyją przez 500 żądań wątku, potem skrypt startuje od nowa (Z13). Obejmuje całe API, odczyty i zapisy.
+- Tryb wybiera zmienna `API_PHP_MODE`, czytana przez Caddyfile przy starcie serwera: `worker` (domyślny w obrazie
+  i chartcie, `api.phpMode` w `values.yaml`), `worker-dev` (compose: obserwuje kod i konfigurację i restartuje wątki po
+  zmianie) i `classic` (tryb klasyczny, jądro na każde żądanie). Każdy tryb to plik
+  `apps/api/docker/frankenphp/php-<tryb>.caddy`; nieznana wartość zatrzymuje start serwera. Wyłączenie trybu worker to
+  `api.phpMode: classic` (albo `API_PHP_MODE=classic` w compose) i restart, bez zmiany obrazu.
+- `api-profiler` działa zawsze w `classic`: SPX w trybie worker profilowałby cały skrypt workera, nie żądanie.
+- Każdy tryb ma 16 wątków żądań (`num` workera albo `num_threads`), więc budżet połączeń (R5) się nie zmienia (P6).
+  FrankenPHP dodaje do workera jeden wątek klasyczny (`num_threads 1`) dla skryptów spoza workera; API ich nie ma.
+- Stan żądania czyści reset usług Symfony (`kernel.reset`, Z14). Usługa, która trzyma stan żądania, implementuje
+  `ResetInterface` albo ma tag `kernel.reset` (`apps/api/CLAUDE.md`).
+- Połączenie z PostgreSQL: `CloseConnectionBetweenRequests` zamyka połączenie DBAL ostatnim słuchaczem
+  `kernel.terminate` i pierwszym słuchaczem każdego głównego żądania. Następne użycie bazy wywołuje `connect()`, więc
+  trwałe PDO wraca z puli wątku z resetem sesji i jednym ponownym połączeniem z R2 jak w trybie klasycznym (Z15, Z16).
+  Zamknięcie na początku żądania obsługuje wyjątek, który ucieka z `handle()` bez `terminate` (Z13): jego transakcję
+  cofa PDO przy zamknięciu, zamiast przejąć instrukcje następnego żądania (Z17). Do tego czasu transakcja i jej blokady
+  czekają na następne żądanie wątku, najdłużej `idle_in_transaction_session_timeout` (60 s, PERF-1).
+- Tylko w trybie web (`app.database.persistent_connections`): konsola i workery Messengera resetują usługi po każdej
+  wiadomości i trzymają zwykłe połączenie, którego zamknięcie kosztowałoby nowe zestawienie przy każdej wiadomości.
+- Redis (R4) i Elasticsearch (R6) mają już połączenia trwałe na wątek, które przeżywają koniec żądania; tryb worker ich
+  nie zmienia.
+
 ## Wymagania
 
 | # | Wymaganie | Sprawdzenie |
@@ -160,13 +201,17 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | P3 | PostgreSQL: (a) **w trakcie niedostępności** (odmowa połączenia i zatrzymany kontener, P10) żądania wymagające bazy dostają te same kody odpowiedzi co tryb klasyczny tej samej rewizji w tym samym scenariuszu, trasy bez bazy (`/health`) 200, proces API działa; (b) **po przywróceniu**, gdy PostgreSQL przyjmuje połączenia: 0 odpowiedzi 5xx od pierwszego żądania, także po zerwaniu wszystkich połączeń API bez restartu (`pg_terminate_backend`), i najwyżej `num_threads` połączeń API | (a) i (b): `resilience.sh` z przebiegiem classic jako odniesieniem, raport podaje rozkład kodów obu trybów w trakcie i po; test integracyjny middleware z `pg_terminate_backend`; restart poda Postgresa na k3d (b) |
 | P4 | stan sesji (ustawienie, blokada sesyjna, tabela tymczasowa, transakcja otwarta surowym `BEGIN`) pozostawiony przez żądanie nie jest widoczny w następnym | test integracyjny middleware z trybem web wymuszonym w teście: dwa zestawienia trwałego połączenia w jednym procesie |
 | P5 | blokada ścieżki awaryjnej nie przeżywa żądania przerwanego błędem krytycznym | test HTTP na FrankenPHP (błąd krytyczny w procesie PHPUnit kończy cały przebieg): żądanie przerwane po wzięciu miejsca, potem `pg_locks` bez blokady doradczej |
-| P6 | API ma najwyżej `num_threads` połączeń z PostgreSQL na pod, a ta liczba zgadza się z budżetem połączeń | `pg_stat_activity` w pomiarze i na k3d; test w `make -C infra/k8s check`: Caddyfile API ma `num_threads` równe udziałowi API w komentarzu budżetu `values.yaml` i nie ma `max_threads` |
+| P6 | API ma najwyżej tyle połączeń z PostgreSQL na pod, ile wątków żądań, a ta liczba zgadza się z budżetem połączeń w każdym trybie (R7) | `pg_stat_activity` w pomiarze i na k3d; test w `make -C infra/k8s check`: każdy plik trybu `php-*.caddy` ma tę samą liczbę wątków żądań (`num` workera albo `num_threads`), równą udziałowi API w komentarzu budżetu `values.yaml`, bez `max_threads`; tryb domyślny Caddyfile, compose, API i `api-profiler` w renderach chartu to pliki obrazu, a `api-profiler` ma `classic` |
 | P7 | konsola i workery nie używają trwałych połączeń | test jednostkowy middleware dla obu wartości trybu web |
 | P8 | W13 po pomiarach z zapisami, W14 (2 h przy 70% przepustowości) | skrypty programu na `server` |
 | P9 | 0 nowych połączeń z Redisem na żądanie w stanie ustalonym i 0 błędów połączenia z Redisem przy przepustowości zapisu koszyka z P1, bez `tcp_tw_reuse` | licznik `total_connections_received` Redisa i log API w pomiarze |
 | P10 | awaria zależności ścieżki HTTP przy N=32 (Redis przy zapisie koszyka, PostgreSQL, Elasticsearch przy liście) w trzech rodzajach: **odmowa połączenia**, **timeout sieciowy** (pakiety bez odpowiedzi) i **powrót zależności**; we wszystkich: 0 × `zend_mm_heap` i `SIGSEGV`, kontener API nie kończy się ani nie restartuje, odpowiedzi jak w trybie klasycznym tej samej rewizji (Redis: fail open, P11) | kryteria w tabeli P10 niżej; każdy przebieg ma odniesienie classic w tym samym scenariuszu |
 | P11 | zmiana połączenia limitera (D6) zachowuje semantykę limitera, fail open i brak połączenia z Redisem na trasach bez limitu (R4) | testy semantyki limiterów (`RedisRateLimitTest`, `RateLimitLockTest`, testy 429) bez zmian asercji; asercje konfiguracji `RateLimitConfigurationTest`: jedno połączenie bez `lazy` dla blokady i puli, tworzone tylko przez lokator limiterów; komentarze `rate_limiter.yaml` i `lock.yaml` opisują nowe połączenie; test fail open dla błędu zestawienia połączenia (Redis niedostępny przed pierwszym użyciem limitera); test, że żądanie trasy bez limitu nie tworzy usługi połączenia limitera; pomiar na FrankenPHP: żądanie przerwane błędem krytycznym w trakcie wywołania limitera, potem następne żądanie tego wątku liczy poprawnie; P10 dla Redisa |
 | P12 | w trybie web klienci kolejnych żądań jednego wątku nie otwierają nowego połączenia z Elasticsearchem, a lista przy N=32 bez awarii daje 0 × 503 `cause=connection` przy przepustowości A bez `tcp_tw_reuse`; konsola i workery bez trwałych połączeń | test integracyjny `ElasticsearchConnectionReuseTest` (licznik `http.total_opened` węzła, obie wartości opcji); `es-time-wait.sh` z raportu wariantu A na obrazie `prod`: gniazda `TIME_WAIT` API do Elasticsearcha i przyczyny 503 |
+| P13 | w trybie worker kolejne żądania jednego jądra nie widzą stanu poprzednich: tożsamości i tokenu, koszyka, odpowiedzi panelu, zamówienia | `RequestIsolationInOneKernelTest` (jedno jądro bez restartu, jak wątek workera: koszyki dwóch klientów, anonim, panel, token klienta w panelu, zamówienie gościa i klienta); E2E na stosie z trybem worker |
+| P14 | w trybie worker połączenie z PostgreSQL przechodzi przez reset sesji (R2) przy każdym żądaniu z bazą, po zerwaniu i restarcie PostgreSQL 0 × 5xx, a transakcja pozostawiona przez żądanie (także po wyjątku spoza jądra) nie przechodzi do następnego | test jednostkowy `CloseConnectionBetweenRequests` (zamknięcie przy `terminate` i na początku głównego żądania, nie w pod-żądaniu, nie poza trybem web); E1–E3 raportu worker |
+| P15 | tryb worker: P3 (b) i kryteria P10 jak tryb klasyczny tej samej rewizji, proces żyje; pamięć i połączenia (PostgreSQL, Redis) stałe w długim przebiegu z restartami skryptu | E4 i E5 raportu worker; na serwerze PERF-9 |
+| P16 | tryb wyłącza się konfiguracją bez zmiany obrazu | `api.phpMode: classic` / `API_PHP_MODE=classic`; test P6 sprawdza, że każdy tryb z konfiguracji ma plik w obrazie |
 
 Kryteria P10 według rodzaju awarii. Odmowa połączenia kończy się od razu, więc liczy się liczba nieudanych prób;
 timeout trwa tyle, ile limit czasu, więc liczy się czas trwania i zajęcie wątków; powrót sprawdza stan po awarii.
@@ -191,7 +236,8 @@ dłużej niż classic, decyzja wraca do właściciela; limity czasu bazy należ�
 
 ## Decyzje
 
-Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30.
+Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30, a 2026-12-03 skierował do wdrożenia tryb worker całego API
+z przełącznikiem w konfiguracji (D5 w obecnym brzmieniu, R7); D9 to decyzja techniczna sesji.
 
 | # | Decyzja | Rekomendacja | Odrzucona alternatywa |
 |---|---|---|---|
@@ -199,14 +245,15 @@ Właściciel przyjął D1–D7 i podział na dwa PR-y 2026-11-30.
 | D2 | czy PERF-4 kontynuować wariantem A | tak, warunkowo (D6): produkt ×7,6, odczyt koszyka ×5,1; zapis koszyka ×3,1 średnio, ale ×2,97 i ×3,20 w powtórzeniach, czyli na granicy, do potwierdzenia po #992 (P1); poprawność zamówień zachowana w próbie | rezygnacja z PERF-4: koszt połączenia to 60–70% czasu żądania i 3–5 ms CPU PostgreSQL na żądanie |
 | D3 | reset sesji | `DISCARD ALL` przy każdym zestawieniu żądania z jednym ponownym połączeniem (R2); 0,06 ms | reset tylko wybranych ustawień: każde nowe `SET` albo blokada sesyjna w kodzie stałaby się ukrytym wyciekiem między żądaniami |
 | D4 | blokady `PostgresFallbackSlots` | transakcyjne, w PR PERF-4 (R3) | sesyjne z `finally`: błąd krytyczny zostawia blokadę na wątku do jego końca |
-| D5 | tryb worker | poza PERF-4, gdy D6 usunie przyczynę awarii; po wdrożeniu A pomiar W10 i wtedy decyzja (dałby jeszcze ok. ×2). Worker nie jest obejściem awarii z Z11 (pada tak samo przy niedostępnym Redisie) | worker teraz: wymaga resetu usług i stanu Symfony między żądaniami, ma tę samą awarię, a kryterium da A |
+| D5 | tryb worker | po wdrożeniu A i D6 (phpredis 6.4.0RC1 usunął awarię z Z11, Z18): tryb worker dla całego API, domyślny, z przełącznikiem (R7). Lokalnie CPU żądania spada ok. ×1,8–2 (lista 6,5 → 3,7 ms, produkt 2,6 → 1,4 ms, drzewo kategorii 3,1 → 1,5 ms, pomiary sesji PERF) | zostanie przy A: zostawia ok. połowę CPU żądania na budowę jądra przy każdym żądaniu |
+| D9 | połączenie z PostgreSQL w trybie worker | zamknięcie połączenia DBAL przy `terminate` i na początku głównego żądania (R7), żeby każde żądanie przeszło przez `connect()` z resetem i ponownym połączeniem z R2 | sam `kernel.reset` (np. `doctrine.dbal.connection` jako usługa resetowana): Messenger resetuje usługi po każdej wiadomości, a reset nie działa przy wyjątku spoza jądra (Z13, Z17); `FRANKENPHP_RESET_KERNEL` (nowe jądro na każde żądanie): przywraca budowę kontenera na żądanie, którą tryb worker usuwa (nie mierzone) |
 | D6 | kolejność | najpierw osobny PR (#992): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z odtworzeniem awarii z Z11 i P9, P10 (Redis), P11 na trybie z trwałym PDO; zachowuje semantykę limitera, fail open i brak połączeń z Redisem na trasach bez limitu (R4). Dopiero potem PR wariantu A. Gdy P10 nie przejdzie, A się nie wdraża i decyzja wraca do właściciela | A bez tego: niedostępność Redisa kładzie cały proces API zamiast przepuścić żądania bez limitu |
 | D7 | linia bazowa kryterium ×3 | tryb klasyczny na tym samym stosie `server`, po naprawie #992, przy identycznej rewizji (obraz PR wariantu A, w linii bazowej jedyną różnicą jest `persistent: false`) i identycznej konfiguracji zasobów obu trybów, w dwóch konfiguracjach: (a) API na 8 rdzeniach na wyłączność, pozostałe usługi poza nimi (topologia raportu); (b) wspólny budżet 8 vCPU jak na worf.pl: API, PostgreSQL, Redis i Elasticsearch na tych samych 8 rdzeniach (`cpuset` kontenerów), k6 poza nimi. Kryterium ×3 rozstrzyga (a) (P1); (b) mierzy się i ocenia tak samo, a wynik (b) poniżej ×3 przy spełnionym (a) wraca do właściciela. Przewidywanie z danych raportu (§5): łączny CPU API i PostgreSQL na zapis koszyka spada ×3,1 przy N=32 i ×2,3–2,5 przy N=1, więc w (b), gdzie wszystkie usługi dzielą rdzenie, zapis koszyka wypadnie przy ×3 albo poniżej. PERF-0 nie mierzył zapisu koszyka ani nie nasycił API, więc nie daje linii bazowej przepustowości. Kryterium w planie programu odsyła do tej decyzji | linia bazowa PERF-0 z worf.pl: nie ma w niej przepustowości zapisu, a jej uzupełnienie wymaga pomiaru na serwerze |
 | D8 | połączenia HTTP z Elasticsearchem w A (2026-12-02: A nie wchodzi bez tej zmiany, obie w jednym PR i jednym wdrożeniu) | trwała pamięć połączeń cURL z PHP 8.5 przez opcję `symfony/http-client`, tylko w trybie web (R6), bez nowej zależności | `tcp_tw_reuse` albo szerszy zakres portów w podzie (ukrywają przyczynę, R4); własna pula połączeń albo inny klient HTTP (nowy kod albo zależność) |
 
 ## Kolejność PR
 
-Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
+Trzy PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
 
 1. #992 (D6): połączenia limitera z Redisem bez `lazy`, jedno na wątek, z zachowaniem semantyki, fail open i braku
    połączeń na trasach bez limitu; odtworzenie awarii z Z11 skryptem z samych zależności (raport phpredis, §3), P9, P10 dla
@@ -214,6 +261,8 @@ Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
 2. Wariant A (R1–R5): middleware trwałego połączenia i resetu,
    `PostgresFallbackSlots` na blokadach transakcyjnych, trwałe połączenia HTTP z Elasticsearchem (R6, D8), P1–P8,
    P10 dla PostgreSQL i Elasticsearcha, P12.
+3. Tryb worker (R7, D5, D9): pliki trybów i przełącznik `API_PHP_MODE` w obrazie, compose i chartcie,
+   `CloseConnectionBetweenRequests`, P13–P16; pomiar na serwerze w PERF-9.
 
 ## Założenia do sprawdzenia
 
@@ -226,4 +275,7 @@ Dwa PR-y, po akceptacji decyzji; osobny plan nie jest potrzebny.
   topologii, dlatego P1 mierzy też konfigurację (b) z D7; potwierdzenie na serwerze należy do PERF-9.
 - Kryterium ×3 nie jest jeszcze jednoznacznie spełnione: zapis koszyka ×2,97 i ×3,20 zmierzono przed #992,
   z `tcp_tw_reuse` i tylko w konfiguracji (a). Rozstrzyga P1 w PR wariantu A.
-- worf.pl: PERF-9.
+- worf.pl: PERF-9, także tryb worker (przepustowość, W13, W14, pamięć poda).
+- Osierocone procesy PostgreSQL po zerwaniu połączenia tylko po stronie API (E4, odmowa przez `iptables`): PostgreSQL
+  ma `tcp_keepalives_idle` 0 (systemowe 2 h), więc proces drugiej strony zostaje do tego czasu; dotyczy połączeń
+  trwałych w obu trybach. Należy do PERF-1 (`max_connections`, parametry PostgreSQL).
