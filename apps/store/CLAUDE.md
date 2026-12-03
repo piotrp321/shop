@@ -13,6 +13,10 @@ Przed pisaniem kodu przeczytaj odpowiedni przewodnik w `node_modules/next/dist/d
 w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomiony na cache zapisanym dla innych źródeł
 (nowy stos po zmianie gałęzi) wysyła w pętli komunikat HMR `restart`. Nie usuwaj
 tej opcji.
+Poprawki zależności leżą w `patches/` (patch-package, `postinstall` w `npm ci`; npm nie ma własnego mechanizmu). Łatka
+jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej usunięcia, gdy poprawka weszła upstream.
+`next+16.4.6.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
+i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Nagłówki bezpieczeństwa
 
