@@ -235,8 +235,6 @@ elasticsearch:
   # the index of the cluster with the next deployment (catalog:search-index:setup of the Job migrate), without a rebuild.
   refreshInterval: 1s
 
-# The rebuild of the search index on the queue (docs/features/async-indexing/spec.md): the batches and the finalization are
-# consumed by the Deployment worker-indexing.
 api:
   # API_PHP_MODE of the API (docs/features/api-runtime/spec.md, R7): worker (FrankenPHP keeps the kernel of Symfony between the
   # requests of a thread) or classic (a kernel per request), the files apps/api/docker/frankenphp/php-<mode>.caddy of the image.
@@ -244,6 +242,8 @@ api:
   # (api-profiler) is classic always: SPX profiles a whole script, which in the worker mode is hundreds of requests.
   phpMode: worker
 
+# The rebuild of the search index on the queue (docs/features/async-indexing/spec.md): the batches and the finalization are
+# consumed by the Deployment worker-indexing.
 search:
   # SEARCH_INDEX_BATCH_SIZE of every container with the code of the API: the number of products in one batch (1 to 5000;
   # the option --batch-size of catalog:reindex overrides it for one run).

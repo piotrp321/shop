@@ -1,5 +1,5 @@
 # The worker mode of the local stack and CI (API_PHP_MODE=worker-dev in compose): as php-worker.caddy, and the workers restart when
-# the code they loaded changes (the source mounted from the host). Only the code and the configuration are watched, not var/,
+# the code they loaded changes (the source mounted from the host). Only the code, the configuration and the .env files are watched, not var/,
 # where the kernel writes its cache.
 worker {
 	file /app/public/index.php
@@ -7,5 +7,7 @@ worker {
 	watch /app/src/**/*.php
 	watch /app/config/**/*.{php,yaml}
 	watch /app/translations/**/*.yaml
+	watch /app/.env*
+	watch /app/composer.lock
 }
 num_threads 1

@@ -320,7 +320,7 @@ services:
       # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
       PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
       # How PHP runs the API (docs/features/api-runtime/spec.md, R7; apps/api/docker/frankenphp/php-<mode>.caddy): worker-dev, the
-      # worker mode of production that restarts its workers when a file of src, config, templates or translations changes, or
+      # worker mode of production that restarts its workers when a file of src, config or translations, an .env file or composer.lock changes, or
       # classic (a kernel per request), set in .env. Only the server of the api reads it; the workers of Messenger ignore it.
       API_PHP_MODE: ${API_PHP_MODE:-worker-dev}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.

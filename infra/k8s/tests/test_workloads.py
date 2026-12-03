@@ -538,6 +538,8 @@ class ExplicitSettingsTest(unittest.TestCase):
         budget = re.search(r"# The budget of the connections .*?: the API (\d+) ", (REPO / "infra/k8s/charts/shop/values.yaml").read_text(), re.S)
         self.assertIsNotNone(budget, "values.yaml has no budget of the connections with the share of the API")
         self.assertEqual(self.api_threads(), int(budget.group(1)))
+        caddyfile = (FRANKENPHP / "Caddyfile").read_text()
+        self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
 
     def test_every_mode_of_php_the_caddyfile_names_is_a_file_of_the_image(self):
         """API_PHP_MODE selects php-<mode>.caddy (R7): the default of the Caddyfile, the mode of the chart and of compose and the
