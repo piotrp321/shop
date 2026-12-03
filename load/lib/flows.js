@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { storeGet, storePost } from './http.js';
+import { storeGet, storeGetAll, storePost } from './http.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
 // A flow is what one visitor does: one page, or the steps of a cart. Every request carries the tags flow (what it is)
@@ -13,16 +13,41 @@ function ok(res, flow, kind, expected) {
   return check(res, { [`${flow} answers ${statuses.join(' or ')}`]: (r) => statuses.includes(r.status) }, { flow, kind });
 }
 
+// What the browser asks for on its own after the HTML of any page of the store, without a click (the layout of apps/store:
+// app/layout.tsx): the switches of the deployment (SiteSwitchesProvider, src/components/SiteSwitches.tsx), the session of the
+// account (AccountMenu, src/account/AccountMenu.tsx) and the counter of the cart (CartBadge, src/cart/CartBadge.tsx). They are
+// routes of the store, not of the API, and they bypass the caches of the pages. Tagged kind `page` and the flows `page_*`, so
+// the numbers of the pages (kind `read`) stay what they were and these can be told apart. The menu (/api/menu) is read only when
+// a department is opened (MegaMenu), the static files and the images belong to other layers of cache: none of them is asked for.
+const PAGE_LOAD = [
+  ['page_site', '/api/site'],
+  ['page_session', '/auth/session'],
+  ['page_cart_summary', '/api/cart/summary'],
+];
+
+export const PAGE_FLOWS = PAGE_LOAD.map(([flow]) => flow);
+
+export function pageLoad(ctx) {
+  // At once, as the browser sends them: one http.batch, every answer checked under its own flow.
+  storeGetAll(ctx, PAGE_LOAD, 'page').forEach((res, i) => ok(res, PAGE_LOAD[i][0], 'page'));
+}
+
+// A page of the catalog and what the browser asks for after it.
+function visit(ctx, path, flow) {
+  ok(storeGet(ctx, path, flow, 'read'), flow, 'read');
+  pageLoad(ctx);
+}
+
 export function home(ctx) {
-  ok(storeGet(ctx, '/', 'home', 'read'), 'home', 'read');
+  visit(ctx, '/', 'home');
 }
 
 export function category(ctx, data) {
-  ok(storeGet(ctx, `/c/${pick(data.categories)}`, 'category', 'read'), 'category', 'read');
+  visit(ctx, `/c/${pick(data.categories)}`, 'category');
 }
 
 export function product(ctx, data) {
-  ok(storeGet(ctx, `/p/${pick(data.slugs)}`, 'product', 'read'), 'product', 'read');
+  visit(ctx, `/p/${pick(data.slugs)}`, 'product');
 }
 
 const SORTS = ['trafnosc', 'nazwa', 'cena-rosnaco', 'cena-malejaco'];
@@ -58,7 +83,7 @@ export function search(ctx, data, filtered) {
         query += '&page=2';
     }
   }
-  ok(storeGet(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search', 'read'), filtered ? 'search_filtered' : 'search', 'read');
+  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {

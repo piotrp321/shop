@@ -15,7 +15,7 @@
 import { sleep } from 'k6';
 import { number } from './lib/config.js';
 import { discover } from './lib/data.js';
-import { browse, checkout } from './lib/flows.js';
+import { browse, checkout, PAGE_FLOWS } from './lib/flows.js';
 import { baseOptions, expectBusinessStatuses, newContext } from './lib/http.js';
 import { iterationsDone } from './lib/metrics.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
@@ -25,9 +25,9 @@ const checkoutVus = number('CHECKOUT_VUS');
 const seconds = number('STEADY_SECONDS', 300);
 const think = number('CHECKOUT_THINK_SECONDS', 0);
 
-const FLOWS = ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout'];
+const FLOWS = ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout', ...PAGE_FLOWS];
 const thresholds = {};
-reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', ...FLOWS.map((flow) => `flow:${flow}`)]);
+reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', 'kind:page', ...FLOWS.map((flow) => `flow:${flow}`)]);
 thresholds['dropped_iterations{scenario:read_steady}'] = ['count==0'];
 thresholds['orders_placed{scenario:checkout}'] = [];
 thresholds['payments_started{scenario:checkout}'] = [];
@@ -82,7 +82,7 @@ export function handleSummary(summary) {
     read_and_cart: {
       scenario: figures(summary, 'scenario:read_steady', seconds),
       dropped_iterations: counter(summary, 'dropped_iterations', 'scenario:read_steady'),
-      kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds) },
+      kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds) },
     },
     checkout: {
       scenario: figures(summary, 'scenario:checkout', seconds),

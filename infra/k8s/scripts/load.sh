@@ -76,7 +76,7 @@
 #   LOAD_PROFILES_FILE    the profiles of the generator (default apps/api/fixtures/demo-data/profiles.yaml)
 #   LOAD_DATA_ANCHOR      the reference moment of the generated data (--anchor of bin/generate-demo, e.g. 2026-11-01), so
 #                         that two measurements have the same data; by default the start of the current UTC day
-#   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60   the choice of the products of k6 (load/README.md)
+#   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60, DISCOVER_PAGE_PRODUCTS=5000   the choice of the products of k6 (load/README.md)
 #   LOAD_BUILD=0          use the images shop-load-<cluster>/<app>:r1 that are already there
 #   LOAD_TIMEOUT=1200     seconds to wait for the cluster to settle
 #   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the requests of the pods of prod are about 5.3 vCPU and 11.1 GiB; the limits and the budget: docs/adr/runtime-resources.md);
@@ -306,7 +306,7 @@ for name in RAMP_START_RATE RAMP_RATE_STEP WARMUP_RATE CHECKOUT_THINK_SECONDS; d
 done
 for name in RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS WARMUP_SECONDS WARMUP_CHECKOUTS \
   LOAD_CHECKOUT_VUS LOAD_STEADY_RATE LOAD_TIMEOUT LOAD_POLL LOAD_COOLDOWN LOAD_MIN_CPUS LOAD_MIN_MEM_GIB \
-  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS LOAD_DATA_TIMEOUT LOAD_DATA_POLL LOAD_SPACE_POLL; do
+  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS LOAD_DATA_TIMEOUT LOAD_DATA_POLL LOAD_SPACE_POLL; do
   value="$(printenv "$name" || true)"
   case "$value" in
     *[!0-9]*) fail "$name must be a whole number, got '$value'" ;;
@@ -564,7 +564,7 @@ wait_for_traefik() {
 script_settings() {
   settings=""
   for name in RAMP_START_RATE RAMP_RATE_STEP RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS \
-    WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS; do
+    WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS; do
     value="$(printenv "$name" || true)"
     [ -z "$value" ] || settings="$settings -e $name=$value"
   done
@@ -828,7 +828,7 @@ checkout_vus="${LOAD_CHECKOUT_VUS:-$(( api_threads / 4 ))}"
     echo "LOAD_DATA: $LOAD_DATA (bin/generate-demo --profile=$LOAD_DATA, anchor ${LOAD_DATA_ANCHOR:-the start of the UTC day}; the Job took $data_seconds s, its steps in demo-data-steps.txt)"
   fi
   echo "products: $products; stock items raised by 100000: $raised ($stock_scope)"
-  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}"
+  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}; pool of the pages: ${DISCOVER_PAGE_PRODUCTS:-5000}"
   echo "sizes of the data: sizes.txt"
   echo "api threads (FrankenPHP): $api_threads; checkout virtual users: $checkout_vus"
   echo "k6 image: $K6_IMAGE"
