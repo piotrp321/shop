@@ -51,6 +51,16 @@ final class SearchBackofficeProductsHandlerTest extends TestCase
         self::assertTrue($page->degraded);
     }
 
+    public function testAPageIsNotDegradedByTheFallbackOfAnEarlierRead(): void
+    {
+        $this->used->mark();
+
+        $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 25));
+
+        self::assertFalse($page->degraded);
+        self::assertFalse($this->used->isMarked());
+    }
+
     public function testAFirstPageWithoutANextOneIsTheWholeResultAndIsNotCounted(): void
     {
         $page = ($this->handler)(new SearchBackofficeProducts(null, null, null, 25));
