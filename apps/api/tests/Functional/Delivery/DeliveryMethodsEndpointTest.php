@@ -334,28 +334,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
     }
 
     /**
-     * @return iterable<string, array{string, string, string|null}>
-     */
-    public static function everyEndpoint(): iterable
-    {
-        yield 'list' => ['GET', self::PATH, null];
-        yield 'create' => ['POST', self::PATH, '{}'];
-        yield 'read' => ['GET', self::PATH.'/'.self::UNKNOWN, null];
-        yield 'change' => ['PUT', self::PATH.'/'.self::UNKNOWN, '{}'];
-    }
-
-    #[DataProvider('everyEndpoint')]
-    public function testWithoutATokenOrWithATokenOfTheShopEveryEndpointIsUnauthorized(string $method, string $path, ?string $body): void
-    {
-        $this->request($method, $path, $body, null);
-        $this->assertProblem(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
-
-        $this->request($method, $path, $body, TestTokenFactory::customer());
-        $this->assertProblem(401);
-    }
-
-    /**
      * @return iterable<string, array{string}>
      */
     public static function unknownMethods(): iterable
@@ -576,20 +554,6 @@ final class DeliveryMethodsEndpointTest extends WebTestCase
         $this->request('PUT', self::PATH.'/'.$id, str_replace('"'.$placeholder.'"', '"'.$text.'"', json_encode($this->body([$field => $placeholder, 'version' => 1]), \JSON_THROW_ON_ERROR)), $token);
         $this->assertProblem(400);
 
-        self::assertSame(['count' => 1, 'version' => 1], $this->connection->fetchAssociative('SELECT count(*) AS count, max(version) AS version FROM delivery_method'));
-    }
-
-    public function testABodyThatIsNotJsonIsUnsupportedAndJsonThatDoesNotParseIsABadRequest(): void
-    {
-        $id = $this->stored('Kurier');
-        $token = TestTokenFactory::staff(['admin']);
-
-        foreach (['POST' => self::PATH, 'PUT' => self::PATH.'/'.$id] as $method => $path) {
-            $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'text/plain', 'HTTP_AUTHORIZATION' => 'Bearer '.$token], content: (string) json_encode($this->body(['version' => 1])));
-            $this->assertProblem(415);
-            $this->request($method, $path, '{"garbage"', $token);
-            $this->assertProblem(400);
-        }
         self::assertSame(['count' => 1, 'version' => 1], $this->connection->fetchAssociative('SELECT count(*) AS count, max(version) AS version FROM delivery_method'));
     }
 

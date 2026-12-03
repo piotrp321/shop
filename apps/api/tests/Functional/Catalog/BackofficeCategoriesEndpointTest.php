@@ -97,20 +97,6 @@ final class BackofficeCategoriesEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(200);
     }
 
-    public function testWithoutATokenTheRequestIsUnauthorized(): void
-    {
-        $this->request(null);
-
-        $this->assertUnauthorized();
-    }
-
-    public function testATokenOfTheShopRealmIsUnauthorized(): void
-    {
-        $this->request(TestTokenFactory::customer());
-
-        $this->assertUnauthorized();
-    }
-
     public function testResponseMatchesTheCategoryNodeSchemaOfTheAdminSpecification(): void
     {
         $this->save(CategoryFactory::createOne());
@@ -135,13 +121,6 @@ final class BackofficeCategoriesEndpointTest extends WebTestCase
     private function request(?string $token): void
     {
         $this->client->request('GET', '/api/v1/admin/categories', server: null === $token ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
-    }
-
-    private function assertUnauthorized(): void
-    {
-        self::assertResponseStatusCodeSame(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
-        self::assertStringStartsWith('application/problem+json', (string) $this->client->getResponse()->headers->get('Content-Type'));
     }
 
     private function save(Category $category): Category

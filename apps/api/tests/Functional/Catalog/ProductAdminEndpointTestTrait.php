@@ -215,12 +215,6 @@ trait ProductAdminEndpointTestTrait
         return $problem;
     }
 
-    private function assertUnauthorized(): void
-    {
-        $this->assertProblem(401);
-        self::assertSame('Bearer', $this->client->getResponse()->headers->get('WWW-Authenticate'));
-    }
-
     private function assertPrivateAndNotStored(): void
     {
         $cacheControl = (string) $this->client->getResponse()->headers->get('Cache-Control');

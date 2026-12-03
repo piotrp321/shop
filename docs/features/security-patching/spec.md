@@ -62,8 +62,9 @@ Założenia techniczne, zaakceptowane razem ze specyfikacją 2026-11-24:
 - Aktualizacja obrazów usług innych niż Keycloak (D2): RabbitMQ 4.4.0 i Garage v2.4.0. Pierwszy PR Dependabota dla
   compose pokaże je razem; przyjęcie to osobna zmiana.
 - Skan obrazów (Trivy), CodeQL, suma kontrolna instalatora k3s i przypięcie chartów platformy (pozostałe części SA-16
-  i SA-38). Zgłoszone przez Trivy podatności warstw obrazu `nginx-unprivileged:1.30.6-alpine` zostają: tag jest
-  bieżący, a przypięcie skrótem ich nie usuwa.
+  i SA-38). Zgłoszone przez Trivy podatności warstw obrazu `nginx-unprivileged:1.30.6-alpine`: pakiety Alpine
+  poprawia `apk upgrade` w etapie `prod` panelu; zostaje nginx 1.30.6-r1 (jego poprawka 1.30.7 nie jest jeszcze w repozytorium
+  obrazu, a podatności dotyczą HTTP/2, TLS i resolvera, których panel nie używa).
 - Wzmocnienia konfiguracji Keycloaka z audytu (SA-08…SA-11, SA-28): limity prób, zdarzenia, redirect URI.
 - Dyrektywa `# syntax=docker/dockerfile:1` i `Dockerfile` wpisany w compose (`garage-init`): compose trzyma tagi,
   digesty obrazów usług są w chartcie.

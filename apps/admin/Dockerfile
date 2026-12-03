@@ -38,6 +38,15 @@ RUN --mount=type=secret,id=sentry_auth_token \
 # (`docker buildx imagetools inspect nginxinc/nginx-unprivileged:1.30.6-alpine`, line "Digest").
 FROM nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03 AS prod
 
+# The tag is the newest of the 1.30 line, but its Alpine layer is older than the fixes of brotli, libxml2, libxslt, expat,
+# curl, OpenSSL, musl, zlib and busybox. `apk upgrade` brings them to the current Alpine 3.24. nginx itself stays
+# 1.30.6-r1 (the package is pinned by the image to its own repository, whose 1.30.7 is not published yet); the CVEs
+# Trivy reports for it are in HTTP/2, TLS and the resolver, which the panel does not use (`listen 8080;` over
+# plain HTTP/1.1, TLS ends at Cloudflare and Traefik). Drop the upgrade when a tag of the line carries the fixes.
+USER root
+RUN apk upgrade --no-cache
+USER nginx
+
 COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY docker/security-headers.conf /etc/nginx/security-headers.conf
 COPY --chmod=755 docker/40-admin-config.sh /docker-entrypoint.d/40-admin-config.sh

@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Cart;
 
 use App\Cart\Application\Command\PurgeExpiredCarts;
-use App\Cart\Application\Command\PurgeExpiredCartsHandler;
-use App\Cart\Infrastructure\Persistence\Doctrine\DbalExpiredCarts;
+use App\Cart\Infrastructure\Persistence\Doctrine\PurgeExpiredCartsHandler;
 use App\Cart\Infrastructure\SystemClock;
 use App\Cart\UI\Console\PurgeExpiredCartsCommand;
+use App\Tests\Unit\Cart\FixedClock;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -78,6 +78,25 @@ final class PurgeExpiredCartsTest extends KernelTestCase
         self::assertSame(0, $this->connection->fetchOne('SELECT COUNT(*) FROM cart_line'));
     }
 
+    /**
+     * The handler on the clock of the test: a batch takes the carts that expired earliest, and a cart whose expiry time
+     * is the clock's now is not expired yet.
+     */
+    public function testABatchTakesTheEarliestExpiredCartsAndACartExpiringNowStays(): void
+    {
+        $late = CartFixture::cart($this->connection, expiresAt: '2026-11-01 00:00:00+00:00');
+        CartFixture::cart($this->connection, expiresAt: '2026-10-01 00:00:00+00:00');
+        CartFixture::cart($this->connection, expiresAt: '2026-10-15 00:00:00+00:00');
+        $atNow = CartFixture::cart($this->connection, expiresAt: '2026-11-03 12:00:00+00:00');
+        $handler = new PurgeExpiredCartsHandler($this->connection, new FixedClock(new \DateTimeImmutable('2026-11-03 12:00:00+00:00')));
+
+        self::assertSame(2, $handler(new PurgeExpiredCarts(2)));
+        self::assertEqualsCanonicalizing([$late, $atNow], $this->connection->fetchFirstColumn('SELECT id FROM cart_cart'));
+        self::assertSame(1, $handler(new PurgeExpiredCarts(2)));
+        self::assertSame(0, $handler(new PurgeExpiredCarts(2)));
+        self::assertSame([$atNow], $this->connection->fetchFirstColumn('SELECT id FROM cart_cart'));
+    }
+
     public function testNothingToRemoveIsASuccess(): void
     {
         $alive = CartFixture::cart($this->connection, expiresAt: '+1 day', lines: [[self::A, 1]]);
@@ -142,7 +161,7 @@ final class PurgeExpiredCartsTest extends KernelTestCase
         // Nothing listens there: every statement fails to connect, as when PostgreSQL is down. A plain DBAL
         // configuration, so the DAMA static connection is not used.
         $unreachable = DriverManager::getConnection(['host' => '127.0.0.1', 'port' => 1] + $params, new DbalConfiguration());
-        $handler = new PurgeExpiredCartsHandler(new DbalExpiredCarts($unreachable), new SystemClock());
+        $handler = new PurgeExpiredCartsHandler($unreachable, new SystemClock());
         $bus = new MessageBus([new HandleMessageMiddleware(new HandlersLocator([PurgeExpiredCarts::class => [$handler]]))], unwrapExceptions: true);
         $application = new ConsoleApplication();
         $application->addCommand(new PurgeExpiredCartsCommand($bus));

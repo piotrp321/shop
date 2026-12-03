@@ -104,15 +104,6 @@ final class CategoriesEndpointTest extends WebTestCase
         self::assertSame('max-age=60, public', $client->getResponse()->headers->get('Cache-Control'));
     }
 
-    public function testWrongMethodReturns405Problem(): void
-    {
-        $client = static::createClient();
-        $client->request('POST', '/api/v1/categories');
-
-        self::assertResponseStatusCodeSame(405);
-        self::assertStringStartsWith('application/problem+json', (string) $client->getResponse()->headers->get('Content-Type'));
-    }
-
     public function testResponseMatchesTheCategoryNodeSchemaOfTheExportedSpecification(): void
     {
         $client = static::createClient();

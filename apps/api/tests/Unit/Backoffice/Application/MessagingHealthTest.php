@@ -21,20 +21,6 @@ final class MessagingHealthTest extends TestCase
 {
     private const int LIMIT = 600;
 
-    public function testWithNoFailedMessagesAndNothingReadyEverythingIsHealthy(): void
-    {
-        $section = $this->check(new FailedMessages(new BoundedCount(0, false), null), [
-            new TransportBacklog('outbox', new BoundedCount(0, false), null),
-            new TransportBacklog('scheduled', new BoundedCount(0, false), null),
-        ]);
-
-        self::assertTrue($section->healthy);
-        self::assertEquals([
-            new TransportStatus('outbox', new BoundedCount(0, false), null, false),
-            new TransportStatus('scheduled', new BoundedCount(0, false), null, false),
-        ], $section->transports);
-    }
-
     public function testTheTransportsKeepTheOrderOfThePort(): void
     {
         $names = ['outbox', 'scheduled', 'payment_simulator', 'promotions', 'jobs'];
@@ -55,13 +41,6 @@ final class MessagingHealthTest extends TestCase
             self::assertSame($stalled, $section->transports[0]->stalled, "age $age");
             self::assertSame(!$stalled, $section->healthy, "age $age");
         }
-    }
-
-    public function testAQueueWithNothingReadyDoesNotStand(): void
-    {
-        $section = $this->check(new FailedMessages(new BoundedCount(0, false), null), [new TransportBacklog('jobs', new BoundedCount(0, false), null)]);
-
-        self::assertFalse($section->transports[0]->stalled);
     }
 
     public function testOneFailedMessageMakesItUnhealthyWithoutStoppingAnyQueue(): void

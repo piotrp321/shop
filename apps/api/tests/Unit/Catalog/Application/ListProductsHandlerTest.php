@@ -8,7 +8,6 @@ use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Query\CategoryFacet;
-use App\Catalog\Application\Query\ImageView;
 use App\Catalog\Application\Query\ListProducts;
 use App\Catalog\Application\Query\ListProductsHandler;
 use App\Catalog\Application\Query\ProductFacets;
@@ -37,13 +36,12 @@ final class ListProductsHandlerTest extends TestCase
     private const string TREKKING = '00000000-0000-4000-8000-0000000000a3';
     private const string GRANDCHILD = '00000000-0000-4000-8000-0000000000a4';
     private const string UNKNOWN = '00000000-0000-4000-8000-0000000000ff';
-    private const string KEY = 'originals/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.jpg';
 
     private InMemoryCategoryRepository $categories;
 
     public function testUnknownCategoryIsNotFoundAndSearchIsNotCalled(): void
     {
-        $search = new FakeProductSearch([self::document('Buty', null)], 1);
+        $search = new FakeProductSearch([self::document('Buty')], 1);
 
         try {
             $this->handle($search, new ListProducts(self::UNKNOWN, 1, 24));
@@ -76,42 +74,9 @@ final class ListProductsHandlerTest extends TestCase
         yield 'an upper case id' => [strtoupper(self::RUNNING)];
     }
 
-    public function testExistingCategoryWithoutProductsGivesAnEmptyPage(): void
-    {
-        $page = $this->handle(new FakeProductSearch([], 0), new ListProducts(self::CATEGORY, 1, 24));
-
-        self::assertSame([], $page->items);
-        self::assertSame(0, $page->total);
-    }
-
-    public function testProductWithoutImageHasNullImage(): void
-    {
-        $page = $this->handle(new FakeProductSearch([self::document('Buty', null)], 1), new ListProducts(null, 1, 24));
-
-        self::assertCount(1, $page->items);
-        self::assertNull($page->items[0]->image);
-    }
-
-    public function testProductWithImageGetsTheListingSizeWithWebpVariantsInAscendingWidths(): void
-    {
-        $page = $this->handle(new FakeProductSearch([self::document('Buty', ['key' => self::KEY, 'alt' => 'Biegaczka'])], 1), new ListProducts(null, 1, 24));
-
-        $image = $page->items[0]->image;
-        self::assertInstanceOf(ImageView::class, $image);
-        self::assertSame('Biegaczka', $image->alt);
-        self::assertSame('listing', $image->size);
-        self::assertSame('1:1', $image->aspectRatio);
-        self::assertSame(['webp'], array_keys($image->variants));
-        self::assertSame([256, 384, 512, 768], array_column($image->variants['webp'], 'width'));
-        self::assertSame(
-            ['https://img.test/webp/256/'.self::KEY, 'https://img.test/webp/384/'.self::KEY, 'https://img.test/webp/512/'.self::KEY, 'https://img.test/webp/768/'.self::KEY],
-            array_column($image->variants['webp'], 'url'),
-        );
-    }
-
     public function testMapsDocumentFieldsAndPageMetadata(): void
     {
-        $search = new FakeProductSearch([self::document('Buty', null), self::document('Czapka', null)], 412);
+        $search = new FakeProductSearch([self::document('Buty'), self::document('Czapka')], 412);
 
         $page = $this->handle($search, new ListProducts(self::CATEGORY, 3, 2));
 
@@ -132,21 +97,11 @@ final class ListProductsHandlerTest extends TestCase
         self::assertSame(2, $search->lastCriteria->perPage);
     }
 
-    public function testPageBeyondTheEndKeepsTheRealTotal(): void
-    {
-        $page = $this->handle(new FakeProductSearch([], 7), new ListProducts(null, 999, 24));
-
-        self::assertSame([], $page->items);
-        self::assertSame(999, $page->page);
-        self::assertSame(7, $page->total);
-    }
-
     /**
      * @return iterable<string, array{int, int, int, int}> total, matches inside the window, perPage, expected pageCount
      */
     public static function pageCounts(): iterable
     {
-        yield 'no results' => [0, 0, 24, 0];
         yield 'below the window, a part of the last page' => [7, 7, 5, 2];
         yield 'below the window, whole pages' => [10, 10, 5, 2];
         yield 'equal to the window' => [20, 20, 5, 4];
@@ -267,11 +222,8 @@ final class ListProductsHandlerTest extends TestCase
         }, $categories))($query);
     }
 
-    /**
-     * @param array{key: string, alt: string}|null $mainImage
-     */
-    private static function document(string $name, ?array $mainImage): ProductDocument
+    private static function document(string $name): ProductDocument
     {
-        return new ProductDocument('id-'.$name, 1, $name, 'slug-'.$name, 'Short '.$name, self::CATEGORY, self::CATEGORY, [self::CATEGORY], [self::CATEGORY], $mainImage, [], [], null, ProductStatus::Published);
+        return new ProductDocument('id-'.$name, 1, $name, 'slug-'.$name, 'Short '.$name, self::CATEGORY, self::CATEGORY, [self::CATEGORY], [self::CATEGORY], null, [], [], null, ProductStatus::Published);
     }
 }

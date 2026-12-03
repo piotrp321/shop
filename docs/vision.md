@@ -48,7 +48,7 @@ Wszystko działa w Dockerze. Na komputerze nie jest potrzebny ani PHP, ani Node.
   do formatu wskazanego w adresie (WebP). Adresy są podpisane (HMAC), więc nikt z zewnątrz nie wygeneruje dowolnych rozmiarów
   i nie obciąży serwera. W produkcji przed imgproxy stoi CDN, który cache'uje wyniki.
 - **Varnish** – HTTP cache przed publicznymi endpointami odczytu API (katalog, wyszukiwarka, filtry).
-  Odciąża API i Elasticsearch przy stronach wyszukiwarki renderowanych przez SSR, gdzie te same zapytania
+  Odciąża API i Elasticsearch przy renderach list i wyszukiwarki, gdzie te same zapytania
   powtarzają się bardzo często. Serwer sklepu czyta przez niego katalog pod osobnym adresem (`API_CATALOG_URL`);
   koszyk, kasa i logowanie idą do API bezpośrednio (`API_INTERNAL_URL`). Varnish nie ma portu na hoście,
   a `PURGE` wymaga sekretu. Unieważnianie precyzyjne przez tagi (xkey), opisane niżej.
@@ -112,7 +112,7 @@ Trzy warstwy cache, każda z jasną rolą:
 
 | Warstwa | Co trzyma | Unieważnianie |
 |---|---|---|
-| Next.js (ISR) | HTML stron produktów, wspólny dla replik sklepu w osobnym Redisie cache (LRU, bez zapisu na dysk) | rewalidacja na żądanie po zdarzeniu domenowym |
+| Next.js (ISR) | HTML stron produktów i listingów, wspólny dla replik sklepu w osobnym Redisie cache (LRU, bez zapisu na dysk) | strony produktów: rewalidacja na żądanie po zdarzeniu domenowym; listingi: wygasają po najwyżej 6 s |
 | Varnish | odpowiedzi publicznych endpointów `GET` katalogu i wyszukiwarki | purge po tagach (xkey) po zdarzeniu domenowym |
 | Cloudflare | obrazy z imgproxy, statyczne zasoby | adresy obrazów są niezmienne, więc bez unieważniania |
 
@@ -152,13 +152,13 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
   a po zmianie ceny lub stanu API wysyła rewalidację na żądanie (zdarzenie domenowe → purge Varnisha → webhook do
   Next.js).
   Wyszukiwarka zawsze dostaje pełną treść, a ruch nie obciąża API przy każdym wejściu.
-- **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze przy każdym żądaniu (SSR), bez ISR.
-  Odczyty idą przez Varnisha, który jest jedynym cache list (bez data cache Next.js), więc strona nie zależy od
-  rewalidacji. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki działów, a niższe poziomy
-  wczytuje przeglądarka przy pierwszym otwarciu menu.
+- **Strony kategorii** (`/c/<ścieżka slugów>`) i lista `/`: renderowane na serwerze, odczyty przez Varnisha (bez data
+  cache Next.js). HTML listy `/` jest w cache ISR najwyżej 6 s pod kluczem z adresu i parametrów listingu, bez danych
+  klienta i bez rewalidacji na żądanie; strona kategorii renderuje się przy każdym żądaniu. Mega menu działów w nagłówku jest zbudowane z drzewa kategorii; HTML ma linki
+  działów, a niższe poziomy wczytuje przeglądarka przy pierwszym otwarciu menu.
   Kolejność działów i podkategorii ustawia pracownik w panelu; poziom, którego nikt nie ułożył, jest alfabetyczny.
-- **Wyszukiwarka i filtry**: SSR, parametry w URL, kanoniczne adresy dla kombinacji filtrów,
-  `noindex` dla kombinacji bez wartości SEO.
+- **Wyszukiwarka i filtry**: renderowane na serwerze z takim samym cache HTML jak lista `/`, parametry w URL,
+  kanoniczne adresy dla kombinacji filtrów, `noindex` dla kombinacji bez wartości SEO.
 - **Koszyk, checkout, konto klienta**: renderowane po stronie klienta, `noindex`.
 - **Metadane**: tytuł, opis, Open Graph (z obrazem z imgproxy), `canonical` generowane per strona
   (Metadata API w Next.js).
@@ -458,8 +458,9 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
 - Transactional outbox dla zdarzeń domenowych.
 - Elasticsearch wyłącznie jako model odczytu, z polską analizą tekstu przez wtyczkę `analysis-stempel` (własny obraz
   zamiast gotowego z rejestru).
-- ISR z rewalidacją na żądanie dla stron produktów zamiast SSR przy każdym żądaniu; strony kategorii i lista to SSR
-  z odczytami przez Varnisha (adres kategorii i filtry w URL).
+- ISR z rewalidacją na żądanie dla stron produktów zamiast SSR przy każdym żądaniu; lista `/`
+  i wyszukiwarka mają HTML w cache ISR najwyżej 6 s bez tagów produktów, nad odczytami przez Varnisha (adres kategorii
+  i filtry w URL).
 - Varnish z tagami (xkey) tylko przed publicznymi odczytami API; trzy warstwy cache i ich unieważnianie.
 - Model mieszany: optimistic locking i klucze idempotencji dla edycji z widoku i operacji powtarzanych przez klienta,
   krótka blokada wiersza (`SELECT … FOR UPDATE`) z decyzją w agregacie dla atomowych operacji na stanie magazynowym,

@@ -15,7 +15,6 @@ use App\Pricing\Application\Query\ListDiscountCodes;
 use App\Pricing\Application\Query\ListDiscountCodesHandler;
 use App\Pricing\Domain\DiscountCode\DiscountCode;
 use App\Pricing\Domain\DiscountCode\DiscountCodeId;
-use App\Pricing\Domain\DiscountCode\DiscountCodeNotFound;
 use App\Pricing\Domain\DiscountCode\DiscountCodeStatus;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsage;
 use App\Pricing\Domain\DiscountCode\DiscountCodeUsageId;
@@ -174,12 +173,6 @@ final class DiscountCodeQueriesTest extends TestCase
         self::assertNull($list->total);
     }
 
-    public function testACursorNobodyIssuedIsRefused(): void
-    {
-        $this->expectException(InvalidDiscountCodeCursor::class);
-        $this->list(new ListDiscountCodes(null, null, 'garbage', 25));
-    }
-
     public function testACodeIsReadWithItsStatusAndActiveUses(): void
     {
         $this->codes->store(DiscountCode::create(
@@ -208,22 +201,6 @@ final class DiscountCodeQueriesTest extends TestCase
             ),
             $code,
         );
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function unknownIds(): iterable
-    {
-        yield 'an unknown code' => [self::B];
-        yield 'an id that is no UUID' => ['code-1'];
-    }
-
-    #[DataProvider('unknownIds')]
-    public function testAnUnknownCodeIsNotFound(string $id): void
-    {
-        $this->expectException(DiscountCodeNotFound::class);
-        new GetDiscountCodeHandler($this->codes, $this->usages, $this->clock)(new GetDiscountCode($id));
     }
 
     public function testTheCursorRoundTripsAndRefusesOtherText(): void

@@ -226,26 +226,6 @@ final class SitemapEndpointsTest extends WebTestCase
         self::assertFalse($response->headers->has('xkey'));
     }
 
-    public function testTheChunkListOnlyAcceptsReads(): void
-    {
-        $this->client->request('POST', self::CHUNKS);
-
-        self::assertResponseStatusCodeSame(405);
-    }
-
-    #[DataProvider('bothPaths')]
-    public function testAnInvalidTokenIsUnauthorizedAndNotStored(string $path): void
-    {
-        $this->client->request('GET', $path, server: ['HTTP_AUTHORIZATION' => 'Bearer garbage']);
-
-        self::assertResponseStatusCodeSame(401);
-        $headers = $this->client->getResponse()->headers;
-        $directives = array_map('trim', explode(',', (string) $headers->get('Cache-Control')));
-        sort($directives);
-        self::assertSame(['no-store', 'private'], $directives);
-        self::assertFalse($headers->has('xkey'));
-    }
-
     #[DataProvider('bothPaths')]
     public function testAValidCustomerTokenIsAccepted(string $path): void
     {

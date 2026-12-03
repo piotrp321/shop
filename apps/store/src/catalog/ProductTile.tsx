@@ -5,7 +5,7 @@ import { AvailabilityLabel } from "./availability-label";
 import { formatPrice } from "./format-price";
 import { ProductPhoto } from "./ProductPhoto";
 import { PromotionNotice } from "./PromotionNotice";
-import { TileOffer } from "./TileOffer";
+import { TileOffer, type TileOfferData } from "./TileOffer";
 
 type ProductListItem = components["schemas"]["ProductListItem"];
 type ProductOffer = components["schemas"]["ProductOfferResponse"];
@@ -54,7 +54,7 @@ export function ProductTile({
         ) : offer.fromGross === null ? (
           <AvailabilityLabel level="out_of_stock" />
         ) : (
-          <TileOffer offer={offer}>
+          <TileOffer offer={tileOffer(offer)}>
             <p data-testid="price" className="text-lg leading-snug font-semibold">
               {offer.hasPriceRange ? `od ${formatPrice(offer.fromGross, offer.currency)}` : formatPrice(offer.fromGross, offer.currency)}
             </p>
@@ -65,4 +65,20 @@ export function ProductTile({
       </div>
     </div>
   );
+}
+
+/** The fields of the offer that TileOffer shows or sends; the rest would only make the RSC payload of the page bigger. */
+export function tileOffer(offer: ProductOffer): TileOfferData {
+  return {
+    currency: offer.currency,
+    variantAxes: offer.variantAxes,
+    variants: offer.variants.map(({ variantId, label, gross, level, purchasable, promotion }) => ({
+      variantId,
+      label,
+      gross,
+      level,
+      purchasable,
+      promotion: promotion === null ? null : { lowestPriorGross: promotion.lowestPriorGross },
+    })),
+  };
 }

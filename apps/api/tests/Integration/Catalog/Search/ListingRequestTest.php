@@ -9,6 +9,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -69,6 +70,24 @@ final class ListingRequestTest extends TestCase
         }
         // The same request, so the same entry of the request cache.
         self::assertContains($withoutOptions->multiSearches()[0][1], \array_slice($searches, 1));
+    }
+
+    /**
+     * Every search of a listing asks for the request cache of Elasticsearch: the same listing again (another visitor
+     * of the same page, filter and sort) is answered from it, the page with its hits, the facets and the price range.
+     */
+    public function testARepeatedListingIsAnsweredFromTheRequestCache(): void
+    {
+        $criteria = new ProductSearchCriteria(2, 4, facetCategoryIds: EdgeCaseCatalog::facetCategories(null));
+        $this->search($this->recording())->search($criteria);
+        $hits = $this->requestCacheHits();
+        $http = $this->recording();
+
+        $this->search($http)->search($criteria);
+
+        [$searches] = $http->multiSearches();
+        self::assertGreaterThan(3, \count($searches));
+        self::assertSame(\count($searches), $this->requestCacheHits() - $hits);
     }
 
     public function testAListingWithAPhraseMatchesTheTextOnce(): void
@@ -203,6 +222,20 @@ final class ListingRequestTest extends TestCase
         $this->expectException($failure);
 
         $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: substr(EdgeCaseCatalog::PHRASE, 0, -1).'q'));
+    }
+
+    private function requestCacheHits(): int
+    {
+        $response = self::esClient()->indices()->stats(['index' => $this->alias(), 'metric' => 'request_cache']);
+        \assert($response instanceof Elasticsearch);
+        $stats = $response->asArray()['_all'] ?? null;
+        self::assertIsArray($stats);
+        self::assertIsArray($stats['total'] ?? null);
+        self::assertIsArray($stats['total']['request_cache'] ?? null);
+        $hits = $stats['total']['request_cache']['hit_count'] ?? null;
+        self::assertIsInt($hits);
+
+        return $hits;
     }
 
     private function recording(): RecordingSearchHttpClient

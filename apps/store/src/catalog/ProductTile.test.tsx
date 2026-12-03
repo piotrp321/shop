@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addCartItem } from "@/api/client";
 import { makeOffer, makeProduct, makeVariant, variantId } from "./fixtures";
-import { ProductTile } from "./ProductTile";
+import { ProductTile, tileOffer } from "./ProductTile";
 
 vi.mock("@/api/client", () => ({ addCartItem: vi.fn() }));
 
@@ -299,5 +299,22 @@ describe("ProductTile promotion", () => {
     expect(screen.getByTestId("price").textContent).toBe("240,00\u00a0zł");
     expect(badge()?.textContent).toBe("Promocja");
     expect(omnibus()?.textContent).toBe("Najniższa cena z 30 dni przed obniżką: 299,00\u00a0zł");
+  });
+});
+
+describe("tileOffer", () => {
+  it("keeps only what the client part of the tile shows or sends", () => {
+    const offer = makeOffer(1, {
+      variants: [makeVariant(1, 1, { promotion: { endsAt: "2026-12-31T23:00:00+00:00", lowestPriorGross: 9900 } }), makeVariant(1, 2)],
+    });
+
+    expect(tileOffer(offer)).toEqual({
+      currency: offer.currency,
+      variantAxes: offer.variantAxes,
+      variants: [
+        { variantId: offer.variants[0].variantId, label: offer.variants[0].label, gross: offer.variants[0].gross, level: offer.variants[0].level, purchasable: true, promotion: { lowestPriorGross: 9900 } },
+        { variantId: offer.variants[1].variantId, label: offer.variants[1].label, gross: offer.variants[1].gross, level: offer.variants[1].level, purchasable: true, promotion: null },
+      ],
+    });
   });
 });

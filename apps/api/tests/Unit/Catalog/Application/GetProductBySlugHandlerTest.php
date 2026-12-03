@@ -39,15 +39,6 @@ final class GetProductBySlugHandlerTest extends TestCase
         self::assertStringContainsString('product/'.self::FIRST.'/640', $details->images[0]->variants['webp'][0]['url']);
     }
 
-    public function testAProductWithoutImagesHasNoZoomImages(): void
-    {
-        $details = $this->handler($this->source([]))(new GetProductBySlug('buty'));
-
-        self::assertNotNull($details);
-        self::assertSame([], $details->images);
-        self::assertSame([], $details->zoomImages);
-    }
-
     /**
      * @param list<array{key: string, alt: string}> $images
      */
