@@ -1,9 +1,13 @@
+import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
+import type { components } from "@/api/schema";
 import type { SearchParams } from "./listing-query";
 
+type CategoryNode = components["schemas"]["CategoryNode"];
+
 /**
- * The HTML cache of the listings `/` and `/szukaj`: a page that reads its parameters renders on every
- * request, so the proxy (`proxy.ts`) rewrites a listing to the internal route `/listing-cache/<query>[/szukaj]`, whose one
- * path segment holds every parameter of the address. That route is ISR like the product page: its HTML and RSC are kept
+ * The HTML cache of the listings `/`, `/szukaj` and `/c/<path>`: a page that reads its parameters renders on every
+ * request, so the proxy (`proxy.ts`) rewrites a listing to the internal route `/listing-cache/<query>[/szukaj|/c/<path>]`,
+ * whose `<query>` segment holds every parameter of the address. That route is ISR like the product page: its HTML and RSC are kept
  * in the shared cache in the cache Redis (`cache-handler.mjs`) under the path, so the key of an entry is the listing
  * and all of its parameters. Spec: docs/features/search/spec.md, "Cache HTML listingów".
  */
@@ -21,12 +25,14 @@ export const LISTING_HTML_REVALIDATE_SECONDS = 4;
 const RSC_PARAM = "_rsc";
 
 /**
- * The parameters of a listing (`readListingState`). An address with any other one (`utm_*`, `gclid`, `fbclid`, a random
- * one) renders on the request as before and is not cached: each such address would be an entry of its own in the cache
- * Redis, pushing out the product pages, and a field more in its tags hash. So does the old `/?category=<id>`, a redirect:
- * Next.js sends the `Location` of a redirect rendered for an ISR entry twice.
+ * The parameters a listing reads (`readListingState`): `/` and `/c/<path>` read the list ones, `/szukaj` also the phrase
+ * and its category. An address with any other one (`utm_*`, `gclid`, `fbclid`, a random one, or `q` on a list, which it
+ * ignores) renders on the request as before and is not cached: each such address would be an entry of its own in the
+ * cache Redis, pushing out the product pages, and a field more in its tags hash. So does the old `/?category=<id>`, a
+ * redirect: Next.js sends the `Location` of a redirect rendered for an ISR entry twice.
  */
-const LISTING_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "page", "q", "kategoria"]);
+const LIST_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "page"]);
+const SEARCH_PARAMS = new Set([...LIST_PARAMS, "q", "kategoria"]);
 
 /**
  * The internal path of a listing address, or `null` for any other address and for a listing with a parameter it does
@@ -35,12 +41,11 @@ const LISTING_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "
  * the order of its parameters, and two addresses that may render differently never share one.
  */
 export function listingCachePath(pathname: string, searchParams: URLSearchParams): string | null {
-  // `/c/<path>` is not cached: an old address of a renamed category is a redirect, whose `Location` Next.js sends twice
-  // when it renders one for an ISR entry.
-  const isListing = pathname === "/" || pathname === "/szukaj";
+  const isListing = pathname === "/" || pathname === "/szukaj" || categorySlugs(pathname) !== null;
   if (!isListing) return null;
   const params = [...searchParams].filter(([name]) => name !== RSC_PARAM);
-  if (params.some(([name]) => !LISTING_PARAMS.has(name))) return null;
+  const read = pathname === "/szukaj" ? SEARCH_PARAMS : LIST_PARAMS;
+  if (params.some(([name]) => !read.has(name))) return null;
   const entries = params.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   // `q` keeps the segment from being empty for an address without parameters.
   const segment = `q${Buffer.from(new URLSearchParams(entries).toString()).toString("base64url")}`;
@@ -55,4 +60,64 @@ export function readListingCacheQuery(segment: string): SearchParams {
     query[name] = present === undefined ? value : Array.isArray(present) ? [...present, value] : [present, value];
   }
   return query;
+}
+
+/** The slugs of a category address `/c/<slug>[/<slug>…]`, or `null` for any other address. */
+export function categorySlugs(pathname: string): string[] | null {
+  if (!pathname.startsWith("/c/")) return null;
+  const slugs = pathname.slice(3).split("/");
+  return slugs.some((slug) => slug === "") ? null : slugs;
+}
+
+/** The slug paths (`bieganie/buty`) of every category of the tree, the way `resolveCategoryPath` walks it. */
+function categoryPaths(categories: CategoryNode[], parent = "", into = new Set<string>()): Set<string> {
+  for (const category of categories) {
+    const path = parent === "" ? category.slug : `${parent}/${category.slug}`;
+    into.add(path);
+    categoryPaths(category.children, path, into);
+  }
+  return into;
+}
+
+/** The paths of the last read, and the read that replaces them once it ends. */
+let currentPaths: { readAt: number; paths: Set<string> | null } | null = null;
+let pendingRead: Promise<Set<string> | null> | null = null;
+
+/**
+ * Whether a category address leads to a category of the current tree, so its listing may go to the HTML cache. An old
+ * address of a renamed category is a redirect, and Next.js sends the `Location` of a redirect rendered for an ISR entry
+ * twice (vercel/next.js#95913): such an address, like an unknown one, renders on the request. The proxy asks this for
+ * every category address, so the process keeps the paths of the tree for the lifetime of a listing entry: a renamed
+ * category reaches the redirect within that time (plus the read of the next tree), and before it the cached route
+ * refuses the old path (`app/listing-cache/[query]/c/[...path]`). The tree is read through Varnish, outside the Next.js
+ * data cache. Only the first request waits for a read: later ones answer from the last paths while the next read runs,
+ * so a slow API does not hold the cached listings. A failed read is `false` for the same time, so the address renders
+ * on the request as before.
+ */
+export async function isCurrentCategoryAddress(pathname: string, now = Date.now()): Promise<boolean> {
+  const slugs = categorySlugs(pathname);
+  if (slugs === null) return false;
+  if (pendingRead === null && (currentPaths === null || now - currentPaths.readAt >= LISTING_HTML_REVALIDATE_SECONDS * 1000)) {
+    const read = readCategoryPaths();
+    pendingRead = read;
+    void read.then((paths) => {
+      currentPaths = { readAt: now, paths };
+      pendingRead = null;
+    });
+  }
+  const paths = currentPaths === null ? await pendingRead : currentPaths.paths;
+  return paths?.has(slugs.join("/")) ?? false;
+}
+
+async function readCategoryPaths(): Promise<Set<string> | null> {
+  try {
+    const baseUrl = process.env.API_CATALOG_URL;
+    if (!baseUrl) throw new Error("API_CATALOG_URL is not set.");
+    const { data, response } = await createApiClient({ baseUrl, timeoutMs: CATALOG_READ_TIMEOUT_MS }).GET("/api/v1/categories", { cache: "no-store" });
+    if (!Array.isArray(data)) throw new Error(`GET /api/v1/categories answered ${response.status} without a tree.`);
+    return categoryPaths(data);
+  } catch (error) {
+    console.error(`The category tree for the HTML cache could not be read (${error instanceof Error ? error.message : "unknown error"}), category listings render on the request.`);
+    return null;
+  }
 }

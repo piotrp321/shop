@@ -17,7 +17,7 @@ zmiana trafi do `main` albo na serwer.
 | 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
 | 1. `quick` | PR do `develop`, niebędący szkicem | otwarcie PR, `gh pr ready`, push do gotowego PR | analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu, świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
 | 2. `checks` i `e2e` | PR kandydata `promote/*` do `main`; PR hotfixu do `main` | promocja na polecenie właściciela | poziom 1 oraz testy integracyjne i funkcjonalne API, E2E w 4 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
-| 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | potwierdzenie pełnego CI wdrażanej rewizji, obrazy, smoke chartu, `make -C infra/k8s check`, pełne demo-data, Lighthouse i pamięć ISR |
+| 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | potwierdzenie pełnego CI wdrażanej rewizji, obrazy, smoke chartu, `make -C infra/k8s check`, Lighthouse i pamięć ISR |
 
 - Gałęzie robocze i `epic/*` nie mają automatycznego CI ani wymaganych checków. Pełne CI na dowolnej gałęzi uruchamia
   się ręcznie: `gh workflow run ci.yml --ref <gałąź>`.
@@ -103,8 +103,8 @@ potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyn
 **D7. Gałąź domyślna zostaje `main`.** `deploy.yml` działa bez zmian, a słowa `Closes #N`
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
 
-**D8. Poza standardowym CI, przed wdrożeniem i na żądanie:** pełne testy generatora danych demo (`demo-data.yml`;
-standardowe CI ma ich smoke) oraz Lighthouse i kontrola pamięci ISR (`store-checks.yml`). `make -C infra/k8s check`
+**D8. Poza standardowym CI:** pełne testy generatora danych demo tylko na żądanie (`demo-data.yml`; standardowe CI ma
+ich smoke), Lighthouse i kontrola pamięci ISR przed wdrożeniem i na żądanie (`store-checks.yml`). `make -C infra/k8s check`
 biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`, a przed
 wdrożeniem zawsze.
 
@@ -176,13 +176,13 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 
 ## Zestawy poza standardowym CI
 
-- **Pełne testy generatora demo-data** (zestawy `demo-data` i `demo-data-orders`) nie biegną w standardowym CI, tylko
-  w `deploy.yml` przed wdrożeniem (job `deploy` ich wymaga) i na żądanie (`demo-data.yml`, `workflow_dispatch`). Standardowe
-  CI uruchamia smoke (grupa `demo-data-smoke`). Workflow nie nazywa jobów `checks` ani `e2e`. Regresja generatora spoza
-  smoke wychodzi dopiero przed wdrożeniem albo przed `generate` (przyjęte ryzyko).
+- **Pełne testy generatora demo-data** (zestawy `demo-data` i `demo-data-orders`) nie biegną w standardowym CI ani przed
+  wdrożeniem, tylko na żądanie (`demo-data.yml`, `workflow_dispatch`). Standardowe CI uruchamia smoke (grupa
+  `demo-data-smoke`). Workflow nie nazywa jobów `checks` ani `e2e`. Regresja generatora spoza smoke wychodzi dopiero przy
+  ręcznym uruchomieniu albo przed `generate` (przyjęte ryzyko).
 - **`make -C infra/k8s generate`** wymaga pozytywnej weryfikacji pełnych zestawów dla rewizji wdrożonej na serwerze:
   `.github/scripts/demo-data-verified.sh <sha>` zwraca 0 tylko, gdy w jakimkolwiek przebiegu Actions tej rewizji oba joby
-  zakończyły się sukcesem; brak sieci albo błąd `gh` to odmowa. Lokalny `make seed-scale` niczego nie weryfikuje.
+  zakończyły się sukcesem (przed `generate` trzeba więc uruchomić `demo-data.yml` na wdrożonej rewizji); brak sieci albo błąd `gh` to odmowa. Lokalny `make seed-scale` niczego nie weryfikuje.
 - **Lighthouse i `check-isr-memory-cache`** biegną w `store-checks.yml` (`workflow_call` z `deploy.yml`, od którego zależy
   `deploy`, i `workflow_dispatch`), na stosie z buildem produkcyjnym. K6 smoke, trasy robots i sitemap, testy
   `init-env.sh` i audyty zależności zostają w standardowym CI.

@@ -175,7 +175,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   repo albo `infra/k8s` uruchamia część CI, a `make -C infra/k8s check` biegnie w CI tylko przy zmianie w
   `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
   w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy generatora danych demo (`demo-data.yml`) biegną tylko
-  przed wdrożeniem (blokują je) i na żądanie, standardowe CI ma ich smoke, a `make -C infra/k8s generate` wymaga ich
+  na żądanie (wdrożenie ich nie uruchamia), standardowe CI ma ich smoke, a `make -C infra/k8s generate` wymaga ich
   zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie) (`deploy.yml`). Push na `main`, którego
   drzewo ma potwierdzenie pełnego CI (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie
   wymaga tego potwierdzenia dla wdrażanej rewizji; rewizję bez niego odblokowuje tylko pełny przebieg

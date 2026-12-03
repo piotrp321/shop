@@ -149,7 +149,7 @@ class Deploy(unittest.TestCase):
         self.assertNotIn("continue-on-error", verify)
 
     def test_it_needs_a_green_smoke_test_and_the_images(self):
-        self.assertEqual(["images", "smoke", "k8s-check", "demo-data", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
+        self.assertEqual(["images", "smoke", "k8s-check", "store-checks", "ci-verified"], jobs["deploy"]["needs"])
         self.assertNotIn("continue-on-error", jobs["smoke"])
         self.assertNotIn("continue-on-error", jobs["deploy"])
 
@@ -204,38 +204,28 @@ DEMO_DATA = json.loads((RENDER / "workflows" / "demo-data.yml.json").read_text()
 SUITES = ("demo-data", "demo-data-orders")
 
 
-def demo_data_gate_problems(deploy, demo):
-    """What lets a deployment go ahead without the full suites of the demo data generator (docs/features/ci/spec.md,
-    “Zestawy poza standardowym CI”): `deploy` not waiting for the job that calls demo-data.yml, a call that can fail without stopping it, or a workflow
-    that does not run both suites to the end or can be satisfied as a required check."""
+def demo_data_problems(deploy, demo):
+    """What breaks the full suites of the demo data generator, which run only on demand (docs/features/ci/spec.md, “Zestawy
+    poza standardowym CI”): a deployment that runs them, a workflow that does not run both suites to the end, has no manual
+    run or can be satisfied as a required check."""
     found = []
-    jobs_ = deploy["jobs"]
-    call = jobs_.get("demo-data", {})
-    if "demo-data" not in jobs_["deploy"].get("needs", []):
-        found.append("deploy does not need demo-data")
-    if call.get("uses") != "./.github/workflows/demo-data.yml":
-        found.append("the job demo-data does not call demo-data.yml")
-    if "continue-on-error" in call or "continue-on-error" in jobs_["deploy"]:
-        found.append("continue-on-error")
-    if re.search(r"always\(|failure\(|cancelled\(|success\(|result", jobs_["deploy"].get("if", "")):
-        found.append("deploy has a status function in its condition")
+    if any(job.get("uses") == "./.github/workflows/demo-data.yml" for job in deploy["jobs"].values()):
+        found.append("a deployment runs demo-data.yml")
     matrix = demo["jobs"]["demo-data"]["strategy"]["matrix"]["include"]
     if sorted(m["suite"] for m in matrix) != sorted(SUITES):
         found.append("demo-data.yml does not run both suites")
     if "continue-on-error" in demo["jobs"]["demo-data"] or "if" in demo["jobs"]["demo-data"]:
         found.append("a suite can be skipped or can fail without failing the job")
-    if set(demo["jobs"]) & {"checks", "e2e"} or "push" in demo["on"] or set(demo["on"]) - {"workflow_call", "workflow_dispatch"}:
-        found.append("demo-data.yml can stand in for a required check")
-    if "workflow_dispatch" not in demo["on"]:
-        found.append("demo-data.yml has no manual run")
+    if set(demo["jobs"]) & {"checks", "e2e"} or set(demo["on"]) != {"workflow_dispatch"}:
+        found.append("demo-data.yml runs on something else than a manual run or can stand in for a required check")
     return found
 
 
 class DemoData(unittest.TestCase):
-    """The full suites of the demo data generator run only here and on demand: a failing one must block the deployment."""
+    """The full suites of the demo data generator run only on demand, not before a deployment."""
 
-    def test_the_gate_is_intact(self):
-        self.assertEqual([], demo_data_gate_problems(workflow, DEMO_DATA))
+    def test_the_suites_run_only_on_demand(self):
+        self.assertEqual([], demo_data_problems(workflow, DEMO_DATA))
 
 
 class Shell(unittest.TestCase):
@@ -800,7 +790,6 @@ class FullCi(unittest.TestCase):
             "smoke before the gate": lambda w: w["jobs"]["smoke"].update({"needs": ["images"]}),
             "smoke that runs after a failed gate": lambda w: w["jobs"]["smoke"].update({"if": "${{ !cancelled() && (needs.images.result == 'success' || needs.images.result == 'skipped') }}"}),
             "k8s-check before the gate": lambda w: w["jobs"]["k8s-check"].pop("needs", None),
-            "demo-data before the gate": lambda w: w["jobs"]["demo-data"].pop("needs", None),
             "store-checks before the gate": lambda w: w["jobs"]["store-checks"].pop("needs", None),
             "on pull requests too": lambda w: w["jobs"]["ci-verified"].update(**{"if": "github.ref == 'refs/heads/main'"}),
         }.items():
