@@ -29,11 +29,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
   i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
-  i `develop-merge` (PR i `quick`) mają dwóch, obu w trybie `pull_request`: rolę Repository admin (użytkownik merguje
-  PR z pominięciem checków na stronie PR) i GitHub App, której klucz jest sekretem środowiska `merge-override` (tylko
-  `main`, wymagane zatwierdzenie użytkownika). Workflow `merge-override` merguje wskazany PR do `main` albo `develop`
-  z pominięciem checków dopiero po zatwierdzeniu użytkownika. Agenci działają tokenem użytkownika, więc GitHub daje im
-  bypass roli admina; zakaz jego użycia przez agenta jest zasadą w `CLAUDE.md`.
+  i `develop-merge` (PR i `quick`) mają jednego, w trybie `pull_request`: rolę Repository admin (użytkownik merguje PR
+  z pominięciem checków na stronie PR). Agenci działają tokenem użytkownika, więc GitHub daje im ten sam bypass; zakaz
+  jego użycia przez agenta jest zasadą w `CLAUDE.md`.
 
 ## Uzasadnienie
 
@@ -42,8 +40,6 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   tożsamością właściciela. Właściciel wybrał wygodę merge'a z pominięciem checków na stronie PR za cenę tej luki: przed
   agentem merge z pominięciem checków chroni zasada w `CLAUDE.md`, nie GitHub. Pomyłkę agenta na `develop` wyłapuje
   najpóźniej pełne CI kandydata do `main`; na `main` taka pomyłka trafia na gałąź wdrożeń, więc zasada nie ma wyjątków.
-  Workflow `merge-override` zostaje dla agenta: obejście na wyraźne polecenie użytkownika, z jego zatwierdzeniem
-  w GitHubie.
 - Środowisko `production` z zatwierdzeniem: token bez uprawnienia Deployments: write nie zatwierdzi wdrożenia, a sesja
   z tokenem użytkownika technicznie mogłaby kliknąć zatwierdzenie. Tę granicę pilnuje zasada w `CLAUDE.md`, nie GitHub.
 - Osobna tożsamość agentów pozwoliłaby nadać uprawnienia wprost bez współdzielenia tokenu właściciela. Nie jest wdrożona.
