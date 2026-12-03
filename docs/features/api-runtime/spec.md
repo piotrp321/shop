@@ -176,6 +176,11 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   zmianie) i `classic` (tryb klasyczny, jądro na każde żądanie). Każdy tryb to plik
   `apps/api/docker/frankenphp/php-<tryb>.caddy`; nieznana wartość zatrzymuje start serwera. Wyłączenie trybu worker to
   `api.phpMode: classic` (albo `API_PHP_MODE=classic` w compose) i restart, bez zmiany obrazu.
+- `worker-dev` uruchamia Symfony Runtime z `APP_RUNTIME_OPTIONS={"error_handler":false}`. Obsługa błędów Runtime przy
+  `APP_DEBUG` ustawia `display_errors = 1` raz na skrypt workera, a ostrzeżenie PHP o ciele ponad `post_max_size`
+  powstaje w trybie worker przy odczycie następnego żądania (w `classic` przed startem aplikacji). Wypisane do
+  odpowiedzi wysłałoby 200 przed 422 uploadu i zakończyło skrypt. Bez tej obsługi zostaje `display_errors = Off`
+  z `app.ini`, a jądro rejestruje własną obsługę błędów. `worker` (`APP_DEBUG=0`) ma `display_errors = 0` bez zmian.
 - `api-profiler` działa zawsze w `classic`: SPX w trybie worker profilowałby cały skrypt workera, nie żądanie.
 - Każdy tryb ma 16 wątków żądań (`num` workera albo `num_threads`), więc budżet połączeń (R5) się nie zmienia (P6).
   FrankenPHP dodaje do workera jeden wątek klasyczny (`num_threads 1`) dla skryptów spoza workera; API ich nie ma.
