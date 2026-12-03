@@ -73,6 +73,8 @@ class StagesTest(unittest.TestCase):
         """make restore sets the mode and the snapshot of a Job with kubectl set env; the template alone only lists."""
         for case in ("prod-backup", "ci"):
             for container_ in all_containers(case):
+                if container_["name"] == "network-ready":
+                    continue
                 env = env_of(container_)
                 self.assertEqual("list", env["RESTORE_MODE"], f"{case} {container_['name']}")
                 self.assertEqual("", env["RESTORE_SNAPSHOT"], f"{case} {container_['name']}")
@@ -89,7 +91,7 @@ class StagesTest(unittest.TestCase):
 
     def test_the_stages_run_in_order_in_the_containers_of_their_tools(self):
         spec = pod_spec(restore())
-        self.assertEqual([stage for stage, _, _ in STAGES[:-1]], [c["name"] for c in spec["initContainers"]])
+        self.assertEqual(["network-ready"] + [stage for stage, _, _ in STAGES[:-1]], [c["name"] for c in spec["initContainers"]])
         self.assertEqual(["api"], [c["name"] for c in spec["containers"]])
         for stage, image, argument in STAGES:
             self.assertTrue(container(stage)["image"].startswith(image), stage)

@@ -53,6 +53,8 @@ spec:
           automountServiceAccountToken: false
           # The time the script has after TERM to stop the group of the generator (TERM, KILL after 30 s) and to write the line of its reason.
           terminationGracePeriodSeconds: {{ .Values.demoData.terminationGracePeriodSeconds }}
+          initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "elasticsearch" "garage" "keycloak")) | nindent 12 }}
           containers:
             - name: demo-data
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}

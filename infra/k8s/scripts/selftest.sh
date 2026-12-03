@@ -278,6 +278,9 @@ secret_key_dropped_from_template() { grep -v 'VARNISH_PURGE_SECRET' "$tree/infra
 invalid_manifest() { replace infra/k8s/charts/shop/templates/_helpers.tpl "revisionHistoryLimit: 2" 'revisionHistoryLimit: "two"'; }
 auth_exposes_master() { replace infra/k8s/charts/shop/templates/ingress.yaml '"/realms/backoffice/" "/resources/"' '"/realms/backoffice/" "/realms/master/" "/resources/"'; }
 job_before_dependency() { replace infra/k8s/charts/shop/templates/jobs.yaml '(dict "root" . "name" "migrate" "wave" "0"' '(dict "root" . "name" "migrate" "wave" "-2"'; }
+job_without_network_ready() { replace infra/k8s/charts/shop/templates/order-expiry.yaml '{{- include "shop.networkReady" (dict "root" . "services" (list "postgres")) | nindent 12 }}' '{{- /* no network-ready */}}'; }
+# shellcheck disable=SC2016 # the text of measure.sh, not expanded here
+measure_job_without_network_ready() { replace infra/k8s/scripts/measure.sh '$(network_ready store:3000 api:80 keycloak:8080)' ''; }
 image_without_digest() { replace infra/k8s/charts/shop/values.yaml "  redis: redis:8.10.3@" "  redis: redis:8.10.3 # @"; }
 kube_version_lowered() { replace infra/k8s/charts/shop/Chart.yaml 'kubeVersion: ">=1.36.0-0"' 'kubeVersion: ">=1.31.0-0"'; }
 brevo_without_secret_allowed() { replace infra/k8s/charts/shop/values.schema.json '"const": "brevo"' '"const": "never"'; }
@@ -518,6 +521,8 @@ run_case "key dropped from the secret template" "VARNISH_PURGE_SECRET" "tests=te
 run_case "invalid manifest" "is invalid" "render kubeconform" invalid_manifest
 run_case "auth ingress exposing the master realm" "test_auth_exposes_only_the_realms_of_the_shop_and_the_resources" "tests" auth_exposes_master
 run_case "job in a wave before its dependency" "waits for postgres" "tests=test_waves." job_before_dependency
+run_case "CronJob that connects at its start without network-ready" "test_the_job_waits_for_exactly_its_services" "tests" job_without_network_ready
+run_case "Job of make measure without network-ready" "test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak" "tests=test_measure.NetworkReady" measure_job_without_network_ready
 run_case "third-party image without a digest" "/images/redis" "lint" image_without_digest
 run_case "chart allowed on Kubernetes without stable image volumes" "Kubernetes 1.35: the render succeeded, it must fail" "schema" kube_version_lowered
 run_case "orderMail brevo allowed without the Brevo secret" "orderMail brevo without the Brevo secret: the render succeeded" "schema" brevo_without_secret_allowed

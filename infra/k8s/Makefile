@@ -12,7 +12,7 @@ check:
 	sh scripts/check.sh
 
 # The checks fail on injected errors (a broken template, a secret key missing from the chart, an invalid manifest, an
-# auth ingress exposing the master realm, a job in a wave before its dependency, an image without a digest, a chart
+# auth ingress exposing the master realm, a job in a wave before its dependency, a CronJob or a Job of make measure without network-ready, an image without a digest, a chart
 # allowed on Kubernetes older than 1.36, Brevo allowed without its secret, keycloak-config printing a secret,
 # create-admin going on without tak, deploy.yml needing a job that does not exist, an unquoted variable in its scripts, no
 # smoke test before deploy, images pushed for every event, a deployment for a dispatch on any

@@ -52,6 +52,7 @@ spec:
           enableServiceLinks: false
           automountServiceAccountToken: false
           initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "garage" "redis" "rabbitmq" "elasticsearch")) | nindent 12 }}
             - name: migrations
               image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}

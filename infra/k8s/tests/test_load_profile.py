@@ -41,9 +41,10 @@ class LoadProfileTest(unittest.TestCase):
         # both, sized differently: for the measurement (test_the_generator_has_resources_of_its_own) and for the server (prod).
         load, prod = resources("load"), resources("prod")
         generator = {key: load.pop(key) for key in [key for key in load if key.startswith("demo-data/")]}
-        self.assertEqual({"demo-data/demo-data"}, set(generator))
-        self.assertEqual({"demo-data/demo-data"}, {key for key in prod if key.startswith("demo-data/")})
+        self.assertEqual({"demo-data/demo-data", "demo-data/network-ready"}, set(generator))
+        self.assertEqual({"demo-data/demo-data", "demo-data/network-ready"}, {key for key in prod if key.startswith("demo-data/")})
         prod.pop("demo-data/demo-data")
+        self.assertEqual(prod.pop("demo-data/network-ready"), generator["demo-data/network-ready"])
         self.assertEqual(set(prod), set(load))
         for key in prod:
             self.assertEqual(prod[key], load[key], key)

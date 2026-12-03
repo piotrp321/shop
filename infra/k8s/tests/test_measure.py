@@ -552,5 +552,71 @@ class Results(unittest.TestCase):
         self.assertIn("stage(s): open-product-2", result.stderr)
 
 
+def network_ready(job):
+    """The initContainer network-ready of a Job manifest of measure.sh: (its image, its script without the indentation, its
+    targets), or None. The layout is the one measure.sh writes (network_ready)."""
+    lines = job.splitlines()
+    try:
+        start = lines.index("        - name: network-ready")
+    except ValueError:
+        return None
+    block = lines[start + 1 : lines.index("      containers:", start)]
+    image = next(line.split("image: ", 1)[1] for line in block if line.startswith("          image: "))
+    args = block.index("          args:")
+    assert block[args - 1] == "          command: [sh, -c]" and block[args + 1] == "            - |", block
+    end = block.index("            - network-ready")
+    script = "".join(line[14:] + "\n" for line in block[args + 2 : end])
+    targets = []
+    for line in block[end + 1 :]:
+        if not line.startswith("            - "):
+            break
+        targets.append(line[len("            - "):])
+    return image, script, targets
+
+
+class NetworkReady(unittest.TestCase):
+    """The Jobs of measure.sh run while the shop is closed, when the rule shop-closed selects every pod (store, varnish, api and
+    keycloak among them): their first connections would be refused for ~200 ms (issue #1081). Each starts with network-ready,
+    the file of the chart in the alpine image of the chart, for exactly the Services its commands use."""
+
+    SCRIPT = (REPO / "infra/k8s/charts/shop/files/scripts/network-ready.sh").read_text()
+    ALPINE = next(line.split(": ", 1)[1] for line in (REPO / "infra/k8s/charts/shop/values.yaml").read_text().splitlines() if line.startswith("  alpine: "))
+
+    def jobs(self, **settings):
+        results = Results()
+        results.enterContext = self.enterContext
+        _, out = results.measure("", "", STUB_NO_EXEC="1", **settings)
+        applied = (out.parent / "applied.yaml").read_text()
+        return {part.split("\n  name: ", 1)[1].split("\n", 1)[0]: part for part in applied.split("---\n") if "kind: Job" in part}
+
+    def check(self, job, targets):
+        found = network_ready(job)
+        self.assertIsNotNone(found, job)
+        image, script, actual = found
+        self.assertEqual(self.ALPINE, image)
+        self.assertEqual(self.SCRIPT, script)
+        self.assertEqual(targets, actual)
+        self.assertIn("limits: {memory: 128Mi}", job[job.index("- name: network-ready") : job.index("      containers:")])
+        self.assertEqual(0, subprocess.run(["sh", "-n", "-c", script]).returncode)
+
+    def test_the_jobs_of_the_reading_stages_wait_for_store_and_varnish(self):
+        for stages, suffix in (("single open burst", ""), ("k6", "-k6")):
+            with self.subTest(stages=stages):
+                jobs = self.jobs(MEASURE_STAGES=stages)
+                self.assertEqual(1, len(jobs), list(jobs))
+                name, job = next(iter(jobs.items()))
+                self.assertTrue(name.startswith("perf-measure-") and name.endswith(suffix), name)
+                self.check(job, ["store:3000", "varnish:80"])
+
+    def test_the_job_of_the_stage_shop_waits_for_store_api_and_keycloak_and_w13_for_postgres(self):
+        jobs = self.jobs(MEASURE_STAGES="shop", ADMIN_REFRESH_TOKEN=Results.TOKEN, MEASURE_DEMO_PROFILE="server")
+        self.check(jobs[next(name for name in jobs if name.endswith("-shop"))], ["store:3000", "api:80", "keycloak:8080"])
+        # W13 takes the initContainers of the CronJob queue-check (network-ready for postgres in the chart): its two commands read
+        # only Postgres (demo-data:verify --only-orders --no-accounts; app:messaging:check, the Doctrine transports and failed).
+        w13 = jobs[next(name for name in jobs if name.endswith("-w13"))]
+        self.assertIn('initContainers: [{"name":"wait-postgres"', w13)
+        self.assertIsNone(network_ready(w13))
+
+
 if __name__ == "__main__":
     unittest.main()
