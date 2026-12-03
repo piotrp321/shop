@@ -5,7 +5,7 @@ description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, 
 
 # Renderowanie i cache sklepu
 
-Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w Redisie cache, listingi bez ISR, trasy mapy dynamiczne,
+Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w Redisie cache, HTML listingów w krótkim ISR bez tagów produktów, trasy mapy dynamiczne,
 kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi strony produktu i rewalidacja:
 `docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5) i
 `docs/features/isr-tag-limit/spec.md`. Tu są wzorce i pułapki.
@@ -39,8 +39,8 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
   wywołania API) i jest importowana przez `app/api/revalidate/route.ts` do walidacji tagu `product-slug-<slug>`: zmiana
   formatu sluga w tej funkcji zmienia oba miejsca naraz.
 - Odczyt drzewa w layoucie (`loadCategoryTree`) ma tag `catalog` i nie ustawia trybu cache: na stronie produktu (ISR)
-  menu rewaliduje się razem z katalogiem, a strony dynamiczne (`/`, `/c/...`, `/checkout/confirmation`) czytają drzewo
-  przy każdym żądaniu.
+  menu rewaliduje się razem z katalogiem, strony dynamiczne (`/checkout/confirmation`) czytają drzewo przy każdym
+  żądaniu, a listingi (`/`, `/c/...`, `/szukaj`, HTML w ISR najwyżej 6 s) przy każdym renderze.
 - `GET /api/menu` (poziomy 2 i 3 menu) czyta drzewo z tagiem `catalog` i `next.revalidate` 3600 s (`loadMenuTree`),
   więc odpowiedź pochodzi z data cache do rewalidacji `catalog`, najdłużej godzinę (limit leczy pominiętą rewalidację
   i zapisaną odpowiedź 200, która nie jest drzewem). Trasa ma `revalidate = 0`: `dynamic = "force-dynamic"` to
