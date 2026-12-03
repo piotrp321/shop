@@ -144,10 +144,12 @@ store:
   replicas: 2
 
 # Requests and limits: the rule is in the header; the sources of the numbers are the report, 5.1, 5.4, 9 and 10. The requests of the CPU
-# are the usual use, not the peak (Elasticsearch took up to 2.2 cores under the load of PERF-2 B): a weight, so that the steady pods, the
-# CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU.
+# are a weight, so that the steady pods, the CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU; when the node
+# is saturated the kernel splits the CPU by them. They follow the use under the mixed load of the shop (the control run of 2026-12-03,
+# docs/reports/perf-control-run-worf-2026-12-03.md: Elasticsearch 2.4-2.8 cores, api 1.0-1.1, store 0.75-0.9 a replica, Postgres
+# 0.3-0.6, imgproxy and Keycloak below 0.05), not the peak.
 resources:
-  postgres: { requests: { cpu: "1", memory: 2816Mi }, limits: { memory: 5Gi } }
+  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 5Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
@@ -171,13 +173,13 @@ resources:
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
-  # The CPU of the one store (500m) is split between them: store-checkout 100m, and 200m for each of the two replicas of store (store.replicas),
-  # so that the two take what the one took; the CPU of the node has no room for more in the deployment of wave 1.
-  store: { requests: { cpu: 200m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load; store-checkout waits
+  # for the API (0.15-0.2 of a core in the run of the checkout alone, 2026-12-03).
+  store: { requests: { cpu: 500m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
-  imgproxy: { requests: { cpu: 250m, memory: 64Mi }, limits: { memory: 512Mi } }
+  imgproxy: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
   backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
