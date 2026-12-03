@@ -1,8 +1,9 @@
 import { expect, type Page, type Route, test } from "@playwright/test";
 import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, tileNamed } from "../support/shop";
 
-// What of the checkout is visible only in a browser: no horizontal scrolling at 320 and 375 px and the layout of the
-// missing choices at 375 px with touch. Focus, status regions, retries and the lock of the form are asserted in
+// What of the checkout is visible only in a browser: no horizontal scrolling at 320 and 375 px, the layout of the
+// missing choices at 375 px with touch, and the native submit by Enter in a field with the focus after the answer.
+// The rest of focus, status regions, retries and the lock of the form is asserted in
 // apps/store/src/checkout/CheckoutPage.test.tsx.
 
 const PRODUCT = "Buty trailowe Norvane Hala 500";
@@ -125,6 +126,24 @@ async function holdOrders(page: Page) {
     posts: () => posts,
   };
 }
+
+// The native submit of the form by Enter in a field, which the Vitest tests replace with a synthetic submit event.
+test("an order sent with Enter from „Miejscowość” puts the focus on the message of an uncertain result also when Tab moved it during the request", async ({ page }) => {
+  await openGuestCheckout(page);
+  await fillGuestCheckout(page);
+  const orders = await holdOrders(page);
+
+  await page.getByLabel("Miejscowość").focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(orders.posts).toBe(1);
+  await expect(page.getByLabel("Miejscowość")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(page.getByLabel("Miejscowość")).not.toBeFocused();
+
+  orders.release(failure);
+  await expect(orderFailure(page)).toBeFocused();
+  expect(orders.posts()).toBe(1);
+});
 
 test.describe("375 px with touch", () => {
   test.use({ viewport: { width: 375, height: 800 }, hasTouch: true });
