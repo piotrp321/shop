@@ -6,6 +6,7 @@ namespace App\Catalog\UI\Http;
 
 use App\Catalog\Application\Query\ListTaxClasses;
 use App\Catalog\Application\Query\TaxClassView;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -41,16 +42,8 @@ final class ListTaxClassesController
                 description: 'The tax classes.',
                 content: new OA\JsonContent(type: 'array', items: new OA\Items(ref: new Model(type: TaxClassResponse::class))),
             ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The keys of the token issuer cannot be fetched (problem details without detail).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(self::VIEW_PRODUCTS)]

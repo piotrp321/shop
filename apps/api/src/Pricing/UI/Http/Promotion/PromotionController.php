@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Pricing\UI\Http\Promotion;
 
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -30,10 +31,10 @@ final readonly class PromotionController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The promotion.', content: new OA\JsonContent(ref: new Model(type: PromotionResponse::class))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 403, description: 'The staff member may not read promotions (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such promotion, also an id that is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member may not read promotions (problem details).'),
+            new ProblemResponse(404, 'No such promotion, also an id that is not a UUID (problem details).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted(PromotionAttributes::MANAGE_PROMOTIONS)]

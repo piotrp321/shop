@@ -1,7 +1,8 @@
 # CLAUDE.md – e2e
 
 Testy end-to-end (Playwright) i pomiar Lighthouse na pełnym stosie. Cele są w `make/e2e.mk` (opis przy celu), tryb
-sklepu (`STORE_MODE`) opisuje sekcja „Tryb sklepu” niżej.
+sklepu (`STORE_MODE`) opisuje sekcja „Tryb sklepu” niżej. Co trafia do E2E i jak nazywa się plik: skill `testing`,
+„Poziom”.
 
 ## Tryb sklepu
 

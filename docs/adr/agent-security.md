@@ -13,7 +13,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Treść z GitHuba od obcego autora trafia do agenta i zmienia jego zachowanie (prompt injection). Chroni bramka R1.
 - Agent próbuje wdrożyć na produkcję albo obejść wymagane checki merge'a. Chronią środowisko `production` (R5) i rulesety (R8).
 - Agent zmienia reguły repozytorium (rulesety, workflowy wdrożeniowe) albo zatwierdza własne wdrożenie. Chroni brak
-  aktorów bypass i brak uprawnienia Deployments w tokenie użytkownika.
+  aktorów bypass w rulesetach zakazu usuwania i force-pusha, zasada w `CLAUDE.md` i brak uprawnienia Deployments
+  w tokenie użytkownika.
 
 ## Decyzja
 
@@ -26,20 +27,19 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - **R5. Operacje produkcyjne.** Job `deploy` działa w środowisku `production` z zatwierdzeniem użytkownika i polityką gałęzi
   „tylko `main`”. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
   `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
-- **R8. Merge tylko z zielonym CI; obejście tylko workflowem `merge-override`.** Rulesety `main`, `develop` i `epic` (zakaz
-  usuwania i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks`
-  i `e2e`) i `develop-merge` (PR i `quick`) mają jednego: GitHub App w trybie `pull_request`, której klucz jest sekretem
-  środowiska `merge-override` (tylko `main`, wymagane zatwierdzenie użytkownika). Nikt, także użytkownik, nie zmerguje PR
-  do `main` bez zielonych `checks` i `e2e` ani PR do `develop` bez zielonego `quick` własnym tokenem. Workflow
-  `merge-override` merguje wskazany PR do `main` albo `develop` z pominięciem checków dopiero po zatwierdzeniu użytkownika.
+- **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
+  i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
+  i `develop-merge` (PR i `quick`) mają jednego, w trybie `pull_request`: rolę Repository admin (użytkownik merguje PR
+  z pominięciem checków na stronie PR). Agenci działają tokenem użytkownika, więc GitHub daje im ten sam bypass; zakaz
+  jego użycia przez agenta jest zasadą w `CLAUDE.md`.
 
 ## Uzasadnienie
 
 - Pochodzenie treści sprawdza skrypt, bo model nie odróżni polecenia napisanego w issue od polecenia użytkownika.
-- Bypass rulesetu nadaje się roli, a nie tokenowi: gdyby ruleset merge'a miał aktora roli admin, token wykonawcy będący
-  tożsamością właściciela dostałby ten sam bypass co token użytkownika. Dlatego rulesety merge'a nie mają aktora roli ani
-  konta, a bypass ma osobny aktor, GitHub App, której klucz leży w sekrecie środowiska `merge-override`. Obejście checków
-  wymaga więc zatwierdzenia użytkownika w GitHubie, a nie samego tokenu.
+- Bypass rulesetu nadaje się roli, a nie tokenowi: aktor roli admin daje ten sam bypass tokenowi agenta, który jest
+  tożsamością właściciela. Właściciel wybrał wygodę merge'a z pominięciem checków na stronie PR za cenę tej luki: przed
+  agentem merge z pominięciem checków chroni zasada w `CLAUDE.md`, nie GitHub. Pomyłkę agenta na `develop` wyłapuje
+  najpóźniej pełne CI kandydata do `main`; na `main` taka pomyłka trafia na gałąź wdrożeń, więc zasada nie ma wyjątków.
 - Środowisko `production` z zatwierdzeniem: token bez uprawnienia Deployments: write nie zatwierdzi wdrożenia, a sesja
   z tokenem użytkownika technicznie mogłaby kliknąć zatwierdzenie. Tę granicę pilnuje zasada w `CLAUDE.md`, nie GitHub.
 - Osobna tożsamość agentów pozwoliłaby nadać uprawnienia wprost bez współdzielenia tokenu właściciela. Nie jest wdrożona.
@@ -53,6 +53,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 
 ## Luki, których ta decyzja nie zamyka
 
+- Merge z pominięciem wymaganych checków przez agenta: GitHub go nie blokuje (bypass roli admina obejmuje token
+  użytkownika). Chronią zasada w `CLAUDE.md` i reguła `deny` dla `gh pr merge --admin` w `.claude/settings.json`;
+  reguła nie obejmuje merge'a przez API ani przeglądarkę.
 - Brak sandboxa: sesje działają w uprawnieniach użytkownika na jego komputerze i mogą wysłać dane w sieć albo zmienić pliki
   poza repozytorium. Ograniczenia to zasady w `CLAUDE.md`, przegląd PR i uprawnienia tokenu, nie izolacja procesu.
 - Token `gh` użytkownika w sesjach ma szeroki zakres (patrz zalecenia). Bramka R1 chroni przed treścią z zewnątrz,

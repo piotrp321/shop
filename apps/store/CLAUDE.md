@@ -298,8 +298,9 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Przyczynę 409 wyznacza wyłącznie `type` (`placeOrder` zwraca `reason` z `conflictReason`, mapa typów
   w `src/checkout/problems.ts` jest sprawdzana kompilatorem względem schematu), nigdy tekst `detail`. Żadne odrzucenie
   nie ponawia zamówienia samo. Po odrzuceniu fokus idzie na komunikat (`role="alert"`, `tabIndex={-1}`), a po 422
-  z błędami pól na pierwsze błędne pole, tylko gdy został na elemencie, z którego wyszło wysłanie, albo zginął
-  (`focusStayed` w `CheckoutPage.tsx`); przeniesiony przez klienta w trakcie żądania zostaje tam.
+  z błędami pól na pierwsze błędne pole, zawsze, także gdy klient przeniósł go w trakcie żądania. Niepewną próbę
+  (błąd sieci, 403, 5xx) kasa trzyma w `sessionStorage` karty (`src/checkout/pending-order.ts`: tylko klucz i dane
+  formularza, bez tokenu), więc po przeładowaniu ponowienie wysyła to samo żądanie tym samym kluczem.
 - `/checkout/confirmation` (`noindex, nofollow`, Server Component): czyta `store_order_confirmation` (`cookies()`
   i `readOrderConfirmation`, sekret z `readAuthConfig`). Bez ciasteczka, z niepoprawnym podpisem albo treścią:
   „Nie znaleźliśmy informacji o zamówieniu.” i link „Wróć do sklepu”. Inaczej czyta status płatności (`readPaymentStatus`:
@@ -470,14 +471,12 @@ w `next.config.ts` albo etapu `build` w `Dockerfile`.
 
 ## Testy
 
-- Kasa i płatności: cały `src/checkout/` (BFF kasy i płatności, strona kasy, `PaymentConfirmation`) oraz strony
-  `/checkout` i `/checkout/confirmation` mają testy. Wzorce testów BFF (dublery, fałszywe zegary, `navigateTo`): skill
-  `store-bff`.
+- Gwarancje koszyka i kasy (idempotencja, zgodność koszyka, kwoty i kupującego) testuje się w BFF i API; test strony
+  sprawdza, co klient widzi i może zrobić, nie każdą kombinację stanów. Wzorce testów BFF (dublery, fałszywe zegary,
+  `navigateTo`): skill `store-bff`.
 - Vitest i Testing Library. `*.test.ts(x)` to testy jednostkowe bez usług, `*.integration.test.ts` działają
   na usługach stosu (Redis).
 - Testy Sentry działają bez konta i bez ruchu do Sentry (pliki i sposób: skill `store-sentry`).
-- Strona główna (`src/home/`) i jej stan domyślny w `app/page.test.tsx`; liczba żądań w `app/page.requests.test.tsx`.
-- Logika w komponentach (np. budowa `srcset`, mega menu, panel filtrów i sortowanie), `listing-query.ts` (mapowanie
-  parametrów URL na zapytanie API i adresy), strony listingów (`app/page.test.tsx`, `app/c/`, `app/szukaj/`, liczba
-  żądań w `app/page.requests.test.tsx`), cały `src/auth/`, cały `src/cart/` (BFF, przyciski,
-  strona koszyka) i cały `src/checkout/` (BFF, strona kasy) oraz strona potwierdzenia mają testy.
+- Logika w komponentach (np. budowa `srcset`, mega menu, panel filtrów i sortowanie), `listing-query.ts`, BFF
+  (`src/auth/`, `src/cart/`, `src/checkout/`) i strony mają testy; liczba żądań strony głównej i listingów jest
+  w `app/page.requests.test.tsx`.

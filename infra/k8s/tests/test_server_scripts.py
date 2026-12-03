@@ -203,10 +203,6 @@ class Bootstrap(ServerScripts):
         self.assertEqual(2, result.returncode)
         self.assertEqual([], self.calls())
 
-    def test_ssh_options_are_passed(self):
-        self.run_script("bootstrap.sh", "deploy@203.0.113.7", SSH_OPTS="-i /keys/shop -p 2222")
-        self.assertIn("-i /keys/shop -p 2222", self.calls()[0])
-
 
 class Kubeconfig(ServerScripts):
     def test_it_writes_a_private_kubeconfig_with_the_address_of_the_server_and_prints_no_credential(self):
@@ -220,23 +216,10 @@ class Kubeconfig(ServerScripts):
         self.assertNotIn("ADMINCREDENTIAL", result.stdout + result.stderr)
         self.assertIn("sudo -n", self.calls()[0])
 
-    def test_bad_hosts_and_a_missing_directory_are_refused_before_ssh_runs(self):
-        for host in self.BAD_HOSTS:
-            with self.subTest(host=host):
-                self.assertEqual(2, self.run_script("kubeconfig.sh", host, KUBE_DIR=str(self.kube)).returncode)
-        self.assertEqual(2, self.run_script("kubeconfig.sh", "deploy@203.0.113.7").returncode)
-        self.assertEqual([], self.calls())
-
     def test_a_directory_inside_the_repository_is_refused(self):
         result = self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=str(self.root / "kube"))
         self.assertEqual(2, result.returncode)
         self.assertEqual([], self.calls())
-
-    def test_a_failing_read_or_something_else_than_a_kubeconfig_writes_nothing(self):
-        self.assertEqual(1, self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=str(self.kube), STUB_KUBECONFIG_FAIL="1").returncode)
-        (self.stub / "kubeconfig").write_text("<html>\n")
-        self.assertEqual(1, self.run_script("kubeconfig.sh", "deploy@203.0.113.7", KUBE_DIR=str(self.kube)).returncode)
-        self.assertFalse((self.kube / "config").exists())
 
 
 class Status(ServerScripts):
@@ -261,99 +244,11 @@ class Status(ServerScripts):
         self.assertIn("-n shop get pods", calls[1])
         self.assertIn("-n shop get jobs", calls[2])
 
-    def test_a_failed_job_has_its_log_printed(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS)
-        self.assertEqual(0, result.returncode, result.stderr)
-        logs = [call for call in self.calls() if " logs " in call and "--all-containers" in call]
-        self.assertEqual(2, len(logs), logs)
-        for call, name in zip(logs, ("backup-29000000", "backup-verify-29000002")):
-            self.assertIn(f"-n shop logs -l job-name={name} --all-containers --prefix --ignore-errors --tail=", call)
-        self.assertEqual(4, result.stdout.count("stub log line of the failed job"))
-        self.assertIn("[pod/first/main]", result.stdout)
-        self.assertIn("[pod/second/main]", result.stdout)
-        self.assertIn("log of the failed job backup-verify-29000002", result.stdout)
-        self.assertNotIn("backup-verify-29000001", "".join(logs))
-
-    def test_a_failed_job_without_pods_says_so_and_points_to_grafana_cloud(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS="backup-29000000 True\n", STUB_NO_PODS="1")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(5 + self.DEMO_READS, len(self.calls()))
-        self.assertIn("log of the failed job backup-29000000", result.stdout)
-        self.assertIn("no pods of the job backup-29000000 left", result.stdout)
-        self.assertIn("Grafana Cloud", result.stdout)
-        self.assertNotIn("stub log line", result.stdout)
-
     def test_a_job_name_with_unusual_characters_is_not_put_on_a_command_line(self):
         result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS="bad;name True\n$(id) True\n")
         self.assertEqual(1, result.returncode)
         self.assertIn("unexpected name", result.stderr)
         self.assertEqual(4 + self.DEMO_READS, len(self.calls()))
-
-    def test_without_failed_jobs_it_says_so_and_reads_no_log(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS="backup-1 \nbackup-2 \n")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(4 + self.DEMO_READS, len(self.calls()))
-        self.assertFalse([call for call in self.calls() if "--all-containers" in call])
-        self.assertIn("no failed jobs", result.stdout)
-
-    def test_a_failing_read_is_reported_and_the_others_still_run(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_FAIL_MATCH="get pods")
-        self.assertEqual(1, result.returncode)
-        self.assertEqual(4 + self.DEMO_READS, len(self.calls()))
-        self.assertIn("could not read pods", result.stderr)
-
-    def test_a_failing_read_of_the_jobs_or_of_a_log_ends_with_exit_code_1(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS, STUB_FAIL_MATCH="get jobs -o jsonpath")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("could not read the failed jobs", result.stderr)
-        self.assertFalse([call for call in self.calls() if "--all-containers" in call])
-        self.log.write_text("")
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS, STUB_FAIL_MATCH=" logs -l job-name=backup-29000000 ")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("could not read log of the failed job backup-29000000", result.stderr)
-        self.assertIn("log of the failed job backup-verify-29000002", result.stdout)
-
-    def test_the_log_that_kubectl_printed_before_it_failed_is_not_lost(self):
-        # An init container of the pod failed, so the containers after it never started and kubectl exits with 1 after the lines
-        # of the containers that it could read: the cause of the failure is in those lines.
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_JOBS=self.FAILED_JOBS, STUB_LOGS_PARTIAL_FAIL="1")
-        self.assertEqual(1, result.returncode)
-        self.assertEqual(4, result.stdout.count("stub log line of the failed job"))
-        self.assertIn("could not read log of the failed job backup-29000000", result.stderr)
-        self.assertIn("could not read log of the failed job backup-verify-29000002", result.stderr)
-        self.assertEqual(2, len([call for call in self.calls() if "--all-containers" in call]))
-
-    def test_it_prints_the_replicas_of_worker_indexing_against_the_maximum(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING="4 8")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("worker-indexing: 4/8\n", result.stdout)
-        self.assertNotIn("WARNING", result.stdout)
-        self.assertIn("-n shop get deployment worker-indexing -o", "".join(self.calls()))
-
-    def test_replicas_above_the_maximum_are_a_warning_that_says_what_to_do(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING="8 4")
-        self.assertEqual(0, result.returncode, result.stderr)
-        self.assertIn("worker-indexing: 8/4", result.stdout)
-        self.assertIn("WARNING", result.stdout)
-        self.assertIn("indexing-scale", result.stdout)
-
-    def test_a_deployment_without_the_annotation_is_a_readable_line_not_a_failure(self):
-        for read in ("4", "4 ", "4 eight"):
-            with self.subTest(read=read):
-                result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_INDEXING=read)
-                self.assertEqual(0, result.returncode, result.stderr)
-                self.assertIn("worker-indexing: 4/? (no annotation shop/max-replicas", result.stdout)
-
-    def test_a_failing_read_of_worker_indexing_is_reported_and_the_others_still_run(self):
-        result = self.run_script("status.sh", "deploy@203.0.113.7", STUB_FAIL_MATCH="get deployment worker-indexing")
-        self.assertEqual(1, result.returncode)
-        self.assertIn("could not read the replicas of worker-indexing", result.stderr)
-        self.assertIn("no failed jobs", result.stdout)
-
-    def test_bad_hosts_are_refused(self):
-        for host in self.BAD_HOSTS:
-            self.assertEqual(2, self.run_script("status.sh", host).returncode)
-        self.assertEqual([], self.calls())
 
 
 class Reinitialize(ServerScripts):

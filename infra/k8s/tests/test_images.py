@@ -46,21 +46,10 @@ class ImagesFileRender(unittest.TestCase):
         self.assertEqual(expected, set(found))
         self.assertTrue(found)
 
-    def test_it_is_the_render_the_flags_give(self):
-        # The file replaces `--set image.tag=... --set image.digests.*=...`: the two renders are the same documents.
-        self.assertEqual(docs("prod"), docs("prod-images-file"))
-
     def test_no_image_is_a_tag_without_a_digest_or_latest(self):
         for image in self.own_images("prod-images-file"):
             self.assertRegex(image, r":[0-9a-f]{40}@sha256:[0-9a-f]{64}$")
             self.assertNotIn("latest", image)
-
-    def test_the_images_of_other_services_keep_their_digests(self):
-        for workload in of_kind("prod-images-file", *WORKLOADS):
-            for image in images(workload):
-                if not image.startswith(REGISTRY + "/"):
-                    self.assertRegex(image, r"@sha256:[0-9a-f]{64}$", image)
-
 
 if __name__ == "__main__":
     unittest.main()

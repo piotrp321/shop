@@ -94,7 +94,7 @@ for (const { name, url } of READS) {
       await expect(statusRegion(page)).toHaveText("");
     });
 
-    test("leaves the focus where the customer moved it during the read", async ({ page }) => {
+    test("puts the focus on the heading after a successful read also when the customer moved it during the read", async ({ page }) => {
       const reads = await openFailedCheckout(page, url, "success");
 
       await retryButton(page).focus();
@@ -107,7 +107,7 @@ for (const { name, url } of READS) {
       reads.release();
       await expect(retryButton(page)).toHaveCount(0);
       await expect(statusRegion(page)).toHaveText("");
-      await expect(elsewhere).toBeFocused();
+      await expect(page.getByRole("heading", { level: 1, name: "Kasa" })).toBeFocused();
     });
   });
 }
@@ -226,14 +226,15 @@ test.describe("the login link of the checkout follows the switches", () => {
   });
 });
 
-// S5 (placing the order): the form is locked while POST /api/checkout runs (criterion 16), the focus after a refusal
-// stays where the customer moved it (criterion 18), and one click shows both missing choices (criterion 20). The test
+// S5 (placing the order): the form is locked while POST /api/checkout runs (criterion 16) and while its result is
+// uncertain, the focus after a refusal goes to the message or the first wrong field, and one click shows both missing
+// choices (criterion 20). The test
 // answers every held order with an error itself, so these tests place no order and take no stock.
 
 const ORDER_BUTTON = "Zamawiam z obowiązkiem zapłaty";
 const PLACING = "Składamy zamówienie…";
 /** The message of an uncertain result (the server answers 500: the order may have been placed). */
-const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. Spróbuj ponownie: tego samego zamówienia nie złożymy drugi raz.";
+const UNCERTAIN_RESULT = "Nie wiemy, czy zamówienie zostało złożone. „Spróbuj ponownie” wyśle to samo zamówienie: jeśli zostało złożone, nie złożymy go drugi raz.";
 const PHONE_INVALID = "Podaj 9-cyfrowy numer telefonu.";
 const TEXT_FIELDS = ["E-mail", "Imię i nazwisko", "Telefon", "Ulica i numer", "Kod pocztowy", "Miejscowość", "Kod rabatowy"];
 
@@ -244,7 +245,6 @@ const deliveryOption = (page: Page, name: string) => deliveryGroup(page).getByRo
 const providerOption = (page: Page, name: string) => providerGroup(page).getByRole("radio", { name });
 const orderFailure = (page: Page) => page.getByRole("alert").filter({ hasText: UNCERTAIN_RESULT });
 const overflows = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
-const focusedId = (page: Page) => page.evaluate(() => document.activeElement?.id ?? "");
 
 /** A guest's cart with one pair of the shoes, then the checkout with the form empty. */
 async function openGuestCheckout(page: Page) {
@@ -378,17 +378,21 @@ test.describe("the checkout while the order is placed", () => {
     await expect(page.getByRole("button", { name: "Zastosuj" })).toHaveAttribute("aria-disabled", "true");
     await expect(statusRegion(page)).toHaveText(PLACING);
 
+    // An uncertain result keeps the form locked, with the focus on its message, until the customer starts again.
     orders.release(failure);
-    await expect(orderFailure(page)).toBeVisible();
-    await expect(orderButton(page)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(orderFailure(page)).toBeFocused();
+    await expect(orderButton(page)).toHaveAttribute("aria-disabled", "true");
     await expect(statusRegion(page)).toHaveText("");
+    await orderFailure(page).getByRole("button", { name: "Zacznij od nowa" }).click();
+    await expect(orderButton(page)).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByRole("heading", { level: 1, name: "Kasa" })).toBeFocused();
     expect(await valuesOf(page)).toEqual(before);
     await expect(deliveryOption(page, "Kurier standardowy")).toBeChecked();
     await expect(providerOption(page, "Szybki przelew (demo)")).toBeChecked();
     expect(orders.posts()).toBe(1);
   });
 
-  test("an order sent with Enter from „Miejscowość” leaves the focus where Tab moved it during the request", async ({ page }) => {
+  test("an order sent with Enter from „Miejscowość” puts the focus on the message of an uncertain result also when Tab moved it during the request", async ({ page }) => {
     await openGuestCheckout(page);
     await fillGuestCheckout(page);
     const orders = await holdOrders(page);
@@ -399,16 +403,12 @@ test.describe("the checkout while the order is placed", () => {
     await expect(page.getByLabel("Miejscowość")).toBeFocused();
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("Miejscowość")).not.toBeFocused();
-    const moved = await focusedId(page);
-    expect(moved).not.toBe("");
 
     orders.release(failure);
-    await expect(orderFailure(page)).toBeVisible();
-    await settle(page);
-    expect(await focusedId(page)).toBe(moved);
+    await expect(orderFailure(page)).toBeFocused();
   });
 
-  test("an order sent with Enter from „Miejscowość” and refused with a 422 of a field leaves the focus where Tab moved it and announces the error", async ({ page }) => {
+  test("an order sent with Enter from „Miejscowość” puts the focus on the first wrong field after a 422 also when Tab moved it during the request", async ({ page }) => {
     await openGuestCheckout(page);
     await fillGuestCheckout(page);
     const orders = await holdOrders(page);
@@ -418,28 +418,11 @@ test.describe("the checkout while the order is placed", () => {
     await expect.poll(orders.posts).toBe(1);
     await page.keyboard.press("Tab");
     await expect(page.getByLabel("Miejscowość")).not.toBeFocused();
-    const moved = await focusedId(page);
-    expect(moved).not.toBe("");
-
-    orders.release(invalidPhone);
-    await expect(page.getByLabel("Telefon")).toHaveAttribute("aria-invalid", "true");
-    await expect(page.getByRole("alert").filter({ hasText: PHONE_INVALID })).toBeVisible();
-    await settle(page);
-    expect(await focusedId(page)).toBe(moved);
-  });
-
-  test("an order sent with Enter from „Miejscowość” puts the focus on the first wrong field after a 422 when it stayed in the field", async ({ page }) => {
-    await openGuestCheckout(page);
-    await fillGuestCheckout(page);
-    const orders = await holdOrders(page);
-
-    await page.getByLabel("Miejscowość").focus();
-    await page.keyboard.press("Enter");
-    await expect.poll(orders.posts).toBe(1);
 
     orders.release(invalidPhone);
     await expect(page.getByLabel("Telefon")).toBeFocused();
     await expect(page.getByLabel("Telefon")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Telefon")).toHaveAccessibleDescription(PHONE_INVALID);
   });
 });
 

@@ -5,13 +5,22 @@ renders again, so it evicts the least recently used keys at maxmemory and keeps 
 cache (the new pod of a rollout starts empty too).
 */}}
 {{- define "shop.redisCache.container" -}}
-args: ["redis-server", "--maxmemory", {{ .Values.redisCache.maxmemory | quote }}, "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+# No command before AUTH, with a password of its own (REDIS_CACHE_PASSWORD, never the one of the Redis of the sessions), given
+# like in redis.yaml: redis-cli reads REDISCLI_AUTH, Kubernetes puts the same value into --requirepass.
+env:
+  - name: REDISCLI_AUTH
+    valueFrom:
+      secretKeyRef:
+        name: {{ .Values.secrets.name }}
+        key: REDIS_CACHE_PASSWORD
+args: ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory", {{ .Values.redisCache.maxmemory | quote }}, "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
 ports:
   - name: redis
     containerPort: 6379
 readinessProbe:
   exec:
-    command: ["redis-cli", "ping"]
+    # redis-cli exits 0 on an error reply (NOAUTH, WRONGPASS): only PONG is ready.
+    command: ["sh", "-c", "redis-cli ping | grep -qx PONG"]
   periodSeconds: 5
   timeoutSeconds: 3
 {{- end }}

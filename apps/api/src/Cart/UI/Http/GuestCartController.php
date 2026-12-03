@@ -14,6 +14,7 @@ use App\Cart\Application\Query\GetCart;
 use App\Cart\Application\Query\GetCartSummary;
 use App\Cart\Application\View\CartView;
 use App\Shared\Infrastructure\Http\RateLimit;
+use App\Shared\UI\Http\ProblemResponse;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -49,9 +50,9 @@ final readonly class GuestCartController
         tags: ['Cart'],
         responses: [
             new OA\Response(response: 201, description: 'The empty cart; `Location` is its address.', headers: [new OA\Header(header: 'Location', description: 'Address of the cart.', schema: new OA\Schema(type: 'string'))], content: new OA\JsonContent(ref: '#/components/schemas/CartView')),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
             new OA\Response(response: 429, description: 'Too many new guest carts from the address of the client: the rate limit of the creation. No cart is made. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function create(): JsonResponse
@@ -76,11 +77,11 @@ final readonly class GuestCartController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The cart.', content: new OA\JsonContent(ref: '#/components/schemas/CartView')),
-            new OA\Response(response: 400, description: 'The discount code is not text, is not UTF-8 or has more than 64 characters (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such cart: unknown, expired or merged, or the id is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The discount code is not text, is not UTF-8 or has more than 64 characters (problem details with `violations`).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No such cart: unknown, expired or merged, or the id is not a UUID (problem details).'),
             new OA\Response(response: 429, description: 'Too many previews of a discount code from the address of the client (the guest and the customer cart together; every read with a `discountCode` other than the empty string counts, also one refused with 400): the rate limit of the preview, before the cart is priced. A read without the code is not limited. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function get(
@@ -99,9 +100,9 @@ final readonly class GuestCartController
         parameters: [new OA\Parameter(name: 'cartId', in: 'path', required: true, description: 'Cart id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The number of units.', content: new OA\JsonContent(ref: '#/components/schemas/CartSummary')),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such cart: unknown, expired or merged, or the id is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No such cart: unknown, expired or merged, or the id is not a UUID (problem details).'),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function summary(string $cartId): JsonResponse
@@ -122,14 +123,14 @@ final readonly class GuestCartController
         parameters: [new OA\Parameter(name: 'cartId', in: 'path', required: true, description: 'Cart id (UUID).', schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
             new OA\Response(response: 200, description: 'The cart after the change.', content: new OA\JsonContent(ref: '#/components/schemas/CartView')),
-            new OA\Response(response: 400, description: 'The body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such cart (unknown, expired or merged, or the id is not a UUID) or no such variant in Catalog (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'More than 99 units of the variant, a 51st variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: 'A key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No such cart (unknown, expired or merged, or the id is not a UUID) or no such variant in Catalog (problem details).'),
+            new ProblemResponse(409, 'More than 99 units of the variant, a 51st variant, a variant without a current price or available units, or more units than available (problem details with a Polish `detail`).'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'A key is missing, of a wrong type, the quantity is out of 1–99 or the variant id is not a UUID (problem details with `violations`).'),
             new OA\Response(response: 429, description: 'Too many changes of guest carts from the address of the client (all its guest carts, add, change and remove together): the rate limit of the changes, before the cart is read. Nothing changes. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function addItem(
@@ -155,14 +156,14 @@ final readonly class GuestCartController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The cart after the change.', content: new OA\JsonContent(ref: '#/components/schemas/CartView')),
-            new OA\Response(response: 400, description: 'The body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such cart (unknown, expired or merged, or an id is not a UUID), no such line, or an increase of a variant Catalog no longer knows (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'An increase of a variant without a current price or available units, or above the available units (problem details with a Polish `detail`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: 'The quantity is missing, not an integer or out of 1–99 (problem details with `violations`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No such cart (unknown, expired or merged, or an id is not a UUID), no such line, or an increase of a variant Catalog no longer knows (problem details).'),
+            new ProblemResponse(409, 'An increase of a variant without a current price or available units, or above the available units (problem details with a Polish `detail`).'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'The quantity is missing, not an integer or out of 1–99 (problem details with `violations`).'),
             new OA\Response(response: 429, description: 'Too many changes of guest carts from the address of the client (all its guest carts, add, change and remove together): the rate limit of the changes, before the cart is read. Nothing changes. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function changeItem(
@@ -188,10 +189,10 @@ final readonly class GuestCartController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The cart after the change.', content: new OA\JsonContent(ref: '#/components/schemas/CartView')),
-            new OA\Response(response: 401, description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such cart: unknown, expired or merged, or an id is not a UUID (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No such cart: unknown, expired or merged, or an id is not a UUID (problem details).'),
             new OA\Response(response: 429, description: 'Too many changes of guest carts from the address of the client (all its guest carts, add, change and remove together): the rate limit of the changes, before the cart is read. Nothing changes. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, ProblemResponse::OPTIONAL_ISSUER_UNAVAILABLE),
         ],
     )]
     public function removeItem(string $cartId, string $variantId): JsonResponse

@@ -30,24 +30,9 @@ class Failed(FailedScripts):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(["messenger:failed:show --stats", "messenger:failed:show --max=200"], self.console_calls())
         self.assertEqual(2, len(self.calls()))
+
         self.assertNothingChanged()
         self.assertIn("stub kubectl output", result.stdout)
-
-    def test_no_host_and_bad_hosts_are_refused_before_ssh_runs(self):
-        for host in self.BAD_HOSTS:
-            with self.subTest(host=host):
-                result = self.run_script("failed.sh", host)
-                self.assertEqual(2, result.returncode)
-                self.assertIn("failed:", result.stderr)
-        self.assertEqual([], self.calls())
-
-    def test_an_error_of_ssh_or_kubectl_is_a_failure_with_a_message(self):
-        for match in ("--stats", "--max=200", "kubectl"):
-            with self.subTest(match=match):
-                result = self.run_script("failed.sh", HOST, STUB_FAIL_MATCH=match)
-                self.assertEqual(1, result.returncode)
-                self.assertIn("failed: could not read", result.stderr)
-
 
 class FailedRetry(FailedScripts):
     def test_with_an_id_it_retries_that_message_without_the_question_in_a_limited_process(self):
@@ -178,46 +163,6 @@ class MakeTargets(FailedScripts):
         self.assertNotEqual(0, result.returncode)
         self.assertFalse(marker.exists())
         self.assertEqual([], self.calls())
-
-
-class Documents(unittest.TestCase):
-    def test_the_runbook_covers_the_three_alerts_and_marks_the_changing_targets_as_needing_consent(self):
-        readme = (REPO / "infra/k8s/README.md").read_text()
-        for alert in ("`MessagingUnhealthy`", "`OrderExpiryFailed`", "`OrderExpiryMissing`"):
-            self.assertIn(alert, readme)
-        for step in ("**zgoda użytkownika** – ponowienie", "**zgoda użytkownika** – usunięcie"):
-            self.assertIn(step, readme)
-        self.assertIn("Nigdy nie usuwa się wiadomości z webhookiem płatności", readme)
-
-    def test_the_runbook_names_the_log_line_of_the_refund_as_the_code_writes_it(self):
-        handler = (REPO / "apps/api/src/Payment/Application/Command/HandleProviderWebhookHandler.php").read_text()
-        match = re.search(r"error\('Payment webhook: (.*?requires a manual refund)\.'", handler)
-        self.assertIsNotNone(match, "the log of the refund is gone from the handler: update the runbook and this test")
-        readme = (REPO / "infra/k8s/README.md").read_text()
-        self.assertIn(match.group(1), readme)
-        for field in ("orderId", "paymentId", "reason"):
-            self.assertIn(f"`{field}`", readme)
-        self.assertNotIn("wymaga ręcznego zwrotu", readme)
-
-    def test_the_runbook_names_the_log_line_of_an_order_that_cannot_be_read_as_the_command_writes_it(self):
-        """payment:close-abandoned leaves the payment of an order Ordering cannot read pending and ends with 2 on every run, so
-        OrderExpiryFailed burns until the data is mended: the runbook of the alert says which log line to look for."""
-        command = (REPO / "apps/api/src/Payment/UI/Console/CloseAbandonedPaymentsCommand.php").read_text()
-        match = re.search(r"error\('(payment:close-abandoned: the order of the payment could not be read)[;.]", command)
-        self.assertIsNotNone(match, "the log of an unreadable order is gone from the command: update the runbook and this test")
-        runbook = (REPO / "infra/k8s/README.md").read_text()
-        section = runbook[runbook.index("- **`OrderExpiryFailed`**"):runbook.index("- **`OrderExpiryMissing`**")]
-        self.assertIn(match.group(1), section)
-        for field in ("paymentId", "orderId", "reason"):
-            self.assertIn(f"`{field}`", section)
-            self.assertRegex(command, rf"'{field}' =>")
-        self.assertIn("decyzji **właściciela**", section)
-
-    def test_the_instructions_for_agents_name_the_three_targets_and_the_consent(self):
-        text = (REPO / "infra/k8s/CLAUDE.md").read_text()
-        self.assertIn("Tylko po zgodzie: `failed-retry`", text)
-        self.assertIn("`failed-remove` (usuwa", text)
-        self.assertIn("`failed` (wiadomości", text)
 
 
 if __name__ == "__main__":

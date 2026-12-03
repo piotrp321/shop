@@ -100,12 +100,12 @@ synchronizacja do `develop`, nowy kandydat, nowe pełne CI. Zostaje drugie zabez
 potwierdzenia uruchamia pełne CI, a D4 blokuje wdrożenie do jego zielonego wyniku. Odrzucone: wymóg aktualności na
 `develop` (każdy merge innego PR-a wymagał aktualizacji gałęzi i ponownego `quick`).
 
-**D7. Gałąź domyślna zostaje `main`.** `deploy.yml` i `merge-override` działają bez zmian, a słowa `Closes #N`
+**D7. Gałąź domyślna zostaje `main`.** `deploy.yml` działa bez zmian, a słowa `Closes #N`
 zamykają zgłoszenie przy promocji, czyli gdy zmiana jest wydana. PR otwiera się z `--base develop`.
 
 **D8. Poza standardowym CI, przed wdrożeniem i na żądanie:** pełne testy generatora danych demo (`demo-data.yml`;
 standardowe CI ma ich smoke) oraz Lighthouse i kontrola pamięci ISR (`store-checks.yml`). `make -C infra/k8s check`
-biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`, a przed
+biegnie w poziomie 2 przy zmianie `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`, a przed
 wdrożeniem zawsze.
 
 ## Promocja
@@ -146,8 +146,7 @@ Po każdej zmianie `main` (promocja, hotfix) `develop` dostaje jej czubek, żeby
 PR aktualizacji bezpieczeństwa Dependabota (alert) GitHub otwiera zawsze do `main`: to hotfix, więc przechodzi pełne CI, po
 merge'u wymaga synchronizacji; sesja może go zamknąć i wnieść tę samą zmianę do `develop`.
 Głową PR do `develop` jest gałąź `sync/<data>`, nie `main`: konflikty rozwiązuje się na niej, a merge z `--delete-branch`
-usuwa gałąź głowy; workflow
-`merge-override` rozpoznaje synchronizację po prefiksie `sync/` (merge commit).
+usuwa gałąź głowy.
 
 ```bash
 git fetch origin
@@ -160,7 +159,7 @@ gh pr create --base develop --head sync/<data> --title "chore: sync main into de
 PR dostaje `quick` (drzewo jest drzewem `develop` albo `develop` z hotfixem) i wchodzi merge commitem, na polecenie
 właściciela jak każdy merge.
 
-- Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash (awaryjnie istniejący `merge-override`). Zaraz potem
+- Hotfix: gałąź z `main`, PR do `main` z pełnym CI, squash (awaryjnie merge z bypassem użytkownika). Zaraz potem
   synchronizacja. Trwający kandydat jest po hotfixie nieaktualny (D6): nowy kandydat po synchronizacji.
 - Po promocji synchronizacja nie wnosi treści, tylko merge commit promocji do historii `develop`.
 - Zepsuty `develop`: revert ostatniej zmiany przez PR, naprawa w gałęzi autora.
@@ -200,7 +199,7 @@ w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podno
 | C6 | `ci-verified.sh` potwierdza wyłącznie pozytywnie: brak artefaktu, wygasły, inny workflow, nieudany albo trwający przebieg, fork, inne drzewo i błąd narzędzia dają „niepotwierdzone” | `.github/scripts/test_ci_verified.sh` |
 | C7 | Push na `main` pomija testy tylko po kodzie 0 skryptu | test workflowu; pierwsza promocja |
 | C8 | `deploy` nie rusza bez potwierdzonego pełnego CI rewizji i nie da się tego wyciszyć | `infra/k8s/tests/test_deploy_workflow.py` z próbami obejścia |
-| C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest App workflowu `merge-override` (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
+| C9 | Rulesety: `develop` wymaga `quick` bez wymogu aktualnej gałęzi, jedynym aktorem bypass jest rola admin (R8 w `docs/features/agent-security/spec.md`); `main` wymaga `checks`, `e2e` i aktualnej gałęzi, metody `merge` i `squash` | `tools/rulesets/test_rulesets.py` z próbami osłabienia |
 | C10 | `ci.yml` nie ma wyzwalacza dla `epic/*` (PR tylko do `main` i `develop`, push tylko na `main`); `epic-merge` wymaga PR bez żadnego wymaganego checku i bez aktora bypass | `infra/k8s/tests/test_ci_workflow.py`, `tools/rulesets/test_rulesets.py` z próbami dodania wyzwalacza i checku |
 
 ## Do potwierdzenia na GitHubie

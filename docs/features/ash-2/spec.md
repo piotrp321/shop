@@ -142,8 +142,8 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
   decyzję produktową, biznesową, istotną architektoniczną albo zmianę przyjętych wymagań; pytania zbiera razem,
   z rekomendacją, i dalej robi to, co od odpowiedzi nie zależy.
 - **Kiedy praca jest skończona.** Wymagania są sprawdzalne i sprawdzone; testy przechodzą; zmiana zachowania
-  przećwiczona na działającej aplikacji; nietrywialna zmiana przeszła niezależny przegląd całości; potwierdzona
-  konkretna ścieżka błędu jest naprawiona, a ta sama wada wyszukana w całym kodzie; istotne założenie wydajności jest
+  przećwiczona na działającej aplikacji; nietrywialna zmiana przeszła niezależny przegląd całości; potwierdzone
+  naruszenie gwarancji jest naprawione, a ta sama wada wyszukana w całym kodzie; istotne założenie wydajności jest
   zweryfikowane albo przyniesione właścicielowi; `quick` PR-a do `develop` jest zielone, a testy integracyjne,
   funkcjonalne i E2E zmienianego obszaru uruchomiono lokalnie i opis PR podaje wynik (pełne CI sprawdza dopiero
   kandydat do `main`, `docs/features/ci/spec.md`).
@@ -152,11 +152,11 @@ Nowa, krótka sekcja „Sposób pracy” zastępuje obecne „Sposób pracy” i
 - **Dokumenty proporcjonalnie.** Proste zadanie bez dokumentu; większa funkcja z jednym dokumentem; złożona ze
   specyfikacją, planem przy pracy na kilka PR-ów i przeglądem projektu. Decyzja z rozmowy trafia do pliku od razu.
 - **Testy.** Test przed kodem dla logiki domeny i poprawek błędów; test ma realnie wykrywać naprawiany błąd; bez
-  dokumentowania przebiegu. Osłabiony albo wyłączony istniejący test bez podstawy w wymaganiach jest błędem.
-- **Istniejące narzędzia najpierw.** Przed nowym skryptem, narzędziem albo mechanizmem sprawdź, czy projekt albo
-  używana technologia już go nie ma. Dotyczy zwłaszcza pomiarów, testów, telemetrii i infrastruktury.
-- **Prostota.** Najprostsze rozwiązanie spełniające rzeczywiste wymagania, także jakościowe i skali. Bez
-  refaktoryzacji kodu niezwiązanego z zadaniem.
+  dokumentowania przebiegu. Zakres proporcjonalny do ryzyka: przypadek ma jeden test, a test redundantny wolno
+  usunąć; test osłabiony po to, żeby przeszła zmiana, jest błędem.
+- **Prostota.** Najprostsze rozwiązanie spełniające rzeczywiste wymagania, także jakościowe i skali: najpierw
+  usunięcie mechanizmu, uproszczenie zachowania albo natywna możliwość technologii. Bez refaktoryzacji kodu
+  niezwiązanego z zadaniem.
 - **Subagenci i modele.** Zasady z sekcji 4 i 5 w trzech zdaniach.
 - **Komunikacja.** Krótka wiadomość przy zdarzeniu (otwarty PR, wynik przeglądu, blokada, gotowe do merge'a); przed
   długą operacją przewidywana godzina końca; powiadomienie na telefon tylko przy gotowości do merge'a, potrzebnej
@@ -257,10 +257,10 @@ Modelu sesji nie zmienia się w trakcie (unieważnia cache). Żadnego własnego 
 | testy pisane ze skillem `testing` | błędy logiki; testy, które niczego nie sprawdzają | CI wykonuje |
 | `qa` na działającej aplikacji | ścieżki błędu, współbieżność, integracje | instrukcja |
 | `/code-review` całej zmiany | błędy widoczne dopiero w całości, złamane zasady `CLAUDE.md` | instrukcja |
-| zasada naprawy konkretnej ścieżki błędu | błędne odroczenia (10 z 29 ucieczek w ASH 1.0) | instrukcja, wyjątki widoczne w PR |
+| zasada naprawy naruszonej gwarancji | błędne odroczenia (10 z 29 ucieczek w ASH 1.0) | instrukcja, wyjątki widoczne w PR |
 | `perf` | założenia skali i wydajności | instrukcja; brak weryfikacji blokuje gotowość |
 | `verifier` | ślepe plamy autora przy zmianach ryzykownych | instrukcja |
-| bramka `github_trust.py`, model zagrożeń, sekrety, merge-override | wstrzyknięcie poleceń, nieuprawniony merge | platforma i narzędzie |
+| bramka `github_trust.py`, model zagrożeń, sekrety | wstrzyknięcie poleceń, nieuprawniony merge | platforma i narzędzie |
 
 **Wydajność.** Budżety gorących ścieżek są raz w `docs/vision.md`, z wyników PERF. Sesja wybiera najtańszą
 weryfikację, która naprawdę potwierdza założenie: plan zapytania albo profil na danych w skali; eksperyment na samej
@@ -318,7 +318,7 @@ Właściciel: decyzje architektoniczne na początku, zgody na serwer, merge każ
 
 | Element | Los |
 |---|---|
-| CI, rulesety, `merge-override`, `scope.sh`, `ci-wait.sh` | zachować |
+| CI, rulesety, `scope.sh`, `ci-wait.sh` | zachować |
 | `tools/agent-security`, `docs/adr/agent-security.md`, `tools/rulesets` | zachować |
 | E2E, `make e2e-agent` z pomocnikami, k6 w `load/` | zachować |
 | telemetria Claude Code (eksport OpenTelemetry z `~/.claude/settings.json`), lokalny stos `agent-observability` (kolektor, Prometheus, Loki, Grafana, dashboardy), `tools/telemetry` | zachować w całości; nie zależą od `tools/metrics` |
@@ -397,7 +397,7 @@ Liczby w nawiasach to oferty z 56 przeczytanych.
 | Tokeny i koszty (11) | kontekst, modele, porównanie przed i po | pomiar epików, analizy kosztu CI i tokenów | brak |
 | Ewaluacje (22) | ewaluacje skilli: skuteczność, wybór, koszt | EVALS 2.0, eksperyment oceny odroczeń | ewaluacje funkcji LLM w produkcie |
 | Obserwowalność (17) | istniejąca telemetria agentów, Grafana, Sentry | budowa tej telemetrii | narzędzia typu Langfuse |
-| Bramki jakości | CI, rulesety, przegląd, weryfikacja skali | to samo plus merge-override | brak |
+| Bramki jakości | CI, rulesety, przegląd, weryfikacja skali | to samo | brak |
 | Spec-driven development (16) | specyfikacje proporcjonalne z danymi, kiedy się opłacają | specyfikacja i plan każdego epiku | brak |
 | Human-in-the-loop (5 wprost) | decyzje, merge, wdrożenie, serwer | akceptacje i zgody | brak |
 | Bezpieczeństwo, guardrails, prompt injection (31; guardrails 11) | bramka pochodzenia treści utrzymana także kosztem rezygnacji z Auto-fix | epik AGENT-SECURITY, model zagrożeń | brak; ponad wymagania ofert |

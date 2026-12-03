@@ -372,22 +372,6 @@ describe("ProductFormView", () => {
       expect(successToast).not.toHaveBeenCalled();
     });
 
-    it("disables the actions while the request runs", async () => {
-      mounted = await mountForm("/products/p-1");
-      let finish!: (value: unknown) => void;
-      mocks.put.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-
-      await mounted.wrapper.get("[data-testid=name]").setValue("Moje");
-      await mounted.wrapper.get("[data-testid=save]").trigger("click");
-      await flushPromises();
-
-      expect(mounted.wrapper.get("[data-testid=save]").attributes("aria-disabled")).toBe("true");
-      expect(mounted.wrapper.get("[data-testid=publish]").attributes("disabled")).toBeDefined();
-      finish({ data: view({ version: 4 }), response: { status: 200 } });
-      await flushPromises();
-      expect(mounted.wrapper.find("[data-testid=save]").exists()).toBe(false);
-    });
-
     it("shows the toast in a polite live region (criterion 15)", async () => {
       successToast.mockRestore();
       mounted = await mountForm("/products/p-1");
@@ -1787,23 +1771,6 @@ describe("ProductFormView", () => {
         expect(offBy(wrapper, "restore-state")).toBe(false);
       });
 
-      it("turns „Spróbuj ponownie” off while a file is sent", async () => {
-        const wrapper = await savedWith(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
-        mocks.get.mockImplementation(async () => problem(500));
-        await wrapper.get("[data-testid=restore-state]").trigger("click");
-        await settle();
-        expect(wrapper.find("[data-testid=read-failed]").exists()).toBe(true);
-        const uploads = hold(mocks.post);
-
-        await files(wrapper, [new File(["x"], "c.jpg")]);
-        await settle();
-
-        expect(offBy(wrapper, "retry-read")).toBe(true);
-        uploads[0]!.resolve(stored);
-        await settle();
-        expect(offBy(wrapper, "retry-read")).toBe(false);
-      });
-
       it("turns „Odrzuć” of the save bar off while a file is sent", async () => {
         const wrapper = await open();
         await wrapper.get("[data-testid=name]").setValue("Moje");
@@ -1847,36 +1814,6 @@ describe("ProductFormView", () => {
       });
     });
 
-    describe("B3: a read that does not answer", () => {
-      it("gives up after 10 s with a message and a button to try again, keeps the form, and ignores the answer that comes later, also after a change", async () => {
-        const wrapper = await open();
-        await wrapper.get("[data-testid=name]").setValue("Moje");
-        mocks.put.mockResolvedValue(problem(409, { type: `${PREFIX}product-modified`, detail: "x" }));
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-        const reads = holdProductReads();
-        await wrapper.get("[data-testid=restore-state]").trigger("click");
-        await settle();
-
-        await vi.advanceTimersByTimeAsync(9_999);
-        expect(wrapper.find("[data-testid=read-failed]").exists()).toBe(false);
-        await vi.advanceTimersByTimeAsync(1);
-        await settle();
-
-        const failed = wrapper.get("[data-testid=read-failed]");
-        expect(failed.text()).toContain("Nie udało się odczytać stanu. Spróbuj ponownie.");
-        expect(failed.attributes("role")).toBe("alert");
-        expect(failed.get("[data-testid=retry-read]").text()).toBe("Spróbuj ponownie");
-        expect(document.activeElement).toBe(failed.element);
-        expect(off(wrapper, "name")).toBe(false);
-        await wrapper.get("[data-testid=name]").setValue("Jeszcze inne");
-        reads[0]!.resolve(okView(view({ name: "Cudze", version: 7 })));
-        await settle();
-
-        expect(inputOf(wrapper, "name").value).toBe("Jeszcze inne");
-      });
-    });
-
     describe("B4: the result of a write that is not known", () => {
       it("says after 10 s that the result is unknown, with „Sprawdź stan” and the focus on the message, and keeps the fields locked", async () => {
         const { wrapper } = await saveHeld();
@@ -1893,25 +1830,6 @@ describe("ProductFormView", () => {
         expect(document.activeElement).toBe(alertOf(wrapper).element);
         expect(off(wrapper, "name")).toBe(true);
         expect(barButton("Zapisz")?.getAttribute("aria-disabled")).toBe("true");
-      });
-
-      it("keeps the message about the earlier save when the next one gets a 422, with the focus on the first error of the fields and not on that message", async () => {
-        const wrapper = await open();
-        await wrapper.get("[data-testid=name]").setValue("Pierwsza");
-        mocks.put.mockResolvedValue(problem(502));
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-        expect(alertOf(wrapper).text()).toContain(UNKNOWN);
-        await wrapper.get("[data-testid=name]").setValue("");
-        mocks.put.mockResolvedValue(problem(422, { violations: [{ propertyPath: "name", title: "Podaj nazwę." }] }));
-
-        await wrapper.get("[data-testid=save]").trigger("click");
-        await settle();
-
-        expect(alertOf(wrapper).text()).toContain("Nie wiemy, czy wcześniejszy zapis się powiódł. Twoje zmiany zostają w formularzu.");
-        expect(alertOf(wrapper).get("[data-testid=check-state]").attributes("disabled")).toBeUndefined();
-        expect(document.activeElement).toBe(wrapper.get("[data-testid=name]").element);
-        expect(wrapper.get("[data-testid=name]").attributes("aria-invalid")).toBe("true");
       });
 
       it("keeps the way to the server state after a 409 of the version when the next save gets a 422, with the focus on the first error of the fields and not on the note", async () => {
@@ -1934,21 +1852,6 @@ describe("ProductFormView", () => {
         expect(wrapper.get("[data-testid=name]").attributes("aria-invalid")).toBe("true");
       });
 
-      it("„Sprawdź stan” stops saying that the server matches the form when the staff member changes a field afterwards", async () => {
-        const { wrapper } = await saveHeld();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-        serve(view({ name: "Pierwsza", version: 4 }));
-        await alertOf(wrapper).get("[data-testid=check-state]").trigger("click");
-        await settle();
-        expect(wrapper.get("[data-testid=safety-status]").text()).toBe("Stan na serwerze odpowiada formularzowi.");
-
-        await wrapper.get("[data-testid=name]").setValue("Druga");
-
-        expect(wrapper.get("[data-testid=safety-status]").text()).toBe("");
-        expect(inputOf(wrapper, "name").value).toBe("Druga");
-      });
-
       it("„Sprawdź stan” takes the product from the server when it equals the form, says so in a status region and sends no write", async () => {
         const { wrapper } = await saveHeld();
         await vi.advanceTimersByTimeAsync(10_000);
@@ -1965,67 +1868,6 @@ describe("ProductFormView", () => {
         expect(inputOf(wrapper, "name").value).toBe("Pierwsza");
         expect(saveBar()).toBeNull();
         expect(mocks.put).toHaveBeenCalledTimes(1);
-      });
-
-      it("„Sprawdź stan” says the write is not on the server when the version is the same and the values are not, and the draft stays", async () => {
-        const { wrapper } = await saveHeld();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-
-        await alertOf(wrapper).get("[data-testid=check-state]").trigger("click");
-        await settle();
-
-        expect(alertOf(wrapper).text()).toContain("Zapisu nie widać na serwerze. Może jeszcze dotrzeć.");
-        expect(document.activeElement).toBe(alertOf(wrapper).element);
-        expect(inputOf(wrapper, "name").value).toBe("Pierwsza");
-        expect(off(wrapper, "name")).toBe(false);
-      });
-
-      it("„Sprawdź stan” offers „Odrzuć moje zmiany i pokaż stan z serwera” when the version on the server is another", async () => {
-        const { wrapper } = await saveHeld();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-        serve(view({ name: "Cudze", version: 8 }));
-
-        await alertOf(wrapper).get("[data-testid=check-state]").trigger("click");
-        await settle();
-
-        expect(alertOf(wrapper).text()).toContain("Na serwerze jest inna wersja niż ta, którą edytujesz.");
-        expect(inputOf(wrapper, "name").value).toBe("Pierwsza");
-        await wrapper.get("[data-testid=restore-state]").trigger("click");
-        await settle();
-        expect(inputOf(wrapper, "name").value).toBe("Cudze");
-        expect(wrapper.find("[data-testid=unknown-result]").exists()).toBe(false);
-      });
-
-      it("says in a toast that the earlier save was done when its answer comes after „Sprawdź stan”, and changes nothing in the form", async () => {
-        const { wrapper, calls } = await saveHeld();
-        await vi.advanceTimersByTimeAsync(10_000);
-        await settle();
-        await alertOf(wrapper).get("[data-testid=check-state]").trigger("click");
-        await settle();
-        await wrapper.get("[data-testid=name]").setValue("Druga");
-
-        calls[0]!.resolve(okView(view({ name: "Pierwsza", version: 4 })));
-        await settle();
-
-        expect(successToast).toHaveBeenCalledWith("Wcześniejszy zapis został wykonany.");
-        expect(successToast).not.toHaveBeenCalledWith("Produkt zapisany.");
-        expect(inputOf(wrapper, "name").value).toBe("Druga");
-        expect(off(wrapper, "name")).toBe(false);
-      });
-
-      it("moves the focus to the message after an error that does not reach the API, with the fields unlocked", async () => {
-        const { wrapper, calls } = await saveHeld();
-
-        calls[0]!.reject(new TypeError("network down"));
-        await settle();
-
-        expect(alertOf(wrapper).text()).toContain(UNKNOWN);
-        expect(wrapper.find("[data-testid=form-error]").exists()).toBe(false);
-        expect(document.activeElement).toBe(alertOf(wrapper).element);
-        expect(off(wrapper, "name")).toBe(false);
-        expect(inputOf(wrapper, "name").value).toBe("Pierwsza");
       });
 
       it("has „Sprawdź stan” after a publication that ended unknown, and takes the published product when the server has it", async () => {

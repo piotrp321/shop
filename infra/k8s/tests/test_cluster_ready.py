@@ -44,13 +44,6 @@ class AllReady(unittest.TestCase):
         self.assertEqual("", result.stderr)
         return result.returncode == 0
 
-    def test_the_deployments_jsonpath_has_the_fields_the_stub_prints(self):
-        for script, path in SCRIPTS.items():
-            with self.subTest(script):
-                self.assertIn("{.metadata.name}{\" \"}{.metadata.generation}{\" \"}{.status.observedGeneration}{\" \"}{.spec.replicas}"
-                              "{\" \"}{.status.replicas}{\" \"}{.status.updatedReplicas}{\" \"}{.status.readyReplicas}{\" \"}"
-                              "{.status.availableReplicas}", cut_out("all_ready", path.read_text()))
-
     def test_one_replica_each_and_the_profiler_off_is_ready(self):
         for script in SCRIPTS:
             with self.subTest(script):

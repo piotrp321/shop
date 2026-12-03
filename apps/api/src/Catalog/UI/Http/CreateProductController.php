@@ -8,6 +8,7 @@ use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Catalog\Application\Command\CreateProduct;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Domain\Product\UnknownVariant;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -47,41 +48,13 @@ final class CreateProductController
                 description: 'The created product.',
                 content: new OA\JsonContent(ref: new Model(type: ProductEditViewResponse::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'The body is not valid JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 403,
-                description: 'The staff member is neither an administrator nor in marketing (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 409,
-                description: 'The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/ProductConflictProblem')),
-            ),
-            new OA\Response(
-                response: 415,
-                description: 'The body is not JSON (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 422,
-                description: 'A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, ProblemResponse::INVALID_JSON),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(403, 'The staff member is neither an administrator nor in marketing (problem details).'),
+            new ProblemResponse(409, 'The slug belongs to another product (`type` slug-taken), an SKU was taken by a variant of another product between the check and the write (`type` sku-taken; the same refusal found before the write is a 422 at the SKU), or the search index is being rebuilt, which pauses the creation of products until it ends (`type` search-rebuild-running).', 'ProductConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, 'A field is invalid, a category or a variant does not exist, an original of an image is not stored, or no slug can be derived from the name (problem details with `violations`, each at the path of its field).'),
+            new ProblemResponse(503, 'The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.'),
         ],
     )]
     #[IsGranted(self::MANAGE_PRODUCTS)]

@@ -33,19 +33,19 @@ Research z 2026-11-29 (`docs/reports/ash-2-0-research-2026-11-29.md`) ustalił m
 3. **Niezależność w dwóch miejscach.** Natywne `/code-review` całej zmiany w świeżym kontekście oraz jedna definicja
    agenta `verifier` do QA zmian ryzykownych, weryfikacji interfejsu i przeglądu projektu. `verifier` nie ma narzędzi
    edycji plików i nie przyjmuje ocen autora.
-4. **Potwierdzona konkretna ścieżka błędu jest naprawiana** niezależnie od etykiety wagi, razem z tą samą wadą
-   w pozostałym kodzie. Sesja nie odracza sama potwierdzonego błędu ani nierozstrzygniętego istotnego ryzyka
-   wydajności; wyjątek zatwierdza właściciel.
+4. **Potwierdzone naruszenie gwarancji jest naprawiane** niezależnie od etykiety wagi, razem z tą samą wadą
+   w pozostałym kodzie; uproszczenie zachowania i usunięcie zbędnego kodu albo testu jest pełnoprawną naprawą.
+   Sesja nie odracza sama potwierdzonego błędu ani istotnego ryzyka wydajności; wyjątek zatwierdza właściciel.
 5. **Założenia skali weryfikuje się wcześnie**, najtańszym sposobem, który je potwierdza; przy wyborze konstrukcji
    eksperymentem na samej technologii przed implementacją (skill `perf`). Budżety gorących ścieżek są w
    `docs/vision.md`.
-6. **Najpierw natywne, własne na końcu.** Bez własnego schedulera, orkiestratora, frameworka ani hooków. Nowy
-   komponent powstaje tylko dla powtarzalnego, istotnego, zaobserwowanego problemu, którego nie rozwiązuje test,
+6. **Najpierw natywne, własne na końcu**, w pracy agentów i w kodzie aplikacji. Bez własnego schedulera,
+   orkiestratora, frameworka ani hooków. Nowy komponent powstaje tylko dla powtarzalnego, istotnego, zaobserwowanego problemu, którego nie rozwiązuje test,
    kontrola w CI ani funkcja natywna.
 7. **Autonomia z twardymi granicami.** Właściciel rozstrzyga decyzje produktowe, biznesowe i istotne architektoniczne,
    merguje (albo wyraźnie poleca merge wskazanego PR), zatwierdza wdrożenie i operacje na serwerze. Zabezpieczenia
    agentów są techniczne i wynikają z modelu zagrożeń ([`agent-security.md`](agent-security.md)): CI z rulesetami,
-   bramka pochodzenia treści z GitHuba, sekrety środowisk, `merge-override`. Agent nie wykonuje samodzielnie
+   bramka pochodzenia treści z GitHuba, sekrety środowisk. Agent nie wykonuje samodzielnie
    destrukcyjnych operacji produkcyjnych, w tym rollbacku.
 8. **Bez Auto-fix, `/ship` i `/steward`.** W aplikacji desktopowej dostarczanie komentarzy z PR jest tym samym
    przełącznikiem co Auto-fix, więc włączenie go omijałoby bramkę pochodzenia. Sesja czeka na CI skryptem

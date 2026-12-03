@@ -2,7 +2,8 @@
 # Runs the exporters of the databases of the application monitoring in a real Grafana Alloy (docs/features/runtime-config/spec.md, D7),
 # twice: with Postgres and Elasticsearch NOT there (the path of the error), and with a real Postgres (the series). The config is read from
 # argocd/apps/monitoring.yaml (collectors.alloy.extraConfig, never copied), with two substitutions that only take the cluster out of it:
-# the Secret shop-exporter (remote.kubernetes.secret) becomes a file with the DSN (local.file, is_secret, the same type of value) and
+# the Secret shop-exporter (remote.kubernetes.secret) becomes two files, the DSN and the password of Redis (local.file, is_secret, the
+# same type of value), and
 # the receiver of the metrics grafana_metrics is a receiver of remote write on the Docker network (tests/exporters/sink.py). A third
 # component, the metrics of Alloy itself with its own scrape, stands for "the other metrics".
 #
@@ -45,6 +46,8 @@ exporter_password=planted-dsn-password-7
 superuser_password=planted-superuser-password-8
 role_password=planted-role-password-9
 printf 'postgresql://exporter:%s@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable' "$exporter_password" > "$work/dsn.txt"
+# The password of Redis, from the Secret as well: it must not come out of Alloy either.
+printf 'planted-redis-password-10' > "$work/redis-password.txt"
 
 cleanup() {
   docker rm -f "$alloy" "$sink" "$alloy_real" "$sink_real" "$postgres" > /dev/null 2>&1 || true
@@ -54,6 +57,7 @@ trap cleanup EXIT
 
 yq 'explode(.) | .spec.source.helm.valuesObject.collectors.alloy.extraConfig' < "$app" > "$work/extra.alloy"
 for needle in 'remote.kubernetes.secret "shop_exporter" {' 'remote.kubernetes.secret.shop_exporter.data["POSTGRES_EXPORTER_DSN"]' \
+  'remote.kubernetes.secret.shop_exporter.data["REDIS_PASSWORD"]' \
   'prometheus.remote_write.grafana_metrics.receiver' 'prometheus.exporter.postgres "shop"' 'prometheus.exporter.elasticsearch "shop"'; do
   grep -qF -- "$needle" "$work/extra.alloy" || { echo "exporters: the extraConfig of $app has no '$needle': this script is out of date" >&2; exit 1; }
 done
@@ -63,8 +67,10 @@ config() {
   {
     # The Secret is a file; the block of the Secret (up to its closing brace in the first column) is left out.
     printf 'local.file "shop_exporter" {\n  filename  = "/work/dsn.txt"\n  is_secret = true\n}\n\n'
+    printf 'local.file "shop_exporter_redis" {\n  filename  = "/work/redis-password.txt"\n  is_secret = true\n}\n\n'
     awk '/^remote\.kubernetes\.secret "shop_exporter" \{/ { skip = 1 } !skip { print } skip && /^\}/ { skip = 0 }' "$work/extra.alloy" |
-      sed 's/remote\.kubernetes\.secret\.shop_exporter\.data\["POSTGRES_EXPORTER_DSN"\]/local.file.shop_exporter.content/'
+      sed -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["POSTGRES_EXPORTER_DSN"\]/local.file.shop_exporter.content/' \
+        -e 's/remote\.kubernetes\.secret\.shop_exporter\.data\["REDIS_PASSWORD"\]/local.file.shop_exporter_redis.content/'
     cat <<'ALLOY'
 
 prometheus.remote_write "grafana_metrics" {

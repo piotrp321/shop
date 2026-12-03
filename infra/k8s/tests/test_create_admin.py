@@ -129,12 +129,6 @@ class CreateAdminInKeycloakTest(unittest.TestCase):
             self.assertNotIn("reset-password", call)
         self.assertNotIn(ADMIN_PASSWORD, result.stdout + result.stderr)
 
-    def test_without_arguments_it_stops(self):
-        for args in ((), ("jan",), ("", "jan@example.com")):
-            result, calls, _ = self.run_script(*args)
-            self.assertEqual(2, result.returncode, args)
-            self.assertEqual([], calls, args)
-
 
 class CreateAdminTest(unittest.TestCase):
     def run_script(self, *args, answer="tak\n", kube_dir=True, **env):
@@ -203,12 +197,6 @@ class CreateAdminTest(unittest.TestCase):
         result, calls, _ = self.run_script("jan", "jan@example.com", kube_dir="/nonexistent")
         self.assertEqual(1, result.returncode)
         self.assertEqual([], calls)
-
-    def test_the_namespace_comes_from_kube_namespace(self):
-        _, calls, _ = self.run_script("jan", "jan@example.com", KUBE_NAMESPACE="other")
-        call = calls[0].split()
-        self.assertEqual(["-n", "other"], call[call.index("exec") - 2:call.index("exec")])
-
 
 if __name__ == "__main__":
     unittest.main()

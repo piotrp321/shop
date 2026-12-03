@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
+import { problemDetail, problemType, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
@@ -45,7 +46,6 @@ export interface PromotionFormOptions {
 /** How an action ended; null when it did not start or its answer came after the form was left. */
 export type ActionResult = "success" | "failure" | null;
 
-const PROBLEM_PREFIX = "tag:piotrp321.github.io,2026:shop/problems/";
 const FIELD_ROOTS = new Set(["name", "percentOff", "startsAt", "endsAt", "variantIds"]);
 
 /** The version of a promotion changed while the staff member edited it: the draft stays. */
@@ -97,25 +97,9 @@ function signature(form: PromotionFormData): string {
   return JSON.stringify({ ...form, variants: form.variants.map((variant) => variant.variantId) });
 }
 
-function problemField(body: unknown, field: "detail" | "type"): string | null {
-  const value = typeof body === "object" && body !== null ? (body as Record<string, unknown>)[field] : undefined;
-  return typeof value === "string" && value !== "" ? value : null;
-}
-
 function conflictingIds(body: unknown): string[] {
   const ids = typeof body === "object" && body !== null ? (body as { conflictingVariantIds?: unknown }).conflictingVariantIds : undefined;
   return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
-}
-
-function violationsOf(body: unknown): { propertyPath: string; title: string }[] {
-  const violations = typeof body === "object" && body !== null ? (body as { violations?: unknown }).violations : undefined;
-  if (!Array.isArray(violations)) {
-    return [];
-  }
-  return violations.filter(
-    (violation): violation is { propertyPath: string; title: string } =>
-      typeof violation?.propertyPath === "string" && typeof violation?.title === "string",
-  );
 }
 
 type Report = (path: string, title: string) => void;
@@ -439,7 +423,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
       }
     }
     if (violations.length === 0) {
-      error.value = problemField(body, "detail") ?? `API odrzuciło dane (HTTP ${status}).`;
+      error.value = problemDetail(body) ?? `API odrzuciło dane (HTTP ${status}).`;
     } else if (unplaced.length > 0) {
       error.value = unplaced.join(" ");
     }
@@ -447,8 +431,8 @@ export function usePromotionForm(options: PromotionFormOptions) {
 
   /** Returns whether the promotion should be shown again as the API has it. `keepsDraft`: the 409 answers a save. */
   function conflictFailure(body: unknown, keepsDraft: boolean): boolean {
-    const type = problemField(body, "type")?.replace(PROBLEM_PREFIX, "") ?? null;
-    const detail = problemField(body, "detail");
+    const type = problemType(body);
+    const detail = problemDetail(body);
     switch (type) {
       case "promotion-overlap":
         conflicting.value = new Set(conflictingIds(body));
@@ -575,7 +559,7 @@ export function usePromotionForm(options: PromotionFormOptions) {
         onRefused: (refusedStatus, refusedBody) => {
           if (failure(refusedStatus, refusedBody, true)) {
             // What this 409 says about the server, for the button that stays after „Odrzuć”.
-            const ofVersion = problemField(refusedBody, "type") === "about:blank";
+            const ofVersion = problemType(refusedBody) === "about:blank";
             safety.offerRestore(ofVersion || error.value === null ? OTHER_VERSION_MESSAGE : error.value);
           }
         },

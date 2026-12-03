@@ -197,6 +197,9 @@ if has k6 || has shop; then
   k6_image="$(sed -n 's/^K6_IMAGE="${K6_IMAGE:-\(.*\)}"$/\1/p' "$repo/load/k6.sh")"
   [ -n "$k6_image" ] || { echo "measure: no K6_IMAGE in load/k6.sh" >&2; exit 1; }
 fi
+# The image of network_ready (below): the alpine of the chart.
+alpine_image="$(sed -n 's/^  alpine: //p' "$repo/infra/k8s/charts/shop/values.yaml")"
+[ -n "$alpine_image" ] || { echo "measure: no images.alpine in infra/k8s/charts/shop/values.yaml" >&2; exit 1; }
 # What a repeat needs: the revision and hashes of the tools, the images, every variable and the seed (the lists of addresses are
 # written per stage as <stage>.urls.json, the meta file of every run as <stage>.jsonl.meta.json).
 params="$MEASURE_OUT/run-parameters.txt"
@@ -353,6 +356,19 @@ wait_job() {
 }
 failed_job=0
 
+# network_ready <host:port>...: the initContainers of a Job of the measurement (YAML, the indentation of a pod spec in the
+# here-documents below). The Jobs run while the shop is closed, when the rule shop-closed selects every pod, store, varnish, api and
+# keycloak among them: the first connections of a new pod are refused for ~200 ms (issue #1081). So each Job starts with the
+# initContainer network-ready of the chart (shop.networkReady): the same file in the same alpine image, for the Services it uses.
+network_ready() {
+  printf '      initContainers:\n        - name: network-ready\n          image: %s\n' "$alpine_image"
+  printf '          command: [sh, -c]\n          args:\n            - |\n'
+  sed 's/^/              /' "$repo/infra/k8s/charts/shop/files/scripts/network-ready.sh"
+  printf '            - network-ready\n'
+  printf '            - %s\n' "$@"
+  printf '          resources:\n            requests: {cpu: 10m, memory: 32Mi}\n            limits: {memory: 128Mi}\n'
+}
+
 if has single || has open || has burst; then
   {
     printf 'apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: %s\ndata:\n  baseline.py: |\n' "$config"
@@ -376,6 +392,7 @@ spec:
       labels: {app.kubernetes.io/name: perf-measure}
     spec:
       restartPolicy: Never
+$(network_ready store:3000 varnish:80)
       containers:
         - name: measure
           image: $PYTHON_IMAGE
@@ -437,6 +454,7 @@ spec:
       labels: {app.kubernetes.io/name: perf-measure}
     spec:
       restartPolicy: Never
+$(network_ready store:3000 varnish:80)
       containers:
         - name: k6
           image: $k6_image
@@ -465,8 +483,6 @@ if has shop; then
     echo 'mkdir -p /tmp/r /tmp/l && cd /tmp/l && tar xzf /m/load.tgz && cd load'
     echo "stages() {"
     echo "echo '##BEGIN shop'"
-    # While the shop is closed (shop-closed) the first connections of a pod that was just created are refused.
-    echo 'n=0; until wget -T 3 -qO /dev/null http://api/health; do n=$((n + 1)); [ "$n" -lt 60 ] || break; sleep 1; done'
     echo "rm -f /out/shop.json"
     # No pipe: the exit code of k6 is kept; its whole output follows (the setup, the timeouts of freshness, the summary).
     echo "k6 run --quiet --out experimental-prometheus-rw --tag testid=$job-shop shop.js > /tmp/k6.out 2>&1"
@@ -521,6 +537,7 @@ spec:
       restartPolicy: Never
       enableServiceLinks: false
       automountServiceAccountToken: false
+$(network_ready store:3000 api:80 keycloak:8080)
       containers:
         - name: k6
           image: $k6_image

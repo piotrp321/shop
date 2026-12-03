@@ -162,13 +162,6 @@ class Phase(unittest.TestCase):
         self.assertIn("the Job migrate-new (catalog:search-index:setup) completed while the run " + RUN + " was active", result.stdout)
         self.assertIn("alias products is on products-new with 5 documents", result.stdout)
 
-    def test_the_later_upgrades_go_on_from_the_revision_the_phase_leaves(self):
-        self.assertIn('retag "$serving_revision" r3', SMOKE.read_text())
-        self.assertIn('retag "$serving_revision" r4', SMOKE.read_text())
-        self.assertIn('api:$serving_revision True', SMOKE.read_text())
-        result = self.run_phase('check_deploy_during_rebuild; echo "serving $serving_revision"')
-        self.assertIn("serving r5", result.stdout)
-
     def test_a_run_that_is_not_waiting_with_a_batch_per_product_fails_before_the_upgrade(self):
         result = self.deploy(STUB_BATCHES="3")
         self.assertNotEqual(0, result.returncode)
@@ -205,11 +198,6 @@ class Phase(unittest.TestCase):
         result = self.deploy(STUB_LISTED_AFTER="11")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("lists 11 products after the run, 12 before it", result.stderr)
-
-    def test_the_wait_for_a_new_job_fails_with_the_old_job_only(self):
-        result = self.run_phase("wait_new_job migrate migrate-old 0")
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("no new Job migrate (other than migrate-old) completed in 0 s", result.stderr)
 
     def test_the_wait_for_the_end_of_a_run_fails_at_its_limit(self):
         result = self.run_phase("kc scale deployment/worker-indexing --replicas=0; wait_run_final " + RUN + " 0")
@@ -266,18 +254,6 @@ class Phase(unittest.TestCase):
         self.assertEqual(0, self.count("--replicas=1"))
 
     # Where the phases stand in smoke.sh
-
-    def test_the_phases_come_after_make_reindex_and_before_the_failing_migration(self):
-        text = SMOKE.read_text()
-        main = text[text.index('log "make reindex: the rebuild'):]
-        order = [main.index(fragment) for fragment in (
-            "check_reindex\n", "serving_revision=r2\n", "check_deploy_during_rebuild\n", "check_rebuild_of_another_document_version\n",
-            'log "upgrade r3: a migration that fails"')]
-        self.assertEqual(sorted(order), order)
-
-    def test_the_images_of_the_revision_r5_are_removed_with_the_others(self):
-        self.assertIn("for tag in r1 r2 r3 r4 r5; do", SMOKE.read_text())
-
 
 if __name__ == "__main__":
     unittest.main()

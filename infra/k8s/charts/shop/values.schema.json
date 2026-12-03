@@ -375,7 +375,9 @@
               "PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET",
               "PAYMENT_DEMO_CARD_API_KEY",
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
-              "EXPORTER_DB_PASSWORD"
+              "EXPORTER_DB_PASSWORD",
+              "REDIS_PASSWORD",
+              "REDIS_CACHE_PASSWORD"
             ],
             "additionalProperties": {
               "type": "string",

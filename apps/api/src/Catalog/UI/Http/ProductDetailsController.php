@@ -9,6 +9,7 @@ use App\Catalog\Application\Query\ProductDetails;
 use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
+use App\Shared\UI\Http\ProblemResponse;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -44,21 +45,9 @@ final class ProductDetailsController
                 description: 'The product.',
                 content: new OA\JsonContent(ref: '#/components/schemas/ProductDetails'),
             ),
-            new OA\Response(
-                response: 401,
-                description: 'An access token was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). No token is needed.',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'No published product has the slug (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 503,
-                description: 'A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(401, ProblemResponse::INVALID_OPTIONAL_TOKEN),
+            new ProblemResponse(404, 'No published product has the slug (problem details).'),
+            new ProblemResponse(503, 'A token was sent and the keys of its issuer cannot be fetched (problem details without technical details).'),
         ],
     )]
     public function __invoke(string $slug): JsonResponse

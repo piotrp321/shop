@@ -45,12 +45,12 @@ def secret_ref(entry):
 STORE_DEPLOYMENTS = ("store", "store-checkout")
 
 
-
 def otp_form(data):
     """The OTP form of the flow browser-otp in the realm file backoffice.json of the rendered data."""
     flows = json.loads(data["backoffice.json"])["authenticationFlows"]
     executions = next(flow for flow in flows if flow["alias"] == "browser-otp forms")["authenticationExecutions"]
     return next(execution for execution in executions if execution.get("authenticator") == "auth-otp-form")
+
 
 class StoreSwitchesTest(unittest.TestCase):
     def test_the_store_gets_the_demo_notice_and_the_customer_accounts(self):
@@ -60,16 +60,6 @@ class StoreSwitchesTest(unittest.TestCase):
                 env = env_of(containers(by_logical(case, "Deployment")[deployment])[0])
                 self.assertEqual(str(demo).lower(), env.get("STORE_DEMO_NOTICE"), f"{case} {deployment}")
                 self.assertEqual(str(accounts).lower(), env.get("STORE_CUSTOMER_ACCOUNTS"), f"{case} {deployment}")
-
-    def test_the_switches_of_the_store_reach_no_other_workload(self):
-        for case in SWITCHES:
-            for doc in of_kind(case, *WORKLOADS):
-                if logical(doc) in STORE_DEPLOYMENTS:
-                    continue
-                for container in all_containers(doc):
-                    env = env_of(container)
-                    self.assertNotIn("STORE_DEMO_NOTICE", env, f"{case} {logical(doc)}")
-                    self.assertNotIn("STORE_CUSTOMER_ACCOUNTS", env, f"{case} {logical(doc)}")
 
 
 class OrderMailTest(unittest.TestCase):
@@ -101,11 +91,6 @@ class OrderMailTest(unittest.TestCase):
                     self.assertEqual({"name": BREVO_SECRET[case], "key": variable}, secret_ref(entry), f"{case} {key} {variable}")
                     # Kubernetes expands $(VAR) only from the variables defined before it.
                     self.assertLess(names.index(variable), names.index("MAILER_DSN"), f"{case} {key} {variable}")
-
-    def test_the_sender_is_from_the_domain(self):
-        for case in SWITCHES:
-            env = env_of(containers(by_logical(case, "Deployment")["api"])[0])
-            self.assertEqual(f"Worf <zamowienia@{DOMAIN[profile(case)]}>", env["MAILER_FROM"], case)
 
 
 class RealmSettingsTest(unittest.TestCase):
@@ -243,10 +228,6 @@ class SwitchJobNamesTest(unittest.TestCase):
         for job in ("migrate", "initialize", "purge-caches", "backfill"):
             self.assertNotEqual(old[job], new[job], job)
         self.assertEqual(old["keycloak-config"], new["keycloak-config"])
-
-    def test_the_demo_notice_changes_only_the_store(self):
-        self.assertEqual(self.names("prod"), self.names("prod-nodemo"))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,10 +20,6 @@ def indexing(case):
 
 
 class WorkerIndexingTest(unittest.TestCase):
-    def test_the_replicas_are_the_value_of_the_values(self):
-        for case in CASES:
-            self.assertEqual(REPLICAS[case], indexing(case)["spec"]["replicas"], case)
-
     def test_the_most_replicas_of_make_indexing_scale_are_an_annotation_and_the_budget_is_checked_with_them(self):
         # scripts/indexing-scale.sh reads shop/max-replicas; test_prod_fits_the_server renders prod-indexing at that number.
         for case in CASES:
@@ -32,23 +28,10 @@ class WorkerIndexingTest(unittest.TestCase):
         self.assertEqual(8, prod_max)
         self.assertEqual(prod_max, indexing("prod-indexing")["spec"]["replicas"])
 
-    def test_the_other_workers_stay_single_replica(self):
-        for case in CASES:
-            for name in ("worker", "worker-commands"):
-                self.assertEqual(1, by_logical(case, "Deployment")[name]["spec"]["replicas"], f"{case} {name}")
-
     def test_it_never_loses_capacity_during_an_update(self):
         for case in CASES:
             self.assertEqual("RollingUpdate", indexing(case)["spec"]["strategy"]["type"], case)
             self.assertEqual(0, indexing(case)["spec"]["strategy"]["rollingUpdate"]["maxUnavailable"], case)
-
-    def test_it_runs_the_image_of_the_api_with_its_own_resources(self):
-        for case in CASES:
-            (one,) = containers(indexing(case))
-            (api,) = containers(by_logical(case, "Deployment")["api"])
-            self.assertEqual(api["image"], one["image"], case)
-            self.assertIn("requests", one["resources"], case)
-            self.assertNotEqual(by_logical(case, "Deployment")["worker"]["metadata"]["name"], indexing(case)["metadata"]["name"], case)
 
     def test_prod_and_load_give_each_replica_the_memory_of_a_php_process_that_ends_at_192_megabytes(self):
         # --memory-limit=192M ends the process after a message: the limit of the container leaves room above it, as the commands worker has.

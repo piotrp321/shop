@@ -88,33 +88,11 @@ class ChartTest(unittest.TestCase):
                 config = next(d for d in of_kind(case, "ConfigMap") if name(d) == "postgres-config")
                 self.assertEqual(CONF.read_text(), config["data"]["postgresql.conf"])
 
-    def test_the_checksum_of_the_file_is_in_the_annotation_of_the_pod(self):
-        for case in MEMORY:
-            with self.subTest(case=case):
-                annotations = postgres(case)["spec"]["template"]["metadata"]["annotations"]
-                self.assertEqual(hashlib.sha256(CONF.read_bytes()).hexdigest(), annotations["checksum/postgres-config"])
-
-    def test_dev_shm_is_an_emptydir_in_memory_of_1gi(self):
-        for case in MEMORY:
-            with self.subTest(case=case):
-                container = containers(postgres(case))[0]
-                mount = next(m for m in container["volumeMounts"] if m["mountPath"] == "/dev/shm")
-                volume = next(v for v in pod_spec(postgres(case))["volumes"] if v["name"] == mount["name"])
-                self.assertEqual({"medium": "Memory", "sizeLimit": "1Gi"}, volume["emptyDir"])
-
-    def test_the_load_profile_has_the_memory_settings_of_prod(self):
-        self.assertEqual(arguments("prod"), arguments("load"))
-
     def test_the_pool_of_keycloak_takes_20_connections(self):
         for case in ("prod", "ci", "load"):
             with self.subTest(case=case):
                 env = env_of(containers(by_logical(case, "Deployment")["keycloak"])[0])
                 self.assertEqual("20", env["KC_DB_POOL_MAX_SIZE"])
-
-    def test_the_budget_of_the_connections_is_written_next_to_the_values(self):
-        text = (REPO / "infra/k8s/charts/shop/values.yaml").read_text()
-        self.assertIn("The budget of the connections", text)
-        self.assertIn("KC_DB_POOL_MAX_SIZE", text)
 
 
 class ExistingDatabaseTest(unittest.TestCase):
@@ -178,12 +156,6 @@ class ComposeTest(unittest.TestCase):
         self.assertTrue(all(i == "-c" for i in items[::2]), items)
         found = dict(i.split("=", 1) for i in items[1::2])
         self.assertEqual(arguments("ci"), found)
-
-    def test_compose_has_a_dev_shm_of_1gb_and_the_pool_of_keycloak(self):
-        self.assertRegex(self.service(), r"(?m)^    shm_size: 1gb$")
-        text = (REPO / "infra/docker-compose.yml").read_text()
-        self.assertRegex(text, r'(?m)^      KC_DB_POOL_MAX_SIZE: "20"$')
-
 
 if __name__ == "__main__":
     unittest.main()

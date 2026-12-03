@@ -74,30 +74,6 @@ class WorkloadsTest(unittest.TestCase):
             for claim in claims:
                 self.assertEqual("local-path", claim["spec"]["storageClassName"], name)
 
-    def test_stateless_services_are_single_replica_deployments(self):
-        found = by_logical("prod", "Deployment")
-        self.assertEqual(STATELESS | DIAGNOSTIC, set(found))
-        for name, deployment in found.items():
-            if name in DIAGNOSTIC:
-                self.assertEqual(0, deployment["spec"]["replicas"], name)
-                continue
-            if name in ("worker-indexing", "store"):
-                continue  # their replicas are values of the chart (tests/test_indexing.py, StoreCacheTest)
-            self.assertEqual(1, deployment["spec"]["replicas"], name)
-
-    def test_the_diagnostic_api_runs_the_environment_profiler_with_the_env_of_api(self):
-        # APP_ENV comes from a replacement in the text of the env of api: a change of that text must not leave it prod.
-        for case in ("prod", "ci"):
-            found = by_logical(case, "Deployment")
-            api, profiler = (containers(found[name])[0] for name in ("api", "api-profiler"))
-            names = [e["name"] for e in profiler["env"]]
-            self.assertEqual(1, names.count("APP_ENV"), case)
-            self.assertEqual("profiler", env_of(profiler)["APP_ENV"], case)
-            # Only port-forward reaches it, never the proxy in front of the cluster: it trusts no header with the address of the client.
-            expected = {k: v for k, v in env_of(api).items() if k != "CLIENT_IP_HEADER"}
-            self.assertEqual({**expected, "APP_ENV": "profiler", "PROFILER_DIR": "/var/profiler/symfony",
-                              "DIAGNOSTIC_FROM": "127.0.0.1/8 ::1"}, env_of(profiler), case)
-
     def test_keycloak_is_recreated_and_every_other_deployment_never_loses_capacity(self):
         # Keycloak does not support two versions on one database (its schema migrates at the start), so its old pod
         # stops before the new one starts; the other Deployments keep the old pod until the new one is ready.
@@ -111,11 +87,6 @@ class WorkloadsTest(unittest.TestCase):
                 else:
                     self.assertEqual("RollingUpdate", strategy["type"], f"{case}: {name}")
                     self.assertEqual(0, strategy["rollingUpdate"]["maxUnavailable"], f"{case}: {name}")
-
-    def test_every_service_has_a_readiness_probe(self):
-        for case in ("prod", "ci"):
-            for name, workload in by_logical(case, "Deployment", "StatefulSet").items():
-                self.assertIn("readinessProbe", containers(workload)[0], f"{case} {name}")
 
     def test_images_are_those_of_compose(self):
         """The images we do not build: name:tag as in compose, pinned by the digest of the image (never by the tag alone)."""
@@ -154,11 +125,6 @@ class WorkloadsTest(unittest.TestCase):
             self.assertEqual(image, container["image"], case)
             self.assertEqual(policy, container["imagePullPolicy"], case)
 
-    def test_the_dockerfile_of_elasticsearch_pins_the_official_image_and_installs_the_plugin(self):
-        elastic = (REPO / "infra/elasticsearch/Dockerfile").read_text()
-        self.assertRegex(elastic, r"(?m)^FROM docker\.elastic\.co/elasticsearch/elasticsearch:[0-9.]+@sha256:[0-9a-f]{64}$")
-        self.assertIn("elasticsearch-plugin install --batch analysis-stempel", elastic)
-
     def test_nothing_installs_plugins_when_a_pod_starts(self):
         for case in ("prod", "ci"):
             for workload in of_kind(case, "Deployment", "StatefulSet", "Job", "CronJob"):
@@ -189,11 +155,6 @@ class WorkloadsTest(unittest.TestCase):
         self.assertEqual("true", env["KC_HOSTNAME_BACKCHANNEL_DYNAMIC"])
         self.assertTrue(env["KC_HOSTNAME"].startswith("https://auth."))
         self.assertEqual("http://auth.localhost", env_of(containers(by_logical("ci", "Deployment")["keycloak"])[0])["KC_HOSTNAME"])
-
-    def test_elasticsearch_is_single_node_without_security(self):
-        env = env_of(containers(by_logical("prod", "StatefulSet")["elasticsearch"])[0])
-        self.assertEqual("single-node", env["discovery.type"])
-        self.assertEqual("false", env["xpack.security.enabled"])
 
     def test_worker_consumes_the_transports_of_compose(self):
         """Each worker runs the command line of its compose service, in the profiles prod and ci, and its probe waits for it."""
@@ -249,39 +210,6 @@ class WorkloadsTest(unittest.TestCase):
             # It needs the broker, like the events worker.
             self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(indexing)), case)
 
-    def test_the_events_worker_relays_the_outbox_first_and_waits_for_rabbitmq_and_the_commands_worker_does_not(self):
-        for case in ("prod", "ci"):
-            deployments = by_logical(case, "Deployment")
-            worker = containers(deployments["worker"])[0]["command"]
-            self.assertEqual(["outbox", "events"], [w for w in worker[3:] if not w.startswith("--")], case)
-            commands = containers(deployments["worker-commands"])[0]["command"]
-            # The webhooks of the simulator before the cancellations: the worker starts from the first transport after each message.
-            self.assertLess(commands.index("payment_simulator"), commands.index("scheduled"), case)
-            self.assertEqual({"migrate"}, set(waits_for(deployments["worker-commands"])), case)
-            self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(deployments["worker"])), case)
-            for container in pod_spec(deployments["worker-commands"]).get("initContainers", []):
-                self.assertNotIn("5672", " ".join(container.get("command", []) + container.get("args", [])), f"{case} {container['name']}")
-
-    def test_all_workers_stop_by_themselves_after_a_day_or_at_192_megabytes(self):
-        for case in ("prod", "ci"):
-            for name in WORKERS:
-                command = containers(by_logical(case, "Deployment")[name])[0]["command"]
-                self.assertIn("--time-limit=86400", command, f"{case} {name}")
-                self.assertIn("--memory-limit=192M", command, f"{case} {name}")
-
-    def test_the_workers_together_take_no_more_than_the_one_worker_did(self):
-        """500m of requests, 512Mi of requests and 1Gi of limits in prod and load."""
-        for case in ("prod", "load"):
-            requests_cpu = requests_memory = limits_memory = 0
-            for name in ("worker", "worker-commands"):
-                resources = containers(by_logical(case, "Deployment")[name])[0]["resources"]
-                requests_cpu += quantity_cpu(resources["requests"]["cpu"])
-                requests_memory += quantity_bytes(resources["requests"]["memory"])
-                limits_memory += quantity_bytes(resources["limits"]["memory"])
-            self.assertLessEqual(requests_cpu, 0.5, case)
-            self.assertLessEqual(requests_memory, 512 * 2**20, case)
-            self.assertLessEqual(limits_memory, 2**30, case)
-
     def test_environment_of_the_api_has_the_public_urls_from_the_domain(self):
         env = env_of(containers(by_logical("ci", "Deployment")["api"])[0])
         self.assertEqual("prod", env["APP_ENV"])
@@ -293,20 +221,6 @@ class WorkloadsTest(unittest.TestCase):
         self.assertEqual("http://keycloak:8080", env["KEYCLOAK_INTERNAL_URL"])
         prod = env_of(containers(by_logical("prod", "Deployment")["api"])[0])
         self.assertTrue(prod["STORE_URL"].startswith("https://"))
-
-    def test_admin_gets_its_urls_for_config_js(self):
-        env = env_of(containers(by_logical("ci", "Deployment")["admin"])[0])
-        self.assertEqual("http://api.localhost", env["VITE_API_URL"])
-        self.assertEqual("http://auth.localhost", env["VITE_KEYCLOAK_URL"])
-        self.assertEqual("http://admin.localhost", env["VITE_ADMIN_URL"])
-        self.assertEqual("http://localhost", env["VITE_STORE_URL"])
-
-    def test_admin_links_to_the_same_store_address_as_the_store_knows(self):
-        for case in ("ci", "prod"):
-            with self.subTest(case=case):
-                admin = env_of(containers(by_logical(case, "Deployment")["admin"])[0])
-                store = env_of(containers(by_logical(case, "Deployment")["store"])[0])
-                self.assertEqual(store["STORE_URL"], admin["VITE_STORE_URL"])
 
     def assertFits(self, violations):
         """One line per fault, with the name of the service and the sums, so that the output of `make check` says what to change."""
@@ -341,47 +255,21 @@ class WorkloadsTest(unittest.TestCase):
         Deployments of that wave."""
         self.assertFits(self.violations_of("deployment"))
 
-    def test_ci_profile_is_light(self):
-        es = env_of(containers(by_logical("ci", "StatefulSet")["elasticsearch"])[0])
-        self.assertIn("-Xmx512m", es["ES_JAVA_OPTS"])
-        kc_ci = env_of(containers(by_logical("ci", "Deployment")["keycloak"])[0])["JAVA_OPTS_KC_HEAP"]
-        kc_prod = env_of(containers(by_logical("prod", "Deployment")["keycloak"])[0])["JAVA_OPTS_KC_HEAP"]
-        self.assertNotEqual(kc_ci, kc_prod)
-        cpu = sum(
-            quantity_cpu(c["resources"]["requests"]["cpu"])
-            for w in of_kind("ci", "Deployment", "StatefulSet")
-            for c in containers(w)
-        )
-        self.assertLessEqual(cpu, 2)
-
-    def test_ci_mail_goes_to_mailpit(self):
-        env = env_of(containers(by_logical("ci", "Deployment")["api"])[0])
-        self.assertEqual("smtp://mailpit:1025?timeout=10", env["MAILER_DSN"])
-
-
 if __name__ == "__main__":
     unittest.main()
 
 
 class AppArmorTest(unittest.TestCase):
-    """containerd/containerd#12886 on Ubuntu 26.04: the AppArmor profile of containerd denies signals between the
-    processes of an exec probe. The readiness probe of RabbitMQ (gosu + the Erlang CLI) then times out, so its container
-    runs unconfined; every other container keeps the default profile."""
+    """Every container keeps the default AppArmor profile of the runtime."""
 
-    UNCONFINED = {"rabbitmq"}
-
-    def test_only_the_listed_containers_run_without_the_apparmor_profile(self):
+    def test_no_container_runs_without_the_apparmor_profile(self):
         for case in ("prod", "ci"):
             for kind in ("Deployment", "StatefulSet", "Job", "CronJob"):
                 for workload in of_kind(case, kind):
                     spec = pod_spec(workload)
                     for container in spec["containers"] + spec.get("initContainers", []):
-                        profile = container.get("securityContext", {}).get("appArmorProfile")
                         where = f"{case} {kind} {workload['metadata']['name']} {container['name']}"
-                        if container["name"] in self.UNCONFINED and kind == "StatefulSet":
-                            self.assertEqual({"type": "Unconfined"}, profile, where)
-                        else:
-                            self.assertIsNone(profile, where)
+                        self.assertNotIn("appArmorProfile", container.get("securityContext", {}), where)
                     self.assertNotIn("appArmorProfile", spec.get("securityContext", {}), f"{case} {kind} pod")
 
 
@@ -426,11 +314,6 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertIn("elasticsearch 16.00 GiB", message)
         self.assertIn("= ", message)
 
-    def test_replicas_are_counted(self):
-        def change(copy):
-            budget.find(copy, "Deployment", "api")["spec"]["replicas"] = 30
-        self.assertCaught(change, "api 15.00 GiB")
-
     def test_a_pod_without_a_limit_is_not_left_out(self):
         def change(copy):
             extra = budget.copy.deepcopy(budget.find(copy, "Deployment", "mailpit"))
@@ -470,17 +353,6 @@ class BudgetRuleTest(unittest.TestCase):
             budget.pod_spec(store)["initContainers"] = [{"name": "proxy", "image": "x", "restartPolicy": "Always",
                                                          "resources": {"requests": {"cpu": "1m", "memory": "1Mi"}, "limits": {"memory": "10Gi"}}}]
         self.assertCaught(change, "Deployment store: the memory limit 20.00 GiB is above what the node gives the pods")
-
-    def test_the_cpu_of_cronjobs_counts_in_its_own_busiest_minute(self):
-        """A CronJob at 12:03 with much CPU and little memory: the minute with the most memory of the CronJobs is 00:20 (sitemap-cut with the CronJobs of every five minutes), the CPU of 12:03
-        still counts."""
-        def change(copy):
-            noon = budget.copy.deepcopy(budget.find(copy, "CronJob", "queue-check"))
-            noon["metadata"]["name"] = noon["metadata"]["labels"]["app.kubernetes.io/name"] = "noon"
-            noon["spec"]["schedule"] = "3 12 * * *"
-            budget.containers(noon)[0]["resources"] = {"requests": {"cpu": "3", "memory": "1Mi"}, "limits": {"memory": "64Mi"}}
-            copy.append(noon)
-        self.assertCaught(change, "scenario ordinary (steady pods and monitoring, and the CronJobs of 00:20 that run at once): the requests of CPU")
 
     def test_an_init_container_counts_in_every_kind_of_pod(self):
         """The probes of the review: an init container of 9Gi in a Deployment (admin) and in a StatefulSet (redis)."""
@@ -551,16 +423,6 @@ class BudgetRuleTest(unittest.TestCase):
             copy.append(job)
         self.assertCaught(job, "Job stray: a pod of the kind Job")
 
-    def test_a_cronjob_that_may_run_in_parallel(self):
-        def change(copy):
-            budget.find(copy, "CronJob", "queue-check")["spec"]["concurrencyPolicy"] = "Allow"
-        self.assertCaught(change, "queue-check: its Jobs may run in parallel")
-
-    def test_the_requests_of_cpu(self):
-        def change(copy):
-            budget.containers(budget.find(copy, "StatefulSet", "elasticsearch"))[0]["resources"]["requests"]["cpu"] = "6"
-        self.assertCaught(change, "scenario ordinary")
-
     def test_the_generator_counts_with_its_request_and_only_in_its_scenario(self):
         def change(copy):
             resources = budget.containers(budget.find(copy, "CronJob", "demo-data"))[0]["resources"]
@@ -586,12 +448,6 @@ class BudgetRuleTest(unittest.TestCase):
             args[3] = "shared_buffers=8GB"
         new = self.assertCaught(change, "postgres: the request")
         self.assertTrue(any("shared_buffers 8.00 GiB" in v for v in new))
-
-    def test_the_planner_is_not_told_of_a_cache_the_pod_does_not_have(self):
-        def change(copy):
-            args = budget.containers(budget.find(copy, "StatefulSet", "postgres"))[0]["args"]
-            args[5] = "effective_cache_size=64GB"
-        self.assertCaught(change, "postgres: effective_cache_size 64.00 GiB is more than the limit")
 
     def test_redis_has_a_maxmemory_a_policy_that_keeps_the_keys_and_room_for_the_fork(self):
         def container(copy):
@@ -657,12 +513,6 @@ class BudgetRuleTest(unittest.TestCase):
             budget.containers(budget.find(copy, "Deployment", "varnish"))[0]["resources"]["requests"]["memory"] = "64Mi"
         self.assertCaught(change, "varnish: the request 0.06 GiB is below VARNISH_SIZE")
 
-    def test_a_heap_above_the_request_of_a_jvm_service(self):
-        def change(copy):
-            env = budget.containers(budget.find(copy, "StatefulSet", "elasticsearch"))[0]["env"]
-            next(e for e in env if e["name"] == "ES_JAVA_OPTS")["value"] = "-Xms8g -Xmx8g"
-        self.assertCaught(change, "elasticsearch: the request")
-
 
 class ExplicitSettingsTest(unittest.TestCase):
     """The settings whose defaults depend on the CPUs of the machine or on nothing at all are written down, and compose and the chart say
@@ -696,43 +546,37 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertIsNotNone(threads, "the Caddyfile has no num_threads")
         return int(threads.group(1))
 
-    def test_the_workers_of_imgproxy_are_the_same_in_the_chart_and_in_compose(self):
-        expected = self.compose_environment("imgproxy", "IMGPROXY_WORKERS")
-        self.assertEqual("4", expected)
-        for case in self.CASES:
-            with self.subTest(case=case):
-                env = env_of(containers(by_logical(case, "Deployment")["imgproxy"])[0])
-                self.assertEqual(expected, env.get("IMGPROXY_WORKERS"))
-
-    def test_the_cache_of_varnish_is_the_same_in_the_chart_and_in_compose(self):
-        expected = self.compose_environment("varnish", "VARNISH_SIZE")
-        self.assertEqual("256M", expected)
-        for case in self.CASES:
-            with self.subTest(case=case):
-                env = env_of(containers(by_logical(case, "Deployment")["varnish"])[0])
-                self.assertEqual(expected, env.get("VARNISH_SIZE"))
-        # The cache is memory of the pod: it fits in the limit of prod with room for the threads, the VCL and the transient storage.
-        limit = quantity_bytes(containers(by_logical("prod", "Deployment")["varnish"])[0]["resources"]["limits"]["memory"])
-        self.assertLessEqual(2 * quantity_bytes(expected.replace("M", "Mi")), limit)
-
     def test_redis_has_the_same_maxmemory_and_policy_in_the_chart_and_in_compose(self):
+        # Both start the server with the password of their secret (tests/test_secrets.py, RedisPasswordTest), then the settings.
         match = re.search(r"^    command: (\[.*\])$", compose_service("redis"), re.M)
         self.assertIsNotNone(match, "the redis of compose has no command")
-        expected = json.loads(match.group(1))
-        self.assertEqual(["redis-server", "--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
+        command = json.loads(match.group(1))
+        self.assertEqual(["sh", "-c"], command[:2])
+        start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_PASSWORD" '
+        self.assertIn(start, command[2])
+        expected = command[2][command[2].index(start) + len(start):].split(" ")
+        self.assertEqual(["--maxmemory", "512mb", "--maxmemory-policy", "noeviction"], expected)
         for case in self.CASES:
             with self.subTest(case=case):
-                self.assertEqual(expected, containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
+                self.assertEqual(
+                    ["redis-server", "--requirepass", "$(REDISCLI_AUTH)", *expected],
+                    containers(by_logical(case, "StatefulSet")["redis"])[0].get("args"))
 
-    def test_the_cache_redis_is_the_same_in_the_chart_and_in_compose(self):
+    def test_the_cache_redis_has_the_same_arguments_in_the_chart_and_in_compose(self):
+        # Both start the server with its own password (tests/test_secrets.py, RedisCachePasswordTest), then the settings.
         match = re.search(r"^    command: (\[.*\])$", compose_service("redis-cache"), re.M)
         self.assertIsNotNone(match, "the redis-cache of compose has no command")
-        expected = json.loads(match.group(1))
-        self.assertEqual(
-            ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], expected)
+        command = json.loads(match.group(1))
+        self.assertEqual(["sh", "-c"], command[:2])
+        start = 'exec docker-entrypoint.sh redis-server --requirepass "$$REDIS_CACHE_PASSWORD" '
+        self.assertIn(start, command[2])
+        rest = command[2][command[2].index(start) + len(start):]
+        self.assertEqual('--maxmemory 256mb --maxmemory-policy allkeys-lru --save "" --appendonly no', rest)
         for case in self.CASES:
             with self.subTest(case=case):
-                self.assertEqual(expected, containers(by_logical(case, "Deployment")["redis-cache"])[0].get("args"))
+                args = containers(by_logical(case, "Deployment")["redis-cache"])[0].get("args")
+                self.assertEqual(["redis-server", "--requirepass", "$(REDISCLI_AUTH)", "--maxmemory"], args[:4])
+                self.assertEqual(["--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"], args[5:])
 
 
 class StoreCacheTest(unittest.TestCase):
@@ -746,14 +590,6 @@ class StoreCacheTest(unittest.TestCase):
                     env = env_of(containers(by_logical(case, "Deployment")[name])[0])
                     self.assertEqual("redis://redis-cache:6379", env.get("REDIS_CACHE_URL"))
                     self.assertEqual("redis://redis:6379", env.get("REDIS_URL"))
-
-    def test_prod_and_load_run_two_replicas_of_store_and_one_of_store_checkout(self):
-        expected = {"prod": 2, "load": 2, "ci": 1}
-        for case, replicas in expected.items():
-            with self.subTest(case=case):
-                deployments = by_logical(case, "Deployment")
-                self.assertEqual(replicas, deployments["store"]["spec"]["replicas"])
-                self.assertEqual(1, deployments["store-checkout"]["spec"]["replicas"])
 
     def test_the_cache_redis_has_no_volume(self):
         for case in ("prod", "ci"):

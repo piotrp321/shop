@@ -14,13 +14,9 @@ description: Projektowanie, implementacja i weryfikacja interfejsu sklepu (Next.
 - Najpierw istniejące komponenty (`src/components/ui` i komponenty obszaru); nowy tylko wtedy, gdy żaden nie pasuje.
   Kolory, typografia, odstępy i promienie z tokenów, bez wartości jednorazowych. Nowy rozmiar obrazu dopisuje się do
   listy rozmiarów, nie w komponencie.
-- Front wyświetla to, co policzy API: żadnych cen, sum ani dostępności liczonych w przeglądarce. Dane wyłącznie
-  wygenerowanym klientem.
-- Każde zapytanie ma stan ładowania, pusty i błędu; każdy ekran działa przy 375 px. Komunikaty po polsku.
-- Każda kontrolka ma etykietę i działa z klawiatury. Po akcji (zapis, zamknięcie okna, błąd, usunięcie elementu,
-  zmiana strony listy) fokus trafia w określone miejsce, nigdy na `body`; statusy asynchroniczne są w `aria-live`.
-- Formularz, który po odpowiedzi żądania nadpisuje pola albo nawiguje, na czas żądania blokuje pola albo zachowuje
-  zmiany wpisane w tym czasie. Dotyczy zapisu i odczytu („Odśwież”, ponowne wczytanie po błędzie).
+- „Lista jakości” z głównego `CLAUDE.md` obowiązuje każdy ekran (stany zapytań, 375 px, klawiatura, fokus według
+  wzorca, etykiety, `aria-live`, blokada formularza na czas własnego żądania wspólnym mechanizmem aplikacji), tak
+  samo „Czego nie robić” (logika biznesowa i dane tylko z API, wygenerowanym klientem).
 
 Wzorce ekranów panelu (menu, trasy szczegółów, okna potwierdzenia, fokus po akcji, pasek zapisu, testy komponentów
 Reka UI): skill `admin-patterns`.
@@ -44,8 +40,8 @@ błąd, pusty stan i ładowanie; przez pozostałe tylko przechodzisz.
 - **Najdłuższe wartości.** Rekord z tekstem o długości `maxlength` pola, bez spacji: przy 768, 375 i 320 px
   wymagane kolumny są widoczne bez poziomego przewijania strony, a tekst się zawija albo jest obcięty z dostępem do
   pełnej wartości.
-- **Żądanie w toku.** `page.route` wstrzymuje odpowiedź zapisu i każdego odczytu, który zastępuje pola; w tym
-  czasie zmień pole i sprawdź, że jest zablokowane albo że zmiana przetrwała po zwolnieniu odpowiedzi.
+- **Żądanie w toku.** `page.route` wstrzymuje odpowiedź zapisu; w tym czasie spróbuj zmienić pole i sprawdź, że
+  formularz jest zablokowany do odpowiedzi.
 - **Stany.** Pusty stan danymi, błąd i ładowanie przez `page.route` (`route.fulfill({ status: 500 })`, opóźnione
   `route.continue()`). Żądań renderowania po stronie serwera Next.js `page.route` nie widzi: taki stan sprawdź testem
   jednostkowym strony albo oznacz jako niesprawdzony.
@@ -59,8 +55,9 @@ błąd, pusty stan i ładowanie; przez pozostałe tylko przechodzisz.
 
 Problem jest potwierdzony, gdy test z mierzalnym oczekiwaniem (nazwa dostępna, `boundingBox`, `scrollWidth`, kolor
 z `getComputedStyle`, element z fokusem) pada dwa razy od czystego stanu (`--repeat-each 2`). Wrażenie bez
-mierzalnego oczekiwania to uwaga. Potwierdzony problem na zmienianym ekranie naprawiasz w tej zmianie, a jego test
-trafia do testów aplikacji albo E2E, jeśli da się go tam utrzymać.
+mierzalnego oczekiwania to uwaga. Potwierdzony problem na zmienianym ekranie naprawiasz w tej zmianie najprostszym
+zachowaniem zgodnym ze wzorcem; jego test trafia do testów aplikacji, a do E2E tylko wtedy, gdy nie da się go
+sprawdzić testem komponentu.
 
 ## Kto weryfikuje
 

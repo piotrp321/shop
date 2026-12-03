@@ -7,6 +7,7 @@ namespace App\Inventory\UI\Http;
 use App\Inventory\Application\Port\InvalidStockListCursor;
 use App\Inventory\Application\Query\ListBackofficeStock;
 use App\Inventory\Application\Query\StockList;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
@@ -58,21 +59,9 @@ final class BackofficeStockController
                 description: 'A page of the stock list. Possibly an empty one.',
                 content: new OA\JsonContent(ref: new Model(type: StockListResponse::class)),
             ),
-            new OA\Response(
-                response: 400,
-                description: 'Invalid query parameters or paging cursor (problem details with `violations`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 401,
-                description: 'Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
-            new OA\Response(
-                response: 404,
-                description: 'The `category` filter names a category that does not exist (problem details).',
-                content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem')),
-            ),
+            new ProblemResponse(400, ProblemResponse::INVALID_QUERY),
+            new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
+            new ProblemResponse(404, 'The `category` filter names a category that does not exist (problem details).'),
             new OA\Response(
                 response: 503,
                 description: 'The keys of the token issuer cannot be fetched (problem details without detail). A query of the database ran longer than its time limit (3 s) and was cancelled, or the search index cannot answer and the two places of the fallback to the database are taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt (only with a cancelled query or a refused fallback).', schema: new OA\Schema(type: 'integer', minimum: 1))],

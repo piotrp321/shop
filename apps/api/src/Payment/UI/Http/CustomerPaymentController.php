@@ -7,6 +7,7 @@ namespace App\Payment\UI\Http;
 use App\Customer\Application\Security\AuthenticatedCustomer;
 use App\Payment\Application\PaymentAccess;
 use App\Shared\Infrastructure\Http\RateLimit;
+use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -40,14 +41,14 @@ final readonly class CustomerPaymentController
         responses: [
             new OA\Response(response: 201, description: 'The payment started.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentView')),
             new OA\Response(response: 200, description: 'The payment of an earlier request with this key for the same order and provider, as it is now.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentView')),
-            new OA\Response(response: 400, description: 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 401, description: 'Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such order of the customer: unknown, an id that is no UUID, an order of another customer or of a guest (problem details, one text for all).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 409, description: 'The order is paid, cancelled or past its deadline, another payment is in progress, or the key was used by another request. Problem details with a stable `type` (see `PaymentConflictProblem`) and a Polish `detail`.', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/PaymentConflictProblem'))),
-            new OA\Response(response: 415, description: 'The body is not JSON (problem details).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 422, description: '`provider` is missing, empty or not one of the providers (problem details with a Polish violation).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(400, 'The `Idempotency-Key` header is missing or malformed (problem details with `violations`), or the body is not valid JSON (problem details).'),
+            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
+            new ProblemResponse(404, 'No such order of the customer: unknown, an id that is no UUID, an order of another customer or of a guest (problem details, one text for all).'),
+            new ProblemResponse(409, 'The order is paid, cancelled or past its deadline, another payment is in progress, or the key was used by another request. Problem details with a stable `type` (see `PaymentConflictProblem`) and a Polish `detail`.', 'PaymentConflictProblem'),
+            new ProblemResponse(415, ProblemResponse::NOT_JSON),
+            new ProblemResponse(422, '`provider` is missing, empty or not one of the providers (problem details with a Polish violation).'),
             new OA\Response(response: 429, description: 'Too many payment starts of the customer (by the account, whatever the address): the rate limit of the payment start. Nothing is started, so a retry with the same `Idempotency-Key` is safe. Problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.', headers: [new OA\Header(header: 'Retry-After', description: 'Seconds to wait before the next attempt.', schema: new OA\Schema(type: 'integer', minimum: 1))], content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The provider did not answer properly in 5 s, nothing changed; or the keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(503, 'The provider did not answer properly in 5 s, nothing changed; or the keys of the token issuer cannot be fetched (problem details without detail).'),
         ],
     )]
     public function start(
@@ -71,9 +72,9 @@ final readonly class CustomerPaymentController
         ],
         responses: [
             new OA\Response(response: 200, description: 'The status.', content: new OA\JsonContent(ref: '#/components/schemas/PaymentStatusView')),
-            new OA\Response(response: 401, description: 'Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 404, description: 'No such order of the customer (problem details, one text for every case).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
-            new OA\Response(response: 503, description: 'The keys of the token issuer cannot be fetched (problem details without detail).', content: new OA\MediaType(mediaType: 'application/problem+json', schema: new OA\Schema(ref: '#/components/schemas/Problem'))),
+            new ProblemResponse(401, ProblemResponse::INVALID_STAFF_TOKEN),
+            new ProblemResponse(404, 'No such order of the customer (problem details, one text for every case).'),
+            new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     public function status(string $orderId, #[CurrentUser] AuthenticatedCustomer $customer): JsonResponse

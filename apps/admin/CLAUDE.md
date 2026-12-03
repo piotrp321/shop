@@ -171,7 +171,8 @@ Spec: `docs/features/sentry/spec.md`.
   `aria-invalid`. Akcje nieodwracalne pytają `ConfirmDialog`. W trakcie każdego żądania, którego odpowiedź
   zastępuje pola formularza albo jego stan bazowy (zapis, „Odśwież”, ponowny odczyt po zapisie), pola formularza są
   zablokowane, nie tylko przyciski paska zapisu (wzór zapisu i odczytu: `safety.locked` z `useFormSafety` w
-  `usePromotionForm`); sprawdza to test Vitest z niezałatwioną obietnicą mocka każdego takiego żądania. „Zapisz” paska zapisu jest wtedy nieaktywny przez `aria-disabled`, nie `disabled` (jak przycisk `ConfirmDialog` z `busy`, skill `admin-patterns`): przycisk, który pracownik nacisnął, zachowuje fokus do odpowiedzi.
+  `usePromotionForm`); scenariusze mechanizmu są testowane raz, w `tests/formRequests.test.ts`, a formularz ma po
+  jednym teście podłączenia na rodzaj żądania. „Zapisz” paska zapisu jest wtedy nieaktywny przez `aria-disabled`, nie `disabled` (jak przycisk `ConfirmDialog` z `busy`, skill `admin-patterns`): przycisk, który pracownik nacisnął, zachowuje fokus do odpowiedzi.
 - Szkic formularza zmienia tylko pracownik: odczyt, 409 ani spóźniona odpowiedź go nie zastępują (wyjątki: potwierdzony
   sukces zapisu, zgodność przy „Sprawdź stan”, udany odczyt po „Odrzuć moje zmiany i pokaż stan z serwera”). Brak
   odpowiedzi przez 10 s, błąd sieci i każde 5xx to „nieznany wynik” zapisu, nigdy komunikat, że zapis się nie powiódł;
@@ -192,18 +193,9 @@ Spec: `docs/features/sentry/spec.md`.
 - Tokeny wyglądu są wyłącznie w `src/styles/tokens.css` (`--color-*: initial`: domyślnej palety Tailwinda nie ma).
   Nowy kolor to nowy token w tym pliku i para w `tests/tokens.test.ts` (kontrast WCAG 2.x: tekst ≥ 4,5:1, obramowania
   pól, fokus i ikony KPI ≥ 3:1).
-- Reguły wyglądu (`eslint.config.js`, każdy plik `src/**/*.{ts,vue}`, w tym `src/main.ts`): kolor „na sztywno” poza `tokens.css` jest błędem.
-  `no-restricted-syntax` łapie wartości arbitralne z kolorem (`bg-[#fff]`, `text-[rgb(…)]`, `bg-[oklch(…)]`,
-  `color-mix`, kolory nazwane, także we właściwościach arbitralnych `[color:red]` i jako człon wartości złożonej:
-  `shadow-[0_0_0_2px_red]`, `bg-[linear-gradient(red,blue)]`; nazwa tokenu jak `var(--kpi-blue)` nie jest kolorem)
-  w łańcuchach `<script>` i `.ts`,
-  `vue/no-restricted-class` te same wzorce w klasach szablonu, `vue/no-restricted-syntax` w wyrażeniach szablonu poza
-  `:class` (np. `cn(…)`, warunek) i w `:style`: tylko obiekt (albo tablica obiektów) z kluczami niewyliczanymi,
-  bez spreadu; szablonowy napis, konkatenacja, zmienna, wywołanie i warunek są błędem, a kolory w nim są dozwolone tylko
-  jako `var(--token)` (właściwość koloru z wartością wyliczaną też jest błędem), `vue/no-restricted-static-attribute` statyczny `style`, `vue/no-restricted-block` bloki
-  `<style>`, a `better-tailwindcss/no-unknown-classes` (punkt wejścia `tokens.css`) klasy spoza tokenów, np.
-  `bg-red-500`. `no-restricted-imports` blokuje import pakietów dawnej biblioteki panelu (lista w `docs/adr/admin-ui-library.md`). Kolor złożony w `<script>` poza
-  łańcuchem klas (np. wartość zbudowana z kawałków) nie jest analizowany.
+- Reguły wyglądu (`eslint.config.js`, każdy plik `src/**/*.{ts,vue}`): kolor „na sztywno” poza `tokens.css`, klasa
+  spoza tokenów, statyczny `style`, blok `<style>` i import pakietów dawnej biblioteki panelu
+  (`docs/adr/admin-ui-library.md`) są błędem. Kolor złożony w `<script>` poza łańcuchem klas nie jest analizowany.
 - Krój Nunito z plików panelu, stos zapasowy `system-ui, sans-serif`. Cyfry Nunito są tabelaryczne bez cechy `tnum`
   (podzbiory Google Fonts jej nie mają, ale każda cyfra 0–9 ma tę samą szerokość 600 jednostek przy wagach 400–800,
   więc „111” i „888” są równej szerokości), dlatego kolumny liczbowe używają Nunito z `tabular-nums`, bez stosu
@@ -215,12 +207,8 @@ Spec: `docs/features/sentry/spec.md`.
 - Vitest, `@vue/test-utils` i jsdom. Wszystkie testy to testy jednostkowe bez usług stosu.
 - Testy leżą w `tests/` (reguły lintera w `tests/lint/`) lub obok kodu jako `*.test.ts`.
 - Logika w composables i store'ach (np. `useIdleLogout`, obsługa 401, guard routera) ma testy.
-- Test reguły ESLint sprawdza identyfikator reguły i liczbę błędów, nie tylko to, że coś zostało zgłoszone.
-- `tests/lint/color-rules.test.ts` sprawdza regułę koloru (identyfikator i liczba błędów dla każdej ścieżki i prób
-  obejścia, brak błędu dla klas z tokenów), blokadę importu pakietów dawnej biblioteki (także w `src/main.ts`)
-  i to, że reguły obejmują każdy plik `src/` (kolor w `src/main.ts`, `<style>` w dowolnym `.vue`; poziom `error` reguł
-  wyglądu dla każdego pliku z dysku według `calculateConfigForFile`, więc `ignores` w bloku reguł oblewa test); typy konfiguracji dla testu są
-  w `eslint.config.d.ts`. Import dynamiczny `import()` blokuje dopiero brak pakietów (`vue-tsc`), nie ta reguła.
+- Reguły wyglądu testuje `tests/lint/color-rules.test.ts` (identyfikator reguły i liczba błędów); typy konfiguracji
+  dla testu są w `eslint.config.d.ts`.
 - Testy komponentów Reka UI (okna, menu, combobox) w jsdom i composables list z routerem w pamięci: skill
   `admin-patterns`. `tests/ui-accessible-names.test.ts` sprawdza
   nazwę „Zamknij” okien i brak angielskich nazw dostępnych w `src/components/ui/`.

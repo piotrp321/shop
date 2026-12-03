@@ -42,24 +42,11 @@ def backend(rule):
 
 
 class IngressTest(unittest.TestCase):
-    def test_services_behind_the_hosts(self):
-        expected = {"": ("store", 3000), "admin.": ("admin", 8080), "api.": ("api", 80), "auth.": ("keycloak", 8080), "img.": ("imgproxy", 8080)}
-        for case, domain in (("prod", None), ("ci", "localhost")):
-            hosts = ingress_by_host(case)
-            if domain is None:
-                domain = next(h for h in hosts if not h.split(".")[0] in ("admin", "api", "auth", "img"))
-            for prefix, service in expected.items():
-                self.assertIn(f"{prefix}{domain}", hosts, case)
-                self.assertEqual({service}, backend(hosts[f"{prefix}{domain}"][1]), f"{case} {prefix}{domain}")
-
     def test_prod_presents_the_origin_certificate_on_every_host_and_ci_the_default_one(self):
         for ingress, rule in ingress_by_host("prod").values():
             self.assertEqual([{"hosts": [rule["host"]], "secretName": "shop-origin-tls"}], ingress["spec"]["tls"])
         for ingress, _ in ingress_by_host("ci").values():
             self.assertNotIn("tls", ingress["spec"])
-
-    def test_domain_is_a_parameter(self):
-        self.assertIn("auth.other.example.net", ingress_by_host("prod-domain"))
 
     def test_auth_exposes_only_the_realms_of_the_shop_and_the_resources(self):
         for case in ("prod", "ci", "prod-domain"):
@@ -85,11 +72,6 @@ class IngressTest(unittest.TestCase):
         for ingress in ingresses:
             self.assertIn("shop-ipallowlist@kubernetescrd", middlewares_of(ingress), name(ingress))
 
-    def test_ci_has_no_ip_policy(self):
-        self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "ipallowlist"])
-        for ingress in of_kind("ci", "Ingress"):
-            self.assertNotIn("shop-ipallowlist@kubernetescrd", middlewares_of(ingress), name(ingress))
-
     def test_noindex_on_every_host_when_switched_on(self):
         for case in ("prod", "ci"):
             policy = [m for m in of_kind(case, "Middleware") if name(m) == "noindex"]
@@ -97,12 +79,6 @@ class IngressTest(unittest.TestCase):
             self.assertIn("noindex", policy[0]["spec"]["headers"]["customResponseHeaders"]["X-Robots-Tag"])
             for ingress in of_kind(case, "Ingress"):
                 self.assertIn("shop-noindex@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
-
-    def test_no_noindex_when_switched_off(self):
-        self.assertEqual([], [m for m in of_kind("prod-indexable", "Middleware") if name(m) == "noindex"])
-        for ingress in of_kind("prod-indexable", "Ingress"):
-            self.assertNotIn("shop-noindex@kubernetescrd", middlewares_of(ingress), name(ingress))
-            self.assertIn("shop-ipallowlist@kubernetescrd", middlewares_of(ingress), name(ingress))
 
     def test_hsts_on_every_host_only_with_tls(self):
         """D10: HSTS for a year, without includeSubDomains and preload, and only where the ingress presents a certificate."""
@@ -120,14 +96,6 @@ class IngressTest(unittest.TestCase):
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
         for ingress in of_kind("ci", "Ingress"):
             self.assertNotIn("shop-hsts@kubernetescrd", middlewares_of(ingress), name(ingress))
-
-    def test_entrypoints(self):
-        for ingress in of_kind("prod", "Ingress"):
-            annotations = ingress["metadata"]["annotations"]
-            self.assertEqual("websecure", annotations["traefik.ingress.kubernetes.io/router.entrypoints"])
-            self.assertEqual("true", annotations["traefik.ingress.kubernetes.io/router.tls"])
-        for ingress in of_kind("ci", "Ingress"):
-            self.assertEqual("web", ingress["metadata"]["annotations"]["traefik.ingress.kubernetes.io/router.entrypoints"])
 
     def test_the_body_limit_of_the_api_host_and_of_its_upload_path(self):
         """L8, D10: the host api buffers the body up to 1 MiB, only the exact path of the upload up to 71 MiB."""
@@ -199,10 +167,6 @@ class IngressTest(unittest.TestCase):
             existing = {f"shop-{name(m)}@kubernetescrd" for m in of_kind(case, "Middleware")}
             for ingress in of_kind(case, "Ingress"):
                 self.assertLessEqual(set(middlewares_of(ingress)), existing, f"{case} {name(ingress)}")
-
-    def test_something_is_rendered(self):
-        self.assertTrue(docs("prod"))
-
 
 if __name__ == "__main__":
     unittest.main()

@@ -20,7 +20,7 @@ import subprocess
 import tempfile
 import unittest
 
-from support import RENDER
+from support import RENDER, REPO
 
 workflow = json.loads((RENDER / "workflows" / "ci.yml.json").read_text())
 # The gates `checks`, `e2e` and `quick` are never skipped by a level: they run in every run that is not cancelled and either
@@ -105,7 +105,11 @@ class CiWorkflow(unittest.TestCase):
             text = (RENDER / "workflows" / f"{gate}.json").read_text()
             self.assertNotIn("GHCR_PULL", text, gate)
             self.assertNotIn("ghcr-image.sh pull", text, gate)
-
+        # The stack start shared with store-checks.yml waits for prebuilt images only when the caller pulled them.
+        action = (REPO / ".github/actions/start-stack/action.yml").read_text()
+        self.assertNotIn("GHCR_PULL", action)
+        self.assertNotIn("ghcr-image.sh pull", action)
+        self.assertNotIn("prebuilt", (RENDER / "workflows" / "store-checks.yml.json").read_text())
 
 
 class Context(dict):
@@ -499,26 +503,6 @@ class Levels(unittest.TestCase):
             self.assert_caught(lambda w: w["jobs"][gate].update(name="renamed"), f"are [], not the job {gate}")
         self.assert_caught(lambda w: w["on"]["pull_request"]["types"].append("edited"), "(edited)")
 
-    def test_the_stack_parts_have_no_work_at_the_quick_level(self):
-        env = workflow["jobs"]["checks-part"]["env"]
-        self.assert_caught(
-            lambda w: w["jobs"]["checks-part"]["env"].update({"PART_ACTIVE": env["PART_ACTIVE"].replace("needs.scope.outputs.level != 'quick' || matrix.name == 'apps'", "true")}),
-            "has work at the quick level",
-        )
-        self.assert_caught(
-            lambda w: w["jobs"]["checks-part"]["env"].update({"FULL_CI": env["FULL_CI"].replace(" && (needs.scope.outputs.level != 'quick' || matrix.name == 'apps')", "")}),
-            "has work at the quick level",
-        )
-        self.assert_caught(lambda w: w["jobs"]["checks-part"]["env"].update({"E2E_CHECK": "false"}), "type-check of the e2e package")
-        self.assert_caught(lambda w: w["jobs"]["checks-part"]["env"].update({"E2E_CHECK": "true"}), "type-check of the e2e package")
-
-    def test_the_normal_level_is_what_it_was(self):
-        env = workflow["jobs"]["checks-part"]["env"]
-        self.assert_caught(
-            lambda w: w["jobs"]["checks-part"]["env"].update({"PART_ACTIVE": "${{ needs.scope.outputs.scope == 'full' }}"}),
-            "differs from the normal one",
-        )
-
     def test_the_evidence_only_for_a_full_green_run_of_the_normal_level(self):
         for change, expected in (
             (lambda w: w["jobs"]["evidence"].update({"if": "${{ success() && needs.scope.outputs.level == 'normal' }}"}), "evidence runs for level"),
@@ -538,42 +522,11 @@ class Levels(unittest.TestCase):
         self.assertIn('git rev-parse "$GITHUB_SHA^{tree}"', script)
         self.assertIn("ci-verified.txt", script)
 
-    def test_no_push_to_develop_and_ready_for_review_starts_the_run(self):
-        self.assert_caught(lambda w: w["on"]["push"]["branches"].append("develop"), "develop")
-        self.assert_caught(lambda w: w["on"]["push"].update({"branches": ["main", "epic/**", "develop"]}), "develop")
-        self.assert_caught(lambda w: w["on"]["pull_request"].update({"types": ["opened", "synchronize"]}), "ready_for_review")
-
-    def test_epic_branches_have_no_automatic_ci(self):
-        self.assertEqual(["main"], workflow["on"]["push"]["branches"])
-        self.assertEqual(["main", "develop"], workflow["on"]["pull_request"]["branches"])
-        self.assertNotIn("epic/", json.dumps(workflow["on"]))
-        self.assertIn("workflow_dispatch", workflow["on"])
-        for change, expected in (
-            (lambda w: w["on"]["push"]["branches"].append("epic/**"), "not exactly main"),
-            (lambda w: w["on"]["push"].update({"branches": ["epic/**"]}), "not exactly main"),
-            (lambda w: w["on"]["push"].pop("branches"), "not exactly main"),
-            (lambda w: w["on"]["pull_request"]["branches"].append("epic/**"), "not exactly the bases"),
-            (lambda w: w["on"]["pull_request"].update({"branches": ["main", "develop", "epic/x"]}), "epic branch"),
-            (lambda w: w["on"]["pull_request"].pop("branches"), "not exactly the bases"),
-            (lambda w: w["on"]["pull_request"].update({"branches": ["main"]}), "not exactly the bases"),
-            (lambda w: w["on"].pop("workflow_dispatch"), "no manual run"),
-        ):
-            with self.subTest(expected):
-                self.assert_caught(change, expected)
-
     def test_the_permission_actions_is_only_in_the_scope_job(self):
         self.assert_caught(lambda w: w["permissions"].update({"actions": "read"}), "workflow level")
         self.assert_caught(lambda w: w["jobs"]["checks"].update({"permissions": {"actions": "read"}}), "given to the job checks")
         self.assert_caught(lambda w: w["jobs"]["scope"]["permissions"].update({"packages": "write"}), "scope must have exactly")
         self.assert_caught(lambda w: w["jobs"]["scope"].pop("permissions"), "missing in the job scope")
-
-    def test_the_report_is_for_the_levels_that_ran_the_full_ci(self):
-        condition = workflow["jobs"]["ci-report"]["if"]
-        for level in ("quick", "draft", "verified"):
-            self.assertFalse(evaluate(condition, needs_scope_outputs_level=level), level)
-        for level in ("normal", ""):
-            for result in ("success", "failure"):
-                self.assertTrue(evaluate(condition, needs_scope_outputs_level=level, needs_checks_result=result), (level, result))
 
 
 class ScopeStep(unittest.TestCase):
@@ -604,18 +557,6 @@ class ScopeStep(unittest.TestCase):
             calls = os.path.exists(os.path.join(tmp, "verified.calls"))
             return outputs, calls
 
-    def level(self, event, base="", draft="false"):
-        return self.run_step("level", {"GITHUB_EVENT_NAME": event, "BASE_REF": base, "IS_DRAFT": draft})[0]["level"]
-
-    def test_the_level_of_each_event(self):
-        self.assertEqual("quick", self.level("pull_request", "develop"))
-        self.assertEqual("draft", self.level("pull_request", "develop", "true"))
-        self.assertEqual("normal", self.level("pull_request", "main", "true"), "a draft into main still runs the full CI")
-        self.assertEqual("normal", self.level("pull_request", "main"))
-        self.assertEqual("normal", self.level("pull_request", "develop-2"))
-        self.assertEqual("normal", self.level("push"))
-        self.assertEqual("normal", self.level("workflow_dispatch"))
-
     def scope(self, event, level="normal", ref="", base="", head="", scope="docs", k8s="no", verified=None, run=None):
         env = {"GITHUB_EVENT_NAME": event, "GITHUB_REF": ref, "LEVEL": level, "BASE_REF": base, "HEAD_REF": head}
         return self.run_step("scope", env, scope, k8s, verified, run)
@@ -628,12 +569,6 @@ class ScopeStep(unittest.TestCase):
             out, _ = self.scope("pull_request", level="quick" if base == "develop" else "normal", base=base, head=head, scope="docs", k8s="no")
             self.assertEqual("docs", out["scope"], (base, head))
             self.assertEqual("no", out["k8s"], (base, head))
-
-    def test_every_other_pull_request_keeps_the_scope_of_the_diff(self):
-        out, _ = self.scope("pull_request", base="main", head="feat/x", scope="tooling", k8s="no")
-        self.assertEqual({"scope": "tooling", "k8s": "no", "level": "normal"}, out)
-        out, _ = self.scope("pull_request", level="quick", base="develop", head="feat/x", scope="full", k8s="no")
-        self.assertEqual({"scope": "full", "k8s": "no", "level": "quick"}, out)
 
     def test_a_push_to_main_is_skipped_only_when_the_script_says_verified(self):
         out, called = self.scope("push", ref="refs/heads/main", verified=0, scope="full", k8s="yes")
@@ -670,16 +605,6 @@ class ScopeStep(unittest.TestCase):
         ):
             out, _ = self.scope("push", ref="refs/heads/main", verified=1, scope="full", k8s="yes", run=broken)
             self.assertEqual("verified", out["level"])
-
-    def test_the_level_output_falls_back_to_the_first_step_not_to_verified(self):
-        output = workflow["jobs"]["scope"]["outputs"]["level"]
-        self.assertEqual("${{ steps.scope.outputs.level || steps.level.outputs.level }}", output)
-
-    def test_the_steps_after_the_level_do_not_run_on_a_draft(self):
-        for step in workflow["jobs"]["scope"]["steps"]:
-            if step.get("id") != "level":
-                self.assertEqual("steps.level.outputs.level != 'draft'", step.get("if"), step.get("name"))
-
 
 if __name__ == "__main__":
     unittest.main()

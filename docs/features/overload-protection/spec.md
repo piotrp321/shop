@@ -255,11 +255,10 @@ płatności demo.
     każdego scenariusza z podem `maxSurge` każdego Deploymentu fali. Przechodzi na kopii renderu `prod` z requestem
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
-- **CPU.** Request CPU jednego sklepu (500m) jest dzielony: `store` 400m (w `prod` dwie repliki po 200m),
-  `store-checkout` 100m. Scenariusz wdrożenia
-  fali 1 w teście budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) ma dziś równo 8 vCPU węzła,
-  więc dodatkowe requesty CPU go przekraczają. `store` oddaje kasę, statyczne paczki i `/api/site`, więc mniejszy
-  request odpowiada mniejszej pracy; K2 sprawdza oba procesy pod ruchem.
+- **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
+  mieszanym), `store-checkout` 100m: oddaje kasę, statyczne paczki i `/api/site` i czeka na API. Requesty CPU są wagami
+  przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
+  mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
 - **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest
   w Redisie cache (`docs/features/product-page/spec.md`, „Cache ISR”), więc rewalidacja usuwa wpis także dla innych
   replik i dla `store-checkout`. Jedyna strona ISR na `store-checkout` to `/cart` (menu z drzewa kategorii,

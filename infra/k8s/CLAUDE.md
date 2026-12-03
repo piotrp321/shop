@@ -15,7 +15,7 @@ serwera” i „Smoke test i check”).
   `make -C infra/k8s check` (każdy klucz z `init-env.sh` jest w szablonie sekretu, obrazy usług bez naszego kodu mają
   tag jak w compose i digest, Elasticsearch to obraz z `infra/elasticsearch/Dockerfile` jak w compose) i test dymny;
   nowej zmiennej z wartością domyślną ani zmiany istniejącego klienta realmu żaden z nich nie wyłapie. `check` biegnie
-  w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**` albo `infra/docker-compose.yml`
+  w CI tylko przy zmianie w `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` albo `infra/docker-compose.yml`
   (`.github/scripts/scope.sh --k8s`), zawsze przed wdrożeniem z `main` (job `k8s-check` w `deploy.yml`, którego wymaga
   `deploy`) i lokalnie w głównym `make check`. Obraz zmieniony w compose bez tagu i digestu w chartcie nie przechodzi więc
   lokalnego `make check` ani `checks` kandydata `promote/*` (PR do `develop` ma tylko `quick`); zmiana realmów albo innej części compose, której chart nie odzwierciedla, a która nie dotyka
@@ -39,6 +39,11 @@ serwera” i „Smoke test i check”).
 - Usługi danych (Postgres, Redis, Redis cache sklepu, Elasticsearch, RabbitMQ, Garage, Mailpit) przyjmują połączenia tylko od podów
   z listy w `charts/shop/templates/network-policies.yaml`: nowy workload, który się z nimi łączy, dopisuje się tam w tym
   samym PR (pody obrazu API sprawdza `tests/test_network_policies.py`, pozostałe wyłapie dopiero test dymny).
+  Kontroler NetworkPolicy k3s odrzuca połączenia nowego poda przez ok. 200 ms po starcie, więc każdy Job i CronJob, który
+  łączy się z usługą przestrzeni `shop` zaraz po starcie, ma initContainer `shop.networkReady` z listą tych usług (czeka,
+  aż każda przyjmie połączenie z poda, najwyżej 60 s); nowy Job trafia do tabeli `tests/test_network_ready.py` z usługami
+  albo do wyjątków z powodem. Job tworzony skryptem (`scripts/measure.sh`) dostaje ten sam initContainer z
+  `files/scripts/network-ready.sh` (jedno źródło skryptu, `network_ready` w `measure.sh`).
 - Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
   i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
   poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).
@@ -69,9 +74,9 @@ serwera” i „Smoke test i check”).
   (`kube_pod_container_info`, `kube_pod_owner`, `kube_pod_status_ready`, `kube_pod_container_status_restarts_total`;
   pilnuje tego `check`). Metryki baz idą z dwóch eksporterów Alloy (`collectors.alloy.extraConfig`): nowa rodzina metryk
   dochodzi do listy w manifeście i do tabeli serii w `tests/test_monitoring.py`, etykiety z tekstem zapytania nie wychodzą
-  (lista `labelkeep`), a DSN roli `exporter` jest tylko w sekrecie `shop-exporter`, który `seal-secrets WHAT=shop` pieczętuje razem
-  z `EXPORTER_DB_PASSWORD` z jednej wartości (zapieczętowanego hasła nie da się odczytać: bez pliku `shop-exporter.yaml` skrypt
-  się zatrzymuje).
+  (lista `labelkeep`), a DSN roli `exporter` i kopia `REDIS_PASSWORD` są tylko w sekrecie `shop-exporter`, który `seal-secrets WHAT=shop` pieczętuje
+  razem z `EXPORTER_DB_PASSWORD` i `REDIS_PASSWORD` z tych samych wartości (zapieczętowanego hasła nie da się odczytać: bez
+  pliku `shop-exporter.yaml` albo bez kopii zapieczętowanego klucza skrypt się zatrzymuje).
 - Realmy w klastrze aktualizuje wyłącznie Job `keycloak-config` (pliki realmów z repo bez `users`, z adresami domeny;
   `docs/features/deploy/spec.md`, D9). Brakujący realm zakłada; w istniejącym `partialImport` z `ifResourceExists=SKIP`
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
@@ -155,8 +160,7 @@ serwera” i „Smoke test i check”).
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
   użytkownika” wykonuje dopiero po zgodzie w rozmowie, a oznaczone „użytkownik” (zakupy, konta zewnętrzne, wartości
-  sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, klucz GitHub App i sekret środowiska
-  `merge-override`, deploy key, backup VPS-a) nie są jego decyzją
+  sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a) nie są jego decyzją
   ani czynnością.
 
 ## Gałęzie `deploy` i `deploy-images`

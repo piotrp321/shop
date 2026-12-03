@@ -523,12 +523,12 @@ Fakty potrzebne do oceny skutku:
 
 ## Testy
 
-- Logika domeny i aplikacji: testy jednostkowe z adapterami in-memory. Mają być szybkie (sekundy),
-  bo uruchamiasz je przy każdej zmianie.
+- Reguły domeny: testy jednostkowe. Handler, którego logika to wczytaj, sprawdź, zapisz, testuje się przez endpoint;
+  test handlera na adapterach in-memory tylko dla rozgałęzień, których żądanie HTTP nie wymusi tanio (port
+  zewnętrzny, przeplot, kolejność odmów).
 - Infrastruktura (Doctrine, Elasticsearch, RabbitMQ, Garage): testy integracyjne na prawdziwych usługach.
-- Każdy endpoint: co najmniej jeden test funkcjonalny, w tym przypadek bez autoryzacji i z błędnymi danymi.
+- Każdy endpoint: test funkcjonalny ścieżki głównej, braku autoryzacji i błędnych danych.
 - Dane testowe przez fabryki (Foundry), a nie tablice budowane ręcznie w każdym teście.
-- Poprawka błędu zaczyna się od testu, który ten błąd odtwarza i nie przechodzi.
 - Handler, który po sprawdzeniu woła port zewnętrzny (dostawca płatności, mailer, kolejka), ma test deterministycznego
   przeplotu: konkurent zatwierdza między sprawdzeniem a blokadą (wzór `StartPaymentReplayRaceTest`), a asercja dotyczy
   wywołań fałszywego portu, nie tylko stanu bazy.

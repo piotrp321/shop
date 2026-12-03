@@ -70,8 +70,8 @@ Obowiązują w S1–S6; sekcje podają tylko cele i teksty.
   fokus nadal jest na tym elemencie albo zginął razem z nim (`document.activeElement` to `<body>`). Gdy klient
   przeszedł w tym czasie do innej kontrolki, fokus zostaje tam.
 - **F3. Cel po odpowiedzi:** element zostaje i wynik nie ma własnego celu: fokus zostaje; element znika: cel
-  zastępczy podany w sekcji; odrzucenie zamówienia w kasie: komunikat albo pierwsze błędne pole (S5). Każdy z tych
-  przypadków pod warunkiem F2.
+  zastępczy podany w sekcji. Każdy z tych przypadków pod warunkiem F2. Kasa (S4, S5) przenosi fokus po odpowiedzi
+  zawsze, bez warunku F2: odrzucenie zamówienia na komunikat albo pierwsze błędne pole.
 - **F4. Automatyczne odpytywanie płatności nie przenosi fokusu.** Wyjątek: gdy zmiana statusu usuwa element
   z fokusem, fokus idzie na nagłówek ekranu.
 - **F5. Trwały region statusu.** Operacje tego etapu ogłasza jeden region `role="status"` na ekranie: istnieje od
@@ -214,13 +214,15 @@ odpowiedzią `/api/site`, bo lokalny stos ma konta włączone; w `prod` konta s�
 
 **Zachowanie.**
 
-- „Spróbuj ponownie” jak w S3; region statusu kasy (F5) pokazuje „Wczytywanie…”, cel po sukcesie to nagłówek „Kasa”.
+- „Spróbuj ponownie” jak w S3; region statusu kasy (F5) pokazuje „Wczytywanie…”, cel po sukcesie to nagłówek „Kasa”,
+  także gdy klient przeniósł fokus w trakcie (F3, wyjątek kasy).
 - „Masz konto? Zaloguj się” pokazuje się dopiero po odczycie przełączników (`useSiteSwitches`) i tylko przy
   włączonych kontach. Błąd odczytu `/api/site` daje stan domyślny, czyli link, jak w nagłówku.
 
 **Kryteria.**
 
-14. Jak 13 dla `/checkout`, osobno dla błędu `/api/cart` i `/auth/session`; cel po sukcesie to „Kasa”.
+14. Jak 13 dla `/checkout`, osobno dla błędu `/api/cart` i `/auth/session`; cel po sukcesie to „Kasa”, także po
+    przeniesieniu fokusu w trakcie.
 15. `/api/site` z `customerAccounts: false`: w kasie gościa nie ma „Zaloguj się” ani przed odpowiedzią (wstrzymaną),
     ani po niej. Z `true`: link jest. Błąd odczytu: link jest.
 
@@ -247,15 +249,16 @@ zakończenia `submit` (`:264-276`): przy dwóch sposobach dostawy potrzeba trzec
   - Enter w dowolnym polu, kliknięcie i Spacja na przycisku dają jedno żądanie.
 - **Sprawdzanie kodu rabatowego** używa tej samej blokady przycisków: w jego trakcie „Zastosuj”, „Usuń kod”
   i przycisk zamówienia mają `aria-disabled` zamiast `disabled` i nie wysyłają żądania. Fokus po odpowiedzi idzie na
-  dzisiejszy cel (pole kodu albo „Usuń kod”) pod warunkiem F2; reszta zachowania kodu zostaje.
+  pole kodu albo „Usuń kod” pod warunkiem F2 (pozostałe pola są w trakcie edytowalne, więc klient, który przeszedł do
+  innego pola, pisze dalej tam); reszta zachowania kodu zostaje.
   Przycisk zamówienia przy braku sposobów dostawy zostaje `disabled` (to stan trwały, nie operacja w drodze).
-- **Po błędzie** kontrolki są odblokowane. Wartości pól zostają. Dostawa, płatność, kod i podsumowanie zmieniają się
+- **Po błędzie** kontrolki są odblokowane, poza niepewnym wynikiem (błąd sieci, 403, 5xx): wtedy formularz zostaje
+  zablokowany do rozstrzygnięcia próby (`docs/features/checkout/spec.md`, „Niepewna próba”). Wartości pól zostają. Dostawa, płatność, kod i podsumowanie zmieniają się
   tylko tak, jak określa `docs/features/checkout/spec.md` dla danej odpowiedzi (odrzucony kod jest zdejmowany,
   niedostępna dostawa przestaje być wybrana, rozbieżność koszyka albo kwoty pokazuje podsumowanie z odczytu).
-- **Fokus po odrzuceniu** (F2, F3): cel jak dziś (komunikat, a po 422 pierwsze błędne pole; dla odrzuconego kodu pole
-  kodu), ale tylko gdy fokus został na elemencie, z którego wyszło wysłanie (przycisk albo pole z Enterem), albo
-  zginął; po rozbieżności koszyka albo kwoty warunek sprawdza się po odczycie koszyka. Komunikat jest
-  w `role="alert"`, więc jest ogłaszany także bez fokusu.
+- **Fokus po odrzuceniu** (F3): komunikat, a po 422 pierwsze błędne pole; dla odrzuconego kodu pole kodu; po
+  rozbieżności koszyka albo kwoty po odczycie koszyka. Fokus przenosi się zawsze, także gdy klient przeniósł go
+  w trakcie. Komunikat jest w `role="alert"`.
 - **Po sukcesie** blokada trwa do nawigacji.
 - **Błędy wyboru (#345):** gdy brakuje wyboru dostawy i płatności, jedno wysłanie pokazuje oba komunikaty („Wybierz
   sposób dostawy.”, „Wybierz sposób płatności.”), obie grupy mają `aria-invalid` i `aria-describedby`, a fokus idzie
@@ -267,12 +270,12 @@ zakończenia `submit` (`:264-276`): przy dwóch sposobach dostawy potrzeba trzec
     dostawa i płatność nie zmieniają się myszą, dotykiem, strzałkami ani Spacją; „Zastosuj” nie wysyła żądania;
     przycisk zamówienia ma fokus i `aria-disabled`; region statusu ma tekst; Enter w polu, kliknięcie i Spacja dają
     jeden POST.
-17. Po 500 i 422: kontrolki odblokowane; wartości pól, dostawa, płatność i kod bez zmian. Po 409: wartości pól bez
+17. Po 422: kontrolki odblokowane; po 500 zablokowane z komunikatem niepewnej próby, a „Zacznij od nowa” je
+    odblokowuje; w obu przypadkach wartości pól, dostawa, płatność i kod bez zmian. Po 409: wartości pól bez
     zmian, a dostawa, kod i podsumowanie zmienione tylko według `docs/features/checkout/spec.md` dla danego powodu.
 18. Wysłanie Enterem z pola „Miejscowość”, POST wstrzymany. Bez przeniesienia fokusu: po 422 fokus na pierwszym błędnym
-    polu, po 500 na komunikacie. Po przejściu Tab do innego pola w trakcie: fokus zostaje tam, komunikat jest
-    w `role="alert"`. To samo dla wysłania przyciskiem i dla „Zastosuj” (Tab do innego pola w trakcie
-    sprawdzania kodu: fokus zostaje tam).
+    polu, po 500 na komunikacie. Po przejściu Tab do innego pola w trakcie: to samo. Dla „Zastosuj” fokus po
+    odpowiedzi na polu kodu albo „Usuń kod”, a po przejściu Tab do innego pola w trakcie sprawdzania zostaje tam.
 19. Po odpowiedzi 200 kontrolki są nadal zablokowane w chwili zmiany adresu.
 20. Pusty formularz przy dwóch sposobach dostawy: pierwsze wysłanie pokazuje oba błędy wyboru, obie grupy mają
     `aria-invalid` i `aria-describedby`, fokus jest na pierwszym sposobie dostawy, POST nie wychodzi. Przy 375 px
