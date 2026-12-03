@@ -53,6 +53,9 @@ spec:
               env:
                 - name: STORE_URL
                   value: http://store:3000
+                # The routes of the checkout go to store-checkout, as the ingress sends them (load/lib/config.js, CHECKOUT_PATHS).
+                - name: CHECKOUT_URL
+                  value: http://store-checkout:3000
                 - name: API_URL
                   value: http://api
                 - name: STORE_ORIGIN

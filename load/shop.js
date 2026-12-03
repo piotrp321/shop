@@ -30,7 +30,9 @@
 //   WRITE_VARIANTS (default: 10 s of the highest write rate), FRESHNESS_VARIANTS (default: the probes of FRESHNESS_TIMEOUT_SECONDS + 10)
 //   WRITE_PRICE_SHARE (0.5)        the share of the price changes among the writes; the rest are receipts
 //   FRESHNESS_POLL_MS (1000), FRESHNESS_TIMEOUT_SECONDS (120)
-//   SHOP_VUS_PER_RATE (4)          virtual users at most per iteration per second of a scenario (the budget of its response time, s)
+//   SHOP_VUS_PER_RATE (2)          virtual users at most per iteration per second of a scenario (the budget of its response time, s):
+//                                  every VU holds the data of the setup (about 6 MB), so 4 filled the 3 Gi of the pod of the stage shop at
+//                                  nominal when the shop could not keep up; 2 s is still twice the p99 of every flow
 //
 // Exit code (k6): 0 every threshold held; 99 a threshold failed (the summary and the line `verdict:` say which); 107 the setup failed.
 import http from 'k6/http';
@@ -65,7 +67,7 @@ const freshnessRate = number('FRESHNESS_RATE', 0.2);
 const freshnessPollMs = number('FRESHNESS_POLL_MS', 1000);
 const freshnessTimeoutMs = number('FRESHNESS_TIMEOUT_SECONDS', 120) * 1000;
 const priceShare = number('WRITE_PRICE_SHARE', 0.5);
-const vusPerRate = number('SHOP_VUS_PER_RATE', 4);
+const vusPerRate = number('SHOP_VUS_PER_RATE', 2);
 const spikeAt = number('SPIKE_AT', 300);
 
 // The plan of the rate: [scale, seconds] parts, each held after a ramp of RAMP_SECONDS from the previous one (the first starts at
