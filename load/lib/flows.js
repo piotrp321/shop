@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { storeGet, storePost } from './http.js';
+import { storeGet, storeGetAll, storePost } from './http.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
 // A flow is what one visitor does: one page, or the steps of a cart. Every request carries the tags flow (what it is)
@@ -28,9 +28,8 @@ const PAGE_LOAD = [
 export const PAGE_FLOWS = PAGE_LOAD.map(([flow]) => flow);
 
 export function pageLoad(ctx) {
-  for (const [flow, path] of PAGE_LOAD) {
-    ok(storeGet(ctx, path, flow, 'page'), flow, 'page');
-  }
+  // At once, as the browser sends them: one http.batch, every answer checked under its own flow.
+  storeGetAll(ctx, PAGE_LOAD, 'page').forEach((res, i) => ok(res, PAGE_LOAD[i][0], 'page'));
 }
 
 // A page of the catalog and what the browser asks for after it.

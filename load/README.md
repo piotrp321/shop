@@ -58,9 +58,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   bez kliknięcia: `/api/site` (`SiteSwitchesProvider`), `/auth/session` (`AccountMenu`) i `/api/cart/summary` (`CartBadge`).
   Mają tag `kind=page` i `flow=page_site|page_session|page_cart_summary`, więc `kind=read` i przepływy stron zostają
   takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
-  tu nie ma. Żądania `page` nie mają tagu `step` ani `scenario` ramp/browse (zamiast niego `scenario=page`), więc progi
-  kroków, liczby kroków i scenariuszy w wynikach liczą dokładnie to, co przed ich dodaniem; w `shop.js` próg
-  `http_req_failed` (`rate==0`) obejmuje je jednak, bo to prawdziwe żądania przeglądarki, a 503 to realny błąd.
+  tu nie ma. Trzy żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
+  kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
+  i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
+  to realny błąd.
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422

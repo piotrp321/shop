@@ -57,12 +57,9 @@ function keepSecureCookies(res, jar, base) {
   }
 }
 
-// The requests of kind `page` (what the browser asks for after the HTML, lib/flows.js) carry neither the step of the ramp nor the
-// scenario of the run (the tag `scenario` is replaced by `page`), so the criteria, the steps and the scenarios of the reports
-// count only what they counted before them; the numbers of these requests are those of kind:page.
 function tagsOf(ctx, flow, kind) {
   const tags = { flow, kind };
-  if (ctx.step !== undefined && kind !== 'page') {
+  if (ctx.step !== undefined) {
     tags.step = String(ctx.step);
   }
   return tags;
@@ -74,7 +71,7 @@ function send(method, base, host, ctx, path, flow, kind, body, extra) {
     headers.Host = host;
   }
   const tags = tagsOf(ctx, flow, kind);
-  const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}`, ...(kind === 'page' ? { scenario: 'page' } : {}) }, timeout: '60s' };
+  const params = { headers, jar: ctx.jar, tags: { ...tags, name: `${flow}` }, timeout: '60s' };
   const res = method === 'GET' ? http.get(base + path, params) : http.post(base + path, body, params);
   record(res, tags);
   keepSecureCookies(res, ctx.jar, base);
@@ -91,6 +88,24 @@ export function storeBaseFor(path) {
 // A page or an endpoint of the store, as the browser asks for it.
 export function storeGet(ctx, path, flow, kind) {
   return send('GET', storeBaseFor(path), storeHost, ctx, path, flow, kind, null, { Accept: 'text/html,application/xhtml+xml,application/json' });
+}
+
+// GET requests the browser sends at once (the [flow, path] pairs, all of the kind given), in one http.batch of k6, each with its own
+// tags as storeGet has them. Returns the answers in the order of the pairs.
+export function storeGetAll(ctx, requests, kind) {
+  const calls = requests.map(([flow, path]) => {
+    const headers = { 'CF-Connecting-IP': ctx.ip, Accept: 'text/html,application/xhtml+xml,application/json' };
+    if (storeHost !== '') {
+      headers.Host = storeHost;
+    }
+    return ['GET', storeBaseFor(path) + path, null, { headers, jar: ctx.jar, tags: { ...tagsOf(ctx, flow, kind), name: flow }, timeout: '60s' }];
+  });
+  const responses = http.batch(calls);
+  responses.forEach((res, i) => {
+    record(res, tagsOf(ctx, requests[i][0], kind));
+    keepSecureCookies(res, ctx.jar, storeBaseFor(requests[i][1]));
+  });
+  return responses;
 }
 
 // A write of the BFF of the store: JSON with the Origin of the store (it refuses any other).
