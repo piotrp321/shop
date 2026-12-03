@@ -17,6 +17,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRedirectRepo
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresCategoryTreeLock;
+use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
 use App\Shared\Domain\BoundedCount;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
@@ -107,6 +108,28 @@ final class CategoryTreePersistenceTest extends KernelTestCase
             $other->executeStatement('DELETE FROM catalog_category WHERE id = ?', [$id]);
             $other->close();
         }
+    }
+
+    /**
+     * Every listing of the store reads the whole tree (pg-top on the server: the most frequent statement of the API),
+     * so the read hydrates no records; a record the identity map already holds is refreshed, as a command of the tree
+     * reads under its lock.
+     */
+    public function testAllHydratesNoRecordsAndRefreshesTheRecordsTheIdentityMapHolds(): void
+    {
+        [$sport] = $this->sportTree();
+        $this->entityManager->clear();
+
+        self::assertCount(4, $this->categories->all());
+        self::assertSame([], $this->entityManager->getUnitOfWork()->getIdentityMap()[CategoryRecord::class] ?? []);
+
+        $this->categories->get($sport->id());
+        $this->connection->executeStatement("UPDATE catalog_category SET name = 'Sporty', version = 5 WHERE id = ?", [$sport->id()->toString()]);
+        $this->categories->all();
+
+        $held = $this->categories->get($sport->id());
+        self::assertSame('Sporty', $held->name()->value());
+        self::assertSame(5, $held->version());
     }
 
     public function testARemovedCategoryTakesItsRedirectsWithIt(): void
