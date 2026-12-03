@@ -32,9 +32,17 @@ Sortowanie listingu rozstrzyga remis nazwy (i ceny) parą `id_hi`, `id_lo` zamia
   rozstrzyganie remisu we wszystkich sortach dla identyfikatorów różniących się bitem znaku obu połówek.
 - Koszt: `id_hi` i `id_lo` po 81 MB doc values (bez indeksu odwróconego, poza `_source`), `id` zostaje (618 MB, potrzebne
   do wyszukiwania po id i list panelu); indeks +1,6%.
-- Wdrożenie wymaga przebudowy indeksu (zmienia się `definition_hash`, `DOCUMENT_VERSION` bez zmian). Do przebudowy
-  listing działa na starym indeksie bez rozstrzygania remisów (`unmapped_type`), a zapisy pojedyncze do starego indeksu
-  (`dynamic: strict`) trafiają do `failed`.
+- Wdrożenie wymaga przebudowy indeksu (zmienia się `definition_hash`, `DOCUMENT_VERSION` bez zmian). Do przepięcia
+  aliasu stary indeks sortuje bez nowych pól (`unmapped_type: long`), a remis rozstrzyga numer dokumentu: 1 shard,
+  0 replik i brak zapisów (`dynamic: strict` odrzuca każdy nowy dokument, który trafia do `failed`; zapis w trakcie
+  przebudowy trafia do nowego indeksu przez alias przebudowy), więc kolejność jest stała między stronami, a remisy
+  zmieniają kolejność raz przy wdrożeniu i raz przy przepięciu.
+- `id` jako czwarty klucz (ta sama kolejność na starym indeksie co na nowym) sprawdzony na `exp-k1` w wersji
+  z naturalnymi segmentami (105), przebiegi naprzemiennie, host spokojny (21:45–21:50), wyniki identyczne. Kosztuje we
+  wszystkich parach: sekwencyjnie CPU 9,21–9,93 s → 9,98–10,49 s (+5%), czas 4,39–4,52 s → 5,00–5,06 s (+13%);
+  8 naraz CPU 17,33–17,35 s → 19,19–19,53 s (+11…+13%). Lucene kopiuje wartość każdego klucza sortu dla każdego
+  kandydata do kolejki wyników, nie tylko przy remisie, a kopia keyword to odczyt doc values i kopia bajtów. Zjadłby
+  większość zysku klucza liczbowego, więc nie jest wdrożony.
 
 ## 1, 2 i 4 shardy na tym samym węźle (niewdrożone)
 
@@ -91,6 +99,18 @@ spokojnym hoście niżej:
 - Powtórki identycznych stron w czasie życia request cache są droższe: strona wyników od etapu 1 nie trafia do request
   cache (`request_cache: false`), a jej wynik przed zmianami tam trafiał. Etap 2 zmniejsza ten koszt o 7–8%. Kompromis
   i jego uzasadnienie (wyparcie faset z cache przez strony, popularne listingi po crawlu 2× szybsze): raport etapu 1.
+- Ten przebieg wysyła powtórki prosto do Elasticsearcha, z pominięciem Varnisha, więc +37% to górna granica, nie koszt
+  ruchu sklepu. Bilans przy cache sklepu (z konfiguracji, bez osobnego pomiaru):
+  - Varnish trzyma odpowiedź listy 60 s (`public, max-age=60`, tagi `catalog` i `product-<id>`), a odczyty list Next
+    (`/c/` bez cache Next, `/` i `/szukaj` z ISR 4 s) idą przez niego. Ta sama strona trafia do Elasticsearcha tylko
+    przy chybieniu Varnisha: pierwsze żądanie adresu, wygaśnięcie po 60 s albo purge.
+  - Purge wywołuje zmiana produktu (ceny, stanu, treści), a ta sama zmiana po odświeżeniu indeksu (1 s) unieważnia
+    cały request cache shardu. Przy ruchu z zapisami (zamówienia zmieniają stany) strona w request cache prawie nigdy
+    nie trafia; trafia tylko w sklepie bez zapisów, najwyżej raz na adres na 60 s.
+  - Fasety, które zostały w request cache, są wspólne dla stron, sortów i kolejności filtrów tej samej listy, czyli
+    dla różnych adresów Varnisha, więc trafiają mimo niego. Zysk etapu 1 dotyczy ruchu, który Varnish przepuszcza:
+    zimne zapytania −15…−18% CPU, popularne listingi po crawlu −54%.
+  - Bilans dodatni: strona poza request cache zostaje.
 - Odpowiedzi wszystkich 249 żądań każdego przebiegu: 200.
 
 ## Zasoby
