@@ -61,6 +61,33 @@ function chunkKeys() {
   return sample(keys, Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)));
 }
 
+// The pool of the pages of the store (the slugs of /p/<slug> and the phrases of the search). Unlike the products of the cart and
+// the checkout it needs no details and no stock, only the sitemap, so it can be big and wide: DISCOVER_PAGE_PRODUCTS slugs (5000;
+// 0: only the products of readProducts) taken equally from up to PAGE_CHUNKS chunks chosen at random from all the chunks of the
+// API, not from the few of DISCOVER_CHUNKS. A small pool would be served from the caches (ISR, Varnish, Elasticsearch) after
+// the first visits and make the results better than a visitor of a big catalog gets.
+const PAGE_CHUNKS = 50;
+const PAGE_PHRASES = 2000; // the phrases made of the slugs; every one is kept in every virtual user, so they are limited
+
+function readPageSlugs() {
+  const wanted = Math.max(0, number('DISCOVER_PAGE_PRODUCTS', 5000));
+  if (wanted === 0) {
+    return [];
+  }
+  const keys = sample(apiGet('/api/v1/sitemap/product-chunks').chunks.map((chunk) => chunk.key), PAGE_CHUNKS);
+  const perChunk = Math.ceil(wanted / keys.length);
+  const slugs = [];
+  for (const key of keys) {
+    slugs.push(...sample(apiGet(`/api/v1/sitemap/products?chunk=${encodeURIComponent(key)}`).items.map((item) => item.slug), perChunk));
+  }
+  return slugs.slice(0, wanted);
+}
+
+// Phrases of the search from the slugs (words of 4 letters or more, without diacritics; the analysis of the index folds them).
+function phrasesOfSlugs(slugs) {
+  return sample(phrasesOf(slugs.map((slug) => slug.replace(/-/g, ' '))), PAGE_PHRASES);
+}
+
 // The products of the chunks: DISCOVER_PRODUCTS of them in all (the share of every chunk is equal), chosen at random from
 // the slugs of the chunks, and for each its id, name and variants from the API (the sitemap gives only the slug).
 function readProducts(keys) {
@@ -122,7 +149,7 @@ function readFacets(categories) {
 // the filters of the search and the variants that can be bought now. The products come from a few random chunks of the
 // sitemap (the whole catalog is never listed), the phrases from their names, the filters from the facets of a few
 // categories. The options of the run (the environment of k6): DISCOVER_CHUNKS (the keys of the chunks, separated with
-// commas, instead of the random ones), DISCOVER_CHUNK_COUNT (3), DISCOVER_PRODUCTS (60). Nothing is listed here by hand;
+// commas, instead of the random ones), DISCOVER_CHUNK_COUNT (3), DISCOVER_PRODUCTS (60), DISCOVER_PAGE_PRODUCTS (5000, the pool of the pages). Nothing is listed here by hand;
 // an empty catalog stops the run.
 export function discover() {
   const nodes = categoryNodes(apiGet('/api/v1/categories'));
@@ -162,18 +189,19 @@ export function discover() {
 
   const facets = readFacets(nodes);
 
+  const pageSlugs = readPageSlugs();
   const data = {
     categories,
     categoryIds: nodes.map((node) => node.id),
-    slugs: products.map((product) => product.slug),
-    phrases: phrasesOf(products.map((product) => product.name)),
+    slugs: pageSlugs.length > 0 ? pageSlugs : products.map((product) => product.slug),
+    phrases: [...new Set([...phrasesOf(products.map((product) => product.name)), ...phrasesOfSlugs(pageSlugs)])],
     options: facets.options,
     prices: priceWindows(facets.price),
     variants,
     providers,
-    counts: { categories: categories.length, chunks: keys.length, products: products.length, variants: variantCount, purchasable: variants.length },
+    counts: { categories: categories.length, chunks: keys.length, products: products.length, pageProducts: pageSlugs.length, variants: variantCount, purchasable: variants.length },
   };
-  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, ${data.counts.purchasable} purchasable variants, ${data.options.length} options, ${data.prices.length} price windows`);
+  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, ${data.slugs.length} slugs of the pages, ${data.phrases.length} search phrases, ${data.counts.purchasable} purchasable variants, ${data.options.length} options, ${data.prices.length} price windows`);
   for (const [what, list] of [['categories', data.categories], ['products', data.slugs], ['search phrases', data.phrases], ['purchasable variants', data.variants], ['payment providers', data.providers]]) {
     if (list.length === 0) {
       throw new Error(`setup: the API returned no ${what}; is the demo data loaded?`);

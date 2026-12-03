@@ -32,7 +32,7 @@ k6_runs_valid() {
 
 # The settings of load/shop.js and its libraries a run may give (its header); the stage sets the addresses, the token, the profile and
 # the result itself, and no variable of the process of the Job (PATH, K6_* and the like) is a setting.
-SHOP_SETTINGS="CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS FRESHNESS_POLL_MS \
+SHOP_SETTINGS="CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS FRESHNESS_POLL_MS \
 FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE SPIKE_AT WRITE_PRICE_SHARE \
 WRITE_VARIANTS"
 # The ramp between two parts of a profile in load/shop.js (RAMP_SECONDS): a step of the capacity is longer.
