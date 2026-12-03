@@ -15,8 +15,12 @@ beforeEach(() => {
   vi.mocked(getAuthDeps).mockResolvedValue(setup.deps);
 });
 
-const logout = (headers: Record<string, string> = {}) =>
+const logoutWithoutDefaultOrigin = (headers: Record<string, string>) =>
   route.POST(new NextRequest("http://0.0.0.0:3000/auth/logout", { method: "POST", headers }));
+
+/** A request from the store's own page (a form POST carries its `Origin`), unless the test sets another one. */
+const logout = (headers: Record<string, string> = {}) =>
+  logoutWithoutDefaultOrigin({ origin: testConfig.storeUrl, ...headers });
 
 const clearedCookie = (response: Response, name: string) =>
   response.headers.getSetCookie().find((c) => c.startsWith(`${name}=;`) && c.includes("Max-Age=0"));
@@ -90,34 +94,18 @@ describe("POST /auth/logout", () => {
     expect(clearedSessionCookie(response)).toBeDefined();
   });
 
-  it("allows a request without Origin and Sec-Fetch-Site (the session cookie is SameSite=Lax)", async () => {
-    const id = await setup.deps.sessions.create(sessionData());
-    const response = await logout({ cookie: signedSessionCookie(id) });
+  it.each([[{}], [{ "sec-fetch-site": "same-origin" }], [{ "sec-fetch-site": "none" }], [{ "sec-fetch-site": "cross-site" }]])(
+    "refuses a request without Origin (%j) and keeps the session",
+    async (headers) => {
+      const id = await setup.deps.sessions.create(sessionData());
+      const response = await logoutWithoutDefaultOrigin({ cookie: signedSessionCookie(id), ...headers });
 
-    expect(response.status).toBe(303);
-    expect(setup.sessions.has(id)).toBe(false);
-  });
-
-  it.each([["same-origin"], ["none"]])("allows a request without Origin and with Sec-Fetch-Site: %s", async (site) => {
-    const id = await setup.deps.sessions.create(sessionData());
-    const response = await logout({ cookie: signedSessionCookie(id), "sec-fetch-site": site });
-
-    expect(response.status).toBe(303);
-    expect(setup.sessions.has(id)).toBe(false);
-  });
-
-  it.each([
-    ["cross-site without Origin", { "sec-fetch-site": "cross-site" }],
-    ["same-site without Origin (another port of the same host, e.g. the admin panel)", { "sec-fetch-site": "same-site" }],
-    ["cross-site with the store's Origin", { "sec-fetch-site": "cross-site", origin: testConfig.storeUrl }],
-  ])("refuses a request that is %s", async (_name, headers) => {
-    const id = await setup.deps.sessions.create(sessionData());
-    const response = await logout({ cookie: signedSessionCookie(id), ...headers });
-
-    expect(response.status).toBe(403);
-    expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(setup.sessions.has(id)).toBe(true);
-  });
+      expect(response.status).toBe(403);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(setup.sessions.has(id)).toBe(true);
+      expect(response.headers.get("set-cookie")).toBeNull();
+    },
+  );
 
   it.each([["https://evil.com"], ["null"], ["http://localhost:3001"]])(
     "refuses a cross-origin request from %s and keeps the session",
