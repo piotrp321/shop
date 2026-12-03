@@ -64,11 +64,15 @@ services:
   # docs/features/product-page/spec.md, "Cache ISR"). A cache only: allkeys-lru evicts the least recently used entries when
   # it is full, and nothing is written to disk. Never the Redis above: its keys must not be evicted. The same arguments as
   # the chart (infra/k8s/charts/shop/values.yaml, redisCache), checked by infra/k8s/tests/test_workloads.py.
+  # No command before AUTH, with a password of its own (REDIS_CACHE_PASSWORD of .env.local), started like the Redis above.
   redis-cache:
     image: redis:8.10.3
-    command: ["redis-server", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru", "--save", "", "--appendonly", "no"]
+    command: ["sh", "-c", ": \"$${REDIS_CACHE_PASSWORD:?REDIS_CACHE_PASSWORD of .env.local is empty}\" && exec docker-entrypoint.sh redis-server --requirepass \"$$REDIS_CACHE_PASSWORD\" --maxmemory 256mb --maxmemory-policy allkeys-lru --save \"\" --appendonly no"]
+    env_file:
+      - path: ./.env.local
+        required: true
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_CACHE_PASSWORD\" redis-cli ping | grep -qx PONG"]
       interval: 5s
       start_interval: 1s
       start_period: 30s

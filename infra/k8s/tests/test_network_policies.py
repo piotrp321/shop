@@ -62,7 +62,7 @@ class NetworkPoliciesTest(unittest.TestCase):
             self.assertEqual(OTHERS[service], clients(policies("ci")[f"{service}-clients"]) - api, service)
 
     def test_the_cache_redis_takes_connections_only_from_the_store(self):
-        # The ISR cache of the store (templates/redis-cache.yaml) has no password and no client of the api image.
+        # The ISR cache of the store (templates/redis-cache.yaml) has no client of the api image.
         for case in CASES:
             policy = policies(case)["redis-cache-clients"]
             self.assertEqual({"app.kubernetes.io/name": "redis-cache", "app.kubernetes.io/instance": "shop"},

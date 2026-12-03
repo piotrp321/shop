@@ -59,7 +59,7 @@ export function bounded(name, call) {
 
 /**
  * The handlers of the cache: the cache Redis in the production server, none during the build (it has no Redis), in
- * `next dev` and without REDIS_CACHE_URL (logged); no handler means every read is a miss and nothing is kept. The client
+ * `next dev` and without REDIS_CACHE_URL or REDIS_CACHE_PASSWORD (logged); no handler means every read is a miss and nothing is kept. The client
  * fails fast while the connection is down (no queue of commands) and reconnects in the background; the start does not
  * wait for it. The keys carry the build (`store:<buildId>:`): a page refers to the chunks of its build, so a new build never
  * serves the pages of the one before; those are evicted or expire.
@@ -73,9 +73,17 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
     console.error("REDIS_CACHE_URL is not set: the store renders every page without the shared cache.");
     return [];
   }
+  // The cache Redis takes no command before AUTH (security audit 2026-12-02): its own password, never the one of the
+  // Redis of the sessions, given apart from the address.
+  const password = env.REDIS_CACHE_PASSWORD;
+  if (!password) {
+    console.error("REDIS_CACHE_PASSWORD is not set: the store renders every page without the shared cache.");
+    return [];
+  }
   if (!buildId) console.error("The server gives no build id: the cache keys of every build are the same, so a new build may serve the pages of the one before.");
   const client = createClient({
     url,
+    password,
     disableOfflineQueue: true,
     commandsQueueMaxLength: CACHE_QUEUE_MAX_LENGTH,
     socket: { connectTimeout: CACHE_TIMEOUT_MS, reconnectStrategy: (retries) => Math.min(100 * 2 ** retries, 2000) },
