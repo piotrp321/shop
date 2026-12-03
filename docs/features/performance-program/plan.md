@@ -225,6 +225,8 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
 | B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
 | B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --load-orders` i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
+| B22 | `nominal` sklepu: węzeł ok. 85% CPU, oba pody `store` nasycone, strony p50 ok. 9 s; odczyty osobno do 60 it/s i checkout osobno w normie | `perf-control-run-worf-2026-12-03.md` | koszt listingu ok. 100 ms CPU (sklep ok. 40, ES ok. 50, API ok. 8); W10 na 8 vCPU wymaga ok. 50 ms; decyzja właściciela: cache HTML listingów, koszt faset ES, koszt renderu albo zasoby |
+| B23 | W13 na `server` trwa ok. 2 h i czyta ok. 365 GB z dysku (zapytanie ostatniego ruchu wariantu) | jw. | zakres sprawdzenia ruchów do wariantów zmienionych w pomiarze |
 
 Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:
 merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
