@@ -330,8 +330,8 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
 - Sortowanie: `relevance` → `_score`, potem `name.sort`, `id`; `name` → `name.sort`, `id`; `price_asc`/`price_desc` →
   `from_gross` (brakujące na końcu), potem `name.sort`, `id`. Remis rozstrzyga para `id_hi`, `id_lo` (ta sama kolejność
-  co `id`, a porównanie liczb zamiast tekstu skraca głębokie strony; raport
-  `docs/reports/es-listing-optimizations-2026-12-03.md`). Indeks poprzedniej definicji (bez tych pól) do przebudowy
+  co `id`, a porównanie liczb zamiast tekstu jest tańsze; raport
+  `docs/reports/es-listing-stage-2-2026-12-03.md`). Indeks poprzedniej definicji (bez tych pól) do przebudowy
   obsługuje listing bez rozstrzygania remisów (`unmapped_type: long`), więc kolejność produktów o tej samej nazwie
   i cenie nie jest wtedy stabilna między stronami.
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
@@ -822,7 +822,8 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   (każdy shard oddaje wszystkie kubełki). Dokładność tracą ścieżka przepełnienia, której `terms` o rozmiarze 10 i 30 oddają
   z każdego shardu tylko `shard_size` kubełków (przybliżenie liczb i wyboru osi i wartości), oraz kolejność „Trafność”,
   która zależy od statystyk słów każdego shardu. Do tego shardy na jednym węźle kosztowały w etapie A 1,6–1,75 razy
-  więcej CPU niż jeden. Przejście worf.pl z 4 shardów na 1 może więc zmienić kolejność wyników frazy; liczby trafień
+  więcej CPU niż jeden, a na modelu R (10 mln, 83 listingi) 2 i 4 shardy kosztowały 8–14% i 17–29% więcej CPU bez
+  wyższej przepustowości przy 8 żądaniach naraz (`docs/reports/es-listing-stage-2-2026-12-03.md`). Przejście worf.pl z 4 shardów na 1 może więc zmienić kolejność wyników frazy; liczby trafień
   i fasety się nie zmieniają.
 - Powrót do wielu shardów to nowa decyzja właściciela, nie zmiana wartości. Jej warunki: więcej niż jeden węzeł
   Elasticsearch i zmierzona potrzeba równoległości ponad równoległe przeszukiwanie segmentów jednego shardu; wtedy
