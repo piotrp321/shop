@@ -92,13 +92,15 @@ final class PromotionsEndpointTest extends WebTestCase
 
     public function testAPromotionFromNowStartsAtTheNextSecond(): void
     {
+        $before = new \DateTimeImmutable();
         $promotion = $this->send('POST', '/api/v1/admin/promotions', [...$this->body([$this->pricedVariant(5999)]), 'startsAt' => null]);
+        $after = new \DateTimeImmutable();
 
         self::assertResponseStatusCodeSame(201);
         self::assertIsString($promotion['startsAt']);
         $startsAt = new \DateTimeImmutable($promotion['startsAt']);
-        self::assertGreaterThan(new \DateTimeImmutable(), $startsAt);
-        self::assertLessThanOrEqual(new \DateTimeImmutable('+2 seconds'), $startsAt);
+        self::assertGreaterThan($before, $startsAt);
+        self::assertLessThanOrEqual($after->modify('+1 second'), $startsAt);
     }
 
     /**
