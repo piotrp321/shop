@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Cart\Infrastructure\Persistence\Doctrine;
 
-use App\Cart\Application\Port\ExpiredCarts;
+use App\Cart\Application\Command\PurgeExpiredCarts;
+use App\Cart\Application\Port\Clock;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 use Doctrine\DBAL\Types\Types;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Deletes a batch with one statement on the connection, in the transaction of command.bus. The lines go with their
- * carts (ON DELETE CASCADE).
+ * Removes at most a batch of carts with an expiry time before the clock's now, the earliest first, with one statement
+ * on the connection in the transaction of command.bus, and returns how many it removed. The lines go with their carts
+ * (ON DELETE CASCADE).
  *
  * The ids are chosen by expires_at (an index range scan) and locked with FOR UPDATE SKIP LOCKED: commands that change
  * a cart lock its row first and may renew expires_at (touch), so a cart one of them holds is skipped, not waited
@@ -21,7 +24,8 @@ use Doctrine\DBAL\Types\Types;
  * (READ COMMITTED) and left out; the outer condition repeats expires_at as a guard that a renewed cart is never
  * deleted.
  */
-final readonly class DbalExpiredCarts implements ExpiredCarts
+#[AsMessageHandler(bus: 'command.bus')]
+final readonly class PurgeExpiredCartsHandler
 {
     private const string SQL = <<<'SQL'
         WITH batch AS MATERIALIZED (
@@ -30,15 +34,17 @@ final readonly class DbalExpiredCarts implements ExpiredCarts
         DELETE FROM cart_cart c USING batch WHERE c.id = batch.id AND c.expires_at < :now
         SQL;
 
-    public function __construct(private Connection $connection)
-    {
+    public function __construct(
+        private Connection $connection,
+        private Clock $clock,
+    ) {
     }
 
-    public function purgeBatch(\DateTimeImmutable $now, int $limit): int
+    public function __invoke(PurgeExpiredCarts $command): int
     {
         $removed = $this->connection->executeStatement(
             self::SQL,
-            ['now' => $now, 'limit' => $limit],
+            ['now' => $this->clock->now(), 'limit' => $command->batchSize],
             ['now' => Types::DATETIMETZ_IMMUTABLE, 'limit' => ParameterType::INTEGER],
         );
         \assert(\is_int($removed));
