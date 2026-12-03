@@ -445,7 +445,8 @@ when it is empty.
 {{- /*
 SENTRY_* of one application (dict "root" "app": api, store or admin): the DSN of the application (values sentry.dsn.<app>), the
 environment (sentry.environment, when set), the release (image.tag, the revision of the images) and the sample rate of the traces
-(sentry.tracesSampleRate), nothing when the DSN is empty: without a DSN the SDK of the application stays off.
+(sentry.tracesSampleRate, only above 0: the SDK of the store reads the variable itself and with any number, 0 too, sets
+up the tracing of every request), nothing when the DSN is empty: without a DSN the SDK of the application stays off.
 */ -}}
 {{- define "shop.sentryEnv" -}}
 {{- $dsn := get .root.Values.sentry.dsn .app }}
@@ -458,8 +459,10 @@ environment (sentry.environment, when set), the release (image.tag, the revision
 {{- end }}
 - name: SENTRY_RELEASE
   value: {{ required "image.tag (the revision) is required" .root.Values.image.tag | quote }}
+{{- if gt (float64 .root.Values.sentry.tracesSampleRate) 0.0 }}
 - name: SENTRY_TRACES_SAMPLE_RATE
   value: {{ .root.Values.sentry.tracesSampleRate | quote }}
+{{- end }}
 {{- end }}
 {{- end }}
 

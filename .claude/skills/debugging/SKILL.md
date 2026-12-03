@@ -55,7 +55,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   i `make -C infra/k8s failed HOST=…` (do 200 najstarszych wiadomości z błędem). Dłuższa historia logów: Grafana Cloud,
   Explore, np. `namespace="shop"`: logi podów wszystkich przestrzeni poza Mailpitem i zdarzenia klastra
   (`infra/k8s/argocd/apps/monitoring.yaml`, `podLogsViaKubernetesApi`; runbook `infra/k8s/README.md`, 9., krok 5).
-  Błędy i trace'y: Sentry, środowisko `demo`, trace'y próbkowane 0,1 (`infra/k8s/environments/prod/values.yaml`,
+  Błędy i trace'y: Sentry, środowisko `demo`, trace'y domyślnie wyłączone, włączane na diagnozę `sentry.tracesSampleRate` > 0 (`infra/k8s/environments/prod/values.yaml`,
   `sentry`), wydanie równe rewizji obrazu; zdarzenie ma tag `correlation_id`, a 4xx nie trafiają tam wcale. Dostęp do
   Sentry i Grafana Cloud ma właściciel: poproś go o dane albo korzystaj tylko z dostępu do odczytu, który ci dał.
   Postępowanie przy alertach: runbook, 7. i 9.
