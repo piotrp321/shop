@@ -829,17 +829,12 @@ Zakazane (brak reguły, Deptrac zgłasza błąd): `Catalog_*`, `Pricing_*`, `Inv
 - `store-ux-cart.spec.ts`: „Usuń” zaraz po wpisaniu ilości (mysz przy 1280 px, dotyk przy 375 px, bez opóźnienia
   i ze zmianą ilości wstrzymaną w przeglądarce na 3 s): usunięta jest wskazana pozycja, wpisana ilość zostaje zapisana,
   wychodzi jedna zmiana i jedno usunięcie na próbę, a po odświeżeniu serwer ma to samo; powrót do koszyka linkiem
-  nagłówka, zanim akcje opuszczonej strony się skończą, pokazuje koszyk po nich; ponowienie wczytania po 500 `GET /api/cart`
-  z odpowiedzią wstrzymaną (przycisk z fokusem i `aria-disabled`, drugi Enter i Spacja bez żądania, region z tekstem
-  wczytywania bez komunikatu błędu, sukces: fokus na „Koszyk”, ponowny błąd: fokus na przycisku, fokus przeniesiony w trakcie
-  zostaje); usunięcie klawiaturą jednej z kilku pozycji (fokus na „Usuń” następnej, po ostatniej na poprzedniej),
-  jedynej (fokus na „Twój koszyk jest pusty”) i z wstrzymanym DELETE (fokus na przycisku, przeniesiony zostaje); ten sam
-  podłączony węzeł regionu przez wczytywanie, treść i pusty koszyk; tekst usunięcia bez przewijania poziomego przy 320
+  nagłówka, zanim akcje opuszczonej strony się skończą, pokazuje koszyk po nich; tekst usunięcia bez przewijania poziomego przy 320
   i 375 px; „Przejdź do kasy” przy zmianie ilości wstrzymanej w przeglądarce (kliknięcie przy 1280 px, dotyk przy 375 px,
   Tab i Enter: adres zostaje `/cart`, link z `aria-disabled` i fokusem, tekst regionu, wpis w innym polu, „Usuń” i druga
   aktywacja bez skutku, po zwolnieniu kasa z zapisaną ilością i kwotą z serwera jako nawigacja w sklepie (znacznik na `window` zostaje), jedna zmiana; zamówienie gościa złożone
   z tej kasy ma tę ilość), zmiana ilości zatwierdzona w koszyku, gdy nawigacja do kasy po oczekiwaniu jest wstrzymana
-  (kasa czyta koszyk po jej odpowiedzi, pokazuje i zamawia nową ilość, koszyk po zamówieniu jest pusty), przejście linkiem nagłówka w trakcie oczekiwania (adres zostaje, serwer ma zmiany), fokus z linku na „Twój koszyk jest pusty” po 404 zmiany pozycji usuniętej w innej karcie oraz tekst
+  (kasa czyta koszyk po jej odpowiedzi, pokazuje i zamawia nową ilość, koszyk po zamówieniu jest pusty), przejście linkiem nagłówka w trakcie oczekiwania (adres zostaje, serwer ma zmiany), oraz tekst
   regionu i komunikat po błędzie 500 bez przewijania poziomego przy 320 i 375 px.
 - `cart-merge.spec.ts` (wybór pierwszego dostępnego wariantu, gdy kafelek ma wybór): Jan loguje się, opróżnia swój koszyk w UI, dodaje B i wylogowuje się; jako gość dodaje A i B;
   po zalogowaniu licznik pokazuje 3, ciasteczko `store_cart` znika, a koszyk ma A × 1 i B × 2; drugi kontekst
