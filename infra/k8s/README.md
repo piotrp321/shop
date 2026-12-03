@@ -536,11 +536,27 @@ stanu domyślnego.
    konta z oczekującym `CONFIGURE_TOTP`, które wymusza konfigurację w każdym trybie. Przy `required` odmawia bez zmian
    (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP konfiguruje
    je przy następnym logowaniu.
-3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
-   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
-   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
-   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
-   w oknie prywatnym pokazuje logowanie Access (6.).
+3. Cloudflare Access (**zgoda użytkownika**, która nazywa operację i host): `make -C infra/k8s access ON=0` dopisuje do
+   aplikacji Access hosta `admin.<domena>` politykę `shop-access-bypass` (akcja Bypass, include Everyone): panel otwiera się
+   bez logowania Access, logowanie w Keycloaku zostaje. Pyta o słowo `tak`. `make -C infra/k8s access ON=1` usuwa tę
+   politykę. Aplikacja i jej pozostałe polityki zostają bez zmian, a ponowne uruchomienie przy tym samym stanie niczego nie
+   zmienia. Cel kończy się wierszem `access: off` albo `access: on`; domenę bierze z `global.domain`
+   w `environments/prod/values.yaml` (inna: `DOMAIN=<domena>`). Po `ON=1` sprawdź, że `https://admin.<domena>/` w oknie
+   prywatnym pokazuje logowanie Access (6.).
+   Token API (**użytkownik**, raz): Cloudflare → My Profile → API Tokens → Create Token → Custom token, uprawnienie
+   Account / Access: Apps and Policies / Edit, zasób: konto sklepu. Token i identyfikator konta (Account ID ze strony
+   przeglądu domeny) trafiają do pliku `~/.config/shop/cloudflare.env` (inny: `CLOUDFLARE_ENV_FILE`), poza repo, z prawami
+   tylko dla właściciela (`chmod 600`):
+
+   ```
+   CLOUDFLARE_API_TOKEN=<token>
+   CLOUDFLARE_ACCOUNT_ID=<identyfikator konta>
+   ```
+
+   Cel czyta plik jako dane i podaje token tylko w nagłówku żądań do API (przez standardowe wejście kontenera), nigdy
+   w linii poleceń ani w wyjściu. Wariant awaryjny, ręcznie (**użytkownik**): Cloudflare Zero Trust → Access →
+   Applications → aplikacja `admin.<domena>` → Policies: dodanie polityki z akcją Bypass i include Everyone, a przy
+   włączeniu jej usunięcie.
 4. Sesje testowe (**agent** albo **użytkownik**, ten, kto się logował): powrót do `required` nie kończy sesji zalogowanych
    bez kodu. Po wdrożeniu powrotu każdą z nich kończy „Wyloguj” w panelu (kończy też sesję SSO Keycloaka), a w skryptach
    i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min

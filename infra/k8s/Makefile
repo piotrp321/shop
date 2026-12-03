@@ -1,4 +1,4 @@
-.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: access closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -129,6 +129,15 @@ create-admin:
 # TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
 otp-remove:
 	sh scripts/otp-remove.sh "$(LOGIN)"
+
+# Cloudflare Access in front of the panel off and on, the Access application of admin.<domain> kept: make -C infra/k8s access ON=0|1
+# [DOMAIN=<domain>]. ON=0 says what it will do, asks for the word tak and adds the policy shop-access-bypass (Bypass, Everyone);
+# ON=1 removes it. An existing (ON=0) or missing (ON=1) policy is no change; prints access: off or access: on. The API token
+# and the account id come from CLOUDFLARE_ENV_FILE (default ~/.config/shop/cloudflare.env: CLOUDFLARE_API_TOKEN,
+# CLOUDFLARE_ACCOUNT_ID), never in a command line or the output. DOMAIN: default global.domain of environments/prod/values.yaml.
+# Exit codes: 0 done; 1 not confirmed or a failure; 2 bad arguments or a missing file or variable.
+access:
+	sh scripts/access.sh "$(ON)" "$(DOMAIN)"
 
 # Restores a snapshot of the backups (docs/features/deploy-ops/spec.md, O4): make -C infra/k8s restore SNAPSHOT=<id> [PRE_RESTORE=skip].
 # SNAPSHOT is an identifier from make backups (never latest). Refuses without changes when a Job of the namespace is active, Argo CD

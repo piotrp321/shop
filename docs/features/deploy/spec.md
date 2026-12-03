@@ -113,7 +113,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
   `customerAccounts` (rejestracja w realmie `shop` i link logowania w sklepie), `orderMail` (`brevo` albo `mailpit`).
   Zmiana to commit z wartością, który przechodzi zwykły pipeline (build z cache, smoke, a na życzenie wdrożenie); kod i obrazy się
-  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook).
+  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook); na czas testów i pomiarów wyłącza go
+  i przywraca `make -C infra/k8s access ON=0|1` (polityka Bypass dla wszystkich w aplikacji Access panelu).
 - **D11. Joby wersji nazwane sumą kontrolną** rewizji i konfiguracji Joba (`<job>-<hash>`): nowa rewizja albo zmiana
   wartości dotyczących Joba daje nowy Job, a ten sam stan nie uruchamia go ponownie. Bez `ttlSecondsAfterFinished`.
   Ponowienie nieudanego Joba bez nowej rewizji: cel `make -C infra/k8s rerun JOB=<nazwa>` (runbook).
@@ -125,7 +126,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | Host | Usługa | Dostęp |
 |---|---|---|
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
-| `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili) |
+| `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili); na czas testów i pomiarów wyłączany polityką Bypass `make -C infra/k8s access ON=0` (`infra/k8s/README.md`, 7.) |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
 | `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
