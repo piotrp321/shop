@@ -2,8 +2,9 @@ import { type Browser, type BrowserContext, expect, type Locator, type Page, typ
 import { decideAtSimulator, expectSimulatorPage, WEBHOOK_TIMEOUT_MS } from "../support/payment";
 import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, tileNamed } from "../support/shop";
 
-// Confirmation page of an unpaid order (STORE-UX-FIXES, S6): "Sprawdź ponownie" keeps its focus, the sentences of the
-// payment status are in one persistent region. Every order of this file reserves 1 unit of the product below
+// Confirmation page of an unpaid order: no horizontal scrolling at 320 and 375 px, and the status region staying one node
+// when the order is paid at the simulator while the page is open. Focus and retries of "Sprawdź ponownie" are asserted in
+// apps/store/src/checkout/PaymentConfirmation.test.tsx. Every order of this file reserves 1 unit of the product below
 // (fixtures/stock.yaml) and is never paid, except the one of the region test, which pays at the simulator.
 const PRODUCT = "Buty trailowe Norvane Hala 500";
 const READ_FAILED = "Nie udało się sprawdzić statusu płatności.";
@@ -37,7 +38,6 @@ async function placeUnpaidOrder(browser: Browser): Promise<UnpaidOrder> {
 }
 
 const checkButton = (page: Page): Locator => page.getByRole("button", { name: "Sprawdź ponownie" });
-const heading = (page: Page): Locator => page.getByRole("heading", { level: 1 });
 const region = (page: Page): Locator => page.getByTestId("payment-status");
 
 /**
@@ -72,85 +72,12 @@ async function holdReads(page: Page, answer: (route: Route) => Promise<void>) {
   return { requests, release };
 }
 
-/** The real answer of the API, with the changes of `change` (a real order cannot be paid in the middle of a read). */
-const realAnswerWith = (change: Record<string, unknown>) => async (route: Route) => {
-  const response = await route.fetch();
-  await route.fulfill({ response, json: { ...(await response.json()), ...change } });
-};
-
 test.describe("the confirmation page of an unpaid order", () => {
   let order: UnpaidOrder;
 
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(120_000);
     order = await placeUnpaidOrder(browser);
-  });
-
-  test("keeps the focus on „Sprawdź ponownie” while the read runs, and ignores a second Enter", async ({ browser }) => {
-    const page = await openWithWindowClosed(browser, order);
-    const reads = await holdReads(page, async (route) => route.continue());
-    await checkButton(page).focus();
-    await page.keyboard.press("Enter");
-
-    await expect(checkButton(page)).toHaveAttribute("aria-disabled", "true");
-    await expect(checkButton(page)).toBeFocused();
-    await page.keyboard.press("Enter");
-    await page.waitForTimeout(300);
-    expect(reads.requests).toHaveLength(1);
-
-    reads.release();
-    // The order is still unpaid, so the button stays and keeps the focus.
-    await expect(checkButton(page)).not.toHaveAttribute("aria-disabled", "true");
-    await expect(checkButton(page)).toBeFocused();
-    await page.context().close();
-  });
-
-  test("puts the focus on the heading when the answer takes the button away", async ({ browser }) => {
-    const page = await openWithWindowClosed(browser, order);
-    const reads = await holdReads(
-      page,
-      realAnswerWith({ orderStatus: "paid", canStartPayment: false, latestPayment: { provider: "demo-transfer", status: "succeeded", resumeUrl: null } }),
-    );
-    await checkButton(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(checkButton(page)).toBeFocused();
-
-    reads.release();
-    await expect(region(page)).toContainText("Płatność przyjęta.");
-    await expect(checkButton(page)).toHaveCount(0);
-    await expect(heading(page)).toBeFocused();
-    await page.context().close();
-  });
-
-  test("keeps the button, the focus and says so in an alert when the read fails with 500", async ({ browser }) => {
-    const page = await openWithWindowClosed(browser, order);
-    const reads = await holdReads(page, (route) => route.fulfill({ status: 500, json: { title: "Błąd" } }));
-    await checkButton(page).focus();
-    await page.keyboard.press("Enter");
-    await expect(checkButton(page)).toBeFocused();
-
-    reads.release();
-    await expect(page.getByRole("alert").filter({ hasText: READ_FAILED })).toBeVisible();
-    await expect(checkButton(page)).toBeFocused();
-    await expect(checkButton(page)).not.toHaveAttribute("aria-disabled", "true");
-    await page.context().close();
-  });
-
-  test("leaves the focus where the customer moved it while the read ran", async ({ browser }) => {
-    const page = await openWithWindowClosed(browser, order);
-    const reads = await holdReads(
-      page,
-      realAnswerWith({ orderStatus: "paid", canStartPayment: false, latestPayment: { provider: "demo-transfer", status: "succeeded", resumeUrl: null } }),
-    );
-    await checkButton(page).focus();
-    await page.keyboard.press("Enter");
-    const shop = page.getByRole("link", { name: "Wróć do sklepu" });
-    await shop.focus();
-
-    reads.release();
-    await expect(region(page)).toContainText("Płatność przyjęta.");
-    await expect(shop).toBeFocused();
-    await page.context().close();
   });
 
   for (const width of [320, 375]) {
