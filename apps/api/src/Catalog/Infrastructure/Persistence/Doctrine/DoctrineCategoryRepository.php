@@ -16,6 +16,7 @@ use App\Catalog\Domain\Category\CategorySlugTaken;
 use App\Catalog\Infrastructure\Persistence\Doctrine\Record\CategoryRecord;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Query;
 
 /**
  * Categories through their records, by the general rule. Two exceptions (apps/api/CLAUDE.md): the whole tree is read
@@ -80,10 +81,16 @@ final readonly class DoctrineCategoryRepository implements CategoryRepository
             'SELECT id, parent_id, name, slug, path, position, version FROM catalog_category ORDER BY path',
         );
 
-        foreach ($this->entityManager->getUnitOfWork()->getIdentityMap()[CategoryRecord::class] ?? [] as $record) {
-            if ($record instanceof CategoryRecord) {
-                $this->entityManager->refresh($record);
-            }
+        $held = array_keys($this->entityManager->getUnitOfWork()->getIdentityMap()[CategoryRecord::class] ?? []);
+        if ([] !== $held) {
+            $this->entityManager->createQueryBuilder()
+                ->select('c')
+                ->from(CategoryRecord::class, 'c')
+                ->where('c.id IN (:held)')
+                ->setParameter('held', $held)
+                ->getQuery()
+                ->setHint(Query::HINT_REFRESH, true)
+                ->getResult();
         }
 
         return array_map(
