@@ -20,7 +20,7 @@ const NO_CATEGORIES: MenuCategory[] = [];
 function Branch({ category, subtree, level, onNavigate }: { category: MenuDepartment; subtree: MenuCategory[]; level: number; onNavigate: () => void }) {
   return (
     <li className={level === 1 ? "border-b border-border py-1 last:border-b-0" : undefined}>
-      <Link href={categoryHref(category.path)} onClick={onNavigate} className={level === 1 ? `${linkClass} font-semibold` : linkClass}>
+      <Link href={categoryHref(category.path)} prefetch={false} onClick={onNavigate} className={level === 1 ? `${linkClass} font-semibold` : linkClass}>
         {category.name}
       </Link>
       {subtree.length > 0 && (
@@ -63,14 +63,14 @@ function PanelsStatus({ panels, onRetry }: { panels: Panels; onRetry: () => void
 function MegaColumn({ category, onNavigate }: { category: MenuCategory; onNavigate: () => void }) {
   return (
     <li>
-      <Link href={categoryHref(category.path)} onClick={onNavigate} className="mb-1.5 inline-block py-1 text-lg font-semibold underline-offset-4 hover:underline">
+      <Link href={categoryHref(category.path)} prefetch={false} onClick={onNavigate} className="mb-1.5 inline-block py-1 text-lg font-semibold underline-offset-4 hover:underline">
         {category.name}
       </Link>
       {category.children.length > 0 && (
         <ul>
           {category.children.map((child) => (
             <li key={child.id}>
-              <Link href={categoryHref(child.path)} onClick={onNavigate} className="inline-block py-1.5 text-ui underline-offset-4 hover:underline">
+              <Link href={categoryHref(child.path)} prefetch={false} onClick={onNavigate} className="inline-block py-1.5 text-ui underline-offset-4 hover:underline">
                 {child.name}
               </Link>
             </li>
@@ -223,6 +223,7 @@ export function MegaMenu({ departments }: { departments: MenuDepartment[] }) {
                   <div className="mx-auto max-w-content px-gutter">
                     <Link
                       href={categoryHref(department.path)}
+                      prefetch={false}
                       onClick={closeAll}
                       className="mb-5 inline-flex items-center gap-2 py-1 font-semibold text-link underline-offset-4 hover:underline"
                     >

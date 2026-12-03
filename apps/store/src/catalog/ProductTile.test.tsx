@@ -50,6 +50,14 @@ describe("ProductTile", () => {
       expect(links[0].className).toContain("after:absolute");
     });
 
+    it.each([
+      ["a photo", product.image],
+      ["no photo", null],
+    ])("hides the photo from screen readers with %s, so the tile is announced by the link with the name", (_, image) => {
+      render(<ProductTile product={{ ...product, image }} offer={makeOffer(1)} sizes={SIZES} />);
+      expect(screen.queryByRole("img")).toBeNull();
+    });
+
     it("links a tile without a photo and without an offer too", () => {
       render(<ProductTile product={{ ...product, image: null }} sizes={SIZES} />);
       expect(screen.getByRole("link", { name: product.name }).getAttribute("href")).toBe("/p/produkt-1");

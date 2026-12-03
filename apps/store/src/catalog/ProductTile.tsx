@@ -41,7 +41,10 @@ export function ProductTile({
           the same link for the pointer, while the keyboard and screen readers meet it once. No prefetch: a listing
           would otherwise ask the server for every product page in view. */}
       <div className="relative">
-        <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("rounded-md", unavailable && "opacity-60 grayscale")} />
+        {/* The photo (or its placeholder) repeats the name for a screen reader, which meets the tile by the link. */}
+        <div aria-hidden="true">
+          <ProductPhoto image={product.image} sizes={sizes} priority={priority} className={cn("rounded-md", unavailable && "opacity-60 grayscale")} />
+        </div>
         <Heading className="pt-3 text-ui leading-snug font-medium lg:text-base">
           <Link href={href} prefetch={false} className="underline-offset-4 after:absolute after:inset-0 hover:underline">
             {product.name}

@@ -11,11 +11,11 @@ export function InvalidFilter({ exit }: { exit?: { href: string; label: string }
       <div className="flex flex-col items-start gap-2">
         <h1 className="mb-3 text-4xl font-semibold tracking-tight lg:text-6xl">Nieprawidłowy filtr</h1>
         {exit !== undefined && (
-          <Link href={exit.href} className="inline-block py-1.5 text-ui underline underline-offset-4">
+          <Link href={exit.href} prefetch={false} className="inline-block py-1.5 text-ui underline underline-offset-4">
             {exit.label}
           </Link>
         )}
-        <Link href="/" className="inline-block py-1.5 text-ui underline underline-offset-4">
+        <Link href="/" prefetch={false} className="inline-block py-1.5 text-ui underline underline-offset-4">
           Zobacz cały katalog
         </Link>
       </div>
