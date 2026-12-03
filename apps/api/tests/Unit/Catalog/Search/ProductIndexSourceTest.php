@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ProductIndexDefinition;
 use App\Catalog\Infrastructure\Search\ProductNameOrder;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -51,6 +52,49 @@ final class ProductIndexSourceTest extends TestCase
         self::assertSame(1_764_417_296_123_456, $source['updated_at']);
         self::assertFalse($source['has_images']);
         self::assertSame(7, $source['product_version']);
+    }
+
+    public function testTheTwoNumbersOfTheIdSortInTheOrderOfTheIdsAndTellEveryIdApart(): void
+    {
+        // The sign bit of each half, the bytes in the middle, a difference only in the last byte, the extremes.
+        $ids = [
+            'ffffffff-ffff-ffff-ffff-ffffffffffff', '80000000-0000-0000-0000-000000000000', '7fffffff-ffff-ffff-ffff-ffffffffffff',
+            '0198a1f0-0000-7000-8000-000000000001', '0198a1f0-0000-7000-8000-000000000000', '0198a1f0-0000-7000-7fff-ffffffffffff',
+            '0198a1f0-0000-7001-0000-000000000000', '00000000-0000-0000-0000-000000000000', '00000000-0000-0000-ffff-ffffffffffff',
+        ];
+        $keys = [];
+        foreach ($ids as $id) {
+            $source = ProductIndexDefinition::source(self::document(id: $id));
+            self::assertIsInt($source['id_hi']);
+            self::assertIsInt($source['id_lo']);
+            $keys[$id] = [$source['id_hi'], $source['id_lo']];
+        }
+
+        $byId = $ids;
+        sort($byId, \SORT_STRING);
+        uasort($keys, static fn (array $a, array $b): int => $a <=> $b);
+        self::assertSame($byId, array_keys($keys));
+        self::assertCount(\count($ids), array_unique(array_map(static fn (array $key): string => $key[0].':'.$key[1], $keys)));
+    }
+
+    #[TestWith(['p1'])]
+    #[TestWith(['0198A1F0-0000-7000-8000-000000000001'])]
+    #[TestWith(['0198a1f0-0000-7000-8000-00000000000g'])]
+    #[TestWith(['0198a1f0000070008000000000000001'])]
+    public function testADocumentWhoseIdIsNotALowercaseUuidIsRefused(string $id): void
+    {
+        $this->expectException(SearchIndexError::class);
+
+        ProductIndexDefinition::source(self::document(id: $id));
+    }
+
+    public function testTheNumbersOfTheIdAreMappedForTheSortOnlyAndNotKeptInTheSource(): void
+    {
+        $mapping = new ProductIndexDefinition(0)->body()['mappings'];
+
+        self::assertSame(['type' => 'long', 'index' => false], self::at($mapping, 'properties', 'id_hi'));
+        self::assertSame(['type' => 'long', 'index' => false], self::at($mapping, 'properties', 'id_lo'));
+        self::assertSame(['name_order', 'id_hi', 'id_lo'], self::at($mapping, '_source', 'excludes'));
     }
 
     public function testAProductWithAnImageHasImages(): void
@@ -201,10 +245,10 @@ final class ProductIndexSourceTest extends TestCase
      * @param list<VariantDocument>|null           $variants
      * @param array{key: string, alt: string}|null $mainImage
      */
-    private static function document(?array $variants = null, ?int $fromGross = 19_900, ProductStatus $status = ProductStatus::Published, ?array $mainImage = null): ProductDocument
+    private static function document(?array $variants = null, ?int $fromGross = 19_900, ProductStatus $status = ProductStatus::Published, ?array $mainImage = null, string $id = self::ID): ProductDocument
     {
         return new ProductDocument(
-            id: self::ID,
+            id: $id,
             version: 1_762_400_000_123_456,
             name: 'Kurtka puchowa',
             slug: 'kurtka-puchowa',

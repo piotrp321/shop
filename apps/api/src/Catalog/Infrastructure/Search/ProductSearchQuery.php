@@ -625,11 +625,15 @@ final readonly class ProductSearchQuery
      */
     private static function sort(ProductSort $sort): array
     {
+        // Ties break by the id in the order of its text, compared as two numbers (id_hi, id_lo): cheaper than the text.
+        // An index of the previous definition has no such fields: until its rebuild the listing works, ties unbroken.
+        $byName = [['name.sort' => 'asc'], ['id_hi' => ['order' => 'asc', 'unmapped_type' => 'long']], ['id_lo' => ['order' => 'asc', 'unmapped_type' => 'long']]];
+
         return match ($sort) {
-            ProductSort::Relevance => [['_score' => 'desc'], ['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::Name => [['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ['name.sort' => 'asc'], ['id' => 'asc']],
+            ProductSort::Relevance => [['_score' => 'desc'], ...$byName],
+            ProductSort::Name => $byName,
+            ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ...$byName],
+            ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ...$byName],
         };
     }
 

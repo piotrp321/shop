@@ -139,6 +139,7 @@ final readonly class ProductIndexDefinition
 
         return [
             'id' => $document->id,
+            ...self::idOrder($document->id),
             'version' => $document->version,
             'name' => $document->name,
             'slug' => $document->slug,
@@ -238,6 +239,25 @@ final readonly class ProductIndexDefinition
     }
 
     /**
+     * The 16 bytes of the id as two longs whose order is the order of the ids: each half with its sign bit flipped, as
+     * Elasticsearch compares longs with a sign. The tie-break of the listing sort compares them instead of the text of
+     * the id (spec search, "Zapytanie").
+     *
+     * @return array{id_hi: int, id_lo: int}
+     */
+    private static function idOrder(string $id): array
+    {
+        // Lowercase only: the order of the numbers is the order of the text of the id, which the database keeps lowercase.
+        if (1 !== preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/D', $id)) {
+            throw new SearchIndexError('A search document needs the id of a product as a lowercase UUID.');
+        }
+        [, $high, $low] = unpack('J2', (string) hex2bin(str_replace('-', '', $id))) ?: throw new SearchIndexError('A search document needs the id of a product as a lowercase UUID.');
+        \assert(\is_int($high) && \is_int($low));
+
+        return ['id_hi' => $high ^ \PHP_INT_MIN, 'id_lo' => $low ^ \PHP_INT_MIN];
+    }
+
+    /**
      * @phpstan-assert-if-true list<string> $value
      */
     private static function isStringList(mixed $value): bool
@@ -297,10 +317,14 @@ final readonly class ProductIndexDefinition
 
         return [
             'dynamic' => 'strict',
-            // The sort reads the doc values of name_order; not kept in the _source, which every hit of the store carries.
-            '_source' => ['excludes' => ['name_order']],
+            // The sorts read the doc values of name_order, id_hi and id_lo; not kept in the _source, which every hit of
+            // the store carries.
+            '_source' => ['excludes' => ['name_order', 'id_hi', 'id_lo']],
             'properties' => [
                 'id' => $keyword,
+                // The id as two numbers in its order ({@see idOrder()}): the tie-break of the listing sort, never searched.
+                'id_hi' => ['type' => 'long', 'index' => false],
+                'id_lo' => ['type' => 'long', 'index' => false],
                 'version' => ['type' => 'long'],
                 'name' => [
                     'type' => 'text',
