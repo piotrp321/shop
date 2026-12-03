@@ -104,6 +104,7 @@ final class ListingRequestTest extends TestCase
 
         [$searches] = $http->multiSearches();
         $page = array_shift($searches);
+        self::assertNotNull($page);
         self::assertFalse($page['track_total_hits']);
         $counting = array_values(array_filter($searches, static fn (array $search): bool => true === $search['track_total_hits'] && $search['query'] === $page['query']));
         self::assertCount(1, $counting);
