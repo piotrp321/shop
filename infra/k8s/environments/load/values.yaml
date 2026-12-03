@@ -60,8 +60,8 @@ resources:
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
-  # The CPU of the one store (500m) is split between them: store-checkout 100m, and 200m for each of the two replicas of store (store.replicas),
-  # so that the two take what the one took; the CPU of the node has no room for more in the deployment of wave 1.
+  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load; store-checkout waits
+  # for the API (0.15-0.2 of a core in the run of the checkout alone, 2026-12-03).
   store: { requests: { cpu: 500m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 100m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }

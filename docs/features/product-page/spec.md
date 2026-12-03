@@ -357,7 +357,7 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   (`docs/features/small-fixes/spec.md`, D4: 2 GiB w `prod`) zostaje zabezpieczeniem dysku węzła.
 - **Pamięć podu sklepu.** Cache nie zajmuje sterty procesu sklepu; pamięć podu to renderowania w toku, ograniczone
   liczbą równoległych żądań. Request i limit `store` w `prod` zostają (768 MiB i 1 GiB na replikę), a CPU sklepu
-  katalogu jest podzielony na dwie repliki po 200m (`environments/prod/values.yaml`).
+  katalogu to dwie repliki po 500m (`environments/prod/values.yaml`).
 - **Tagi cache Next.** Nazwy tagów cache Next tworzy wyłącznie `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny
   przyjmowany przez `tags` w `createApiClient`): `catalog` zostaje `catalog`, a tag produktu z API (`product-<id>`
   albo `product-slug-<slug>`) dostaje nazwę `product-bucket-<4 cyfry szesnastkowe>`, czyli pierwsze 16 bitów SHA-256
