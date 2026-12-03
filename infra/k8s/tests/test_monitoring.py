@@ -675,10 +675,12 @@ REDIS_SERIES = {"up": 1, "redis_up": 1, "redis_blocked_clients": 1, "redis_comma
                 "redis_memory_max_bytes": 1, "redis_memory_used_bytes": 1, "redis_rejected_connections_total": 1}
 API_SERIES = {"up": 1, "caddy_http_request_duration_seconds_count": CODES_METHODS_HANDLERS,
               "caddy_http_request_duration_seconds_sum": CODES_METHODS_HANDLERS, "caddy_http_requests_in_flight": 2,
-              "frankenphp_busy_threads": 1, "frankenphp_queue_depth": 1, "frankenphp_total_threads": 1}
+              "frankenphp_busy_threads": 1, "frankenphp_queue_depth": 1, "frankenphp_total_threads": 1,
+              # the worker mode: one worker script (public/index.php)
+              "frankenphp_busy_workers": 1, "frankenphp_worker_queue_depth": 1, "frankenphp_worker_crashes": 1}
 RABBITMQ_LABELS = {"__name__", "job", "instance", "vhost", "queue"}
 REDIS_LABELS = {"__name__", "job", "instance", "db"}
-API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method"}
+API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method", "worker"}
 # flow, kind, step and action are the tags of load/shop.js (a fixed list of names, the step of the profile, the refused write).
 K6_LABELS = {"__name__", "testid", "scenario", "name", "method", "status", "expected_response", "reason", "profile", "flow", "kind", "step", "action"}
 # The names of the labels that the series may have, and the ones that must never be among them: the text of a query, the address of a
