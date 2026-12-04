@@ -175,7 +175,38 @@ final class OrderVerifyTest extends KernelTestCase
         }
         $this->connection()->executeStatement('DELETE FROM ordering_order WHERE id = ?', [$id]);
 
-        $this->assertViolation('has 5000 orders of the generator, the table has 4999');
+        $this->assertViolation('has 5000 orders of the generator, 4999 of them exist');
+    }
+
+    public function testAnOrderPastTheRangeOfTheGeneratorIsNoViolationByItsOrigin(): void
+    {
+        $this->allSteps();
+        $this->loadOrder(email: 'jan.kowalski@example.com');
+        $this->loadOrder(owner: 'customer');
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
+    public function testACustomerOrderPastTheRangeIsNotCheckedAgainstTheGeneratedAccounts(): void
+    {
+        $this->allSteps();
+        $number = $this->loadOrder(owner: 'customer');
+        $this->connection()->executeStatement("UPDATE ordering_order SET customer_id = '6b4f0a52-4a3c-4d8e-9a7e-2f1f0c3e5d11' WHERE number = ?", [$number]);
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
+    public function testAnOrderPastTheRangeStillHasItsTotalsChecked(): void
+    {
+        $this->allSteps();
+        $number = $this->loadOrder();
+        $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = ?', [$number]);
+
+        $this->assertViolation('The lines of an order less its discount and with its delivery are not its total: '.$number);
     }
 
     public function testItListsAnOrderWhoseHistoryDoesNotEndWithItsStatus(): void
@@ -226,49 +257,22 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The history of an order does not end with its status: '.$number.'; 1 in all.');
     }
 
-    public function testAnOrderOfTheLoadScenarioIsOutsideTheCountOfTheProfileWithLoadOrders(): void
+    public function testEveryOrderPastTheRangeHasTheUnitPricesOfItsLinesChecked(): void
     {
         $this->allSteps();
-        $this->loadOrder();
+        // --orders 1000000: one order in ten by its index is in the sample, and the range of the generator ends at the index 999999.
+        $inRange = $this->loadOrder(remainder: 3);
+        $pastRange = $this->loadOrder(index: 1_000_003);
+        foreach ([$inRange, $pastRange] as $number) {
+            $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 100 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
+        }
 
-        $this->assertViolation('has 5000 orders of the generator, the table has 5001');
-        $tester = $this->verify(['--load-orders' => true]);
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('orders of the load scenario: 1 (cancelled 1)', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
-    }
+        $display = preg_replace('/\s+/', ' ', $this->verify(['--orders' => 1_000_000])->getDisplay()) ?? '';
 
-    /**
-     * @return iterable<string, array{string, string}> a guest order that is not of the load scenario: the email and the owner
-     */
-    public static function ordersOutsideTheLoadScenario(): iterable
-    {
-        yield 'another guest of example.com' => ['jan.kowalski@example.com', 'guest'];
-        yield 'the prefix not at the start' => ['x-load-1@example.com', 'guest'];
-        yield 'another domain' => ['load-1-1-1-1@example.net', 'guest'];
-        yield 'a customer with the address of the scenario' => ['load-1-1-1-1@example.com', 'customer'];
-    }
-
-    #[DataProvider('ordersOutsideTheLoadScenario')]
-    public function testAnOrderOutsideTheLoadScenarioStillCountsWithTheProfile(string $email, string $owner): void
-    {
-        $this->allSteps();
-        $this->loadOrder(email: $email, owner: $owner);
-
-        $this->assertViolation('has 5000 orders of the generator, the table has 5001', ['--load-orders' => true]);
-    }
-
-    public function testEveryOrderOfTheLoadScenarioHasTheUnitPricesOfItsLinesChecked(): void
-    {
-        $this->allSteps();
-        // --orders 1000000: one order in ten by its index is in the sample (the counts then differ, which is not what is looked at).
-        $number = $this->loadOrder(remainder: 3);
-        $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 100 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
-
-        self::assertStringNotContainsString('is not the effective price', $this->verify(['--orders' => 1_000_000])->getDisplay());
-        self::assertStringContainsString(
-            'is not the effective price of its variant at the placement: '.$number,
-            preg_replace('/\s+/', ' ', $this->verify(['--orders' => 1_000_000, '--load-orders' => true])->getDisplay()) ?? '',
-        );
+        self::assertStringContainsString('is not the effective price of its variant at the placement: '.$pastRange, $display);
+        // The other checks (totals) name the changed order too: only the message of the line prices tells the two apart.
+        $prices = substr($display, (int) strpos($display, 'is not the effective price'));
+        self::assertStringNotContainsString($inRange, $prices);
     }
 
     public function testAnOrderOfTheLoadScenarioStillNewAfterTheWaitIsAViolation(): void
@@ -278,7 +282,7 @@ final class OrderVerifyTest extends KernelTestCase
         $this->connection()->executeStatement("UPDATE ordering_order SET status = 'new', cancelled_at = NULL, cancellation_reason = NULL WHERE number = ?", [$number]);
         $this->connection()->executeStatement('DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND position > 0', [$number]);
 
-        $this->assertViolation('1 orders of the load scenario are still new after 0 s', ['--load-orders' => true, '--wait-load-orders' => 0]);
+        $this->assertViolation('1 orders of the load scenario are still new after 0 s', ['--wait-load-orders' => 0]);
     }
 
     public function testWaitingForTheLoadScenarioEndsAtOnceWhenNoOrderOfItIsNew(): void
@@ -287,9 +291,10 @@ final class OrderVerifyTest extends KernelTestCase
         $this->loadOrder();
 
         $started = microtime(true);
-        $tester = $this->verify(['--load-orders' => true, '--wait-load-orders' => 60]);
+        $tester = $this->verify(['--wait-load-orders' => 60]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('orders of the load scenario: 1 (cancelled 1)', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
         self::assertLessThan(30, microtime(true) - $started);
     }
 
@@ -298,8 +303,7 @@ final class OrderVerifyTest extends KernelTestCase
      */
     public static function refusedWaits(): iterable
     {
-        yield 'without --load-orders' => [['--wait-load-orders' => 10], '--wait-load-orders needs --load-orders'];
-        yield 'a negative time' => [['--load-orders' => true, '--wait-load-orders' => -1], '--wait-load-orders must be 0 or more seconds'];
+        yield 'a negative time' => [['--wait-load-orders' => -1], '--wait-load-orders must be 0 or more seconds'];
     }
 
     /**
@@ -333,14 +337,14 @@ final class OrderVerifyTest extends KernelTestCase
     /**
      * A copy of an unpaid cancelled order of the generator of that owner (a guest or a customer) as an order of the load
      * scenario (or another one: the email), with its lines and history, under a new number after the last one; `remainder` picks the number by its index
-     * modulo 10 (the sample of the line prices with --orders 1000000). Returns the number.
+     * modulo 10 (the sample of the line prices with --orders 1000000) or `index` picks it outright (its index from the first number). Returns the number.
      */
-    private function loadOrder(string $email = 'load-1-1-1-1@example.com', string $owner = 'guest', ?int $remainder = null): string
+    private function loadOrder(string $email = 'load-1-1-1-1@example.com', string $owner = 'guest', ?int $remainder = null, ?int $index = null): string
     {
         $connection = $this->connection();
         $source = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE paid_at IS NULL AND status = 'cancelled' AND discount_code IS NULL AND owner_type = ? ORDER BY number LIMIT 1", [$owner]));
         $last = $this->text($connection->fetchOne('SELECT number FROM ordering_order ORDER BY CAST(substr(number, 3) AS bigint) DESC LIMIT 1'));
-        $index = (int) substr($last, 2) + 1;
+        $index = null === $index ? (int) substr($last, 2) + 1 : OrderNumber::FIRST + $index;
         while (null !== $remainder && ($index - OrderNumber::FIRST) % 10 !== $remainder) {
             ++$index;
         }

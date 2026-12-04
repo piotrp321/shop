@@ -286,7 +286,7 @@ Zakres: `infra/k8s`, `docs/adr`, `CLAUDE.md`, `docs/vision.md`, `docs/features/d
   17 minutach bez sukcesu i przy braku metryki przez 30 minut; `NodeDiskFull` milczy przy 85% i krótkim skoku;
   `WorkloadNotReady` odpala przy niedostępnej replice i przy zniknięciu workloadu, milczy przy niedostępności krótszej niż
   10 min, przy workloadzie zeskalowanym do zera i przy ciszy całego klastra.
-  Sklep zamknięty na czas generowania danych (`make -C infra/k8s generate`, NetworkPolicy `shop-closed`) nie odpala
+  Sklep zamknięty (`make -C infra/k8s close`, NetworkPolicy `shop-closed`) nie odpala
   `WorkloadNotReady`: pody działają i są gotowe, a reguła odcina tylko ruch z Traefika (hosty odpowiadają 502); przepuszcza też Alloy z `monitoring` na TCP portów jego celów
   (5432, 9200, 6379, 15692 i 9180: metryki okna generatora, reindeksu i pomiaru programu PERF). Strażnik
   Joba generatora zatrzymuje generator przy 32 GB wolnego, tuż przed progiem `NodeDiskFull` (85% zajętego miejsca), więc

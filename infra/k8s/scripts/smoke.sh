@@ -5,10 +5,11 @@
 #   smoke.sh                       the whole test
 #   SMOKE_BREAK=migration smoke.sh the api image gets a migration that fails: the test must fail
 #   SMOKE_BREAK=image smoke.sh     the store image is unable to start: the test must fail
-#   SMOKE_BREAK=demo-data smoke.sh the CronJob demo-data gets a profile the generator refuses: in the last phase, after all the
-#                                  others passed, make generate with it must end with 1 and leave the shop closed (502, the Job
-#                                  demo-data-run failed), make open must refuse, and make generate PROFILE=seed must open the shop
-#                                  on the seed; then the test fails on purpose (exit 1, the message says the break behaved as expected)
+#   SMOKE_BREAK=demo-data smoke.sh the CronJob demo-data gets a floor of the free space no node has: in the last phase, after all the
+#                                  others passed, make generate must end with 1 (the Job demo-data-run failed) and leave the shop
+#                                  open, make close must close it, make generate PROFILE=seed must end with 0 and leave it closed,
+#                                  and make open must open it on the seed; then the test fails on purpose (exit 1, the message says
+#                                  the break behaved as expected)
 #   SMOKE_BUILD=0 smoke.sh         use the images shop-smoke-<cluster>/<app>:r1 that are already there
 #   SMOKE_VALUES=<file> smoke.sh   install r1 with the images values file of the deployment (scripts/images-values.sh: the
 #                                  revision and the digests) instead of the local images: the cluster pulls
@@ -47,10 +48,10 @@
 # generator through make generate PROFILE=small (docs/features/demo-scale/spec.md): it
 # waits until every StatefulSet and Deployment is rolled out and no Job runs (the upgrade before it ends on a failed job, with
 # Elasticsearch still on its way to the new image), and runs scripts/generate.sh (it prints the free space of the node) with the word tak
-# (without a file of the photo pool and without Argo CD, as in deploy.yml; generate runs make open after the Job) while requests go
-# through the ingress without a pause (smoke/traffic.py): they must get 200 before the closing, none while the shop is closed (Z1,
-# Z2) and 200 again after the opening; then the Jobs demo-data-run and load must have completed, the numbers be those of the seed and
-# of the profile, and the rule shop-closed be gone. The generator deletes the data of every module and generates its own, so it comes
+# (without a file of the photo pool and without Argo CD, as in deploy.yml; generate neither closes nor opens the shop) while requests go
+# through the ingress without a pause (smoke/traffic.py): they must all get 200; then the Job demo-data-run must have completed, the
+# numbers be those of the seed and of the profile, and the rule shop-closed be absent; make close and make open must then close and
+# open the shop on their own. The generator deletes the data of every module and generates its own, so it comes
 # after every phase that reads the seed, the backups and the restore (they count products and orders) and nothing runs on the data
 # after it. The time of the phase is printed. The peak memory and disk of the cluster are printed at the end. The cluster is deleted
 # on every exit (success, error, interrupt).
@@ -67,7 +68,7 @@ set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 # shellcheck source=tools.sh
 . "$here/tools.sh"
-# active_jobs: the Jobs that run, counted as make generate counts them (the phase of the generator waits for them).
+# active_jobs: the Jobs that run (the phase of the generator waits for them).
 # shellcheck source=shop-closed.sh
 . "$here/shop-closed.sh"
 
@@ -1330,9 +1331,9 @@ job_has() {
   job_states | awk -v name="$1" -v want="$2" '$1 ~ name { all++; for (i = 2; i <= NF; i++) if ($i == want) n++ } END { exit !(all == 1 && n == 1) }'
 }
 
-# not_settled: what make generate refuses to start on (scripts/generate.sh, step 1), one line each: a StatefulSet in its rollout, a
-# Deployment that is not rolled out, a Job that runs (active_jobs of shop-closed.sh, as make generate counts them). A failed read is a
-# line too: it must never pass for a settled cluster.
+# not_settled: what the phase waits for before it starts make generate (the generator replaces the data under a calm cluster; make
+# generate itself looks at nothing but its own Job), one line each: a StatefulSet in its rollout, a Deployment that is not rolled out, a
+# Job that runs (active_jobs of shop-closed.sh). A failed read is a line too: it must never pass for a settled cluster.
 not_settled() {
   statefulsets_in_rollout
   deployments="$(kc get deployments -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.metadata.generation}{" "}{.status.observedGeneration}{" "}{.spec.replicas}{" "}{.status.readyReplicas}{" "}{.status.updatedReplicas}{"\n"}{end}')" || {
@@ -1370,18 +1371,15 @@ wait_settled() {
 }
 
 # ingress_code <host> <path>: the HTTP status of one request through the ingress (Traefik on its node port, from a container on the
-# Docker network of the cluster, as the probe of make generate asks); 000 when there is no answer.
+# Docker network of the cluster, as the probe of make open and make close asks); 000 when there is no answer.
 ingress_code() {
   docker run --rm --network "$KUBE_NETWORK" "$CURL_IMAGE" -sS -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $1" \
     "http://$node:$traefik_port$2" 2>/dev/null || true
 }
 
 # check_shop <closed|open> <when>: closed is the rule shop-closed there and 502 for the API and the store through the ingress, open
-# no rule and 200 for both. Either way make generate and make open have ended, so their lock demo-data-lock is gone.
+# no rule and 200 for both.
 check_shop() {
-  lock_left="$(kc get configmap demo-data-lock --ignore-not-found -o name)"
-  [ -z "$lock_left" ] ||
-    { echo "smoke: $2: the ConfigMap demo-data-lock is still there (make generate and make open release it on every exit)" >&2; return 1; }
   rule="$(kc get networkpolicy shop-closed --ignore-not-found -o name)"
   if [ "$1" = closed ]; then
     want=502
@@ -1408,33 +1406,20 @@ check_counts() {
 # mark <name>: a marker for the client of the traffic (smoke/traffic.py run), the file mark-<name> in its directory.
 mark() { : > "$generate_dir/traffic/mark-$1"; }
 
-# run_demo <name> <script> [<PROFILE>]: scripts/<script> (generate.sh or open.sh) as make generate and make open run it: the script
-# itself (the guard of AO is a step of the target in the Makefile, not of the script, so the smoke test also runs from a run of AO),
-# with the word tak on its standard input (open.sh reads none), the kubeconfig of the test cluster, the node port of Traefik with the
-# hosts of the API and of the store for its probe, and no file of the photo pool (DEMO_PHOTOS_ENV_FILE names one that is not there;
-# the CronJob of the profile ci reads no Secret of the pool, as in CI and in deploy.yml). The cluster has no Argo CD. The output goes
-# to the log of the test; the lines that end the closing of generate, the checks of open and the opening of open become the markers
-# closed, checks and open of the traffic. demo_status: the exit code.
+# run_demo <name> <script> [<PROFILE>]: scripts/<script> (generate.sh, close.sh or open.sh) as make generate, make close and make open
+# run it: the script itself (the guard of AO is a step of the target in the Makefile, not of the script, so the smoke test also runs
+# from a run of AO), with the word tak on its standard input (close.sh and open.sh read none), the kubeconfig of the test cluster, the
+# node port of Traefik with the hosts of the API and of the store for the probe of close.sh and open.sh, and no file of the photo pool
+# (DEMO_PHOTOS_ENV_FILE names one that is not there; the CronJob of the profile ci reads no Secret of the pool, as in CI and in
+# deploy.yml). The cluster has no Argo CD. The output goes to the log of the test. demo_status: the exit code.
 run_demo() {
-  rm -f "$generate_dir/$1.status"
-  {
-    demo_exit=0
-    # GENERATE_VERIFY=true: the images of this cluster are tagged by test revisions, not by commits; the generator tests of a
-    # commit are not what this test checks.
-    printf 'tak\n' | PROFILE="${3:-}" KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" \
-      GENERATE_PROBE_URL="http://$node:$traefik_port/ http://$node:$traefik_port/" GENERATE_PROBE_HOST="api.localhost localhost" \
-      DEMO_PHOTOS_ENV_FILE="$generate_dir/no-photo-pool.env" GENERATE_POLL="${SMOKE_POLL:-5}" GENERATE_PROBE_POLL=2 \
-      GENERATE_VERIFY=true sh "$here/$2" 2>&1 || demo_exit=$?
-    echo "$demo_exit" > "$generate_dir/$1.status"
-  } | while IFS= read -r line; do
-    printf '%s\n' "$line"
-    case "$line" in
-      "generate: the shop is closed: "*) mark closed ;;
-      "open: "*" products and "*" orders; the sizes:") mark checks ;;
-      "open: the shop is open: "*) mark open ;;
-    esac
-  done
-  demo_status="$(cat "$generate_dir/$1.status" 2>/dev/null || echo unknown)"
+  echo "smoke: $1: sh scripts/$2 ${3:+PROFILE=$3}"
+  demo_exit=0
+  printf 'tak\n' | PROFILE="${3:-}" KUBE_DIR="$KUBE_DIR" KUBE_NETWORK="$KUBE_NETWORK" KUBE_NAMESPACE="$namespace" \
+    GENERATE_PROBE_URL="http://$node:$traefik_port/ http://$node:$traefik_port/" GENERATE_PROBE_HOST="api.localhost localhost" \
+    DEMO_PHOTOS_ENV_FILE="$generate_dir/no-photo-pool.env" GENERATE_POLL="${SMOKE_POLL:-5}" GENERATE_PROBE_POLL=2 \
+    sh "$here/$2" 2>&1 || demo_exit=$?
+  demo_status="$demo_exit"
 }
 
 # traffic_start: the client of the traffic (smoke/traffic.py run) in a container on the Docker network of the cluster: GET /health of
@@ -1449,47 +1434,51 @@ traffic_start() {
   traffic_pid=$!
 }
 
-# traffic_stop: the marker stop; the client ends with its first 200 after the marker open (at most a minute later) and is waited for.
+# traffic_stop: the marker stop; the client ends with it and is waited for.
 traffic_stop() {
   mark stop
   wait "$traffic_pid" || true
   traffic_pid=""
 }
 
-# SMOKE_BREAK=demo-data: the CronJob gives the generator a profile it refuses, so make generate with that profile must end with 1 and
-# leave the shop closed (the rule, 502 through the ingress) with the Job demo-data-run failed; make open must then refuse and leave it
-# closed; make generate PROFILE=seed must end with 0 and open the shop on the seed (no rule, 200, the products of the seed and the one
-# order of the checkout of the Job load). The test then fails on purpose, as it does with every SMOKE_BREAK (exit 1; the last message
-# says that the break behaved as expected).
+# SMOKE_BREAK=demo-data: the CronJob gets a floor of the free space no node has, so the Job stops itself (Failed) and make generate must end
+# with 1, say that the shop is unchanged and leave it open (no rule, 200 through the ingress) with the Job demo-data-run failed; make close must
+# then close it and make generate PROFILE=seed must replace the Failed Job, end with 0 and leave the shop closed as it was; make open
+# opens it on the seed (no rule, 200, the products of the seed). The test then fails on purpose, as it does with every SMOKE_BREAK
+# (exit 1; the last message says that the break behaved as expected).
 check_generate_break() {
   run_demo broken generate.sh "$generate_profile"
   [ "$demo_status" = 1 ] || { echo "smoke: SMOKE_BREAK=demo-data: make generate PROFILE=$generate_profile ended with $demo_status, not 1" >&2; return 1; }
-  check_shop closed "SMOKE_BREAK=demo-data: after the failed make generate"
+  check_shop open "SMOKE_BREAK=demo-data: after the failed make generate"
   job_has '^demo-data-run$' Failed || { echo "smoke: SMOKE_BREAK=demo-data: after the failed make generate the Job demo-data-run is not Failed: $(job_states | awk '$1 == "demo-data-run"')" >&2; return 1; }
-  echo "ok: make generate with a profile the generator refuses ended with 1: the Job demo-data-run failed, the shop is closed (502 for the API and the store through the ingress, the rule shop-closed)"
+  echo "ok: make generate whose Job stops itself ended with 1: the Job demo-data-run failed, the shop is as it was (open: 200 for the API and the store through the ingress, no rule)"
 
-  run_demo refused open.sh
-  [ "$demo_status" != 0 ] || { echo "smoke: SMOKE_BREAK=demo-data: make open ended with 0 after the failed make generate, it must refuse" >&2; return 1; }
-  check_shop closed "SMOKE_BREAK=demo-data: after make open refused"
-  echo "ok: make open refused (exit $demo_status) and the shop stays closed"
+  run_demo closed close.sh
+  [ "$demo_status" = 0 ] || { echo "smoke: SMOKE_BREAK=demo-data: make close ended with $demo_status, not 0 (its output is above)" >&2; return 1; }
+  check_shop closed "SMOKE_BREAK=demo-data: after make close"
+  echo "ok: make close ended with 0 after the failed make generate: the shop is closed"
 
   run_demo seed generate.sh seed
   [ "$demo_status" = 0 ] || { echo "smoke: SMOKE_BREAK=demo-data: make generate PROFILE=seed ended with $demo_status, not 0 (its output is above)" >&2; return 1; }
-  check_shop open "SMOKE_BREAK=demo-data: after make generate PROFILE=seed"
-  check_counts "${products_at_backup:-}" 1 "SMOKE_BREAK=demo-data: after make generate PROFILE=seed (the products of the seed and the order of the Job load)"
-  echo "ok: make generate PROFILE=seed ended with 0: the shop is open (200 for the API and the store through the ingress, no rule), $products products of the seed and the order of the Job load"
+  check_shop closed "SMOKE_BREAK=demo-data: after make generate PROFILE=seed (it leaves the shop as it was)"
+  job_has '^demo-data-run$' Complete || { echo "smoke: SMOKE_BREAK=demo-data: after make generate PROFILE=seed the Job demo-data-run is not Complete: $(job_states | awk '$1 == "demo-data-run"')" >&2; return 1; }
+
+  run_demo opened open.sh
+  [ "$demo_status" = 0 ] || { echo "smoke: SMOKE_BREAK=demo-data: make open ended with $demo_status, not 0 (its output is above)" >&2; return 1; }
+  check_shop open "SMOKE_BREAK=demo-data: after make open"
+  check_counts "${products_at_backup:-}" 0 "SMOKE_BREAK=demo-data: after make generate PROFILE=seed (the products of the seed, no order)"
+  echo "ok: make generate PROFILE=seed ended with 0 and left the shop closed, make open opened it (200 for the API and the store through the ingress, no rule), $products products of the seed"
   echo "smoke: the generator phase took $(( $(date +%s) - generate_started )) s"
-  echo "smoke: SMOKE_BREAK=demo-data: make generate failed and left the shop closed, make open refused, and make generate PROFILE=seed opened it on the seed, as expected; the test fails on purpose" >&2
+  echo "smoke: SMOKE_BREAK=demo-data: make generate failed and left the shop as it was, make close and make open worked on their own, and make generate PROFILE=seed ran on the closed shop, as expected; the test fails on purpose" >&2
   return 1
 }
 
-# The demo data generator: make generate PROFILE=small (run_demo; it runs make open after its Job) on the cluster without Argo CD and
-# without a file of the photo pool, as in deploy.yml, while the client of the traffic sends requests through the ingress without a
-# pause. They get 200 before the closing, none from the end of the closing (the rule shop-closed and the restart of Traefik: Z1, Z2) to
-# the end of the checks of make open, and 200 again after the opening. Then the Jobs demo-data-run and load completed, the rule is
-# gone, and the database has the products of the seed and of the profile and its orders with the one of the checkout of the Job load.
-# make generate prints the free space of the node before tak, and the phase its time at its end. The generator replaces the data of
-# every module, so the phase runs last. SMOKE_BREAK=demo-data: check_generate_break instead.
+# The demo data generator: make generate PROFILE=small (run_demo) on the cluster without Argo CD and without a file of the photo pool,
+# as in deploy.yml, while the client of the traffic sends requests through the ingress without a pause: make generate neither closes
+# nor opens the shop, so every request gets 200. Then the Job demo-data-run completed, there is no rule, and the database has the
+# products of the seed and of the profile and its orders. make close and make open then work on their own: the shop is closed (the
+# rule, 502 through the ingress) and open again (no rule, 200). The phase prints its time at its end. The generator replaces the data
+# of every module, so the phase runs last. SMOKE_BREAK=demo-data: check_generate_break instead.
 check_generate() {
   generate_started="$(date +%s)"
   generator="$(kc get cronjob demo-data -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].command}')"
@@ -1499,12 +1488,13 @@ check_generate() {
   esac
   generate_profile=small
   if [ "$SMOKE_BREAK" = demo-data ]; then
-    generate_profile=smoke-unknown
-    # The command is sh /scripts/demo-data.sh --profile=small ... (tests/test_demo_data.py checks the index). make generate takes the
-    # profile of the CronJob, and the Job confirms it, so that the generator itself refuses it (not the script, with 64).
-    generator_arg=/spec/jobTemplate/spec/template/spec/containers/0/command/2
+    # The Job stops itself: the floor of the free space of the CronJob (--min-free-gb, the guard of
+    # charts/shop/files/scripts/demo-data.sh) is a number no node has, so the Job ends Failed (exit 74) before it changes anything.
+    free_index="$(kc get cronjob demo-data -o jsonpath='{range .spec.jobTemplate.spec.template.spec.containers[0].command[*]}{@}{"\n"}{end}' |
+      awk '/^--min-free-gb=/ { print NR - 1 }')"
+    [ -n "$free_index" ] || { echo "smoke: the command of the CronJob demo-data has no --min-free-gb" >&2; return 1; }
     kc patch cronjob demo-data --type=json \
-      -p "[{\"op\": \"test\", \"path\": \"$generator_arg\", \"value\": \"--profile=small\"}, {\"op\": \"replace\", \"path\": \"$generator_arg\", \"value\": \"--profile=$generate_profile\"}]" > /dev/null
+      -p "[{\"op\": \"replace\", \"path\": \"/spec/jobTemplate/spec/template/spec/containers/0/command/$free_index\", \"value\": \"--min-free-gb=1000000\"}]" > /dev/null
   fi
   wait_settled "before make generate"
   traefik_port="$(kubectl -n kube-system get service traefik -o jsonpath='{.spec.ports[?(@.name=="web")].nodePort}')"
@@ -1528,15 +1518,22 @@ check_generate() {
     return 1
   }
   job_has '^demo-data-run$' Complete || { echo "smoke: after make generate the Job demo-data-run is not Complete: $(job_states | awk '$1 == "demo-data-run"')" >&2; return 1; }
-  job_has '^load-' Complete || { echo "smoke: after make generate not one Job of the CronJob load that is Complete: $(job_states | awk '$1 ~ /^load-/' | tr '\n' ';')" >&2; return 1; }
-  check_shop open "after make generate"
+  check_shop open "after make generate (it leaves the shop as it was)"
   profile_products="$(yq '.profiles.small.products' ../../apps/api/fixtures/demo-data/profiles.yaml)"
   profile_orders="$(yq '.profiles.small.orders' ../../apps/api/fixtures/demo-data/profiles.yaml)"
-  # The products of the seed stay and the generator adds those of the profile; the orders are those of the profile and the one of
-  # the checkout of the Job load (load/smoke.js). Without the number of the seed (SMOKE_REUSE) only the orders are compared.
-  check_counts "${products_at_backup:+$((products_at_backup + profile_products))}" $((profile_orders + 1)) \
-    "after make generate (the seed ${products_at_backup:-?} and $profile_products products of the profile small; its $profile_orders orders and the one of the Job load)"
-  echo "ok: make generate PROFILE=small ended with 0: the Jobs demo-data-run and load completed, no rule shop-closed, $products products (the seed ${products_at_backup:-?} and $profile_products of the profile small) and $orders orders ($profile_orders of the profile small and the one of the Job load)"
+  # The products of the seed stay and the generator adds those of the profile; the orders are those of the profile. Without the
+  # number of the seed (SMOKE_REUSE) only the orders are compared.
+  check_counts "${products_at_backup:+$((products_at_backup + profile_products))}" "$profile_orders" \
+    "after make generate (the seed ${products_at_backup:-?} and $profile_products products of the profile small; its $profile_orders orders)"
+  echo "ok: make generate PROFILE=small ended with 0: the Job demo-data-run completed, the shop stayed open (200 through the ingress), $products products (the seed ${products_at_backup:-?} and $profile_products of the profile small) and $orders orders of the profile small"
+
+  run_demo closed close.sh
+  [ "$demo_status" = 0 ] || { echo "smoke: make close ended with $demo_status, not 0 (its output is above)" >&2; return 1; }
+  check_shop closed "after make close"
+  run_demo opened open.sh
+  [ "$demo_status" = 0 ] || { echo "smoke: make open ended with $demo_status, not 0 (its output is above)" >&2; return 1; }
+  check_shop open "after make open"
+  echo "ok: make close closed the shop (the rule, 502 for the API and the store through the ingress) and make open opened it again (no rule, 200)"
   echo "smoke: the generator phase took $(( $(date +%s) - generate_started )) s (make generate itself $generate_seconds s)"
 }
 

@@ -227,16 +227,16 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B18 | panel: listy produktów, cen i stanów bez filtra 0,5–1,2 s | SPX, 2026-12-02; ES na `perf-server` | sort po nazwie ok. 160 ms (`name_order` bez `index`), po `updated_at` 6 ms, licznik ok. 0 ms; reszta to tryb debug i obciążenie; bez zmian, ocena po przebiegu kontrolnym (wariant: `index:true` na `name_order` wymaga przebudowy indeksu) |
 | B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
 | B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
-| B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --load-orders` i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
+| B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --wait-load-orders` (zamówienia spoza zakresu generatora, np. ze scenariusza, nie są naruszeniem z powodu pochodzenia; przechodzą sprawdzenia spójności) i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
 | B22 | `nominal` sklepu: węzeł ok. 85% CPU, oba pody `store` nasycone, strony p50 ok. 9 s; odczyty osobno do 60 it/s i checkout osobno w normie | `perf-control-run-worf-2026-12-03.md` | koszt listingu ok. 100 ms CPU (sklep ok. 40, ES ok. 50, API ok. 8); W10 na 8 vCPU wymaga ok. 50 ms; decyzja właściciela (2026-12-03): cache HTML listingów we wspólnym cache ISR w Redisie (natywnie w Next.js, W16, poprawność filtrów, izolacja danych klientów, zimne listingi bez zmian; zmierzyć trafienia i CPU) oraz niższy koszt zapytań i agregacji ES (natywnie, bez ograniczania faset i ich dokładności bez zgody); bez zwiększania zasobów VPS i bez obniżania W1–W20; podział CPU requests w ramach 8 vCPU według zużycia |
-| B23 | W13 na `server` trwa ok. 2 h i czyta ok. 365 GB z dysku (zapytanie ostatniego ruchu wariantu) | jw. | decyzja właściciela (2026-12-03): po przebiegu kontrola danych zmienionych w pomiarze przy wcześniej zweryfikowanym stanie początkowym, pełna weryfikacja na końcu; pochodzenie dwóch zamówień spoza generatora i scenariusza ustalić, nie pomijać ich |
+| B23 | W13 na `server` trwa ok. 2 h i czyta ok. 365 GB z dysku (zapytanie ostatniego ruchu wariantu) | jw. | decyzja właściciela (2026-12-03): po przebiegu kontrola danych zmienionych w pomiarze przy wcześniej zweryfikowanym stanie początkowym, pełna weryfikacja na końcu; zamówienia spoza zakresu generatora (numer za zakresem profilu) przechodzą te same sprawdzenia spójności, a ich pochodzenie nie jest naruszeniem |
 
 Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:
 merge PR-ów tej iteracji do `develop` po zielonym `quick` i przeglądzie, promocja do `main` i uruchomienie wdrożenia
 (zatwierdzenie `production` zostaje u właściciela). Przebieg kontrolny po wdrożeniu: `nominal` i `capacity`; pełny
 zestaw profili (trzy przebiegi) dopiero, gdy przebieg kontrolny pokaże wymagania w zasięgu. Przy zamkniętym sklepie
 logowanie do panelu (token zapisów i profilowania panelu) umożliwia reguła `shop-closed` (Traefik tylko na 8080,
-`make -C infra/k8s closed-rule`).
+`make -C infra/k8s close`).
 
 Prace przygotowane wcześniej (`docs/features/async-indexing/plan.md` zadania PERF-6, `overload-protection/plan.md`)
 są materiałem dla pozycji backlogu, nie osobnymi epikami.

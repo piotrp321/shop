@@ -15,20 +15,19 @@ use App\Pricing\Domain\Promotion\PromotionalPrice;
 use Doctrine\DBAL\Connection;
 
 /**
- * The order and stock checks of demo-data:verify (steps 5 to 7, spec "Spójność"): the number of orders of the profile;
- * every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
+ * The order and stock checks of demo-data:verify (steps 5 to 7, spec "Spójność"): every order of the generator exists (the
+ * orders with the number index from 0 to the orders of the profile, index = number - the first number); every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
  * a customer is of a generated account; the history of an order ends with its status; the unit price of a line is the
  * effective price of its variant at the placement (the last history entry then, lowered by the promotion running then
- * by the rule of Pricing) with the copy of that promotion. The line prices are checked for every order in the small
- * profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones; every other check is
- * complete. Returns the violations; none means the orders and the stock are consistent.
+ * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
+ * every order in the small profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones;
+ * every other check is complete. Returns the violations; none means the orders and the stock are consistent.
  *
- * The orders of the load scenario (W13 of docs/features/performance-program/plan.md: guest orders of load/lib/flows.js with an
- * address `load-…@example.com`) are part of the data after a measurement. With `$loadOrders` they are left out of the
- * count of the profile and every one of them has the prices of its lines checked; every other check covers them as any
- * order.
+ * An order past the range of the generator (a customer of the open shop, the load scenario of W13 of
+ * docs/features/performance-program/plan.md, a test) is no violation by its origin and the table is not counted: it goes
+ * through every integrity check as any order, and the prices of its lines are always checked.
  */
 final readonly class OrdersVerifier
 {
@@ -54,7 +53,7 @@ final readonly class OrdersVerifier
     /**
      * @return list<string>
      */
-    public function violations(RunContext $context, bool $loadOrders = false, ?string $since = null): array
+    public function violations(RunContext $context, ?string $since = null): array
     {
         $seedSlugs = Sql::textArray(array_keys($this->seed->products()));
         $scoped = null !== $since;
@@ -72,7 +71,7 @@ final readonly class OrdersVerifier
             : 'SELECT s.variant_id, count(*) OVER () FROM inventory_stock_item s JOIN (SELECT DISTINCT ON (variant_id) variant_id, physical_after, reserved_after FROM inventory_stock_movement ORDER BY variant_id, occurred_at DESC, id DESC) l ON l.variant_id = s.variant_id';
 
         return [
-            ...$this->orderCount($context, $loadOrders),
+            ...$this->generatorOrders($context),
             ...($scoped ? [] : $this->variantsWithoutStock($seedSlugs)),
             ...$this->listed('The reserved stock of a variant is not the sum of its active reservations (variants)',
                 "SELECT s.variant_id, count(*) OVER () FROM $items s
@@ -95,7 +94,7 @@ final readonly class OrdersVerifier
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o LEFT JOIN LATERAL (SELECT h.to_status FROM ordering_order_status_change h WHERE h.order_id = o.id ORDER BY h.position DESC LIMIT 1) l ON true
                  WHERE l.to_status IS DISTINCT FROM o.status ORDER BY o.number'),
             ...$this->foreignCustomers($context, $orders),
-            ...$this->linePrices($scoped ? 1 : self::priceSample($context->profile->orders), $loadOrders, $orders),
+            ...$this->linePrices($scoped ? 1 : self::priceSample($context->profile->orders), $context->profile->orders, $orders),
         ];
     }
 
@@ -123,47 +122,29 @@ final readonly class OrdersVerifier
     }
 
     /**
-     * The count of the orders against the profile; when it differs, the orders that are neither of the generator (a number
-     * past the last of the profile) nor of the load scenario, with what tells where they come from.
+     * The orders of the generator are the ones whose number index (the number less the first number) is from 0 to the orders
+     * of the profile: all of them have to exist. Orders past that range are not counted.
      *
      * @return list<string>
      */
-    private function orderCount(RunContext $context, bool $loadOrders): array
+    private function generatorOrders(RunContext $context): array
     {
         $expected = $context->profile->orders;
-        if (!$loadOrders) {
-            $all = Sql::int($this->connection->fetchOne('SELECT count(*) FROM ordering_order'));
+        $existing = Sql::int($this->connection->fetchOne(
+            'SELECT count(*) FROM ordering_order o WHERE '.self::inRange('o'),
+            [$expected],
+        ));
 
-            return $all === $expected ? [] : [\sprintf('The profile %s has %d orders of the generator, the table has %d.', $context->profile->name, $expected, $all), ...$this->strangers($expected, false)];
-        }
-        $row = $this->connection->fetchNumeric('SELECT count(*) FILTER (WHERE NOT ('.self::LOAD_ORDER.')), count(*) FILTER (WHERE '.self::LOAD_ORDER.') FROM ordering_order o');
-        [$count, $load] = false === $row ? [0, 0] : [Sql::int($row[0]), Sql::int($row[1])];
-
-        return $count === $expected ? [] : [\sprintf('The profile %s has %d orders of the generator, the table has %d (without %d orders of the load scenario).', $context->profile->name, $expected, $count, $load), ...$this->strangers($expected, true)];
+        return $existing === $expected ? [] : [\sprintf('The profile %s has %d orders of the generator, %d of them exist.', $context->profile->name, $expected, $existing)];
     }
 
     /**
-     * The orders past the last number of the generator (the number is its index from the first one) that are not of the
-     * load scenario (with $loadOrders): the number, the status, the owner, the minute of the placement and the domain of the
-     * address only when it is one reserved for tests (example.com, .org, .net), else `other`: the output reaches the logs, and the
-     * order may be a real customer's (never any part of the local part, never the exact second).
-     *
-     * @return list<string>
+     * The condition "the order of the alias is of the generator": its number index is below the orders of the profile (the
+     * parameter, or the bound value when the query is built by sprintf).
      */
-    private function strangers(int $generated, bool $loadOrders): array
+    private static function inRange(string $alias, string $parameter = '?'): string
     {
-        $rows = $this->connection->fetchAllNumeric(
-            "SELECT o.number, o.status, o.owner_type, to_char(o.placed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI\"Z\"'), CASE WHEN lower(split_part(o.email, '@', 2)) IN ('example.com', 'example.org', 'example.net') THEN lower(split_part(o.email, '@', 2)) ELSE 'other' END, count(*) OVER ()
-             FROM ordering_order o WHERE CAST(substr(o.number, 3) AS bigint) - ".OrderNumber::FIRST.' >= ?'.($loadOrders ? ' AND NOT ('.self::LOAD_ORDER.')' : '').'
-             ORDER BY CAST(substr(o.number, 3) AS bigint) LIMIT '.(Listing::SHOWN + 1),
-            [$generated],
-        );
-
-        return Listing::counted(
-            $loadOrders ? 'An order is neither of the generator nor of the load scenario' : 'An order is not of the generator',
-            array_map(static fn (array $row): string => \sprintf('%s (%s, %s, placed %s, %s)', Sql::string($row[0]), Sql::string($row[1]), Sql::string($row[2]), Sql::string($row[3]), Sql::string($row[4])), $rows),
-            [] === $rows ? 0 : Sql::int($rows[0][5]),
-        );
+        return \sprintf('CAST(substr(%s.number, 3) AS bigint) - %d < %s', $alias, OrderNumber::FIRST, $parameter);
     }
 
     /**
@@ -235,8 +216,10 @@ final readonly class OrdersVerifier
      */
     private function foreignCustomers(RunContext $context, string $orders): array
     {
-        // Nothing to compare when no order of a customer is to be checked (the scope of a run of the load scenario has none).
-        if (!$this->connection->fetchOne("SELECT 1 FROM $orders o WHERE o.owner_type = 'customer' LIMIT 1")) {
+        // Only the orders of the generator refer to its accounts: an order of the shop is of any customer. Nothing to compare
+        // when no order of a customer of the generator is to be checked (the scope of a run of the load scenario has none).
+        $range = self::inRange('o', (string) $context->profile->orders);
+        if (!$this->connection->fetchOne("SELECT 1 FROM $orders o WHERE o.owner_type = 'customer' AND $range LIMIT 1")) {
             return [];
         }
         $accounts = new AccountGenerator($context->namespace, $this->people);
@@ -250,7 +233,7 @@ final readonly class OrdersVerifier
             $this->connection->executeStatement('INSERT INTO demo_verify_customer (id) SELECT unnest(CAST(? AS text[]))', [Sql::textArray($ids)]);
         }
         $violations = $this->listed('An order of a customer is not of a generated account',
-            "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.owner_type = 'customer' AND NOT EXISTS (SELECT 1 FROM demo_verify_customer c WHERE c.id = o.customer_id) ORDER BY o.number");
+            "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.owner_type = 'customer' AND $range AND NOT EXISTS (SELECT 1 FROM demo_verify_customer c WHERE c.id = o.customer_id) ORDER BY o.number");
         $this->connection->executeStatement('DROP TABLE demo_verify_customer');
 
         return $violations;
@@ -261,19 +244,19 @@ final readonly class OrdersVerifier
      * the last history entry not after the placement and the promotion of the variant running then, lowered by the rule
      * of Pricing (PromotionalPrice), and the copy of that promotion on the line.
      *
-     * @param int    $every      one order in this many by its index (number − the first number), 1: all
-     * @param bool   $loadOrders every order of the load scenario too
-     * @param string $orders     the orders to check (a table or a subquery)
+     * @param int    $every     one order of the generator in this many by its index (number − the first number), 1: all
+     * @param int    $generated the orders of the generator: an order with an index past them is always checked
+     * @param string $orders    the orders to check (a table or a subquery)
      *
      * @return list<string>
      */
-    private function linePrices(int $every, bool $loadOrders, string $orders): array
+    private function linePrices(int $every, int $generated, string $orders): array
     {
         // The sample is part of the text of the statement (see PricingVerifier::currentPriceNotLastEntry).
         $sample = '';
         if ($every > 1) {
             $sample = \sprintf('(CAST(substr(o.number, 3) AS bigint) - %d) %% %d = 0', OrderNumber::FIRST, $every);
-            $sample = ' WHERE '.($loadOrders ? '('.$sample.') OR ('.self::LOAD_ORDER.')' : $sample);
+            $sample = ' WHERE '.$sample.' OR NOT ('.self::inRange('o', (string) $generated).')';
         }
         $rows = $this->connection->iterateAssociative(
             'SELECT o.number, l.unit_gross, l.promotion_id, l.promotion_percent_off, l.regular_unit_gross,

@@ -15,13 +15,19 @@
 # the manifest, the archive in the bucket) before anything is deleted.
 #
 # The steps, in order: a check of the options (nothing is changed), bin/seed-demo (reset and the seed catalog), the
-# categories of the tail, the parts of the products and, after the photos, the parts of the prices (one process per part
-# group, run in parallel, each awaited), the promotions and discount codes, the staff and customer accounts in Keycloak
-# (the administrator of the stack from the environment), the parts of the orders (like the prices), the stock after the
-# orders, the order number sequence, the read models of the orders, ANALYZE of the filled tables, the search index (rebuilt on the queue
-# by worker-indexing: catalog:reindex --async --wait), the cut of the sitemap, the caches of the store and the consistency check (also of
-# the accounts). The first failing step stops the script with its exit code, so the later steps do not run; a failing part stops the
-# other parts first.
+# order number sequence (moved past the whole range of the generator's orders at once, so an order placed in the shop during
+# or after the run never gets a number of the generator), the staff and customer accounts in Keycloak (the administrator of
+# the stack from the environment; they read no data, so they run in the background until the end of the script), the
+# categories of the tail, the parts of the products (one process per part group, run in parallel, each awaited), the photos
+# in the background (they only fill the images of the products, which no step before ANALYZE reads), the parts of the prices
+# (like the products), the promotions and discount codes, the parts of the orders (like the prices), then two chains side by
+# side: the read models of the orders (ordering:read-models:rebuild, which reads only the orders) in the background, and the
+# stock after the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
+# worker-indexing: catalog:reindex --async --wait); then the cut of the sitemap and the caches of the store, and the wait
+# for the accounts. The script does not verify the data: demo-data:verify is a separate command (`make seed-scale` runs it
+# after this script and reports its result). The first failing step stops the script with its exit code, so the later steps
+# do not run; a failing part stops the other parts first, a failing background step is noticed between the steps (and at the
+# latest where the script waits for it) and stops the script, killing the one still running.
 set -eu
 
 here="$(dirname "$0")"
@@ -91,6 +97,8 @@ common="--demo-profile=$profile --anchor=$anchor"
 
 workdir="$(mktemp -d)"
 parts_running=""
+parts_pids=""
+background=""
 
 # Stops the parts that are still running (their process ids are in files of the work directory).
 stop_parts() {
@@ -101,13 +109,78 @@ stop_parts() {
       kill "$(cat "$pid_file")" 2>/dev/null || true
     fi
   done
-  wait || true
+  # shellcheck disable=SC2086 # parts_pids is a list of process ids
+  [ -z "$parts_pids" ] || wait $parts_pids || true
+}
+
+# A step that runs beside the others (start_background name command...): a subshell that runs the command, records its
+# process id and, when it ends, its exit code, and ends with that code. `background` lists name:process id of the ones not
+# yet collected.
+start_background() {
+  name="$1"
+  shift
+  (
+    "$@" &
+    child=$!
+    echo "$child" >"$workdir/bgpid.$name"
+    code=0
+    wait "$child" || code=$?
+    echo "$code" >"$workdir/bg.$name"
+    exit "$code"
+  ) &
+  background="$background $name:$!"
+}
+
+# Fails (with the code of the step) when a background step has already ended with an error; looks at records only, never waits.
+check_background() {
+  for entry in $background; do
+    name="${entry%%:*}"
+    [ -s "$workdir/bg.$name" ] || continue
+    code="$(cat "$workdir/bg.$name")"
+    if [ "$code" != "0" ]; then
+      echo "The background step $name failed with code $code." >&2
+      return "$code"
+    fi
+  done
+}
+
+# Waits for the background step of the given name and fails with its code when it failed.
+await_background() {
+  wanted="$1"
+  remaining=""
+  for entry in $background; do
+    if [ "${entry%%:*}" = "$wanted" ]; then
+      code=0
+      wait "${entry#*:}" || code=$?
+      if [ "$code" != "0" ]; then
+        echo "The background step $wanted failed with code $code." >&2
+        return "$code"
+      fi
+    else
+      remaining="$remaining $entry"
+    fi
+  done
+  background="$remaining"
+}
+
+# Stops the background steps that are still running and waits for their subshells (so none writes into the work directory
+# after it is gone).
+stop_background() {
+  for entry in $background; do
+    name="${entry%%:*}"
+    if [ ! -e "$workdir/bg.$name" ] && [ -s "$workdir/bgpid.$name" ]; then
+      kill "$(cat "$workdir/bgpid.$name")" 2>/dev/null || true
+    fi
+    wait "${entry#*:}" 2>/dev/null || true
+  done
+  background=""
 }
 
 cleanup() {
   if [ -n "$parts_running" ]; then
     stop_parts
   fi
+  stop_background
   rm -rf "$workdir"
 }
 trap cleanup EXIT
@@ -120,6 +193,7 @@ trap 'exit 130' INT TERM
 run_parts() {
   step="$1"
   rm -f "$workdir"/pid.* "$workdir"/status.*
+  parts_pids=""
   index=0
   while [ "$index" -lt "$processes" ]; do
     (
@@ -131,11 +205,18 @@ run_parts() {
       wait "$child" || code=$?
       echo "$code" >"$workdir/status.$index"
     ) &
+    parts_pids="$parts_pids $!"
     index=$((index + 1))
   done
   parts_running="yes"
 
   while :; do
+    check_background || {
+      code=$?
+      stop_parts
+      parts_running=""
+      return "$code"
+    }
     finished=0
     index=0
     while [ "$index" -lt "$processes" ]; do
@@ -156,7 +237,8 @@ run_parts() {
     fi
     sleep 0.2 2>/dev/null || sleep 1
   done
-  wait || true
+  # shellcheck disable=SC2086 # parts_pids is a list of process ids
+  wait $parts_pids || true
   parts_running=""
 }
 
@@ -173,44 +255,60 @@ fi
 
 "$seed_demo"
 
+# The number sequence goes past the whole range of the generator's orders at once (the shop may take an order while the
+# script runs; the generator writes its numbers explicitly).
+# shellcheck disable=SC2086
+"$console" demo-data:order-numbers $common
+
+# The accounts in Keycloak, with its administrator from the environment (DEMO_DATA_KEYCLOAK_URL, KC_BOOTSTRAP_ADMIN_PASSWORD):
+# they read no data of the shop and the orders refer to them by ids computed from the seed, so they run beside the other
+# steps until the end of the script.
+# shellcheck disable=SC2086
+start_background accounts "$console" demo-data:accounts $common
+
 # shellcheck disable=SC2086
 "$console" demo-data:categories $common
+check_background || exit "$?"
 
 run_parts demo-data:products || exit "$?"
 
+# The photos only fill the images of the products (catalog_product.images), which the prices, the promotions, the orders and the
+# stock never read; the statistics (ANALYZE) and the search index do, so they run beside those steps and are awaited before ANALYZE.
 # shellcheck disable=SC2086
-"$console" demo-data:photos $common
+start_background photos "$console" demo-data:photos $common
+check_background || exit "$?"
 
 run_parts demo-data:prices || exit "$?"
 
 # shellcheck disable=SC2086
 "$console" demo-data:promotions $common
-
-# The accounts in Keycloak, with its administrator from the environment (DEMO_DATA_KEYCLOAK_URL, KC_BOOTSTRAP_ADMIN_PASSWORD).
-# shellcheck disable=SC2086
-"$console" demo-data:accounts $common
+check_background || exit "$?"
 
 run_parts demo-data:orders || exit "$?"
 
-# The stock after the orders (one pass of SQL) and the number sequence past the last number.
+# The read models of the orders (the hourly sales and the customers of the panel) read only the orders, so they are rebuilt
+# beside the stock and the index. --no-debug: in dev the debug collectors keep every query and log of the hours and the
+# batches, so the memory of a long rebuild would grow until the limit.
+start_background rebuild "$console" ordering:read-models:rebuild --no-debug
+
+# The stock after the orders (one pass of SQL), then the statistics of the filled tables (after the photos, which rewrite
+# catalog_product).
 # shellcheck disable=SC2086
 "$console" demo-data:stock $common
-# shellcheck disable=SC2086
-"$console" demo-data:order-numbers $common
-
-# The read models the steps fill without the commands (the hourly sales and the customers of the panel), then the
-# statistics of the filled tables.
-"$console" ordering:read-models:rebuild
+check_background || exit "$?"
+await_background photos || exit "$?"
 "$console" demo-data:analyze
+check_background || exit "$?"
 
 # The seed's own events do not index the generated products: the index and the caches are rebuilt at the end. The rebuild
 # runs on the queue (--async): the batches are written by worker-indexing, which has to be running (the stack of compose and
 # the cluster have it); without progress (no worker, no consumer) --wait gives up with a non-zero exit code instead of hanging.
-# The boundaries of the chunks of the sitemap are cut once the products are all there (and before the caches are purged, so
-# that what the shop caches next is read from the new cut).
 "$console" catalog:reindex --async --wait
+
+# The boundaries of the chunks of the sitemap are cut once the products are all there (and before the caches are purged, so
+# that what the shop caches next is read from the new cut). The read models are ready by then.
+await_background rebuild || exit "$?"
 "$console" catalog:sitemap:cut
 "$console" storefront:cache:purge-all
 
-# shellcheck disable=SC2086
-"$console" demo-data:verify $common
+await_background accounts || exit "$?"

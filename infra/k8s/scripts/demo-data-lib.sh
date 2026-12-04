@@ -25,6 +25,8 @@
 #                                           the values of the photo pool in it masked
 #   generator_steps <log file>              the seconds of each step of bin/generate-demo from the [OK] lines of a saved log
 #   data_sizes                              the databases, tables and indexes of Postgres and the indices of Elasticsearch
+#   read_reset_freed                        the bytes that the reset of bin/seed-demo frees on the node into reset_freed_pg (the tables it
+#                                           truncates, with their indexes and TOAST) and reset_freed_es (the indices products_*)
 #   read_disk_peak <profile> <profiles file>  diskPeakGb of the profile into disk_peak and the limits of the room on the disks into
 #                                           required_kib, floor_kib (KiB), required_gb and floor_gb (text, two decimals)
 
@@ -179,6 +181,39 @@ data_sizes() {
   echo "== elasticsearch: the indices (bytes) and the aliases"
   kc exec statefulset/elasticsearch -- curl -fsS 'http://localhost:9200/_cat/indices?v&bytes=b&s=index' 'http://localhost:9200/_cat/aliases?v' \
     2>&1 || { echo "(curl failed: the sizes of Elasticsearch are not known)"; echo "$demo_tool: the sizes of Elasticsearch could not be read (sizes.txt)" >&2; }
+}
+
+# The tables that the reset of the generator truncates (bin/seed-demo --force-reset: DbalCatalogReset, DbalPricingReset,
+# DbalInventoryReset, DbalOrderingReset, DbalPaymentReset, SeedDemoCommand of the payment simulator and ProductPhotos of the demo data),
+# one name per line. A TRUNCATE gives their files back to the disk at once; DELETE FROM (delivery_method, the messages of the queues,
+# demo_data_verification) frees nothing before a vacuum and holds a few rows, so those are not here. The images of the products in
+# Garage (purged by the reset too) and the Keycloak accounts (untouched) are not counted either.
+reset_truncated_tables="catalog_product_category catalog_product_variant catalog_product catalog_category_redirect catalog_category
+catalog_category_reindex catalog_sitemap_cut pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
+pricing_discount_code_usage pricing_discount_code inventory_reservation_line inventory_reservation inventory_stock_movement inventory_stock_item
+ordering_unpaid_order_claim ordering_order_notification ordering_order_status_change ordering_order_line ordering_order_delivery_vat
+ordering_order ordering_sales_hour ordering_customer payment_payment payment_webhook_event payment_simulator_transaction demo_product_images"
+
+# What the reset frees on the disk of the node, in bytes: reset_freed_pg is pg_total_relation_size (table, indexes, TOAST) of
+# reset_truncated_tables, reset_freed_es the store size of the indices products_* (the reset replaces the index of the alias with an
+# empty one and deletes the old one). Return 1 with the reason in demo_data_error when either cannot be read as a number.
+# shellcheck disable=SC2034 # the results (reset_freed_pg, reset_freed_es) are read by the sourcing script
+read_reset_freed() {
+  freed_names="$(printf '%s' "$reset_truncated_tables" | tr -s ' \n' ',' | sed "s/[^,][^,]*/'&'/g")"
+  reset_freed_pg="$(kc exec statefulset/postgres -- psql -U shop -d shop -v ON_ERROR_STOP=1 -tA -c \
+    "SELECT coalesce(sum(pg_total_relation_size(c.oid)), 0)::bigint FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname IN ($freed_names)" 2>/dev/null |
+    tr -d '\r' | head -n 1)" || reset_freed_pg=""
+  case "$reset_freed_pg" in
+    "" | *[!0-9]*) demo_data_error="the size of the tables that the reset truncates could not be read from Postgres as a number"; return 1 ;;
+  esac
+  freed_indices="$(kc exec statefulset/elasticsearch -- curl -fsS 'http://localhost:9200/_cat/indices/products_*?h=store.size&bytes=b' 2>/dev/null)" || {
+    demo_data_error="the size of the indices products_* could not be read from Elasticsearch"
+    return 1
+  }
+  reset_freed_es="$(printf '%s\n' "$freed_indices" | tr -d '\r' | awk 'NF { if ($1 !~ /^[0-9]+$/) bad = 1; sum += $1 } END { if (bad) print "bad"; else printf "%.0f", sum }')"
+  case "$reset_freed_es" in
+    "" | *[!0-9]*) demo_data_error="the size of the indices products_* is not a number: $freed_indices"; return 1 ;;
+  esac
 }
 
 # diskPeakGb of the profile <profile> from the profiles file <profiles file> (the fixed format of the file: `  <profile>:` under

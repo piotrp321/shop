@@ -7,13 +7,16 @@ namespace App\DemoData\Orders;
 use App\DemoData\Copy\CopyWriter;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Profile\RunContext;
+use App\Ordering\Domain\OrderNumber;
 use Doctrine\DBAL\Connection;
 
 /**
  * Steps 6 and 7 of the generator (spec: "Stany po zamówieniach", P4): the stock, the reservations and the stock
- * movements as one pass of SQL over the loaded orders, and the number sequence past the last number.
+ * movements as one pass of SQL over the loaded orders, and the number sequence past the range of the generator.
  *
- * Only the orders placed after the start of the 90 days before the anchor leave reservations and movements (the older
+ * Only the orders of the generator (the number index, the number less the first number, below the orders of the profile:
+ * an order of a customer placed in the shop while the generator runs has its reservation from the shop and is left alone)
+ * and only those placed after the start of the 90 days before the anchor leave reservations and movements (the older
  * ones, also one placed at that very moment, which is the moment of the opening balance, are as if archived):
  * a paid order an active reservation (key = the id of the order, its lines), a shipped one (also delivered or returned)
  * a committed one, a cancelled one a released one. A variant with such orders starts the window with the opening
@@ -35,6 +38,8 @@ final readonly class StockLoader
     public const int WINDOW_DAYS = 90;
     /** Of every 100 variants without orders in the window, this many have no stock. */
     public const int EMPTY_PERCENT = 8;
+    /** An order of the generator (alias `o`): its number index, the number less the first number, is below the orders of the profile. */
+    private const string GENERATED = 'CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders';
 
     public function __construct(
         private Connection $connection,
@@ -48,6 +53,7 @@ final readonly class StockLoader
     public function load(RunContext $context): array
     {
         $parameters = [
+            'orders' => $context->profile->orders,
             'start' => $context->anchor->modify(\sprintf('-%d days', self::WINDOW_DAYS))->format('Y-m-d H:i:sP'),
             'seed' => $context->namespace,
         ];
@@ -58,15 +64,15 @@ final readonly class StockLoader
 
             $reservations = (int) $this->connection->executeStatement(
                 "INSERT INTO inventory_reservation (reservation_key, status, created_at, updated_at)
-                 SELECT id::text, CASE status WHEN 'paid' THEN 'active' WHEN 'cancelled' THEN 'released' ELSE 'committed' END, placed_at,
-                        CASE status WHEN 'paid' THEN placed_at WHEN 'cancelled' THEN cancelled_at ELSE shipped_at END
-                 FROM ordering_order WHERE placed_at > CAST(:start AS timestamptz)",
+                 SELECT o.id::text, CASE o.status WHEN 'paid' THEN 'active' WHEN 'cancelled' THEN 'released' ELSE 'committed' END, o.placed_at,
+                        CASE o.status WHEN 'paid' THEN o.placed_at WHEN 'cancelled' THEN o.cancelled_at ELSE o.shipped_at END
+                 FROM ordering_order o WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED,
                 $parameters,
             );
             $this->connection->executeStatement(
                 'INSERT INTO inventory_reservation_line (reservation_key, variant_id, quantity)
                  SELECT o.id::text, l.variant_id, l.quantity FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id
-                 WHERE o.placed_at > CAST(:start AS timestamptz)',
+                 WHERE o.placed_at > CAST(:start AS timestamptz) AND '.self::GENERATED,
                 $parameters,
             );
 
@@ -76,14 +82,14 @@ final readonly class StockLoader
                  SELECT e.*, '.self::uuidV7('e.occurred_at', "md5(:seed || ':' || e.type || ':' || e.reference || ':' || e.variant_id::text)")." AS id
                  FROM (
                      SELECT l.variant_id, o.placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, l.quantity AS reserved_delta, o.id::text AS reference
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz)
+                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED."
                      UNION ALL
                      SELECT l.variant_id, o.shipped_at, 'commit', -l.quantity, -l.quantity, o.id::text
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND o.shipped_at IS NOT NULL
+                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED." AND o.shipped_at IS NOT NULL
                      UNION ALL
                      SELECT l.variant_id, o.cancelled_at, 'release', 0, -l.quantity, o.id::text
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND o.cancelled_at IS NOT NULL
-                 ) e",
+                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED.' AND o.cancelled_at IS NOT NULL
+                 ) e',
                 $parameters,
             );
             $this->connection->executeStatement(
@@ -134,14 +140,17 @@ final readonly class StockLoader
     }
 
     /**
-     * Step 7: the sequence of the numbers past the last number of an order (never back, so a number is never given twice).
+     * Step 7: the sequence of the numbers past the whole range of the generator (the numbers of its orders are the first
+     * number plus the index of the order, below the orders of the profile), never back, so a number is never given twice:
+     * an order the shop takes during or after the generation never gets a number of the generator.
      *
      * @return int the last value of the sequence
      */
-    public function advanceOrderNumbers(): int
+    public function advanceOrderNumbers(RunContext $context): int
     {
         return Sql::int($this->connection->fetchOne(
-            "SELECT setval('ordering_order_number_seq', greatest((SELECT last_value FROM ordering_order_number_seq), coalesce((SELECT max(CAST(substr(number, 3) AS bigint)) FROM ordering_order), 0)), true)",
+            "SELECT setval('ordering_order_number_seq', greatest((SELECT last_value FROM ordering_order_number_seq), CAST(? AS bigint)), true)",
+            [OrderNumber::FIRST + $context->profile->orders],
         ));
     }
 

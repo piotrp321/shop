@@ -219,21 +219,33 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i, dla profilu
   innego niż `small`, puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
   kasowane), potem `bin/seed-demo` (reset i katalog z `catalog.yaml`), kroki generatora, `catalog:reindex`,
-  `storefront:cache:purge-all`. Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
+  `storefront:cache:purge-all`. Skrypt niczego nie weryfikuje: `demo-data:verify` to osobne polecenie (niżej). Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
   procesów (`--processes`) z argumentów; w `prod` wymaga `--force-reset` jak seedy. Błąd kroku przerywa skrypt
   z niezerowym kodem; przerwane generowanie zaczyna się od nowa (reset seedów to `TRUNCATE`).
-- Kroki (komendy `demo-data:*`) w kolejności:
+- Kroki (komendy `demo-data:*`); numer to nazwa kroku, nie kolejność wykonania (ta jest w nagłówku
+  `apps/api/bin/generate-demo`, patrz niżej):
   1. katalog: kategorie, produkty, warianty, przypisania kategorii;
   2. zdjęcia: archiwum puli do Garage i klucze zdjęć produktów;
   3. ceny z historią, zakończone promocje i historyczne kody rabatowe;
   4. konta w Keycloak;
   5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
-  6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach (sekcja „Stany po zamówieniach”);
-  7. sekwencja numerów zamówień (`setval` powyżej najwyższego numeru);
+  6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
+  7. sekwencja numerów zamówień (`setval` za cały zakres numerów generatora, czyli za pierwszym numerem plus liczbą
+     zamówień profilu; nigdy wstecz);
   8. modele odczytu i statystyki, których kroki 1–6 z pominięciem komend nie wypełniają: `ordering:read-models:rebuild`
      (sprzedaż godzinowa i klienci panelu z zamówień) i `ANALYZE` wypełnionych tabel (pulpit liczy produkty ze
-     statystyk `catalog_product`);
-  9. `demo-data:verify`.
+     statystyk `catalog_product`).
+- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, reset
+  (`bin/seed-demo`), krok 7 zaraz po resecie (zamówienie złożone w sklepie w trakcie generowania, także na otwartym
+  sklepie, dostaje numer za zakresem generatora, więc nie koliduje z numerem generatora), konta w tle do końca skryptu
+  (nie czytają danych), kategorie ogona, części produktów, zdjęcia w tle (uzupełniają tylko obrazy produktów, których
+  żaden krok przed `ANALYZE` nie czyta), części cen, promocje i kody, części zamówień, potem dwa łańcuchy obok siebie:
+  modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
+  oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
+  sklepu oraz czekanie na konta. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
+- Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze osobnym poleceniem
+  i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
+  measure MEASURE_STAGES=w13`; nic nie blokuje).
 - Kroki 1, 3 i 5 dzielą dane na części o stałym rozmiarze z `profiles.yaml` (niezależnym od liczby procesów);
   skrypt uruchamia części równolegle (liczba procesów z opcji, domyślnie 4), czeka na każdy proces osobno, a błąd
   jednej części zatrzymuje pozostałe i kończy krok kodem różnym od 0. Każda część ma własny strumień liczb
@@ -305,7 +317,9 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
 
 ### Stany po zamówieniach
 
-Krok 6 to SQL po załadowaniu zamówień (`INSERT … SELECT` z sumami narastającymi po wariancie):
+Krok 6 to SQL po załadowaniu zamówień (`INSERT … SELECT` z sumami narastającymi po wariancie), tylko dla zamówień
+generatora (indeks numeru, czyli numer minus pierwszy numer, poniżej liczby zamówień profilu; zamówienie klienta sklepu
+z trwającej generacji ma rezerwację ze sklepu i zostaje nietknięte):
 - aktywna rezerwacja (klucz = id zamówienia, status `active`, linie) dla każdego zamówienia `paid`; w oknie 90 dni
   rezerwacja `committed` dla zamówień wysłanych i `released` dla anulowanych (okno to zamówienia złożone po jego
   początku: zamówienie z chwili początku okna, czyli chwili bilansu otwarcia, jest „zarchiwizowane”);
@@ -323,7 +337,7 @@ Krok 6 to SQL po załadowaniu zamówień (`INSERT … SELECT` z sumami narastaj�
 
 ### Spójność (sprawdzenie po załadowaniu)
 
-`demo-data:verify` (ostatni krok skryptu, też osobno) kończy się kodem 1 i listą naruszeń, gdy:
+`demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) kończy się kodem 1 i listą naruszeń, gdy:
 - opublikowany produkt nie ma wariantu albo wariant nie ma ceny lub rekordu stanu;
 - `reserved` wariantu różni się od sumy aktywnych linii rezerwacji, ostatni ruch wariantu nie zgadza się ze stanem
   albo zamówienie `paid` nie ma aktywnej rezerwacji;
@@ -333,7 +347,12 @@ Krok 6 to SQL po załadowaniu zamówień (`INSERT … SELECT` z sumami narastaj�
   metody dostawy, ich dostawa to 0);
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
-- zamówienie klienta wskazuje klienta spoza wygenerowanych kont;
+- brakuje zamówienia generatora (zamówienia generatora to te, których indeks numeru, czyli numer minus pierwszy numer,
+  jest od 0 do liczby zamówień profilu; nie ma dokładnej liczby wszystkich zamówień, bo zamówienie spoza tego zakresu,
+  złożone w sklepie, przez scenariusz obciążenia albo test, nie jest naruszeniem z powodu pochodzenia i przechodzi te
+  same sprawdzenia spójności: sum, płatności, stanów i cen linii);
+- zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
+  być dowolnego klienta);
 - historia zamówienia nie kończy się jego statusem;
 - bieżąca cena wariantu nie jest ostatnim wpisem jego historii, a netto, VAT i stawka ceny różnią się od reguły Pricing;
 - wygenerowana promocja nie jest zakończona przed chwilą odniesienia, ma ponad 1000 wariantów, nakłada się na inną
@@ -357,17 +376,16 @@ warianty w `small`, w większych jeden na `produkty / 300000`, a rozbicie netto 
 sprawdzenia są pełne.
 Ograniczenia `CHECK` w tabelach odrzucają wiersz już przy `COPY`.
 
-Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru z `--load-orders`) ma dwie postacie. Pełne
-obejmuje całe tabele; ostatni ruch każdego wariantu liczy jednym przejściem (`DISTINCT ON` po sortowaniu ruchów, na
-30 mln wariantów 38,5 s w EXPLAIN), nie wyszukiwaniem na wariant (ok. 2 h i 365 GB odczytu). Zamówienia spoza generatora i
-scenariusza obciążenia (numer za ostatnim numerem profilu) wymienia osobne naruszenie: numer, status, właściciela,
-minutę złożenia i domenę adresu e-mail tylko gdy jest zastrzeżona do testów (`example.com`, `.org`, `.net`), inaczej
-`other`: wynik trafia do logów, a zamówienie może być prawdziwego klienta. Sprawdzenie zawężone (`--scoped`) opiera się na zapisie
+Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru; `--wait-load-orders=<s>` czeka najpierw,
+aż żadne zamówienie scenariusza obciążenia nie jest `new`) ma dwie postacie. Pełne obejmuje całe tabele; ostatni ruch
+każdego wariantu liczy jednym przejściem (`DISTINCT ON` po sortowaniu ruchów, na 30 mln wariantów 38,5 s w EXPLAIN), nie
+wyszukiwaniem na wariant (ok. 2 h i 365 GB odczytu). Ceny linii zamówień spoza zakresu generatora są sprawdzane zawsze,
+a nie próbką. Sprawdzenie zawężone (`--scoped`) opiera się na zapisie
 ostatniej pełnej weryfikacji (tabela `demo_data_verification`: początek ostatniej pełnej weryfikacji bez naruszeń
 i moment, do którego dane są zweryfikowane, czyli ten początek, potem początek każdego zawężonego sprawdzenia bez
 naruszeń) i sprawdza tylko to, co zmieniło się po tym momencie (z zapasem 5 minut na zegary): zamówienia złożone albo ze
 zmienioną historią, płatnością lub rezerwacją oraz warianty z ruchem, zmienionym rekordem stanu lub rezerwacją, każdą
-linię ich cen, a liczbę zamówień profilu zawsze. Bez zapisu kończy się kodem 1 i niczego nie sprawdza. Pełna weryfikacja
+linię ich cen, a obecność wszystkich zamówień generatora zawsze. Bez zapisu kończy się kodem 1 i niczego nie sprawdza. Pełna weryfikacja
 bez naruszeń ustawia zapis, z naruszeniem go usuwa; usuwa go też każdy reset danych, które sprawdzenie czyta (resety katalogu, cen, płatności, zamówień i stanów, więc
 `bin/seed-demo` i `make seed`) oraz `demo-data:categories` (generator), bo wygenerowane dane mają daty sprzed zapisu.
 Zawężone sprawdzenie nie obejmuje katalogu, cen ani kont (nigdy nie pyta Keycloaka). Zmiany bez znacznika czasu i brak stanu
@@ -471,7 +489,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 ### Testy i lokalnie
 
 - Testy API (`make -C apps/api test`; testy integracyjne generatora to suity `demo-data` i `demo-data-orders` (testy zamówień),
-  pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; `make -C infra/k8s generate` wymaga ich zielonego wyniku dla wdrożonej rewizji (`.github/scripts/demo-data-verified.sh`), a lokalny `make seed-scale` nie; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
+  pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
   osobno, na bazie `shop_test`, bez `bin/seed-demo` i bez czyszczenia cache sklepu (worker i Varnish nie obsługują
   `shop_test`): w procesie testu, w transakcji testu, a test determinizmu przy innej liczbie procesów w osobnej grupie
   z czyszczeniem tabel po sobie. Krok kont w testach pracuje na tymczasowych realmach zakładanych i usuwanych przez
@@ -482,13 +500,14 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 - Stos E2E nie uruchamia generatora.
 - Cel `make seed-scale [PROFILE=small]` (fragment `make/demo-data.mk`) uruchamia `bin/generate-demo` w kontenerze
   `api`, z danymi administratora Keycloaka stosu i (dla profili innych niż `small`) zmiennymi `DEMO_PHOTOS_*` z pliku
-  użytkownika przekazanymi do procesu. Po nim `make seed` przywraca dane, na których działają testy E2E.
+  użytkownika przekazanymi do procesu, a po nim `demo-data:verify` jako osobny krok (naruszenia albo błąd weryfikacji
+  kończą cel błędem i niczego nie cofają). Po nim `make seed` przywraca dane, na których działają testy E2E.
 
 ### k3d (chart w profilach `ci` i `load`; część 2)
 
 - Zawieszony CronJob `demo-data` (wzorzec CronJoba `restore`) tylko gdy `demoData.enabled` (profile `ci`, `load` i
-  `prod`; na serwerze Job powstaje wyłącznie z celu `make -C infra/k8s generate`, który zamyka sklep, a po Jobie
-  `make -C infra/k8s open` sprawdza dane i otwiera go: `docs/features/demo-scale/spec.md`): obraz api, skrypt chartu `files/scripts/demo-data.sh`, który
+  `prod`; na serwerze Job powstaje wyłącznie z celu `make -C infra/k8s generate`, który nie zmienia stanu sklepu (zamyka go
+  `close`, otwiera `open`): `docs/features/demo-scale/spec.md`): obraz api, skrypt chartu `files/scripts/demo-data.sh`, który
   uruchamia `bin/generate-demo` z profilem i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) i odmawia
   (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej profilowi albo `seed` (ustawiają ją tylko `generate`, `load`
   i test dymny, więc Job utworzony ręcznie niczego nie kasuje), z strażnikiem wolnego miejsca (`demoData.minFreeGb`:

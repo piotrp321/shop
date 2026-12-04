@@ -45,7 +45,7 @@ Dane demo:
   `RealDemoPromotionsTest`, lista wykluczeń w teście, razem z produktem `promotions.spec.ts`).
 - `make seed-scale` (`PROFILE`, `ANCHOR`, `PROCESSES`, `DEMO_PHOTOS_ENV_FILE`; `bin/generate-demo`) i
   `make upload-demo-photos DIR=apps/api/var/demo-photos` (`bin/upload-demo-photos`, na hoście): generator danych demo
-  i wysyłka puli zdjęć, opis w `docs/features/demo-data/spec.md`. Po `make seed-scale` `make seed` przywraca dane E2E.
+  i wysyłka puli zdjęć, opis w `docs/features/demo-data/spec.md`. Weryfikacja (`demo-data:verify`) jest osobnym krokiem po generatorze, nie jego końcem. Po `make seed-scale` `make seed` przywraca dane E2E.
   Katalog zdjęć do wysyłki (i `--manifest=`) musi leżeć w `apps/api`, bo kontener `api` widzi tylko ten katalog
   (`apps/api/var/` jest ignorowany przez git).
   W `prod` `bin/generate-demo` bez `--force-reset` odmawia, bo zaczyna od `bin/seed-demo`.

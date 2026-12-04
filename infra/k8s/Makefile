@@ -1,4 +1,4 @@
-.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -141,30 +141,28 @@ restore:
 	SNAPSHOT="$(SNAPSHOT)" PRE_RESTORE="$(PRE_RESTORE)" sh scripts/restore.sh
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
-# make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...']
-# KUBE_DIR=<directory>. Only after the consent of the user in the conversation that names the operation, the host and the profile. Checks
-# without changes (no active Job, except one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut), says what it will do
-# and asks for the word tak; then takes the lock demo-data-lock (make generate and make open run one at a time), closes the shop, runs
-# the Job demo-data-run and, after it completed, make open under its lock. A failure leaves the shop closed (exit 1; 2 for wrong
-# arguments). The variables: the header of scripts/generate.sh.
+# make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
+# the conversation that names the operation, the host and the profile. Checks without changes (the CronJob demo-data is suspended, no active
+# Job demo-data-run, the photo pool, the disk: free space plus the space the reset frees), says what it will delete and asks for the word
+# tak; then runs the Job demo-data-run and waits for it. It neither closes nor opens the shop: make close and make open do (exit 1 when
+# refused or failed, the shop state unchanged; 2 for wrong arguments). The variables: the header of scripts/generate.sh.
 generate:
 	PROFILE="$(PROFILE)" sh scripts/generate.sh
 
-# Checks the data of the Job demo-data-run of make generate (that completed) and opens the shop; make generate runs it, by hand after a
-# run that stopped: make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>.
-# Idempotent; holds the lock demo-data-lock to its end and refuses while another make generate or make open holds it, or a Job runs
-# (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut, as for make generate: active_jobs of scripts/shop-closed.sh).
-# Exit 1 when a check fails (the shop stays closed). The variables: the header of scripts/open.sh.
+# Opens the shop: deletes the rule shop-closed (if it is there) and checks with the probe that the public addresses answer:
+# make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the consent
+# of the user in the conversation that names the operation and the host. No other precondition; idempotent. Exit 1 when the rule could
+# not be deleted or the probe does not say open. The variables: the header of scripts/open.sh.
 open:
 	sh scripts/open.sh
 
-# For a measurement window: replaces the rule shop-closed of a closed shop with the same rule and Traefik on 8080 only (scripts/shop-closed.sh:
-# the login of the panel works while the API and the store stay shut; make generate makes its rule without Traefik), without touching the data:
-# make -C infra/k8s closed-rule GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the
-# consent of the user in the conversation that names the operation and the host. Refuses without changes when the shop is open (no rule)
-# or the lock demo-data-lock is held; checks with the probe that the shop is still closed. The variables: the header of scripts/closed-rule.sh.
-closed-rule:
-	sh scripts/closed-rule.sh
+# Closes the shop: makes the rule shop-closed (replaces the one that is there; Traefik stays on 8080 only, so the login of the panel works
+# while the API and the store are shut), touching no data and no Job:
+# make -C infra/k8s close GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the consent of
+# the user in the conversation that names the operation and the host. Checks with the probe that the shop is closed. The variables: the
+# header of scripts/close.sh.
+close:
+	sh scripts/close.sh
 
 # Measures the catalog path of the deployed shop from a Job inside the cluster, GET only (load/baseline.py, PERF-0), so the shop can
 # stay closed: make -C infra/k8s measure KUBE_DIR=<directory> MEASURE_OUT=<directory outside the repository>. Only after the consent of
@@ -196,10 +194,9 @@ profiler-forward:
 
 # Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host. Refuses without changes when a Job of
-# the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut), make generate or make open holds
-# the lock demo-data-lock, or the index of the alias products cannot be read;
+# the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut), or the index of the alias products cannot be read;
 # says which index the alias is on (and its shards) and that the new one gets one shard (ProductIndexDefinition::SHARDS)
-# and asks for the word tak; then takes the lock (make generate and make open refuse meanwhile), reads the Jobs again, runs a Job of the
+# and asks for the word tak; then reads the Jobs again, runs a Job of the
 # suspended CronJob reindex (catalog:reindex) and checks the index the alias is on after it. The shop stays open; a change written
 # during the build reaches the new index too (alias products-rebuild), the admin panel cannot create products until it ends (409
 # search-rebuild-running); a deployment may run meanwhile (the setup of its Job migrate changes nothing while the index is rebuilt). Exit 1 when it refused (nothing changed) or failed (the message says where the alias is), 2
@@ -235,7 +232,7 @@ kubeconfig:
 	sh scripts/kubeconfig.sh "$(HOST)"
 
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
-# the shop is closed, the lock demo-data-lock and its holder, the Job demo-data-run and its state, the active Jobs, whether the Secret
+# the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
 # of the photo pool is left, the last log line of the newest job initialize), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
 status:

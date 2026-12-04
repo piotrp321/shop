@@ -235,10 +235,9 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 - CronJob `demo-data` (profile `prod`, `ci` i `load`; `demoData.enabled`): zawieszony (`suspend: true`), jego Job zastępuje
   dane sklepu danymi profilu generatora albo seedem, więc sam się nie uruchamia, a skrypt `files/scripts/demo-data.sh`
   odmawia bez `DEMO_DATA_CONFIRM` (kod 64). W `prod` (profil `server`) Job powstaje wyłącznie z celu
-  `make -C infra/k8s generate` po zgodzie użytkownika: zamyka sklep NetworkPolicy `shop-closed` (jedyna, tymczasowa;
-  poza chartem), a po udanym Jobie `make -C infra/k8s open` sprawdza dane i otwiera go; nieudany przebieg zostawia
-  sklep zamknięty. Strażnik wolnego miejsca
-  zatrzymuje generator tuż przed progiem alertu `NodeDiskFull`. Opis: `docs/features/demo-scale/spec.md`,
+  `make -C infra/k8s generate` po zgodzie użytkownika; nie zmienia stanu sklepu. Sklep zamyka i otwiera osobno
+  `make -C infra/k8s close` i `open` (NetworkPolicy `shop-closed`: jedyna, tymczasowa, poza chartem). Strażnik wolnego
+  miejsca zatrzymuje generator tuż przed progiem alertu `NodeDiskFull`. Opis: `docs/features/demo-scale/spec.md`,
   `docs/features/demo-data/spec.md`.
 - CronJob `load` (każdy profil): zawieszony, obraz k6 z digestem w `images.k6`, Job uruchamia `load/smoke.js` na usługach
   klastra bez sekretów (sprawdzenie ścieżek sklepu po generowaniu danych przez `generate`).

@@ -6,6 +6,7 @@ PROFILE ?= small
 # that write the parts of the products (default 4). Both empty: the defaults of bin/generate-demo.
 ANCHOR ?=
 PROCESSES ?=
+SEED_ANCHOR := $(or $(ANCHOR),$(shell date -u +%Y-%m-%dT00:00:00Z))
 # The file of the user, outside the repository, with the access to the private bucket of the demo photo pool
 # (DEMO_PHOTOS_* variables, described in docs/features/demo-data/spec.md, "Wymagane przed startem").
 DEMO_PHOTOS_ENV_FILE ?= $(HOME)/.config/shop/demo-photos.env
@@ -13,7 +14,10 @@ DEMO_PHOTOS_ENV_FILE ?= $(HOME)/.config/shop/demo-photos.env
 DIR ?=
 
 # Generates the demo data of PROFILE on top of the seed with apps/api/bin/generate-demo in the api container (the order of
-# the steps, the checks and the exit codes are described there; a failing step stops the target). It resets the data of
+# the steps and the exit codes are described there; a failing step stops the target), then verifies it with a separate
+# command, `demo-data:verify` (the generator does not run it): a verification that reports violations or cannot run fails
+# the target, says so and undoes nothing (the data stays as generated). The anchor is taken once, when make starts (the
+# generator takes hours, and every generated time is computed from the anchor, so the verification needs the same one). It resets the data of
 # every module first, like `make seed`; run `make seed` afterwards to get back the data the E2E tests work on. The step of
 # the accounts logs in to the Keycloak of the stack as its administrator: the api container has KC_BOOTSTRAP_ADMIN_PASSWORD
 # from .env.local, and the generated accounts go to the realms shop and backoffice of the stack (`make seed` leaves them).
@@ -25,7 +29,7 @@ DIR ?=
 seed-scale:
 	@set -eu; \
 	if [ "$(PROFILE)" = "small" ]; then \
-		$(RUN) api bin/generate-demo --profile=$(PROFILE) $(if $(ANCHOR),--anchor=$(ANCHOR)) $(if $(PROCESSES),--processes=$(PROCESSES)); \
+		$(RUN) api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
 	else \
 		if [ ! -r "$(DEMO_PHOTOS_ENV_FILE)" ]; then \
 			echo "The profile $(PROFILE) needs the photo pool: $(DEMO_PHOTOS_ENV_FILE) does not exist or cannot be read (set DEMO_PHOTOS_ENV_FILE; the variables are described in docs/features/demo-data/spec.md)." >&2; \
@@ -43,7 +47,11 @@ seed-scale:
 					export "$${line%%=*}=$$value" ;; \
 			esac; \
 		done < "$(DEMO_PHOTOS_ENV_FILE)"; \
-		$(RUN) -e DEMO_PHOTOS_ENDPOINT -e DEMO_PHOTOS_BUCKET -e DEMO_PHOTOS_ACCESS_KEY_ID -e DEMO_PHOTOS_SECRET_ACCESS_KEY api bin/generate-demo --profile=$(PROFILE) $(if $(ANCHOR),--anchor=$(ANCHOR)) $(if $(PROCESSES),--processes=$(PROCESSES)); \
+		$(RUN) -e DEMO_PHOTOS_ENDPOINT -e DEMO_PHOTOS_BUCKET -e DEMO_PHOTOS_ACCESS_KEY_ID -e DEMO_PHOTOS_SECRET_ACCESS_KEY api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
+	fi; \
+	if ! $(RUN) api bin/console demo-data:verify --demo-profile=$(PROFILE) --anchor=$(SEED_ANCHOR); then \
+		echo "The data is generated, but demo-data:verify reported violations or could not run (see above). Nothing was undone." >&2; \
+		exit 1; \
 	fi
 
 # Checks the photos in DIR (a directory inside apps/api, e.g. DIR=apps/api/var/demo-photos) against the manifest and uploads
