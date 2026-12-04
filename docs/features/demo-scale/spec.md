@@ -131,8 +131,8 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
   statyczne buildów sklepu i panelu: to treść niezależna od danych (adres obrazu wynika z sumy pliku, pliki builda są
   z obrazu aplikacji). Ustawień Cloudflare nie widać z repo, więc zamknięcie potwierdza sonda dwóch adresów przez
   Cloudflare: API i strony głównej sklepu. Cache Varnisha i sklepu czyści generator (`storefront:cache:purge-all`).
-  Granice porcji mapy strony to opublikowana wersja w bazie (`catalog_sitemap_cut`), którą generator tnie na końcu
-  (`catalog:sitemap:cut`, po reindeksie), więc `load/smoke.js` czyta produkty nowego katalogu bez czyszczenia czegokolwiek.
+  Mapę strony generator zapisuje na końcu od nowa (`catalog:sitemap:generate`, po reindeksie, z unieważnieniem jej
+  w Varnishu), więc `load/smoke.js` czyta produkty nowego katalogu bez czyszczenia czegokolwiek.
 - `make -C infra/k8s status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby i to, czy
   sekret puli zdjęć został.
 

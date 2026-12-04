@@ -93,7 +93,6 @@ Tytuł T jest wpisem projektu w `apps/api/translations`.
 |---|---|---|
 | `discountCode` | `GET /guest-carts/{cartId}`, `GET /me/cart` | „Kod rabatowy musi być tekstem.” |
 | `path` | `GET /categories/redirect` | „Adres kategorii to od 1 do 4 slugów rozdzielonych ukośnikiem.” |
-| `chunk` | `GET /sitemap/products` | „Klucz porcji jest niepoprawny.” |
 | `withCounts` | `GET /admin/categories` | „Parametr withCounts przyjmuje tylko wartość true.” |
 | `version` | `DELETE /admin/categories/{id}` | „Wersja musi być dodatnią liczbą całkowitą.” |
 | `sort` | `GET /admin/products`, `GET /admin/stock`, `GET /admin/prices` | „Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.” |
@@ -147,7 +146,7 @@ Operacje: `POST /orders`, `POST /me/orders`, `POST /orders/{orderId}/payments`, 
    stałe klas zapytań (`ListProductsQuery`, `BackofficeProductsQuery`, `BackofficeStockQuery`, `BackofficePricesQuery`,
    `BackofficeOrderListQuery`, `BackofficeCustomerListQuery`, `StockHistoryQuery`, `PriceHistoryQuery`,
    `PromotionListQuery`, `DiscountCodeListQuery`: m.in. teksty kursorów i szukanej frazy), `OptionFilter`, kontrolery
-   czytające parametr same (`BackofficeCategoryTreeController`, `SitemapProductsController`,
+   czytające parametr same (`BackofficeCategoryTreeController`,
    `CategoryRedirectController`, `DeletePromotionController`), trzy miejsca odczytu nagłówka (`OrderPlacement`,
    `PaymentEndpoints`, `ReceiveStockController`), `InvalidReceiptKey`, `StockModifiedConcurrently`,
    `PriceModifiedConcurrently`, `ProductNotFound` (sekcja D). Wyjątki Application (`Invalid*Cursor`,

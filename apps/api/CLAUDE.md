@@ -20,8 +20,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   (`gh workflow run demo-data.yml --ref <gałąź>`), nie przed wdrożeniem; standardowe CI uruchamia z nich
   tylko grupę `demo-data-smoke` (`make -C apps/api test-demo-smoke`), więc nowy test generatora, który ma łapać błąd
   już w PR, dostaje tę grupę, a nowa suita generatora wymaga zmiany w `demo-data.yml`
-- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
-  i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
+- `init` – migracje bazy deweloperskiej i `catalog:search-index:setup` (aliasy `products` i `products-published` oraz
+  indeks, jeśli ich nie ma); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
   kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
   rośnie z liczbą produktów (pomiar: `docs/reports/perf-2b-medium-2026-11-27.md`, sekcja 8); w `prod` jej nie ma
@@ -211,7 +211,8 @@ zmianą migracji, indeksu albo zapytania listy.
 - Payment (jedyny context zależny od Ordering) sięga do Ordering tylko przez swoje porty z adapterami na `query.bus`
   i `command.bus` i ma własne value objecty. Deptrac: tylko `Payment_Infrastructure → Ordering_Application`; Ordering
   ani żaden inny context nie zależy od Payment. Payment nie zna statusów panelu.
-- Wywołania HTTP do dostawcy płatności są w transakcji, ale rollback cofa tylko stan lokalny, nie skutek u dostawcy.
+- Wywołania dostawcy płatności są w transakcji. Symulator działa w tej samej transakcji, więc rollback cofa też jego
+  sesję; u dostawcy wołanego przez HTTP rollback cofa tylko stan lokalny, nie skutek u dostawcy.
   Nieodwracalne wywołanie (założenie albo anulowanie sesji, zwrot) następuje po wszystkich sprawdzeniach, które mogą
   odrzucić żądanie, pod tą samą blokadą, albo ma kompensację.
 
@@ -219,11 +220,12 @@ zmianą migracji, indeksu albo zapytania listy.
 
 - `PaymentSimulator` (`src/PaymentSimulator`, `docs/features/payment/spec.md`) udaje zewnętrznych dostawców płatności
   poza `/api/v1` (`/payment-simulator/...`, bez firewalla, poza dokumentami OpenAPI): płaski moduł z jedną warstwą
-  Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; żaden context nie zależy od niego, on od
-  żadnego. Ze sklepem rozmawia wyłącznie przez HTTP, jak z prawdziwym dostawcą, przez serwis `app.payment_http_client`.
-  Symulator działa w kontenerze API, więc wywołanie go z tego samego kontenera zajmuje drugi wątek FrankenPHP (ryzyko
-  samoblokady, spec „Ryzyka”): przed testami obciążeniowymi płatności symulator przechodzi do osobnej usługi.
-- Klucze API i sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
+  Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; on nie zależy od żadnego contextu, a od
+  niego zależą tylko adaptery demo Payment (`Payment_Infrastructure`). Te wołają go w procesie, nie przez HTTP: wywołanie
+  HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i blokowało API przy równoległych rozpoczęciach
+  płatności. Sesję zakłada `Sessions` w transakcji wywołującego, anuluje komenda `CancelTransaction` (zagnieżdżony
+  dispatch). Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
+- Sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
   `infra/scripts/test-init-env.sh`, `make init-env-test`, w CI).
 - `DemoData` (`src/DemoData`, `docs/features/demo-data/spec.md`, P1 i P1a): płaski moduł z jedną warstwą Deptrac, która
   zależy tylko od `Native`, `Vendor`, `Shared_Infrastructure` i warstw Domain Catalog, Pricing i Ordering (reguły
@@ -374,6 +376,12 @@ publicznej, wejścia albo limitów.
   ścieżki HTTP nie zostawia stanu sesji (`SET` bez `LOCAL`, blokada doradcza sesji, tabela tymczasowa) i bierze blokady
   doradcze transakcji (`pg_*_xact_lock`), nie sesji z `finally`. Reset `DISCARD ALL` przy zestawieniu jest drugą linią
   obrony, nie zwolnieniem blokady: działa dopiero przy następnym żądaniu tego wątku.
+- API działa w trybie worker FrankenPHP (`docs/features/api-runtime/spec.md`, R7; `API_PHP_MODE`, `classic` wyłącza):
+  jądro i usługi żyją przez wiele żądań wątku. Usługa, która trzyma stan żądania (tożsamość, bufor, licznik), implementuje
+  `ResetInterface` albo ma tag `kernel.reset`; pole statyczne i stała tylko z wartością niezależną od żądania.
+  Połączenie DBAL zamyka między żądaniami `CloseConnectionBetweenRequests`; nie trzymaj w usłudze obiektu wziętego
+  z połączenia (wynik, instrukcja przygotowana) dłużej niż żądanie. Zmianę zależnej od stanu ścieżki sprawdza
+  `RequestIsolationInOneKernelTest` (jedno jądro bez restartu).
 - Każda nowa publiczna trasa zapisu bez logowania dostaje limiter (`RateLimit::ROUTE_DEFAULT`, wartości `prod`, `dev` i `test`) i test prób obejścia.
 - Nagłówki bezpieczeństwa API ustawia `SecurityHeadersSubscriber` na każdej odpowiedzi; HSTS należy do ingressu
   (`docs/features/hardening/spec.md`, D10).
@@ -543,9 +551,8 @@ Fakty potrzebne do oceny skutku:
   zamiast spania): skill `messaging`. Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
   `ProbesTest`, timeouty DSN Redisa, limity w `DashboardTimingTest` i podobne), czekają ich prawdziwy czas; test wolnego
   sklepu (`HttpStorefrontCacheTest`) używa klienta z pomniejszonymi limitami.
-- Wywołania HTTP do symulatora płatności w `test` idą przez `KernelForwardingHttpClient` (`tests/Support`: osobna
-  instancja kernela z własnym `EntityManager`, więc `flush` i błąd symulatora nie dotykają `UnitOfWork` wywołującego);
-  testy błędów dostawcy podmieniają serwis na klienta ze stałymi odpowiedziami.
+- Webhooki symulatora płatności w `test` idą przez `KernelForwardingHttpClient` (`tests/Support`: osobna instancja
+  kernela z własnym `EntityManager`, więc `flush` i błąd webhooka nie dotykają `UnitOfWork` wywołującego).
 - Testy generatora danych demo biegną na `shop_test` w transakcji testu, bez `bin/seed-demo` i bez czyszczenia cache
   sklepu (worker i Varnish nie obsługują `shop_test`). Statystyki planera w testach generatora (`demo-data:analyze`
   w transakcji testu): skill `persistence`. Testy kont na Keycloaku stosu używają tymczasowych realmów

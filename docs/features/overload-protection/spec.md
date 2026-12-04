@@ -50,7 +50,7 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 
 | Założenie | Stan |
 |---|---|
-| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2` |
+| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2`; obraz API ma teraz FrankenPHP 1.14.1, którego informacje o wydaniu nie zmieniają `max_wait_time` ani wątków |
 | `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
 | 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
 | przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |

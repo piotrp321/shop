@@ -211,10 +211,9 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 | `catalog_backoffice_products` (`GET /api/v1/admin/products`), `inventory_backoffice_stock` (`GET /api/v1/admin/stock`), `pricing_backoffice_prices` (`GET /api/v1/admin/prices`) | nie | K: strona i licznik idą z indeksu wyszukiwania (`filter`, `search_after`, `track_total_hits` 10001), reszta zapytań po id strony (`summaries`, klasy VAT, warianty, ceny i stany wariantów strony) albo po indeksie częściowym (tryb `level` stanów: `inventory_stock_item_*_stock_idx`, strona i licznik z limitem). Ścieżka awaryjna do bazy (indeks niedostępny, wolny albo starszej definicji) ma najwyżej 2 jednoczesne zapytania na całe API i limit 3 s żądania; przerwane dają 503 z `Retry-After` (`docs/features/admin-queries/spec.md`, D14) |
 | `ordering_backoffice_orders` (`GET /api/v1/admin/orders`) | tak | PM: fragment bez liter i cyfr (`#!#`, `---`) bierze kandydatów z indeksu bigramów, a pozostałe fragmenty z indeksu trygramów; koszt rośnie z liczbą trafień i długością list pozycji (fragment gęsty, np. `a.b` licznik ZM 258 ms), nie z tabelą. Wyjątek zostaje do pomiaru PERF-7-7 na `server` (przed zmianą skan dla `#!#`: SZ 1,2–1,5 s) |
 | `ordering_backoffice_customers` (`GET /api/v1/admin/customers`) | tak | PM: fragment bez liter i cyfr bierze kandydatów z indeksów bigramów, pozostałe z indeksów trygramów; koszt rośnie z liczbą trafień, nie z tabelą (przed zmianą skan `ordering_customer`: ZM 25 ms, SZ 0,22 s). Wyjątek zostaje do pomiaru PERF-7-7 na `server` |
-| `catalog_sitemap_product_chunks` (`GET /api/v1/sitemap/product-chunks`) | tak | PM: granice porcji to okno po całej tabeli produktów (M0: ZM 0,23 s, SZ ok. 2,3 s); wynik jest w cache 1 h, ale zimne wyliczenie jest skanem |
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |
-| `catalog_product_list`, `cart_product_offers`, `catalog_sitemap_products` | nie | K: wyszukiwanie w Elasticsearchu albo klucz główny z `LIMIT` (porcja mapy do `app.sitemap.row_limit`) |
+| `catalog_product_list`, `cart_product_offers` | nie | K: wyszukiwanie w Elasticsearchu |
 | `catalog_product_details`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
 | `pricing_promotion*`, `pricing_discount_code*`, `pricing_price_history`, `pricing_change_price` | nie | K: listy stronicowane z `LIMIT` i licznikiem z limitem; licznik wariantów promocji i użyć kodu po indeksie (PM: kody ZM 3 ms, SZ 16 ms); promocja ma najwyżej 1000 wariantów (`Promotion::MAX_VARIANTS`) |
 | `inventory_stock_history`, `inventory_correct_stock`, `inventory_receive_stock` | nie | K: jeden wariant, stronicowanie kursorem |
@@ -251,7 +250,8 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
 
 ### API (FrankenPHP)
 
-- `num_threads` jawnie 16 (Z5); zmiana liczby to PERF-3 albo PERF-4.
+- 16 wątków żądań jawnie w każdym trybie (`num` workera albo `num_threads`, pliki `docker/frankenphp/php-*.caddy`,
+  `docs/features/api-runtime/spec.md`, R7) (Z5); zmiana liczby to PERF-3 albo PERF-4.
 - Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2), limit 2 GiB
   poniżej 16 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
   i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.

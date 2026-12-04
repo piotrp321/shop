@@ -195,7 +195,7 @@ profiler-forward:
 
 # Rebuilds the search index of the cluster (docs/features/search/spec.md, "Infrastruktura"): make -C infra/k8s reindex KUBE_DIR=<directory>.
 # Only after the consent of the user in the conversation that names the operation and the host. Refuses without changes when a Job of
-# the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut), or the index of the alias products cannot be read;
+# the namespace is active (not one of the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-generate), or the index of the alias products cannot be read;
 # says which index the alias is on (and its shards) and that the new one gets one shard (ProductIndexDefinition::SHARDS)
 # and asks for the word tak; then reads the Jobs again, runs a Job of the
 # suspended CronJob reindex (catalog:reindex) and checks the index the alias is on after it. The shop stays open; a change written

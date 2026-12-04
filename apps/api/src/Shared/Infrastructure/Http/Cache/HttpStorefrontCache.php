@@ -56,6 +56,11 @@ final readonly class HttpStorefrontCache implements StorefrontCache
         $this->revalidate([CacheTags::CATALOG]);
     }
 
+    public function purgeSitemap(): void
+    {
+        $this->purge([CacheTags::SITEMAP]);
+    }
+
     /**
      * @param non-empty-list<string> $tags
      */

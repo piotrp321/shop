@@ -83,7 +83,7 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait', 'catalog:sitemap:cut', 'storefront:cache:purge-all'],
+            ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
             \array_slice($calls, 11),
             'The script does not verify the data.',
         );
@@ -99,7 +99,7 @@ final class GenerateDemoScriptTest extends TestCase
         $rebuild = array_search('ordering:read-models:rebuild --no-debug', $all, true);
         self::assertIsInt($rebuild);
         self::assertGreaterThan(array_search('demo-data:orders '.$common.' --worker=1 --workers=2', $all, true), $rebuild);
-        self::assertLessThan(array_search('catalog:sitemap:cut', $all, true), $rebuild);
+        self::assertLessThan(array_search('catalog:sitemap:generate', $all, true), $rebuild);
     }
 
     public function testTheAccountsThePhotosAndTheReadModelsRunBesideTheOtherStepsAndAreAwaited(): void
@@ -117,7 +117,7 @@ final class GenerateDemoScriptTest extends TestCase
                 demo-data:analyze*) [ -e "$dir/photos.done" ] && touch "$dir/analyze.after.photos" ;;
                 ordering:read-models:rebuild*) wait_for reindex.ran; sleep 0.5; touch "$dir/rebuild.done" ;;
                 catalog:reindex*) touch "$dir/reindex.ran" ;;
-                catalog:sitemap:cut*) [ -e "$dir/rebuild.done" ] && touch "$dir/sitemap.after.rebuild" ;;
+                catalog:sitemap:generate*) [ -e "$dir/rebuild.done" ] && touch "$dir/sitemap.after.rebuild" ;;
             esac
             SH);
 
@@ -125,7 +125,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(0, $code, $stderr);
         self::assertFileExists($this->dir.'/bin/analyze.after.photos', 'ANALYZE waits for the photos.');
-        self::assertFileExists($this->dir.'/bin/sitemap.after.rebuild', 'The cut of the sitemap waits for the read models.');
+        self::assertFileExists($this->dir.'/bin/sitemap.after.rebuild', 'The sitemap files wait for the read models.');
         self::assertFileExists($this->dir.'/bin/accounts.done', 'The script waits for the accounts before it ends.');
         foreach (['stock.ran', 'photos.done', 'analyze.after.photos', 'reindex.ran', 'rebuild.done', 'accounts.done', 'sitemap.after.rebuild'] as $marker) {
             unlink($this->dir.'/bin/'.$marker);
@@ -148,7 +148,7 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertStringContainsString('boom in demo-data:accounts', $stderr);
         $names = $this->names();
         // The failure is noticed between the steps, so some steps after the accounts may have run, but never the orders and the rest.
-        foreach (['demo-data:orders', 'demo-data:stock', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'] as $later) {
+        foreach (['demo-data:orders', 'demo-data:stock', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $later) {
             self::assertNotContains($later, $names);
         }
     }
@@ -161,19 +161,19 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertStringContainsString('boom in demo-data:photos', $stderr);
         $names = $this->names();
         // The failure is noticed between the steps, so the steps before ANALYZE may have run, but never ANALYZE and the rest.
-        foreach (['demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'] as $later) {
+        foreach (['demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $later) {
             self::assertNotContains($later, $names);
         }
     }
 
-    public function testAFailingReadModelRebuildStopsTheScriptBeforeTheCutOfTheSitemap(): void
+    public function testAFailingReadModelRebuildStopsTheScriptBeforeTheSitemapFiles(): void
     {
         [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'ordering:read-models:rebuild', 'FAKE_FAIL_CODE' => '6']);
 
         self::assertSame(6, $code);
         self::assertStringContainsString('boom in ordering:read-models:rebuild', $stderr);
         $names = $this->names();
-        self::assertNotContains('catalog:sitemap:cut', $names);
+        self::assertNotContains('catalog:sitemap:generate', $names);
         self::assertNotContains('storefront:cache:purge-all', $names);
     }
 
@@ -279,8 +279,8 @@ final class GenerateDemoScriptTest extends TestCase
     public static function failingSteps(): iterable
     {
         // The steps of the main line; the accounts, the photos and the read models (background steps) have tests of their own.
-        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'];
-        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'] as $failing) {
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
+        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.

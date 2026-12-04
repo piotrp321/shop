@@ -17,7 +17,7 @@
 # The steps, in order: a check of the options (nothing is changed), the order number sequence (moved past the whole range of
 # the generator's orders at once, before the reset, which leaves it where it is: an order placed in the shop during or after the
 # run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
-# own tail: the index, the cut of the sitemap and the caches are done by the end of this script, the data of the backfill by
+# own tail: the index, the sitemap files and the caches are done by the end of this script, the data of the backfill by
 # the stock, the read models and ANALYZE below, and the
 # originals in the bucket stay), the staff and customer accounts in Keycloak (the administrator of the stack from the
 # environment; they read no data, so they run in the background until the end of the script) and the files of the photos into
@@ -28,7 +28,7 @@
 # (like the products), the promotions and discount codes, the parts of the orders (like the prices), then two chains side by
 # side: the read models of the orders (ordering:read-models:rebuild, which reads only the orders) in the background, and the
 # stock after the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
-# worker-indexing: catalog:reindex --async --wait); then the cut of the sitemap and the caches of the store, and the wait
+# worker-indexing: catalog:reindex --async --wait); then the sitemap files and the caches of the store, and the wait
 # for the accounts. The script does not verify the data: demo-data:verify is a separate command (`make seed-scale` runs it
 # after this script and reports its result). The first failing step stops the script with its exit code, so the later steps
 # do not run; a failing part stops the other parts first, a failing background step is noticed between the steps (and at the
@@ -312,10 +312,10 @@ check_background || exit "$?"
 # the cluster have it); without progress (no worker, no consumer) --wait gives up with a non-zero exit code instead of hanging.
 "$console" catalog:reindex --async --wait
 
-# The boundaries of the chunks of the sitemap are cut once the products are all there (and before the caches are purged, so
-# that what the shop caches next is read from the new cut). The read models are ready by then.
+# The sitemap files are written once the products are all there (and before the caches are purged, so that what the shop
+# caches next is read from the new files). The read models are ready by then.
 await_background rebuild || exit "$?"
-"$console" catalog:sitemap:cut
+"$console" catalog:sitemap:generate
 "$console" storefront:cache:purge-all
 
 await_background accounts || exit "$?"

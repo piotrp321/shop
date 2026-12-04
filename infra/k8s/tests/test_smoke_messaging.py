@@ -248,7 +248,7 @@ class Script(unittest.TestCase):
         self.assertRegex(self.text[: calls[0]].rstrip().splitlines()[-1], r'^ *log "')
 
     def test_the_refused_restore_checks_that_none_of_the_six_cronjobs_was_suspended(self):
-        self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-cut; do", self.text)
+        self.assertIn("for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-generate; do", self.text)
 
 
 class PlaceOrder(unittest.TestCase):

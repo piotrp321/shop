@@ -6,7 +6,6 @@ namespace App\Tests\Functional\Payment;
 
 use App\Tests\Support\Security\TestTokenFactory;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\HttpClient\Response\MockResponse;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -122,10 +121,13 @@ final class CustomerPaymentEndpointTest extends WebTestCase
     public function testAnUnavailableProviderIsA503(): void
     {
         $order = $this->customerOrder();
-        $this->providerAnswers(new MockResponse('', ['http_code' => 503]));
+        $first = $this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer());
+        self::assertIsString($first['paymentId']);
+        $this->forgetSessionAtTheSimulator($first['paymentId']);
 
-        $this->assertUnavailable($this->startPayment(self::startPath($order), bearer: TestTokenFactory::customer()));
-        self::assertSame(0, $this->payments());
+        $this->assertUnavailable($this->startPayment(self::startPath($order), key: 'second', bearer: TestTokenFactory::customer()));
+        self::assertSame('pending', $this->paymentStatus($first['paymentId']));
+        self::assertSame(1, $this->payments());
     }
 
     public function testTheStatusOfOwnOrder(): void

@@ -71,7 +71,7 @@
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
-# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
+# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-generate is active in the
 # namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until

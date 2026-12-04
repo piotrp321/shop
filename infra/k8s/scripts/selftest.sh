@@ -342,7 +342,7 @@ certificate_with_a_key_unsealed() {
     printf 'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: shop-secrets\n  namespace: shop\nspec:\n  encryptedData:\n'
     awk -v q="'" '/^(secrets|appendable)=/ { inblock = 1; sub(/^[a-z]+=/, "") }
       inblock { line = $0; sub("^" q, "", line); ended = (line ~ (q "$")); sub(q "$", "", line); if (line != "") { split(line, parts, " "); print parts[1] }; if (ended) inblock = 0 }' \
-      "$tree/infra/scripts/init-env.sh" | grep -v '^PAYMENT_DEMO_CARD_API_KEY$' | sed 's/^\(.*\)$/    \1: AgBselftest/'
+      "$tree/infra/scripts/init-env.sh" | grep -v '^PAYMENT_DEMO_CARD_WEBHOOK_SECRET$' | sed 's/^\(.*\)$/    \1: AgBselftest/'
     printf '  template:\n    type: Opaque\n'
   } > "$tree/infra/k8s/environments/prod/secrets/shop-secrets.yaml"
 }
@@ -541,7 +541,7 @@ run_case "Argo CD shop application on another branch than the rest" "test_everyt
 run_case "Argo CD shop application ignoring a missing images file" "test_the_values_are_the_profile_and_the_images_file_in_this_order_and_nothing_else" "tests" argocd_shop_ignores_missing_images_file
 run_case "certificate of Sealed Secrets ignored by git" "is ignored by git" "gitignore" certificate_ignored_by_git
 run_case "certificate in the repository and no sealed secrets" "keys of infra/scripts/init-env.sh without a sealed value" "tests=test_sealed_secrets." certificate_without_sealed_secrets
-run_case "certificate in the repository and one key unsealed" "PAYMENT_DEMO_CARD_API_KEY" "tests=test_sealed_secrets." certificate_with_a_key_unsealed
+run_case "certificate in the repository and one key unsealed" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "tests=test_sealed_secrets." certificate_with_a_key_unsealed
 run_case "plain secret committed to environments/prod/secrets" "not a SealedSecret" "tests=test_sealed_secrets." plain_secret_committed
 run_case "bootstrap without the check for root" "FAIL no root" "bootstrap" bootstrap_without_the_root_check
 run_case "bootstrap setting vm.max_map_count on every run" "FAIL sysctl again" "bootstrap" bootstrap_sets_sysctl_every_time

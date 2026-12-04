@@ -306,14 +306,14 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   na `main`, uruchamia wdrożenie (**zgoda użytkownika**, `gh workflow run deploy.yml --ref main`), a po opublikowaniu
   nowego snapshotu włącza automatyczną synchronizację `root` (z `prune` i `selfHeal`, jak w
   `argocd/root.yaml`): `root` przywraca z gita automatyczną synchronizację `shop`, która wdraża nowy snapshot.
-- **Granice mapy strony** (`/api/v1/sitemap/product-chunks`): endpoint czyta wersję granic z tabeli `catalog_sitemap_cut`, nigdy ich nie liczy.
-  Wersję tnie komenda `catalog:sitemap:cut` (jedno zapytanie po kluczu głównym produktów, ok. 10 s przy 10 mln): na końcu Joba `migrate`
-  wdrożenia (przed startem nowego API), co godzinę CronJob `sitemap-cut` (minuta 20), na końcu `bin/seed-demo` i `bin/generate-demo` oraz
-  worker `worker-commands`, gdy porcja wersji przekroczy limit wierszy albo wersji brak. Druga instancja cięcia przy wziętej blokadzie
-  kończy z kodem 0 bez obliczenia; nieudany Job (log przez `make -C infra/k8s status`) zostawia poprzednią wersję, która
-  jest dalej poprawna (granice to zakresy `id`), więc alertu nie ma. Bez wersji (wyczyszczona tabela) endpoint odpowiada 503 z `Retry-After`
-  i prosi worker o cięcie. Cięcie na żądanie robi **użytkownik** (agent na serwerze używa tylko celów `infra/k8s/Makefile`, a takiego
-  celu nie ma): `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job sitemap-cut-reczne --from=cronjob/sitemap-cut'`.
+- **Mapa strony** (`/sitemap.xml`, `/sitemaps/listing.xml`, `/sitemaps/products/<klucz>.xml`): to pliki XML (gzip) w bucketcie `sitemaps` Garage'a,
+  zapisane pod kluczami równymi ścieżkom publicznych adresów. Serwuje je Varnish z końcówki WWW Garage'a (`garage:3902`, nagłówek `Host: sitemaps`,
+  cache 1 godzina, tag xkey `sitemap`) za Traefikiem (osobne Ingressy `store-sitemap` i `store-sitemap-index` na hoście sklepu), bez PHP i bez Next.js.
+  Pliki zapisuje komenda `catalog:sitemap:generate` i na końcu czyści w Varnishu tag `sitemap`: co godzinę CronJob `sitemap-generate` (minuta 20,
+  `concurrencyPolicy: Forbid`) oraz na końcu `bin/seed-demo` i `bin/generate-demo`. Nieudany Job (log przez `make -C infra/k8s status`) zostawia
+  poprzednie pliki, które dalej są poprawne (klucze porcji to zakresy `id`), więc alertu nie ma; bez plików (nowy bucket) adresy odpowiadają 404 do
+  pierwszego przebiegu. Wygenerowanie na żądanie robi **użytkownik** (agent na serwerze używa tylko celów `infra/k8s/Makefile`, a takiego celu nie ma):
+  `ssh <user>@<adres> 'sudo k3s kubectl -n shop create job sitemap-generate-reczne --from=cronjob/sitemap-generate'`.
 - **Przebudowa indeksu wyszukiwarki** – **zgoda użytkownika** (nazywa operację i host): `make -C infra/k8s reindex
   KUBE_DIR=<katalog z kubeconfigiem>`. Potrzebna po zmianie definicji indeksu, gdy aktywny indeks ma
   więcej niż jeden shard (np. zbudowany przed modelem z jednym shardem; `setup` w Jobie `migrate` ostrzega o nim) i gdy indeks
@@ -338,7 +338,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   **Nie uruchamiaj `reindex` w trakcie wdrożenia** (od startu Joba `migrate` do gotowości wszystkich podów nowej rewizji):
   przebieg założony w tym czasie mógłby napisać stary kod; nic tego nie blokuje poza tą zasadą. Restart Elasticsearcha
   może zakończyć przebieg błędem (alias bez zmian). Odmowa (kod 1, „nothing changed”):
-  aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut` nie
+  aktywny Job w przestrzeni nazw (poczekaj na koniec; Joby CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate` nie
   są powodem odmowy) albo nieczytelny indeks. Porażka (kod 1, „FAILED”):
   komunikat mówi, na którym indeksie jest alias (nieudany Job zostawia go na starym), log Joba jest w wyjściu celu i w Grafana Cloud; po usunięciu przyczyny uruchom cel ponownie (nie `rerun`). Liczba
   dokumentów w wyjściu celu to dokumenty Lucene (razem z zagnieżdżonymi wariantami), więcej niż produktów w logu Joba.
@@ -560,10 +560,10 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   make -C infra/k8s restore SNAPSHOT=<identyfikator świeżego snapshotu nightly tego serwera> KUBE_DIR=<katalog>
   ```
 
-  `restore` sprawdza (bez zmian) brak aktywnych Jobów (poza Jobami CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut`, które trwają najwyżej 60, 120, 600 i 1800 s i nie są powodem odmowy), brak trwającej synchronizacji `shop` w Argo CD i zgodność migracji
+  `restore` sprawdza (bez zmian) brak aktywnych Jobów (poza Jobami CronJobów `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate`, które trwają najwyżej 60, 120, 600 i 1800 s i nie są powodem odmowy), brak trwającej synchronizacji `shop` w Argo CD i zgodność migracji
   snapshotu z wdrożonym kodem, wypisuje snapshot i skutki i czeka na słowo `tak` (wpisuje je agent dopiero po zgodzie). Potem:
   kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
-  wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-cut`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
+  wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-generate`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
   na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker`,
   `worker-commands`, `worker-indexing`, `store`, `store-checkout` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
   włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
@@ -577,7 +577,7 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   odtworzonych danych), przy Argo CD synchronizacja `root` i `shop` zostaje wyłączona; komunikat podaje krok, log Joba i
   snapshot `pre-restore`. Agent czyta przyczynę (komunikat, `status`), po usunięciu jej (np. poprawka w repo, dostęp do R2) i
   po **zgodzie użytkownika** uruchamia `restore` ponownie z tym samym `SNAPSHOT` i `PRE_RESTORE=skip` (kopia stanu sprzed
-  pierwszej próby już jest; aplikacje na zerze wracają z jedną repliką, a wstrzymane `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-cut` z `suspend: false`) albo wraca do stanu sprzed odtworzenia:
+  pierwszej próby już jest; aplikacje na zerze wracają z jedną repliką, a wstrzymane `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry` i `sitemap-generate` z `suspend: false`) albo wraca do stanu sprzed odtworzenia:
   `restore SNAPSHOT=<pre-restore>`. Ponowne uruchomienie przy wyłączonej synchronizacji `root` jej nie włącza: włącza ją
   **użytkownik** w Argo CD (z `prune` i `selfHeal`, jak w `argocd/root.yaml`).
 - **Utrata serwera** – **zgoda użytkownika** przy każdym kroku z niej: nowy VPS (**użytkownik**, 0.), `bootstrap` z kopią

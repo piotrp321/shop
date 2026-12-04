@@ -69,7 +69,7 @@ final class DbalCatalogResetTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testRemovesCatalogRowsReindexRunsTheSitemapCutOutboxEventsJobsStoredImagesAndIndexedDocuments(): void
+    public function testRemovesCatalogRowsReindexRunsOutboxEventsJobsStoredImagesAndIndexedDocuments(): void
     {
         $this->saveProductWithAdditionalCategory();
         self::assertSame(2, $this->rowCount('catalog_product_variant'));
@@ -79,14 +79,12 @@ final class DbalCatalogResetTest extends KernelTestCase
         $this->insertMessage('failed');
         $this->insertMessage('promotions');
         $this->connection->executeStatement('INSERT INTO catalog_category_reindex (id, category_id, next_batch) VALUES (gen_random_uuid(), gen_random_uuid(), 0)');
-        // The published cut of the sitemap names ids of products that the reset deletes.
-        $this->connection->executeStatement("INSERT INTO catalog_sitemap_cut (chunk_size, boundaries, product_count, cut_at) VALUES (10000, '[]', 1, NOW())");
         self::assertSame(1, $this->rebuilder->rebuild(10)->documents);
         self::assertSame(1, $this->indexer->countDocuments());
 
         $this->reset()->reset();
 
-        foreach (['catalog_product_category', 'catalog_product_variant', 'catalog_product', 'catalog_category', 'catalog_category_reindex', 'catalog_sitemap_cut'] as $table) {
+        foreach (['catalog_product_category', 'catalog_product_variant', 'catalog_product', 'catalog_category', 'catalog_category_reindex'] as $table) {
             self::assertSame(0, $this->rowCount($table), $table);
         }
         self::assertSame(0, $this->rowCount('messenger_messages', 'outbox'));

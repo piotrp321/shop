@@ -33,7 +33,7 @@
 # customer and its login, the numbers of products and orders, an image, the search, the home page, the snapshot pre-restore;
 # make restore refuses a snapshot with a migration the code does not know and the shop goes on, also while a Job of the CronJob
 # rate-limit-check runs (it is no reason to refuse) and none of the CronJobs backup, cart-purge-expired, rate-limit-check, queue-check,
-# order-expiry and sitemap-cut is suspended by the refusal; the time of the phase and the
+# order-expiry and sitemap-generate is suspended by the refusal; the time of the phase and the
 # peak disk are printed); the later phases run on the restored cluster: upgrade with a new revision (initialize
 # and keycloak-config change nothing); upgrade with a client added to the realm file of shop (keycloak-config adds it,
 # the users and their passwords stay); upgrade with an image whose migration fails (the previous api and the three workers keep
@@ -1261,7 +1261,7 @@ SH
   fi
   [ "$(list_backups | awk '$4 == "pre-restore"' | wc -l | tr -d ' ')" = "$pre_restore_before" ] \
     || { echo "smoke: the refused restore made a backup pre-restore" >&2; return 1; }
-  for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-cut; do
+  for cronjob in backup cart-purge-expired rate-limit-check queue-check order-expiry sitemap-generate; do
     [ "$(kc get cronjob "$cronjob" -o jsonpath='{.spec.suspend}')" != true ] || { echo "smoke: the refused restore suspended $cronjob" >&2; return 1; }
   done
   echo "ok: make restore refused the snapshot $newer with a migration the code does not know; the shop runs, the data is unchanged"

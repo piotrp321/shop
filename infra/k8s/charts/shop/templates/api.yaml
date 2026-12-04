@@ -90,9 +90,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: http://varnish
 - name: STORE_INTERNAL_URL
   value: http://store:3000
-# The payment simulator inside the API: addresses only (the keys and webhook secrets are in the secret).
-- name: PAYMENT_PROVIDER_BASE_URL
-  value: http://api
+# The payment simulator inside the API: addresses only (the webhook secrets are in the secret).
 - name: PAYMENT_SIMULATOR_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "api") | quote }}
 - name: PAYMENT_WEBHOOK_BASE_URL
@@ -126,6 +124,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 imagePullPolicy: {{ .Values.image.pullPolicy }}
 env:
   {{- include "shop.apiEnv" . | nindent 2 }}
+  # How PHP runs the API: worker or classic (values.yaml, api.phpMode).
+  - name: API_PHP_MODE
+    value: {{ .Values.api.phpMode | quote }}
   # The rate limits count by the address of this header (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
   {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}

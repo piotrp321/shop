@@ -319,6 +319,10 @@ services:
       # Queries of the order list and the customer list of the panel with a search phrase at once in one container of the API
       # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
       PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
+      # How PHP runs the API (docs/features/api-runtime/spec.md, R7; apps/api/docker/frankenphp/php-<mode>.caddy): worker-dev, the
+      # worker mode of production that restarts its workers when a file of src, config or translations, an .env file or composer.lock changes, or
+      # classic (a kernel per request), set in .env. Only the server of the api reads it; the workers of Messenger ignore it.
+      API_PHP_MODE: ${API_PHP_MODE:-worker-dev}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
@@ -337,11 +341,9 @@ services:
       # VARNISH_PURGE_SECRET, then POST /api/revalidate to the store server with STORE_REVALIDATE_SECRET (.env.local).
       VARNISH_URL: http://varnish
       STORE_INTERNAL_URL: http://store:3000
-      # The payment simulator (two fake providers inside the API, see docs/features/payment/spec.md), addresses only;
-      # the API keys and webhook secrets are PAYMENT_DEMO_* in .env.local. The API calls the simulator at
-      # PAYMENT_PROVIDER_BASE_URL (inside the network), the browser opens its payment page at
+      # The payment simulator (two fake providers inside the API, called in the process, see docs/features/payment/spec.md),
+      # addresses only; the webhook secrets are PAYMENT_DEMO_* in .env.local. The browser opens its payment page at
       # PAYMENT_SIMULATOR_PUBLIC_URL, and the worker delivers its webhooks to PAYMENT_WEBHOOK_BASE_URL.
-      PAYMENT_PROVIDER_BASE_URL: http://api
       PAYMENT_SIMULATOR_PUBLIC_URL: http://localhost:${API_PORT:-8000}
       PAYMENT_WEBHOOK_BASE_URL: http://api
     volumes:
@@ -366,8 +368,12 @@ services:
   varnish:
     image: varnish:9.1.0
     depends_on:
-      # The backend host `api` is resolved when the VCL is loaded, so Varnish restarts when the api is recreated.
+      # The backend hosts `api` and `garage` are resolved when the VCL is loaded, so Varnish restarts when either is
+      # recreated.
       api:
+        condition: service_started
+        restart: true
+      garage:
         condition: service_started
         restart: true
     env_file:

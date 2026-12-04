@@ -189,7 +189,7 @@ data_sizes() {
 # demo_data_verification) frees nothing before a vacuum and holds a few rows, so those are not here. The images of the products in
 # Garage (purged by the reset too) and the Keycloak accounts (untouched) are not counted either.
 reset_truncated_tables="catalog_product_category catalog_product_variant catalog_product catalog_category_redirect catalog_category
-catalog_category_reindex catalog_sitemap_cut pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
+catalog_category_reindex pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
 pricing_discount_code_usage pricing_discount_code inventory_reservation_line inventory_reservation inventory_stock_movement inventory_stock_item
 ordering_unpaid_order_claim ordering_order_notification ordering_order_status_change ordering_order_line ordering_order_delivery_vat
 ordering_order ordering_sales_hour ordering_customer payment_payment payment_webhook_event payment_simulator_transaction"

@@ -568,8 +568,8 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 
 ### Pomiar k6 (część 2)
 
-- `load/lib/data.js` bierze klucze porcji z `/api/v1/sitemap/product-chunks` (albo z opcji, gdy podaje je `load`),
-  produkty z losowych porcji (`/api/v1/sitemap/products?chunk=…`), nazwy do fraz wyszukiwania z danych tych
+- `load/lib/data.js` bierze porcje z indeksu mapy strony `/sitemap.xml` (albo z opcji, gdy podaje je `load`),
+  produkty z losowych plików porcji (`/sitemaps/products/<klucz>.xml`), nazwy do fraz wyszukiwania z danych tych
   produktów w API, a facety z listingu kategorii, nie z listingu całego katalogu; liczba porcji i produktów z opcji.
   Na danych z seeda wynik jak dziś (`make load-smoke`).
 

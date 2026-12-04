@@ -13,7 +13,7 @@
 # initialize loads and raises the stock of every variant. medium, server and full run, once the cluster is ready, one Job of
 # the suspended CronJob demo-data (files/scripts/demo-data.sh, confirmed with DEMO_DATA_CONFIRM=<LOAD_DATA>, runs bin/generate-demo
 # --profile=<LOAD_DATA>: it deletes the seed and generates the profile; hours for server and full) and wait for it; then the stock is raised only for the variants of the products of a few chunks of the
-# sitemap (DISCOVER_CHUNKS, or DISCOVER_CHUNK_COUNT of them chosen at random from GET /api/v1/sitemap/product-chunks), and k6
+# sitemap (DISCOVER_CHUNKS, or DISCOVER_CHUNK_COUNT of them chosen at random from the index GET /sitemap.xml of the store), and k6
 # reads its products from those chunks (DISCOVER_CHUNKS is passed to it). Those profiles take their photos from the private
 # bucket of the photo pool: the four read variables (DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID,
 # DEMO_PHOTOS_SECRET_ACCESS_KEY) are read as data (nothing in the file is evaluated) from DEMO_PHOTOS_ENV_FILE before the
@@ -315,7 +315,7 @@ done
 [ "$LOAD_SPACE_POLL" -ge 1 ] || fail "LOAD_SPACE_POLL must be at least 1 second, got '$LOAD_SPACE_POLL'"
 # The keys of the chunks are base64url text (they go into the SQL of the stocks and to k6 as they are).
 case "${DISCOVER_CHUNKS:-}" in
-  *[!A-Za-z0-9_,-]*) fail "DISCOVER_CHUNKS must be keys of GET /api/v1/sitemap/product-chunks (base64url) separated with commas, got '$DISCOVER_CHUNKS'" ;;
+  *[!A-Za-z0-9_,-]*) fail "DISCOVER_CHUNKS must be keys of the chunk files of the sitemap, /sitemaps/products/<key>.xml (base64url) separated with commas, got '$DISCOVER_CHUNKS'" ;;
 esac
 # The anchor as the schema of the chart takes it (demoData.anchor).
 if [ -n "${LOAD_DATA_ANCHOR:-}" ] && ! printf '%s\n' "$LOAD_DATA_ANCHOR" | grep -Eqx '[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9]{2}:[0-9]{2}:[0-9]{2}Z)?'; then
@@ -688,15 +688,15 @@ run_generator() {
 }
 
 # The keys of the chunks of the sitemap whose stocks are raised and that k6 reads: those of DISCOVER_CHUNKS, or
-# DISCOVER_CHUNK_COUNT (3) chosen at random from the API of the cluster. The chunks are the published cut
-# (catalog_sitemap_cut), which the generator makes at its end, so they name the chunks of the data it generated.
+# DISCOVER_CHUNK_COUNT (3) chosen at random from the index of the sitemap of the store (/sitemap.xml, which Varnish serves from Garage;
+# curl --compressed unpacks the gzip). The files are those the generator writes at its end, so they name the chunks of the data it generated.
 choose_chunks() {
   chunks="$(printf '%s' "${DISCOVER_CHUNKS:-}" | tr ',' '\n' | awk 'NF && !seen[$0]++ { printf "%s%s", (n++ ? "," : ""), $0 }')"
   [ -z "$chunks" ] || return 0
-  chunks_answer="$(docker run --rm --network "$KUBE_NETWORK" "$CURL_IMAGE" -fsS --max-time 600 -H 'Host: api.localhost' \
-    "http://$node:$traefik_port/api/v1/sitemap/product-chunks")" || fail "the chunks of the sitemap could not be read (GET /api/v1/sitemap/product-chunks failed; above)"
-  chunk_keys="$(printf '%s' "$chunks_answer" | grep -o '"key": *"[A-Za-z0-9_-]*"' | sed 's/.*"\([A-Za-z0-9_-]*\)"$/\1/' || true)"
-  [ -n "$chunk_keys" ] || fail "the API named no chunks of the sitemap (GET /api/v1/sitemap/product-chunks answered '$(printf '%s' "$chunks_answer" | head -c 300)')"
+  chunks_answer="$(docker run --rm --network "$KUBE_NETWORK" "$CURL_IMAGE" -fsS --compressed --max-time 600 -H 'Host: localhost' \
+    "http://$node:$traefik_port/sitemap.xml")" || fail "the chunks of the sitemap could not be read (GET /sitemap.xml failed; above)"
+  chunk_keys="$(printf '%s' "$chunks_answer" | grep -o '/sitemaps/products/[A-Za-z0-9_-]*\.xml' | sed 's#^/sitemaps/products/\(.*\)\.xml$#\1#' || true)"
+  [ -n "$chunk_keys" ] || fail "the index of the sitemap names no chunks of the products (GET /sitemap.xml answered '$(printf '%s' "$chunks_answer" | head -c 300)')"
   chunk_count="${DISCOVER_CHUNK_COUNT:-3}"
   [ "$chunk_count" -ge 1 ] || chunk_count=1
   chunks="$(printf '%s\n' "$chunk_keys" | awk 'BEGIN { srand() } { print rand() "\t" $0 }' | sort -n | cut -f2- | head -n "$chunk_count" \
@@ -704,7 +704,7 @@ choose_chunks() {
 }
 
 # The UPDATE of the stocks of the variants of the products of the chunks $chunks only. A key is what SitemapChunkKey::encode()
-# makes (apps/api/src/Catalog/Application/Query): base64url without padding of {"f": <uuid>|null, "t": <uuid>|null}, the
+# makes (apps/api/src/Catalog/Application/Sitemap): base64url without padding of {"f": <uuid>|null, "t": <uuid>|null}, the
 # products from f inclusive to t exclusive by id, an open end when null (DbalSitemapProductSource::publishedInRange). A key of
 # another shape stops the UPDATE with an error (the cast of 'not a chunk key ...' to uuid), so that it never raises everything.
 chunk_stock_sql() {

@@ -74,6 +74,19 @@ final class DatabaseTimeoutsTest extends TestCase
         self::assertEquals(new Timeouts(0, 0, 0), $timeouts->current());
     }
 
+    public function testTheResetOfTheServicesEndsARequestThatNeverReachedItsEndAndKeepsTheBase(): void
+    {
+        $timeouts = $this->timeouts();
+        $timeouts->useBase(DatabaseTimeouts::WORKER);
+
+        // An exception that escapes the kernel skips kernel.terminate; the next request of the worker thread can stop at
+        // the router (404) before it starts its own profile, so only the reset between the requests ends this one.
+        $timeouts->startRequest('catalog_backoffice_product_list');
+        $timeouts->reset();
+
+        self::assertEquals(new Timeouts(60, 60, 0), $timeouts->current());
+    }
+
     public function testAnUnknownProfileIsRefused(): void
     {
         $this->expectException(\InvalidArgumentException::class);

@@ -31,7 +31,7 @@ NETWORK = {
     "order-expiry": {"postgres"},
     "queue-check": {"postgres"},
     "rate-limit-check": {"redis"},
-    "sitemap-cut": {"postgres"},
+    "sitemap-generate": {"postgres", "garage", "varnish"},
     "reindex": {"postgres", "elasticsearch", "rabbitmq"},
     "backup": {"postgres", "garage"},
     "restore": {"postgres", "garage", "redis", "rabbitmq", "elasticsearch"},

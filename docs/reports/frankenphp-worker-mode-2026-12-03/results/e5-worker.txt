@@ -1,0 +1,27 @@
+20:07:39 idle mem=191.1MiB  backends=idle:16 connected_clients:19 
+20:08:41 min1 mem=179.3MiB  backends=active:7 idle:24 idle in transaction:1 connected_clients:36 frankenphp_worker_restarts 646 
+20:09:43 min2 mem=178.6MiB  backends=idle:23 active:4 idle in transaction:5 connected_clients:19 frankenphp_worker_restarts 1330 
+20:10:45 min3 mem=180.3MiB  backends=idle:29 idle in transaction:3 connected_clients:19 frankenphp_worker_restarts 1999 
+20:11:47 min4 mem=194.6MiB  backends=active:4 idle:25 idle in transaction:3 connected_clients:19 frankenphp_worker_restarts 2677 
+20:12:49 min5 mem=199MiB  backends=idle:25 active:6 idle in transaction:1 connected_clients:19 frankenphp_worker_restarts 3373 
+20:13:51 min6 mem=196.3MiB  backends=idle:25 active:4 idle in transaction:3 connected_clients:19 frankenphp_worker_restarts 4066 
+20:14:54 min7 mem=194.9MiB  backends=idle:30 active:1 idle in transaction:1 connected_clients:19 frankenphp_worker_restarts 4753 
+20:15:55 min8 mem=197.1MiB  backends=active:2 idle:28 idle in transaction:2 connected_clients:18 frankenphp_worker_restarts 5456 
+20:16:57 min9 mem=198.1MiB  backends=active:3 idle:11 idle in transaction:2 connected_clients:18 frankenphp_worker_restarts 6136 
+20:17:59 min10 mem=201.6MiB  backends=idle:12 idle in transaction:4 connected_clients:18 frankenphp_worker_restarts 6836 
+20:19:01 min11 mem=197.6MiB  backends=active:6 idle:7 idle in transaction:3 connected_clients:18 frankenphp_worker_restarts 7628 
+20:20:05 min12 mem=198.8MiB  backends=idle:15 idle in transaction:1 connected_clients:18 frankenphp_worker_restarts 8476 
+20:21:07 min13 mem=200.4MiB  backends=active:2 idle:12 idle in transaction:2 connected_clients:18 frankenphp_worker_restarts 9290 
+20:22:09 min14 mem=199.5MiB  backends=active:2 idle:9 idle in transaction:5 connected_clients:18 frankenphp_worker_restarts 10107 
+20:23:11 min15 mem=173.3MiB  backends=active:3 idle:12 idle in transaction:1 connected_clients:18 frankenphp_worker_restarts 10913 
+20:24:13 min16 mem=177.1MiB  backends=active:4 idle:10 idle in transaction:2 connected_clients:18 frankenphp_worker_restarts 11717 
+20:25:15 min17 mem=178MiB  backends=active:3 idle:11 idle in transaction:2 connected_clients:18 frankenphp_worker_restarts 12534 
+20:26:17 min18 mem=176.6MiB  backends=active:8 idle:7 idle in transaction:1 connected_clients:18 frankenphp_worker_restarts 13357 
+20:27:19 min19 mem=173.5MiB  backends=active:2 idle:13 idle in transaction:1 connected_clients:18 frankenphp_worker_restarts 14106 
+order req=560589 rps=467.2 bad=0 p50=3.5 p95=8.2 p99=13.9 orders_placed=1662 orders_replayed_same_id=1662
+listing req=887563 rps=739.6 bad=0 p50=4.6 p95=10.0 p99=17.4
+cart req=1910616 rps=1591.6 bad=940577 p50=4.2 p95=9.5 p99=14.9 s4=940577
+product req=3813585 rps=3178.0 bad=0 p50=2.1 p95=5.0 p99=8.1
+20:28:20 min20 mem=168.8MiB  backends=idle:16 connected_clients:18 frankenphp_worker_restarts 14338 
+20:28:25 end mem=168.9MiB  backends=idle:16 connected_clients:18 frankenphp_worker_restarts 14338 
+20:28:27 heap=0 segv=0 restarts=0 oom=false running

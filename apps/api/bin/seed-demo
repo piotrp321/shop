@@ -1,11 +1,11 @@
 #!/bin/sh
-# Loads the demo data: the seeds of the modules in dependency order, then the search index, the cut of the sitemap and the caches of the store.
+# Loads the demo data: the seeds of the modules in dependency order, then the search index, the sitemap files and the caches of the store.
 # `make seed` runs it. In prod the seeds refuse to run without --force-reset, so the script passes it there (the
 # caller decides whether wiping data is allowed).
 # The first failing command stops the script with its exit code.
 #
 # Usage: bin/seed-demo [--generator]
-#   --generator  for bin/generate-demo, which rebuilds the index, cuts the sitemap, purges the caches and fills the read
+#   --generator  for bin/generate-demo, which rebuilds the index, writes the sitemap files, purges the caches and fills the read
 #                models itself at its end, and keeps the files of the photos in the bucket: the catalog seed does not
 #                wait for the index and keeps the originals, and the script ends after the seeds. The search index is
 #                still reset (the alias points to an empty index until the generator rebuilds it).
@@ -48,9 +48,8 @@ fi
 # availability) only after this step.
 "$console" catalog:reindex
 
-# The boundaries of the chunks of the sitemap of the products, which the reset above emptied (the endpoint of the chunks has
-# nothing to read until a cut is published).
-"$console" catalog:sitemap:cut
+# The sitemap files of the new catalog (the files of the old one name products that the reset deleted).
+"$console" catalog:sitemap:generate
 
 # Then the catalog in both caches of the store.
 "$console" storefront:cache:purge-all

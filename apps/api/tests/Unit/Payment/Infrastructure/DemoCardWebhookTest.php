@@ -8,9 +8,13 @@ use App\Payment\Application\InvalidWebhook;
 use App\Payment\Application\ProviderEvent;
 use App\Payment\Application\WebhookOutcome;
 use App\Payment\Infrastructure\Provider\DemoCardProvider;
+use App\PaymentSimulator\Sessions;
 use App\Tests\Support\WebhookSignatureVector as Vector;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\MessageBus;
 
 /**
  * The webhooks of demo-card: `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, verified
@@ -194,7 +198,7 @@ final class DemoCardWebhookTest extends TestCase
      */
     private function parse(array $headers, string $body, int $now = Vector::CARD_TIMESTAMP, string $secret = Vector::CARD_SECRET): ?ProviderEvent
     {
-        $adapter = new DemoCardProvider(new ProviderCalls()->client, 'http://api', 'card-api-key', $secret);
+        $adapter = new DemoCardProvider($this->simulator(), new MessageBus(), $secret);
 
         return $adapter->parseWebhook($headers, $body, new \DateTimeImmutable('@'.$now));
     }
@@ -248,5 +252,13 @@ final class DemoCardWebhookTest extends TestCase
         $event['data'] = $data;
 
         return json_encode($event, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * The adapter parses a webhook without the simulator: it only opens and cancels sessions.
+     */
+    private function simulator(): Sessions
+    {
+        return new Sessions($this->createStub(EntityManagerInterface::class), new MockClock(), 'http://localhost');
     }
 }
