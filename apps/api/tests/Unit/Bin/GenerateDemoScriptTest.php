@@ -91,7 +91,8 @@ final class GenerateDemoScriptTest extends TestCase
         $accounts = array_search('demo-data:accounts '.$common, $all, true);
         self::assertIsInt($accounts);
         self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $accounts);
-        self::assertLessThan(array_search('demo-data:categories '.$common, $all, true) + 2, $accounts, 'The accounts start right after the reset, not after the promotions.');
+        // The accounts and the upload start in the background at the same point, so which of them logs its call first is not fixed.
+        self::assertLessThan(array_search('demo-data:promotions '.$common, $all, true), $accounts, 'The accounts start right after the reset, not after the promotions.');
         $photos = array_search('demo-data:photos '.$common, $all, true);
         self::assertIsInt($photos);
         self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $photos, 'The upload starts after the reset and the seed, like the other steps that need the seed.');
