@@ -235,6 +235,13 @@ elasticsearch:
   # the index of the cluster with the next deployment (catalog:search-index:setup of the Job migrate), without a rebuild.
   refreshInterval: 1s
 
+api:
+  # API_PHP_MODE of the API (docs/features/api-runtime/spec.md, R7): worker (FrankenPHP keeps the kernel of Symfony between the
+  # requests of a thread) or classic (a kernel per request), the files apps/api/docker/frankenphp/php-<mode>.caddy of the image.
+  # classic switches the worker mode off with the same image; any other value stops the API at its start. The diagnostic API
+  # (api-profiler) is classic always: SPX profiles a whole script, which in the worker mode is hundreds of requests.
+  phpMode: worker
+
 # The rebuild of the search index on the queue (docs/features/async-indexing/spec.md): the batches and the finalization are
 # consumed by the Deployment worker-indexing.
 search:
@@ -242,7 +249,7 @@ search:
   # the option --batch-size of catalog:reindex overrides it for one run).
   indexBatchSize: 500
   # SEARCH_SLOTS of the API: searches of the store listings and of the panel product list at once in one pod (S of the thread
-  # invariant S + A + F + λ·t ≤ num_threads − Z, docs/features/overload-protection/spec.md, R1); one more is refused at once.
+  # invariant S + A + F + λ·t ≤ N − Z, N the 16 threads of the API, docs/features/overload-protection/spec.md, R1); one more is refused at once.
   slots: 8
   # PANEL_QUERY_SLOTS of the API: queries of the order list and the customer list of the panel with a search phrase at once in one
   # pod (A of the same invariant, R4); one more is refused at once.
@@ -276,11 +283,11 @@ reindex:
 # comes on top while a parallel query uses it.
 #
 # The budget of the connections (max_connections 100, superuser_reserved_connections 3 of them): the API 16 (a persistent connection per
-# thread of an HTTP request, num_threads 16, kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md,
-# R5), the workers 2 (worker, worker-commands), the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1,
+# thread of an HTTP request, the 16 threads of each mode of apps/api/docker/frankenphp/php-*.caddy, kept for the life of the pod, not only
+# while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 2 (worker, worker-commands), the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1,
 # Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 50 of 100. While the API is rolled out the old and the new pod hold their
 # 16 each, 2 x 16, which fits in the margin of 50. Another replica or worker adds its connections here; the sum stays under max_connections
-# with the margin of a job that runs besides. test_the_threads_of_frankenphp_are_the_api_share_of_the_budget keeps the 16 and the Caddyfile equal.
+# with the margin of a job that runs besides. test_the_threads_of_frankenphp_are_the_api_share_of_the_budget keeps the 16 and the files of the modes equal.
 postgres:
   sharedBuffers: 128MB
   effectiveCacheSize: 512MB

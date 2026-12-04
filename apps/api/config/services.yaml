@@ -138,6 +138,10 @@ services:
             $web: '%app.database.persistent_connections%'
             $logger: '@monolog.logger.database'
 
+    App\Shared\Infrastructure\Persistence\Timeout\CloseConnectionBetweenRequests:
+        arguments:
+            $web: '%app.database.persistent_connections%'
+
     app.s3_client:
         class: AsyncAws\S3\S3Client
         arguments:

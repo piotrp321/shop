@@ -489,6 +489,8 @@ spec:
 
               // FrankenPHP of the API (apps/api/docker/frankenphp/Caddyfile, port 9180 of the Service api): busy threads, the queue of the
               // requests waiting for a thread, the requests in flight and their count and time by code (the sum and the count, no buckets).
+              // In the worker mode (docs/features/api-runtime/spec.md, R7) the requests wait in the queue of the worker, not in
+              // frankenphp_queue_depth (the classic threads only), and a thread that dies counts in frankenphp_worker_crashes.
               prometheus.scrape "shop_api" {
                 targets         = [{"__address__" = "api.shop.svc.cluster.local:9180"}]
                 job_name        = "shop/api"
@@ -500,11 +502,11 @@ spec:
               prometheus.relabel "shop_api" {
                 rule {
                   source_labels = ["__name__"]
-                  regex         = "up|caddy_http_request_duration_seconds_count|caddy_http_request_duration_seconds_sum|caddy_http_requests_in_flight|frankenphp_busy_threads|frankenphp_queue_depth|frankenphp_total_threads"
+                  regex         = "up|caddy_http_request_duration_seconds_count|caddy_http_request_duration_seconds_sum|caddy_http_requests_in_flight|frankenphp_busy_threads|frankenphp_queue_depth|frankenphp_total_threads|frankenphp_busy_workers|frankenphp_worker_queue_depth|frankenphp_worker_crashes"
                   action        = "keep"
                 }
                 rule {
-                  regex  = "__name__|job|instance|server|handler|code|method"
+                  regex  = "__name__|job|instance|server|handler|code|method|worker"
                   action = "labelkeep"
                 }
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]

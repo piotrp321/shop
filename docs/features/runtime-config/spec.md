@@ -251,7 +251,8 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
 
 ### API (FrankenPHP)
 
-- `num_threads` jawnie 16 (Z5); zmiana liczby to PERF-3 albo PERF-4.
+- 16 wątków żądań jawnie w każdym trybie (`num` workera albo `num_threads`, pliki `docker/frankenphp/php-*.caddy`,
+  `docs/features/api-runtime/spec.md`, R7) (Z5); zmiana liczby to PERF-3 albo PERF-4.
 - Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2), limit 2 GiB
   poniżej 16 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
   i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.

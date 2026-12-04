@@ -374,6 +374,12 @@ publicznej, wejścia albo limitów.
   ścieżki HTTP nie zostawia stanu sesji (`SET` bez `LOCAL`, blokada doradcza sesji, tabela tymczasowa) i bierze blokady
   doradcze transakcji (`pg_*_xact_lock`), nie sesji z `finally`. Reset `DISCARD ALL` przy zestawieniu jest drugą linią
   obrony, nie zwolnieniem blokady: działa dopiero przy następnym żądaniu tego wątku.
+- API działa w trybie worker FrankenPHP (`docs/features/api-runtime/spec.md`, R7; `API_PHP_MODE`, `classic` wyłącza):
+  jądro i usługi żyją przez wiele żądań wątku. Usługa, która trzyma stan żądania (tożsamość, bufor, licznik), implementuje
+  `ResetInterface` albo ma tag `kernel.reset`; pole statyczne i stała tylko z wartością niezależną od żądania.
+  Połączenie DBAL zamyka między żądaniami `CloseConnectionBetweenRequests`; nie trzymaj w usłudze obiektu wziętego
+  z połączenia (wynik, instrukcja przygotowana) dłużej niż żądanie. Zmianę zależnej od stanu ścieżki sprawdza
+  `RequestIsolationInOneKernelTest` (jedno jądro bez restartu).
 - Każda nowa publiczna trasa zapisu bez logowania dostaje limiter (`RateLimit::ROUTE_DEFAULT`, wartości `prod`, `dev` i `test`) i test prób obejścia.
 - Nagłówki bezpieczeństwa API ustawia `SecurityHeadersSubscriber` na każdej odpowiedzi; HSTS należy do ingressu
   (`docs/features/hardening/spec.md`, D10).

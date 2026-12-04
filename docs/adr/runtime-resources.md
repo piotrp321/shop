@@ -28,7 +28,7 @@ PERF-9, jest oznaczone jako otwarte.
   wartość jest sprzeczna z limitem kontenera lub zależy od liczby CPU.
 - **Z4.** Ustawienia Postgresa niezależne od pamięci są w `infra/postgres/postgresql.conf` (compose i chart); zależne od
   pamięci (`shared_buffers`, `effective_cache_size`) przekazuje `-c` z wartości środowiska.
-- **Z5.** `num_threads` FrankenPHP i `IMGPROXY_WORKERS` są zapisane jawnie.
+- **Z5.** Liczba wątków żądań FrankenPHP (w każdym trybie API) i `IMGPROXY_WORKERS` są zapisane jawnie.
 - **Z6.** Bez nowych usług: bez PgBouncera, huge pages, eksportera Varnisha i Redisa. Pomiar natywnymi widokami
   i komponentami Alloy (D7).
 
@@ -101,7 +101,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | `idle_in_transaction_session_timeout` | 60 s (API, workery) | zabity proces nie trzyma blokad `FOR UPDATE` | spec |
 | `lock_timeout` migracji | 5 s, bez limitu dla `CONCURRENTLY` | DDL czekający na blokadę nie zatrzymuje ruchu; limit zostawiłby nieważny indeks | spec |
 | Redis `maxmemory`, `maxmemory-policy` | 512 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; sesja 3,6 KB przez 30 min bezczynności, więc 60 tys. aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB sesji | raport §10.2 |
-| `num_threads` FrankenPHP | 16 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
+| wątki żądań FrankenPHP (`num` workera albo `num_threads`, `docker/frankenphp/php-*.caddy`) | 16 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
 | `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu; request poda 320 Mi (cache i narzut) | raport §4.3, §9 |
 | `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 100; zmierzony szczyt 6 | raport §4.2, §5.4 |
