@@ -27,7 +27,7 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
 
 - P1. Zaufany autor treści z GitHuba to konto z prawem zapisu do repozytorium (`write`, `maintain`, `admin`).
 - P3. Wdrożenie na produkcję idzie przez środowisko GitHub `production` z polityką „tylko `main`”, bez wymaganego
-  zatwierdzenia (decyzja z 2026-12-04, tryb nocny); każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska
+  zatwierdzenia (tryb nocny, `docs/features/night-mode/spec.md`); każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska
   dostępnego tylko z `main`.
 - P5. Zgłoszenia zewnętrzne agenci i użytkownik widzą jako numer, autora i link; użytkownik, który chce się nimi zająć,
   przepisuje je we własne issue.

@@ -9,7 +9,7 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), zadanie cykliczne apli
 `docs/features/deploy/spec.md` (D4), `docs/features/ci/spec.md` („Promocja”), `infra/k8s/CLAUDE.md`,
 `infra/k8s/README.md` (środowisko `production`, eksploatacja), `.github/workflows/deploy.yml` (komentarze).
 
-## Decyzje właściciela (2026-12-04)
+## Decyzje właściciela
 
 - N1. Tryb pełny: nocna sesja merguje, promuje i wdraża bez zatwierdzenia. Środowisko GitHub `production` nie ma
   wymaganego recenzenta; zostaje polityka gałęzi „tylko `main`” i sekret `DEPLOY_KEY` tylko w tym środowisku.
@@ -34,18 +34,20 @@ z powodem. Noc nie wykonuje niczego, co wymaga zgody właściciela poza N1 i N2 
 2. **Merge do `develop`** (N2), PR-y po kolei od najstarszego. Dla każdego `/code-review medium` na
    `develop...<głowa PR>`; znalezisko noc weryfikuje jak każda sesja. Potwierdzone znalezisko: PR zostaje otwarty, noc
    nie naprawia kodu, raport podaje znalezisko. Bez znaleziska: `gh pr merge <nr> --squash --delete-branch`; gdy inny
-   otwarty PR ma bazę na gałęzi tego PR, najpierw jego retarget na `develop`. Po każdym merge'u kolejne PR-y bez
-   aktualnego zielonego `quick` noc pomija (nie czeka na nowy przebieg dłużej niż do końca okna, niżej).
-3. **Promocja** (`docs/features/ci/spec.md`, „Promocja”), gdy `develop` ma commity, których nie ma `main`: kandydat
+   otwarty PR ma bazę na gałęzi tego PR, najpierw jego retarget na `develop`. `quick` liczy się na głowie PR: `develop`
+   nie wymaga gałęzi aktualnej, więc merge innego PR go nie unieważnia. PR-y `sync/*` merguje tylko krok 3, merge commitem.
+3. **Promocja** (`docs/features/ci/spec.md`, „Promocja”), gdy drzewo `develop` różni się od drzewa `main` (porównanie
+   drzew, bo merge commit synchronizacji jest tylko na `develop`): kandydat
    `promote/<data>`, pełne CI (`checks`, `e2e`), czekanie `.github/scripts/ci-wait.sh`. Zielone: merge commitem
    i synchronizacja `main` → `develop` (PR `sync/<data>`, merge commitem po zielonym `quick`). Czerwone: noc nie naprawia,
    zostawia PR otwarty i opisuje padające joby w raporcie; dalej bez wdrożenia.
-4. **Wdrożenie**, gdy czubek `main` różni się od gałęzi `deploy` i żaden warunek wstrzymania nie zachodzi:
+4. **Wdrożenie**, gdy drzewo `main` różni się od drzewa gałęzi `deploy` i żaden warunek wstrzymania nie zachodzi:
    `gh workflow run deploy.yml --ref main`, czekanie na wynik przebiegu.
 5. **Kontrola po wdrożeniu** (N3): Argo CD zsynchronizowane na wdrożonym commicie i pody gotowe (`make -C infra/k8s status`,
    tylko odczyt), sklep, panel i API odpowiadają (strona główna, strona kategorii, strona produktu, `/health` API) bez
    błędów 5xx. Błąd: powiadomienie na telefon od razu.
-6. **Raport** (N5), zawsze, także gdy nic się nie wydarzyło albo przebieg się przerwał.
+6. **Raport** (N5), zawsze, także gdy nic się nie wydarzyło albo przebieg się przerwał. Kopia robocza raportu leży poza
+   repozytorium (`~/.shop-night/`), więc przerwany przebieg też ją zostawia.
 
 ### Warunki wstrzymania wdrożenia
 
@@ -54,8 +56,8 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
 - istnieje plik okna serwera `~/.shop-server-window` (sesja, która ma okno pomiarowe albo inną operację na serwerze,
   zakłada go na początku okna i usuwa na końcu; treść: kto, co i do której godziny);
 - promowany zakres wymaga przed albo po wdrożeniu operacji za zgodą właściciela (`reindex`, `restore`, `reinitialize`,
-  `indexing-scale`, `generate`, `bootstrap` i inne cele z listy w `CLAUDE.md`): noc czyta opisy PR-ów i specyfikacje
-  zmian z zakresu `deploy..main` i szuka kroków wdrożenia, kolejności albo operacji na serwerze;
+  `indexing-scale`, `generate`, `bootstrap` i inne cele z listy w `CLAUDE.md`): noc czyta opisy wszystkich PR-ów z zakresu
+  `deploy..main` (numery z komunikatów commitów, także hotfixy) i zmienione specyfikacje i szuka kroków wdrożenia, kolejności albo operacji na serwerze;
 - `make -C infra/k8s status` przed wdrożeniem pokazuje niezdrowy klaster;
 - przebieg `deploy.yml` na `main` już trwa albo czeka.
 
@@ -87,8 +89,9 @@ i jednym zdaniem stanu. Treść:
 
 - Środowisko `production` bez wymaganego recenzenta (N1). Źródło: użytkownik (Settings → Environments → `production`).
 - Zadanie cykliczne aplikacji desktopowej (N4) w trybie uprawnień, który nie czeka na zgodę w oknie: przebieg nocny
-  nie ma kogo zapytać. Źródło: użytkownik zatwierdza utworzenie zadania.
-- Skill `night` w głównym checkoucie (`.claude/skills` czytane są z głównego checkoutu, czyli z `main`).
+  nie ma kogo zapytać; pierwsza noc potwierdza, że publikacja raportu i powiadomienie nie czekają na zgodę. Źródło: użytkownik zatwierdza utworzenie zadania.
+- Skill `night` w głównym checkoucie (`.claude/skills` czytane są z głównego checkoutu, czyli z `main`); po promocji noc
+  aktualizuje główny checkout, gdy jest czysty i stoi na `main`.
 
 ## Ryzyka
 
