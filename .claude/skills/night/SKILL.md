@@ -1,6 +1,6 @@
 ---
 name: night
-description: Nocny przebieg bez właściciela: merge gotowych PR-ów właściciela do develop po przeglądzie, promocja develop do main, wdrożenie main na worf.pl, kontrola po wdrożeniu i raport na telefon. Uruchamia go wyłącznie zadanie cykliczne o 01:00 albo właściciel, wpisując /night; nigdy sesja z własnej inicjatywy.
+description: Nocny przebieg bez właściciela: merge gotowych PR-ów właściciela do develop po przeglądzie, promocja develop do main, wdrożenie main na worf.pl, kontrola po wdrożeniu i raport na telefon. Uruchamia go wyłącznie zadanie cykliczne o 23:00 albo właściciel, wpisując /night; nigdy sesja z własnej inicjatywy.
 effort: high
 disable-model-invocation: true
 ---

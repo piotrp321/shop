@@ -111,7 +111,7 @@ Brakujący scenariusz dopisz do istniejącego narzędzia.
 ## Wynik a szum
 
 - Przed pomiarem czasu sprawdź `docker ps` (także kontenery jednorazowe) i uzgodnij okno z innymi sesjami na tym
-  hoście (także z trybem nocnym, od 01:00). Pomiary na jednym hoście idą po kolei. Przebieg spod obciążenia jest porównawczy: bez wniosków
+  hoście (także z trybem nocnym, od 23:00). Pomiary na jednym hoście idą po kolei. Przebieg spod obciążenia jest porównawczy: bez wniosków
   o wydajności.
 - Porównuj z linią bazową zmierzoną na tych samych danych, tej samej maszynie i tej samej rewizji narzędzia. Powtórz
   przebieg; różnica mniejsza niż rozrzut powtórzeń nie jest wynikiem.

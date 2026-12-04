@@ -95,7 +95,7 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   dodatkowych usług ani abstrakcji bez rzeczywistej potrzeby. Nie twierdź, że system spełnia wymagania wydajnościowe,
   dopóki nie potwierdzą tego testy obciążeniowe. Czas zmierzony na hoście, który w tym czasie obciążają inne stosy,
   testy, przeglądy albo sesje, nie jest wynikiem pomiaru. Przed pomiarem czasów sesja sprawdza działające kontenery
-  (`docker ps`, także jednorazowe) i uzgadnia okno z sesjami pracującymi na tym hoście; tryb nocny (od 01:00) też pracuje na tym hoście. Przebieg spod obciążenia raport
+  (`docker ps`, także jednorazowe) i uzgadnia okno z sesjami pracującymi na tym hoście; tryb nocny (od 23:00) też pracuje na tym hoście. Przebieg spod obciążenia raport
   oznacza jako porównawczy i nie wyciąga z niego wniosków o wydajności.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji

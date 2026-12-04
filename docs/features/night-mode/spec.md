@@ -19,7 +19,7 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), zadanie cykliczne apli
   i wymienia w raporcie.
 - N3. Po wdrożeniu noc sprawdza serwer. Przy błędzie nie cofa wersji: wysyła od razu powiadomienie na telefon
   z diagnozą i opisuje stan w raporcie.
-- N4. Uruchomienie: zadanie cykliczne aplikacji desktopowej na Macu właściciela, codziennie o 01:00 czasu polskiego.
+- N4. Uruchomienie: zadanie cykliczne aplikacji desktopowej na Macu właściciela, codziennie o 23:00 czasu polskiego.
   Bez włączonego Maca i otwartej aplikacji przebieg się nie odbywa.
 - N5. Raport: prywatna strona (artefakt Claude) i powiadomienie na telefon z linkiem.
 
