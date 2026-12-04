@@ -63,6 +63,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `node` i startuje `node server.js` (`HOSTNAME=0.0.0.0`, `PORT=3000`). Konfigurację (`API_CATALOG_URL`,
   `API_INTERNAL_URL`, `STORE_URL`, `REDIS_URL`, `KEYCLOAK_*`, sekrety) czyta ze zmiennych środowiska przy starcie, nic
   nie jest wbudowane w obraz.
+- Sklep nie kompresuje odpowiedzi (`compress: false`): robi to Cloudflare (`docs/adr/k3s-argo-cd.md`). Bez Cloudflare
+  przed sklepem kompresję trzeba włączyć z powrotem po stronie serwera.
 - Build nie woła API. Strony prerenderowane w buildzie bez menu i komunikat o drzewie kategorii w logu buildu: skill
   `store-caching`.
 
