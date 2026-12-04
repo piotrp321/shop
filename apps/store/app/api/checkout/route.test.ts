@@ -874,6 +874,8 @@ describe("POST /api/checkout: the payment provider", () => {
   });
 
   it("asks again after an empty list: an API without providers is not kept", async () => {
+    setup = cartTestDeps();
+    vi.mocked(getCartDeps).mockResolvedValue(setup.deps);
     setup.answer("GET", PROVIDERS, () => Response.json([]));
 
     expect((await checkout({ cookie: signedCartCookie(GUEST_CART_ID) })).status).toBe(422);
