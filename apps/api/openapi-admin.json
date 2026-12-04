@@ -7317,13 +7317,19 @@
             "DashboardOutboxResponse": {
                 "description": "The outbox of domain events.",
                 "required": [
-                    "pending"
+                    "pending",
+                    "capped"
                 ],
                 "properties": {
                     "pending": {
-                        "description": "Events waiting to be relayed to the broker.",
+                        "description": "Events waiting to be relayed to the broker, counted up to 1000.",
                         "type": "integer",
                         "example": 0
+                    },
+                    "capped": {
+                        "description": "More than 1000 events: `pending` is 1000.",
+                        "type": "boolean",
+                        "example": false
                     }
                 },
                 "type": "object"

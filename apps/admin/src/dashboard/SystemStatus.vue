@@ -59,7 +59,7 @@ function countText(count: number, capped: boolean): string {
         Zdarzenia czekające na wysłanie
       </h2>
       <p class="text-2xl font-bold text-heading tabular-nums">
-        <span data-testid="outbox-pending">{{ system.outbox.pending }}</span>
+        <span data-testid="outbox-pending">{{ countText(system.outbox.pending, system.outbox.capped) }}</span>
       </p>
     </Card>
 

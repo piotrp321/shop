@@ -8,6 +8,7 @@ use App\Backoffice\Application\Port\MessagingStatistics;
 use App\Backoffice\Application\Query\QueueStatus;
 use App\Backoffice\Infrastructure\MessagingStatisticsAdapter;
 use App\Catalog\Domain\Product\ProductCreated;
+use App\Shared\Domain\BoundedCount;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use App\Tests\Support\MessengerRows;
 use Symfony\Component\Clock\Clock;
@@ -22,11 +23,11 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
 {
     public function testOutboxPendingReflectsTheEventsWaitingToBeRelayed(): void
     {
-        $before = $this->statistics()->outboxPending();
+        $before = $this->statistics()->outboxPending()->value;
 
         $this->publisher()->publish(new ProductCreated('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', new \DateTimeImmutable()));
 
-        self::assertSame($before + 1, $this->statistics()->outboxPending());
+        self::assertEquals(new BoundedCount($before + 1, false), $this->statistics()->outboxPending());
     }
 
     public function testOutboxPendingCountsOnlyTheOutboxQueue(): void
@@ -36,7 +37,14 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
             "INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at) VALUES ('{}', '{}', 'failed', now(), now())",
         );
 
-        self::assertSame($before, $this->statistics()->outboxPending());
+        self::assertEquals($before, $this->statistics()->outboxPending());
+    }
+
+    public function testOutboxPendingStopsCountingAtTheLimit(): void
+    {
+        MessengerRows::add($this->connection(), 'outbox', new \DateTimeImmutable('-5 seconds'), times: 1001);
+
+        self::assertEquals(new BoundedCount(1000, true), $this->statistics()->outboxPending());
     }
 
     public function testQueuesListsTheEventsQueueWithoutSubscribers(): void
@@ -95,7 +103,7 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
 
     public function testOutboxPendingStillWorksWhenTheManagementApiIsDown(): void
     {
-        self::assertGreaterThanOrEqual(0, $this->adapterWith('http://127.0.0.1:1')->outboxPending());
+        self::assertGreaterThanOrEqual(0, $this->adapterWith('http://127.0.0.1:1')->outboxPending()->value);
     }
 
     /**

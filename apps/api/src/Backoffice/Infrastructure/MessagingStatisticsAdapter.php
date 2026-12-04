@@ -59,13 +59,9 @@ final readonly class MessagingStatisticsAdapter implements MessagingStatistics
         }
     }
 
-    public function outboxPending(): int
+    public function outboxPending(): BoundedCount
     {
-        $count = $this->connection->fetchOne('SELECT count(*) FROM messenger_messages WHERE queue_name = ?', [self::OUTBOX_QUEUE]);
-
-        \assert(\is_int($count) || \is_string($count));
-
-        return (int) $count;
+        return BoundedCount::ofRowsRead($this->rows(self::OUTBOX_QUEUE), self::COUNT_LIMIT);
     }
 
     public function databaseQueues(): DatabaseQueues
@@ -117,15 +113,22 @@ final readonly class MessagingStatisticsAdapter implements MessagingStatistics
 
     private function failed(): FailedMessages
     {
-        $rows = $this->connection->fetchOne(
-            'SELECT count(*) FROM (SELECT 1 FROM messenger_messages WHERE queue_name = :queue LIMIT '.(self::COUNT_LIMIT + 1).') AS counted',
-            ['queue' => self::FAILED_QUEUE],
-        );
         $oldest = $this->connection->fetchOne('SELECT min(created_at) FROM messenger_messages WHERE queue_name = :queue', ['queue' => self::FAILED_QUEUE]);
-        \assert(\is_int($rows) || \is_string($rows));
         \assert(null === $oldest || \is_string($oldest));
 
-        return new FailedMessages(BoundedCount::ofRowsRead((int) $rows, self::COUNT_LIMIT), null === $oldest ? null : self::utc($oldest));
+        return new FailedMessages(BoundedCount::ofRowsRead($this->rows(self::FAILED_QUEUE), self::COUNT_LIMIT), null === $oldest ? null : self::utc($oldest));
+    }
+
+    /** The messages of a queue, read up to one above the limit of the count. */
+    private function rows(string $queue): int
+    {
+        $rows = $this->connection->fetchOne(
+            'SELECT count(*) FROM (SELECT 1 FROM messenger_messages WHERE queue_name = :queue LIMIT '.(self::COUNT_LIMIT + 1).') AS counted',
+            ['queue' => $queue],
+        );
+        \assert(\is_int($rows) || \is_string($rows));
+
+        return (int) $rows;
     }
 
     /**
