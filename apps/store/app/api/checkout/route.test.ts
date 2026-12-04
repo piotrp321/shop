@@ -873,6 +873,14 @@ describe("POST /api/checkout: the payment provider", () => {
     }
   });
 
+  it("asks again after an empty list: an API without providers is not kept", async () => {
+    setup.answer("GET", PROVIDERS, () => Response.json([]));
+
+    expect((await checkout({ cookie: signedCartCookie(GUEST_CART_ID) })).status).toBe(422);
+    await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+    expect(setup.calls.filter((call) => call.path === PROVIDERS)).toHaveLength(2);
+  });
+
   it("checks the provider with the list of the API and without a token", async () => {
     setup.answer("POST", GUEST_ORDERS, () => problem(404, "Koszyk nie jest już dostępny."));
     await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });

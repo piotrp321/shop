@@ -22,7 +22,7 @@ export function forgetPaymentProviders(): void {
 /**
  * `GET /api/v1/payment-providers`: the providers a customer can choose; null when the API cannot tell. A list the API
  * gave is kept in the process for five minutes, so the checkout does not ask the API for it with every order; a failure
- * is never kept.
+ * and an empty list are never kept.
  */
 export async function listPaymentProviders(client: ApiClient): Promise<PaymentProvider[] | null> {
   if (knownProviders !== null && Date.now() - knownProviders.readAt < PROVIDERS_TTL_MS) {
@@ -33,7 +33,10 @@ export async function listPaymentProviders(client: ApiClient): Promise<PaymentPr
     if (!Array.isArray(data)) {
       return null;
     }
-    knownProviders = { providers: data, readAt: Date.now() };
+    // An empty list is an API that cannot take a payment now: asked again with the next order.
+    if (data.length > 0) {
+      knownProviders = { providers: data, readAt: Date.now() };
+    }
     return data;
   } catch {
     return null;
