@@ -513,10 +513,10 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   brak, gdy tak odpowiedziało API); 404 gościa (koszyk zniknął: nieznany, wygasły,
   scalony) usuwa też `store_cart`, jak BFF koszyka; 401 sesji kończy sesję; 503 przy niedostępnym API lub
   zależnościach (także 400 i 415 API oraz 401 endpointu gościa).
-- `/auth/session` zwraca `{name, email, buyer}` (`email` z `GET /api/v1/me`, `buyer`: znacznik kupującego,
+- `/auth/session` zwraca `{name, email, buyer}` (`email` z sesji, zapisany przy logowaniu z `GET /api/v1/me`, `buyer`: znacznik kupującego,
   HMAC-SHA256 z `sub` kluczem wyprowadzonym z `STORE_SESSION_SECRET` przez HKDF-SHA256 (bez soli, info
-  `checkout-buyer`, 32 bajty), w base64url, `buyerTag` w `src/auth/buyer.ts`, z `sub` tej samej sesji, której token
-  odczytał `/api/v1/me`; klucz znaczników jest inny niż klucz podpisów ciasteczek, więc żaden znacznik nie jest
+  `checkout-buyer`, 32 bajty), w base64url, `buyerTag` w `src/auth/buyer.ts`, z `sub` tej samej sesji, z której
+  pochodzi `email`; klucz znaczników jest inny niż klucz podpisów ciasteczek, więc żaden znacznik nie jest
   podpisem żadnej wartości ciasteczka); typ `AccountSession`
   w `src/api/client.ts`. Ten sam `sub` daje ten sam znacznik w każdej sesji i po odświeżeniu tokenu. Odpowiedź nie
   zawiera `sub`, identyfikatora sesji ani tokenów; gość dostaje `null`.

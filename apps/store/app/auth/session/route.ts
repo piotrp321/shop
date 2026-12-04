@@ -4,10 +4,13 @@ import { readSignedValue, SESSION_COOKIE } from "@/auth/cookies";
 import { clearSessionCookie, json, logFailure, withAuthDeps } from "@/auth/responses";
 
 /**
- * `{ name, email, buyer }` of the signed-in customer or `null`: `name` and `email` from `GET /api/v1/me` called with the
- * session's (refreshed) access token, `buyer` the tag of the `sub` of the same session (`buyerTag`), which the checkout
- * sends back with the order. Never the sub, the session id or a token. Only a bad or unrefreshable token ends the
- * session; an API, Redis or Keycloak failure (also a refresh that cannot be done right now) answers 503 and keeps it.
+ * `{ name, email, buyer }` of the signed-in customer or `null`: `name` and `email` as the session keeps them from the
+ * login, `buyer` the tag of the `sub` of the same session (`buyerTag`), which the checkout sends back with the order.
+ * Never the sub, the session id or a token. The API is not asked: the session is checked by its (refreshed) access
+ * token, and every request that acts for the customer sends that token to the API, which validates it. Only a session
+ * without the name and e-mail (the API could not tell them at the login) asks `GET /api/v1/me`.
+ * Only a bad or unrefreshable token ends the session; an API, Redis or Keycloak failure (also a refresh that cannot be
+ * done right now) answers 503 and keeps it.
  */
 export const GET = withAuthDeps(async (request, { config, sessions, freshAccessToken, fetchMe }) => {
   const signedOut = () => clearSessionCookie(json(null satisfies AccountSession), config.storeUrl);
@@ -33,10 +36,15 @@ export const GET = withAuthDeps(async (request, { config, sessions, freshAccessT
       return signedOut();
     }
 
+    const buyer = buyerTag(session.sub, config.sessionSecret);
+    if (session.profile) {
+      return json({ ...session.profile, buyer } satisfies AccountSession);
+    }
+
     const me = await fetchMe(accessToken);
     switch (me.kind) {
       case "ok":
-        return json({ name: me.name, email: me.email, buyer: buyerTag(session.sub, config.sessionSecret) } satisfies AccountSession);
+        return json({ name: me.name, email: me.email, buyer } satisfies AccountSession);
       case "unauthorized":
         await sessions.delete(sessionId);
         return signedOut();

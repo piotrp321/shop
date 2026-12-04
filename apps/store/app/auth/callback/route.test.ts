@@ -78,6 +78,28 @@ describe("GET /auth/callback", () => {
     expect(response.headers.get("location")).not.toMatch(/new-access|new-refresh|new-id/);
   });
 
+  it("keeps the name and the e-mail of GET /api/v1/me, asked with the new access token, in the session", async () => {
+    await callback("?code=abc&state=state-1", await startTransaction());
+
+    expect(setup.deps.fetchMe).toHaveBeenCalledWith("new-access");
+    expect([...setup.sessions.values()][0]).toMatchObject({ sub: "user-7", profile: { name: "Jan", email: "jan.kowalski@example.com" } });
+  });
+
+  it.each([
+    ["answers 503", async () => ({ kind: "unavailable" as const })],
+    ["cannot be reached", async () => {
+      throw new TypeError("fetch failed");
+    }],
+  ])("logs in without the name and the e-mail when the API %s", async (_name, answer) => {
+    setup.deps.fetchMe.mockImplementation(answer);
+    const response = await callback("?code=abc&state=state-1", await startTransaction());
+
+    expect(cookieNamed(response, SESSION_COOKIE)).toBeDefined();
+    const created = [...setup.sessions.values()][0];
+    expect(created).toMatchObject({ sub: "user-7" });
+    expect(created).not.toHaveProperty("profile");
+  });
+
   it("exchanges the code with the checks from the transaction and the callback query", async () => {
     await callback("?code=abc&state=state-1&iss=x", await startTransaction());
 

@@ -50,6 +50,7 @@ export function sessionFromTokens(sub: string, tokens: TokenSet, now: number, pr
     idToken: tokens.idToken ?? previous?.idToken ?? "",
     accessTokenExpiresAt,
     refreshTokenExpiresAt: tokens.refreshExpiresIn ? now + tokens.refreshExpiresIn * 1000 : accessTokenExpiresAt,
+    ...(previous?.profile ? { profile: previous.profile } : {}),
   };
 }
 

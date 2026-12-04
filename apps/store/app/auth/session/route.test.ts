@@ -37,6 +37,35 @@ describe("GET /auth/session", () => {
     expect(setup.deps.fetchMe).not.toHaveBeenCalled();
   });
 
+  it("returns the name and the e-mail the session keeps from the login and the buyer tag of its sub, without asking the API", async () => {
+    const id = await setup.deps.sessions.create(sessionData({ profile: { name: "Anna", email: "anna.nowak@example.com" } }));
+    const response = await session(signedSessionCookie(id));
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ name: "Anna", email: "anna.nowak@example.com", buyer: buyerOf("user-1") });
+    expect(setup.deps.freshAccessToken).toHaveBeenCalledWith(id);
+    expect(setup.deps.fetchMe).not.toHaveBeenCalled();
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("ends a session with a name and an e-mail when no fresh access token can be had", async () => {
+    const id = await setup.deps.sessions.create(sessionData({ profile: { name: "Anna", email: "anna.nowak@example.com" } }));
+    setup.deps.freshAccessToken.mockResolvedValue(null);
+    const response = await session(signedSessionCookie(id));
+
+    expect(await response.json()).toBeNull();
+    expect(clearedSessionCookie(response)).toBeDefined();
+    expect(await setup.deps.sessions.get(id)).toBeNull();
+  });
+
+  it("asks GET /api/v1/me with the session's access token when the session has no name and e-mail", async () => {
+    const id = await setup.deps.sessions.create(sessionData({ accessToken: "access-9" }));
+    const response = await session(signedSessionCookie(id));
+
+    expect(await response.json()).toEqual({ name: "Jan", email: "jan.kowalski@example.com", buyer: buyerOf("user-1") });
+    expect(setup.deps.fetchMe).toHaveBeenCalledWith("access-9");
+  });
+
   it("returns the name and the e-mail from GET /api/v1/me, called with the session's access token, and the buyer tag of its sub", async () => {
     const id = await setup.deps.sessions.create(sessionData({ accessToken: "access-9" }));
     const response = await session(signedSessionCookie(id));
@@ -47,6 +76,13 @@ describe("GET /auth/session", () => {
     expect(setup.deps.fetchMe).toHaveBeenCalledWith("access-9");
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("keeps the name and the e-mail of a session when its tokens are refreshed", () => {
+    const profile = { name: "Anna", email: "anna.nowak@example.com" };
+    const refreshed = sessionFromTokens("user-1", { accessToken: "access-2", refreshToken: "refresh-2", expiresIn: 300 }, Date.now(), sessionData({ profile }));
+
+    expect(refreshed).toMatchObject({ accessToken: "access-2", profile });
   });
 
   it("never returns tokens, the sub or the session id", async () => {
