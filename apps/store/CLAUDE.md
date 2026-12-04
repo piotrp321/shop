@@ -102,10 +102,10 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill
   `store-caching`.
 - Nazwy tagów cache Next.js powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny przyjmowany
-  przez `tags`; test typów w `src/api/client.test.ts`). Tag z identyfikatorem encji (id, slug) jest zabroniony: Next
-  trzyma każdy tag rewalidowany przez `revalidateTag` w pamięci do restartu procesu, więc taka lista rosłaby bez
-  granicy. Nowy rodzaj tagu
-  dopisuje się do modułu jako stała liczba nazw (jak kubełki produktów). Rzutowania `as NextCacheTag` poza modułem typ
+  przez `tags`; test typów w `src/api/client.test.ts`); to nazwy z API bez zmian, także z identyfikatorem i slugiem.
+  Rewalidacja idzie wyłącznie przez `revalidateSharedCache` (`cache-handler.mjs`): `revalidateTag`, `revalidatePath`
+  i `updateTag` z `next/cache` blokuje ESLint, bo Next trzyma każdy tag rewalidowany nimi w pamięci do restartu
+  procesu, więc lista tagów z identyfikatorem rosłaby bez granicy. Rzutowania `as NextCacheTag` poza modułem typ
   nie zablokuje: nie używaj go.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
 - Jedno wejście to jedno żądanie na endpoint: `generateMetadata` i strona czytają dane przez loadery owinięte

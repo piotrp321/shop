@@ -189,7 +189,7 @@ Wejście: wpisy historii z `W` i ostatni wpis sprzed `W` (jedno zapytanie dla ws
   Usunięcie zaplanowanej promocji nic nie publikuje (cena nie była skuteczna). Seed planuje tylko granice końca (start
   seeda nie potrzebuje zdarzeń: `make seed` kończy się `catalog:reindex` i `storefront:cache:purge-all`).
 - Konsumenci w `Pricing_Infrastructure` (transport `events`): `ReindexProductOnPromotionChange` (`ProductIndexing`
-  Catalog, jak `RefreshProductOnPriceChange`, ale bez `GetVariant`) i `InvalidateStorefrontOnPromotionChange`
+  Catalog, jak `RefreshProductOnPriceChange`, ale po jednym zdarzeniu i bez `GetVariants`) i `InvalidateStorefrontOnPromotionChange`
   (`StorefrontCache::invalidateProduct`). Źródło `seed`: potwierdzenie bez skutku. Błędy jak w istniejących
   konsumentach (ponowienia, potem `failed`). `VariantPriceChanged` i jego konsumenci bez zmian.
 - Przestój workera opóźnia tylko zmianę ceny w indeksie i cache sklepu. Koszyk i zamówienie zawsze liczą cenę w chwili

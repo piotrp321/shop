@@ -46,7 +46,7 @@ parameters:
     # index at once from the listings of the store and the product list of the panel, without waiting; a lock file per place
     # in SEARCH_SLOTS_DIRECTORY (local to the pod). The count depends on the threads of PHP (FRANKENPHP_NUM_THREADS) and is
     # set by the measurement of PERF-3 and PERF-5.
-    env(SEARCH_SLOTS): '8'
+    env(SEARCH_SLOTS): '16'
     env(SEARCH_SLOTS_DIRECTORY): '/tmp/shop-slots'
     app.search.slots: '%env(int:SEARCH_SLOTS)%'
     app.search.slots_directory: '%env(SEARCH_SLOTS_DIRECTORY)%'

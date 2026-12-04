@@ -91,7 +91,7 @@ describe("the limit of the body of /api/revalidate (32 KiB)", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ revalidated: 100 });
-    // Each different bucket of the 100 names once, in one revalidation.
+    // The 100 names in one revalidation.
     expect(vi.mocked(revalidateSharedCache).mock.calls).toEqual([[[...new Set(tags.map(nextCacheTagOf))]]]);
   });
 });

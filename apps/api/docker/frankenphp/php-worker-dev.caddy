@@ -7,7 +7,7 @@
 # that handler display_errors stays Off from app.ini, as in the classic mode; the kernel registers its own handler.
 worker {
 	file /app/public/index.php
-	num 16
+	num 32
 	env APP_RUNTIME_OPTIONS `{"error_handler":false}`
 	watch /app/src/**/*.php
 	watch /app/config/**/*.{php,yaml}

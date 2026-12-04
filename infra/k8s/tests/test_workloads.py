@@ -534,8 +534,8 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertIsNotNone(match, f"{variable} is not in the {service} of compose")
         return match.group(1)
 
-    def test_the_threads_of_frankenphp_are_16(self):
-        self.assertEqual(16, self.api_threads())
+    def test_the_threads_of_frankenphp_are_32(self):
+        self.assertEqual(32, self.api_threads())
 
     def test_the_threads_of_frankenphp_are_the_api_share_of_the_budget_of_the_connections(self):
         """Every thread of the API that runs a request keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md,
@@ -546,6 +546,21 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertEqual(self.api_threads(), int(budget.group(1)))
         caddyfile = (FRANKENPHP / "Caddyfile").read_text()
         self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
+
+    def test_the_budget_of_the_connections_names_the_max_connections_of_the_file_and_fits_a_rollout(self):
+        """The comment at `postgres` in values.yaml counts the connections: max_connections of postgresql.conf is the number it divides by,
+        and the API twice (a rollout runs the old and the new pod) with the rest of the steady connections stays under it."""
+        comment = (REPO / "infra/k8s/charts/shop/values.yaml").read_text()
+        budget = re.search(r"# The budget of the connections \(max_connections (\d+) ", comment)
+        self.assertIsNotNone(budget, "values.yaml has no budget of the connections")
+        conf = re.search(r"(?m)^max_connections = (\d+)$", (REPO / "infra/postgres/postgresql.conf").read_text())
+        self.assertIsNotNone(conf, "postgresql.conf does not set max_connections")
+        self.assertEqual(int(conf.group(1)), int(budget.group(1)))
+        rollout = re.search(r"2 x (\d+): (\d+) of (\d+)", comment)
+        self.assertIsNotNone(rollout, "the budget in values.yaml has no sum for a rollout")
+        self.assertEqual(self.api_threads(), int(rollout.group(1)))
+        self.assertLess(int(rollout.group(2)), int(rollout.group(3)))
+        self.assertEqual(int(conf.group(1)), int(rollout.group(3)))
 
     def test_every_mode_of_php_the_caddyfile_names_is_a_file_of_the_image(self):
         """API_PHP_MODE selects php-<mode>.caddy (R7): the default of the Caddyfile, the mode of the chart and of compose and the

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Infrastructure;
 
+use App\Catalog\Application\Search\IndexOutcome;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
 use App\Catalog\Application\Search\ProductFacts;
@@ -26,6 +27,7 @@ use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
+use Symfony\Component\Messenger\Handler\Acknowledger;
 
 /**
  * One handler for both effects of a price change: Catalog is asked for the variant once, the product is written to the
@@ -35,6 +37,9 @@ final class RefreshProductOnPriceChangeTest extends TestCase
 {
     private const string VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000011';
     private const string PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
+    private const string SECOND_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000012';
+    private const string OTHER_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000031';
+    private const string OTHER_PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000003';
     private const string VARIANT_OF_A_MISSING_PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000022';
     private const string CATEGORY = '0192f0c4-7c1a-7c4e-9a6e-0000000000c1';
 
@@ -47,6 +52,8 @@ final class RefreshProductOnPriceChangeTest extends TestCase
     {
         $this->catalog = new InMemoryCatalogVariants([
             self::VARIANT => self::PRODUCT,
+            self::SECOND_VARIANT => self::PRODUCT,
+            self::OTHER_VARIANT => self::OTHER_PRODUCT,
             self::VARIANT_OF_A_MISSING_PRODUCT => '0192f0c4-7c1a-7c4e-9a6e-0000000000ff',
         ]);
         $this->offers = new InMemoryProductOfferFacts([self::PRODUCT => new ProductFacts(5_900, [self::VARIANT => new VariantFacts(5_900, true)])]);
@@ -58,11 +65,11 @@ final class RefreshProductOnPriceChangeTest extends TestCase
     {
         $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
 
-        self::assertSame([self::VARIANT], $this->catalog->asked);
+        self::assertSame([[self::VARIANT]], $this->catalog->asked);
         self::assertCount(1, $this->indexer->indexed);
         self::assertSame(self::PRODUCT, $this->indexer->indexed[0]->id);
         self::assertSame(5_900, $this->indexer->indexed[0]->fromGross);
-        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
+        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
     }
 
     public function testTheIndexIsWrittenBeforeThePagesAreInvalidated(): void
@@ -138,12 +145,14 @@ final class RefreshProductOnPriceChangeTest extends TestCase
         } catch (\Throwable $e) {
             self::assertSame($failure, $e);
         }
-        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
+        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
     }
 
     public function testAPermanentFailureOfTheIndexIsNotRetriedAndThePagesAreInvalidated(): void
     {
-        $failure = $this->failIndex(new SearchIndexError('Mapping rejected.'));
+        // The index refuses the document in the batch and again on its own.
+        $failure = new SearchIndexError('Mapping rejected.');
+        $this->indexer->willReturn($failure, $failure);
 
         try {
             $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
@@ -151,7 +160,56 @@ final class RefreshProductOnPriceChangeTest extends TestCase
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());
         }
-        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
+        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+    }
+
+    /**
+     * A batch asks Catalog once for its variants and writes and invalidates every product once, however many of its
+     * events there are; a seed change in it is acked without work.
+     */
+    public function testABatchReadsItsVariantsOnceAndRefreshesEveryProductOnce(): void
+    {
+        $outcomes = $this->inOneBatch([
+            self::priceChange(self::VARIANT),
+            self::priceChange(self::SECOND_VARIANT),
+            self::priceChange(self::VARIANT),
+            self::priceChange(self::OTHER_VARIANT),
+            self::priceChange(self::VARIANT, PriceChangeSource::Seed),
+        ]);
+
+        self::assertSame([null, null, null, null, null], $outcomes);
+        self::assertSame([[self::VARIANT, self::SECOND_VARIANT, self::OTHER_VARIANT]], $this->catalog->asked);
+        self::assertSame([[self::PRODUCT, self::OTHER_PRODUCT]], $this->indexer->writes);
+        self::assertSame(['tags:product-'.self::PRODUCT.' product-'.self::OTHER_PRODUCT], $this->cache->calls);
+    }
+
+    public function testAPermanentFailureOfOneProductFailsOnlyTheEventsOfThatProduct(): void
+    {
+        $failure = new SearchIndexError('Mapping rejected.');
+        $this->indexer->willReturn(IndexOutcome::Indexed, new SearchIndexError('Mapping rejected.'), IndexOutcome::Indexed, $failure);
+
+        $outcomes = $this->inOneBatch([self::priceChange(self::VARIANT), self::priceChange(self::OTHER_VARIANT), self::priceChange(self::SECOND_VARIANT)]);
+
+        self::assertNull($outcomes[0]);
+        self::assertInstanceOf(UnrecoverableMessageHandlingException::class, $outcomes[1]);
+        self::assertSame($failure, $outcomes[1]->getPrevious());
+        self::assertNull($outcomes[2]);
+        self::assertSame(['tags:product-'.self::PRODUCT.' product-'.self::OTHER_PRODUCT], $this->cache->calls);
+    }
+
+    public function testATransientFailureRetriesEveryEventOfTheBatchAfterThePagesAreInvalidated(): void
+    {
+        $failure = $this->failIndex(new SearchUnavailable('Elasticsearch is down.'));
+
+        $outcomes = $this->inOneBatch([self::priceChange(self::VARIANT), self::priceChange(self::OTHER_VARIANT), self::priceChange(self::VARIANT, PriceChangeSource::Seed)]);
+
+        self::assertSame([$failure, $failure, null], $outcomes);
+        self::assertSame(['tags:product-'.self::PRODUCT.' product-'.self::OTHER_PRODUCT], $this->cache->calls);
+    }
+
+    private static function priceChange(string $variantId, PriceChangeSource $source = PriceChangeSource::Staff): VariantPriceChanged
+    {
+        return new VariantPriceChanged($variantId, $source, new \DateTimeImmutable());
     }
 
     public function failIndex(\Throwable $failure): \Throwable
@@ -168,10 +226,37 @@ final class RefreshProductOnPriceChangeTest extends TestCase
         return $failure;
     }
 
+    /**
+     * Hands the events to the consumer as one batch of the worker and flushes it.
+     *
+     * @param list<VariantPriceChanged> $events
+     *
+     * @return list<\Throwable|null> the outcome of every event: null when it was acked, the failure when it was nacked
+     */
+    private function inOneBatch(array $events): array
+    {
+        $consumer = $this->consumer();
+        $outcomes = [];
+        foreach ($events as $i => $event) {
+            $outcomes[$i] = new \LogicException('Not acknowledged.');
+            $consumer($event, new Acknowledger(RefreshProductOnPriceChange::class, static function (?\Throwable $failure) use (&$outcomes, $i): void {
+                $outcomes[$i] = $failure;
+            }));
+        }
+        try {
+            $consumer->flush(true);
+        } catch (\Throwable) {
+            // The batch nacked its events with the failure; the worker gets them from the acknowledgers.
+        }
+
+        return array_values($outcomes);
+    }
+
     private function consumer(): RefreshProductOnPriceChange
     {
         $source = new InMemoryProductSearchSource([
-            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []], ['id' => self::SECOND_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
+            new ProductSearchSnapshot(self::OTHER_PRODUCT, 'Czapka', 'czapka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::OTHER_VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
         return new RefreshProductOnPriceChange(

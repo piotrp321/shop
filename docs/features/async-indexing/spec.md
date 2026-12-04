@@ -587,12 +587,11 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
   - Przebudowy asynchronicznej (#988) nie zmierzono. Prod ma 4 repliki `worker-indexing` (#996, najwięcej, ile
     mieści budżet węzła według `test_prod_fits_the_server`).
 - **Z kodu:**
-  - Zdarzenia produktu obsługuje się po jednej wiadomości: każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE
-    i `/api/revalidate`. Zmianę ceny i poziomu stanu obsługuje jeden handler na zdarzenie (`RefreshProductOnPriceChange`,
-    `RefreshProductOnStockLevelChange`: jeden `GetVariant`, reindeks, potem unieważnienie); promocję i produkt nadal
-    pary handlerów reindeks + unieważnienie.
+  - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
+    („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
+    reindeks + unieważnienie): każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE i `/api/revalidate`.
   - Unieważnienie idzie przed widocznością zmiany w ES, więc listing wyrenderowany w tym oknie zostaje w Varnishu ze
-    starą ceną do 60 s.
+    starą ceną do 60 s. Dotyczy to także wsadu cen i stanów.
   - E-maile zamówień mają własną kolejkę `notifications` (audyt 2026-12-04, punkt 10; „Kolejki i workery”), a relay
     outboxa, zdarzenia i e-maile mają osobne workery (`worker-relay`, `worker`, `worker-notifications`).
   - Reindeks kategorii to łańcuch na `jobs`; partia 500 produktów to jeden odczyt produktów, jeden odczyt ofert i jeden
@@ -605,7 +604,8 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
 - **Sprawdzone zachowanie zależności:**
   - **Symfony Messenger 8.1.12** (`Worker::run`, `BatchHandlerTrait`). `shouldFlush()` handlera wsadowego jest
     sprawdzane tylko przy jego nowej wiadomości oraz gdy worker nie dostał żadnej wiadomości (`flush(false)`;
-    bezczynność 1 s od ostatniej wiadomości, liczona w pełnych sekundach). Poza tym worker wymusza opróżnienie wsadu
+    bezczynność 1 s od ostatniej wiadomości, liczona w pełnych sekundach). Dlatego handlery cen i stanów liczą czas od
+    pierwszej wiadomości wsadu (`BoundedWaitBatch`). Poza tym worker wymusza opróżnienie wsadu
     dopiero po 30 s (`flush(30.0)`, stała). Przy ciągłym strumieniu innych wiadomości częściowy wsad czeka więc do 30 s.
     Wiadomość czeka niepotwierdzona do opróżnienia wsadu, a każdą wiadomość potwierdza się albo odrzuca osobno
     (`Acknowledger`).
@@ -689,7 +689,8 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     i decyzja właściciela.
 - **D14. Topologia workerów** („Kolejki i workery”):
   - osobny relay outboxa;
-  - osobny proces odświeżania produktów z jedynym handlerem wsadowym (rozwiązuje 30 s Messengera wobec W16);
+  - odświeżanie produktów po zmianie ceny i stanu to wsadowe handlery w istniejącym `worker` na `events`, bez
+    osobnego transportu i procesu (`BoundedWaitBatch` ogranicza czekanie wsadu wobec W16);
   - osobny proces e-maili;
   - `worker-indexing` z kolejką kategorii przed kolejką przebudowy.
 
@@ -708,8 +709,7 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
 |---|---|---|
 | `worker-relay` | `outbox` (`--fetch-size` w PERF-6-7) | `workers.relay.replicas` |
 | `worker` | `events` | `workers.events.replicas` |
-| `worker-refresh` (nowy) | `product_refresh` (`--sleep` krótszy niż 1 s) | `workers.refresh.replicas` |
-| `worker-notifications` | `notifications` | `workers.notifications.replicas`, domyślnie 1 |
+| `worker-notifications` | `notifications` | `workers.notifications.replicas`, domyślnie 1 (`prod` i `load` 4; compose 4) |
 | `worker-commands` | `payment_simulator scheduled promotions jobs` (bez zmian) | 1 |
 | `worker-indexing` | `indexing_finalize indexing_category indexing` | `workers.indexing.replicas` (jest; prod 4, #996) |
 
@@ -729,59 +729,59 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
   - Publikacja zostaje obowiązkowa (`RoutedAmqpTransport`), więc zdarzenie bez kolejki jest błędem relaya, nie ginie.
   - Exchange typu `topic` nie jest potrzebny. Filtrowanie przez routing nie wymaga nowego exchange'a ani przejścia
     z jego usunięciem. Kosztem jest drugi wiersz outboxa na zdarzenie zamówienia.
-- `product_refresh` to transport AMQP bez outboxa. Dlaczego bez outboxa:
-  - Wiadomość wysyła handler zdarzenia, a nie transakcja domenowa.
-  - Błąd publikacji ponawia zdarzenie, a powtórka jest nieszkodliwa (wersja).
 - `indexing_category` to transport Doctrine (Postgres), jak `indexing_finalize`, z `redeliver_timeout` 300 s (D15).
 - Każdy transport poza `failed` ma konsumenta w compose i w chartcie (istniejący test chartu). Nowy transport i worker
   trafiają do compose i chartu w tym samym PR (`infra/k8s/CLAUDE.md`).
 
 ### Wsadowe odświeżanie produktów
 
-- **Tłumacze zdarzeń.** Pary handlerów reindeks + unieważnienie zastępują proste handlery w module zdarzenia: Pricing
-  (`VariantPriceChanged`, `PromotionPricesChanged`), Inventory (`StockLevelChanged`) i Catalog (`ProductCreated`,
-  `ProductChanged`).
-  - Każdy wysyła publiczną wiadomość Catalog `RefreshProducts { productIds?, variantIds? }` na `product_refresh`.
-  - Tłumacz nie czyta bazy. Warianty zamienia na produkty handler wsadowy jednym zapytaniem.
-  - Źródła `seed` i `tax_reconciliation` są pomijane jak dziś.
-  - Granice modułów jak dziś: Pricing i Inventory wołają API Catalog.
-- **Handler wsadowy.** `RefreshProductsHandler` (Catalog, `BatchHandlerInterface`) jest jedynym handlerem
-  `worker-refresh`. Kroki wsadu:
-  1. usuwa powtórzenia;
-  2. woła `ProductIndexing::reindexMany(productIds)`: wersja (D10), migawki `findMany`, fakty ofert jednym wywołaniem
-     (ścieżka wewnętrzna bez limitu `GetProductOffers::MAX_PRODUCTS` = 48), zapis `ProductIndexer::indexMany` (D9);
-  3. woła `StorefrontCache::invalidateProducts`: tagi w żądaniach po najwyżej 100 (limit `/api/revalidate`).
+- **Handlery.** `RefreshProductOnPriceChange` (Pricing, `VariantPriceChanged`) i `RefreshProductOnStockLevelChange`
+  (Inventory, `StockLevelChanged`) to handlery wsadowe Messengera (`BatchHandlerInterface`, trait
+  `BoundedWaitBatch`) na transporcie `events`, w `worker`. Nie ma nowej wiadomości, transportu ani workera, a outbox
+  zostaje bez zmian. Granice modułów jak dziś: Pricing i Inventory wołają API Catalog.
 - **Opróżnianie wsadu** następuje, gdy spełni się którykolwiek warunek:
-  - wsad osiągnął rozmiar `app.refresh.batch_size`;
-  - przy nowej wiadomości najstarsza wiadomość wsadu czeka co najmniej `app.refresh.batch_max_wait` (start 1 s);
-  - worker nie ma wiadomości (bezczynność, do 2 s).
+  - wsad ma 100 zdarzeń;
+  - przy nowej wiadomości najstarsza wiadomość wsadu czeka co najmniej 1 s (od pierwszej wiadomości wsadu);
+  - worker nie ma wiadomości (bezczynność, `--sleep` workera, domyślnie 1 s).
 
-  Handler jest jedynym konsumentem w swoim procesie. Przy ciągłym strumieniu dostaje więc każdą wiadomość tego
-  procesu i warunek czasu sprawdza się przy każdej. Bez strumienia worker jest bezczynny. Wymuszone opróżnienie po
-  30 s nie decyduje więc o opóźnieniu. Górna granica czekania we wsadzie to
-  max(`batch_max_wait`, ok. 2 s) + odstęp między wiadomościami.
-- **Wynik każdej wiadomości osobno:**
+  Najstarsze zdarzenie czeka więc najwyżej ok. 1 s od pierwszej wiadomości wsadu plus do ok. 1 s bezczynności workera
+  przed opróżnieniem bezczynnym. Wymuszone opróżnienie po 30 s nie decyduje o opóźnieniu.
+- **Kroki wsadu:**
+  1. Zdarzenia `seed` (ceny i stany) oraz `tax_reconciliation` (ceny) są potwierdzane bez pracy.
+  2. Jedno zapytanie `GetVariants` (`query.bus`, jeden SQL, najwyżej 1000 identyfikatorów) zastępuje `GetVariant` na
+     zdarzenie. Wariant nieznany Catalog nie ma produktu do reindeksu ani stron do odświeżenia.
+  3. Produkty bez powtórzeń zapisuje `ProductIndexing::reindexEach`: `reindexMany` (wersja D10, jeden odczyt migawek
+     i jedno wywołanie ofert, zapis `indexMany` z D9, jeden `_bulk` na alias). Przy `SearchIndexError` całego wsadu
+     `reindexEach` zapisuje produkty po jednym i zwraca błędy trwałe produktów, które zawodzą same.
+  4. Unieważnienie raz na wsad: tagi `product-<id>` bez powtórzeń, `StorefrontCache::invalidateTags` wysyła je
+     częściami po 100 (limit `/api/revalidate`): dla części PURGE w Varnishu, potem rewalidacja w sklepie.
+  - Stany: reindeksowane są tylko produkty, których wariant zmienił to, czy można go kupić; unieważniane są wszystkie
+    dotknięte produkty.
+- **Wynik zdarzeń:**
   - Produkt zapisany albo przestarzały (409): potwierdzenie.
-  - Błąd przejściowy pozycji: odrzucenie i ponowienie transportu.
-  - Błąd trwały pozycji: `failed`.
-  - Błąd całego żądania (ES, Varnish, sklep): odrzucenie całego wsadu.
-  - Produkt, którego nie ma w bazie: błąd trwały tej wiadomości.
-- Handlery drzewa kategorii, `SyncStockRecordsOnProductChange` i `RepriceOnTaxClassChange` zostają pojedyncze na
-  `events`. Ich skutki (zmiany cen) wracają jako zdarzenia i przechodzą przez wsad.
+  - Błąd trwały produktu (`SearchIndexError`): do `failed` trafiają tylko zdarzenia tego produktu, które go
+    reindeksowały (`UnrecoverableMessageHandlingException`), pozostałe są potwierdzane (zdarzenie stanu bez zmiany
+    możliwości zakupu potrzebowało tylko unieważnienia).
+  - Błąd przejściowy (`SearchUnavailable`, `OfferFactsUnavailable`): strony i tak są unieważniane, potem odrzucany jest
+    cały wsad i ponawia go strategia `events`.
+  - Błąd unieważnienia (Varnish, sklep): odrzucenie całego wsadu i ponowienie razem z zapisem (wersja czyni je
+    nieszkodliwym).
+- Handlery promocji, produktu, drzewa kategorii, `SyncStockRecordsOnProductChange` i `RepriceOnTaxClassChange` zostają
+  pojedyncze na `events`. Zmiany cen z tych handlerów wracają jako zdarzenia i przechodzą przez wsad.
 
 ### Budżet W16
 
 | Etap | Górna granica (projekt, do pomiaru) |
 |---|---|
 | outbox → RabbitMQ (relay) | ok. 1 s |
-| `events` → tłumacz → `product_refresh` | ms przy braku zaległości |
-| czekanie we wsadzie | ok. 2 s |
+| `events` (brak zaległości) | ms |
+| czekanie we wsadzie | ok. 2 s (1 s od pierwszej wiadomości plus bezczynność workera) |
 | odczyt, oferty, dwa `_bulk` z `wait_for` | do `refresh_interval` + czas zapisu |
 | PURGE i rewalidacja | ok. 1 s |
 
 Przy `refresh_interval` 5 s suma to ok. 9–10 s, czyli bez zapasu wobec p95 ≤ 10 s. Przy 1 s to ok. 5–6 s. Wybór należy
 do D11. Przepustowość procesu przy `wait_for` wynosi wsad / (zapis + do `refresh_interval`), więc przy 50 zmianach/s
-liczbę replik `worker-refresh` ustala pomiar.
+liczbę replik `worker` ustala pomiar.
 
 ### Zapis wsadu (D9)
 
@@ -993,8 +993,7 @@ liczbę replik `worker-refresh` ustala pomiar.
 
 ### Alert zaległości
 
-- `app:messaging:check` (`queue-check`) czyta z API zarządzania RabbitMQ kolejki `events`, `product_refresh`
-  i `notifications`. Najstarsza gotowa wiadomość (`head_message_timestamp`) starsza niż 10 min daje stan niezdrowy
+- `app:messaging:check` (`queue-check`) czyta z API zarządzania RabbitMQ kolejki `events` i `notifications`. Najstarsza gotowa wiadomość (`head_message_timestamp`) starsza niż 10 min daje stan niezdrowy
   i alert jak dziś.
 - Kolejka `indexing` jest oceniana tylko pod kątem braku konsumenta przy niepustej kolejce. Przebudowa legalnie trzyma
   w niej tysiące paczek i ma własny sygnał (heartbeat, `--wait`).
@@ -1033,11 +1032,11 @@ liczbę replik `worker-refresh` ustala pomiar.
 | Zdarzenie | Skutek |
 |---|---|
 | Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie wiadomości dotkniętych produktów albo całego wsadu, ponowienia, potem `failed` z alertem |
-| Worker `worker-refresh` zabity z niepełnym wsadem | Niepotwierdzone wiadomości wracają; powtórka nieszkodliwa |
+| Worker `worker` zabity z niepełnym wsadem | Niepotwierdzone wiadomości wracają; powtórka nieszkodliwa |
 | Dwie repliki odświeżają ten sam produkt | Wygrywa wyższa wersja, czyli późniejszy odczyt (D10) |
-| Publikacja `RefreshProducts` nieudana | Zdarzenie ponawiane przez `events`; nic nie ginie |
+| Błąd trwały jednego produktu we wsadzie | Do `failed` trafiają tylko zdarzenia, które reindeksowały ten produkt; reszta wsadu potwierdzona |
 | Zdarzenie bez trasy w exchange | Błąd relaya, ponowienie, potem `failed`; nie ginie |
-| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `product_refresh` w alercie po progu |
+| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `events` w alercie po progu |
 | Produkt utworzony w trakcie przebudowy (przed kursorem producenta i za nim, ze zdarzeniem opóźnionym do po przełączeniu) | W nowym indeksie przed przełączeniem (paczka, alias przebudowy albo okno z dziennika); przebudowa kończy się powodzeniem |
 | Tworzenie w oknie przełączenia | Czeka na koniec okna i się udaje; zdarzenie pisze przez alias do nowego indeksu |
 | Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
@@ -1052,8 +1051,8 @@ liczbę replik `worker-refresh` ustala pomiar.
 ### Model zagrożeń PERF-6
 
 Bez zmian wobec części zrealizowanej (klucz typu, walidacja UUID, wiadomość bez indeksu, logi bez danych produktów). Klucz
-trasy zdarzenia pochodzi z klasy po stronie relaya, a `RefreshProducts` niesie tylko identyfikatory walidowane jako UUID
-z limitem długości.
+trasy zdarzenia pochodzi z klasy po stronie relaya, a wsad cen i stanów nie dodaje wiadomości: zdarzenia niosą identyfikatory wariantów walidowane jako UUID,
+a `GetVariants` przyjmuje ich najwyżej 1000.
 
 ### Przejście (etap demo)
 
@@ -1095,16 +1094,17 @@ z limitem długości.
    - odtworzenie kopii z niższą sekwencją i przebudowa: zmiana po odtworzeniu jest w indeksie;
    - migracja startuje powyżej wersji z zegara;
    - runbook ma krok jednorazowego zatrzymania procesów piszących do indeksu przy wdrożeniu migracji.
-4. Wsad daje:
-   - jeden odczyt migawek i jedno wywołanie ofert;
-   - dwa `_bulk` (alias przebudowy, potem alias z `wait_for`);
-   - unieważnienie po odpowiedzi drugiego, w żądaniach po najwyżej 100 tagów.
+4. Wsad cen i stanów daje:
+   - jedno zapytanie `GetVariants` i jeden odczyt migawek oraz jedno wywołanie ofert;
+   - jeden `_bulk` na alias (`reindexMany`: alias przebudowy, potem alias z `wait_for`);
+   - jedno unieważnienie na wsad: tagi bez powtórzeń, w częściach po najwyżej 100.
 
-   Powtórzone produkty zapisuje raz, a wynik każdej wiadomości osobno. Testy W19a przechodzą dla dwóch żądań, także
+   Powtórzone produkty zapisuje raz. Błąd trwały jednego produktu odrzuca tylko jego zdarzenia (`reindexEach`),
+   a błąd przejściowy po unieważnieniu stron odrzuca cały wsad. Testy W19a przechodzą dla dwóch żądań, także
    w chwili przepięcia.
-5. Opóźnienie wsadu: pojedyncza wiadomość opróżnia się najpóźniej po ok. 2 s, a w strumieniu najpóźniej po
-   `batch_max_wait` plus odstęp między wiadomościami (test z workerem i zegarem; wymuszone 30 s nigdy nie decyduje).
-6. E-maile obsługuje `notifications` także przy zaległości `events` i `product_refresh`. Klasy kierowane na
+5. Opóźnienie wsadu: wsad ma najwyżej 100 zdarzeń, a najstarsze czeka najwyżej 1 s od pierwszej wiadomości wsadu
+   plus bezczynność workera (test `BoundedWaitBatch` z zegarem; wymuszone 30 s nigdy nie decyduje).
+6. E-maile obsługuje `notifications` także przy zaległości `events`. Klasy kierowane na
    `notifications` równają się klasom zdarzeń handlerów e-mail.
 7. Każdy transport poza `failed` ma konsumenta w compose i w chartcie. `worker-commands` konsumuje tylko swoje cztery
    transporty.
@@ -1113,7 +1113,7 @@ z limitem długości.
    kolejności. W trakcie przebudowy nie czeka za paczkami `indexing` (test kolejności obsługi). Testy: wycofany krok
    nie zostawia paczki, kopia paczki liczy się raz, obca paczka trafia do `failed`.
 9. `queue-check` zgłasza:
-   - wiek `events`, `product_refresh` i `notifications` ponad próg;
+   - wiek `events` i `notifications` ponad próg;
    - brak konsumenta niepustej `indexing`;
    - wiek `indexing_category` ponad 3600 s (próg tej kolejki bazy);
    - niedostępne API zarządzania;
@@ -1138,10 +1138,10 @@ z limitem długości.
   powstaje raport z wariantami.
 - **Czas okna przełączenia przy 10 mln** jest niezmierzony (głównie `count(*)` i `_refresh`). Tworzenie produktu czeka
   tyle, ile trwa okno. Gdy pomiar pokaże czas bliski limitu żądania panelu, decyzję podejmuje właściciel.
-- **`wait_for` ogranicza przepustowość procesu.** Kompensują to rozmiar wsadu i repliki `worker-refresh`.
+- **`wait_for` ogranicza przepustowość procesu.** Kompensują to rozmiar wsadu i repliki `worker`.
 - **Relay jako wąskie gardło W17.** E-mail czeka w outboxie za wcześniejszymi zdarzeniami. Gdy pomiar pokaże zaległość
   outboxa ponad 60 s, wariant zapasowy to osobna kolejka outboxa dla zdarzeń z handlerami `notifications` (decyzja
   właściciela).
-- **Pamięć węzła.** Trzy nowe Deploymenty muszą zmieścić się w budżecie PERF-1.
+- **Pamięć węzła.** Nowe Deploymenty (`worker-relay`, `worker-notifications`) muszą zmieścić się w budżecie PERF-1.
 - **Kolejność e-maili jednego zamówienia przy kilku replikach relaya albo `worker-notifications`** może się zmienić.
   To ryzyko przyjęte, bo zdarzenia jednego zamówienia dzielą sekundy.

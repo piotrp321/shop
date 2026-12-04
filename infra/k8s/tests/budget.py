@@ -45,10 +45,10 @@ CPU_ALLOCATABLE = 8
 
 # Postgres: the memory of a pod that does not depend on the cache of the files (docs/features/runtime-config/spec.md, "Ustawienia"): the
 # four processes of the generator build indexes with maintenance_work_mem, the three workers of the autovacuum have their own
-# autovacuum_work_mem, and the processes of the connections take about 250 MB.
+# autovacuum_work_mem, and the processes of the connections take about 384 MB (2.5 MB each at max_connections 150).
 GENERATOR_PROCESSES = 4
 AUTOVACUUM_WORKERS = 3
-POSTGRES_PROCESSES = 250 * MIB
+POSTGRES_PROCESSES = 384 * MIB
 # Redis writes its RDB in a forked process whose pages are copied when they change: up to the size of the data, so the limit is twice the
 # maxmemory, and what a client buffer and the fragmentation add on top is the overhead.
 REDIS_OVERHEAD = 64 * MIB

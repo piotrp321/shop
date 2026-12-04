@@ -53,7 +53,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
 
         $this->consumeOutboxAndEvents(4);
 
-        self::assertSame(['product:'.$productId, 'product:'.$productId], $this->cache->calls);
+        self::assertSame(['tags:product-'.$productId, 'tags:product-'.$productId], $this->cache->calls);
         self::assertSame(0, $this->rows('failed'));
     }
 

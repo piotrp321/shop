@@ -144,17 +144,17 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `autovacuum_work_mem` | -1 (`maintenance_work_mem`) | 128 MB | `autovacuum_max_workers` (3) × 128 MB zamiast × 256 MB; VACUUM tabel 10 mln wierszy mieści listę martwych krotek | teraz (wchodzi w request) |
 | `jit` | on | decyzja z `pg_stat_statements.jit_*_time` | wyłączamy, jeśli czas kompilacji JIT jest istotną częścią zapytań API; inaczej domyślne | [PERF-0] |
 | `random_page_cost` | 4 | bez zmiany | zmienia plany; zmieniamy tylko po planie `EXPLAIN` pokazującym zły wybór (PERF-7, PERF-8) | – |
-| `max_connections` | 100 | bez zmiany | budżet niżej mieści się z zapasem | – |
+| `max_connections` | 100 | 150 | API 32 na pod (2 × 32 przy wdrożeniu) z workerami i Keycloakiem to 111 połączeń; procesy połączeń to ok. 384 MB w requeście Postgresa (2,5 MB × 150) | teraz (wchodzi w request) |
 | `/dev/shm` | 64 MB | `emptyDir` `Memory` 1 GiB (chart), `shm_size` (compose) | zapytania równoległe używają `dynamic_shared_memory_type=posix`; za mały segment kończy zapytanie błędem; zajętość jest `shmem` poda i wchodzi w request | teraz |
 
 Plik `infra/postgres/postgresql.conf` zastępuje plik katalogu danych (`config_file`), więc powtarza też to, co
 zapisuje w nim initdb obrazu i co różni się od wartości domyślnych Postgresa: `listen_addresses`,
 `default_text_search_config`, `timezone`, `log_timezone` i `lc_*`.
 
-**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (trwałe połączenie na
-wątek przez całe życie poda, w trakcie wdrożenia 2 × 16; `docs/features/api-runtime/spec.md`, R5), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
+**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 32 (trwałe połączenie na
+wątek przez całe życie poda, w trakcie wdrożenia 2 × 32; `docs/features/api-runtime/spec.md`, R5), workery 7 (relay 1, events 1, notifications 4, commands 1), `worker-indexing` × repliki z chartu (do 8 w `prod`), joby cykliczne 3, reindeks albo generator 4, kopia
 zapasowa 1, eksporter Alloy 1, Keycloak `KC_DB_POOL_MAX_SIZE` (kandydat 20; zmierzony szczyt w generatorze kont
-i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem ok. 50 z 100 przy jednej replice `worker-indexing`.
+i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem 79 ze 150 przy 8 replikach `worker-indexing`, 111 podczas wdrożenia API.
 
 ### Limity czasu w bazie
 
@@ -250,10 +250,11 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
 
 ### API (FrankenPHP)
 
-- 16 wątków żądań jawnie w każdym trybie (`num` workera albo `num_threads`, pliki `docker/frankenphp/php-*.caddy`,
+- 32 wątki żądań jawnie w każdym trybie (`num` workera albo `num_threads`, pliki `docker/frankenphp/php-*.caddy`,
   `docs/features/api-runtime/spec.md`, R7) (Z5); zmiana liczby to PERF-3 albo PERF-4.
-- Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2), limit 2 GiB
-  poniżej 16 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
+- Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2; przy 32 wątkach
+  szacunek ok. 1 GiB, niezmierzony, a budżet węzła nie mieści większego requestu podczas wdrożenia), limit 2 GiB poniżej
+  32 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
   i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.
 
 ### Redis
@@ -354,7 +355,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | dane osobowe w logach | DETAIL, CONTEXT i STATEMENT Postgresa, wartość w głównym komunikacie błędu danych | `terse`, `log_min_error_statement = panic`, maskowanie Alloy |
 | blokady | zabity proces w transakcji zamówienia trzyma `FOR UPDATE` | `idle_in_transaction_session_timeout`; `log_lock_waits` |
 | przeciążenie bazy | wolne zapytanie panelu trzyma wątek API i backend | `statement_timeout` dla API; 503 zamiast 500 |
-| `too many clients` | pula Keycloaka do 100 przy `max_connections` 100 | `KC_DB_POOL_MAX_SIZE`, budżet połączeń |
+| `too many clients` | pula Keycloaka do 100 przy `max_connections` 150 | `KC_DB_POOL_MAX_SIZE`, budżet połączeń |
 | dysk | WAL ponad `max_wal_size` przy ciężkim zapisie, indeks × 2 przy reindeksie | budżet ze zmierzonego szczytu, alert `NodeDiskFull`, strażnik generatora |
 | restart Postgresa przy wdrożeniu | `shared_preload_libraries` i `/dev/shm` wymagają restartu | dopuszczalne na etapie demo; wdrożenie za zgodą |
 

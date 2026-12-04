@@ -129,6 +129,10 @@ postgres:
 # when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, what the budget of the
 # node fits (tests/budget.py counts their requests in every scenario; prod-indexing renders prod with maxReplicas).
 workers:
+  # The emails of the orders are consumed by four replicas of worker-notifications (each holds a connection to Postgres: the budget at
+  # postgres in charts/shop/values.yaml).
+  notifications:
+    replicas: 4
   indexing:
     replicas: 4
     maxReplicas: 8
@@ -162,8 +166,10 @@ resources:
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
   keycloak: { requests: { cpu: 100m, memory: 1792Mi }, limits: { memory: 1792Mi } }
   mailpit: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 256Mi } }
-  # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it; the limit stays 2 GiB, below the 16 x 256M
-  # of memory_limit that the threads could take.
+  # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it. The API has 32 threads now and that load has not
+  # been measured at them (an estimate is about 1 GiB: 87 MiB idle plus about 26 MiB for each of the heaviest requests); the request stays,
+  # because the node budget below does not leave room for more during a deployment (api and api (surge) are both counted), and the limit
+  # stays 2 GiB, below the 32 x 256M of memory_limit that the threads could take.
   api: { requests: { cpu: 750m, memory: 512Mi }, limits: { memory: 2Gi } }
   # The three RabbitMQ workers share the CPU weight of the one worker they were split from (outbox events), so the node budget
   # stays: the relay only forwards rows and the order emails are rare.

@@ -48,7 +48,7 @@ serwera” i „Smoke test i check”).
   i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
   poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).
 - Workery `worker-relay` (`outbox`), `worker` (`events`) i `worker-notifications` (`notifications`) mają repliki z ustawień
-  chartu `workers.relay|events|notifications.replicas` (domyślnie 1; `docs/features/async-indexing/spec.md`, „Kolejki
+  chartu `workers.relay|events|notifications.replicas` (domyślnie 1, `prod` i `load` dla `notifications` 4, a compose ma 4 repliki `worker-notifications`; `docs/features/async-indexing/spec.md`, „Kolejki
   i workery”), które Argo CD przywraca z gita jak każde inne pole; każda replika trzyma połączenie z Postgresem (budżet
   połączeń w komentarzu `postgres` w `charts/shop/values.yaml`). `worker-commands` ma jedną replikę.
 - `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to

@@ -7,10 +7,10 @@ import { revalidateSharedCache } from "../../../cache-handler.mjs";
 /**
  * On-demand revalidation of the ISR pages, called by the API worker after it purged Varnish (StorefrontCache in the
  * API): `Authorization: Bearer <STORE_REVALIDATE_SECRET>`, a JSON body `{ tags }` with 1 to 100 tags of the API's
- * dictionary (`catalog`, `product-<uuid in lower case>`, `product-slug-<slug in the format of a product slug>`). Each
- * tag becomes its tag of the Next.js cache (`isr-tags.ts`: `catalog` or a product bucket; a bucket name in the body is
- * outside the dictionary, so it is refused), and each different Next.js tag is revalidated once in the shared cache:
- * its entries are gone, so the next visitor waits for a fresh render instead of getting the stale page. The answer
+ * dictionary (`catalog`, `product-<uuid in lower case>`, `product-slug-<slug in the format of a product slug>`). The
+ * tags are the tags of the Next.js cache (`isr-tags.ts`), and each different tag is revalidated once in the shared
+ * cache in one command: its entries are stale from now on, so the next visitor waits for a fresh render instead of
+ * getting the stale page. The answer
  * comes only after the cache confirmed it: 200 with `revalidated`, the number of tags of the body, or 503 when the
  * cache failed or did not answer in time, so the API retries the message instead of taking a lost revalidation for a
  * success. The secret is never logged.

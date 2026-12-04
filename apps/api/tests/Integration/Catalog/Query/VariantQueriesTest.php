@@ -8,6 +8,7 @@ use App\Catalog\Application\Image\ImageFormat;
 use App\Catalog\Application\Image\ImageSize;
 use App\Catalog\Application\Port\ImageUrlGenerator;
 use App\Catalog\Application\Query\GetVariant;
+use App\Catalog\Application\Query\GetVariants;
 use App\Catalog\Application\Query\GetVariantSummaries;
 use App\Catalog\Application\Query\InvalidVariantSummariesQuery;
 use App\Catalog\Application\Query\ListProductVariants;
@@ -172,6 +173,24 @@ final class VariantQueriesTest extends KernelTestCase
         self::assertNull($this->ask(new GetVariant($this->products['boots']->id()->toString())));
 
         self::assertSame(2, $this->counter->count() - $before);
+    }
+
+    public function testGetVariantsAnswersTheKnownVariantsByTheirIdWithOneStatement(): void
+    {
+        $before = $this->counter->count();
+
+        $variants = $this->ask(new GetVariants([strtoupper(self::WHITE_43), self::HAT, (string) Uuid::v7(), self::WHITE_43]));
+
+        self::assertSame(1, $this->counter->count() - $before);
+        self::assertIsArray($variants);
+        $keys = array_keys($variants);
+        sort($keys);
+        self::assertSame([self::WHITE_43, self::HAT], $keys);
+        self::assertEquals(new VariantInfo(self::WHITE_43, $this->products['boots']->id()->toString(), 'standard'), $variants[self::WHITE_43]);
+        $hat = $variants[self::HAT];
+        self::assertInstanceOf(VariantInfo::class, $hat);
+        self::assertSame($this->products['hat']->id()->toString(), $hat->productId);
+        self::assertSame([], $this->ask(new GetVariants([])));
     }
 
     public function testProductVariantsWithAxesAndLabelsInThePositionOrder(): void
