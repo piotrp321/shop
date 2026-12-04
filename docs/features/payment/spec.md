@@ -46,11 +46,11 @@ Decyzje użytkownika:
 | P7 | Powrót ze strony dostawcy bez decyzji: link „Wróć do sklepu” na stronie symulatora, a pusta kasa z ciasteczkiem potwierdzenia pokazuje link „Opłać zamówienie R-…” na stronę potwierdzenia. |
 | A1 | Nowy bounded context Payment z agregatem `Payment` (jedna próba płatności zamówienia), zapis przez rekordy Doctrine według ogólnej zasady. Ordering pozostaje właścicielem statusu zamówienia. |
 | A2 | Payment zależy od Ordering przez jawne porty w jednym kierunku: zapytanie `GetOrderForPayment` przy rozpoczęciu płatności i odczycie statusu, zapytanie `GetOrderPayability` przy zamykaniu porzuconych płatności (`payment:close-abandoned`) oraz komenda `MarkOrderPaid` w transakcji webhooka (zagnieżdżony dispatch, jak `PlaceOrder` → Cart i Inventory). Bez zdarzeń między Payment i Ordering: opłacenie i zmiana statusu zamówienia są atomowe. Opłacenie i anulowanie szereguje wersja agregatu `Order` (optimistic locking, przegrany jest ponawiany): nie ma przejścia `cancelled → paid` ani zwolnienia rezerwacji opłaconego zamówienia. Potwierdzona płatność anulowanego zamówienia jest zapisana z oznaczeniem do zwrotu i kończy dostawę webhooka (bez ponowień). |
-| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów i odwrotnie). Payment rozmawia z nim wyłącznie przez HTTP (`symfony/http-client`, już w zależnościach), jak z zewnętrznym dostawcą. Symulator zostaje w kontenerze API mimo ryzyka samoblokady wątków przy wielu równoległych rozpoczęciach płatności różnych zamówień (opisanego w „Ryzykach”; równoległe rozpoczęcia jednego zamówienia kończą się od razu 409); przed testami obciążeniowymi płatności przechodzi do osobnej usługi. |
+| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów). Adaptery demo Payment wołają go w procesie, bez HTTP (decyzja właściciela 2026-12-04: wywołanie HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i przy równoległych rozpoczęciach płatności blokowało API): założenie sesji to serwis `Sessions`, anulowanie to komenda `CancelTransaction` zagnieżdżona w transakcji wywołującego. Webhooki symulator wysyła dalej przez HTTP (`worker-commands`), jak zewnętrzny dostawca. Integracja z prawdziwym operatorem to nowy adapter portu `PaymentProvider`, który woła go przez HTTP (`app.payment_http_client`). |
 | A4 | Anulowanie nieopłaconego zamówienia przez opóźnioną wiadomość `ExpireUnpaidOrder` (`DelayStamp`) na nowym transporcie Doctrine `scheduled`, zapisaną atomowo z zamówieniem w transakcji złożenia, na tym samym połączeniu. Handler jest idempotentny i zawsze sprawdza aktualny stan i termin zamówienia. Bez nowej zależności (Symfony Scheduler) i bez crona. Dostawy webhooków symulatora idą osobnym transportem Doctrine `payment_simulator`. |
 | A5 | Gość ma dostęp do swojego zamówienia (rozpoczęcie płatności, odczyt statusu) przez losowy token dostępu zwracany przy złożeniu (`accessToken`), jak id koszyka gościa; klient zalogowany przez `sub` z tokena. Regułę dostępu sprawdza Ordering (`GetOrderForPayment` z danymi dostępu zwraca `null` przy braku dostępu); token nie opuszcza Ordering. |
 | A6 | Przejścia statusu zamówienia (`new → paid`, `new → cancelled` i przejścia pracownika z ORDER-MANAGEMENT) jako metody agregatu `Order` z tabelą dozwolonych przejść w czystym PHP, bez Symfony Workflow (`docs/features/order-management/spec.md`, A1). |
-| T1 | Sekrety dostawców (klucze API i sekrety podpisu webhooków, po dwa na dostawcę) w `.env.local` z `infra/scripts/init-env.sh`, który dopisuje brakujące klucze z listy „dopisywanych” do istniejącego pliku (brak każdego innego klucza kończy się błędem i wymaga odtworzenia stosu). |
+| T1 | Sekrety dostawców (sekrety podpisu webhooków, po jednym na dostawcę) w `.env.local` z `infra/scripts/init-env.sh`, który dopisuje brakujące klucze z listy „dopisywanych” do istniejącego pliku (brak każdego innego klucza kończy się błędem i wymaga odtworzenia stosu). |
 | D9 | Rozpoczęcie płatności (na adres gościa albo konto klienta) i webhooki (na parę dostawca i adres) mają limity liczby żądań (`docs/features/hardening/spec.md`, „Rate limiting”). Przekroczenie to 429 z `Retry-After` przed kontrolerem, więc webhook ponad limitem nie dochodzi do sprawdzenia podpisu. Symulator ponawia dostawę po 429 jak po 5xx. |
 
 ## Bounded contexty i zależności
@@ -240,27 +240,26 @@ płatność bez zmian.
 
 | | `demo-transfer` (Szybki przelew) | `demo-card` (Karta płatnicza) |
 |---|---|---|
-| Utworzenie | `POST /payment-simulator/demo-transfer/api/transactions`, `Authorization: Bearer <klucz API>`, JSON `{merchantRef, amount: <grosze int>, currency, description, returnUrl, expiresAt}` → `201 {transactionId, paymentUrl}` | `POST /payment-simulator/demo-card/v1/checkout-sessions`, HTTP Basic (`merchant`, klucz API), JSON `{reference, amount: "123.45", currency, successUrl, cancelUrl, expiresAt: <unix>}` → `200 {id, url}` |
-| Anulowanie sesji | `POST /payment-simulator/demo-transfer/api/transactions/{transactionId}/cancel` (Bearer) → `200 {status: "CANCELLED"}`; transakcja zamknięta: `409 {status: "PAID" \| "REJECTED"}` | `POST /payment-simulator/demo-card/v1/checkout-sessions/{id}/expire` (Basic) → `200 {status: "expired"}`; sesja zamknięta: `409 {status: "complete" \| "failed"}` |
+| Utworzenie | `Sessions::openTransfer(reference, grosze, waluta, returnUrl, expiresAt)` → id transakcji i adres strony płatności | `Sessions::openCard(reference, grosze, waluta, successUrl, cancelUrl, expiresAt)` → id sesji i adres strony płatności |
+| Anulowanie sesji | komenda `CancelTransaction(id, provider)`: `Cancelled` (także drugi raz), zamknięta: `Paid` \| `Rejected` | jak `demo-transfer` |
 | Podpis webhooka | `X-Signature: <hex HMAC-SHA256(sekret, surowa treść)>` | `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256(sekret, "<t>.<surowa treść>")>`, tolerancja 300 s |
 | Treść webhooka | `{eventId, transactionId, merchantRef, status: "PAID" \| "REJECTED", amount, currency, paidAt: <RFC 3339, przy PAID>}` | `{id, type: "checkout.completed" \| "checkout.failed", data: {sessionId, reference, amount: "123.45", currency, completedAt: <unix, przy completed>}}` |
 | Inne typy zdarzeń | — | ignorowane (204) |
 
 - Adapter dostawcy B przelicza kwotę `"123.45"` ↔ grosze bez floatów (parsowanie łańcucha `^(0|[1-9][0-9]*)\.[0-9]{2}$`;
-  `"1.5"`, `"-1.00"`, `"01.00"` to treść niepoprawna). `expiresAt` w API `demo-transfer` i `paidAt` to RFC 3339
-  (UTC), w `demo-card` sekundy uniksowe.
-- Porównanie podpisu `hash_equals`. Sekrety i klucze API z env (`PAYMENT_DEMO_TRANSFER_API_KEY`,
-  `PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET`, `PAYMENT_DEMO_CARD_API_KEY`, `PAYMENT_DEMO_CARD_WEBHOOK_SECRET`; T1).
+  `"1.5"`, `"-1.00"`, `"01.00"` to treść niepoprawna). `paidAt` to RFC 3339 (UTC), `completedAt` w `demo-card`
+  sekundy uniksowe.
+- Porównanie podpisu `hash_equals`. Sekrety z env (`PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET`,
+  `PAYMENT_DEMO_CARD_WEBHOOK_SECRET`; T1).
 - Adresy (nie sekrety, w `infra/docker-compose.yml` dla `api` i obu workerów, w `phpunit.dist.xml` dla testów):
-  - `PAYMENT_PROVIDER_BASE_URL=http://api`: API symulatora wołane przez adaptery (sieć compose);
   - `PAYMENT_SIMULATOR_PUBLIC_URL=http://localhost:${API_PORT:-8000}`: adres strony płatności dla przeglądarki,
-    z którego symulator buduje `paymentUrl` / `url`;
+    z którego symulator buduje adres zwracany przy założeniu sesji;
   - `PAYMENT_WEBHOOK_BASE_URL=http://api`: dokąd symulator (`worker-commands`) wysyła webhooki
     (`<base>/api/v1/payments/webhooks/<provider>`).
 - `returnUrl` (i `successUrl`, `cancelUrl`) buduje API: `STORE_URL` + `/checkout/confirmation`. Sklep nie podaje
   adresu powrotu (brak open redirect).
-- Błąd HTTP dostawcy, przekroczenie czasu (5 s) albo zła odpowiedź: `PaymentProviderUnavailable` (marker
-  `Unavailable`, 503).
+- Anulowanie sesji, której symulator nie zna, i u prawdziwego dostawcy błąd HTTP, przekroczenie czasu (5 s) albo zła
+  odpowiedź: `PaymentProviderUnavailable` (marker `Unavailable`, 503).
 
 ### Rozpoczęcie płatności (`StartPayment`)
 
@@ -297,9 +296,10 @@ Komenda `StartPayment(orderId, access, provider, idempotencyKey)` (`access` jak 
    płatność `succeeded` i zamówienie `paid`, a wtedy krok 6 nie znajduje oczekującej płatności. Zamówienie `paid`:
    `OrderAlreadyPaid` (409), `cancelled` albo po terminie: `PaymentDeadlinePassed` (409), bez zmian.
 8. `Payment::start(…)`, zapis (`add`), potem `PaymentProvider::createSession(…, expiresAt = paymentDeadline)`
-   i `attachProviderSession`, zapis. Wywołania HTTP są w transakcji (5 s limit każde): błąd dostawcy wycofuje całość
-   (także lokalne anulowanie poprzedniej płatności). Sesja anulowana u dostawcy zostaje anulowana, a anulowanie
-   u dostawcy jest idempotentne (anulowana sesja: znów `200`), więc ponowienie przechodzi krok 6 tak samo.
+   i `attachProviderSession`, zapis. Wywołania dostawcy są w transakcji: błąd dostawcy wycofuje całość (także lokalne
+   anulowanie poprzedniej płatności). Symulator działa w tej samej transakcji, więc rollback wycofuje też jego sesję
+   i anulowanie; u prawdziwego dostawcy (HTTP, 5 s limit każde) sesja anulowana zostaje anulowana, a anulowanie jest
+   idempotentne (anulowana sesja: znów sukces), więc ponowienie przechodzi krok 6 tak samo.
    Równoległe rozpoczęcia jednego zamówienia odrzuca od razu blokada z kroku 3, póki pierwsze trwa; po jego
    zatwierdzeniu ten sam klucz dostaje powtórzenie (krok 2, a gdy zatwierdziło się po nim: krok 4). Unikalny indeks `idempotency_key` i częściowy unikalny
    indeks „jedna płatność `pending` na zamówienie” zostają ostatnim zabezpieczeniem (naruszenie →
@@ -396,15 +396,14 @@ formularz płatności i przestaje odświeżać).
 
 ## PaymentSimulator
 
-- Moduł `apps/api/src/PaymentSimulator` udaje dwóch zewnętrznych dostawców: endpointy API z tabeli adapterów,
-  strona płatności i wysyłka webhooków. Płaska struktura bez warstw DDD (kontrolery, rekord Doctrine z blokadą przez
+- Moduł `apps/api/src/PaymentSimulator` udaje dwóch zewnętrznych dostawców: założenie i anulowanie sesji z tabeli
+  adapterów, strona płatności i wysyłka webhooków. Płaska struktura bez warstw DDD (`Sessions`, kontrolery strony, rekord Doctrine z blokadą przez
   ORM, handler `DeliverSimulatedWebhook`, podpisy), jedna warstwa Deptrac. Tabela `payment_simulator_transaction` (`id` losowy UUID v4, `provider`,
   `reference`, `amount`, `currency`, `return_url` (`demo-card`: `success_url`, `cancel_url`), `expires_at`,
   `status`: `open` | `paid` | `rejected` | `cancelled`, `decided_at NULL`, `created_at`). `decided_at` to czas
   wykonania płatności (`paidAt` / `completedAt` w webhooku).
-- Uwierzytelnienie API symulatora tymi samymi kluczami API z env; zły klucz → 401.
-- Anulowanie (endpointy z tabeli adapterów) blokuje wiersz transakcji (`SELECT … FOR UPDATE` przez ORM, jak decyzja
-  na stronie płatności): `open` → `cancelled`; `cancelled` → znów sukces; `paid`, `rejected` → 409 ze statusem. Decyzja
+- Anulowanie (`CancelTransaction`) blokuje wiersz transakcji (`SELECT … FOR UPDATE` przez ORM, jak decyzja
+  na stronie płatności): `open` → `cancelled`; `cancelled` → znów sukces; `paid`, `rejected` → wynik ze statusem. Decyzja
   i anulowanie tej samej transakcji wykonują się po kolei, więc anulowana sesja nigdy nie zostanie opłacona.
 - Strona płatności `GET /payment-simulator/{provider}/pay/{transactionId}` (HTML bez JS, bez nowych zależności,
   wartości escapowane): nazwa dostawcy, „To symulacja: żadne pieniądze nie zostaną pobrane.”, numer zamówienia,
@@ -437,13 +436,14 @@ formularz płatności i przestaje odświeżać).
   jobs`), oba z `--time-limit=86400 --memory-limit=192M`. Komendy w Postgresie nie zależą od RabbitMQ, a po każdej
   wiadomości worker wraca na początek listy, więc dostępne webhooki symulatora idą przed dostępnymi anulowaniami.
 
-## Testy wywołań HTTP dostawców
+## Testy wywołań HTTP symulatora
 
-- W środowisku `test` klient HTTP adapterów Payment i dostawy webhooków symulatora to `MockHttpClient`, który
+- W środowisku `test` klient HTTP dostawy webhooków symulatora (`app.payment_http_client`) to `MockHttpClient`, który
   przekazuje żądanie do osobnej instancji kernela testowego (własny kontener i `EntityManager`, więc `flush`
-  i błąd symulatora nie dotykają `UnitOfWork` wywołującego; to samo połączenie DAMA i baza `shop_test`), ustawiony
-  w klasie w `tests/Support` (wzorzec `MockHttpClient` jak w `tests/Integration/Shared/Health/ProbesTest.php`). Testy
-  błędów dostawcy (timeout, 500, zła odpowiedź) podmieniają odpowiedź na stałą.
+  i błąd webhooka nie dotykają `UnitOfWork` wywołującego; to samo połączenie DAMA i baza `shop_test`), ustawiony
+  w klasie w `tests/Support` (wzorzec `MockHttpClient` jak w `tests/Integration/Shared/Health/ProbesTest.php`).
+  Test rozpoczęcia płatności podmienia ten klient na taki, który przerywa test przy każdym wywołaniu: adaptery demo
+  nie wołają symulatora przez HTTP. Sesję nieznaną symulatorowi (503) test daje usunięciem jej wiersza.
 - Pełny przepływ przez prawdziwe HTTP (api ↔ worker ↔ przeglądarka) sprawdza E2E.
 
 ## Dane demo (`make seed`)
@@ -709,16 +709,11 @@ przekierowanie, link „Opłać zamówienie” przy pustym koszyku i ciasteczku)
   trwa dłużej niż zajęcie (limit czasu SMTP jest dużo krótszy). Równoległe dostarczenie tego samego zdarzenia do dwóch
   workerów wysyła jeden e-mail (`docs/features/order-management/spec.md`, „Znaczniki wysyłki poza agregatem”).
 - Czas wykonania płatności pochodzi od dostawcy (podpisana treść webhooka); API mu ufa.
-- Wywołanie HTTP dostawcy w transakcji rozpoczęcia płatności (limit 5 s); przy symulatorze w tym samym API jedno
-  rozpoczęcie zajmuje dwa wątki FrankenPHP. Przy prawdziwym dostawcy do przeniesienia poza transakcję.
+- Wywołanie HTTP prawdziwego dostawcy w transakcji rozpoczęcia płatności (limit 5 s) trzyma połączenie z bazą przez
+  czas odpowiedzi dostawcy; przy prawdziwym dostawcy do przeniesienia poza transakcję. Symulator nie ma tego kosztu
+  (wywołanie w procesie).
 - Limit webhooków liczy się na adres nadawcy (D9): prawdziwy dostawca wysyłający z wielu adresów ma kilka limitów,
   a symulator ponawia dostawę po 429 najwyżej pięć razy (około 2 minut), potem wiadomość trafia do `failed`.
-- Symulator działa w tym samym kontenerze co API, a `StartPayment` woła go przez HTTP z transakcji: gdy równoległych
-  rozpoczęć płatności różnych zamówień jest tyle, ile wątków FrankenPHP, wszystkie czekają na wolny wątek symulatora,
-  kończą się po 5 s odpowiedzią 503 i przez ten czas trzymają połączenia z bazą. Równoległe rozpoczęcia jednego
-  zamówienia tego nie robią: kończą się od razu 409 (blokada z kroku 3), więc do symulatora dochodzi najwyżej jedno
-  rozpoczęcie na zamówienie. Lokalnie i w demo bez znaczenia; przed testami obciążeniowymi płatności symulator trzeba
-  uruchomić jako osobną usługę (decyzja A3).
 - Dwa zamówienia o tym samym skrócie identyfikatora w blokadzie rozpoczęć (32 bity) dzielą ją: równoległe
   rozpoczęcie drugiego dostaje 409, a ponowienie przechodzi.
 - `ExpireUnpaidOrder` po wyczerpaniu ponowień trafia do `failed` i zostaje tam do decyzji operatora; zamówienie wygasza

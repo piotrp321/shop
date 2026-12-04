@@ -20,7 +20,7 @@ final class SimulatedWebhooksTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->webhooks = new SimulatedWebhooks(new ProviderCredentials('transfer-key', Vector::TRANSFER_SECRET, 'card-key', Vector::CARD_SECRET));
+        $this->webhooks = new SimulatedWebhooks(new ProviderCredentials(Vector::TRANSFER_SECRET, Vector::CARD_SECRET));
     }
 
     public function testATransferWebhookOfAPaidTransactionIsTheVectorBodySignedWithItsSecret(): void

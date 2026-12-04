@@ -12,7 +12,7 @@ cp "$script" "$work/infra/scripts/init-env.sh"
 target="$work/.env.local"
 failures=0
 
-payment_keys='PAYMENT_DEMO_TRANSFER_API_KEY PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET PAYMENT_DEMO_CARD_API_KEY PAYMENT_DEMO_CARD_WEBHOOK_SECRET'
+payment_keys='PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET PAYMENT_DEMO_CARD_WEBHOOK_SECRET'
 
 fail() {
   echo "FAIL: $1" >&2

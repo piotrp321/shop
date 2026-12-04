@@ -37,7 +37,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * payment:close-abandoned (spec: docs/features/async-reliability/spec.md, D5, W6, criterion 6) on shop_test against the
- * simulator (KernelForwardingHttpClient, the same transaction of DAMA): the pending payment of an order Ordering no
+ * simulator (called in the process, the same transaction of DAMA): the pending payment of an order Ordering no
  * longer lets pay is closed as its provider answers the cancellation of the session, a session paid at the provider is
  * left for its webhook, and the payment of a payable order is left as it is.
  */

@@ -24,11 +24,10 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Scenarios W4, W5 and W7 of the Payment specification ("Współbieżność") and the starts during a start at the
  * operator (ABUSE-LIMITS L7) on PostgreSQL: every participant is a process of its own dispatching StartPayment on
- * command.bus (ConcurrentCommands), all start at once; each calls the simulator through KernelForwardingHttpClient on
- * its own connection. In W7 the webhook of the earlier payment is a forked process of its own that holds its
- * transaction open until the start waits for its lock. The paused operator is a forked process that locks the table
- * of the simulator's sessions, so a start opening its session waits there in its transaction, as for an operator that
- * does not answer; it lets the start go when the test resumes it or after the time limit of a call to the operator.
+ * command.bus (ConcurrentCommands), all start at once; each calls the simulator in its process on its own connection.
+ * In W7 the webhook of the earlier payment is a forked process of its own that holds its transaction open until the
+ * start waits for its lock. The paused operator is a forked process that locks the table of the simulator's sessions,
+ * so a start opening its session waits there in its transaction, as for an operator that does not answer; it lets the start go when the test resumes it or after the time limit of a call to the operator.
  * Each scenario runs 5 rounds on a fresh order. The rows commit, so they are deleted after the test.
  */
 final class StartPaymentConcurrencyTest extends KernelTestCase

@@ -11,7 +11,6 @@ use App\Tests\Support\InputConformance\InputValues;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
-use Symfony\Component\HttpClient\Response\MockResponse;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
@@ -298,36 +297,15 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertSame(0, $this->payments());
     }
 
-    /**
-     * @return iterable<string, array{MockResponse}>
-     */
-    public static function unavailableProviders(): iterable
-    {
-        yield 'server error' => [new MockResponse('{"error":"boom"}', ['http_code' => 500])];
-        yield 'timeout' => [new MockResponse('', ['error' => 'Idle timeout reached.'])];
-        yield 'not JSON' => [new MockResponse('<html>', ['http_code' => 201])];
-    }
-
-    #[DataProvider('unavailableProviders')]
-    public function testAProviderThatDoesNotAnswerProperlyIsUnavailableAndNothingIsStarted(MockResponse $response): void
-    {
-        $order = $this->guestOrder();
-        $this->providerAnswers($response);
-
-        $this->assertUnavailable($this->startPayment(self::startPath($order), accessToken: $order['accessToken']));
-
-        self::assertSame(0, $this->payments());
-    }
-
     public function testAProviderThatCannotCancelThePendingPaymentIsUnavailableAndNothingChanges(): void
     {
         $order = $this->guestOrder();
         $first = $this->startPayment(self::startPath($order), accessToken: $order['accessToken']);
-        $this->providerAnswers(new MockResponse('', ['http_code' => 502]));
+        self::assertIsString($first['paymentId']);
+        $this->forgetSessionAtTheSimulator($first['paymentId']);
 
         $this->assertUnavailable($this->startPayment(self::startPath($order), key: 'second', accessToken: $order['accessToken']));
 
-        self::assertIsString($first['paymentId']);
         self::assertSame('pending', $this->paymentStatus($first['paymentId']));
         self::assertSame(1, $this->payments());
     }

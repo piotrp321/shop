@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The amounts of demo-card ("123.45") from and to minor units, by integer arithmetic only.
+ * The amounts of the webhooks of demo-card ("123.45") to minor units, by integer arithmetic only.
  */
 final class CardAmountTest extends TestCase
 {
@@ -27,28 +27,14 @@ final class CardAmountTest extends TestCase
     }
 
     #[DataProvider('amounts')]
-    public function testFormatsMinorUnitsWithTwoDecimals(int $minorUnits, string $text): void
-    {
-        self::assertSame($text, CardAmount::format($minorUnits));
-    }
-
-    #[DataProvider('amounts')]
-    public function testParsesTheSameText(int $minorUnits, string $text): void
+    public function testParsesTheText(int $minorUnits, string $text): void
     {
         self::assertSame($minorUnits, CardAmount::parse($text));
     }
 
     public function testZeroIsZero(): void
     {
-        self::assertSame('0.00', CardAmount::format(0));
         self::assertSame(0, CardAmount::parse('0.00'));
-    }
-
-    public function testANegativeAmountIsNotFormatted(): void
-    {
-        $this->expectException(\InvalidArgumentException::class);
-
-        CardAmount::format(-1);
     }
 
     /**

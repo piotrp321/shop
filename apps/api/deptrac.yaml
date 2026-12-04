@@ -450,6 +450,8 @@ deptrac:
       # PayableOrders asks Ordering through GetOrderForPayment and GetOrderPayability on query.bus, OrderPayments pays
       # orders through MarkOrderPaid on command.bus. Only its Application layer, never its Domain or Infrastructure.
       - Ordering_Application
+      # The demo adapters open and cancel the sessions of the simulator in the process (no HTTP call back into the API).
+      - PaymentSimulator
     Payment_UI:
       - Native
       # Problem responses of the OpenAPI description (ProblemResponse, Shared_UI), as in every module.
@@ -491,8 +493,8 @@ deptrac:
       # The panel's controllers read their body with RequiredKeysBody (Shared_UI), see CLAUDE.md.
       - Shared_UI
       - Vendor
-    # The simulator of the payment providers talks to the shop over HTTP only, like a real provider: it depends on no
-    # context and no context depends on it (nor does Payment, which calls it through its HTTP adapters).
+    # The simulator of the payment providers depends on no context. Only the demo adapters of Payment call it (in the
+    # process, Payment_Infrastructure); it sends its webhooks to the shop over HTTP, like a real provider.
     PaymentSimulator:
       - Native
       - Vendor
