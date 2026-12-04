@@ -50,7 +50,7 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 
 | Założenie | Stan |
 |---|---|
-| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2` |
+| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.14.1, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2` |
 | `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
 | 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
 | przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |
@@ -75,7 +75,7 @@ Eksperymenty w kontenerach obrazów z repo, 2026-11-28; wersje bez zmian.
    - 5xx z `return (abandon)` nie tworzy obiektu.
    - `restart` z dłuższym `req.grace` oddaje kopię.
 3. **Varnish, `return (abandon)`.** Szereguje żądania czekające na ten sam adres.
-4. **FrankenPHP 1.13.6, `max_wait_time`.**
+4. **FrankenPHP 1.14.1, `max_wait_time`.**
    - Ogranicza tylko czekanie na wątek. Po przekroczeniu odpowiada 503 `text/plain`, bez wpisu w logu.
    - `handle_errors` Caddy go nie przechwytuje.
    - Dotyczy każdej trasy.
