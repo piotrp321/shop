@@ -121,7 +121,8 @@ Brakujący scenariusz dopisz do istniejącego narzędzia.
 
 Pomiar albo operacja na serwerze demo wyłącznie celami `infra/k8s/Makefile`, po zgodzie właściciela w rozmowie,
 która nazywa operację, host i profil danych. Jedna zgoda na okno pomiarowe obejmuje wszystkie przebiegi i cele
-diagnostyczne tego okna, które nazywa. Wdrożenie wymaga osobnego polecenia. Najpierw lokalnie.
+diagnostyczne tego okna, które nazywa. Wdrożenie wymaga osobnego polecenia. Na czas okna na serwerze załóż plik
+`~/.shop-server-window` (kto, co, do której godziny) i usuń go na końcu: tryb nocny innej sesji wtedy nie wdraża. Najpierw lokalnie.
 
 ## Koniec pracy
 

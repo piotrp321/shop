@@ -256,7 +256,8 @@ płatności demo.
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
-  mieszanym), `store-checkout` 100m: oddaje kasę, statyczne paczki i `/api/site` i czeka na API. Requesty CPU są wagami
+  mieszanym), `store-checkout` 200m: oddaje kasę, statyczne paczki i trzy żądania każdej strony (`/api/site`,
+  `/auth/session`, `/api/cart/summary`), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Requesty CPU są wagami
   przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
   mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
 - **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest

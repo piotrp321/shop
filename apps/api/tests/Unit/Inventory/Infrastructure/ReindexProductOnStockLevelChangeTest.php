@@ -59,7 +59,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
     #[DataProvider('reindexingSources')]
     public function testReindexesTheProductOfTheVariantWithItsNewOffer(StockChangeSource $source): void
     {
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, $source, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, $source, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([self::VARIANT], $this->catalog->asked);
         self::assertCount(1, $this->indexer->indexed);
@@ -67,9 +67,49 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         self::assertSame(5_900, $this->indexer->indexed[0]->fromGross);
     }
 
+    /**
+     * @return iterable<string, array{AvailabilityLevel, AvailabilityLevel, bool}>
+     */
+    public static function levelChanges(): iterable
+    {
+        yield 'in_stock → low_stock' => [AvailabilityLevel::InStock, AvailabilityLevel::LowStock, false];
+        yield 'low_stock → in_stock' => [AvailabilityLevel::LowStock, AvailabilityLevel::InStock, false];
+        yield 'in_stock → out_of_stock' => [AvailabilityLevel::InStock, AvailabilityLevel::OutOfStock, true];
+        yield 'low_stock → out_of_stock' => [AvailabilityLevel::LowStock, AvailabilityLevel::OutOfStock, true];
+        yield 'out_of_stock → low_stock' => [AvailabilityLevel::OutOfStock, AvailabilityLevel::LowStock, true];
+        yield 'out_of_stock → in_stock' => [AvailabilityLevel::OutOfStock, AvailabilityLevel::InStock, true];
+    }
+
+    /**
+     * The document holds only whether a variant can be bought (available > 0), so a change between in and low stock
+     * writes nothing.
+     */
+    #[DataProvider('levelChanges')]
+    public function testOnlyAChangeOfWhetherTheVariantCanBeBoughtReindexes(AvailabilityLevel $previous, AvailabilityLevel $level, bool $reindexes): void
+    {
+        $this->consumer()(new StockLevelChanged(self::VARIANT, $level, StockChangeSource::Staff, new \DateTimeImmutable(), $previous));
+
+        self::assertCount($reindexes ? 1 : 0, $this->indexer->indexed);
+        self::assertSame($reindexes ? [self::VARIANT] : [], $this->catalog->asked);
+    }
+
+    public function testAnEventWithoutThePreviousLevelFromThePreviousVersionReindexes(): void
+    {
+        $event = unserialize(str_replace(
+            'O:44:"App\Inventory\Domain\Stock\StockLevelChanged":5:',
+            'O:44:"App\Inventory\Domain\Stock\StockLevelChanged":4:',
+            preg_replace('/s:13:"previousLevel";E:\d+:"[^"]+";/', '', serialize(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::InStock))) ?? '',
+        ));
+        \assert($event instanceof StockLevelChanged);
+
+        $this->consumer()($event);
+
+        self::assertCount(1, $this->indexer->indexed);
+    }
+
     public function testAVariantUnknownToCatalogIsHandledWithoutReindexing(): void
     {
-        $this->consumer()(new StockLevelChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ee', AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ee', AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([], $this->offers->asked);
         self::assertSame([], $this->indexer->indexed);
@@ -77,14 +117,14 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
 
     public function testAProductThatIsNotInTheDatabaseIsHandledWithoutWriting(): void
     {
-        $this->consumer()(new StockLevelChanged(self::VARIANT_OF_A_MISSING_PRODUCT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT_OF_A_MISSING_PRODUCT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([], $this->indexer->indexed);
     }
 
     public function testASeedChangeIsHandledWithoutAskingCatalogOrReindexing(): void
     {
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Seed, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->indexer->indexed);
@@ -109,7 +149,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
 
         $this->expectExceptionObject($failure);
 
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
     }
 
     public function testAPermanentFailureOfTheIndexIsNotRetried(): void
@@ -117,7 +157,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         $failure = $this->failIndex(new SearchIndexError('Mapping rejected.'));
 
         try {
-            $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+            $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
             self::fail('The permanent failure was swallowed.');
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());

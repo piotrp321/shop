@@ -16,7 +16,7 @@ zmiana trafi do `main` albo na serwer.
 |---|---|---|---|
 | 0. Lokalnie | gałęzie robocze i `epic/*` | sesja, przed PR | `make check`, testy zmienianych aplikacji, weryfikacja na stosie według zasad pracy (`CLAUDE.md`, „Sposób pracy”) |
 | 1. `quick` | PR do `develop`, niebędący szkicem | otwarcie PR, `gh pr ready`, push do gotowego PR | analiza statyczna i lint, audyty zależności, testy jednostkowe API, Vitest sklepu i panelu, świeżość kontraktu, testy VCL, testy skryptów, kontrola typów pakietu E2E |
-| 2. `checks` i `e2e` | PR kandydata `promote/*` do `main`; PR hotfixu do `main` | promocja na polecenie właściciela | poziom 1 oraz testy integracyjne i funkcjonalne API, E2E w 4 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
+| 2. `checks` i `e2e` | PR kandydata `promote/*` do `main`; PR hotfixu do `main` | promocja na polecenie właściciela albo w trybie nocnym | poziom 1 oraz testy integracyjne i funkcjonalne API, E2E w 4 częściach, kontrole na stosie po E2E, `make -C infra/k8s check` według zakresu |
 | 3. Wdrożenie | `deploy.yml` z `main` | polecenie wdrożenia | potwierdzenie pełnego CI wdrażanej rewizji, obrazy, smoke chartu, `make -C infra/k8s check`, Lighthouse i pamięć ISR |
 
 - Gałęzie robocze i `epic/*` nie mają automatycznego CI ani wymaganych checków. Pełne CI na dowolnej gałęzi uruchamia
@@ -110,7 +110,8 @@ wdrożeniem zawsze.
 
 ## Promocja
 
-Wykonuje ją zwykła sesja na polecenie właściciela; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
+Wykonuje ją zwykła sesja na polecenie właściciela albo sesja w trybie nocnym (`docs/features/night-mode/spec.md`), która
+w kroku 4 merguje sama; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
 diagnoza.
 
 1. `git fetch origin`, potem sprawdzenie, że `develop` zawiera czubek `main`:

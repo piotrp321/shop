@@ -176,10 +176,10 @@ serwera” i „Smoke test i check”).
   Obie gałęzie przesuwa wyłącznie workflow `.github/workflows/deploy.yml` jednym `git push --atomic`
   (`.github/scripts/deploy-ref.sh`: bez `--force`, deploy keyem z sekretu `DEPLOY_KEY` środowiska `production`), nikt
   ich nie edytuje ręcznie.
-- Wdrożenie (`workflow_dispatch` na `main`) tylko na życzenie użytkownika: `gh workflow run deploy.yml --ref main`, agent
-  uruchamia je wyłącznie na jego wyraźne polecenie w rozmowie; push do `main` niczego nie wdraża. Job `deploy` (jedyny
-  z `DEPLOY_KEY`) działa w środowisku `production` (wymagane zatwierdzenie użytkownika, polityka gałęzi tylko `main`),
-  więc czeka na zatwierdzenie w GitHubie; agent go nie zatwierdza. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem
+- Wdrożenie (`workflow_dispatch` na `main`): `gh workflow run deploy.yml --ref main`, agent uruchamia je wyłącznie na
+  wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (`docs/features/night-mode/spec.md`); push do `main`
+  niczego nie wdraża. Job `deploy` (jedyny z `DEPLOY_KEY`) działa w środowisku `production` (polityka gałęzi tylko
+  `main`, bez wymaganego zatwierdzenia), więc kto i kiedy wdraża, pilnuje zasada, nie GitHub. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem
   środowiska z polityką „tylko `main`” (pilnuje tego test).
 - Token map źródeł `SENTRY_AUTH_TOKEN` (sekret środowiska `sentry` jobu `images`; `docs/features/sentry/spec.md`, D10)
   trafia do budowania sklepu i panelu wyłącznie jako wejście `secrets:` (montowanie `--mount=type=secret` w Dockerfile);

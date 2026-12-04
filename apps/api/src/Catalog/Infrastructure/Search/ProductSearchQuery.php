@@ -98,12 +98,19 @@ final readonly class ProductSearchQuery
     {
         $options = self::options($this->criteria);
         $all = $this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced());
+        // Without a phrase the page does not count: the exact total makes Elasticsearch visit and sort every match,
+        // while the group with the conditions of the page counts them at no cost in its search of size 0. With a
+        // phrase the aggregations of the one search visit every match anyway.
         $page = [
             'sort' => self::sort($this->criteria->sort()),
-            'track_total_hits' => true,
+            'track_total_hits' => $this->isOneSearch(),
             'from' => $from,
             'size' => $size,
         ];
+        // The page of results stays out of the request cache: it differs with the page and the sort, its entry is large
+        // (hundreds of kilobytes on a far page) and the same listing again is answered by Varnish, so it would only
+        // push out the facets, which every page and sort of the listing shares.
+        $pageHeader = ['request_cache' => false];
 
         if ($this->isOneSearch()) {
             $aggregations = [];
@@ -126,10 +133,10 @@ final readonly class ProductSearchQuery
                 $search['post_filter'] = ['bool' => ['filter' => $all]];
             }
 
-            return [[[], $search]];
+            return [[$pageHeader, $search]];
         }
 
-        $searches = [[[], ['query' => $this->query($all), ...$page]]];
+        $searches = [[$pageHeader, ['query' => $this->query($all), ...$page]]];
         foreach ($this->groups as $group) {
             $searches[] = [[], $this->groupSearch($group, $this->firstAggregations($group))];
         }
@@ -224,6 +231,11 @@ final readonly class ProductSearchQuery
             if (\count($others) <= 1) {
                 self::need($groups, new FacetGroup(self::kind($others, $priced), $others, $buyable, $priced, selected: [$option]));
             }
+        }
+        // The total of a listing without a phrase: the group with the conditions of the page, or a search that only
+        // counts when no facet has them (two axes without the category facet, three axes).
+        if (null === $criteria->phrase) {
+            self::need($groups, new FacetGroup(self::kind($options, $priced), $options, $buyable, $priced, total: true));
         }
 
         return array_values($groups);
@@ -437,7 +449,9 @@ final readonly class ProductSearchQuery
         return [
             'query' => $this->query($this->groupFilters($group)),
             'size' => 0,
-            'track_total_hits' => $count ?? $group->count,
+            // A search of size 0 collects every match for its aggregations anyway, so counting them is free; counting
+            // always keeps one body (one entry of the request cache) for the same conditions in different listings.
+            'track_total_hits' => $count ?? true,
             ...self::aggs($aggregations),
         ];
     }
@@ -611,11 +625,15 @@ final readonly class ProductSearchQuery
      */
     private static function sort(ProductSort $sort): array
     {
+        // Ties break by the id in the order of its text, compared as two numbers (id_hi, id_lo): cheaper than the text.
+        // An index of the previous definition has no such fields: until its rebuild the listing works, ties unbroken.
+        $byName = [['name.sort' => 'asc'], ['id_hi' => ['order' => 'asc', 'unmapped_type' => 'long']], ['id_lo' => ['order' => 'asc', 'unmapped_type' => 'long']]];
+
         return match ($sort) {
-            ProductSort::Relevance => [['_score' => 'desc'], ['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::Name => [['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ['name.sort' => 'asc'], ['id' => 'asc']],
-            ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ['name.sort' => 'asc'], ['id' => 'asc']],
+            ProductSort::Relevance => [['_score' => 'desc'], ...$byName],
+            ProductSort::Name => $byName,
+            ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ...$byName],
+            ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ...$byName],
         };
     }
 

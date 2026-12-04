@@ -142,7 +142,8 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   użycia bierze `FOR KEY SHARE` na wierszu kodu, z którym `FOR UPDATE` by się wykluczało). Decyzje A3, D7
   w `docs/features/discount-codes/spec.md`.
 - Catalog, drzewo kategorii: komendy drzewa zaczynają od blokady doradczej transakcji (`PostgresCategoryTreeLock`),
-  dopiero potem czytają całe drzewo z odświeżeniem rekordów. Jedyny zapis DBAL: zmiana zmaterializowanej `path`
+  dopiero potem czytają całe drzewo. Odczyt całego drzewa (`CategoryRepository::all`, także w każdym listingu sklepu)
+  to jeden `SELECT` przez DBAL bez rekordów, po którym rekordy z identity map są odświeżane. Jedyny zapis DBAL: zmiana zmaterializowanej `path`
   poddrzewa jednym `UPDATE … WHERE path LIKE :old || '%'`, po którym rekordy poddrzewa z identity map są odświeżane,
   żeby `flush` nie zapisał starych ścieżek. `DeleteCategory` blokuje wiersz kategorii (`FOR UPDATE`) przed liczeniem
   produktów, a zapis produktu bierze `FOR KEY SHARE` na wierszach swoich kategorii przed zapisem

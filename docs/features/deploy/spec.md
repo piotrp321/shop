@@ -60,9 +60,9 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   platformy: Argo CD, Sealed Secrets, `k8s-monitoring` (Grafana Alloy) i `prometheus-operator-crds` (CRD, m.in.
   `PrometheusRule`), każdy przypięty wersją jako osobna aplikacja Argo CD.
 - **D3. Nazwy usług w klastrze takie jak w compose**; wewnętrzne adresy i VCL (`api:80`) bez zmian.
-- **D4. Gałęzie `deploy` i `deploy-images`, przesuwane jednym atomowym pushem, tylko na życzenie użytkownika.** Wdrożenie
-  nie startuje po merge'u ani pushu do `main`: uruchamia je użytkownik albo agent na jego wyraźne polecenie
-  (`gh workflow run deploy.yml --ref main`, zdarzenie `workflow_dispatch` na `main`). `deploy` przesuwa się wyłącznie
+- **D4. Gałęzie `deploy` i `deploy-images`, przesuwane jednym atomowym pushem, tylko na żądanie.** Wdrożenie
+  nie startuje po merge'u ani pushu do `main`: uruchamia je użytkownik, agent na jego wyraźne polecenie albo tryb nocny
+  (`docs/features/night-mode/spec.md`) (`gh workflow run deploy.yml --ref main`, zdarzenie `workflow_dispatch` na `main`). `deploy` przesuwa się wyłącznie
   fast-forwardem na zatwierdzony commit z `main` (historia `main` jest liniowa, więc `deploy` jest zawsze jej przodkiem).
   `deploy-images` to kolejne snapshoty: każdy commit ma drzewo commita z `deploy` plus wygenerowany plik
   `infra/k8s/environments/prod/values-images.yaml` (`image.tag: <sha>` i `image.digests.{api,store,admin,elasticsearch}`)
@@ -264,7 +264,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 
 1. Merge PR do `main` niczego nie wdraża. Wdrożyć można tylko commit, którego drzewo ma potwierdzenie pełnego CI
    (job `ci-verified`, pierwszy w przebiegu; `docs/features/ci/spec.md`, D4): bez potwierdzenia przebieg kończy się
-   błędem przed budową obrazów, a odblokowuje go pełny przebieg `gh workflow run ci.yml --ref main`. Wdrożenie uruchamia na życzenie użytkownika
+   błędem przed budową obrazów, a odblokowuje go pełny przebieg `gh workflow run ci.yml --ref main`. Wdrożenie uruchamia na życzenie użytkownika albo tryb nocny
    `gh workflow run deploy.yml --ref main` (zdarzenie `workflow_dispatch` na `main`: `.github/workflows/deploy.yml`
    wdraża wtedy bieżący commit `main`). Grupa `concurrency` bez anulowania trwającego runu `main`: działa jeden, czeka
    najwyżej jeden, pośrednie są pomijane, więc wdraża się najnowszy commit.
@@ -280,16 +280,13 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
    testem; czerwony albo anulowany zatrzymuje wdrożenie) workflow sprawdza render `prod` z tym plikiem (każdy obraz własny to dokładnie
    `ghcr.io/piotrp321/shop/<app>:<sha>@<digest>` z pliku) i jednym atomowym pushem przesuwa `deploy` fast-forwardem na ten
    commit oraz dodaje snapshot do `deploy-images` (D4). Ten job (`deploy`, jedyny z sekretem `DEPLOY_KEY`) działa w środowisku
-   GitHub `production`: wymaga zatwierdzenia przez użytkownika (wymagany recenzent, „Prevent self-review” wyłączone, bo
-   uruchamia i zatwierdza ta sama osoba), przyjmuje tylko gałąź `main`, a `DEPLOY_KEY` jest sekretem tego środowiska (sekret
-   repozytorium o tej nazwie nie istnieje). Zatwierdza się w GitHubie: na stronie przebiegu, z powiadomienia albo w aplikacji
-   mobilnej. Przebieg czekający na zatwierdzenie zajmuje grupę `concurrency` dla `main`, więc nowsze czekają za nim (najwyżej
-   jeden, najnowszy); odrzucenie starszego przepuszcza najnowszy, a niezatwierdzony przebieg wygasa po 30 dniach. Zasada dla
+   GitHub `production`: bez wymaganego zatwierdzenia (tryb nocny wdraża bez użytkownika), przyjmuje tylko gałąź `main`,
+   a `DEPLOY_KEY` jest sekretem tego środowiska (sekret repozytorium o tej nazwie nie istnieje). Zasada dla
    całego repozytorium: sekret Actions inny niż `GITHUB_TOKEN` jest tylko sekretem środowiska z polityką gałęzi „tylko `main`”,
-   bo workflow z gałęzi zadania (token agenta może go tam dodać) nie dostaje wtedy ani sekretu, ani zatwierdzenia;
+   bo workflow z gałęzi zadania (token agenta może go tam dodać) nie dostaje wtedy sekretu;
    `infra/k8s/tests/test_deploy_workflow.py` czyta każdy plik `.github/workflows` i pilnuje tego (ustawień środowisk w GitHubie
    nie widzi: to krok runbooka). Bez sekretu z deploy keyem (przed krokiem runbooka) workflow kończy się po smoke teście
-   i zatwierdzeniu z ostrzeżeniem, bez błędu.
+   z ostrzeżeniem, bez błędu.
 5. Argo CD synchronizuje `root`, a przez niego `prometheus-crds`, `sealed-secrets`, `secrets`, `shop` i `monitoring` (fale
    −3, −2, −1, 0 i 1) z `deploy-images` (charty `sealed-secrets`, `prometheus-crds` i `monitoring` z ich repozytoriów Helm, w
    przypiętych wersjach); chart `shop` rozkłada zasoby w falach. `monitoring` jest ostatni: brak konta Grafana Cloud albo

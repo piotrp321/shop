@@ -36,15 +36,17 @@ final class FacetFixtures
     /**
      * @param list<VariantDocument> $variants
      */
-    public static function product(string $id, array $variants): ProductDocument
+    public static function product(string $key, array $variants): ProductDocument
     {
+        // The index keeps the id of a product as a UUID (the tie-break of the listing); the key names the product.
+        $id = substr_replace(substr_replace(substr_replace(substr_replace(md5($key), '-', 8, 0), '-', 13, 0), '-', 18, 0), '-', 23, 0);
         $buyable = array_filter(array_map(static fn (VariantDocument $v): ?int => $v->purchasable ? $v->gross : null, $variants), static fn (?int $gross): bool => null !== $gross);
 
         return new ProductDocument(
             $id,
             1,
-            'Produkt '.$id,
-            'produkt-'.$id,
+            'Produkt '.$key,
+            'produkt-'.$key,
             'Opis',
             'c',
             'c',

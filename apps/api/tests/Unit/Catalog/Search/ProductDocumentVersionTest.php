@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
  *
  * What the golden file pins is what Elasticsearch stores as the _source (ProductDocumentGoldenTest reads it back and
  * compares it with the same file): the document of source() without the fields of the mapping's `_source.excludes`
- * (name_order, kept in the doc values only). The value of an excluded field is pinned by the test of its own
+ * (name_order, id_hi, id_lo, kept in the doc values only). The value of an excluded field is pinned by the test of its own
  * (ProductIndexSourceTest, ProductIndexDefinitionTest: the sort by the doc values), and the list of excluded fields by
  * the hash of the definition, so it is not repeated in the golden file.
  */

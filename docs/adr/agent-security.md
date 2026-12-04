@@ -11,10 +11,11 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 ## Model zagrożeń
 
 - Treść z GitHuba od obcego autora trafia do agenta i zmienia jego zachowanie (prompt injection). Chroni bramka R1.
-- Agent próbuje wdrożyć na produkcję albo obejść wymagane checki merge'a. Chronią środowisko `production` (R5) i rulesety (R8).
-- Agent zmienia reguły repozytorium (rulesety, workflowy wdrożeniowe) albo zatwierdza własne wdrożenie. Chroni brak
-  aktorów bypass w rulesetach zakazu usuwania i force-pusha, zasada w `CLAUDE.md` i brak uprawnienia Deployments
-  w tokenie użytkownika.
+- Agent wdraża na produkcję poza trybem nocnym albo obchodzi wymagane checki merge'a. Przed wdrożeniem kodu spoza `main`
+  chroni środowisko `production` (R5), przed merge'em bez checków rulesety (R8); przed wdrożeniem poza trybem nocnym
+  tylko zasada w `CLAUDE.md`.
+- Agent zmienia reguły repozytorium (rulesety, środowiska, workflowy wdrożeniowe). Chroni brak aktorów bypass
+  w rulesetach zakazu usuwania i force-pusha i zasada w `CLAUDE.md`.
 
 ## Decyzja
 
@@ -24,8 +25,10 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   `404`, `read`, `triage`, inne role, boty, `ghost` i brak autora są niezaufane. Rekord niezaufany ma tylko `number`,
   `author`, `url` i `trusted: false`. Komentarze są oceniane każdy po swoim autorze. Błąd `gh` albo nieoczekiwana odpowiedź
   kończy wywołanie błędem bez wyniku: bramka nigdy nie przepuszcza treści, gdy nie zna uprawnień.
-- **R5. Operacje produkcyjne.** Job `deploy` działa w środowisku `production` z zatwierdzeniem użytkownika i polityką gałęzi
-  „tylko `main`”. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
+- **R5. Operacje produkcyjne.** Job `deploy` działa w środowisku `production` z polityką gałęzi „tylko `main`”, bez
+  wymaganego zatwierdzenia: w trybie nocnym (23:00–10:00) sesja, która potrzebuje swojej zmiany na serwerze, wdraża ją bez właściciela
+  (`docs/features/night-mode/spec.md`). Wdraża się tylko
+  commit `main` z potwierdzeniem pełnego CI i po zielonym smoke teście. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
   `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
   i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
@@ -40,8 +43,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   tożsamością właściciela. Właściciel wybrał wygodę merge'a z pominięciem checków na stronie PR za cenę tej luki: przed
   agentem merge z pominięciem checków chroni zasada w `CLAUDE.md`, nie GitHub. Pomyłkę agenta na `develop` wyłapuje
   najpóźniej pełne CI kandydata do `main`; na `main` taka pomyłka trafia na gałąź wdrożeń, więc zasada nie ma wyjątków.
-- Środowisko `production` z zatwierdzeniem: token bez uprawnienia Deployments: write nie zatwierdzi wdrożenia, a sesja
-  z tokenem użytkownika technicznie mogłaby kliknąć zatwierdzenie. Tę granicę pilnuje zasada w `CLAUDE.md`, nie GitHub.
+- Środowisko `production` bez zatwierdzenia: właściciel wybrał nocne wdrożenia na żądanie sesji bez swojego udziału za cenę tej granicy.
+  Polityka „tylko `main`” zostaje, więc wdrożyć da się tylko kod, który przeszedł PR z wymaganymi checkami, pełne CI
+  i smoke test. Kiedy wdrażać, pilnuje zasada w `CLAUDE.md`, nie GitHub.
 - Osobna tożsamość agentów pozwoliłaby nadać uprawnienia wprost bez współdzielenia tokenu właściciela. Nie jest wdrożona.
 
 ## Konsekwencje
@@ -49,7 +53,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Każdy skrypt i skill, który podaje agentom treść z GitHuba, używa bramki; nowe miejsce bez bramki to błąd.
 - Zgłoszenia osób bez prawa zapisu nie trafiają do backlogu automatycznie: użytkownik przepisuje je we własne issue.
 - Błąd API w bramce (sieć, limit) zatrzymuje skille, które jej używają, jak dziś błąd `gh`.
-- Każde wdrożenie na produkcję wymaga zatwierdzenia przez użytkownika w GitHubie.
+- Wdrożenie na produkcję nie wymaga zatwierdzenia w GitHubie; za dnia uruchamia je agent tylko na polecenie użytkownika,
+  w oknie 23:00–10:00 także sesja, która potrzebuje swojej zmiany na serwerze (tryb nocny).
 
 ## Luki, których ta decyzja nie zamyka
 
@@ -61,6 +66,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Token `gh` użytkownika w sesjach ma szeroki zakres (patrz zalecenia). Bramka R1 chroni przed treścią z zewnątrz,
   nie przed złośliwym kodem wykonanym przez agenta.
 - Dane z dashboardów (telemetria, metryki) są pomocnicze; źródłem prawdy o przebiegach zostaje METRICS.
+
+- Wdrożenie poza trybem nocnym przez agenta (pomyłka albo prompt injection): GitHub go nie blokuje, bo środowisko
+  `production` nie wymaga zatwierdzenia. Chroni zasada w `CLAUDE.md`; wdrożyć da się tylko czubek `main`.
 
 ## Zalecenia dla użytkownika
 

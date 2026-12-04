@@ -59,23 +59,17 @@ final class RecordingSearchHttpClient implements ClientInterface
      */
     public function multiSearches(): array
     {
-        $searches = [];
-        foreach ($this->requests as $request) {
-            if (!str_ends_with($request['path'], '/_msearch')) {
-                continue;
-            }
-            $lines = array_values(array_filter(explode("\n", $request['body']), static fn (string $line): bool => '' !== $line));
-            $bodies = [];
-            foreach (array_chunk($lines, 2) as [, $body]) {
-                $decoded = json_decode($body, true, 512, \JSON_THROW_ON_ERROR);
-                \assert(\is_array($decoded));
-                /** @var array<string, mixed> $decoded */
-                $bodies[] = $decoded;
-            }
-            $searches[] = $bodies;
-        }
+        return $this->multiSearchLines(1);
+    }
 
-        return $searches;
+    /**
+     * The header lines of every multi search, in order.
+     *
+     * @return list<list<array<string, mixed>>>
+     */
+    public function multiSearchHeaders(): array
+    {
+        return $this->multiSearchLines(0);
     }
 
     /**
@@ -84,5 +78,31 @@ final class RecordingSearchHttpClient implements ClientInterface
     public function paths(): array
     {
         return array_map(static fn (array $request): string => $request['method'].' '.$request['path'], $this->requests);
+    }
+
+    /**
+     * One line of every pair (0: the header, 1: the body) of every multi search, in order.
+     *
+     * @return list<list<array<string, mixed>>>
+     */
+    private function multiSearchLines(int $line): array
+    {
+        $searches = [];
+        foreach ($this->requests as $request) {
+            if (!str_ends_with($request['path'], '/_msearch')) {
+                continue;
+            }
+            $lines = array_values(array_filter(explode("\n", $request['body']), static fn (string $line): bool => '' !== $line));
+            $decodedLines = [];
+            foreach (array_chunk($lines, 2) as $pair) {
+                $decoded = json_decode($pair[$line], true, 512, \JSON_THROW_ON_ERROR);
+                \assert(\is_array($decoded));
+                /** @var array<string, mixed> $decoded */
+                $decodedLines[] = $decoded;
+            }
+            $searches[] = $decodedLines;
+        }
+
+        return $searches;
     }
 }

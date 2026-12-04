@@ -73,7 +73,7 @@ env:
   CI_RUN: docker compose run --rm --no-deps -T
   # The files each CI image is built from (its Dockerfile and what it copies); their content is the image tag.
   API_IMAGE_FILES: apps/api/Dockerfile apps/api/docker
-  STORE_IMAGE_FILES: apps/store/Dockerfile apps/store/package.json apps/store/package-lock.json
+  STORE_IMAGE_FILES: apps/store/Dockerfile apps/store/package.json apps/store/package-lock.json apps/store/patches
   ADMIN_IMAGE_FILES: apps/admin/Dockerfile apps/admin/package.json apps/admin/package-lock.json
   E2E_IMAGE_FILES: e2e/Dockerfile e2e/package.json e2e/package-lock.json e2e/entrypoint.sh
 

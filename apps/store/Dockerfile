@@ -27,7 +27,9 @@ FROM node AS build
 # `telemetry: false` of the plugin). This variable switches it off, so the build sends nothing but the maps.
 ENV SENTRY_CLI_NO_TELEMETRY=1
 
+# patches/: the patches of dependencies that `npm ci` applies (postinstall, patch-package; apps/store/CLAUDE.md).
 COPY package.json package-lock.json ./
+COPY patches ./patches
 RUN npm ci --no-audit --no-fund
 
 COPY . .
@@ -65,5 +67,7 @@ FROM node AS dev
 # Dependencies of the lock file as of the build. Docker copies them into the node_modules volume when it is created
 # empty, so a fresh stack (CI) starts without `npm ci`. The container command still runs `npm ci` when
 # package-lock.json is newer than the install, and an existing volume keeps its own content.
+# patches/: the patches of dependencies that `npm ci` applies (postinstall, patch-package; apps/store/CLAUDE.md).
 COPY package.json package-lock.json ./
+COPY patches ./patches
 RUN npm ci --no-audit --no-fund
