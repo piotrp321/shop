@@ -401,9 +401,9 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   zawisł albo nie nadąża). Log nieudanego Joba `queue-check` ma sekcja „logs of the failed jobs” wyniku
   `make -C infra/k8s status HOST=…` (bez treści wiadomości); ekran „Stan systemu” w panelu pokazuje, które kolejki stoją.
   1. **agent** – przegląd, tylko odczyt: `make -C infra/k8s failed HOST=…` (statystyki i do 200 najstarszych wiadomości: ID,
-     klasa, błąd, data) i `status` (pody `worker`, `worker-commands` i `worker-indexing`, restarty, zdarzenia). Stoi kolejka bez wiadomości
+     klasa, błąd, data) i `status` (pody `worker-relay`, `worker`, `worker-notifications`, `worker-commands` i `worker-indexing`, restarty, zdarzenia). Stoi kolejka bez wiadomości
      w `failed`: worker nie działa (`WorkloadNotReady`, log poda w Grafana Cloud), a nie wiadomość.
-  2. **agent** – ustala przyczynę z błędu przy wiadomości (`failed` pokazuje go przy każdej) i logu `worker` w Grafana Cloud.
+  2. **agent** – ustala przyczynę z błędu przy wiadomości (`failed` pokazuje go przy każdej) i logu workera, który ją obsługuje (`worker` zdarzenia, `worker-notifications` e-maile zamówień, `worker-commands` komendy), w Grafana Cloud.
      Poprawka w kodzie albo konfiguracji idzie normalnym PR i wdrożeniem (**zgoda użytkownika**); ponawianie przed nią tylko
      zużywa wiadomości na ten sam błąd.
   3. **zgoda użytkownika** – ponowienie po usunięciu przyczyny: `make -C infra/k8s failed-retry HOST=… ID=<id>` (jedna
@@ -564,7 +564,7 @@ Mechanizm: `docs/features/deploy/spec.md` („Kopie zapasowe”), decyzje: `docs
   snapshotu z wdrożonym kodem, wypisuje snapshot i skutki i czeka na słowo `tak` (wpisuje je agent dopiero po zgodzie). Potem:
   kopia `pre-restore`, wyłączenie automatycznej synchronizacji `root`, potem `shop` (przejdzie też, gdy jej już nie ma),
   wstrzymanie CronJobów (`cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check`, `order-expiry`, `sitemap-generate`), ponowne sprawdzenie Jobów, także Jobów trzech ostatnich (nocna kopia mogła wystartować po pierwszym sprawdzeniu: `restore` czeka
-  na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker`,
+  na nią do 2 godzin, `RESTORE_ACTIVE_JOBS_WAIT_SECONDS`, a potem kończy się błędem z działającymi aplikacjami), `api`, `worker-relay`, `worker`, `worker-notifications`,
   `worker-commands`, `worker-indexing`, `store`, `store-checkout` i `keycloak` do zera, odtworzenie danych, `migrate`, `keycloak-config`, reindeks, powrót aplikacji, `purge-caches` i
   włączenie synchronizacji `root` (ten przywraca `shop`). Kończy się wierszem `restore: done` z identyfikatorem snapshotu
   `pre-restore`. Sprawdzenie: `make -C infra/k8s status HOST=…` (aplikacje `Synced`/`Healthy`, pody `Running`), sklep i
@@ -631,7 +631,7 @@ dostają), więc reguły nie trafiają do niego. Alerty z treści logów (np. os
    `Healthy`. Brak konta albo zły token zostawia `Degraded` tylko `monitoring` (log Alloy w przestrzeni `monitoring`); sklep działa i
    się wdraża. W Grafana Cloud widać metryki klastra (np. `up`, `kube_node_info`) i logi (`namespace="shop"`), a logów podów
    `mailpit` nie ma.
-5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker`, `worker-commands`, `store`, `admin`,
+5. **agent** – po wdrożeniu przegląd próbki logów w Grafana Cloud (Explore, logi każdego źródła: `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-commands`, `store`, `admin`,
    `keycloak`, `postgres`, `imgproxy` i zdarzenia klastra) pod kątem sekretów i danych klientów: haseł, tokenów, nagłówków,
    ciasteczek, adresów e-mail i IP, imion i adresów w treści wyjątków. Znalezisko to nowa reguła maskowania w
    `extraLogProcessingStages` manifestu `monitoring` z wierszem w korpusie `infra/k8s/tests/log-corpus` albo wyłączenie źródła w
@@ -703,7 +703,7 @@ organizacji `worf` (krok 3); profil `ci` ich nie ma nigdy. DSN nie jest sekretem
    budowanie błędem, a brak którejś z trzech zmiennych kończy job `images` błędem z jej nazwą, przed budowaniem. Mapy
    nie zostają w obrazach (etapy `prod` nie mają plików `.map`).
 5. **agent** – po pierwszym wdrożeniu z DSN-ami (`make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced`, `Healthy`) sprawdza, że
-   kontenery `api`, `worker`, `worker-commands`, `worker-indexing`, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
+   kontenery `api`, `worker-relay`, `worker`, `worker-notifications`, `worker-commands`, `worker-indexing`, `store` i `admin` mają `SENTRY_*` (`SENTRY_DSN`, `SENTRY_ENVIRONMENT=demo`, `SENTRY_RELEASE` równe
    rewizji `image.tag`), a **użytkownik** w Sentry, że w trzech projektach pojawiają się zdarzenia z tą wersją i środowiskiem `demo`
    (trace'ów nie ma: próbkowanie 0).
 6. **użytkownik** (z agentem) – po wdrożeniu przegląd próbki zdarzeń w Sentry (Issues i Performance każdego z trzech projektów,
@@ -813,7 +813,7 @@ użytkownika w rozmowie, które nazywa operację i host.
    sekcja 7 (zgoda użytkownika); nie w trakcie generowania, bo restartuje pody, których generator potrzebuje.
 3. **agent** – `make -C infra/k8s status HOST=<user>@<adres>`: aplikacje `Synced` i `Healthy`, Job `demo-data-run`
    (poprzedniego przebiegu) nie jest aktywny, stan sklepu (zamknięty albo otwarty). Generator potrzebuje działającego
-   stosu (Elasticsearch, Postgres, Keycloak, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie
+   stosu (Elasticsearch, Postgres, Keycloak, `worker-relay`, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie
    sprawdza.
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset (tabele,
    które obcina, i indeks, na który wskazuje alias `products`, bo tylko ten reset usuwa), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 25,3 GB,

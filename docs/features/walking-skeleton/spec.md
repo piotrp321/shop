@@ -53,7 +53,7 @@ są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Do
 | `imgproxy` | imgproxy 3, źródło S3 → Garage | przetwarzanie obrazów na żądanie | `imgproxy health` |
 | `mailpit` | Mailpit | SMTP dla realmu `shop` (weryfikacja e-mail, reset hasła) | `/readyz` |
 | `api` | własny obraz FrankenPHP, PHP 8.5, target `dev` (z SPX) | HTTP API | `GET /health` |
-| `worker` | obraz z tego samego Dockerfile i targetu co `api`, własny katalog cache (`APP_CACHE_DIR=/tmp/cache`) | `messenger:consume outbox events --time-limit=86400 --memory-limit=192M`: relay outboxa i zdarzenia RabbitMQ | proces konsumenta działa |
+| `worker` | obraz z tego samego Dockerfile i targetu co `api`, własny katalog cache (`APP_CACHE_DIR=/tmp/cache`) | `messenger:consume events --time-limit=86400 --memory-limit=192M`: zdarzenia RabbitMQ (relay outboxa: `worker-relay`, e-maile: `worker-notifications`) | proces konsumenta działa |
 | `worker-commands` | ten sam obraz co `worker` i `api`, własny katalog cache, zależy tylko od `api` (nie czeka na RabbitMQ) | `messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M`: komendy czekające w Postgresie | proces konsumenta działa |
 | `store` | Node 24, `next dev` | sklep | `GET /` |
 | `admin` | Node 24, `vite dev` | panel | `GET /` |
@@ -343,7 +343,7 @@ Przepływ:
 1. Handler komendy zapisuje agregat i publikuje jego zdarzenia na `event.bus`. Każdy `DomainEvent` jest
    kierowany na transport `outbox`, więc wiersz w outboxie powstaje w tej samej transakcji co agregat.
    Wycofanie transakcji usuwa oba.
-2. `worker` konsumuje `outbox`. Jedyny handler z `from_transport: outbox` to przekaźnik, który wysyła to samo
+2. `worker-relay` konsumuje `outbox`. Jedyny handler z `from_transport: outbox` to przekaźnik, który wysyła to samo
    zdarzenie dalej z `TransportNamesStamp(['events'])`. Transport `events` czeka na potwierdzenie publikacji
    przez brokera (publisher confirms) i publikuje z flagą `mandatory`, więc wiersz outboxa dostaje ack dopiero,
    gdy RabbitMQ skierował wiadomość do kolejki. Sam confirm tego nie mówi: wiadomość bez trasy (brak kolejki albo
@@ -354,7 +354,8 @@ Przepływ:
    na stary kanał. Nieudana publikacja to wyjątek przekaźnika i ponowienie wiersza outboxa.
    Kolejkę i binding transport deklaruje raz na proces. Gdy znikną, przekaźnik ponawia wiersze, a worker przy
    pobieraniu z `events` kończy się błędem 404; po restarcie (`restart: unless-stopped`) deklaruje je od nowa.
-3. `worker` konsumuje `events`. Handlery odbiorców mają `from_transport: events`, dla indeksu wyszukiwarki są to
+3. `worker` konsumuje `events` (e-maile zamówień: `worker-notifications` z `notifications`). Handlery odbiorców mają
+   `from_transport: events`, dla indeksu wyszukiwarki są to
    `IndexProduct` (`ProductCreated`), `RefreshProductOnPriceChange` (`VariantPriceChanged`) i
    `RefreshProductOnStockLevelChange` (`StockLevelChanged`).
 4. Każdy handler zdarzenia ma jawny `from_transport`. Przekaźnik nigdy nie działa przy konsumpcji z `events`,

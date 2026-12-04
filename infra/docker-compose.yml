@@ -398,11 +398,11 @@ services:
 
   # The workers run the same image and differ in the transports they consume (docs/features/async-reliability/spec.md,
   # W1 and W2). `make up` starts them all last, once the migrations have created the tables, and recreates them every time,
-  # so that they always run the code (and handler wiring) as of that moment. `worker-commands` and `worker-indexing` repeat
-  # `build` and `image` of this definition: the three services use one image, built once (the second build is a cache hit, and CI
-  # preloads the image as `shop-worker`, so it builds nothing).
-  # The events: the relay of the outbox to RabbitMQ and the events of RabbitMQ; the outbox goes first. The only one that
-  # needs the broker.
+  # so that they always run the code (and handler wiring) as of that moment. The other workers repeat `build` and `image` of
+  # this definition: the services use one image, built once (the second build is a cache hit, and CI preloads the image as
+  # `shop-worker`, so it builds nothing).
+  # The events of RabbitMQ (`events`): the refresh of the search index, the purges of the caches, the stock records. A
+  # worker of its own, so a backlog here never delays the relay of the outbox or an email (docs/features/async-indexing/spec.md, D14).
   worker: &worker
     build:
       context: ./apps/api
@@ -425,14 +425,45 @@ services:
       APP_CACHE_DIR: /tmp/cache
     # A worker ends by itself after a day or at 192 MB (75% of the memory_limit of PHP), after the message it is
     # handling, with exit code 0; restart brings it back.
-    command: ["bin/console", "messenger:consume", "outbox", "events", "--time-limit=86400", "--memory-limit=192M"]
+    command: ["bin/console", "messenger:consume", "events", "--time-limit=86400", "--memory-limit=192M"]
     restart: unless-stopped
     volumes:
       - ./apps/api:/app
       - api-vendor:/app/vendor
     healthcheck:
       # Healthy once PID 1 is the consumer itself, not the entrypoint that may still be installing dependencies.
-      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume outbox events --time-limit=86400 --memory-limit=192M'"]
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume events --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The relay of the outbox (Postgres) to RabbitMQ: it only forwards, so an event leaves the outbox in milliseconds
+  # whatever waits in the queues of RabbitMQ.
+  worker-relay:
+    <<: *worker
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-relay
+    command: ["bin/console", "messenger:consume", "outbox", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume outbox --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The emails of the orders (`notifications`), apart from the events of the catalog.
+  worker-notifications:
+    <<: *worker
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-notifications
+    command: ["bin/console", "messenger:consume", "notifications", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume notifications --time-limit=86400 --memory-limit=192M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s

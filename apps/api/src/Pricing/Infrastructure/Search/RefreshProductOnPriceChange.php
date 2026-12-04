@@ -35,7 +35,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * with storefront:cache:purge-all. So is a tax reconciliation: it keeps the gross price and the history, the index
  * holds neither the rate nor the net, and the pages show the gross price.
  */
-#[AsMessageHandler(bus: 'event.bus')]
+#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final class RefreshProductOnPriceChange
 {
     use HandleTrait;

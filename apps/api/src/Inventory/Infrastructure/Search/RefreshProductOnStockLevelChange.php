@@ -36,7 +36,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * A change from the demo seed is acked without any work: `make seed` rebuilds the index after all the seeds and ends
  * with storefront:cache:purge-all, and an invalidation per seeded stock would hold up the queue of the worker.
  */
-#[AsMessageHandler(bus: 'event.bus')]
+#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final class RefreshProductOnStockLevelChange
 {
     use HandleTrait;

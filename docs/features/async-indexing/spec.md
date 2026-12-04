@@ -593,8 +593,8 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     pary handlerów reindeks + unieważnienie.
   - Unieważnienie idzie przed widocznością zmiany w ES, więc listing wyrenderowany w tym oknie zostaje w Varnishu ze
     starą ceną do 60 s.
-  - E-maile zamówień czekają w kolejce `events` (exchange `fanout`) za reindeksami.
-  - `worker` = `outbox events`, przy czym outbox ma pierwszeństwo.
+  - E-maile zamówień mają własną kolejkę `notifications` (audyt 2026-12-04, punkt 10; „Kolejki i workery”), a relay
+    outboxa, zdarzenia i e-maile mają osobne workery (`worker-relay`, `worker`, `worker-notifications`).
   - Reindeks kategorii to łańcuch na `jobs`; partia 500 produktów to jeden odczyt produktów, jeden odczyt ofert i jeden
     `_bulk` (`ProductIndexing::reindexMany`, `ProductIndexer::indexMany`: para alias przebudowy, alias na dokument, jak
     zapis pojedynczy, więc W19a zostaje; `ProductBatchIndexer` pisze do jednego indeksu z pominięciem aliasu przebudowy,
@@ -706,19 +706,29 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
 
 | Worker (Deployment i usługa compose) | Transporty | Repliki (chart) |
 |---|---|---|
-| `worker-relay` (nowy) | `outbox` (`--fetch-size`) | `workers.relay.replicas` |
+| `worker-relay` | `outbox` (`--fetch-size` w PERF-6-7) | `workers.relay.replicas` |
 | `worker` | `events` | `workers.events.replicas` |
 | `worker-refresh` (nowy) | `product_refresh` (`--sleep` krótszy niż 1 s) | `workers.refresh.replicas` |
-| `worker-notifications` (nowy) | `notifications` | `workers.notifications.replicas`, domyślnie 1 |
+| `worker-notifications` | `notifications` | `workers.notifications.replicas`, domyślnie 1 |
 | `worker-commands` | `payment_simulator scheduled promotions jobs` (bez zmian) | 1 |
 | `worker-indexing` | `indexing_finalize indexing_category indexing` | `workers.indexing.replicas` (jest; prod 4, #996) |
 
-- **Exchange zdarzeń typu `topic`** ma nową nazwę, bo typu `events` nie da się zmienić.
-  - Relay publikuje z kluczem trasy z nazwy klasy zdarzenia, czyli wartości z kodu, nie z danych.
-  - Kolejka `events` wiąże `#`.
-  - Kolejka `notifications` wiąże klasy, które mają handlery `fromTransport: 'notifications'` (pięć e-maili
-    zamówienia). Test sprawdza, że zbiór powiązań równa się zbiorowi klas tych handlerów z kontenera.
-  - Publikacja zostaje obowiązkowa (`RoutedAmqpTransport`), więc zdarzenie bez trasy jest błędem relaya, nie ginie.
+- **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
+  - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,
+    `OrderReturned`) ma w `messenger.yaml` drugi cel `notifications`. Transport ma własny exchange i kolejkę
+    `notifications` oraz `outbox: outbox`, więc zdarzenie zapisuje w transakcji agregatu po jednym wierszu outboxa na
+    cel.
+  - Handlery katalogu, stanów i cen mają `fromTransport: 'events'`, więc kopia z `notifications` ich nie uruchamia.
+    Handlery e-maili nie mają `fromTransport` i obsługują obie kopie: kopia z `notifications` wysyła e-mail od razu,
+    a późniejsza kopia z `events` zastaje go wysłanym (`NotificationSender::sendOnce`, zajęcie z lease i znacznik
+    wysłania), więc e-mail wychodzi raz. Kopia z `events` wysyła e-mail, gdy do `notifications` nic nie dotarło:
+    zdarzenie zapisane przed podziałem, ponowienie czekające w kolejce opóźnień `events`, ponowienie z `failed`.
+    `EventSubscriberTransportTest` pilnuje obu reguł i tego, że klasy kierowane na `notifications` to dokładnie
+    zdarzenia handlerów e-mail.
+  - Ponowienie wraca tylko do kolejki, z której wiadomość przyszła (domyślny exchange z nazwą kolejki jako kluczem).
+  - Publikacja zostaje obowiązkowa (`RoutedAmqpTransport`), więc zdarzenie bez kolejki jest błędem relaya, nie ginie.
+  - Exchange typu `topic` nie jest potrzebny. Filtrowanie przez routing nie wymaga nowego exchange'a ani przejścia
+    z jego usunięciem. Kosztem jest drugi wiersz outboxa na zdarzenie zamówienia.
 - `product_refresh` to transport AMQP bez outboxa. Dlaczego bez outboxa:
   - Wiadomość wysyła handler zdarzenia, a nie transakcja domenowa.
   - Błąd publikacji ponawia zdarzenie, a powtórka jest nieszkodliwa (wersja).
@@ -1047,8 +1057,12 @@ z limitem długości.
 
 ### Przejście (etap demo)
 
-- Wdrożenie odbywa się z przestojem zdarzeń. Przed nim kolejki `outbox` i `events` muszą być puste.
-- Stary exchange i kolejkę usuwa krok runbooka.
+- Wdrożenie odbywa się z przestojem zdarzeń. Podział kolejek e-maili nie wymaga pustych kolejek: zdarzenie zamówienia
+  zapisane przez stary kod (tylko cel `events`) i ponowienia z `events` albo `failed` wysyłają e-mail przez `events`.
+- W czasie rolloutu stary pod `worker` (`outbox events`) nie zna transportu `notifications`: wiersz outboxa z tym celem
+  zawodzi i czeka na ponowienie strategią `outbox`, aż weźmie go nowy `worker-relay`. E-mail wychodzi wtedy z kopii
+  w `events` albo po ponowieniu, nie ginie i nie jest wysyłany dwa razy.
+- Licznik outboxa (pulpit, `app:messaging:check`) liczy wiersze, więc zdarzenie zamówienia z e-mailem liczy się dwa razy.
 - Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. W czasie tego
   wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy kod nie piszą naraz.
 - Cofnięcie wersji przez PERF-6 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem kopii albo
@@ -1090,8 +1104,8 @@ z limitem długości.
    w chwili przepięcia.
 5. Opóźnienie wsadu: pojedyncza wiadomość opróżnia się najpóźniej po ok. 2 s, a w strumieniu najpóźniej po
    `batch_max_wait` plus odstęp między wiadomościami (test z workerem i zegarem; wymuszone 30 s nigdy nie decyduje).
-6. E-maile obsługuje `notifications` także przy zaległości `events` i `product_refresh`. Powiązania równają się klasom
-   handlerów.
+6. E-maile obsługuje `notifications` także przy zaległości `events` i `product_refresh`. Klasy kierowane na
+   `notifications` równają się klasom zdarzeń handlerów e-mail.
 7. Każdy transport poza `failed` ma konsumenta w compose i w chartcie. `worker-commands` konsumuje tylko swoje cztery
    transporty.
 8. Reindeks kategorii idzie paczkami na transport Doctrine `indexing_category`, wysyłanymi w transakcji kroku

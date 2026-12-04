@@ -13,4 +13,5 @@ framework:
             indexing: 'in-memory://?serialize=true'
             # Serialized, so the JSON serializer of `events` is exercised.
             events: 'in-memory://?serialize=true'
+            notifications: 'in-memory://?serialize=true'
             failed: 'in-memory://'

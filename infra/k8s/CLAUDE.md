@@ -47,9 +47,13 @@ serwera” i „Smoke test i check”).
 - Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
   i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
   poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).
+- Workery `worker-relay` (`outbox`), `worker` (`events`) i `worker-notifications` (`notifications`) mają repliki z ustawień
+  chartu `workers.relay|events|notifications.replicas` (domyślnie 1; `docs/features/async-indexing/spec.md`, „Kolejki
+  i workery”), które Argo CD przywraca z gita jak każde inne pole; każda replika trzyma połączenie z Postgresem (budżet
+  połączeń w komentarzu `postgres` w `charts/shop/values.yaml`). `worker-commands` ma jedną replikę.
 - `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to
-  jedyny worker, którego liczbę replik ustawia chart (`workers.indexing.replicas`, domyślnie 1; paczki pełnej przebudowy
-  idą równolegle na wszystkich replikach). Pozostałe workery mają jedną replikę. Rozmiar paczki to `search.indexBatchSize`
+  jedyny worker, którego liczbę replik zmienia się na klastrze (`workers.indexing.replicas`, domyślnie 1, działa przy zakładaniu
+  Deploymentu; paczki pełnej przebudowy idą równolegle na wszystkich replikach). Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
   `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
   na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`

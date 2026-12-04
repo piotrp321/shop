@@ -102,7 +102,9 @@ resources:
   keycloak: { requests: { cpu: 100m, memory: 512Mi } }
   mailpit: { requests: { cpu: 10m, memory: 16Mi } }
   api: { requests: { cpu: 50m, memory: 128Mi } }
+  workerRelay: { requests: { cpu: 20m, memory: 64Mi } }
   worker: { requests: { cpu: 50m, memory: 128Mi } }
+  workerNotifications: { requests: { cpu: 20m, memory: 64Mi } }
   workerCommands: { requests: { cpu: 20m, memory: 64Mi } }
   workerIndexing: { requests: { cpu: 50m, memory: 128Mi } }
   store: { requests: { cpu: 50m, memory: 128Mi } }

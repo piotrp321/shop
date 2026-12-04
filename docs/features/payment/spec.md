@@ -431,8 +431,8 @@ formularz płatności i przestaje odświeżać).
   Wiadomość czeka w bazie, więc restart albo przestój workera `worker-commands` przed terminem tylko opóźnia anulowanie.
 - Routing: `ExpireUnpaidOrder` → `scheduled` (ponowienia: 5 prób, 1 s, ×3); `DeliverSimulatedWebhook` →
   `payment_simulator` (ponowienia: 5 prób, 1 s, ×3, około 2 minut, potem `failed`).
-- Workery (`infra/docker-compose.yml`, także healthcheck z linią komendy; CI uruchamia stos przez compose): `worker`
-  (`messenger:consume outbox events`) i `worker-commands` (`messenger:consume payment_simulator scheduled promotions
+- Workery (`infra/docker-compose.yml`, także healthcheck z linią komendy; CI uruchamia stos przez compose): workery
+  RabbitMQ (`worker-relay`, `worker`, `worker-notifications`) i `worker-commands` (`messenger:consume payment_simulator scheduled promotions
   jobs`), oba z `--time-limit=86400 --memory-limit=192M`. Komendy w Postgresie nie zależą od RabbitMQ, a po każdej
   wiadomości worker wraca na początek listy, więc dostępne webhooki symulatora idą przed dostępnymi anulowaniami.
 

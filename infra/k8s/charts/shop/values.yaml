@@ -31,7 +31,7 @@ image:
 # multi-arch index of that tag (`docker buildx imagetools inspect <name:tag>`); `make check` compares the tags with
 # compose and requires the digests.
 # `kubectl` is the image of the initContainers of the jobs initialize, purge-caches and backfill that wait for the rollout of the
-# deployments they need (api, varnish, store, worker, worker-commands, worker-indexing), and of the one that reads the identifier of the cluster for the backup.
+# deployments they need (api, varnish, store, worker-relay, worker, worker-notifications, worker-commands, worker-indexing), and of the one that reads the identifier of the cluster for the backup.
 # `restic` and `rclone` are the tools of the backup.
 images:
   postgres: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
@@ -256,6 +256,15 @@ search:
   panelQuerySlots: 2
 
 workers:
+  # The replicas of the Deployments worker-relay (the relay of the outbox to RabbitMQ), worker (the events of RabbitMQ) and
+  # worker-notifications (the emails of the orders); docs/features/async-indexing/spec.md, "Kolejki i workery". Each replica holds a
+  # connection to Postgres (the budget of the connections at postgres) and its requests count in the budget of the node.
+  relay:
+    replicas: 1
+  events:
+    replicas: 1
+  notifications:
+    replicas: 1
   indexing:
     # The replicas of worker-indexing, which write the batches of a rebuild in parallel (the demand on Postgres and Elasticsearch
     # grows with them: the measurement of the rebuild compares 1, 2 and 4). The finalization of a run is one message, so it is
@@ -284,9 +293,9 @@ reindex:
 #
 # The budget of the connections (max_connections 100, superuser_reserved_connections 3 of them): the API 16 (a persistent connection per
 # thread of an HTTP request, the 16 threads of each mode of apps/api/docker/frankenphp/php-*.caddy, kept for the life of the pod, not only
-# while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 2 (worker, worker-commands), the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1,
-# Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 50 of 100. While the API is rolled out the old and the new pod hold their
-# 16 each, 2 x 16, which fits in the margin of 50. Another replica or worker adds its connections here; the sum stays under max_connections
+# while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 4 (worker-relay, worker, worker-notifications, worker-commands, one replica each), the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1,
+# Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 52 of 100. While the API is rolled out the old and the new pod hold their
+# 16 each, 2 x 16, which fits in the margin of 48. Another replica or worker adds its connections here; the sum stays under max_connections
 # with the margin of a job that runs besides. test_the_threads_of_frankenphp_are_the_api_share_of_the_budget keeps the 16 and the files of the modes equal.
 postgres:
   sharedBuffers: 128MB
@@ -357,9 +366,12 @@ resources:
   api: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
   # `apiProfiler` the diagnostic API, 0 replicas unless switched on; the CPU limit keeps a profiled request off the cores of the shop.
   apiProfiler: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: "1", memory: 1Gi } }
-  # The workers (docs/features/async-reliability/spec.md, W1): `worker` the events, `workerCommands` the commands,
-  # `workerIndexing` the batches of the rebuild of the search index and its finalization (one replica's resources).
+  # The workers (docs/features/async-reliability/spec.md, W1; docs/features/async-indexing/spec.md, D14): `workerRelay` the relay of
+  # the outbox, `worker` the events, `workerNotifications` the emails of the orders, `workerCommands` the commands, `workerIndexing`
+  # the batches of the rebuild of the search index and its finalization (the resources of one replica each).
+  workerRelay: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   worker: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 640Mi } }
+  workerNotifications: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerCommands: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } }
   store: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }

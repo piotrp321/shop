@@ -45,6 +45,12 @@ final class EventsRetryStrategyTest extends TestCase
         self::assertLessThanOrEqual(5000, $total, 'milliseconds of all the delays of the test kernel');
     }
 
+    public function testTheNotificationsQueueRetriesAsTheEventsQueue(): void
+    {
+        self::assertSame(self::strategy('messenger.yaml', 'events'), self::strategy('messenger.yaml', 'notifications'));
+        self::assertSame(self::strategy('test_messaging/messenger.yaml', 'events'), self::strategy('test_messaging/messenger.yaml', 'notifications'));
+    }
+
     public function testTheOutboxRelayRetriesTwoHundredTimesAtMostMinuteApart(): void
     {
         $strategy = self::strategy('messenger.yaml', 'outbox');

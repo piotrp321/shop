@@ -435,7 +435,7 @@ publicznej, wejścia albo limitów.
     kopię.
   - Api nie przekazuje trace'a dalej: wywołania wychodzące nie niosą `sentry-trace` ani `baggage`
     (`trace_propagation_targets: []`).
-- Workery Messengera: trzy z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
+- Workery Messengera: pięć z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
   Każdy transport poza `failed` konsumuje któryś z workerów (test chartu). Nowy transport: compose i chart w tym samym
   PR (`infra/k8s/CLAUDE.md`). Transporty, przydział do workerów, outbox, ponowienia, `failed`, idempotentni konsumenci
   i testy na kernelu `test_messaging`: skill `messaging`; wczytaj przed zmianą wiadomości, handlera, transportu albo

@@ -826,7 +826,9 @@
         "mailpit",
         "api",
         "apiProfiler",
+        "workerRelay",
         "worker",
+        "workerNotifications",
         "workerCommands",
         "workerIndexing",
         "store",
@@ -987,6 +989,42 @@
           }
         },
         "worker": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "workerRelay": {
+          "type": "object",
+          "required": [
+            "requests"
+          ],
+          "properties": {
+            "requests": {
+              "type": "object",
+              "required": [
+                "cpu",
+                "memory"
+              ]
+            },
+            "limits": {
+              "type": "object"
+            }
+          }
+        },
+        "workerNotifications": {
           "type": "object",
           "required": [
             "requests"
@@ -1350,9 +1388,54 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
+        "relay",
+        "events",
+        "notifications",
         "indexing"
       ],
       "properties": {
+        "relay": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-relay (the relay of the outbox to RabbitMQ)."
+            }
+          }
+        },
+        "events": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker (the events of RabbitMQ: the refresh of the search index, the purges of the caches, the stock records)."
+            }
+          }
+        },
+        "notifications": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-notifications (the emails of the orders)."
+            }
+          }
+        },
         "indexing": {
           "type": "object",
           "additionalProperties": false,
