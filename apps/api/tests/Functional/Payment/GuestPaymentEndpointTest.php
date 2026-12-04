@@ -403,7 +403,7 @@ final class GuestPaymentEndpointTest extends WebTestCase
         $providers = $this->readStatus('/api/v1/payment-providers');
 
         self::assertResponseStatusCodeSame(200);
-        $this->assertNoStore();
+        self::assertResponseHeaderSame('Cache-Control', 'max-age=300, public');
         self::assertSame([
             ['code' => 'demo-transfer', 'name' => 'Szybki przelew (demo)'],
             ['code' => 'demo-card', 'name' => 'Karta płatnicza (demo)'],

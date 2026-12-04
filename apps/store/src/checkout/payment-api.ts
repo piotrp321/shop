@@ -6,14 +6,38 @@ export type PaymentProvider = components["schemas"]["PaymentProvider"];
 export type PaymentView = components["schemas"]["PaymentView"];
 export type PaymentStatusView = components["schemas"]["PaymentStatusView"];
 
-// Payments are personal and change under the customer's eyes: never served from a fetch cache.
+// Payments are personal and change under the customer's eyes: never served from a fetch cache (the list of providers
+// is kept by `listPaymentProviders` itself).
 const init = { cache: "no-store" } as const;
 
-/** `GET /api/v1/payment-providers`: the providers a customer can choose; null when the API cannot tell. */
+/** How long a list of providers read from the API is reused: it comes from the code of the API, so it changes with a deployment only. */
+const PROVIDERS_TTL_MS = 5 * 60_000;
+let knownProviders: { providers: PaymentProvider[]; readAt: number } | null = null;
+
+/** Forgets the list kept by `listPaymentProviders` (tests). */
+export function forgetPaymentProviders(): void {
+  knownProviders = null;
+}
+
+/**
+ * `GET /api/v1/payment-providers`: the providers a customer can choose; null when the API cannot tell. A list the API
+ * gave is kept in the process for five minutes, so the checkout does not ask the API for it with every order; a failure
+ * and an empty list are never kept.
+ */
 export async function listPaymentProviders(client: ApiClient): Promise<PaymentProvider[] | null> {
+  if (knownProviders !== null && Date.now() - knownProviders.readAt < PROVIDERS_TTL_MS) {
+    return knownProviders.providers;
+  }
   try {
     const { data } = await client.GET("/api/v1/payment-providers", init);
-    return Array.isArray(data) ? data : null;
+    if (!Array.isArray(data)) {
+      return null;
+    }
+    // An empty list is an API that cannot take a payment now: asked again with the next order.
+    if (data.length > 0) {
+      knownProviders = { providers: data, readAt: Date.now() };
+    }
+    return data;
   } catch {
     return null;
   }

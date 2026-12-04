@@ -460,7 +460,8 @@ i `failed` zostają:
 
 ## API sklepu (`apps/api/openapi.json`)
 
-Błędy RFC 9457. Odpowiedzi `Cache-Control: private, no-store`. `security.yaml`:
+Błędy RFC 9457. Odpowiedzi `Cache-Control: private, no-store`, poza listą dostawców (`public, max-age=300`: pochodzi
+z kodu API). `security.yaml`:
 `^/api/v1/orders/[^/]+/payments?$` i `^/api/v1/payments/webhooks/` → `PUBLIC_ACCESS`,
 `^/api/v1/payment-providers$` (`GET`, `HEAD`) → `PUBLIC_ACCESS`; `/api/v1/me/...` objęte regułą `ROLE_CUSTOMER`.
 `/payment-simulator/...` jest poza firewallami `/api/v1`.
@@ -489,7 +490,8 @@ zamówienia.”. 422 pola `provider`: „Wybierz sposób płatności.” (brak, 
 
 - `POST /api/checkout` (reguły `Origin`, `Content-Type`, `Idempotency-Key` jak w CHECKOUT): body niesie `provider`.
   Brak albo kod spoza listy z `GET /api/v1/payment-providers` → 422 z naruszeniem pola `provider` („Wybierz sposób
-  płatności.”) bez składania zamówienia; lista niedostępna → 503 bez składania. Po sukcesie złożenia (201, 200)
+  płatności.”) bez składania zamówienia; lista niedostępna → 503 bez składania. Listę odczytaną z API BFF trzyma
+  w procesie 5 minut (kasa, potwierdzenie i złożenie zamówienia nie pytają o nią API za każdym razem). Po sukcesie złożenia (201, 200)
   ustawia `store_order_confirmation` z `{orderId, number, email, totalGross, currency, accessToken|null}`, potem
   wywołuje rozpoczęcie płatności tym samym `Idempotency-Key` (gość: `Order-Access-Token`, klient: `/me/...`).
   Odpowiedź `{number, redirectUrl}`; dowolny błąd rozpoczęcia płatności (także 409
