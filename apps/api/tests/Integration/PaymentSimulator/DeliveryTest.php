@@ -46,7 +46,7 @@ final class DeliveryTest extends MessagingKernelTestCase
         self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
         $this->entityManager = $entityManager;
         self::getContainer()->set('app.payment_http_client', new MockHttpClient($this->answer(...)));
-        self::getContainer()->set(SimulatedWebhooks::class, new SimulatedWebhooks(new ProviderCredentials('transfer-key', Vector::TRANSFER_SECRET, 'card-key', Vector::CARD_SECRET)));
+        self::getContainer()->set(SimulatedWebhooks::class, new SimulatedWebhooks(new ProviderCredentials(Vector::TRANSFER_SECRET, Vector::CARD_SECRET)));
         $this->answers = [new MockResponse('', ['http_code' => 204])];
     }
 

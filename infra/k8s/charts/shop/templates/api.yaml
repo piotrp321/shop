@@ -90,9 +90,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: http://varnish
 - name: STORE_INTERNAL_URL
   value: http://store:3000
-# The payment simulator inside the API: addresses only (the keys and webhook secrets are in the secret).
-- name: PAYMENT_PROVIDER_BASE_URL
-  value: http://api
+# The payment simulator inside the API: addresses only (the webhook secrets are in the secret).
 - name: PAYMENT_SIMULATOR_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "api") | quote }}
 - name: PAYMENT_WEBHOOK_BASE_URL

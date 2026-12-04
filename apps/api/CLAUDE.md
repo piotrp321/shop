@@ -211,7 +211,8 @@ zmianą migracji, indeksu albo zapytania listy.
 - Payment (jedyny context zależny od Ordering) sięga do Ordering tylko przez swoje porty z adapterami na `query.bus`
   i `command.bus` i ma własne value objecty. Deptrac: tylko `Payment_Infrastructure → Ordering_Application`; Ordering
   ani żaden inny context nie zależy od Payment. Payment nie zna statusów panelu.
-- Wywołania HTTP do dostawcy płatności są w transakcji, ale rollback cofa tylko stan lokalny, nie skutek u dostawcy.
+- Wywołania dostawcy płatności są w transakcji. Symulator działa w tej samej transakcji, więc rollback cofa też jego
+  sesję; u dostawcy wołanego przez HTTP rollback cofa tylko stan lokalny, nie skutek u dostawcy.
   Nieodwracalne wywołanie (założenie albo anulowanie sesji, zwrot) następuje po wszystkich sprawdzeniach, które mogą
   odrzucić żądanie, pod tą samą blokadą, albo ma kompensację.
 
@@ -219,11 +220,12 @@ zmianą migracji, indeksu albo zapytania listy.
 
 - `PaymentSimulator` (`src/PaymentSimulator`, `docs/features/payment/spec.md`) udaje zewnętrznych dostawców płatności
   poza `/api/v1` (`/payment-simulator/...`, bez firewalla, poza dokumentami OpenAPI): płaski moduł z jedną warstwą
-  Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; żaden context nie zależy od niego, on od
-  żadnego. Ze sklepem rozmawia wyłącznie przez HTTP, jak z prawdziwym dostawcą, przez serwis `app.payment_http_client`.
-  Symulator działa w kontenerze API, więc wywołanie go z tego samego kontenera zajmuje drugi wątek FrankenPHP (ryzyko
-  samoblokady, spec „Ryzyka”): przed testami obciążeniowymi płatności symulator przechodzi do osobnej usługi.
-- Klucze API i sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
+  Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; on nie zależy od żadnego contextu, a od
+  niego zależą tylko adaptery demo Payment (`Payment_Infrastructure`). Te wołają go w procesie, nie przez HTTP: wywołanie
+  HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i blokowało API przy równoległych rozpoczęciach
+  płatności. Sesję zakłada `Sessions` w transakcji wywołującego, anuluje komenda `CancelTransaction` (zagnieżdżony
+  dispatch). Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
+- Sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
   `infra/scripts/test-init-env.sh`, `make init-env-test`, w CI).
 - `DemoData` (`src/DemoData`, `docs/features/demo-data/spec.md`, P1 i P1a): płaski moduł z jedną warstwą Deptrac, która
   zależy tylko od `Native`, `Vendor`, `Shared_Infrastructure` i warstw Domain Catalog, Pricing i Ordering (reguły
@@ -549,9 +551,8 @@ Fakty potrzebne do oceny skutku:
   zamiast spania): skill `messaging`. Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
   `ProbesTest`, timeouty DSN Redisa, limity w `DashboardTimingTest` i podobne), czekają ich prawdziwy czas; test wolnego
   sklepu (`HttpStorefrontCacheTest`) używa klienta z pomniejszonymi limitami.
-- Wywołania HTTP do symulatora płatności w `test` idą przez `KernelForwardingHttpClient` (`tests/Support`: osobna
-  instancja kernela z własnym `EntityManager`, więc `flush` i błąd symulatora nie dotykają `UnitOfWork` wywołującego);
-  testy błędów dostawcy podmieniają serwis na klienta ze stałymi odpowiedziami.
+- Webhooki symulatora płatności w `test` idą przez `KernelForwardingHttpClient` (`tests/Support`: osobna instancja
+  kernela z własnym `EntityManager`, więc `flush` i błąd webhooka nie dotykają `UnitOfWork` wywołującego).
 - Testy generatora danych demo biegną na `shop_test` w transakcji testu, bez `bin/seed-demo` i bez czyszczenia cache
   sklepu (worker i Varnish nie obsługują `shop_test`). Statystyki planera w testach generatora (`demo-data:analyze`
   w transakcji testu): skill `persistence`. Testy kont na Keycloaku stosu używają tymczasowych realmów

@@ -13,7 +13,8 @@ use App\Payment\Domain\Payment;
  * there → unchanged, its webhook confirms it. A payment gets its session in the transaction that writes it, so a stored
  * pending one has one; without it there is nothing to cancel at the provider. Used by StartPayment and by
  * CloseAbandonedPayment, each under the lock of the row of the payment and only after every check that may refuse the
- * closing, because no rollback undoes the cancellation at the provider. The caller saves the payment.
+ * closing, because no rollback undoes the cancellation at a provider called over HTTP (the in-process simulator of the
+ * demo providers is undone with the transaction). The caller saves the payment.
  */
 final readonly class PendingPaymentClosing
 {

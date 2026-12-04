@@ -82,11 +82,6 @@ trait SimulatorEndpointTestTrait
         return $value;
     }
 
-    private function apiKey(Provider $provider): string
-    {
-        return $this->env(Provider::DemoTransfer === $provider ? 'PAYMENT_DEMO_TRANSFER_API_KEY' : 'PAYMENT_DEMO_CARD_API_KEY');
-    }
-
     private function webhookSecret(Provider $provider): string
     {
         return $this->env(Provider::DemoTransfer === $provider ? 'PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET' : 'PAYMENT_DEMO_CARD_WEBHOOK_SECRET');

@@ -7,14 +7,12 @@ namespace App\Tests\Functional\Payment;
 use App\Tests\Functional\Ordering\OrderEndpointTestTrait;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Support\Security\TestTokenFactory;
-use Symfony\Component\HttpClient\MockHttpClient;
-use Symfony\Component\HttpClient\Response\MockResponse;
 
 /**
  * What the tests of the payment endpoints share, on top of the order helpers: orders placed through the order
  * endpoints, starts and status reads of payments, the rows of the simulator and of Payment, and the checks of
- * conflicts against PaymentConflictProblem. The calls to the simulator go to another kernel in the process
- * (KernelForwardingHttpClient) on the same transaction; on shop_test, rolled back after each test.
+ * conflicts against PaymentConflictProblem. The simulator is called in the process on the same transaction; on
+ * shop_test, rolled back after each test.
  */
 trait PaymentEndpointTestTrait
 {
@@ -190,13 +188,11 @@ trait PaymentEndpointTestTrait
     }
 
     /**
-     * The simulator answers every call with this response (e.g. a 500 or a network error).
+     * The simulator no longer knows the session of the payment, so cancelling it there is unavailable (a 503).
      */
-    private function providerAnswers(MockResponse $response): void
+    private function forgetSessionAtTheSimulator(string $paymentId): void
     {
-        $client = self::getContainer()->get('app.payment_http_client');
-        self::assertInstanceOf(MockHttpClient::class, $client);
-        $client->setResponseFactory($response);
+        self::assertSame(1, $this->connection->executeStatement('DELETE FROM payment_simulator_transaction WHERE id::text = (SELECT provider_payment_id FROM payment_payment WHERE id = ?)', [$paymentId]));
     }
 
     /**

@@ -278,8 +278,8 @@ kontroli zgodności.
 
 ## Ograniczenia
 
-- Checkout przechodzi przez symulator płatności, który działa w kontenerze API, więc jego równoległość jest ograniczona
-  poniżej połowy wątków FrankenPHP (`load.sh` bierze ćwierć). Wynik checkoutu przy tej równoległości nie jest ani
+- Checkout ma równoległość ograniczoną poniżej połowy wątków FrankenPHP (`load.sh` bierze ćwierć; D18 w
+  `docs/features/hardening/spec.md`): webhook płatności trafia do tego samego API, które obsługuje checkout. Wynik checkoutu przy tej równoległości nie jest ani
   benchmarkiem checkoutu, ani przepustowością systemu.
 - Ramp kończy się na nasyceniu przez próg `abortOnFail` danego schodka (po połowie jego długości, najwyżej po 10 s), więc
   kod wyjścia k6 po takim przebiegu to 99 i `load.sh` uznaje go za normalny koniec.

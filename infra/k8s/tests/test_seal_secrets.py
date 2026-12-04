@@ -208,19 +208,19 @@ class SealSecretsTest(unittest.TestCase):
         self.run_script("shop")
         path = self.secrets_dir() / "shop-secrets.yaml"
         lines = path.read_text().splitlines(keepends=True)
-        dropped = next(line for line in lines if line.startswith("    PAYMENT_DEMO_CARD_API_KEY:"))
+        dropped = next(line for line in lines if line.startswith("    PAYMENT_DEMO_CARD_WEBHOOK_SECRET:"))
         path.write_text("".join(line for line in lines if line is not dropped))
         old = {line for line in path.read_text().splitlines() if line.startswith("    ")}
         self.log.write_text("")
         result = self.run_script("shop")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual(1, len(self.calls()))
-        self.assertIn("PAYMENT_DEMO_CARD_API_KEY", result.stdout)
+        self.assertIn("PAYMENT_DEMO_CARD_WEBHOOK_SECRET", result.stdout)
         new = [line for line in path.read_text().splitlines() if line.startswith("    ")]
         self.assertTrue(old <= set(new), "an existing sealed value changed")
         self.assertEqual(len(old) + 1, len(new))
         self.assertEqual(
-            [k for k in init_env_keys() if k != "PAYMENT_DEMO_CARD_API_KEY"] + ["PAYMENT_DEMO_CARD_API_KEY"], self.keys_of("shop-secrets.yaml")
+            [k for k in init_env_keys() if k != "PAYMENT_DEMO_CARD_WEBHOOK_SECRET"] + ["PAYMENT_DEMO_CARD_WEBHOOK_SECRET"], self.keys_of("shop-secrets.yaml")
         )
 
     def drop(self, name, key):

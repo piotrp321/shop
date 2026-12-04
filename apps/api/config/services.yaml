@@ -408,11 +408,11 @@ services:
             $revalidateSecret: '%env(STORE_REVALIDATE_SECRET)%'
     App\Shared\Infrastructure\Http\Cache\StorefrontCache: '@App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache'
 
-    # The payment simulator: two fake providers inside the API (src/PaymentSimulator), reached over HTTP like real ones.
-    # Its secrets (PAYMENT_DEMO_*, .env.local, written by infra/scripts/init-env.sh) and addresses (compose file) are
-    # injected by #[Autowire(env: …)] where they are used.
-    # The client of every call between the shop and the simulator (the adapters of Payment and the webhook delivery
-    # of the simulator). The tests replace it with a client that forwards the requests to another kernel.
+    # The payment simulator: two fake providers inside the API (src/PaymentSimulator), which the demo adapters of Payment
+    # call in the process. Its webhook secrets (PAYMENT_DEMO_*, .env.local, written by infra/scripts/init-env.sh) and
+    # addresses (compose file) are injected by #[Autowire(env: …)] where they are used.
+    # The client of the webhook delivery of the simulator to the shop. The tests replace it with a client that forwards
+    # the requests to another kernel.
     app.payment_http_client:
         alias: http_client
 
@@ -688,8 +688,8 @@ when@test: &test
         App\Tests\Support\StatementCounter:
             public: true
             tags: ['doctrine.middleware']
-        # The calls between the shop and the simulator stay in the process (see the class); public, so a test can
-        # replace it with a client of constant responses.
+        # The webhooks of the simulator stay in the process (see the class); public, so a test can replace it with a
+        # client of constant responses.
         app.payment_http_client:
             class: Symfony\Component\HttpClient\MockHttpClient
             factory: ['App\Tests\Support\KernelForwardingHttpClient', 'create']
