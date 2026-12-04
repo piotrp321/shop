@@ -24,16 +24,19 @@ pomiń i opisz w raporcie. Zapisuj przebieg na bieżąco do pliku raportu, żeby
 
 ## 1. Stan wejściowy
 
-- PR-y czytasz tylko przez bramkę: `python3 tools/agent-security/github_trust.py prs --state open --base develop --json number,title,author,isDraft,headRefName,headRefOid,mergeable,createdAt`
-  i to samo z `--base main`. Rekord z `trusted: false` pomijasz (w raporcie: numer, autor, link).
+- PR-y czytasz tylko przez bramkę: `python3 tools/agent-security/github_trust.py prs --state open --base develop --json title,isDraft,headRefName,headRefOid,createdAt`
+  i to samo z `--base main` (bramka zawsze dodaje `number`, `author` jako login i `url`). Rekord z `trusted: false`
+  pomijasz (w raporcie: numer, autor, link).
 - Otwarty PR `promote/*` do `main`: kończysz go w kroku 3 zamiast tworzyć nowego kandydata.
+- Inne PR-y do `main` (hotfixy) nie są dla nocy: nie merguje ich, wymienia je w raporcie.
 
 ## 2. Merge do `develop` (N2)
 
-Kandydaci, od najstarszego: baza `develop`, nie szkic, `author.login` równy właścicielowi, bez konfliktów, a `quick`
+Kandydaci, od najstarszego: baza `develop`, nie szkic, `author` równy właścicielowi, a `quick`
 zielone na `headRefOid` (`gh pr checks <nr> --required`; trwające CI czekaj `.github/scripts/ci-wait.sh <sha>` w tle,
 najwyżej do końca okna). `develop` nie wymaga gałęzi aktualnej, więc merge innego PR nie unieważnia zielonego `quick`.
-Gałęzi `sync/*` nie ma wśród kandydatów: merguje je tylko krok 3 merge commitem.
+Gałęzi `sync/*` nie ma wśród kandydatów: merguje je tylko krok 3 merge commitem. PR z konfliktem odrzuci sam merge
+(krok 3 niżej).
 
 Dla każdego kandydata:
 
@@ -42,11 +45,12 @@ Dla każdego kandydata:
    i nie komentuj PR; znalezisko z plikiem i linią trafia do raportu.
 2. Inny otwarty PR z `baseRefName` równym gałęzi tego PR: najpierw `gh pr edit <tamten> --base develop`.
 3. `gh pr merge <nr> --squash --delete-branch --match-head-commit <headRefOid>`. Nigdy `--admin`. Odmowa GitHuba
-   (checki, konflikt, zmieniona głowa): PR zostaje, powód do raportu.
+   (checki, konflikt, zmieniona głowa): PR zostaje, powód do raportu. Po każdym merge'u `git fetch origin`.
 
 ## 3. Promocja (`docs/features/ci/spec.md`, „Promocja”)
 
-Gdy drzewa się różnią (`git diff --quiet origin/main origin/develop` kończy się kodem 1) i nie ma otwartego kandydata.
+Najpierw `git fetch origin` (po merge'ach z kroku 2 lokalne `origin/develop` jest nieaktualne). Gdy drzewa się różnią
+(`git diff --quiet origin/main origin/develop` kończy się kodem 1) i nie ma otwartego kandydata.
 Porównujesz drzewa, nie commity: merge commit synchronizacji jest na `develop`, a nie na `main`, więc liczba commitów
 nigdy nie spada do zera.
 
@@ -59,13 +63,13 @@ nigdy nie spada do zera.
    tylko nazwa joba i testu); dalej bez wdrożenia. Zmiana `main` w trakcie: zamknij PR, synchronizacja, nowy kandydat,
    jeśli zdążysz.
 4. Synchronizacja `main` → `develop` jak w specyfikacji CI („Hotfix i synchronizacja”, gałąź `sync/<data>`), merge
-   commitem po zielonym `quick` (`gh pr merge <nr> --merge --delete-branch`).
+   commitem po zielonym `quick` (`gh pr merge <nr> --merge --delete-branch`). Po każdym merge'u `git fetch origin`.
 5. Po merge'u do `main` zaktualizuj główny checkout (skille czytane są z niego): `git -C <główny checkout> pull --ff-only`,
    tylko gdy jest czysty i stoi na `main`; inaczej zapisz to w raporcie jako zadanie dla właściciela.
 
 ## 4. Wdrożenie
 
-Gdy drzewo `origin/main` różni się od drzewa `origin/deploy` (`git diff --quiet origin/deploy origin/main` kończy się
+Najpierw `git fetch origin`. Gdy drzewo `origin/main` różni się od drzewa `origin/deploy` (`git diff --quiet origin/deploy origin/main` kończy się
 kodem 1); sam nowy merge commit bez zmiany treści nie jest powodem do wdrożenia. Wstrzymaj (powód do raportu), gdy:
 
 - istnieje `~/.shop-server-window` (zacytuj jego treść w raporcie);
@@ -89,9 +93,9 @@ jedno ponowienie wdrożenia, jeśli zdążysz.
 ## 5. Kontrola po wdrożeniu (N3)
 
 Po zielonym przebiegu czekaj do 15 minut na synchronizację Argo CD (`status` co 2 minuty): aplikacja `shop` `Synced`
-i `Healthy` na wdrożonym commicie, pody gotowe, bez restartów. Potem `curl -fsS -o /dev/null -w '%{http_code}'`
-na `https://worf.pl/`, stronę kategorii i stronę produktu wziętą z odpowiedzi strony głównej, `https://api.worf.pl/health`
-(`"status":"ok"`) i `https://admin.worf.pl/` (każdy kod poza 5xx). Błąd albo brak synchronizacji: od razu
+i `Healthy` na wdrożonym commicie, pody gotowe, bez restartów. Potem `curl -sS -o /dev/null -w '%{http_code}'`
+na `https://worf.pl/`, stronę kategorii i stronę produktu wziętą z odpowiedzi strony głównej i `https://admin.worf.pl/`
+(każdy kod poza 5xx), a `curl -fsS https://api.worf.pl/health` osobno, z treścią: odpowiedź ma `"status":"ok"`. Błąd albo brak synchronizacji: od razu
 powiadomienie na telefon („Wdrożenie <sha> na worf.pl: <objaw>”), krótka diagnoza (`status`, `failed`, Sentry
 i Grafana tylko do odczytu) do raportu. Wersji nie cofasz.
 
