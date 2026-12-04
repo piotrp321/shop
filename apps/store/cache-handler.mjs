@@ -139,7 +139,8 @@ export const MAX_ENTRY_AGE_S = 2 * 60 * 60;
  * The longest render of a page, in ms. Next.js stamps an entry with the time of its write, not of the start of its render,
  * so a render that began before the revalidation of a tag and wrote after it would look fresh until the next revalidation
  * or its expiry (up to an hour). A tag revalidated less than this before the write makes the entry a miss: the next
- * request renders it again. A render of a page takes a few hundred ms at most under load (docs/reports).
+ * request renders it again. A render usually takes well under a second; under overload it can take longer (requests p99
+ * 1.2-2.7 s in docs/reports/perf-6-stability-2026-12-05.md), and such a render may still leave the old page.
  */
 export const RENDER_WINDOW_MS = 2000;
 

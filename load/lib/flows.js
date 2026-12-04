@@ -67,8 +67,11 @@ export function search(ctx, data, filtered) {
     if (data.prices.length > 0) {
       filters.push('price');
     }
-    const count = 1 + Math.floor(Math.random() * 3);
-    for (const filter of filters.sort(() => Math.random() - 0.5).slice(0, count)) {
+    const chosen = [];
+    for (let count = 1 + Math.floor(Math.random() * 3); count > 0 && filters.length > 0; count -= 1) {
+      chosen.push(filters.splice(Math.floor(Math.random() * filters.length), 1)[0]);
+    }
+    for (const filter of chosen) {
       switch (filter) {
         case 'option':
           query += `&o=${encodeURIComponent(pick(data.options))}`;

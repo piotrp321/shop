@@ -73,11 +73,12 @@ znaleziono; benchmark Syliusa użył 36. Pomiar wyżej jest zgodny z tym zalecen
 
 Next stempluje wpis ISR czasem zapisu, nie startu renderu. Gdy tag produktu zostanie rewalidowany w trakcie renderu,
 wpis z ceną sprzed zmiany ma nowszy czas niż rewalidacja i zostaje do następnej zmiany albo wygaśnięcia
-(`MAX_ENTRY_AGE_S`, 2 h). Problem jest znany (vercel/next.js #102542, #100826, #102007, zamknięte bez poprawki);
+(`revalidate` strony produktu, 1 h). Problem jest znany (vercel/next.js #102542, #100826, #102007, zamknięte bez poprawki);
 proponowane rozwiązania to stempel startu renderu albo okno w odczycie.
 
 Zastosowane okno: handler traktuje wpis zapisany nie później niż 2 s (`RENDER_WINDOW_MS`) po rewalidacji tagu jako
-chybienie. Render trwa najwyżej kilkaset ms. Koszt: tag rewalidowany częściej niż co 2 s nie zostawia strony w cache.
+chybienie. Render trwa zwykle poniżej sekundy, ale pod przeciążeniem dłużej (p99 żądań 1,2–2,7 s w przebiegu A), więc taki
+render nadal może zostawić starą stronę. Koszt: tag rewalidowany częściej niż co 2 s nie zostawia strony w cache.
 W W14 (35 zmian cen i stanów/s na puli ok. 160 produktów) trafienia stron produktów wyniosły 11,8%, a W16 p95 8,1 s,
 jak w linii bazowej.
 

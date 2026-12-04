@@ -81,7 +81,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
     stron sklepu i `api_listing`): 60% popularne (pierwsze 50 fraz puli, wracają, więc trafiają w cache), 25% rzadkie
     (reszta puli), 10% z literówką (zamienione sąsiednie litery), 5% bez wyników (same spółgłoski);
   - kategorie według poziomu drzewa: 20% główne (najwięcej produktów), 30% pośrednie, 50% liście; strona listingu: 70%
-    pierwsza, 20% druga do piątej, 10% głęboka (od 20. do końca okna 10 000 wyników); `api_listing` ma 20% stron po 48;
+    pierwsza, 20% druga do piątej, 10% głęboka (od 20. do końca okna 10 000 wyników, bez względu na liczbę wyników listingu, więc w małych
+    kategoriach i rzadkich frazach to pusta strona za ostatnią); `api_listing` ma 20% stron po 48;
     wyszukiwanie z filtrem łączy od jednego do trzech różnych filtrów (opcja, cena, dostępne, sortowanie, strona);
   - filtry wyszukiwarki (opcje i zakresy cen): z facetów listingu `GET /api/v1/products?category=<id>&perPage=1` kilku
     losowych kategorii, które mają produkty (trzy, po najwyżej 20 próbach), nie z listingu całego katalogu.
