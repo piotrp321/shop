@@ -218,14 +218,15 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   Żaden context od niego nie zależy, on od żadnego contextu.
 - Skrypt `apps/api/bin/generate-demo` (`sh`, `set -eu`, jak `bin/seed-demo`): najpierw sprawdzenie opcji i, dla profilu
   innego niż `small`, puli zdjęć (`demo-data:products --list-parts`, `demo-data:photos --preflight`: nic nie jest jeszcze
-  kasowane), potem `bin/seed-demo` (reset i katalog z `catalog.yaml`), kroki generatora, `catalog:reindex`,
+  kasowane), potem `bin/seed-demo --generator` (reset i seedy modułów bez ogona skryptu: bez `catalog:reindex`, cięcia mapy strony, czyszczenia cache, `app:backfill --force` i bez czekania na indeks; wywołany sam, bez opcji, robi to wszystko), kroki generatora, `catalog:reindex`,
   `storefront:cache:purge-all`. Skrypt niczego nie weryfikuje: `demo-data:verify` to osobne polecenie (niżej). Profil (`--profile`, domyślnie `small`), chwila odniesienia (`--anchor`) i liczba
   procesów (`--processes`) z argumentów; w `prod` wymaga `--force-reset` jak seedy. Błąd kroku przerywa skrypt
   z niezerowym kodem; przerwane generowanie zaczyna się od nowa (reset seedów to `TRUNCATE`).
 - Kroki (komendy `demo-data:*`); numer to nazwa kroku, nie kolejność wykonania (ta jest w nagłówku
   `apps/api/bin/generate-demo`, patrz niżej):
-  1. katalog: kategorie, produkty, warianty, przypisania kategorii;
-  2. zdjęcia: archiwum puli do Garage i klucze zdjęć produktów;
+  1. katalog: kategorie, produkty, warianty, przypisania kategorii; produkt dostaje od razu swoje zdjęcia (klucze z grupy
+     typu, `PhotoAssigner`, własny strumień na część), bez późniejszej aktualizacji wiersza;
+  2. zdjęcia: tylko pliki puli do Garage (`demo-data:photos` nie czyta ani nie zmienia bazy; klucze zna już krok 1);
   3. ceny z historią, zakończone promocje i historyczne kody rabatowe;
   4. konta w Keycloak;
   5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
@@ -234,12 +235,16 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      zamówień profilu; nigdy wstecz);
   8. modele odczytu i statystyki, których kroki 1–6 z pominięciem komend nie wypełniają: `ordering:read-models:rebuild`
      (sprzedaż godzinowa i klienci panelu z zamówień) i `ANALYZE` wypełnionych tabel (pulpit liczy produkty ze
-     statystyk `catalog_product`).
-- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, reset
-  (`bin/seed-demo`), krok 7 zaraz po resecie (zamówienie złożone w sklepie w trakcie generowania, także na otwartym
-  sklepie, dostaje numer za zakresem generatora, więc nie koliduje z numerem generatora), konta w tle do końca skryptu
-  (nie czytają danych), kategorie ogona, części produktów, zdjęcia w tle (uzupełniają tylko obrazy produktów, których
-  żaden krok przed `ANALYZE` nie czyta), części cen, promocje i kody, części zamówień, potem dwa łańcuchy obok siebie:
+     statystyk `catalog_product`). Zastępuje to kroki `app:backfill --force`, które pomija wywołanie
+  `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
+  `catalog_product` `ANALYZE` kroku 8.
+- Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
+  przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
+  także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
+  (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu), konta
+  w tle do końca skryptu (nie czytają danych) i wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
+  nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, części produktów
+  (z kluczami zdjęć), części cen, promocje i kody, części zamówień, potem dwa łańcuchy obok siebie:
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu oraz czekanie na konta. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
@@ -259,7 +264,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   transakcji co agregat”, ograniczony do danych demo.
 - Wyjątek od persystencji przez rekordy ORM (`apps/api/CLAUDE.md`): `DemoData` pisze przez `COPY` i SQL. Tabele, które
   generator wypełnia: `catalog_category`, `catalog_product`, `catalog_product_variant`, `catalog_product_category`
-  (krok 1), kolumnę `images` `catalog_product` (krok 2, `UPDATE` z tabeli tymczasowej), `pricing_variant_price`,
+  (krok 1), `pricing_variant_price`,
   `pricing_price_history` (krok 3, części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
   i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
@@ -457,11 +462,18 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   pliku i komplet plików z manifestu (niezgodność: błąd bez zmian w Garage i w bazie; archiwum około 1,6 GB rozpakowane
   do katalogu tymczasowego usuwanego po kroku, także po błędzie; opcja `--preflight` sprawdza tylko zmienne, manifest
   i obecność archiwum w buckecie, bez zmian), zapisuje każdy plik raz do Garage pod kluczem
-  `originals/<sha256>.<rozszerzenie>` (format `FlysystemProductImageStorage`; test kontraktu) i przypisuje produktom
-  klucze z grupy typu. W trakcie pobierania na dysku są dwie kopie archiwum (strumień `php://temp` adaptera i
+  `originals/<sha256>.<rozszerzenie>` (format `FlysystemProductImageStorage`; test kontraktu) i odmawia pliku, który
+  zapisałby się pod innym kluczem niż ten z manifestu (klucz to SHA-256 z manifestu i rozszerzenie nazwy pliku; pod tym
+  kluczem produkty dostały już zdjęcia w kroku 1, który nie potrzebuje archiwum ani zmiennych `DEMO_PHOTOS_*`).
+  W trakcie pobierania na dysku są dwie kopie archiwum (strumień `php://temp` adaptera i
   `photos.tar`), a szczyt miejsca w katalogu tymczasowym to około 2 × rozmiar archiwum (pobranie i rozpakowanie).
+  Gdy bucket oryginałów ma już każdy klucz manifestu, krok kończy się bez pobierania archiwum: reset generatora nie
+  usuwa oryginałów (`catalog:seed-demo --generator`), a klucze to skróty zawartości. Oryginały, do których nie odwołuje
+  się żaden produkt (pliki poprzedniego katalogu seeda albo starszej wersji puli), zostają w buckecie; nic ich nie
+  serwuje, bo adresy imgproxy powstają tylko z obrazów produktów.
   Bez zmiennych `DEMO_PHOTOS_*` profil inny niż `small` kończy się błędem przed pierwszym krokiem.
-  Profil `small` bierze 37 plików z `apps/api/fixtures/images` bez pobierania.
+  Profil `small` bierze 37 plików z `apps/api/fixtures/images` bez pobierania; krok produktów liczy ich klucze z tych
+  plików.
 - **Wysyłka.** Pulę (zdjęcia z Wikimedia Commons, przeskalowane, z wariantami, bez duplikatów: ta sama para `sourceId`
   i `variant` raz w puli) wysyła na R2 skrypt `apps/api/bin/upload-demo-photos` (`make upload-demo-photos DIR=…`; obraz
   `rclone` przypięty digestem jak w chartcie, `copyto --immutable`, więc istniejąca wersja nie zostanie nadpisana)
@@ -608,8 +620,8 @@ indeks osobno) i `pg_total_relation_size` (razem), po kroku, bez `VACUUM` i `ANA
 
 **Pomiar 1: `small`, pełny przebieg generatora** (`make seed-scale PROFILE=small ANCHOR=2026-11-17T00:00:00Z
 PROCESSES=4`, czyli `bin/generate-demo` ze wszystkimi krokami; 2 191 produktów, w tym 191 z seeda, i 7 081 wariantów).
-Sterta zawiera martwe wersje wierszy po kroku zdjęć, który raz aktualizuje każdy wiersz produktu. Jeden przebieg przed
-i jeden po, bajty:
+Pomiar wykonano, gdy osobny krok zdjęć raz aktualizował każdy wiersz produktu, więc sterta zawiera martwe wersje
+wierszy (dziś zdjęcia są w wierszu od zapisu produktu i tych wersji nie ma). Jeden przebieg przed i jeden po, bajty:
 
 | Relacja | Część | Bez pól treści | Z polami treści |
 |---|---|---|---|
@@ -624,8 +636,8 @@ i jeden po, bajty:
 | | razem | 2 080 768 | 2 506 752 |
 
 W przeliczeniu na wiersz: tabela produktów 3 358 B → 4 468 B na produkt, tabela wariantów 294 B → 354 B na wariant;
-sterta produktów 991 B → 2 419 B na produkt. Przyrost sterty (1 428 B) jest większy niż w pomiarze 2 (779 B), bo krok
-zdjęć zostawia martwą wersję każdego wiersza: ponad przyrost wiersza dochodzi druga kopia o około 650 B na produkt.
+sterta produktów 991 B → 2 419 B na produkt. Przyrost sterty (1 428 B) jest większy niż w pomiarze 2 (779 B), bo ówczesny krok
+zdjęć zostawiał martwą wersję każdego wiersza: ponad przyrost wiersza dochodziła druga kopia o około 650 B na produkt.
 Opis (300–600 znaków) i parametry (3–6 par) mieszczą się w wierszu poniżej progu TOAST, więc TOAST jest pusty.
 
 **Pomiar 2: `medium`, kroki katalogu** (`bin/seed-demo`, `demo-data:categories`, potem `demo-data:products` w 4 procesach
@@ -663,15 +675,16 @@ rozmiar tabel po nim (tabele po kroku to część rachunku, nie szczyt). Przyros
 |---|---|---|---|---|
 | tabele i indeksy produktów | +796 B × produkty (pomiar 2) | 0,80 GB | 7,96 GB | 7,96 GB |
 | tabele i indeksy wariantów, w tym indeks SKU | +70 B × warianty (3,009 na produkt; pomiar 2) | 0,21 GB | 2,10 GB | 2,10 GB |
-| druga kopia przyrostu wiersza produktu w kroku zdjęć | 779 B × produkty: `UPDATE` obrazów zostawia stary wiersz (z nowymi kolumnami) do odkurzenia | 0,78 GB | 7,79 GB | 7,79 GB |
 | WAL nowych kolumn i indeksu SKU | zapis kroku produktów 8,93 → 10,84 GB na `medium` (+1,91 GB), ale na dysku WAL trzyma `max_wal_size` (1 GB, chart go nie zmienia, kopie zapasowe to `pg_dump`, bez archiwizacji WAL), więc szczytu nie zwiększa; zawiera go stały narzut 10,31 GB | 0 | 0 | 0 |
 | **przyrost szczytu** | | **1,79 GB** | **17,85 GB** | **17,85 GB** |
 | szczyt bez pól treści | tabela „Ekstrapolacja `server` i `full`” wyżej | 20,52 GB | 95,2 GB | 249,7 GB |
 | **razem, w górę do pełnego GB (`diskPeakGb`)** | | **22,3 → 23 GB** | **113,05 → 114 GB** | **267,55 → 268 GB** |
 
 Wszystkie trzy wartości `diskPeakGb` są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora: przyrost tabel
-pochodzi z pomiaru `medium` skalowanego liniowo, a druga kopia i WAL to założenia (druga kopia zakłada, że odkurzanie
-nie nadąża za krokiem zdjęć, więc jest górną granicą; w `small` zmierzono około 0,83 przyrostu wiersza). Założenie o WAL
+pochodzi z pomiaru `medium` skalowanego liniowo, a WAL to założenie. Sumy w tabeli wyżej (przyrost szczytu i `diskPeakGb`)
+powstały z rachunku, który liczył jeszcze drugą kopię przyrostu wiersza produktu po osobnym kroku zdjęć (779 B × produkty:
+0,78 GB dla `medium`, 7,79 GB dla `server` i `full`). Generator już jej nie zostawia (zdjęcia są w wierszu od zapisu
+produktu), więc te wartości są teraz górną granicą; nie przeliczono ich po zmianie. Założenie o WAL
 (przyrost 0): `max_wal_size` jest limitem miękkim, więc przy zapisie większym o 21% WAL może go chwilowo przekroczyć;
 nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25 strażnika miejsca. Strażnik wolnego
 miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 28,75 GB, dla `server` 142,5 GB, dla `full` 335 GB.
@@ -708,8 +721,9 @@ i 2,3 ms, z czego sprawdzenie wpisów parametrów to około 5,2 ms (bez niego pr
 i 127 ms): proporcja `small` daje około 1,2 s i 0,5 s, a dla `server` i `full` ×10 około 12 s i 5 s (szacunek);
 wobec zmierzonych 596 s całego `demo-data:verify` na `medium` to poniżej 1% czasu przebiegu `medium`.
 
-Kroki zdjęć, cen, promocji i zamówień przechodzą generator produktów i liczą teraz także opis i parametry (dane tych
-kroków bez zmian); koszt CPU tego dodatku nie był mierzony i nie wchodzi do szacunku czasu.
+Kroki cen, promocji i zamówień przechodzą generator produktów bez opisu i parametrów (`withContent: false`: te dwa pola
+mają własny strumień liczb, więc pominięcie ich nie zmienia żadnej innej wartości; test `ProductGeneratorTest`). Opis
+i parametry liczy tylko krok produktów, który je zapisuje.
 
 Pomiar `server` i `full` nie został wykonany; szczyt dysku całego stosu po zmianie generatora też nie (`medium` na k3d
 powtórzy DEMO-SCALE).

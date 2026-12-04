@@ -27,6 +27,7 @@ use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeUsageRep
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Unit\DemoData\GeneratedOrderCatalog;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -218,14 +219,24 @@ final class OrderStepsTest extends KernelTestCase
         self::assertGreaterThanOrEqual(900_000, $this->int($connection->fetchOne("SELECT nextval('ordering_order_number_seq')")));
     }
 
-    public function testTheStockStepLeavesAnOrderOfACustomerPastTheRangeOfTheGeneratorAlone(): void
+    /**
+     * @return iterable<string, array{int}> the number of an order that is not of the generator, as the index from the first number
+     */
+    public static function numbersOutsideTheRange(): iterable
+    {
+        yield 'past the range' => [self::ORDERS + 7];
+        yield 'below the first number' => [-5];
+    }
+
+    #[DataProvider('numbersOutsideTheRange')]
+    public function testTheStockStepLeavesAnOrderOfACustomerOutsideTheRangeOfTheGeneratorAlone(int $index): void
     {
         $this->generatedSteps();
         $this->succeeds('demo-data:orders');
         $connection = $this->connection();
-        // An order the shop took while the generator ran: a number past the range, and the reservation the shop made for it.
+        // An order the shop took while the generator ran: a number outside the range, and the reservation the shop made for it.
         $id = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE status <> 'paid' AND placed_at > ?::timestamptz - interval '30 days' ORDER BY number LIMIT 1", [self::ANCHOR]));
-        $connection->executeStatement('UPDATE ordering_order SET number = ? WHERE id = ?', ['R-'.(OrderNumber::FIRST + self::ORDERS + 7), $id]);
+        $connection->executeStatement('UPDATE ordering_order SET number = ? WHERE id = ?', ['R-'.(OrderNumber::FIRST + $index), $id]);
         $connection->executeStatement("INSERT INTO inventory_reservation (reservation_key, status, created_at, updated_at) VALUES (?, 'active', now(), now())", [$id]);
 
         $this->succeeds('demo-data:stock');

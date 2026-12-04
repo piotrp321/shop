@@ -69,8 +69,8 @@ final class GenerateDemoScriptTest extends TestCase
         // The accounts, the photos and the read models run beside the other steps, so their place among the calls is not fixed (below).
         $calls = array_values(array_filter($all, static fn (string $call): bool => !str_starts_with($call, 'demo-data:accounts') && !str_starts_with($call, 'demo-data:photos') && !str_starts_with($call, 'ordering:read-models:rebuild')));
         self::assertSame('demo-data:products '.$common.' --list-parts', $calls[0], 'The options are checked before anything is deleted.');
-        self::assertSame('seed-demo', $calls[1]);
-        self::assertSame('demo-data:order-numbers '.$common, $calls[2], 'The sequence of the order numbers goes first after the reset.');
+        self::assertSame('demo-data:order-numbers '.$common, $calls[1], 'The sequence of the order numbers moves before the reset, so no order of the open shop gets a number of the generator.');
+        self::assertSame('seed-demo --generator', $calls[2]);
         self::assertSame('demo-data:categories '.$common, $calls[3]);
         $workers = \array_slice($calls, 4, 2);
         sort($workers);
@@ -90,12 +90,12 @@ final class GenerateDemoScriptTest extends TestCase
 
         $accounts = array_search('demo-data:accounts '.$common, $all, true);
         self::assertIsInt($accounts);
-        self::assertGreaterThan(array_search('demo-data:order-numbers '.$common, $all, true), $accounts);
+        self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $accounts);
         self::assertLessThan(array_search('demo-data:categories '.$common, $all, true) + 2, $accounts, 'The accounts start right after the reset, not after the promotions.');
         $photos = array_search('demo-data:photos '.$common, $all, true);
         self::assertIsInt($photos);
-        self::assertGreaterThan(array_search('demo-data:products '.$common.' --worker=1 --workers=2', $all, true), $photos, 'The photos need the products.');
-        self::assertLessThan(array_search('demo-data:prices '.$common.' --worker=0 --workers=2', $all, true) + 2, $photos, 'The photos start right after the products, not after the prices.');
+        self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $photos, 'The upload starts after the reset and the seed, like the other steps that need the seed.');
+        self::assertLessThan(array_search('demo-data:promotions '.$common, $all, true), $photos, 'The upload runs beside the products and needs none of them.');
         $rebuild = array_search('ordering:read-models:rebuild --no-debug', $all, true);
         self::assertIsInt($rebuild);
         self::assertGreaterThan(array_search('demo-data:orders '.$common.' --worker=1 --workers=2', $all, true), $rebuild);
@@ -261,7 +261,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(0, $code);
         $calls = $this->calls();
-        self::assertSame('seed-demo', $calls[1]);
+        self::assertSame('seed-demo --generator', $calls[2]);
         self::assertContains('storefront:cache:purge-all', $calls);
         self::assertNotContains('demo-data:verify', $this->names());
     }
@@ -279,8 +279,8 @@ final class GenerateDemoScriptTest extends TestCase
     public static function failingSteps(): iterable
     {
         // The steps of the main line; the accounts, the photos and the read models (background steps) have tests of their own.
-        $steps = ['check', 'seed-demo', 'demo-data:order-numbers', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'];
-        foreach (['seed-demo', 'demo-data:order-numbers', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'] as $failing) {
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'];
+        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:cut', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.
@@ -317,7 +317,7 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertStringContainsString('boom in demo-data:products', $stderr);
         self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the other parts.');
         $names = $this->names();
-        self::assertNotContains('demo-data:photos', $names);
+        self::assertNotContains('demo-data:prices', $names);
         self::assertNotContains('catalog:reindex', $names);
 
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
@@ -424,7 +424,8 @@ final class GenerateDemoScriptTest extends TestCase
         $common = '--demo-profile=medium --anchor=2026-11-17T00:00:00Z';
         self::assertSame('demo-data:products '.$common.' --list-parts', $calls[0]);
         self::assertSame('demo-data:photos '.$common.' --preflight', $calls[1]);
-        self::assertSame('seed-demo', $calls[2]);
+        self::assertSame('demo-data:order-numbers '.$common, $calls[2]);
+        self::assertSame('seed-demo --generator', $calls[3]);
         self::assertContains('demo-data:photos '.$common, $calls);
         foreach (self::PHOTO_VARIABLES as $value) {
             self::assertStringNotContainsString($value, $stderr);

@@ -189,6 +189,18 @@ final class OrderVerifyTest extends KernelTestCase
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
     }
 
+    public function testAnOrderBelowTheFirstNumberIsNotAnOrderOfTheGeneratorEither(): void
+    {
+        $this->allSteps();
+        // The number index (the number less the first number) is -5: below the range, so it is not counted among the 5000.
+        $number = $this->loadOrder(index: -5);
+        self::assertSame('R-'.(OrderNumber::FIRST - 5), $number);
+
+        $tester = $this->verify();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+    }
+
     public function testACustomerOrderPastTheRangeIsNotCheckedAgainstTheGeneratedAccounts(): void
     {
         $this->allSteps();

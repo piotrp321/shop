@@ -12,10 +12,11 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Step 1b of the generator: the products with their variants and category links, in parts of a fixed size. One process
+ * Step 1b of the generator: the products with their variants, category links and photo keys, in parts of a fixed size. One process
  * writes the parts worker, worker + workers, …; bin/generate-demo starts one process per worker and awaits them all.
  * `--list-parts` only prints the number of parts of the profile. Needs demo-data:categories first.
- * Exit codes: 0 done, 1 refused (bad option, categories missing) or failed.
+ * The photo keys come from the files of fixtures/images or the manifest of the pool, not from the bucket (PhotoKeys).
+ * Exit codes: 0 done, 1 refused (bad option, categories missing) or failed (also a photo manifest that is missing or invalid, with the message of the exception).
  */
 #[AsCommand(name: 'demo-data:products', description: 'Writes the products, variants and category links of the generated catalog (step 1).')]
 final readonly class ProductsCommand

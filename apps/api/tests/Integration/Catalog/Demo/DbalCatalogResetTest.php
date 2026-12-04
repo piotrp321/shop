@@ -99,6 +99,19 @@ final class DbalCatalogResetTest extends KernelTestCase
         self::assertSame(0, $this->indexer->countDocuments());
     }
 
+    public function testKeepsTheOriginalsWhenAskedToButStillResetsTheRowsAndTheIndex(): void
+    {
+        $this->saveProductWithAdditionalCategory();
+        $key = $this->storage->store((string) file_get_contents(__DIR__.'/../../../Fixtures/images/sample.jpg'));
+        self::assertSame(1, $this->rebuilder->rebuild(10)->documents);
+
+        $this->reset()->reset(keepOriginals: true);
+
+        self::assertSame(0, $this->rowCount('catalog_product'));
+        self::assertSame(0, $this->indexer->countDocuments(), 'The alias points to a new, empty index.');
+        self::assertTrue($this->storage->exists($key));
+    }
+
     public function testForgetsTheRecordOfTheVerification(): void
     {
         $this->connection->executeStatement('INSERT INTO demo_data_verification (id, full_at, through_at) VALUES (1, now(), now())');

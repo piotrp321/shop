@@ -24,9 +24,9 @@ final readonly class DbalCatalogReset implements CatalogReset
      * product to index. The runs of the reindexing of category subtrees go with their batches in the queue `jobs`; a
      * batch already taken by the worker finds no run and ends without effect. The published cut of the sitemap goes too: its boundaries are ids of
      * products that are gone (catalog:sitemap:cut publishes the next one). A failed step leaves the later ones undone;
-     * running the reset again finishes the job.
+     * running the reset again finishes the job. The originals go last, unless the caller keeps them.
      */
-    public function reset(): void
+    public function reset(bool $keepOriginals = false): void
     {
         $this->indexRebuilder->reset(fn () => $this->connection->transactional(static function (Connection $connection): void {
             $connection->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex, catalog_sitemap_cut');
@@ -36,6 +36,8 @@ final readonly class DbalCatalogReset implements CatalogReset
             // The record of a full verification (demo-data:verify) is about data that is gone now.
             $connection->executeStatement('DELETE FROM demo_data_verification');
         }));
-        $this->imageStorage->purge();
+        if (!$keepOriginals) {
+            $this->imageStorage->purge();
+        }
     }
 }

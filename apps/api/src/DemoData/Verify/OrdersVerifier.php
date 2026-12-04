@@ -139,12 +139,14 @@ final readonly class OrdersVerifier
     }
 
     /**
-     * The condition "the order of the alias is of the generator": its number index is below the orders of the profile (the
-     * parameter, or the bound value when the query is built by sprintf).
+     * The condition "the order of the alias is of the generator": its number index (the number less the first number) is from 0
+     * to below the orders of the profile (the parameter, or the bound value when the query is built by sprintf).
      */
     private static function inRange(string $alias, string $parameter = '?'): string
     {
-        return \sprintf('CAST(substr(%s.number, 3) AS bigint) - %d < %s', $alias, OrderNumber::FIRST, $parameter);
+        $index = \sprintf('CAST(substr(%s.number, 3) AS bigint) - %d', $alias, OrderNumber::FIRST);
+
+        return \sprintf('(%1$s >= 0 AND %1$s < %2$s)', $index, $parameter);
     }
 
     /**

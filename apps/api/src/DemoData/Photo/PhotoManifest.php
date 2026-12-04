@@ -127,6 +127,19 @@ final readonly class PhotoManifest
     }
 
     /**
+     * @return array<string, non-empty-list<string>> the keys of the originals of every photo group that has any, in the order of the manifest
+     */
+    public function keysByGroup(): array
+    {
+        $groups = [];
+        foreach ($this->files as $entry) {
+            $groups[$entry->group][] = $entry->key();
+        }
+
+        return $groups;
+    }
+
+    /**
      * @param list<string> $groups the photo groups of photo-groups.yaml
      *
      * @return list<string> the groups that no file of the manifest belongs to

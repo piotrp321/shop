@@ -3,9 +3,25 @@
 # `make seed` runs it. In prod the seeds refuse to run without --force-reset, so the script passes it there (the
 # caller decides whether wiping data is allowed).
 # The first failing command stops the script with its exit code.
+#
+# Usage: bin/seed-demo [--generator]
+#   --generator  for bin/generate-demo, which rebuilds the index, cuts the sitemap, purges the caches and fills the read
+#                models itself at its end, and keeps the files of the photos in the bucket: the catalog seed does not
+#                wait for the index and keeps the originals, and the script ends after the seeds. The search index is
+#                still reset (the alias points to an empty index until the generator rebuilds it).
 set -eu
 
 console="$(dirname "$0")/console"
+
+generator=""
+case "${1:-}" in
+  "") ;;
+  --generator) generator="--generator" ;;
+  *)
+    echo "Usage: $0 [--generator]" >&2
+    exit 2
+    ;;
+esac
 
 force_reset=""
 if [ "${APP_ENV:-}" = "prod" ]; then
@@ -16,9 +32,17 @@ fi
 # Then the prices, the delivery methods, the payment simulator transactions, the payments, the orders (before the
 # stocks: the reservations they hold go with the stocks) and the stocks. Each seed fails when a product has no price or stock pattern.
 for seed in catalog pricing delivery payment-simulator payment ordering inventory; do
-  # shellcheck disable=SC2086 # force_reset is empty or one flag
-  "$console" "$seed:seed-demo" $force_reset
+  extra=""
+  if [ "$seed" = "catalog" ]; then
+    extra="$generator"
+  fi
+  # shellcheck disable=SC2086 # force_reset and extra are empty or one flag
+  "$console" "$seed:seed-demo" $force_reset $extra
 done
+
+if [ -n "$generator" ]; then
+  exit 0
+fi
 
 # The price and stock events of the seeds are acked without reindexing, so the search index is complete (prices and
 # availability) only after this step.

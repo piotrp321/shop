@@ -38,8 +38,8 @@ final readonly class StockLoader
     public const int WINDOW_DAYS = 90;
     /** Of every 100 variants without orders in the window, this many have no stock. */
     public const int EMPTY_PERCENT = 8;
-    /** An order of the generator (alias `o`): its number index, the number less the first number, is below the orders of the profile. */
-    private const string GENERATED = 'CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders';
+    /** An order of the generator (alias `o`): its number index, the number less the first number, is from 0 to below the orders of the profile. */
+    private const string GENERATED = '(CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' >= 0 AND CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders)';
 
     public function __construct(
         private Connection $connection,

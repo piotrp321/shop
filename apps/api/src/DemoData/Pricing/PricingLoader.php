@@ -36,7 +36,7 @@ final readonly class PricingLoader
 
     /**
      * Writes the prices of the parts `worker`, `worker + workers`, … of the products (the parts of the products step),
-     * each in a transaction of its own. Needs the products of the parts. Every process plans the promotions itself,
+     * each in a transaction of its own. Needs the products of the parts (only the first part of the process is checked). Every process plans the promotions itself,
      * since a price never changes inside a promotion of its variant.
      *
      * @param \Closure(int, int, int): void|null $progress called after each part with the part, its variants and its history entries
@@ -53,7 +53,7 @@ final readonly class PricingLoader
         $totals = ['parts' => 0, 'variants' => 0, 'entries' => 0];
 
         for ($part = $worker; $part < $context->productParts(); $part += $workers) {
-            [$variants, $entries] = $this->connection->transactional(fn (): array => $this->loadPart($products, $prices, $byVariant, $part));
+            [$variants, $entries] = $this->connection->transactional(fn (): array => $this->loadPart($products, $prices, $byVariant, $part, $part === $worker));
             ++$totals['parts'];
             $totals['variants'] += $variants;
             $totals['entries'] += $entries;
@@ -104,7 +104,7 @@ final readonly class PricingLoader
 
     private function products(RunContext $context): ProductGenerator
     {
-        return new ProductGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
+        return new ProductGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize, withContent: false);
     }
 
     /**
@@ -112,12 +112,14 @@ final readonly class PricingLoader
      *
      * @return array{int, int} the variants and the history entries written
      */
-    private function loadPart(ProductGenerator $products, PriceGenerator $prices, array $byVariant, int $part): array
+    private function loadPart(ProductGenerator $products, PriceGenerator $prices, array $byVariant, int $part, bool $checkVariants): array
     {
         $this->copy->relaxDurability();
 
         $specs = iterator_to_array($products->part($part), false);
-        $this->assertVariantsExist($specs, $part);
+        if ($checkVariants) {
+            $this->assertVariantsExist($specs, $part);
+        }
 
         $timelines = [];
         foreach ($specs as $spec) {
@@ -141,6 +143,9 @@ final readonly class PricingLoader
     }
 
     /**
+     * Guards against a skipped products step: the first part of a process is enough, the products step writes the
+     * parts the same way.
+     *
      * @param list<ProductSpec> $specs
      */
     private function assertVariantsExist(array $specs, int $part): void

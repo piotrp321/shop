@@ -23,7 +23,9 @@ use App\DemoData\Random\Prng;
  * The brand, the long description and the parameters (docs/features/product-data/spec.md, "Dane demo") come from a
  * stream of their own (`catalog-content`, the same part): they never move a draw of the stream of the part, so the
  * ids, slugs, names, short descriptions, variants and prices of a profile are the ones the generator gave before they
- * existed. The brand is the one the name already carries.
+ * existed. The brand is the one the name already carries. A generator made without content (`withContent: false`, the steps
+ * that never read the text: prices, promotions, orders) skips the two content draws and leaves the description empty and
+ * the parameters an empty list; nothing else changes, because no other field is drawn from that stream.
  */
 final class ProductGenerator
 {
@@ -51,6 +53,7 @@ final class ProductGenerator
         private readonly \DateTimeImmutable $anchor,
         private readonly int $total,
         private readonly int $partSize,
+        private readonly bool $withContent = true,
     ) {
         $this->types = $dictionaries->types();
         $weights = array_map(static fn (ProductType $type): int => $type->weight, $this->types);
@@ -126,8 +129,8 @@ final class ProductGenerator
             Slug::slugify($name).'-'.($index + 1),
             $shortDescription,
             $brand,
-            $this->description($type, $department, $content),
-            $this->parameters($type, $content),
+            $this->withContent ? $this->description($type, $department, $content) : '',
+            $this->withContent ? $this->parameters($type, $content) : [],
             CategoryTree::leafId($this->namespace, $type->leaf),
             $additional,
             $type->taxClass->value,

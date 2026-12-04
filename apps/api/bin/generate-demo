@@ -14,12 +14,16 @@
 # first, naming the empty ones (never a value); with them, it asks the photos step what it needs (`demo-data:photos --preflight`:
 # the manifest, the archive in the bucket) before anything is deleted.
 #
-# The steps, in order: a check of the options (nothing is changed), bin/seed-demo (reset and the seed catalog), the
-# order number sequence (moved past the whole range of the generator's orders at once, so an order placed in the shop during
-# or after the run never gets a number of the generator), the staff and customer accounts in Keycloak (the administrator of
-# the stack from the environment; they read no data, so they run in the background until the end of the script), the
-# categories of the tail, the parts of the products (one process per part group, run in parallel, each awaited), the photos
-# in the background (they only fill the images of the products, which no step before ANALYZE reads), the parts of the prices
+# The steps, in order: a check of the options (nothing is changed), the order number sequence (moved past the whole range of
+# the generator's orders at once, before the reset, which leaves it where it is: an order placed in the shop during or after the
+# run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
+# own tail: the index, the cut of the sitemap, the caches and the backfill are done by the end of this script, and the
+# originals in the bucket stay), the staff and customer accounts in Keycloak (the administrator of the stack from the
+# environment; they read no data, so they run in the background until the end of the script) and the files of the photos into
+# the bucket of the originals (also in the background, awaited before ANALYZE: the products already carry the keys of the
+# files, which they take from fixtures/images or the manifest of the photo pool, so the upload reads and writes no table; it
+# starts after the seed; a bucket that holds every file of the manifest already needs no archive), the categories of the tail,
+# the parts of the products with their photos (one process per part group, run in parallel, each awaited), the parts of the prices
 # (like the products), the promotions and discount codes, the parts of the orders (like the prices), then two chains side by
 # side: the read models of the orders (ordering:read-models:rebuild, which reads only the orders) in the background, and the
 # stock after the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
@@ -253,12 +257,13 @@ if [ "$profile" != "small" ]; then
   "$console" demo-data:photos $common --preflight
 fi
 
-"$seed_demo"
-
-# The number sequence goes past the whole range of the generator's orders at once (the shop may take an order while the
-# script runs; the generator writes its numbers explicitly).
+# The number sequence goes past the whole range of the generator's orders at once, before the reset (which leaves the sequence
+# where it is): the shop may take an order while the script runs, and the generator writes its numbers explicitly. The command
+# only raises the sequence, never lowers it.
 # shellcheck disable=SC2086
 "$console" demo-data:order-numbers $common
+
+"$seed_demo" --generator
 
 # The accounts in Keycloak, with its administrator from the environment (DEMO_DATA_KEYCLOAK_URL, KC_BOOTSTRAP_ADMIN_PASSWORD):
 # they read no data of the shop and the orders refer to them by ids computed from the seed, so they run beside the other
@@ -266,17 +271,18 @@ fi
 # shellcheck disable=SC2086
 start_background accounts "$console" demo-data:accounts $common
 
+# The files of the photos go into the bucket of the originals beside the products: the products carry the keys of the files
+# already (computed from fixtures/images or the manifest), so the upload touches no table and no step waits for it. It starts
+# after the seed and is awaited before ANALYZE and the reindex; files already in the bucket are kept (the reset leaves the
+# originals), and when all are there the archive is not downloaded.
+# shellcheck disable=SC2086
+start_background photos "$console" demo-data:photos $common
+
 # shellcheck disable=SC2086
 "$console" demo-data:categories $common
 check_background || exit "$?"
 
 run_parts demo-data:products || exit "$?"
-
-# The photos only fill the images of the products (catalog_product.images), which the prices, the promotions, the orders and the
-# stock never read; the statistics (ANALYZE) and the search index do, so they run beside those steps and are awaited before ANALYZE.
-# shellcheck disable=SC2086
-start_background photos "$console" demo-data:photos $common
-check_background || exit "$?"
 
 run_parts demo-data:prices || exit "$?"
 
@@ -291,8 +297,8 @@ run_parts demo-data:orders || exit "$?"
 # batches, so the memory of a long rebuild would grow until the limit.
 start_background rebuild "$console" ordering:read-models:rebuild --no-debug
 
-# The stock after the orders (one pass of SQL), then the statistics of the filled tables (after the photos, which rewrite
-# catalog_product).
+# The stock after the orders (one pass of SQL), then the statistics of the filled tables (the photos are awaited first, so the
+# script ends with every file in the bucket).
 # shellcheck disable=SC2086
 "$console" demo-data:stock $common
 check_background || exit "$?"

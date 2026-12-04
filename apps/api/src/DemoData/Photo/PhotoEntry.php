@@ -24,4 +24,12 @@ final readonly class PhotoEntry
         public string $license,
     ) {
     }
+
+    /**
+     * The key of the file in the bucket of the originals, from the sum and the extension of the name.
+     */
+    public function key(): string
+    {
+        return ImageKeys::forFile($this->sha256, $this->file);
+    }
 }
