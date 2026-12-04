@@ -343,8 +343,8 @@ class BudgetRuleTest(unittest.TestCase):
         def big_init(copy):
             spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "9Gi"}, "limits": {"memory": "9Gi"}}}]
-        # Two replicas of store in prod, so the pod of 9 GiB counts twice.
-        self.assertCaught(big_init, "store 18.00 GiB")
+        # Four replicas of store in prod, so the pod of 9 GiB counts four times.
+        self.assertCaught(big_init, "store 36.00 GiB")
 
     def test_a_native_sidecar_counts_with_the_containers(self):
         """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
