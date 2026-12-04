@@ -370,8 +370,12 @@ services:
   varnish:
     image: varnish:9.1.0
     depends_on:
-      # The backend host `api` is resolved when the VCL is loaded, so Varnish restarts when the api is recreated.
+      # The backend hosts `api` and `garage` are resolved when the VCL is loaded, so Varnish restarts when either is
+      # recreated.
       api:
+        condition: service_started
+        restart: true
+      garage:
         condition: service_started
         restart: true
     env_file:

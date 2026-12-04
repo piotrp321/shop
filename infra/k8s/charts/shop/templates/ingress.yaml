@@ -8,7 +8,7 @@ refuses a body over the limit with 413. It buffers the response too (E4), so it 
 the host `api` (1 MiB) and `/api/` of the store (the routes of the BFF, 1 MiB), never on the pages and the RSC
 responses of the store, which are streamed. The cart, the checkout, the login and the JS chunks go to `store-checkout`
 (docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The photo upload has its own ingress with the larger limit: the path is
-`Exact`, so a longer path, another case and a different prefix get the limit of the host. Every ingress has the middlewares
+`Exact`, so a longer path, another case and a different prefix get the limit of the host. The sitemap (`/sitemap.xml`, `/sitemaps/`) goes to Varnish, which serves the files from Garage without the store. Every ingress has the middlewares
 of the policy of every host (allow list, HSTS, noindex): a path with its own ingress is not a way around them.
 */ -}}
 {{- $middlewares := list }}
@@ -17,6 +17,8 @@ of the policy of every host (allow list, HSTS, noindex): a path with its own ing
 {{- if .Values.noindex }}{{- $middlewares = append $middlewares (printf "%s-noindex@kubernetescrd" .Release.Namespace) }}{{- end }}
 {{- $hosts := list
   (dict "name" "store" "sub" "" "service" "store" "port" 3000 "paths" (list "/"))
+  (dict "name" "store-sitemap" "sub" "" "service" "varnish" "port" 80 "paths" (list "/sitemaps/"))
+  (dict "name" "store-sitemap-index" "sub" "" "service" "varnish" "port" 80 "paths" (list "/sitemap.xml") "pathType" "Exact")
   (dict "name" "store-api" "sub" "" "service" "store" "port" 3000 "paths" (list "/api/") "buffering" "buffering")
   (dict "name" "store-checkout" "sub" "" "service" "store-checkout" "port" 3000 "paths" (list "/cart" "/checkout" "/auth" "/_next/static"))
   (dict "name" "store-checkout-api" "sub" "" "service" "store-checkout" "port" 3000 "paths" (list "/api/cart" "/api/checkout" "/api/site") "buffering" "buffering")

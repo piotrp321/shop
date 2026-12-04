@@ -1,0 +1,52 @@
+varnishtest "After the soft purge of the sitemap the previous file is served while Garage fails, the new one once it answers"
+
+server s2 -listen 127.0.0.1:3902 {
+	rxreq
+	expect req.url == "/sitemap.xml"
+	txresp -gzipbody "<sitemapindex>old</sitemapindex>"
+	# The background fetch after the purge: Garage fails, the stale copy stays.
+	rxreq
+	txresp -status 503 -body "down"
+	# Varnish drops the connection of an abandoned fetch.
+	accept
+	# The next background fetch: Garage answers with the new file.
+	rxreq
+	txresp -gzipbody "<sitemapindex>new</sitemapindex>"
+} -start
+
+setenv VARNISH_PURGE_SECRET "s3cret"
+varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+
+client c1 {
+	txreq -url "/sitemap.xml" -hdr "Accept-Encoding: gzip"
+	rxresp
+	gunzip
+	expect resp.body == "<sitemapindex>old</sitemapindex>"
+
+	txreq -req PURGE -url "/" -hdr "X-Purge-Token: s3cret" -hdr "xkey-purge: sitemap"
+	rxresp
+	expect resp.status == 200
+	expect resp.reason == "Purged 1"
+
+	# Garage fails: the previous file, not a 503.
+	txreq -url "/sitemap.xml"
+	rxresp
+	expect resp.status == 200
+	expect resp.body == "<sitemapindex>old</sitemapindex>"
+	delay 0.5
+
+	# Still the previous file; this request starts the next background fetch.
+	txreq -url "/sitemap.xml"
+	rxresp
+	expect resp.status == 200
+	expect resp.body == "<sitemapindex>old</sitemapindex>"
+	delay 0.5
+
+	# Garage answered: the new file.
+	txreq -url "/sitemap.xml"
+	rxresp
+	expect resp.status == 200
+	expect resp.body == "<sitemapindex>new</sitemapindex>"
+} -run
+
+varnish v1 -expect backend_req == 3

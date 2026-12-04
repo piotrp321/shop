@@ -13,5 +13,11 @@ rpc_public_addr = "garage:3901"
 s3_region = "garage"
 api_bind_addr = "0.0.0.0:3900"
 
+# Public reads of the sitemap bucket for Varnish (docs/features/seo/spec.md): the bucket is the Host header
+# (`sitemaps`), only buckets with the website access allowed are served.
+[s3_web]
+bind_addr = "0.0.0.0:3902"
+root_domain = ".web.garage"
+
 [admin]
 api_bind_addr = "0.0.0.0:3903"

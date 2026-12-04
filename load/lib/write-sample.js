@@ -5,6 +5,8 @@
 // the query at every price it may get has its total in the window. The reads are bounded by WRITE_DISCOVER_PRODUCTS, not by the
 // size of the catalog.
 import { getJson } from './admin.js';
+import { text } from './env.js';
+import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
 import { findSync } from './variant-query.js';
 import { RESULT_WINDOW, allowedPrices, chooseSample, ineligibility } from './write-state.js';
 
@@ -73,9 +75,12 @@ function candidatesOf(products, skipped) {
 
 // Published products from random chunks of the sitemap, up to `limit`.
 function sitemapProducts(limit) {
+  // The sitemap is read from the store (SITEMAP_URL, with the Host header SITEMAP_HOST when it is not empty), not from the API.
+  const base = text('SITEMAP_URL').replace(/\/+$/, '');
+  const host = text('SITEMAP_HOST', '');
   const slugs = [];
-  for (const chunk of shuffled(getJson('/api/v1/sitemap/product-chunks').chunks)) {
-    slugs.push(...shuffled(getJson(`/api/v1/sitemap/products?chunk=${encodeURIComponent(chunk.key)}`).items.map((item) => item.slug)));
+  for (const key of shuffled(sitemapChunkKeys(base, host))) {
+    slugs.push(...shuffled(sitemapChunkSlugs(base, host, key)));
     if (slugs.length >= limit) {
       break;
     }

@@ -9,7 +9,6 @@
 //   PANEL_RATE (5)               requests of the mix per second (the open model, as the users of the panel come); 0: no panel
 //   PANEL_SECONDS (300)          the length of the run
 //   PANEL_WORST_VUS (0)          threads that repeat the heaviest classes of the mix without a pause (P4: 8)
-//   BOUNDARIES_EVERY (0)         seconds between two reads of the boundaries of the sitemap (the shell cuts them again at the same pace)
 //   SHOP_LISTING_RATE (0)        cold listings of the shop per second (the addresses of baseline.py urls in SHOP_URLS)
 //   SHOP_CART_RATE (0)           carts of the shop per second: create, add, read, change (W5)
 //   SHOP_URLS                    the file of baseline.py urls, with SHOP_LISTING_RATE
@@ -32,7 +31,6 @@ const keycloak = text('KEYCLOAK_URL').replace(/\/+$/, '');
 const rate = number('PANEL_RATE', 5);
 const seconds = number('PANEL_SECONDS', 300);
 const worstVus = number('PANEL_WORST_VUS', 0);
-const boundariesEvery = number('BOUNDARIES_EVERY', 0);
 const listingRate = number('SHOP_LISTING_RATE', 0);
 const cartRate = number('SHOP_CART_RATE', 0);
 const offset = number('SHOP_URL_OFFSET', 0);
@@ -64,7 +62,7 @@ function weighted(pairs) {
 }
 
 const thresholds = {};
-reportOn(thresholds, [...classNames, ...SHOP_CLASSES, 'boundaries'].map((name) => `class:${name}`));
+reportOn(thresholds, [...classNames, ...SHOP_CLASSES].map((name) => `class:${name}`));
 reportOn(thresholds, ['scenario:panel', 'scenario:shop_listing', 'scenario:shop_cart', 'scenario:worst', 'kind:panel', 'kind:shop']);
 thresholds['dropped_iterations'] = [];
 thresholds['dropped_iterations{scenario:panel}'] = [];
@@ -78,9 +76,6 @@ if (rate > 0) {
 }
 if (worstVus > 0 && worstClasses.length > 0) {
   scenarios.worst = { executor: 'constant-vus', vus: worstVus, duration: `${seconds}s`, exec: 'worstRequest' };
-}
-if (boundariesEvery > 0) {
-  scenarios.boundaries = { executor: 'constant-arrival-rate', rate: 1, timeUnit: `${boundariesEvery}s`, duration: `${seconds}s`, preAllocatedVUs: 2, maxVUs: 4, exec: 'boundaries' };
 }
 if (listingRate > 0) {
   scenarios.shop_listing = { ...open_('constant-arrival-rate'), rate: listingRate, exec: 'shopListing' };
@@ -159,13 +154,6 @@ export function worstRequest() {
   panelGet(cls, pick(mix.classes[cls]));
 }
 
-export function boundaries() {
-  const tags = { class: 'boundaries', kind: 'panel' };
-  const res = http.get(`${apiUrl}/api/v1/sitemap/product-chunks`, { headers: { 'CF-Connecting-IP': nextIp(21) }, tags: { ...tags, name: 'boundaries' }, timeout: '120s' });
-  record(res, tags);
-  check(res, { 'boundaries answers 200': (r) => r.status === 200 }, tags);
-}
-
 function shopGet(cls, path, ip) {
   const tags = { class: cls, kind: 'shop' };
   const res = http.get(apiUrl + path, { headers: { 'CF-Connecting-IP': ip }, tags: { ...tags, name: cls }, timeout: '60s' });
@@ -208,14 +196,13 @@ export function shopCart(data) {
 }
 
 export function handleSummary(summary) {
-  const classes = Object.fromEntries([...classNames, ...SHOP_CLASSES, 'boundaries'].map((name) => [name, figures(summary, `class:${name}`, seconds)]).filter(([, f]) => f.requests > 0));
+  const classes = Object.fromEntries([...classNames, ...SHOP_CLASSES].map((name) => [name, figures(summary, `class:${name}`, seconds)]).filter(([, f]) => f.requests > 0));
   const result = {
     panel_rate: rate,
     seconds,
     worst_vus: worstVus,
     shop_listing_rate: listingRate,
     shop_cart_rate: cartRate,
-    boundaries_every: boundariesEvery,
     mix_generated_at: mix.generated_at,
     panel: figures(summary, 'scenario:panel', seconds),
     worst: worstVus > 0 ? figures(summary, 'scenario:worst', seconds) : null,

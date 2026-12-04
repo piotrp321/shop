@@ -105,6 +105,18 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(['tags' => ['catalog']], json_decode($requests[1]['body'], true));
     }
 
+    public function testTheSitemapIsPurgedInVarnishOnlyByItsTag(): void
+    {
+        $this->double = HttpDouble::start();
+        $cache = $this->cache($this->double->url, $this->double->url);
+
+        $cache->purgeSitemap();
+
+        $requests = $this->double->requests();
+        self::assertSame(['varnish'], array_column($requests, 'side'));
+        self::assertSame('sitemap', $requests[0]['headers']['xkey-purge']);
+    }
+
     public function testAFailedPurgeIsAnExceptionAndStopsTheRevalidation(): void
     {
         $double = $this->double = HttpDouble::start(['varnish' => ['statuses' => [403]]]);

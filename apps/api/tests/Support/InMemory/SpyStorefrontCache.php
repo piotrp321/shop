@@ -37,6 +37,11 @@ final class SpyStorefrontCache implements StorefrontCache
         $this->record('revalidateAll');
     }
 
+    public function purgeSitemap(): void
+    {
+        $this->record('purgeSitemap');
+    }
+
     private function record(string $call): void
     {
         $this->calls[] = $call;

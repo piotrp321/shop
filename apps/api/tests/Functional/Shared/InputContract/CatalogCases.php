@@ -7,7 +7,6 @@ namespace App\Tests\Functional\Shared\InputContract;
 use App\Catalog\Application\Query\BackofficeProduct;
 use App\Catalog\Application\Query\ProductCursor;
 use App\Catalog\Application\Query\ProductSort;
-use App\Catalog\Application\Query\SitemapChunkKey;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -30,7 +29,6 @@ final class CatalogCases
         yield from self::backofficeProducts();
 
         yield ValidatorRows::ofAnotherKind('GET /api/v1/categories/redirect', null, 'categoryRedirect', 'path', 'path={path}', 'Adres kategorii to od 1 do 4 slugów rozdzielonych ukośnikiem.');
-        yield ValidatorRows::ofAnotherKind('GET /api/v1/sitemap/products', null, InputContractFixtures::NONE, 'chunk', 'chunk='.SitemapChunkKey::between(null, null)->encode(), 'Klucz porcji jest niepoprawny.');
         yield ValidatorRows::ofAnotherKind('GET /api/v1/admin/categories', InputCase::STAFF, InputContractFixtures::NONE, 'withCounts', 'withCounts=true', 'Parametr withCounts przyjmuje tylko wartość true.');
         yield ValidatorRows::ofAnotherKind('DELETE /api/v1/admin/categories/{id}', InputCase::STAFF, 'category', 'version', 'version=1', 'Wersja musi być dodatnią liczbą całkowitą.');
     }

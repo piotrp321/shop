@@ -226,12 +226,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 ## Mapa strony i `robots.txt`
 
-- Trasy, treść i odpowiedzi mapy strony oraz reguły `robots.txt` (także dlaczego to własne route handlery i dlaczego
-  `app/robots.ts` jest dynamiczny): `docs/features/seo/spec.md`.
-- Sklep nie dekoduje klucza segmentu `[file]` (`<klucz>.xml`), API go sprawdza.
-- Sklep nigdy nie wysyła pustej ani częściowej mapy zamiast błędu.
-- Bez data cache Next.js: trasy mają `export const dynamic = "force-dynamic"`, a każdy odczyt API `cache: "no-store"`.
-  `STORE_URL` i `API_CATALOG_URL` są czytane przy żądaniu, a brak którejkolwiek to błąd konfiguracji (wyjątek, 500).
+- Trasy i działanie mapy strony oraz reguły `robots.txt` (także dlaczego `app/robots.ts` jest dynamiczny):
+  `docs/features/seo/spec.md`.
+- Mapę strony generuje API do bucketu, a serwuje Varnish; sklep jej nie buduje. Trasy mapy w sklepie tylko podają
+  plik z Varnisha (`API_CATALOG_URL`) tam, gdzie nie ma ingressu (compose, E2E): bez data cache Next.js
+  (`force-dynamic`, `cache: "no-store"`), brak pliku to 404, a błąd Varnisha 503, nigdy pusta mapa.
 - `robots.txt` nie blokuje stron z `noindex, follow`, żeby robot widział ich dyrektywę. Reguły są takie same w każdym
   środowisku.
 - Nowa trasa mapy albo `robots.txt` musi być dynamiczna; build produkcyjny pilnuje tego `check-dynamic-routes`
