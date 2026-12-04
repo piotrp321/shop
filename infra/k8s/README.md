@@ -24,10 +24,10 @@ Aplikacje Argo CD, Jobów, fale i reszta mechanizmu: `docs/features/deploy/spec.
    serwera to root albo konto z `sudo` bez hasła (`sudo -n`).
 3. **agent** – ustawia domenę w `infra/k8s/environments/prod/values.yaml` (`global.domain`) i nadawcę poczty (`mailer.from`,
    `keycloak.mailFrom`, jeśli ma być inny niż domyślny `zamowienia@`/`konto@<domena>`), PR do `main`; merge robi
-   **użytkownik**. Wdrożenie (`deploy.yml`) startuje tylko na życzenie użytkownika (sekcja 7), nie po merge'u. Po
+   **użytkownik**. Wdrożenie (`deploy.yml`) startuje tylko na żądanie (sekcja 7), nie po merge'u. Po
    merge'u **zgoda użytkownika** i `gh workflow run deploy.yml --ref main`; na tym etapie workflow
-   buduje i testuje obrazy, a job `deploy` czeka na zatwierdzenie w środowisku `production` (1.3); bez sekretu `DEPLOY_KEY`
-   tego środowiska kończy się po nim z ostrzeżeniem (nic nie publikuje).
+   buduje i testuje obrazy, a job `deploy` działa w środowisku `production` (1.3); bez sekretu `DEPLOY_KEY`
+   tego środowiska kończy się z ostrzeżeniem (nic nie publikuje).
 
 ## 1. GitHub: obrazy, ruleset, środowiska `production` i `sentry`, deploy key
 
@@ -46,12 +46,11 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
 3. Środowisko `production` i deploy key z prawem zapisu. Job `deploy` workflowu (jedyny, który używa `DEPLOY_KEY`) działa
    w środowisku `production`, a każdy sekret Actions poza `GITHUB_TOKEN` leży wyłącznie w środowisku, które przyjmuje tylko
-   gałąź `main` (workflow z gałęzi zadania nie dostaje wtedy ani sekretu, ani zatwierdzenia). Środowisko trzeba skonfigurować
+   gałąź `main` (workflow z gałęzi zadania nie dostaje wtedy sekretu). Środowisko trzeba skonfigurować
    **przed pierwszym przebiegiem** workflowu z `environment: production`: GitHub zakłada brakujące środowisko sam i bez żadnych
    zabezpieczeń. Settings → Environments → New environment `production`:
-   - **Required reviewers**: użytkownik (zatwierdza wdrożenie; agenci tego nie mogą, bo ich token nie ma
-     Deployments: write). **Prevent self-review** wyłączone: użytkownik uruchamia wdrożenie i sam je zatwierdza, a przy
-     włączonej opcji nikt nie mógłby go zatwierdzić.
+   - **Required reviewers**: brak. Tryb nocny wdraża bez użytkownika (`docs/features/night-mode/spec.md`); kiedy wdrażać,
+     pilnuje zasada w `CLAUDE.md`, nie GitHub (`docs/adr/agent-security.md`).
    - **Deployment branches and tags** → Selected branches and tags → reguła `main` (nazwa gałęzi, bez wzorców i tagów).
    - **Environment secrets**: `DEPLOY_KEY` (poniżej). Sekret repozytorium o tej nazwie nie może istnieć: sekrety repozytorium
      są widoczne w każdym workflowu, także z gałęzi zadania.
@@ -289,14 +288,13 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 
 ## 7. Eksploatacja
 
-- **Nowa wersja**: merge PR do `main` niczego nie wdraża. Wdrożenie startuje tylko na życzenie: **zgoda użytkownika**, potem
+- **Nowa wersja**: merge PR do `main` niczego nie wdraża. Wdrożenie startuje tylko na żądanie: **zgoda użytkownika** albo tryb
+  nocny (`docs/features/night-mode/spec.md`), potem
   `gh workflow run deploy.yml --ref main` (obrazy, smoke test i `make -C infra/k8s check`, publikacja snapshotu; postęp: `gh run list --workflow deploy.yml`,
   `gh run watch`), a Argo CD synchronizuje klaster. Przebieg zaczyna od joba `ci-verified`: commit `main` bez potwierdzenia
-  pełnego CI kończy go błędem przed budową obrazów; wtedy najpierw `gh workflow run ci.yml --ref main`, a po zielonym wyniku ponownie wdrożenie. Job `deploy` czeka na zatwierdzenie w środowisku `production`: **użytkownik**
-  zatwierdza je na stronie przebiegu (Review deployments), z powiadomienia albo w aplikacji mobilnej GitHuba; agent tego nie robi.
-  Wdraża się bieżący commit `main`; przebieg czekający na zatwierdzenie zajmuje grupę `concurrency` dla `main`, więc nowsze
-  przebiegi czekają za nim (najwyżej jeden, najnowszy: trzecie uruchomienie zastępuje drugie). Odrzucenie starszego
-  (Reject) przepuszcza najnowszy, który wdraża bieżący commit `main`, a przebieg niezatwierdzony w ciągu 30 dni wygasa. Błąd renderu albo migracji zatrzymuje wdrożenie, a poprzednia wersja działa dalej
+  pełnego CI kończy go błędem przed budową obrazów; wtedy najpierw `gh workflow run ci.yml --ref main`, a po zielonym wyniku ponownie wdrożenie. Job `deploy` działa w środowisku `production` bez zatwierdzenia.
+  Wdraża się bieżący commit `main`; trwający przebieg zajmuje grupę `concurrency` dla `main`, więc nowsze przebiegi czekają
+  za nim (najwyżej jeden, najnowszy: trzecie uruchomienie zastępuje drugie). Błąd renderu albo migracji zatrzymuje wdrożenie, a poprzednia wersja działa dalej
   (aplikacja `Degraded`). Uruchomienie na innej gałęzi (`--ref <gałąź>`) to tylko próba: smoke test, nic nie jest
   wypychane i `deploy` się nie przesuwa.
 - **Cofnięcie wersji**: revert na `main` i nowe uruchomienie wdrożenia. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`);

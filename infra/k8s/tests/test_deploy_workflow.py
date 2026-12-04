@@ -1,7 +1,7 @@
 """The deployment workflow (.github/workflows/deploy.yml, read as JSON from scripts/render.sh): who pushes images, who
-moves the branch `deploy` and when (only a dispatch on main, started on the user's request). Each test names a property of docs/features/deploy/spec.md ("Wdrożenie nowej
+moves the branch `deploy` and when (only a dispatch on main, started on a request of the user or of the night mode). Each test names a property of docs/features/deploy/spec.md ("Wdrożenie nowej
 wersji", D4) that a careless edit of the workflow would break without any other check noticing. The last classes read every
-workflow of the repository: the deployment waits in the environment `production`, and no secret of Actions other than
+workflow of the repository: the deployment runs in the environment `production`, and no secret of Actions other than
 GITHUB_TOKEN is used outside a job whose environment only admits main (docs/features/agent-security/spec.md, R5)."""
 
 import copy
@@ -257,14 +257,14 @@ class Permissions(unittest.TestCase):
 
 
 class Production(unittest.TestCase):
-    """The job that holds DEPLOY_KEY waits for the user in the environment `production` (R5)."""
+    """The job that holds DEPLOY_KEY runs in the environment `production`, which admits main only (R5)."""
 
     def test_the_deploy_job_runs_in_the_environment_production(self):
         self.assertEqual("production", environment_name(jobs["deploy"]))
 
     def test_only_the_deploy_job_has_the_environment_production(self):
-        # An environment asks for the approval of the user: one approval per deployment, at the one job that publishes.
-        # Another job may have an environment, but only one that admits main without an approval (not `production`).
+        # The environment production holds the deploy key: only the one job that publishes uses it. Another job may have
+        # an environment, but only another one that admits main (not `production`).
         self.assertEqual([], misplaced_environments(workflow))
 
     def test_another_job_with_the_environment_production_is_refused(self):
@@ -278,11 +278,11 @@ class Production(unittest.TestCase):
 
 
 def misplaced_environments(copied):
-    """The jobs other than `deploy` whose environment asks for an approval or is not one that admits only main."""
+    """The jobs other than `deploy` whose environment is an exclusive one or is not one that admits only main."""
     return [
         name for name, job in copied["jobs"].items()
         if name != "deploy" and "environment" in job
-        and (environment_name(job) in APPROVAL_ENVIRONMENTS or environment_name(job) not in MAIN_ONLY_ENVIRONMENTS)
+        and (environment_name(job) in EXCLUSIVE_ENVIRONMENTS or environment_name(job) not in MAIN_ONLY_ENVIRONMENTS)
     ]
 
 
@@ -290,11 +290,10 @@ def misplaced_environments(copied):
 # them). The test cannot see the settings of GitHub: this list is what the runbook promises, so a new entry needs a new
 # line of the runbook. The environment may be given as a name or as a mapping with a literal name.
 MAIN_ONLY_ENVIRONMENTS = ("production", "sentry")
-# Those of them that wait for the approval of the user, each with the one job of the repository that may use it. An approval
-# is read as "deploy": another job in the same environment would get the same secret (the deploy key) for one click on a
-# request that looks the same.
-APPROVAL_JOBS = {"production": ("deploy.yml", "deploy")}
-APPROVAL_ENVIRONMENTS = tuple(APPROVAL_JOBS)
+# Those of them that belong to one job of the repository each: another job in the same environment would get the same
+# secret (the deploy key) and could move the branch `deploy` with steps nobody reviewed as a deployment.
+EXCLUSIVE_JOBS = {"production": ("deploy.yml", "deploy")}
+EXCLUSIVE_ENVIRONMENTS = tuple(EXCLUSIVE_JOBS)
 # A workflow expression is case-insensitive and allows spaces around the dot: `SECRETS .X`, `secrets . X`, `secrets['X']`,
 # `toJSON(secrets)` and `format('{0}', secrets.X)` all read a secret. The context is the word `secrets` that is not a property
 # of another object (`steps.a.outputs.secrets`) nor part of a longer name. Only the dotted GITHUB_TOKEN is exempt.
@@ -489,7 +488,7 @@ class SecretsOnlyInMainOnlyEnvironments(unittest.TestCase):
 
 def environment_problems(workflows):
     """The jobs of all workflows ({file name: parsed workflow}) whose environment is not a known literal name, or is one
-    that waits for an approval in another job than the one of APPROVAL_JOBS."""
+    that is exclusive to another job (EXCLUSIVE_JOBS)."""
     found = []
     for file, parsed in sorted(workflows.items()):
         jobs_of = parsed.get("jobs") if isinstance(parsed.get("jobs"), dict) else {}
@@ -499,15 +498,14 @@ def environment_problems(workflows):
             environment = environment_name(job)
             if not isinstance(environment, str) or environment not in MAIN_ONLY_ENVIRONMENTS:
                 found.append(f"{file}: {name}: the environment {environment!r} is not one of {MAIN_ONLY_ENVIRONMENTS}")
-            elif environment in APPROVAL_JOBS and (file, name) != APPROVAL_JOBS[environment]:
-                found.append(f"{file}: {name}: the environment {environment} belongs to the job {APPROVAL_JOBS[environment][1]} of {APPROVAL_JOBS[environment][0]} only")
+            elif environment in EXCLUSIVE_JOBS and (file, name) != EXCLUSIVE_JOBS[environment]:
+                found.append(f"{file}: {name}: the environment {environment} belongs to the job {EXCLUSIVE_JOBS[environment][1]} of {EXCLUSIVE_JOBS[environment][0]} only")
     return found
 
 
-class ApprovalEnvironments(unittest.TestCase):
-    """An environment that waits for the user is used by one job of the whole repository, so an approval always releases
-    the same, reviewed steps: a new workflow cannot ask for the same approval and get the deploy key
-    (docs/features/agent-security/spec.md, R5)."""
+class ExclusiveEnvironments(unittest.TestCase):
+    """An exclusive environment is used by one job of the whole repository, so its secret always serves the same, reviewed
+    steps: a new workflow cannot take the environment and get the deploy key (docs/features/agent-security/spec.md, R5)."""
 
     def setUp(self):
         self.workflows = {path.name[: -len(".json")]: json.loads(path.read_text()) for path in sorted((RENDER / "workflows").glob("*.json"))}
@@ -521,15 +519,15 @@ class ApprovalEnvironments(unittest.TestCase):
         self.assertIn("deploy.yml", self.workflows)
         self.assertEqual([], environment_problems(self.workflows))
 
-    def test_the_ways_of_borrowing_an_approval_environment_are_refused(self):
+    def test_the_ways_of_borrowing_an_exclusive_environment_are_refused(self):
         key = {"run": "true", "env": {"KEY": "${{ secrets.DEPLOY_KEY }}"}}
-        for environment in APPROVAL_JOBS:
+        for environment in EXCLUSIVE_JOBS:
             for form in (environment, {"name": environment}, {"name": environment, "url": "https://x"}):
                 borrowed = {"runs-on": "ubuntu-latest", "environment": form, "steps": [key]}
                 copies = {
                     "a new workflow": lambda w, job=borrowed: w.update({"x.yml": {"name": "Other", "on": {"workflow_dispatch": {}}, "jobs": {"deploy": job}}}),
                     "a job with the same name in another workflow": lambda w, job=borrowed: w["ci.yml"]["jobs"].update(merge=job, deploy=job),
-                    "another job of the same workflow": lambda w, job=borrowed, file=APPROVAL_JOBS[environment][0]: w[file]["jobs"].update(other=job),
+                    "another job of the same workflow": lambda w, job=borrowed, file=EXCLUSIVE_JOBS[environment][0]: w[file]["jobs"].update(other=job),
                 }
                 for weakened, change in copies.items():
                     with self.subTest(environment=environment, form=form, weakened=weakened):
