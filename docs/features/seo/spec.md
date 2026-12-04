@@ -196,7 +196,13 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
   100 KB każdy; robot czytający całą mapę może wypchnąć część katalogu z cache.
 - Produkty demo mają `id` UUIDv5 (losowe), produkty z panelu UUIDv7. Nowy produkt z panelu w katalogu demo trafia do
   środka zakresu i przesuwa późniejsze granice (nowe adresy porcji); poprzednie pliki porcji zostają 3 h (D9).
-- Porcja z wieloma szkicami ma mniej niż 10 000 adresów.
+- Porcja z wieloma szkicami ma mniej niż 10 000 adresów; porcja samych szkiców to pusty `urlset` w indeksie (adresy porcji zostają stałe).
+- Po pierwszym wdrożeniu albo odtworzeniu klastra bucket jest pusty: `/sitemap.xml` daje 404 do najbliższego przebiegu
+  CronJoba (minuta 20 każdej godziny); wcześniej można uruchomić Job z CronJoba `sitemap-generate`.
+- Purge po przebiegu usuwa pliki z Varnisha (nie oznacza ich jako stare), więc grace 24 h chroni tylko przed awarią
+  Garage między przebiegami, nie tuż po purge.
+- Transakcja kursora trwa cały przebieg (także zapisy do Garage) i przez ten czas trzyma snapshot, który wstrzymuje
+  sprzątanie `catalog_product` przez autovacuum.
 - `lastmod` nie odzwierciedla zmian cen i stanów (D7); stronę produktu odświeża i tak ISR.
 - Zmiana katalogu trafia do mapy z opóźnieniem do godziny (następny przebieg), bez unieważniania po publikacji.
 
