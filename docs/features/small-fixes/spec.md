@@ -316,13 +316,20 @@ na dysk (`docs/features/product-page/spec.md`, „Cache ISR”).
 (`php.ini-production`, `-1`) wyłączyłoby je bez śladu w repo; ani `app.ini`, ani `prod.ini` tego nie ustawia.
 
 **Zachowanie (D5).** `app.ini` (wspólny dla obrazów `dev` i `prod`) ma `zend.assertions = 1` z komentarzem, dlaczego.
-Plik ładuje się po `php.ini`, więc ustawienie wygrywa także z `php.ini-production`.
+Plik ładuje się po `php.ini`, więc ustawienie wygrywa także z `php.ini-production`. Obsługa błędów Symfony Runtime
+przed utworzeniem jądra ustawia `zend.assertions` na wartość `APP_DEBUG`, czyli `0` w `prod`, dla żądań HTTP (także
+w trybie worker), konsoli i workerów; konstruktor `App\Kernel` przywraca `1` (wartości `-1` nie zmienia, bo PHP na to
+nie pozwala w czasie działania).
 
 **Kryteria.**
 1. Test w `apps/api/tests` czyta `docker/php/conf.d/app.ini` i sprawdza `zend.assertions = 1` (bez fazy RED:
    konfiguracja).
-2. W obrazie `prod` (`docker build --target prod apps/api`) `php -r 'echo ini_get("zend.assertions");'` wypisuje `1`.
-3. `make -C apps/api check` i `make -C apps/api test` przechodzą.
+2. Test jednostkowy: po `ini_set('zend.assertions', '0')` (to, co robi Runtime bez `APP_DEBUG`) utworzenie `Kernel`
+   bez debugowania daje `1`.
+3. W obrazie `prod` (`docker build --target prod apps/api`) wartość odczytana na końcu `bin/console` (`php -d
+   auto_prepend_file=` z `register_shutdown_function`, które wypisuje `ini_get("zend.assertions")`) to `1`; samo
+   `php -r` omija Runtime i niczego nie dowodzi.
+4. `make -C apps/api check` i `make -C apps/api test` przechodzą.
 
 ## Kryteria akceptacji epiku
 
