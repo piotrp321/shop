@@ -5,10 +5,10 @@ import { clearSessionCookie, json, logFailure, withAuthDeps } from "@/auth/respo
 
 /**
  * `{ name, email, buyer }` of the signed-in customer or `null`: `name` and `email` as the session keeps them from the
- * login, `buyer` the tag of the `sub` of the same session (`buyerTag`), which the checkout sends back with the order.
+ * id_token of the login or of the last token refresh, `buyer` the tag of the `sub` of the same session (`buyerTag`), which the checkout sends back with the order.
  * Never the sub, the session id or a token. The API is not asked: the session is checked by its (refreshed) access
  * token, and every request that acts for the customer sends that token to the API, which validates it. Only a session
- * without the name and e-mail (the API could not tell them at the login) asks `GET /api/v1/me`.
+ * without the name and e-mail (no id_token of it carried an e-mail) asks `GET /api/v1/me`.
  * Only a bad or unrefreshable token ends the session; an API, Redis or Keycloak failure (also a refresh that cannot be
  * done right now) answers 503 and keeps it.
  */

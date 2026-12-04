@@ -7,10 +7,10 @@ import { applyGuestCartMerge, mergeGuestCart } from "@/cart/merge";
 
 /**
  * Finishes the login: takes the transaction (once), checks state, exchanges the code and validates the id_token,
- * then starts a new session under a new id (with the name and e-mail of `GET /api/v1/me`), merges the guest cart of `store_cart` into the customer's and returns to
+ * then starts a new session under a new id (with the name and e-mail of the id_token), merges the guest cart of `store_cart` into the customer's and returns to
  * `returnTo`. Any failure of the login lands on `/` without a session; a failed merge does not stop the login.
  */
-export const GET = withAuthDeps(async (request, { config, oidc, sessions, transactions, api, fetchMe }) => {
+export const GET = withAuthDeps(async (request, { config, oidc, sessions, transactions, api }) => {
   const home = new URL("/", config.storeUrl);
   const query = request.nextUrl.searchParams;
 
@@ -29,10 +29,7 @@ export const GET = withAuthDeps(async (request, { config, oidc, sessions, transa
     if (previousId) {
       await sessions.delete(previousId);
     }
-    // Name and e-mail for `/auth/session`, read once here; when the API cannot tell now, that route asks it instead.
-    const me = await fetchMe(tokens.accessToken).catch(() => null);
-    const profile = me?.kind === "ok" ? { name: me.name, email: me.email } : undefined;
-    const sessionId = await sessions.create({ ...sessionFromTokens(sub, tokens, Date.now()), ...(profile ? { profile } : {}) });
+    const sessionId = await sessions.create(sessionFromTokens(sub, tokens, Date.now()));
     // Never throws; a failed merge keeps `store_cart` and the first request of the cart tries again.
     const merge = await mergeGuestCart(request.cookies.get(CART_COOKIE)?.value, config.sessionSecret, api(tokens.accessToken));
 

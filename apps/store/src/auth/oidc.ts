@@ -36,7 +36,20 @@ export interface OidcClient {
 // request for the id_token signature; discovery happens before the lock is taken.
 const HTTP_TIMEOUT_SECONDS = 2;
 
-function toTokenSet(response: TokenEndpointResponse): TokenSet {
+/**
+ * The customer's name and e-mail from the claims of the id_token openid-client has just validated (the same claims
+ * the API reads from the access token for `GET /api/v1/me`; without a name the e-mail stands for it, as there).
+ */
+function profileOf(claims: Record<string, unknown> | undefined): TokenSet["profile"] {
+  const email = claims?.email;
+  if (typeof email !== "string" || email === "") {
+    return undefined;
+  }
+  const name = claims?.name;
+  return { name: typeof name === "string" && name !== "" ? name : email, email };
+}
+
+function toTokenSet(response: TokenEndpointResponse & { claims(): Record<string, unknown> | undefined }): TokenSet {
   if (!response.refresh_token || typeof response.expires_in !== "number") {
     throw new Error("The token response has no refresh token or no expiry.");
   }
@@ -47,6 +60,7 @@ function toTokenSet(response: TokenEndpointResponse): TokenSet {
     idToken: response.id_token,
     expiresIn: response.expires_in,
     refreshExpiresIn: typeof refreshExpiresIn === "number" && refreshExpiresIn > 0 ? refreshExpiresIn : undefined,
+    profile: profileOf(response.claims()),
   };
 }
 

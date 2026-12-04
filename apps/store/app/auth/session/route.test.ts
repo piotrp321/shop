@@ -78,11 +78,23 @@ describe("GET /auth/session", () => {
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 
-  it("keeps the name and the e-mail of a session when its tokens are refreshed", () => {
+  it("keeps the name and the e-mail of a session when the refresh brings no id_token", () => {
     const profile = { name: "Anna", email: "anna.nowak@example.com" };
     const refreshed = sessionFromTokens("user-1", { accessToken: "access-2", refreshToken: "refresh-2", expiresIn: 300 }, Date.now(), sessionData({ profile }));
 
     expect(refreshed).toMatchObject({ accessToken: "access-2", profile });
+  });
+
+  it("takes the name and the e-mail of a refreshed id_token over the ones the session had", () => {
+    const profile = { name: "Anna Kowalska", email: "anna.kowalska@example.com" };
+    const refreshed = sessionFromTokens(
+      "user-1",
+      { accessToken: "access-2", refreshToken: "refresh-2", expiresIn: 300, profile },
+      Date.now(),
+      sessionData({ profile: { name: "Anna", email: "anna.nowak@example.com" } }),
+    );
+
+    expect(refreshed.profile).toEqual(profile);
   });
 
   it("never returns tokens, the sub or the session id", async () => {

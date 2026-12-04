@@ -10,6 +10,8 @@ export type TokenSet = {
   expiresIn: number;
   /** Keycloak's `refresh_expires_in`. */
   refreshExpiresIn?: number;
+  /** Name and e-mail of the verified id_token of this response; absent without an id_token or without an e-mail in it. */
+  profile?: { name: string; email: string };
 };
 
 /** Keycloak refused the refresh token (`invalid_grant`): the customer is signed out. */
@@ -50,7 +52,8 @@ export function sessionFromTokens(sub: string, tokens: TokenSet, now: number, pr
     idToken: tokens.idToken ?? previous?.idToken ?? "",
     accessTokenExpiresAt,
     refreshTokenExpiresAt: tokens.refreshExpiresIn ? now + tokens.refreshExpiresIn * 1000 : accessTokenExpiresAt,
-    ...(previous?.profile ? { profile: previous.profile } : {}),
+    // Of this response's id_token; a response without one keeps what the session had.
+    ...((tokens.profile ?? previous?.profile) ? { profile: tokens.profile ?? previous?.profile } : {}),
   };
 }
 
