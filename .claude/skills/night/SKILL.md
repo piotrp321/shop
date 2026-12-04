@@ -15,7 +15,7 @@ pomiń i opisz w raporcie. Zapisuj przebieg na bieżąco do pliku raportu, żeby
 
 ## 0. Przygotowanie
 
-- `date` w `Europe/Warsaw`; koniec okna to 07:00. Przed każdym krokiem, który zaczyna nowy merge, promocję albo
+- `date` w `Europe/Warsaw`; koniec okna to 10:00. Przed każdym krokiem, który zaczyna nowy merge, promocję albo
   wdrożenie, sprawdź, czy zdążysz; jeśli nie, pomiń resztę i przejdź do raportu.
 - `git fetch origin`; właściciel to `gh api user --jq .login`.
 - `HOST` i `SSH_OPTS` serwera podaje polecenie zadania cyklicznego. Bez nich kroki 4 i 5 się nie odbywają.

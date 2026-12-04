@@ -63,7 +63,7 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
 
 ### Okno
 
-Przebieg kończy się do 07:00 czasu polskiego. Krok, który by je przekroczył (kolejny PR, promocja, wdrożenie), się nie
+Przebieg kończy się do 10:00 czasu polskiego. Krok, który by je przekroczył (kolejny PR, promocja, wdrożenie), się nie
 zaczyna; przebieg CI rozpoczęty przed końcem okna zostaje do dokończenia za dnia.
 
 ## Czego noc nie robi
