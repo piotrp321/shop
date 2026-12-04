@@ -9,12 +9,12 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
 use Symfony\Component\HttpKernel\KernelEvents;
 
 /**
- * Every response under the payment paths is `private, no-store`: payments, statuses, the list of providers,
+ * Every response under the payment paths is `private, no-store`: payments, statuses,
  * problems, and the 401 and 503 of the firewall alike.
  */
 final class PaymentResponseCacheSubscriber implements EventSubscriberInterface
 {
-    private const string PATHS = '#^/api/v1/(payment-providers$|payments/|(me/)?orders/[^/]+/payments?$)#';
+    private const string PATHS = '#^/api/v1/(payments/|(me/)?orders/[^/]+/payments?$)#';
 
     public static function getSubscribedEvents(): array
     {
