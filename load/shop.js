@@ -46,6 +46,7 @@ import { apiParams, PanelSession } from './lib/admin.js';
 import { baseOptions, expectBusinessStatuses, newContext, nextIp } from './lib/http.js';
 import { iterationsDone, record } from './lib/metrics.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
+import { listingPage, pickCategory, searchPhrase } from './lib/mix.js';
 import { findSync } from './lib/variant-query.js';
 import { RESULT_WINDOW } from './lib/write-state.js';
 
@@ -314,11 +315,13 @@ function params(flow, kind, extra) {
 
 const SORTS = ['relevance', 'name', 'price_asc', 'price_desc'];
 
-// A listing of the API from the mix: always a category, and at random a phrase, an option, a price window, a sort and a page.
+// A listing of the API from the mix: a category of any level of the tree, a page size of 24 or 48, and at random a phrase
+// of the mix (lib/mix.js), an option, a price window, only the available ones, a sort and a page, deep ones included.
 function listingPath(data) {
-  let query = `category=${pick(data.categoryIds)}&perPage=24`;
+  const perPage = Math.random() < 0.8 ? 24 : 48;
+  let query = `category=${pickCategory(data.categoryLevels).id}&perPage=${perPage}`;
   const phrase = Math.random() < 0.3;
-  if (phrase) query += `&q=${encodeURIComponent(pick(data.phrases))}`;
+  if (phrase) query += `&q=${encodeURIComponent(searchPhrase(data.phrases))}`;
   if (data.options.length > 0 && Math.random() < 0.3) query += `&option=${encodeURIComponent(pick(data.options))}`;
   if (data.prices.length > 0 && Math.random() < 0.2) {
     const [from, to] = pick(data.prices);
@@ -327,7 +330,8 @@ function listingPath(data) {
   if (Math.random() < 0.2) query += '&available=true';
   // relevance only with a phrase (400 without one).
   if (Math.random() < 0.5) query += `&sort=${pick(phrase ? SORTS : SORTS.filter((sort) => sort !== 'relevance'))}`;
-  if (Math.random() < 0.3) query += `&page=${2 + Math.floor(Math.random() * 4)}`;
+  const page = listingPage(perPage);
+  if (page !== null) query += `&page=${page}`;
   return `/api/v1/products?${query}`;
 }
 

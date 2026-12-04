@@ -48,7 +48,13 @@ function sample(list, count) {
 }
 
 function categoryNodes(nodes) {
-  return nodes.flatMap((node) => [{ id: node.id, path: node.path }, ...categoryNodes(node.children || [])]);
+  return nodes.flatMap((node) => [{ id: node.id, path: node.path, leaf: (node.children || []).length === 0, root: !node.path.includes('/') }, ...categoryNodes(node.children || [])]);
+}
+
+// The categories by the level of the tree, for lib/mix.js pickCategory: [roots, middle levels, leaves] of {id, path}.
+function categoryLevels(nodes) {
+  const strip = ({ id, path }) => ({ id, path });
+  return [nodes.filter((n) => n.root).map(strip), nodes.filter((n) => !n.root && !n.leaf).map(strip), nodes.filter((n) => !n.root && n.leaf).map(strip)];
 }
 
 // The keys of the chunks of the sitemap to read the products from: the ones given in DISCOVER_CHUNKS (separated with commas;
@@ -192,7 +198,7 @@ export function discover() {
   const pageSlugs = readPageSlugs();
   const data = {
     categories,
-    categoryIds: nodes.map((node) => node.id),
+    categoryLevels: categoryLevels(nodes),
     slugs: pageSlugs.length > 0 ? pageSlugs : products.map((product) => product.slug),
     phrases: [...new Set([...phrasesOf(products.map((product) => product.name)), ...phrasesOfSlugs(pageSlugs)])],
     options: facets.options,

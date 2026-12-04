@@ -2,6 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX } from './config.js';
 import { pick, pickWeighted } from './data.js';
+import { listingPage, pickCategory, searchPhrase } from './mix.js';
 import { storeGet, storeGetAll, storePost } from './http.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
@@ -42,8 +43,10 @@ export function home(ctx) {
   visit(ctx, '/', 'home');
 }
 
+// A category of the tree at any level (lib/mix.js), on its first page or deeper.
 export function category(ctx, data) {
-  visit(ctx, `/c/${pick(data.categories)}`, 'category');
+  const page = listingPage(24);
+  visit(ctx, `/c/${pickCategory(data.categoryLevels).path}${page === null ? '' : `?page=${page}`}`, 'category');
 }
 
 export function product(ctx, data) {
@@ -52,10 +55,10 @@ export function product(ctx, data) {
 
 const SORTS = ['trafnosc', 'nazwa', 'cena-rosnaco', 'cena-malejaco'];
 
-// The search with a phrase from the catalog and, when filtered, one of: an option from the facets, a price window, only
-// the available ones, a sort or the second page.
+// The search with a phrase of the mix (popular, rare, misspelt or without results; lib/mix.js) and, when filtered, one to
+// three different filters at once: an option from the facets, a price window, only the available ones, a sort, a page.
 export function search(ctx, data, filtered) {
-  let query = `q=${encodeURIComponent(pick(data.phrases))}`;
+  let query = `q=${encodeURIComponent(searchPhrase(data.phrases))}`;
   if (filtered) {
     const filters = ['available', 'sort', 'page'];
     if (data.options.length > 0) {
@@ -64,23 +67,26 @@ export function search(ctx, data, filtered) {
     if (data.prices.length > 0) {
       filters.push('price');
     }
-    switch (pick(filters)) {
-      case 'option':
-        query += `&o=${encodeURIComponent(pick(data.options))}`;
-        break;
-      case 'price': {
-        const [from, to] = pick(data.prices);
-        query += `&cena-od=${from}&cena-do=${to}`;
-        break;
+    const count = 1 + Math.floor(Math.random() * 3);
+    for (const filter of filters.sort(() => Math.random() - 0.5).slice(0, count)) {
+      switch (filter) {
+        case 'option':
+          query += `&o=${encodeURIComponent(pick(data.options))}`;
+          break;
+        case 'price': {
+          const [from, to] = pick(data.prices);
+          query += `&cena-od=${from}&cena-do=${to}`;
+          break;
+        }
+        case 'available':
+          query += '&dostepne=1';
+          break;
+        case 'sort':
+          query += `&sort=${pick(SORTS)}`;
+          break;
+        default:
+          query += `&page=${listingPage(24) || 2}`;
       }
-      case 'available':
-        query += '&dostepne=1';
-        break;
-      case 'sort':
-        query += `&sort=${pick(SORTS)}`;
-        break;
-      default:
-        query += '&page=2';
     }
   }
   visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
