@@ -43,8 +43,8 @@ interface StorefrontCache
     public function revalidateAll(): void;
 
     /**
-     * Drops every file of the sitemap from Varnish (tag `sitemap`, set by the VCL on the responses of Garage); the store
-     * holds no copy of them.
+     * Expires every file of the sitemap in Varnish (tag `sitemap`, set by the VCL on the responses of Garage); the VCL
+     * purges this tag softly, so the previous file stays served while Garage does not answer. The store holds no copy.
      */
     public function purgeSitemap(): void;
 }

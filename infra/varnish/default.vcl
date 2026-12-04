@@ -49,8 +49,13 @@ sub vcl_recv {
         if (!req.http.xkey-purge || req.http.xkey-purge == "") {
             return (synth(400, "Missing xkey-purge"));
         }
-        # A hard purge (not a soft one): a page regenerated right after must not get the old response. The number is
-        # summed over the tags, so an object with two of them counts twice.
+        # The sitemap alone is purged softly: its files expire but stay in grace, so while Garage does not answer the
+        # previous copy is served, and the first request after a run gets it once while the new file is fetched.
+        if (req.http.xkey-purge == "sitemap") {
+            return (synth(200, "Purged " + xkey.softpurge("sitemap")));
+        }
+        # Everything else is a hard purge (not a soft one): a page regenerated right after must not get the old
+        # response. The number is summed over the tags, so an object with two of them counts twice.
         return (synth(200, "Purged " + xkey.purge(req.http.xkey-purge)));
     }
 
@@ -104,6 +109,13 @@ sub vcl_backend_response {
     call vcl_builtin_backend_response;
     unset beresp.http.X-Correlation-ID;
     return (deliver);
+}
+
+# Garage not answering during a background fetch of a sitemap file keeps the stale copy instead of a synthetic 503.
+sub vcl_backend_error {
+    if (bereq.backend == garage && bereq.is_bgfetch) {
+        return (abandon);
+    }
 }
 
 sub vcl_deliver {

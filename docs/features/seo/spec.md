@@ -82,8 +82,10 @@ Każdy plik: gzip (`gzencode`, poziom 6), `Content-Type: application/xml; charse
 - **Varnish** (`infra/varnish/default.vcl`): ścieżki `^/(sitemap\.xml|sitemaps/)` idą do backendu `garage:3902`
   z `Host: sitemaps`, bez query stringu, ciasteczek i `Authorization`, więc każda ścieżka to jeden obiekt niezależnie od
   hosta sklepu i parametrów. Tylko `GET` i `HEAD` (inne metody: 405). 200 → TTL 1 h, grace 24 h, tag `sitemap`; inna
-  odpowiedź Garage → TTL 10 s i `Cache-Control: no-store` dla klienta; błąd 5xx w odświeżaniu w tle zostawia starą
-  kopię. Klient bez gzip dostaje plik rozpakowany przez Varnisha.
+  odpowiedź Garage → TTL 10 s i `Cache-Control: no-store` dla klienta; błąd 5xx albo brak połączenia w odświeżaniu
+  w tle zostawia starą kopię. `PURGE` tagu `sitemap` jest miękki (`xkey.softpurge`, tylko ten tag; reszta tagów:
+  twarde `xkey.purge`): pliki wygasają, ale zostają w grace, więc pierwsze żądanie po przebiegu dostaje jeszcze
+  poprzedni plik i pobiera nowy w tle, a przy niedostępnym Garage Varnish dalej oddaje poprzednią kopię. Klient bez gzip dostaje plik rozpakowany przez Varnisha.
 - **Ingress** (chart): na hoście sklepu `/sitemap.xml` (Exact) i `/sitemaps/` (Prefix) idą do usługi `varnish`.
 - **Sklep**: bez ingressu (compose, E2E) trasy `app/sitemap.xml/route.ts` i `app/sitemaps/[...path]/route.ts` podają
   plik z Varnisha (`fetchSitemapFile` przez `API_CATALOG_URL`, `src/seo/sitemap.ts`) z jego `Content-Type`
@@ -168,7 +170,8 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 7. Pliki w buckecie są gzip z nagłówkami z „Generowanie”; indeks zapisuje się po porcjach, a błąd zapisu zostawia
    poprzedni indeks; po udanym przebiegu Varnish dostaje `PURGE` tagu `sitemap`.
 8. Varnish trzyma plik mapy godzinę jako jeden obiekt na ścieżkę (bez query, ciasteczek, hosta), nie przepuszcza zapisu
-   do Garage, oddaje gzip i unieważnia go tagiem `sitemap` (testy VCL).
+   do Garage, oddaje gzip i unieważnia go miękko tagiem `sitemap`; po unieważnieniu przy błędzie Garage oddaje
+   poprzednią kopię, a po jego powrocie nowy plik (testy VCL: `sitemap.vtc`, `sitemap_grace.vtc`).
 
 ## Testy
 
@@ -199,8 +202,7 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 - Porcja z wieloma szkicami ma mniej niż 10 000 adresów; porcja samych szkiców to pusty `urlset` w indeksie (adresy porcji zostają stałe).
 - Po pierwszym wdrożeniu albo odtworzeniu klastra bucket jest pusty: `/sitemap.xml` daje 404 do najbliższego przebiegu
   CronJoba (minuta 20 każdej godziny); wcześniej można uruchomić Job z CronJoba `sitemap-generate`.
-- Purge po przebiegu usuwa pliki z Varnisha (nie oznacza ich jako stare), więc grace 24 h chroni tylko przed awarią
-  Garage między przebiegami, nie tuż po purge.
+- Pierwsze żądanie każdego pliku po przebiegu dostaje jeszcze poprzednią wersję (miękki purge, odświeżenie w tle).
 - Transakcja kursora trwa cały przebieg (także zapisy do Garage) i przez ten czas trzyma snapshot, który wstrzymuje
   sprzątanie `catalog_product` przez autovacuum.
 - `lastmod` nie odzwierciedla zmian cen i stanów (D7); stronę produktu odświeża i tak ISR.

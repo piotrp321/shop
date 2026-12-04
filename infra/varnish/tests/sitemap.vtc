@@ -1,4 +1,4 @@
-varnishtest "Sitemap files come from the Garage bucket, one object per path, kept until the sitemap tag is purged"
+varnishtest "Sitemap files come from the Garage bucket, one object per path, replaced after the soft purge of the sitemap tag"
 
 # Garage's web endpoint (garage:3902). Every request it gets is listed here.
 server s2 -listen 127.0.0.1:3902 {
@@ -58,7 +58,8 @@ client c1 {
 		expect resp.http.Cache-Control == "no-store"
 	}
 
-	# The generator purges the tag after a run: the next request reads the new index.
+	# The generator purges the tag softly after a run: the next request still gets the previous index and fetches the
+	# new one in the background, which every request after it reads (sitemap_grace.vtc: Garage failing meanwhile).
 	txreq -req PURGE -url "/" -hdr "X-Purge-Token: s3cret" -hdr "xkey-purge: sitemap"
 	rxresp
 	expect resp.status == 200
@@ -66,8 +67,13 @@ client c1 {
 
 	txreq -url "/sitemap.xml"
 	rxresp
+	expect resp.body == "<sitemapindex/>"
+	delay 0.5
+
+	txreq -url "/sitemap.xml"
+	rxresp
 	expect resp.body == "<sitemapindex>new</sitemapindex>"
-	expect resp.http.X-Cache == "MISS"
+	expect resp.http.X-Cache == "HIT"
 } -run
 
 varnish v1 -expect backend_req == 3
