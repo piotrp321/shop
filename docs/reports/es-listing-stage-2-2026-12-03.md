@@ -113,6 +113,14 @@ spokojnym hoście niżej:
   - Bilans dodatni: strona poza request cache zostaje.
 - Odpowiedzi wszystkich 249 żądań każdego przebiegu: 200.
 
+## Do weryfikacji na worf.pl
+
+Bilans request cache przy Varnishu i Next.js wynika z konfiguracji, nie z pomiaru. Regresja CPU powtórek strony
+wyników (+37% w przebiegu z pominięciem Varnisha, strona poza request cache od etapu 1) wymaga weryfikacji pomiarem
+całej ścieżki na worf.pl, z Varnishem i Next.js, przy ruchu z zapisami. Przeprowadzi ją główna sesja programu PERF
+po wdrożeniu etapów 1 i 2 i przebudowie indeksu. Do tego czasu „bilans dodatni” jest hipotezą. Wynik, który pokaże
+wyższe CPU Elasticsearcha na żądanie listingu niż przed etapem 1, przywraca rozważenie strony w request cache.
+
 ## Zasoby
 
 - RAM: sterta i limity bez zmian; kontener ES 3,2–5,7 GB z 8 GB w czasie pomiarów (sterta 2 GB i page cache kopii).
