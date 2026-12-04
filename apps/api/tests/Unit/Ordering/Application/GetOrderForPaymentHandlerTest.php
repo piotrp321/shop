@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Ordering\Application;
 
 use App\Ordering\Application\OrderAccess;
+use App\Ordering\Application\Port\OrderPaymentFacts;
+use App\Ordering\Application\Port\OrderPaymentFactsReader;
 use App\Ordering\Application\Query\GetOrderForPayment;
 use App\Ordering\Application\Query\GetOrderForPaymentHandler;
 use App\Ordering\Application\Query\OrderForPayment;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderId;
+use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\PaymentId;
 use App\Ordering\Domain\StaffActor;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
@@ -20,7 +23,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * GetOrderForPayment, what Payment learns of an order: only with access, and one answer (null) for every case without
- * it, so the caller cannot tell an unknown order from somebody else's.
+ * it, so the caller cannot tell an unknown order from somebody else's. The facts are those of the aggregate
+ * (DbalOrderPaymentFactsReaderTest shows the row gives the same).
  */
 final class GetOrderForPaymentHandlerTest extends TestCase
 {
@@ -161,6 +165,25 @@ final class GetOrderForPaymentHandlerTest extends TestCase
 
     private function ask(string $orderId, OrderAccess $access): ?OrderForPayment
     {
-        return new GetOrderForPaymentHandler($this->orders, $this->clock)(new GetOrderForPayment($orderId, $access));
+        $orders = $this->orders;
+        $facts = new class($orders) implements OrderPaymentFactsReader {
+            public function __construct(private readonly VersionedOrders $orders)
+            {
+            }
+
+            public function find(OrderId $orderId): ?OrderPaymentFacts
+            {
+                try {
+                    $order = $this->orders->get($orderId);
+                } catch (OrderNotFound) {
+                    return null;
+                }
+                $gross = $order->totals()->gross();
+
+                return new OrderPaymentFacts($order->id(), $order->number()->toString(), $order->owner(), $order->accessToken(), $order->status(), $gross->amount(), $gross->currency()->value, $order->paymentDeadline());
+            }
+        };
+
+        return new GetOrderForPaymentHandler($facts, $this->clock)(new GetOrderForPayment($orderId, $access));
     }
 }
