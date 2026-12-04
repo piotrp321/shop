@@ -43,7 +43,7 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `closed-rule`, `reindex`, `create-admin`, `bootstrap`),
+  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `closed-rule`, `reindex`, `create-admin`, `orders-remove`, `bootstrap`),
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate` i `open`) profil
   danych. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co

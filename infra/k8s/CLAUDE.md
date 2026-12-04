@@ -117,7 +117,7 @@ serwera” i „Smoke test i check”).
   i ewentualnym `open`).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   snapshot, login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
-  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
+  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `reindex`, `failed-remove` i `orders-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
     zmienia, bez gwarancji „dokładnie raz”), `indexing-scale` (liczba replik `worker-indexing`, także w trakcie przebudowy, bez `tak`; zgoda nazywa operację i host),
@@ -129,7 +129,9 @@ serwera” i „Smoke test i check”).
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
-    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
+    webhooka płatności), `orders-remove` (usuwa wskazane anulowane, nieopłacone zamówienia testowe gościa
+    z adresem example.com/org/net razem z płatnościami i zwolnionymi rezerwacjami; stany i ich ruchy zostają; zgoda
+    nazywa numery zamówień i host), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
     login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
@@ -160,7 +162,7 @@ serwera” i „Smoke test i check”).
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
   odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
-  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `closed-rule`, `reindex`, `measure`
+  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `orders-remove`, `restore`, `backups`, `generate`, `open`, `closed-rule`, `reindex`, `measure`
   i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda

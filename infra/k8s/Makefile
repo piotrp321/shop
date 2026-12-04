@@ -1,4 +1,4 @@
-.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: closed-rule pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove orders-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -256,6 +256,13 @@ failed-retry:
 # make -C infra/k8s failed-remove HOST=<user>@<address> ID=<id>. Needs the consent of the user.
 failed-remove:
 	@sh scripts/failed-remove.sh "$$HOST" "$$ID"
+
+# Removes cancelled, never paid test orders of guests (example.com/org/net, no discount code) by number, with their lines,
+# history, payments and released reservations; the stock and its movements stay (infra/postgres/remove-test-orders.sql). Runs
+# a rolled-back dry run first, then asks for the word tak: make -C infra/k8s orders-remove NUMBERS="R-1 R-2" KUBE_DIR=<directory>.
+# Cannot be undone; needs the consent of the user. KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+orders-remove:
+	sh scripts/orders-remove.sh
 
 # The inspector of Node in a running pod of the shop, forwarded to 127.0.0.1 of this computer for CPU profiles and heap snapshots
 # (scripts/node-inspect.sh): make -C infra/k8s node-inspect APP=store|store-checkout KUBE_DIR=<directory>. Changes the running pod:
