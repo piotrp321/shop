@@ -57,7 +57,8 @@ pola kontraktu, `buyer` nigdy do API, przyczyna 409 tylko z `type`) są w `apps/
 
 - Znacznik kupującego `buyer` z `GET /auth/session` liczy `buyerTag` (`src/auth/buyer.ts`): HMAC-SHA256 z `sub`
   kluczem wyprowadzonym z `STORE_SESSION_SECRET` przez HKDF-SHA256 (info `checkout-buyer`), base64url, z `sub` tej
-  samej sesji, której token odczytał `/api/v1/me`.
+  samej sesji, z której pochodzą `name` i `email` (zapisane z `id_token` przy logowaniu i odświeżeniu tokenu; sesja bez nich pyta
+  `/api/v1/me`).
 - Licznik limitu `GET /auth/login` jest w `AuthDeps` jako `loginRateLimiter`.
 
 ## Historia zamówień konta

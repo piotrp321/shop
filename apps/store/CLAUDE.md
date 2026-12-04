@@ -97,7 +97,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
     strony produktu) idą przez Varnish,
     który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni; te odczyty mają
     limit czasu `CATALOG_READ_TIMEOUT_MS` klienta API (bez mapy strony; `docs/features/overload-protection/spec.md`, R3);
-  - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i logowanie (`/api/v1/me`) idą do API
+  - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i odczyt klienta (`/api/v1/me`) idą do API
     bezpośrednio (klient z `getAuthDeps()`), nigdy przez Varnish.
 - Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill
   `store-caching`.
