@@ -7,7 +7,7 @@ CLOUDFLARE_SAMPLE = {"173.245.48.0/20", "2400:cb00::/32"}
 
 
 # The ingresses that only add the limit of the body to a path of a host (L8): the ingress of the host is the other one.
-PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload"}
+PATH_INGRESSES = {"store-api", "store-checkout", "store-checkout-api", "api-upload", "store-sitemap", "store-sitemap-index"}
 BUFFERING = "shop-buffering@kubernetescrd"
 BUFFERING_UPLOAD = "shop-buffering-upload@kubernetescrd"
 MIB = 1024 * 1024
@@ -65,7 +65,7 @@ class IngressTest(unittest.TestCase):
 
     def test_prod_admits_only_cloudflare_on_every_ingress(self):
         ingresses = of_kind("prod", "Ingress")
-        self.assertEqual(9, len(ingresses))
+        self.assertEqual(11, len(ingresses))
         policy = [m for m in of_kind("prod", "Middleware") if name(m) == "ipallowlist"]
         self.assertEqual(1, len(policy))
         self.assertTrue(CLOUDFLARE_SAMPLE <= set(policy[0]["spec"]["ipAllowList"]["sourceRange"]))
@@ -90,7 +90,7 @@ class IngressTest(unittest.TestCase):
             self.assertFalse(headers.get("stsIncludeSubdomains", False), case)
             self.assertFalse(headers.get("stsPreload", False), case)
             ingresses = of_kind(case, "Ingress")
-            self.assertEqual(9, len(ingresses), case)
+            self.assertEqual(11, len(ingresses), case)
             for ingress in ingresses:
                 self.assertIn("shop-hsts@kubernetescrd", middlewares_of(ingress), f"{case} {name(ingress)}")
         self.assertEqual([], [m for m in of_kind("ci", "Middleware") if name(m) == "hsts"])
@@ -133,6 +133,18 @@ class IngressTest(unittest.TestCase):
             self.assertNotIn(BUFFERING, middlewares_of(pages), case)
             self.assertEqual([(path, "Prefix", "store-checkout", 3000) for path in ("/api/cart", "/api/checkout", "/api/site")], paths_of(api), case)
             self.assertIn(BUFFERING, middlewares_of(api), case)
+
+    def test_the_sitemap_goes_to_varnish_on_the_host_of_the_store_without_buffering(self):
+        """The index and the files of the sitemap are served by Varnish from Garage: not by the store and not through the buffering."""
+        for case in ("prod", "ci"):
+            ingresses = {name(i): i for i in of_kind(case, "Ingress")}
+            host = ingresses["store"]["spec"]["rules"][0]["host"]
+            index, files = ingresses["store-sitemap-index"], ingresses["store-sitemap"]
+            self.assertEqual({host}, {index["spec"]["rules"][0]["host"], files["spec"]["rules"][0]["host"]}, case)
+            self.assertEqual([("/sitemap.xml", "Exact", "varnish", 80)], paths_of(index), case)
+            self.assertEqual([("/sitemaps/", "Prefix", "varnish", 80)], paths_of(files), case)
+            for ingress in (index, files):
+                self.assertNotIn(BUFFERING, middlewares_of(ingress), case)
 
     def test_only_the_routes_that_answer_json_are_buffered(self):
         """E4: the middleware buffers the response too, so no page, RSC response, panel, Keycloak and image goes through it."""

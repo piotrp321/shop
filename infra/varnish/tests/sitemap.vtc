@@ -1,84 +1,73 @@
-varnishtest "The sitemap chunk list is cached by its exact path; a chunk of products is never cached"
+varnishtest "Sitemap files come from the Garage bucket, one object per path, kept until the sitemap tag is purged"
 
-server s1 -listen 127.0.0.1:80 {
+# Garage's web endpoint (garage:3902). Every request it gets is listed here.
+server s2 -listen 127.0.0.1:3902 {
 	rxreq
-	expect req.url == "/api/v1/sitemap/product-chunks"
-	txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog" -body "chunks"
-	loop 2 {
-		rxreq
-		expect req.url == "/api/v1/sitemap/products?chunk=eyJmIjpudWxsLCJ0IjpudWxsfQ"
-		txresp -hdr "Cache-Control: public, max-age=300" -body "chunk"
-	}
-	loop 2 {
-		rxreq
-		expect req.url == "/api/v1/sitemap/product-chunks?x=1"
-		txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -hdr "xkey: catalog" -body "chunks with a query"
-	}
-	loop 2 {
-		rxreq
-		expect req.url == "/api/v1/sitemap/product-chunks/x"
-		txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -body "under the chunk list"
-	}
-	loop 2 {
-		rxreq
-		expect req.url == "/api/v1/sitemap/product-chunksx"
-		txresp -hdr "Cache-Control: public, max-age=60, s-maxage=3600" -body "prefix"
-	}
+	expect req.url == "/sitemap.xml"
+	expect req.http.host == "sitemaps"
+	expect req.http.cookie == <undef>
+	expect req.http.authorization == <undef>
+	expect req.http.accept-encoding == "gzip"
+	txresp -hdr "Content-Type: application/xml; charset=utf-8" -hdr "Cache-Control: public, max-age=300" -gzipbody "<sitemapindex/>"
+	rxreq
+	expect req.url == "/sitemaps/products/missing.xml"
+	txresp -status 404 -body "missing"
+	rxreq
+	expect req.url == "/sitemap.xml"
+	txresp -hdr "Content-Type: application/xml; charset=utf-8" -gzipbody "<sitemapindex>new</sitemapindex>"
 } -start
 
 setenv VARNISH_PURGE_SECRET "s3cret"
-# -t 0: the default TTL of the varnish service in infra/docker-compose.yml.
 varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
 
 client c1 {
-	txreq -url "/api/v1/sitemap/product-chunks"
+	# The query string, cookies and credentials do not reach Garage nor change the object.
+	txreq -url "/sitemap.xml?utm=1" -hdr "Host: shop.example" -hdr "Cookie: a=b" -hdr "Authorization: Bearer x" -hdr "Accept-Encoding: gzip"
 	rxresp
 	expect resp.status == 200
-	expect resp.body == "chunks"
+	expect resp.http.Content-Encoding == "gzip"
+	expect resp.http.Cache-Control == "public, max-age=300"
 	expect resp.http.X-Cache == "MISS"
 	expect resp.http.xkey == <undef>
+	gunzip
+	expect resp.body == "<sitemapindex/>"
 
-	txreq -url "/api/v1/sitemap/product-chunks"
+	# Another host and a client without gzip: the same object, unpacked by Varnish.
+	txreq -url "/sitemap.xml" -hdr "Host: other.example"
 	rxresp
-	expect resp.body == "chunks"
+	expect resp.status == 200
+	expect resp.http.Content-Encoding == <undef>
+	expect resp.body == "<sitemapindex/>"
 	expect resp.http.X-Cache == "HIT"
-	expect resp.http.xkey == <undef>
 
-	txreq -req HEAD -url "/api/v1/sitemap/product-chunks"
+	txreq -req HEAD -url "/sitemap.xml"
 	rxresp -no_obj
 	expect resp.status == 200
 	expect resp.http.X-Cache == "HIT"
 
-	# Every chunk goes to the API, whatever the key and however often it is asked for.
+	# Writes never reach Garage.
+	txreq -req POST -url "/sitemap.xml"
+	rxresp
+	expect resp.status == 405
+
+	# A missing file: 404 kept for a few seconds, never by the client.
 	loop 2 {
-		txreq -url "/api/v1/sitemap/products?chunk=eyJmIjpudWxsLCJ0IjpudWxsfQ"
+		txreq -url "/sitemaps/products/missing.xml"
 		rxresp
-		expect resp.body == "chunk"
-		expect resp.http.X-Cache == "MISS"
+		expect resp.status == 404
+		expect resp.http.Cache-Control == "no-store"
 	}
 
-	# Only the exact path of the chunk list is cached: a query string would give a new object for every request.
-	loop 2 {
-		txreq -url "/api/v1/sitemap/product-chunks?x=1"
-		rxresp
-		expect resp.body == "chunks with a query"
-		expect resp.http.X-Cache == "MISS"
-		expect resp.http.xkey == <undef>
-	}
-	loop 2 {
-		txreq -url "/api/v1/sitemap/product-chunks/x"
-		rxresp
-		expect resp.body == "under the chunk list"
-		expect resp.http.X-Cache == "MISS"
-	}
-	loop 2 {
-		txreq -url "/api/v1/sitemap/product-chunksx"
-		rxresp
-		expect resp.body == "prefix"
-		expect resp.http.X-Cache == "MISS"
-	}
+	# The generator purges the tag after a run: the next request reads the new index.
+	txreq -req PURGE -url "/" -hdr "X-Purge-Token: s3cret" -hdr "xkey-purge: sitemap"
+	rxresp
+	expect resp.status == 200
+	expect resp.reason == "Purged 1"
+
+	txreq -url "/sitemap.xml"
+	rxresp
+	expect resp.body == "<sitemapindex>new</sitemapindex>"
+	expect resp.http.X-Cache == "MISS"
 } -run
 
-# The chunk list was fetched once; everything else went to the API.
-varnish v1 -expect cache_hit == 2
-varnish v1 -expect backend_req == 9
+varnish v1 -expect backend_req == 3

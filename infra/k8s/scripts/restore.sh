@@ -4,7 +4,7 @@
 # restore runs the images and the secrets of the deployed revision. Steps:
 #   1. checks without changes: SNAPSHOT is an identifier (never latest); no Job of the namespace is active, except one of the CronJobs
 #      rate-limit-check (a check of Redis of at most 60 s), queue-check (a check of the queues of messages, at most 120 s),
-#      order-expiry (the expiry of the orders, at most 600 s) and sitemap-cut (the cut of the sitemap chunks, 30 min at most), which step 4 waits for; with Argo CD (the CRD
+#      order-expiry (the expiry of the orders, at most 600 s) and sitemap-generate (the files of the sitemap, 30 min at most), which step 4 waits for; with Argo CD (the CRD
 #      Application and the application shop) shop has no synchronization going on; the Jobs migrate, keycloak-config and
 #      purge-caches of the version are there; a Job of the CronJob restore in the mode check refuses a snapshot with a migration
 #      the deployed code does not know (a snapshot newer than the code);
@@ -12,7 +12,7 @@
 #   3. a backup of the current state with the tag pre-restore (a Job of the CronJob backup); its failure stops the restore
 #      without changes, unless PRE_RESTORE=skip (then no backup is made);
 #   4. with Argo CD: the automatic synchronization of root off, then of shop; the CronJobs cart-purge-expired, backup,
-#      rate-limit-check, queue-check, order-expiry and sitemap-cut suspended; a Job that started since step 1 is waited for (RESTORE_ACTIVE_JOBS_WAIT_SECONDS, 7200 by default, then an
+#      rate-limit-check, queue-check, order-expiry and sitemap-generate suspended; a Job that started since step 1 is waited for (RESTORE_ACTIVE_JOBS_WAIT_SECONDS, 7200 by default, then an
 #      error with the applications still running); api, worker, worker-commands, worker-indexing, store, store-checkout and keycloak scaled to zero (the replicas are remembered, the CronJobs are not: see 6);
 #   5. a Job of the CronJob restore in the mode restore: the data of the snapshot (the databases, the objects; Redis flushed,
 #      the queues of RabbitMQ purged);
@@ -70,9 +70,9 @@ deployments="api worker worker-commands worker-indexing store store-checkout key
 # The containers of the pods of the CronJobs restore and backup, in the order they run.
 restore_containers="migrations restic databases objects redis rabbitmq api"
 backup_containers="cluster-id dump objects backup"
-cronjobs="cart-purge-expired backup rate-limit-check queue-check order-expiry sitemap-cut"
+cronjobs="cart-purge-expired backup rate-limit-check queue-check order-expiry sitemap-generate"
 # The CronJobs of short checks: an active Job of theirs (by its owner) is no reason to refuse in step 1, and step 4 waits for it.
-check_cronjobs="rate-limit-check queue-check order-expiry sitemap-cut"
+check_cronjobs="rate-limit-check queue-check order-expiry sitemap-generate"
 step=0
 pre_restore_snapshot=""
 argocd=0
@@ -94,9 +94,9 @@ on_exit() {
     {
       echo "restore: FAILED at step $step ($step_name), restoring the snapshot $snapshot"
       if [ "$scaled" -eq 1 ]; then
-        echo "restore: api, worker, worker-commands, worker-indexing, store and keycloak may stay scaled to zero and the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-cut suspended: no shop runs on partly restored data"
+        echo "restore: api, worker, worker-commands, worker-indexing, store and keycloak may stay scaled to zero and the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-generate suspended: no shop runs on partly restored data"
       else
-        echo "restore: the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-cut may stay suspended; api, worker, worker-commands, worker-indexing, store and keycloak were not scaled down yet, nothing was restored"
+        echo "restore: the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-generate may stay suspended; api, worker, worker-commands, worker-indexing, store and keycloak were not scaled down yet, nothing was restored"
       fi
       [ "$argocd" -eq 0 ] || echo "restore: the automatic synchronization of the applications root and shop of Argo CD stays off"
       if [ -n "$pre_restore_snapshot" ]; then
@@ -130,7 +130,7 @@ job_log() {
 # ---------------------------------------------------------------------------------------------------------------
 # active_jobs <True|False>: the names of the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces. The
 # argument says whether the Jobs of the CronJobs of the checks (check_cronjobs: the Redis of the rate limiters, the queues of messages,
-# the expiry of the orders and the cut of the sitemap) count: they run every five minutes for at most 60, 120 and 600 s (the cut every
+# the expiry of the orders and the files of the sitemap) count: they run every five minutes for at most 60, 120 and 600 s (the sitemap every
 # hour), so a refusal for them would depend on the minute. A Job is a check's by its owner, the CronJob, not by its name: a Job someone made by hand is a Job like any other.
 active_jobs() {
   kubectl -n "$namespace" get jobs -o json | py_json '" ".join(j["metadata"]["name"] for j in d["items"]
@@ -191,7 +191,7 @@ else
 fi
 [ "$argocd" -eq 0 ] || echo "  - Argo CD: the automatic synchronization of root, then of shop, is turned off, and that of root on again at the end;"
 cat <<EOF
-  - the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-cut are suspended, api, worker, worker-commands, worker-indexing, store, store-checkout and keycloak scaled to zero;
+  - the CronJobs cart-purge-expired, backup, rate-limit-check, queue-check, order-expiry and sitemap-generate are suspended, api, worker, worker-commands, worker-indexing, store, store-checkout and keycloak scaled to zero;
   - the databases shop and keycloak are dropped and restored from the snapshot, the bucket product-images gets the objects of the
     snapshot (others are deleted), Redis is flushed (the customers are logged out) and the queues of RabbitMQ are purged;
   - migrate and keycloak-config run again, the search index is rebuilt (catalog:reindex), api, worker, worker-commands, worker-indexing, store, store-checkout and the CronJobs

@@ -20,8 +20,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
   (`gh workflow run demo-data.yml --ref <gałąź>`), nie przed wdrożeniem; standardowe CI uruchamia z nich
   tylko grupę `demo-data-smoke` (`make -C apps/api test-demo-smoke`), więc nowy test generatora, który ma łapać błąd
   już w PR, dostaje tę grupę, a nowa suita generatora wymaga zmiany w `demo-data.yml`
-- `init` – migracje bazy deweloperskiej, `catalog:search-index:setup` (aliasy `products` i `products-published` oraz indeks, jeśli ich nie ma)
-  i `catalog:sitemap:cut` (granice mapy strony); idempotentny, wywołuje go `make up` po starcie usług
+- `init` – migracje bazy deweloperskiej i `catalog:search-index:setup` (aliasy `products` i `products-published` oraz
+  indeks, jeśli ich nie ma); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
   kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
   rośnie z liczbą produktów (pomiar: `docs/reports/perf-2b-medium-2026-11-27.md`, sekcja 8); w `prod` jej nie ma

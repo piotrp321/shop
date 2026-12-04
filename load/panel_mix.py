@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """The mix of the requests of the panel for the W7 and P4 scenarios of k6 (performance program, PERF-7), drawn from the data.
 
-Reads the data through the API only (the admin API with the token of load/panel_token.py, the public API for the names of the
-products), so it can point at any environment, a worf.pl read included. Runs on the host (Python 3 standard library) and
+Reads the data through the API (the admin API with the token of load/panel_token.py, the public API for the names of the
+products) and the sitemap of the store (the products to take the names of), so it can point at any environment, a worf.pl read included. Runs on the host (Python 3 standard library) and
 writes one JSON file: the requests of the panel by class (the lists in their sorts, deep pages, phrases by frequency, the
 categories by size, the combinations of filters, the prices and the stock, the orders and the customers with their fragments,
 the discount codes, the promotions, the dashboard) and the way the mix was drawn. The same file is used before and after a
 change; k6 (load/panel.js) draws from it by the weights.
 
-  panel_mix.py --api URL --token-file FILE --out MIX.json [--seed N] [--products N] [--deep-pages N]
+  panel_mix.py --api URL --store URL --token-file FILE --out MIX.json [--seed N] [--products N] [--deep-pages N]
 
 The classes of a phrase are decided by what the API answers: the number of the products that match it, counted up to the
 bound of the list (10 000): none, rare (up to 20), medium, common (over the bound); a phrase of two letters is its own class
@@ -19,6 +19,7 @@ departments (the roots of the tree).
 Exit codes: 0 the file is written; 2 wrong arguments, a missing token file, the API down or answering without data.
 """
 import argparse
+import gzip
 import json
 import random
 import re
@@ -145,22 +146,37 @@ def category_nodes(tree):
         yield from category_nodes(node.get("children") or [])
 
 
-def sample_names(api, rng, products):
-    """Names of random published products: random chunks of the sitemap, then the product by its slug."""
-    chunks = [c["key"] for c in api.get("/api/v1/sitemap/product-chunks", admin=False)["chunks"]]
+def sitemap_text(store, path):
+    """The text of a file of the sitemap of the store (gzip XML, unpacked here when the answer says so)."""
+    request = urllib.request.Request(store + path, headers={"User-Agent": "perf-7-panel-mix", "Accept-Encoding": "gzip"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            body = response.read()
+            if response.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            return body.decode("utf-8")
+    except urllib.error.HTTPError as error:
+        fail(f"GET {store}{path} answered {error.code}")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        fail(f"GET {store}{path} failed: {error}")
+
+
+def sample_names(api, store, rng, products):
+    """Names of random published products: random chunk files of the sitemap of the store, then the product by its slug."""
+    chunks = re.findall(r"/sitemaps/products/([A-Za-z0-9_-]+)\.xml", sitemap_text(store, "/sitemap.xml"))
     if not chunks:
-        fail("the sitemap has no chunks: the catalog is empty")
+        fail("the sitemap has no chunks: the catalog is empty or the sitemap is not generated")
     names = []
     tries = 0
     while len(names) < products and tries < products * 3:
         tries += 1
-        items = api.get("/api/v1/sitemap/products?" + q(chunk=rng.choice(chunks)), admin=False)["items"]
-        if not items:
+        slugs = re.findall(r"<loc>[^<]*/p/([^<]+)</loc>", sitemap_text(store, f"/sitemaps/products/{rng.choice(chunks)}.xml"))
+        if not slugs:
             continue
         details = None
         for _ in range(3):
-            slug = rng.choice(items)["slug"]
-            details = api.get("/api/v1/products/" + urllib.parse.quote(slug), admin=False, missing_ok=True)
+            slug = rng.choice(slugs)
+            details = api.get("/api/v1/products/" + slug, admin=False, missing_ok=True)
             if details is not None:
                 break
         if details:
@@ -208,7 +224,7 @@ def follow(api, path, field, hops, per_page=100):
     return cursor
 
 
-def build(api, rng, products, deep_pages):
+def build(api, store, rng, products, deep_pages):
     classes = {name: [] for name in WEIGHTS}
     notes = {}
 
@@ -234,7 +250,7 @@ def build(api, rng, products, deep_pages):
                 add("products_deep", f"{products_path}?" + q(sort=sort, perPage=100, after=cursor))
 
     # Phrases by frequency, from the names of random products.
-    names = sample_names(api, rng, products)
+    names = sample_names(api, store, rng, products)
     types, brands, models = phrase_pools(names)
     notes["names_sampled"] = len(names)
     notes["pools"] = {"types": len(types), "brands": len(brands), "models": len(models)}
@@ -384,6 +400,7 @@ def build(api, rng, products, deep_pages):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--api", required=True, help="the address of the API, e.g. http://localhost:8000")
+    parser.add_argument("--store", required=True, help="the address of the store, whose /sitemap.xml lists the products, e.g. http://localhost:3000")
     parser.add_argument("--token-file", required=True, help="the JSON of load/panel_token.py")
     parser.add_argument("--out", required=True)
     parser.add_argument("--seed", type=int, default=7)
@@ -398,7 +415,7 @@ def main():
         fail(f"cannot read the token from {args.token_file}: {error}")
     started = time.time()
     api = Api(args.api, token)
-    classes, notes = build(api, random.Random(args.seed), args.products, args.deep_pages)
+    classes, notes = build(api, args.store.rstrip("/"), random.Random(args.seed), args.products, args.deep_pages)
     mix = {
         "schema": 1,
         "api": args.api,

@@ -41,4 +41,10 @@ interface StorefrontCache
      * @throws StorefrontCacheFailure
      */
     public function revalidateAll(): void;
+
+    /**
+     * Drops every file of the sitemap from Varnish (tag `sitemap`, set by the VCL on the responses of Garage); the store
+     * holds no copy of them.
+     */
+    public function purgeSitemap(): void;
 }

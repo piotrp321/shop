@@ -9,13 +9,12 @@
 #   kc <arguments>              kubectl in the namespace
 #   active_jobs                 the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces; a Job owned by
 #                               one of the CronJobs of the short checks (check_cronjobs: rate-limit-check, queue-check and
-#                               order-expiry, every 5 minutes for at most 60, 120 and 600 s, and sitemap-cut, every hour, 10 s on 10
-#                               million products) is not counted. The owner decides, not
+#                               order-expiry, every 5 minutes for at most 60, 120 and 600 s, and sitemap-generate, every hour) is not counted. The owner decides, not
 #                               the name: a Job made by hand counts. They may run while the data is replaced: rate-limit-check
 #                               writes only a control key of Redis, queue-check only reads the queues, order-expiry changes only
 #                               new orders past their deadline and pending payments, which the generator never writes
-#                               (docs/features/demo-data/spec.md, P8), and sitemap-cut writes only catalog_sitemap_cut, which the
-#                               generator cuts again at its end under the same lock
+#                               (docs/features/demo-data/spec.md, P8), and sitemap-generate only reads the keys of the products and writes the
+#                               sitemap files to Garage, which the generator writes again at its end
 #   probe <closed|open> <s>     0 once every address says <state> in one round, 1 when <s> seconds passed first (probe_report: the
 #                               last round). 502, 503 and 504 are closed, a code below 500 is open; any other code and no answer are
 #                               a failed reading, tried again, never closed or open.
@@ -74,9 +73,9 @@ read_environment() {
 
 kc() { kubectl -n "$namespace" "$@"; }
 
-# The CronJobs of the short checks: the Redis of the rate limiters, the queues of messages, the expiry of the orders, and the cut of
-# the sitemap chunks (its Job writes only the table catalog_sitemap_cut, and the generator and the migrate Job cut again).
-check_cronjobs="rate-limit-check queue-check order-expiry sitemap-cut"
+# The CronJobs of the short checks: the Redis of the rate limiters, the queues of messages, the expiry of the orders, and the files of
+# the sitemap (its Job only reads the keys of the products and writes the files to Garage, and the generator writes them again).
+check_cronjobs="rate-limit-check queue-check order-expiry sitemap-generate"
 
 active_jobs() {
   kc get jobs -o json | py -c '

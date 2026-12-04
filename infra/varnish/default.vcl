@@ -1,6 +1,7 @@
 vcl 4.1;
 
-# Cache in front of the public catalog reads of the API (docs/features/product-page/spec.md, "Varnish").
+# Cache in front of the public catalog reads of the API (docs/features/product-page/spec.md, "Varnish") and of the
+# sitemap files in the Garage bucket `sitemaps` (docs/features/seo/spec.md).
 # Only additions to the built-in VCL; every subroutine below falls through to it unless it returns.
 # Tests: infra/varnish/tests/*.vtc (make varnish-test).
 
@@ -10,6 +11,12 @@ import xkey;
 backend api {
     .host = "api";
     .port = "80";
+}
+
+# The web endpoint of Garage: it serves the bucket named by the Host header, only a bucket with the website access.
+backend garage {
+    .host = "garage";
+    .port = "3902";
 }
 
 # Senders allowed to PURGE: the private ranges (the subnet of the compose network differs between projects) and
@@ -47,11 +54,23 @@ sub vcl_recv {
         return (synth(200, "Purged " + xkey.purge(req.http.xkey-purge)));
     }
 
-    # Only the public catalog reads are cached; anything else goes to the API as it is. The chunk list of the sitemap
-    # is cached by its exact path (a query string would make a new object for every request); the chunks of products
-    # (/api/v1/sitemap/products?chunk=...) are not cached: they are large and the key is free text. The redirect of an
-    # old category address (/api/v1/categories/redirect?path=...) is cached by its full URL, 200 and 404 alike.
-    if (req.url !~ "^/api/v1/(products(/[^/?]+)?|categories(/redirect)?|product-offers)(\?|$)" && req.url !~ "^/api/v1/sitemap/product-chunks$") {
+    # The sitemap: files of the bucket `sitemaps` under their own paths, one object per path whatever the store host,
+    # query string, cookies or credentials of the request.
+    if (req.url ~ "^/(sitemap\.xml|sitemaps/)") {
+        if (req.method != "GET" && req.method != "HEAD") {
+            return (synth(405, "Method Not Allowed"));
+        }
+        set req.url = regsub(req.url, "\?.*$", "");
+        set req.http.Host = "sitemaps";
+        unset req.http.Cookie;
+        unset req.http.Authorization;
+        set req.backend_hint = garage;
+        return (hash);
+    }
+
+    # Only the public catalog reads are cached; anything else goes to the API as it is. The redirect of an old category
+    # address (/api/v1/categories/redirect?path=...) is cached by its full URL, 200 and 404 alike.
+    if (req.url !~ "^/api/v1/(products(/[^/?]+)?|categories(/redirect)?|product-offers)(\?|$)") {
         return (pass);
     }
 
@@ -59,6 +78,25 @@ sub vcl_recv {
 }
 
 sub vcl_backend_response {
+    # A sitemap file is kept for an hour under the tag the generator purges after every run; a stale copy is served
+    # while Garage does not answer. A missing file is kept for a few seconds only and never by the client.
+    if (bereq.backend == garage) {
+        if (beresp.status >= 500 && bereq.is_bgfetch) {
+            return (abandon);
+        }
+        unset beresp.http.Set-Cookie;
+        if (beresp.status == 200) {
+            set beresp.ttl = 1h;
+            set beresp.grace = 24h;
+            set beresp.http.xkey = "sitemap";
+        } else {
+            set beresp.ttl = 10s;
+            set beresp.grace = 0s;
+            set beresp.http.Cache-Control = "no-store";
+        }
+        return (deliver);
+    }
+
     # The identifier belongs to the request that filled the cache (docs/features/hardening/spec.md, D9); a hit must not
     # hand it to another client. The built-in rules run first: whatever they do not cache (a pass, hit-for-miss for
     # private, no-store, Set-Cookie, ttl <= 0, Vary: *) ends with their return (deliver), so that response keeps the

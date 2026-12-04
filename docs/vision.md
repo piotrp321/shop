@@ -127,11 +127,9 @@ Trzy warstwy cache, każda z jasną rolą:
 - Varnish nigdy nie cache'uje: koszyka, checkoutu, konta klienta, panelu admina ani żadnego żądania
   z nagłówkiem `Authorization` lub ciasteczkiem sesji.
 - Odpowiedzi publiczne mają jawne nagłówki `Cache-Control` ustawiane w API, a nie domyślne zachowanie Varnisha.
-- Wyjątek: mapa strony produktów. Porcje (`/api/v1/sitemap/products?chunk=…`, do 10 000 produktów, rząd MB) nie mają
-  tagów obiektów ani nie przechodzą przez cache Varnisha: 10 000 tagów nie mieści się w nagłówku, a odpowiedzi
-  przy dowolnych kluczach wypychałyby z Varnisha katalog. Świeżość daje krótki `max-age` (5 min), a koszt odczytu jest
-  ograniczony (limit wierszy zakresu). Lista porcji (`/api/v1/sitemap/product-chunks`) ma tag `catalog` i jest
-  cache'owana jak reszta katalogu; granice porcji liczy poza żądaniem komenda `catalog:sitemap:cut` (przy wdrożeniu, co godzinę i po przepełnieniu porcji), a endpoint czyta opublikowaną wersję.
+- Wyjątek: mapa strony. To pliki XML (gzip), które API generuje co godzinę do bucketu Garage `sitemaps`; Varnish
+  serwuje je wprost z Garage (bez PHP i Next.js), trzyma godzinę z jednym tagiem `sitemap` zamiast tagów obiektów
+  i unieważnia po każdym udanym generowaniu (`docs/features/seo/spec.md`).
 
 ## Kontrakt API między aplikacjami
 
@@ -165,9 +163,8 @@ Sklep ma być w pełni przyjazny wyszukiwarkom. Next.js z App Router, domyślnie
 - **Dane strukturalne**: JSON-LD `Product` (cena, dostępność, zdjęcia), `BreadcrumbList` oraz `Organization` i `WebSite` na stronie głównej.
 - **Mapa strony i robots**: `/sitemap.xml` to indeks map: mapa listingu (`/sitemaps/listing.xml`: `/` i każda kategoria
   `/c/<ścieżka>`) i po jednej pozycji na porcję produktów z API (`/sitemaps/products/<klucz>.xml`: `/p/<slug>`
-  z `lastmod` równym czasowi ostatniej zmiany produktu). Porcje wyznacza API (kolejne `id` produktów, nieprzezroczysty
-  klucz), więc sklep nie ładuje katalogu do pamięci. Trasy są renderowane przy każdym żądaniu, bez data cache Next.js;
-  błąd API daje 503 bez cache, nigdy pustą ani częściową mapę. `robots.txt` blokuje `/cart`, `/checkout`, `/konto`,
+  z `lastmod` równym czasowi ostatniej zmiany produktu). Pliki generuje co godzinę API (porcje po 10 000 kolejnych `id`
+  produktów) do bucketu Garage, a serwuje Varnish; żadne żądanie nie generuje mapy ani nie czyta bazy. `robots.txt` blokuje `/cart`, `/checkout`, `/konto`,
   `/auth/` i `/api/`, nie blokuje stron z `noindex, follow` (listing z filtrami, `/szukaj`), żeby robot widział ich
   dyrektywę, i wskazuje indeks map; jest taki sam w każdym środowisku.
 - **Przyjazne adresy**: `/p/<slug>`, `/c/<ścieżka slugów kategorii>` (np. `/c/turystyka/biwak/namioty`),

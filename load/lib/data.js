@@ -1,5 +1,6 @@
-import { number, text } from './config.js';
+import { number, storeHost, storeUrl, text } from './config.js';
 import { apiGet, apiGetOrNull } from './http.js';
+import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
 
 const OFFERS_AT_ONCE = 48; // the most product ids of one product-offers call
 
@@ -51,20 +52,19 @@ function categoryNodes(nodes) {
 }
 
 // The keys of the chunks of the sitemap to read the products from: the ones given in DISCOVER_CHUNKS (separated with commas;
-// the keys are base64url text), else DISCOVER_CHUNK_COUNT of them chosen at random from the list of the API.
+// the keys are base64url text), else DISCOVER_CHUNK_COUNT of them chosen at random from the index of the sitemap of the store (/sitemap.xml).
 function chunkKeys() {
   const given = text('DISCOVER_CHUNKS', '').split(',').map((key) => key.trim()).filter((key) => key !== '');
   if (given.length > 0) {
     return given;
   }
-  const keys = apiGet('/api/v1/sitemap/product-chunks').chunks.map((chunk) => chunk.key);
-  return sample(keys, Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)));
+  return sample(sitemapChunkKeys(storeUrl, storeHost), Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)));
 }
 
 // The pool of the pages of the store (the slugs of /p/<slug> and the phrases of the search). Unlike the products of the cart and
 // the checkout it needs no details and no stock, only the sitemap, so it can be big and wide: DISCOVER_PAGE_PRODUCTS slugs (5000;
 // 0: only the products of readProducts) taken equally from up to PAGE_CHUNKS chunks chosen at random from all the chunks of the
-// API, not from the few of DISCOVER_CHUNKS. A small pool would be served from the caches (ISR, Varnish, Elasticsearch) after
+// sitemap, not from the few of DISCOVER_CHUNKS. A small pool would be served from the caches (ISR, Varnish, Elasticsearch) after
 // the first visits and make the results better than a visitor of a big catalog gets.
 const PAGE_CHUNKS = 50;
 const PAGE_PHRASES = 2000; // the phrases made of the slugs; every one is kept in every virtual user, so they are limited
@@ -74,11 +74,11 @@ function readPageSlugs() {
   if (wanted === 0) {
     return [];
   }
-  const keys = sample(apiGet('/api/v1/sitemap/product-chunks').chunks.map((chunk) => chunk.key), PAGE_CHUNKS);
+  const keys = sample(sitemapChunkKeys(storeUrl, storeHost), PAGE_CHUNKS);
   const perChunk = Math.ceil(wanted / keys.length);
   const slugs = [];
   for (const key of keys) {
-    slugs.push(...sample(apiGet(`/api/v1/sitemap/products?chunk=${encodeURIComponent(key)}`).items.map((item) => item.slug), perChunk));
+    slugs.push(...sample(sitemapChunkSlugs(storeUrl, storeHost, key), perChunk));
   }
   return slugs.slice(0, wanted);
 }
@@ -97,11 +97,11 @@ function readProducts(keys) {
   for (const key of keys) {
     let chunk;
     try {
-      chunk = apiGet(`/api/v1/sitemap/products?chunk=${encodeURIComponent(key)}`);
+      chunk = sitemapChunkSlugs(storeUrl, storeHost, key);
     } catch (error) {
-      throw new Error(`setup: the chunk '${key}' cannot be read (${error.message}); is it a key of GET /api/v1/sitemap/product-chunks?`);
+      throw new Error(`setup: the chunk '${key}' cannot be read (${error.message}); is it a key of a chunk file /sitemaps/products/<key>.xml of the sitemap?`);
     }
-    slugs.push(...sample(chunk.items.map((item) => item.slug), perChunk));
+    slugs.push(...sample(chunk, perChunk));
   }
   const products = [];
   for (const slug of slugs.slice(0, wanted)) {

@@ -1,0 +1,47 @@
+{{- /*
+The files of the sitemap: a CronJob that runs `bin/console catalog:sitemap:generate` in the image and
+the environment of the API every hour. The command reads the keys of `catalog_product` in one pass, writes the index (`sitemap.xml`),
+the listing (`sitemaps/listing.xml`) and the chunks of the products (`sitemaps/products/<key>.xml`) as gzip XML to the bucket `sitemaps`
+of Garage and purges Varnish by the tag `sitemap`; Varnish serves them from the web endpoint of Garage (garage:3902), Traefik routes
+`/sitemap.xml` and `/sitemaps/` of the store host to Varnish. A failed run keeps the previous index and the chunks it names. It is in every profile
+and never suspended.
+*/ -}}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: sitemap-generate
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "sitemap-generate") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "1" | nindent 4 }}
+spec:
+  schedule: {{ .Values.sitemapGenerate.schedule | quote }}
+  timeZone: {{ .Values.sitemapGenerate.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      # The next run is an hour away: no retry of the Job. The deadline is far above the run (seconds, minutes under load).
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            {{- include "shop.labels" (dict "root" . "name" "sitemap-generate") | nindent 12 }}
+        spec:
+          restartPolicy: Never
+          enableServiceLinks: false
+          automountServiceAccountToken: false
+          initContainers:
+            {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "garage" "varnish")) | nindent 12 }}
+          containers:
+            - name: sitemap-generate
+              image: {{ include "shop.appImage" (dict "root" . "app" "api") }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: ["bin/console", "catalog:sitemap:generate"]
+              env:
+                {{- include "shop.apiEnv" . | nindent 16 }}
+                {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 16 }}
+              resources:
+                {{- include "shop.resources" (dict "root" . "resources" "job") | nindent 18 }}

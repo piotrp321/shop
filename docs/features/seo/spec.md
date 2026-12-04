@@ -5,7 +5,7 @@ z katalogu, `robots.txt` i dane strukturalne organizacji na stronie głównej. P
 w CI, który issue #266 też obejmuje, jest poza zakresem (LIGHTHOUSE, #289).
 
 Issues: #266
-Zakres: `apps/api/src/Catalog`, `apps/api/tests/Functional/Catalog`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Unit/Catalog`, `apps/api/config`, `apps/api/openapi.json`, `apps/store/src/api/schema.d.ts`, `infra/varnish`, `apps/store/src/seo`, `apps/store/src/site.ts`, `apps/store/src/site.test.ts`, `apps/store/src/catalog`, `apps/store/app/page.tsx`, `apps/store/app/page.test.tsx`, `apps/store/app/szukaj/page.test.tsx`, `apps/store/app/layout.tsx`, `apps/store/app/robots.ts`, `apps/store/app/robots.test.ts`, `apps/store/app/sitemap.xml`, `apps/store/app/sitemaps`, `apps/store/scripts/check-dynamic-routes.mjs`, `apps/store/tests/check-dynamic-routes.test.ts`, `apps/store/Makefile`, `.github/workflows/ci.yml`, `e2e/tests/seo.spec.ts`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/vision.md`
+Zakres: `apps/api/src/Catalog`, `apps/api/tests/Integration/Catalog`, `apps/api/tests/Unit/Catalog`, `apps/api/config`, `apps/api/bin`, `apps/store/src/api/client.ts`, `infra/varnish`, `infra/garage`, `infra/docker-compose.yml`, `infra/k8s/charts/shop`, `apps/store/src/seo`, `apps/store/src/site.ts`, `apps/store/src/site.test.ts`, `apps/store/src/catalog`, `apps/store/app/page.tsx`, `apps/store/app/page.test.tsx`, `apps/store/app/szukaj/page.test.tsx`, `apps/store/app/layout.tsx`, `apps/store/app/robots.ts`, `apps/store/app/robots.test.ts`, `apps/store/app/sitemap.xml`, `apps/store/app/sitemaps`, `apps/store/scripts/check-dynamic-routes.mjs`, `apps/store/tests/check-dynamic-routes.test.ts`, `apps/store/Makefile`, `.github/workflows/ci.yml`, `e2e/tests/seo.spec.ts`, `apps/api/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/vision.md`
 
 **Zależności.** Funkcja opiera się na katalogu z PRODUCT-PAGE (#93) i SEARCH (#94) oraz na publikacji i wycofaniu
 produktów z CATALOG-ADMIN. Nie zależy od wyglądu sklepu.
@@ -13,8 +13,8 @@ produktów z CATALOG-ADMIN. Nie zależy od wyglądu sklepu.
 ## Cel i zakres
 
 - **Mapa strony**: `sitemap.xml` jako indeks map, z mapą stron listingu (`/` i każda kategoria `/c/<ścieżka>`) oraz
-  porcjami map produktów (każdy opublikowany produkt `/p/<slug>`). Dane z API przez wygenerowanego klienta; API dzieli
-  produkty na porcje bez ładowania katalogu do pamięci, także przy 10 milionach produktów.
+  porcjami map produktów (każdy opublikowany produkt `/p/<slug>`). Pliki XML generuje co godzinę komenda API do bucketu
+  Garage, a serwuje je Varnish; żadne żądanie nie generuje mapy ani nie czyta bazy, także przy 10 milionach produktów.
 - **`robots.txt`**: blokuje strony bez treści do indeksowania (koszyk, kasa, konto, logowanie, route handlery sklepu),
   nie blokuje stron z `noindex, follow` (listing z filtrami, `/szukaj`), żeby robot widział ich dyrektywę, i wskazuje
   indeks map.
@@ -33,99 +33,71 @@ Poza zakresem:
 
 | ID | Decyzja |
 |---|---|
-| D1 | Mapa strony to indeks map (`/sitemap.xml`) z mapą listingu (`/sitemaps/listing.xml`) i porcjami produktów (`/sitemaps/products/<klucz>.xml`). Porcja obejmuje N = 10 000 kolejnych `id` wszystkich produktów (opublikowanych i szkiców), więc ma najwyżej N adresów plus produkty utworzone w jej zakresie od ostatniego cięcia. |
-| D2 | Granice porcji liczy komenda `catalog:sitemap:cut` poza żądaniem, jednym zapytaniem po kluczu głównym `catalog_product` (`id` na pozycjach N+1, 2N+1, … wszystkich produktów rosnąco, `row_number()`), bez nowego indeksu, i publikuje je jako jedną wersję w tabeli `catalog_sitemap_cut`; endpointy tylko ją czytają (jeden wiersz), więc koszt żądania nie zależy od liczby produktów, Varnisha ani od ruchu wprost do API. Pierwsza porcja ma otwarty początek, ostatnia otwarty koniec, więc każdy produkt należy do dokładnie jednej porcji niezależnie od wieku granic. Produktów się nie usuwa (`ProductStatus`), a nowe `id` z panelu (UUIDv7) trafiają na koniec, więc granice są stabilne. Klucz porcji jest nieprzezroczysty jak `ProductCursor`. Odpowiedź z granicami cache'uje też Varnish (1 h, tag `catalog`). Gwarancje i uruchomienia cięcia: `docs/features/admin-queries/spec.md`, „Granice mapy strony”. |
-| D3 | `Organization`: `name` (nazwa sklepu), `url` (`STORE_URL` ze `/`), bez `logo`, `sameAs` i danych kontaktowych. `WebSite`: `name`, `url`, bez `SearchAction`. Oba tylko na `/`. |
+| D1 | Mapa strony to indeks map (`/sitemap.xml`) z mapą listingu (`/sitemaps/listing.xml`) i porcjami produktów (`/sitemaps/products/<klucz>.xml`). Porcja obejmuje N = 10 000 kolejnych `id` wszystkich produktów (opublikowanych i szkiców), więc ma najwyżej N adresów. |
+| D2 | Mapę generuje komenda `catalog:sitemap:generate` (CronJob `sitemap-generate` co godzinę, koniec `make seed` i generatora danych demo) do osobnego bucketu Garage `sitemaps`: jedno zapytanie posortowane po `id`, czytane kursorem PostgreSQL partiami (skan sekwencyjny i sortowanie), bez nowego indeksu; porcje tnie generator. Za każdym razem cała mapa; generowanie przyrostowe (zmiany z ostatnich 2 h) i dodatkowe indeksy tylko wtedy, gdy pomiar pokaże, że pełne przejście jest za wolne albo za drogie. Źródłem jest PostgreSQL, nie Elasticsearch: indeks wyszukiwania nie ma szkiców ani produktów wycofanych, a jedno przejście po tabeli trwa przy 10 mln kilkadziesiąt sekund („Pomiar”). |
+| D3 || D3 | `Organization`: `name` (nazwa sklepu), `url` (`STORE_URL` ze `/`), bez `logo`, `sameAs` i danych kontaktowych. `WebSite`: `name`, `url`, bez `SearchAction`. Oba tylko na `/`. |
 | D4 | Bez JSON-LD `ItemList` na listingu. |
 | D5 | `robots.txt`: `Disallow` dla `/cart`, `/checkout`, `/konto`, `/auth/`, `/api/`; reszta dozwolona; linia `Sitemap:` z adresem indeksu. |
 | D6 | `robots.txt` i mapa strony są takie same w każdym środowisku (bez przełącznika indeksowania). |
 | D7 | `lastmod` produktu to czas ostatniej zmiany produktu w Catalog (`updated_at`); zmiany cen i stanów go nie zmieniają. Listing bez `lastmod`. |
-| D8 | Odczyt porcji czyta najwyżej 50 001 wierszy niezależnie od klucza (także podanego ręcznie z dowolnym zakresem): limit działa na zakresie `id` przed filtrem `status`, więc szkice w zakresie też się liczą. Więcej niż 50 000 produktów w zakresie (przyrost porcji od ostatniego cięcia, ręczny klucz) daje opublikowane spośród pierwszych 50 000 i wpis `warning` w logu API; przepełnienie porcji opublikowanej wersji prosi worker o nowe cięcie (G3), więc resztę obejmą porcje nowej wersji. Porcji nie cache'uje Varnish (odpowiedzi rzędu MB przy dowolnych kluczach wypychałyby z niego katalog), więc klucz nie musi być podpisany: każdy odczyt ma ograniczony koszt, a klucz zawiera tylko publiczne `id`. |
+| D8 | Pliki są serwowane bez PHP i Next.js: ingress (Traefik) kieruje `/sitemap.xml` i `/sitemaps/` do Varnisha, a Varnish czyta je z endpointu web Garage (bucket `sitemaps` z dostępem website) i trzyma godzinę z tagiem `sitemap`. Pliki są zapisane jako gzip (`Content-Encoding: gzip`), więc Varnish przechowuje i oddaje skompresowane bajty bez kosztu CPU. Po udanym generowaniu komenda unieważnia w Varnishu wszystkie pliki mapy (tag `sitemap`, także `/sitemap.xml`). |
+| D9 | Bez wersjonowania i blokad: każdy plik nadpisuje się atomowo (PUT S3 zastępuje obiekt w całości), indeks zapisuje się na końcu, więc do końca udanego przebiegu obowiązuje poprzedni indeks, a porcje, do których się odwołuje, istnieją. Pliki porcji spoza bieżącego przebiegu usuwa dopiero udany przebieg i tylko te zapisane ponad 3 h przed jego startem; przebieg przerwany błędem zostawia poprzednią mapę w całości. |
 
 ## Mapa strony
 
-### API (Catalog)
+### Generowanie (API, Catalog)
 
-Dwa publiczne endpointy w `apps/api/openapi.json` (kontekst Catalog, zapytania na `query.bus`, odczyt przez DBAL
-jak `DbalProductDetailsSource`; kontrolery `SitemapProductChunksController` i `SitemapProductsController`, źródło
-`DbalSitemapProductSource`):
+`catalog:sitemap:generate` (`GenerateSitemapCommand`) woła `SitemapGenerator`, który:
 
-- `GET /api/v1/sitemap/product-chunks` → `{ chunks: [{ key }] }`: porcje w kolejności `id`, z opublikowanej wersji granic
-  dla `app.sitemap.chunk_size` (odczyt jednego wiersza `catalog_sitemap_cut`; endpoint nigdy nie liczy granic). Granice to
-  `id` produktów na pozycjach N+1, 2N+1, … (od 1) w kolejności `id` wszystkich produktów, policzone jednym zapytaniem
-  `row_number()` po kluczu głównym przez komendę `catalog:sitemap:cut`. Porcja `i` obejmuje `id` od granicy `i` włącznie
-  (pierwsza: od początku) do granicy `i + 1` wyłącznie (ostatnia: do końca). Przykład: N = 3 i 7 produktów → porcje
-  z produktami 1–3, 4–6 i 7; dokładnie N produktów → jedna porcja. `key` koduje oba końce (`SitemapChunkKey`: base64url
-  bez dopełnienia z JSON `{"f": id|null, "t": id|null}`, wzorzec `ProductCursor`). Pusty katalog → jedna porcja z obu
-  końcami otwartymi (pusta porcja jest poprawną, pustą mapą). Bez opublikowanej wersji (pierwsze wdrożenie przed Jobem,
-  ręcznie wyczyszczona tabela) endpoint odpowiada 503 z `Retry-After: 30` i wysyła wiadomość `CutSitemap` (transport
-  `jobs`, worker `worker-commands`); odpowiedź 503 nie ma `detail`, jak każda 5xx API.
-- `GET /api/v1/sitemap/products?chunk=<key>` → `{ items: [{ slug, updatedAt }] }`: opublikowane produkty z zakresu
-  porcji, rosnąco po `id`: najpierw najwyżej 50 001 produktów zakresu (`id ≥ f`, `id < t`, `ORDER BY id LIMIT`), potem
-  filtr `status = 'published'` (D8; porcja ma zwykle około 10 000 wierszy). `updatedAt` w ISO 8601 z przesunięciem.
-  Brak `chunk`, `chunk` podany jako tablica (`chunk[]=…`) albo niepoprawny klucz (format, nie-UUID, `f ≥ t`, napis
-  dłuższy niż 200 znaków) → 400 z problem details. Zakres bez opublikowanych → `items: []`.
+1. zapisuje `sitemaps/listing.xml`: `<STORE_URL>/` i `<STORE_URL>/c/<path>` każdej kategorii drzewa (wszystkie poziomy,
+   kolejność drzewa w głąb, segmenty ścieżki przez `rawurlencode`), bez `lastmod`;
+2. czyta wszystkie produkty jednym zapytaniem (`DbalSitemapProductSource`: kursor `SELECT id, slug, status, updated_at
+   FROM catalog_product ORDER BY id` w transakcji tylko do odczytu, `cursor_tuple_fraction = 1`, partie po 10 000),
+   dzieli je na porcje po N (produkt N + 1 to początek następnej porcji) i zapisuje
+   każdą jako `sitemaps/products/<klucz>.xml`: `<STORE_URL>/p/<slug>` (slug przez `rawurlencode`) z `lastmod` =
+   `updated_at` (ISO 8601 z przesunięciem) opublikowanych produktów porcji, rosnąco po `id`; szkice i produkty wycofane
+   liczą się do porcji, ale nie trafiają do pliku;
+3. zapisuje indeks `sitemap.xml` (`<STORE_URL>/sitemaps/listing.xml`, potem porcje w kolejności `id`), bez `lastmod`;
+4. usuwa pliki pod `sitemaps/products/`, których ten przebieg nie zapisał, a które zapisano ponad 3 h przed jego startem (D9);
+5. unieważnia mapę w Varnishu (`PURGE` z `xkey-purge: sitemap`, `StorefrontCache::purgeSitemap`).
 
-Rozmiar porcji N (10 000) i limit wierszy (50 000) to parametry kontenera `app.sitemap.chunk_size` i
-`app.sitemap.row_limit` w `apps/api/config/services.yaml` (testy ustawiają 3 i 10). Zapytanie granic to skan klucza
-głównego (bez tabeli, bez statystyk) z licznikiem produktów w tym samym zapytaniu; porcja ma w chwili cięcia dokładnie N
-produktów, a N powyżej limitu wierszy jest obniżane do limitu. Cięcie wykonuje `SitemapCutter` (komenda
-`catalog:sitemap:cut` i handler wiadomości `CutSitemap` wołają tę samą usługę) pod transakcyjną blokadą doradczą PostgreSQL
-(`pg_try_advisory_xact_lock`: blokada, obliczenie i zapis wersji to jedna transakcja, a zwalnia ją jej koniec, także po błędzie
-bazy w workerze, który trzyma połączenie): druga instancja kończy bez obliczenia, a błąd obliczenia albo zapisu zostawia poprzednią wersję. Wersja to jeden wiersz na
-rozmiar porcji, zapisywany jednym `INSERT … ON CONFLICT DO UPDATE`. `make seed` i generator danych demo kończą się
-cięciem (reset katalogu czyści tabelę), a nieaktualne granice dają i tak poprawne porcje (otwarte końce), najwyżej
-o nierównych rozmiarach do następnego cięcia. Porcja opublikowanej wersji (jej `f` i `t` to kolejne granice tej wersji
-albo otwarte końce), która od cięcia urosła ponad limit wierszy (odczyt obcina ją i zapisuje ostrzeżenie), wysyła
-wiadomość `CutSitemap`; do publikacji nowej wersji endpointy czytają starą (odpowiedź z granicami trzyma też Varnish do
-godziny). Tylko taka porcja prosi o cięcie: klucz zrobiony ręcznie albo wydany przez starsze cięcie nie wysyła
-wiadomości. Zapytanie porcji to zakres klucza głównego z limitem.
+Porcja `i` obejmuje `id` od swojego początku włącznie (pierwsza: od początku) do początku następnej wyłącznie (ostatnia:
+do końca). Przykład: N = 3 i 7 produktów → porcje z produktami 1–3, 4–6 i 7; dokładnie N produktów → jedna porcja.
+Klucz (`SitemapChunkKey`: base64url bez dopełnienia z JSON `{"f": id|null, "t": id|null}`) nazywa plik porcji. Pusty
+katalog → jedna porcja z obu końcami otwartymi i pustym `urlset`. Produktów się nie usuwa (`ProductStatus`), a nowe `id`
+z panelu (UUIDv7) trafiają na koniec, więc granice i adresy porcji są stabilne między przebiegami.
 
-Dostęp: oba endpointy bez tokena, reguła `PUBLIC_ACCESS` (`GET`, `HEAD`) dla `^/api/v1/sitemap/(product-chunks|products)$`
-w `access_control` (`config/packages/security.yaml`), przed regułą `ROLE_CUSTOMER`; niepoprawny token daje 401 jak
-w innych publicznych odczytach katalogu.
+Rozmiar porcji N to parametr kontenera `app.sitemap.chunk_size` (10 000, testy: 3), bucket `app.sitemap_bucket`
+(`sitemaps`, testy: `sitemaps-test`), adres sklepu `STORE_URL`. Pamięć przebiegu nie zależy od wielkości katalogu:
+w pamięci jest jedna porcja i lista kluczy porcji. Błąd odczytu, zapisu albo unieważnienia kończy komendę kodem różnym
+od 0 (CronJob widzi błąd); przerwany przebieg zostawia poprzednią mapę (D9).
 
-Odpowiedzi 200:
-- `product-chunks`: `Cache-Control: public, max-age=60, s-maxage=3600`, tag `catalog` (`CacheTagger`); Varnish je
-  cache'uje (reguła ścieżek w `infra/varnish/default.vcl` obejmuje `^/api/v1/sitemap/product-chunks$`, test
-  `varnishtest` w `infra/varnish/tests/sitemap.vtc`).
-- `products`: `Cache-Control: public, max-age=300`, bez tagów; ścieżka nie należy do reguły Varnisha (`pass`, ten sam test
-  `varnishtest`). Wyjątek od zasady z `docs/vision.md`, że odpowiedzi katalogu mają tagi obiektów: porcja nie ma tagów
-  produktów (10 000 tagów nie mieści się w nagłówku), a świeżość daje krótki `max-age`.
+Każdy plik: gzip (`gzencode`, poziom 6), `Content-Type: application/xml; charset=utf-8`, `Content-Encoding: gzip`,
+`Cache-Control: public, max-age=300`, XML z ucieczką znaków (`&`, `<`, `>`, `"`, `'`).
 
-400, 401 i 503 (błąd odczytu) przez `PublicReadErrorCacheSubscriber`, czyli `private, no-store`.
+### Serwowanie
 
-Kategorie: istniejący `GET /api/v1/categories` (całe drzewo, przez Varnish), bez zmian.
+- **Garage**: bucket `sitemaps` (i testowy `sitemaps-test`) zakłada `infra/garage/init.sh`; tylko `sitemaps` ma dostęp
+  website, więc endpoint web (`[s3_web]`, port 3902, bucket z nagłówka `Host`) czyta wyłącznie pliki mapy.
+- **Varnish** (`infra/varnish/default.vcl`): ścieżki `^/(sitemap\.xml|sitemaps/)` idą do backendu `garage:3902`
+  z `Host: sitemaps`, bez query stringu, ciasteczek i `Authorization`, więc każda ścieżka to jeden obiekt niezależnie od
+  hosta sklepu i parametrów. Tylko `GET` i `HEAD` (inne metody: 405). 200 → TTL 1 h, grace 24 h, tag `sitemap`; inna
+  odpowiedź Garage → TTL 10 s i `Cache-Control: no-store` dla klienta; błąd 5xx w odświeżaniu w tle zostawia starą
+  kopię. Klient bez gzip dostaje plik rozpakowany przez Varnisha.
+- **Ingress** (chart): na hoście sklepu `/sitemap.xml` (Exact) i `/sitemaps/` (Prefix) idą do usługi `varnish`.
+- **Sklep**: bez ingressu (compose, E2E) trasy `app/sitemap.xml/route.ts` i `app/sitemaps/[...path]/route.ts` podają
+  plik z Varnisha (`fetchSitemapFile` przez `API_CATALOG_URL`, `src/seo/sitemap.ts`) z jego `Content-Type`
+  i `Cache-Control`: 404 Varnisha → 404, inny błąd albo sieć → 503, oba z `Cache-Control: no-store` (503 z wpisem
+  w logu). Segment `.`, `..` albo pusty → 404 bez odczytu. Sklep nie buduje XML i nigdy nie wysyła pustej mapy zamiast
+  błędu.
 
-### Sklep
-
-Moduł `apps/store/src/seo/` (budowanie XML w `xml.ts`, odpowiedzi tras mapy w `sitemap.ts`, reguły `robots.txt`
-w `robots-rules.ts`, `STORE_URL` w `store-url.ts`, JSON-LD strony głównej w `home-json-ld.ts`) i trasy
-w `apps/store/app/`:
-
-- `/sitemap.xml` – `sitemapindex`: najpierw `<STORE_URL>/sitemaps/listing.xml`, potem po jednej pozycji na porcję
-  z `product-chunks` w kolejności API: `<STORE_URL>/sitemaps/products/<key>.xml` (klucz przez `encodeURIComponent`).
-  Bez `lastmod`.
-- `/sitemaps/listing.xml` – `urlset`: `<STORE_URL>/` i `<STORE_URL>/c/<path>` każdej kategorii drzewa (wszystkie
-  poziomy, kolejność drzewa w głąb; segmenty ścieżki kodowane przez `encodeURIComponent`), bez `lastmod`.
-- `/sitemaps/products/<key>.xml` – `urlset`: `<STORE_URL>/p/<slug>` (slug przez `encodeURIComponent`) z `lastmod` =
-  `updatedAt` produktu; `items: []` → 200 z pustym `urlset`. Klucz idzie do API bez zmian (sklep go nie dekoduje); 400 API → 404 sklepu. Adres
-  bez końcówki `.xml` → 404. Odpowiedź 404 ma `Cache-Control: no-store`.
-- Własne route handlery (konwencja `sitemap.ts` z `generateSitemaps` nie tworzy `sitemapindex` ani 404 dla złego
-  klucza). Odpowiedź 200: `Content-Type: application/xml; charset=utf-8`, `Cache-Control: public, max-age=300`,
-  XML z ucieczką znaków (`&`, `<`, `>`, `"`, `'`).
-- Renderowane przy każdym żądaniu bez data cache Next (cache to Varnish, a granice porcji to opublikowana wersja w bazie), odczyty przez
-  `API_CATALOG_URL` (brak zmiennej to błąd konfiguracji, wyjątek, jak brak `STORE_URL`). Błąd API (inny niż 400
-  porcji), sieć albo nieoczekiwana treść → 503 z `Cache-Control: no-store`
-  i wpis w logu serwera; sklep nigdy nie wysyła pustej ani częściowej mapy zamiast błędu.
-- `STORE_URL` czytany przy żądaniu (nie przy buildzie), także w buildzie produkcyjnym; brak zmiennej to błąd
-  konfiguracji (wyjątek, 500), jak na `/` i `/p/`.
+Kategorie: istniejący odczyt drzewa (`CategoryRepository`), bez zmian.
 
 ## `robots.txt`
 
 `app/robots.ts` (konwencja metadanych Next, `MetadataRoute.Robots`) z wymuszonym renderowaniem przy żądaniu
-(`export const dynamic = "force-dynamic"`, tak samo trzy route handlery mapy: `app/sitemap.xml/route.ts`,
-`app/sitemaps/listing.xml/route.ts` i `app/sitemaps/products/[file]/route.ts`), bo trasa metadanych jest domyślnie
+(`export const dynamic = "force-dynamic"`, tak samo route handlery mapy: `app/sitemap.xml/route.ts`
+i `app/sitemaps/[...path]/route.ts`), bo trasa metadanych jest domyślnie
 statyczna i utrwaliłaby `STORE_URL` z builda; reguły w `src/seo/robots-rules.ts`. Wynik:
 
 ```
@@ -143,7 +115,7 @@ Sitemap: <STORE_URL>/sitemap.xml
   robot może zindeksować bez treści z linków, a dyrektywy `noindex` nie zobaczy (D5).
 - `/cart`, `/checkout` (z `/checkout/confirmation`) i `/konto/…` mają już `noindex`; blokada w `robots.txt` oszczędza
   budżet indeksowania. `/auth/` i `/api/` to route handlery sklepu bez HTML.
-- Brak `STORE_URL`: błąd konfiguracji (500), jak w mapie.
+- Brak `STORE_URL`: błąd konfiguracji (500).
 - Test na buildzie produkcyjnym: `make -C apps/store check-dynamic-routes` (skrypt w kontenerze `store` czyta
   `.next/prerender-manifest.json`) kończy się kodem 1, gdy `/robots.txt`, `/sitemap.xml` albo trasa
   `/sitemaps/…` jest prerenderowana, i kodem 2 bez manifestu albo gdy `STORE_MODE` kontenera nie jest `production`
@@ -170,77 +142,76 @@ znak słowny w `src/catalog/SiteHeader.tsx` i JSON-LD strony głównej (`src/seo
 | Sytuacja | Zachowanie |
 |---|---|
 | Pusty katalog albo same szkice | jedna porcja; jej mapa to pusty `urlset` (200) |
-| Brak albo niepoprawny klucz porcji | API 400; sklep 404 dla `/sitemaps/products/<key>.xml` |
-| `/sitemaps/products/<x>` bez `.xml` | 404 |
-| API, Varnish albo drzewo kategorii niedostępne | mapa (indeks, listing, porcja) → 503 `no-store`, log serwera |
-| Brak `STORE_URL` | mapa i `robots.txt` → błąd konfiguracji (500) |
-| Produkt wycofany z publikacji | znika z porcji po wygaśnięciu `max-age` (≤ 5 min odpowiedzi API i sklepu, razem ≤ 10 min); jego strona to 404 z `noindex` |
-| Nowy produkt opublikowany | pojawia się w swojej porcji po tym samym czasie (≤ 10 min) |
-| Produkty utworzone po cięciu | trafiają do porcji, w której zakresie leży ich `id` (z otwartymi końcami pierwszej i ostatniej nic nie wypada); nowe `id` z panelu (UUIDv7) powiększają ostatnią porcję do następnego cięcia (CronJob co godzinę) |
-| Ponad 50 000 produktów w zakresie porcji opublikowanej wersji (masowy przyrost) | API zwraca opublikowane spośród pierwszych 50 000, `warning` w logu i wiadomość `CutSitemap`; nadmiar po cięciu trafia do nowych porcji (D8, G3) |
-| Ponad 50 000 produktów w zakresie klucza zrobionego ręcznie | jak wyżej, bez wiadomości o cięciu |
-| Brak opublikowanej wersji granic (tabela pusta) | `product-chunks`: API 503 z `Retry-After: 30` i wiadomość o cięciu; sklep: mapa 503 `no-store`, log serwera (nie pusta mapa) |
-| Żądanie wprost do API z pominięciem Varnisha | granice: odczyt jednego wiersza opublikowanej wersji; porcja: jeden odczyt ograniczony limitem |
+| Adres porcji bez pliku (zły klucz, bez `.xml`) | Garage 404 → 404 `no-store` |
+| Bucket pusty (pierwsze wdrożenie przed pierwszym przebiegiem CronJoba) | `/sitemap.xml` 404 do pierwszego przebiegu (≤ 1 h) |
+| Garage niedostępny | Varnish oddaje kopię z cache (także wygasłą, grace 24 h); bez kopii błąd 503 |
+| Błąd w trakcie generowania (baza, Garage, Varnish) | komenda kończy się błędem; obowiązuje poprzedni indeks i jego porcje (D9) |
+| Brak `STORE_URL` | generowanie i `robots.txt` → błąd konfiguracji |
+| Produkt wycofany z publikacji | znika z porcji przy następnym przebiegu (≤ 1 h plus `max-age` klienta 5 min); jego strona to 404 z `noindex` |
+| Nowy produkt opublikowany | pojawia się w swojej porcji po tym samym czasie |
+| Dwa przebiegi naraz (ręczny i CronJob) | oba piszą te same pliki atomowo; ostatni zapisany indeks jest kompletny (`concurrencyPolicy: Forbid` w CronJobie) |
+| Ruch do mapy | Varnish albo Garage; baza i PHP nie biorą udziału |
 
 ## Kryteria akceptacji
 
-1. `/sitemap.xml` to poprawny `sitemapindex` z mapą listingu i jedną pozycją na porcję z API; po `make seed` (około 200
+1. `/sitemap.xml` to poprawny `sitemapindex` z mapą listingu i jedną pozycją na porcję; po `make seed` (około 200
    produktów) jest jedna porcja produktów.
 2. `/sitemaps/listing.xml` ma `/` i każdą kategorię drzewa jako `/c/<ścieżka>`; porcja produktów ma każdy opublikowany
-   produkt (`/p/<slug>`, `lastmod`) i żadnego szkicu; wycofany produkt nie występuje w odpowiedzi API.
-3. API dzieli produkty na porcje po N `id` (test integracyjny z małym N z konfiguracji testu, np. N = 3 i 7 produktów
-   → porcje 1–3, 4–6, 7; N produktów → jedna porcja); porcje są rozłączne i razem obejmują wszystkie opublikowane
-   produkty, także produkt utworzony z `id` mniejszym od pierwszej granicy
-   i większym od ostatniej po cięciu.
-4. Brak albo niepoprawny klucz porcji: API 400, sklep 404; błąd API: sklep 503 `no-store`.
+   produkt (`/p/<slug>`, `lastmod`) i żadnego szkicu ani wycofanego.
+3. Generator dzieli produkty na porcje po N `id` (N = 3 i 7 produktów → porcje 1–3, 4–6, 7; N produktów → jedna
+   porcja); porcje są rozłączne i razem obejmują wszystkie opublikowane produkty.
+4. Adres porcji bez pliku: 404 `no-store`; błąd Varnisha w sklepie: 503 `no-store`.
 5. `/robots.txt` ma dokładnie reguły z D5 i bezwzględny adres indeksu map z `STORE_URL`; na buildzie produkcyjnym
    ani `/robots.txt`, ani trasy mapy nie są prerenderowane (`check-dynamic-routes` w CI).
 6. `/` ma JSON-LD `Organization` i `WebSite` z nazwą sklepu (`STORE_NAME`) i `<STORE_URL>/`; `/c/…`, `/szukaj` i `/p/…`
    ich nie mają; tytuły metadanych i `layout.tsx` biorą nazwę z tej samej stałej.
-7. `product-chunks` ma `s-maxage=3600` i tag `catalog`, a Varnish ją cache'uje; `products` ma `max-age=300`, a Varnish
-   jej nie cache'uje (testy VCL); lista porcji czyta jeden wiersz opublikowanej wersji i nigdy nie liczy granic (test
-   integracyjny); oba endpointy odpowiadają 200 bez tokena.
-8. Zakres porcji ponad limit (małe limity w teście, także ze szkicami) czyta najwyżej limit + 1 wierszy i zostawia
-   wpis `warning`.
+7. Pliki w buckecie są gzip z nagłówkami z „Generowanie”; indeks zapisuje się po porcjach, a błąd zapisu zostawia
+   poprzedni indeks; po udanym przebiegu Varnish dostaje `PURGE` tagu `sitemap`.
+8. Varnish trzyma plik mapy godzinę jako jeden obiekt na ścieżkę (bez query, ciasteczek, hosta), nie przepuszcza zapisu
+   do Garage, oddaje gzip i unieważnia go tagiem `sitemap` (testy VCL).
 
 ## Testy
 
-- **API, jednostkowe**: kodowanie i dekodowanie klucza porcji (poprawny z oboma końcami i z otwartymi, zły base64, zły
-  JSON, nie-UUID, `f ≥ t`, zbyt długi napis); lista porcji z opublikowanej wersji (bez wersji: prośba o cięcie i
-  `SitemapCutNotPublished`); przepełniona porcja opublikowanej wersji prosi o cięcie, klucz zrobiony ręcznie albo starszy
-  nie; `SitemapCutter` (publikacja, blokada, błąd obliczenia i zapisu zostawiają poprzednią wersję, prośba starsza od
-  wersji nie tnie); komenda `catalog:sitemap:cut` (kody wyjścia, bez blokady kod 0).
-- **API, integracyjne** (Postgres): granice na danych powyżej progu (małe N), rozłączność i pokrycie, otwarte końce,
-  pomijanie szkiców, kolejność `id`, `updatedAt`, pusty katalog, limit wierszy porcji (mały limit z konfiguracji)
-  z ostrzeżeniem w logu, przyrost ostatniej porcji po cięciu; cięcie jednym zapytaniem, bez własnej transakcji, na
-  zatwierdzonych wierszach ze zmianami przed i po cięciu (G1, G2) oraz cięcie w osobnym procesie przy ciągłych wstawieniach i usunięciach
-  w innym (nakładanie wymuszone i sprawdzone licznikiem zapisów, 100 tys. produktów); publikacja jednym zapytaniem, błąd zapisu zostawia
-  poprzednią wersję, czytający nie widzi wersji przed zatwierdzeniem; blokada doradcza dwiema sesjami; komenda przy
-  wziętej blokadzie (kod 0, bez cięcia); przepełnienie porcji wysyła wiadomość, a po jej obsłudze mapa jest pełna (G3).
-- **API, funkcjonalne**: oba endpointy (200 bez tokena, 400 z brakiem i złym kluczem, pusty wynik, nagłówki cache
-  i `xkey`, 401 z niepoprawnym tokenem, 503 z `Retry-After` bez opublikowanej wersji), zgodność z `openapi.json`.
-- **Varnish**: `varnishtest` (`infra/varnish/tests/sitemap.vtc`) – `/api/v1/sitemap/product-chunks` jest cache'owana,
-  `/api/v1/sitemap/products?chunk=…` nie.
-- **Sklep (Vitest)**: budowanie XML (ucieczki, kolejność, adresy bezwzględne), trasy mapy na dublerze API (200, pusty
-  `urlset`, 404 porcji, 503 przy błędzie, także 503 z `Retry-After` listy porcji), reguły `robots.txt`, JSON-LD `Organization` i `WebSite` na `/`.
+- **API, jednostkowe**: format klucza porcji (`SitemapChunkKeyTest`); `SitemapGeneratorTest` na dublerach: porcje
+  i ich XML, pusty katalog, dokładnie N, kolejność listingu, indeks na końcu i unieważnienie, błąd zapisu zostawia
+  poprzedni indeks bez unieważnienia, granica usuwania starych porcji (3 h), błąd unieważnienia, ucieczki.
+- **API, integracyjne**: `DbalSitemapProductSourceTest` (Postgres: porcje, szkice, następne `id`, pusty katalog);
+  `SitemapGenerationTest` (Garage `sitemaps-test`: gzip i nagłówki, lista i usuwanie, komenda na bazie z `PURGE`);
+  `HttpStorefrontCacheTest` (`purgeSitemap` tylko w Varnishu, tag `sitemap`).
+- **Varnish**: `varnishtest` (`infra/varnish/tests/sitemap.vtc`).
+- **Sklep (Vitest)**: `src/seo/sitemap.test.ts` (podanie pliku, 404, 503, segmenty), reguły `robots.txt`, JSON-LD
+  `Organization` i `WebSite` na `/`.
 - **E2E**: `/robots.txt`, `/sitemap.xml` → mapa listingu i porcja produktów po `make seed` (adres produktu demo jest
-  w porcji i otwiera stronę 200), JSON-LD na `/`.
+  w porcji i otwiera stronę 200), 404 porcji bez pliku, JSON-LD na `/`.
 - **Build produkcyjny**: `check-dynamic-routes` w CI (krok `make ci-after-e2e` w jobie `e2e`); testy skryptu pokrywają kod 0, kod 1
   (każda z tras, trasa z parametrami pod `/sitemaps/`, lista wszystkich) oraz kod 2 bez manifestu, przy manifeście bez
   JSON albo bez `routes` i przy `STORE_MODE` innym niż `production`.
+- **Chart**: testy `infra/k8s/tests` (CronJob, ingress, polityki sieci, port web Garage).
 
 ## Ryzyka i ograniczenia
 
-- Zapytanie granic to skan całego klucza głównego `catalog_product` (przy 10 mln: indeks rzędu kilkuset MB, 10 s przy
-  mapie widoczności tabeli 75%, 3 s po `VACUUM`), więc liczy je komenda poza żądaniem: w Jobie wdrożenia, co godzinę
-  w CronJobie i na końcu seeda; wersja ma najwyżej godzinę przy działającym CronJobie.
-- Porcje idą do bazy przy każdym żądaniu spoza `max-age` (bez Varnisha): robot przechodzący 1000 porcji przy 10 mln to
-  1000 ograniczonych odczytów zakresu klucza głównego. Ochrona przed zalewem żądań (rate limiting publicznych odczytów)
-  należy do HARDENING (#267).
+- Pełny przebieg czyta całą tabelę `catalog_product` raz na godzinę (skan sekwencyjny i sortowanie, przy 10 mln kilka GB
+  odczytu) i zapisuje około 1000 plików; czas: „Pomiar”.
+- Varnish trzyma pliki mapy w tej samej pamięci (malloc) co odczyty API: przy 10 mln około 1000 plików gzip rzędu
+  100 KB każdy; robot czytający całą mapę może wypchnąć część katalogu z cache.
 - Produkty demo mają `id` UUIDv5 (losowe), produkty z panelu UUIDv7. Nowy produkt z panelu w katalogu demo trafia do
-  środka zakresu i przesuwa późniejsze granice przy następnym cięciu (nowe adresy porcji). Poprawność to nie
-  zmienia; stabilność granic dotyczy katalogu z `id` UUIDv7.
+  środka zakresu i przesuwa późniejsze granice (nowe adresy porcji); poprzednie pliki porcji zostają 3 h (D9).
 - Porcja z wieloma szkicami ma mniej niż 10 000 adresów.
 - `lastmod` nie odzwierciedla zmian cen i stanów (D7); stronę produktu odświeża i tak ISR.
-- Nowy produkt pojawia się w mapie z opóźnieniem do około 10 min (`max-age` API i sklepu), bez unieważniania po
-  publikacji.
+- Zmiana katalogu trafia do mapy z opóźnieniem do godziny (następny przebieg), bez unieważniania po publikacji.
+
+## Pomiar
+
+Przebieg porównawczy (host obciążony innymi stosami, około 150 kontenerów; bez wniosków o budżecie), 2026-12-04,
+lokalny PostgreSQL stosu, kopia bazy z 10 mln syntetycznych produktów (`id` losowe UUID, tabela około 7,1 GB po
+`VACUUM`, bez dodatkowych indeksów), pełna komenda `catalog:sitemap:generate -e prod` z zapisem 1001 porcji do Garage
+i purge Varnisha:
+
+| Wariant odczytu | Czas pełnego przebiegu |
+|---|---|
+| zapytanie zakresu na porcję (`WHERE id >= :from ORDER BY id LIMIT N + 1`, indeks klucza głównego) | 678,6 s |
+| jedno zapytanie `ORDER BY id` przez kursor (skan sekwencyjny i sortowanie) | 35,4 s i 36,5 s |
+
+Samo zapytanie posortowane (`EXPLAIN ANALYZE`) trwa 4,5 s. Wariant zakresowy czyta stertę w kolejności losowych UUID
+(odczyt strony na wiersz), stąd różnica. Przy 36 s co godzinę generowanie przyrostowe, Elasticsearch ani dodatkowy
+indeks nie są potrzebne (D2).

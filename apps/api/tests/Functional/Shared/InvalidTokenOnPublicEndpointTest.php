@@ -22,8 +22,6 @@ final class InvalidTokenOnPublicEndpointTest extends WebTestCase
         yield 'garbage on the product list' => ['/api/v1/products', static fn (): string => 'garbage'];
         yield 'garbage on the product offers' => ['/api/v1/product-offers?productId=0192f0c4-7c1a-7c4e-9a6e-000000000001', static fn (): string => 'garbage'];
         yield 'garbage on the category tree' => ['/api/v1/categories', static fn (): string => 'garbage'];
-        yield 'garbage on the sitemap chunk list' => ['/api/v1/sitemap/product-chunks', static fn (): string => 'garbage'];
-        yield 'garbage on a sitemap chunk' => ['/api/v1/sitemap/products?chunk=eyJmIjpudWxsLCJ0IjpudWxsfQ', static fn (): string => 'garbage'];
         yield 'staff token on the category tree' => ['/api/v1/categories', static fn (): string => TestTokenFactory::staff(['admin'])];
         yield 'expired customer token on the category tree' => ['/api/v1/categories', static fn (): string => TestTokenFactory::customer(['iat' => time() - 600, 'exp' => time() - 1])];
         yield 'customer token without issued-at' => ['/api/v1/categories', static fn (): string => TestTokenFactory::customer(['iat' => null])];

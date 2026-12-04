@@ -19,7 +19,7 @@
 # group, run in parallel, each awaited), the promotions and discount codes, the staff and customer accounts in Keycloak
 # (the administrator of the stack from the environment), the parts of the orders (like the prices), the stock after the
 # orders, the order number sequence, the read models of the orders, ANALYZE of the filled tables, the search index (rebuilt on the queue
-# by worker-indexing: catalog:reindex --async --wait), the cut of the sitemap, the caches of the store and the consistency check (also of
+# by worker-indexing: catalog:reindex --async --wait), the sitemap files, the caches of the store and the consistency check (also of
 # the accounts). The first failing step stops the script with its exit code, so the later steps do not run; a failing part stops the
 # other parts first.
 set -eu
@@ -206,10 +206,9 @@ run_parts demo-data:orders || exit "$?"
 # The seed's own events do not index the generated products: the index and the caches are rebuilt at the end. The rebuild
 # runs on the queue (--async): the batches are written by worker-indexing, which has to be running (the stack of compose and
 # the cluster have it); without progress (no worker, no consumer) --wait gives up with a non-zero exit code instead of hanging.
-# The boundaries of the chunks of the sitemap are cut once the products are all there (and before the caches are purged, so
-# that what the shop caches next is read from the new cut).
+# The sitemap files are written once the products are all there.
 "$console" catalog:reindex --async --wait
-"$console" catalog:sitemap:cut
+"$console" catalog:sitemap:generate
 "$console" storefront:cache:purge-all
 
 # shellcheck disable=SC2086

@@ -42,10 +42,21 @@ export function createApiClient(options: {
 /**
  * The limit of every catalog read of a page through `API_CATALOG_URL` (list, offers, tree, category redirect, product),
  * without retries (docs/features/overload-protection/spec.md, R3, D7): a search that hangs does not hold the render of
- * the store. Writes and the BFF reads through `API_INTERNAL_URL` have no limit on the side of the store. The sitemap has
- * none either: a crawler reads it, a map is whole or a 503, and its large pages are not bounded by this budget.
+ * the store. Writes and the BFF reads through `API_INTERNAL_URL` have no limit on the side of the store.
  */
 export const CATALOG_READ_TIMEOUT_MS = 5000;
+
+/**
+ * A sitemap file from Varnish (`API_CATALOG_URL`), which serves the bucket of the generated sitemap under the public
+ * paths (`/sitemap.xml`, `/sitemaps/...`). Not an API endpoint, so it is a plain read, outside the Next.js data cache.
+ */
+export async function fetchSitemapFile(path: `/sitemap.xml` | `/sitemaps/${string}`): Promise<Response> {
+  const baseUrl = process.env.API_CATALOG_URL;
+  if (!baseUrl) {
+    throw new Error("API_CATALOG_URL is not set.");
+  }
+  return fetch(`${baseUrl.replace(/\/+$/, "")}${path}`, { cache: "no-store" });
+}
 
 /**
  * Body of the store's own `GET /auth/session` (route handler in app/auth/session): never tokens, the sub or the session

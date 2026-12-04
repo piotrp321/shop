@@ -133,9 +133,9 @@ cartPurge:
   schedule: "0 * * * *"
   timeZone: Europe/Warsaw
 
-# The CronJob sitemap-cut (docs/features/admin-queries/spec.md, "Granice mapy strony"): every hour it cuts the chunks of the sitemap
-# of the products (bin/console catalog:sitemap:cut) and publishes the boundaries the endpoints read, so a version is at most an hour old.
-sitemapCut:
+# The CronJob sitemap-generate: every hour it writes the files of the sitemap to the bucket `sitemaps` of Garage and purges Varnish
+# (bin/console catalog:sitemap:generate), so the sitemap is at most an hour old.
+sitemapGenerate:
   schedule: "20 * * * *"
   timeZone: Europe/Warsaw
 
@@ -317,6 +317,10 @@ imgproxy:
 
 # The malloc storage of Varnish (the image defaults to 100M); the pod has to hold it with the threads and the transient storage.
 varnish:
+  # The cache of the catalog reads of the API and of the files of the sitemap served from Garage. At 10 million products the sitemap is
+  # about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every one of them is cached; they live 1 hour, and the
+  # whole is purged by the tag `sitemap` after each run of sitemap-generate. The limit of the container (resources.varnish) holds this size
+  # plus 64 MiB of overhead (tests/budget.py).
   size: 256M
 
 keycloak:
