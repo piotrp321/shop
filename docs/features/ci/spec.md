@@ -110,8 +110,8 @@ wdrożeniem zawsze.
 
 ## Promocja
 
-Wykonuje ją zwykła sesja na polecenie właściciela albo tryb nocny (`docs/features/night-mode/spec.md`), który w kroku 4
-merguje sam; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
+Wykonuje ją zwykła sesja na polecenie właściciela albo sesja w trybie nocnym (`docs/features/night-mode/spec.md`), która
+w kroku 4 merguje sama; przy aktywnej pracy co najmniej raz dziennie, bo mały wsad to tania
 diagnoza.
 
 1. `git fetch origin`, potem sprawdzenie, że `develop` zawiera czubek `main`:

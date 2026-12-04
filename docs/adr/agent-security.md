@@ -26,7 +26,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   `author`, `url` i `trusted: false`. Komentarze są oceniane każdy po swoim autorze. Błąd `gh` albo nieoczekiwana odpowiedź
   kończy wywołanie błędem bez wyniku: bramka nigdy nie przepuszcza treści, gdy nie zna uprawnień.
 - **R5. Operacje produkcyjne.** Job `deploy` działa w środowisku `production` z polityką gałęzi „tylko `main`”, bez
-  wymaganego zatwierdzenia: tryb nocny (`docs/features/night-mode/spec.md`) wdraża bez właściciela. Wdraża się tylko
+  wymaganego zatwierdzenia: w trybie nocnym (23:00–10:00) sesja, która potrzebuje swojej zmiany na serwerze, wdraża ją bez właściciela
+  (`docs/features/night-mode/spec.md`). Wdraża się tylko
   commit `main` z potwierdzeniem pełnego CI i po zielonym smoke teście. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
   `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
@@ -42,7 +43,7 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   tożsamością właściciela. Właściciel wybrał wygodę merge'a z pominięciem checków na stronie PR za cenę tej luki: przed
   agentem merge z pominięciem checków chroni zasada w `CLAUDE.md`, nie GitHub. Pomyłkę agenta na `develop` wyłapuje
   najpóźniej pełne CI kandydata do `main`; na `main` taka pomyłka trafia na gałąź wdrożeń, więc zasada nie ma wyjątków.
-- Środowisko `production` bez zatwierdzenia: właściciel wybrał nocne wdrożenia bez swojego udziału za cenę tej granicy.
+- Środowisko `production` bez zatwierdzenia: właściciel wybrał nocne wdrożenia na żądanie sesji bez swojego udziału za cenę tej granicy.
   Polityka „tylko `main`” zostaje, więc wdrożyć da się tylko kod, który przeszedł PR z wymaganymi checkami, pełne CI
   i smoke test. Kiedy wdrażać, pilnuje zasada w `CLAUDE.md`, nie GitHub.
 - Osobna tożsamość agentów pozwoliłaby nadać uprawnienia wprost bez współdzielenia tokenu właściciela. Nie jest wdrożona.
@@ -53,7 +54,7 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Zgłoszenia osób bez prawa zapisu nie trafiają do backlogu automatycznie: użytkownik przepisuje je we własne issue.
 - Błąd API w bramce (sieć, limit) zatrzymuje skille, które jej używają, jak dziś błąd `gh`.
 - Wdrożenie na produkcję nie wymaga zatwierdzenia w GitHubie; za dnia uruchamia je agent tylko na polecenie użytkownika,
-  w nocy tryb nocny.
+  w oknie 23:00–10:00 także sesja, która potrzebuje swojej zmiany na serwerze (tryb nocny).
 
 ## Luki, których ta decyzja nie zamyka
 
