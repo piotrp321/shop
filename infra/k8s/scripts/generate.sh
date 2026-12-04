@@ -13,10 +13,12 @@
 #   GENERATE_POLL (30)      seconds between two readings of the Job
 #
 # Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is the seed or its profile, no Job demo-data-run is
-# active (the fixed name of the Job is the only protection against two generators; a finished one is deleted and replaced), the file
+# active (a finished one is deleted and replaced) and no other Job runs (active_jobs of scripts/shop-closed.sh: a reindex, a restore or a
+# migration must not run under the generator; the Jobs of the short checks do not count), the file
 # of the photo pool when the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables
 # it truncates and the search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
-# profile (the seed has no such requirement). Then it says what will be deleted and asks for tak; then the Secret of the photo pool, the
+# profile (the seed has no such requirement). Then it says what will be deleted and asks for tak; then it reads the active Jobs again
+# (one started since the checks stops the run before anything changes), and only then the Secret of the photo pool, the
 # Job, the wait and the log. The Secret is deleted on every exit (HUP, INT and TERM too); a KILL leaves it, and the next run replaces it.
 # The Job has its own floor of the plain free space (demoData.minFreeGb, charts/shop/files/scripts/demo-data.sh): it refuses to start below it
 # (exit 74) and stops the generator when the space falls below it; so a profile is refused here too when the plain free space of a node is
@@ -116,6 +118,8 @@ if [ -n "$previous" ]; then
     *) refuse "the Job $job is active (${previous_state%% *}): another generator runs, or one that was stopped; wait for it (make status)" ;;
   esac
 fi
+active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
+[ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (wait for them to finish)"
 
 photos_needed=0
 if [ "$profile" != seed ] && [ -n "$cron_secret" ]; then
@@ -184,22 +188,17 @@ IFS= read -r answer <&3 || answer=""
 echo
 [ "$answer" = tak ] || refuse "not confirmed (no 'tak')"
 
-# 3. The generation.
+# 3. The generation. Right before the Secret, once more: a Job started since the checks (another generator, a reindex) stops the run
+# before anything changes, so an active Job demo-data-run is never deleted. This does not exclude two operators who confirm at the same
+# moment (the window between this read and the delete): the fixed name of the Job, which the second create refuses, protects there.
+active="$(active_jobs)" || fail "cannot read the Jobs of the namespace $namespace"
+[ -z "$active" ] || fail "Jobs are active in the namespace $namespace now: $active; nothing is deleted"
 if [ "$photos_needed" = 1 ]; then
   secret_made=1
   kc delete secret "$cron_secret" --ignore-not-found > /dev/null || fail "the Secret $cron_secret could not be deleted"
   create_photo_secret "$cron_secret" || fail "$demo_data_error"
 fi
-# The Job of the run before goes with its pod. Right before it, once more: an active Job of this name (made since the checks) is never deleted.
-# This does not exclude two operators who confirm at the same moment (the window between this read and the delete): the fixed name of the
-# Job, which the second create refuses, is the only protection.
-previous="$(kc get job "$job" --ignore-not-found -o json)" || fail "cannot read the Job $job"
-if [ -n "$previous" ]; then
-  case "$(printf '%s' "$previous" | job_state)" in
-    Complete* | Failed*) ;;
-    *) fail "the Job $job is active now: another generator runs; it is not deleted" ;;
-  esac
-fi
+# The Job of the run before goes with its pod.
 stage=replacing
 kc delete job "$job" --cascade=foreground --wait=true --ignore-not-found > /dev/null || fail "the Job $job of the run before could not be deleted"
 job_made=1

@@ -164,7 +164,9 @@ Przebieg:
 1. **Sprawdzenia bez zmian** (odmowa kodem 1 albo 2, nic nie jest zmienione):
    - `PROFILE` to `seed` albo profil wpisany w CronJobie `demo-data` wdrożonej rewizji (`demoData.profile`); inny
      profil wymaga zmiany wartości i wdrożenia;
-   - CronJob `demo-data` istnieje i jest zawieszony; Job `demo-data-run` nie jest aktywny;
+   - CronJob `demo-data` istnieje i jest zawieszony; Job `demo-data-run` nie jest aktywny ani nie działa żaden inny Job
+     (`active_jobs` z `scripts/shop-closed.sh`: przebudowa indeksu, odtworzenie, migracja albo Job ręczny nie może biec
+     pod generatorem; Joby krótkich kontroli się nie liczą);
    - gdy profil nie jest `seed`, a CronJob ma sekret puli zdjęć (`photosSecretName`): plik puli zdjęć
      (`DEMO_PHOTOS_ENV_FILE`, domyślnie `~/.config/shop/demo-photos.env`) ma cztery zmienne odczytu (brak: kod 2);
    - **dysk.** Wolne miejsce każdego węzła (kubelet, `/api/v1/nodes/<węzeł>/proxy/stats/summary`) da się odczytać jako
@@ -179,9 +181,9 @@ Przebieg:
 2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
    zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest, i czeka na `tak` (bez `tak` odmowa, nic bez
    zmian).
-3. **Generowanie.** Dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych odczytu (przez
-   stdin, bez wartości w linii poleceń i wyjściu). Czyta Job `demo-data-run` jeszcze raz (aktywny: odmowa, nic nie
-   usunięte), usuwa Job poprzedniego przebiegu razem z podem (`--cascade=foreground --wait`) i tworzy nowy Job
+3. **Generowanie.** Czyta aktywne Joby jeszcze raz (`active_jobs`; Job uruchomiony od sprawdzeń, także `demo-data-run`:
+   odmowa, nic nie zmienione), potem dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych
+   odczytu (przez stdin, bez wartości w linii poleceń i wyjściu), usuwa Job poprzedniego przebiegu razem z podem (`--cascade=foreground --wait`) i tworzy nowy Job
    `demo-data-run` z CronJoba ze zmienną `DEMO_DATA_CONFIRM=<PROFILE>` (także dla `seed`: ten sam Job uruchamia wtedy
    `bin/seed-demo`) i czeka na jego koniec (`GENERATE_POLL` sekund, 30; do `activeDeadlineSeconds` Joba). Skrypt tylko
    czeka: niczego, co ma zostać po przebiegu, nie zbiera (zapis logów i metryk nie zależy od komputera operatora,

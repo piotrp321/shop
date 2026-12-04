@@ -471,11 +471,19 @@ class Refusals(Case):
             self.assertIn(f"the Job {JOB} is active", result.stderr)
             self.assertTrue(cluster.state()["jobs"][JOB]["previous"])
 
-    def test_nothing_but_the_generator_job_is_looked_at(self):
-        """An active Job of anything else (a check, a migration, a backup) and a closed shop block nothing: the generator replaces the data
-        under whatever runs, and the shop stays as it is."""
-        jobs = {**initial_state()["jobs"], "cart-purge-expired-2934": finished_job("Running", "cart-purge-expired"),
-                "queue-check-123": finished_job("Running", None), "migrate-9z": finished_job("Running", None)}
+    def test_an_active_job_other_than_a_short_check_is_refused(self):
+        """A reindex, a restore, a migration or a Job made by hand must not run under the generator (active_jobs of shop-closed.sh)."""
+        for name, owner in (("reindex-1", None), ("migrate-9z", None), ("queue-check-123", None),
+                            ("cart-purge-expired-2934", "cart-purge-expired")):
+            with self.subTest(name=name):
+                cluster = self.cluster(jobs={**initial_state()["jobs"], name: finished_job("Running", owner)})
+                result = cluster.run()
+                self.assert_unchanged(cluster, result)
+                self.assertIn(f"Jobs are active in the namespace shop: {name}", result.stderr)
+
+    def test_the_jobs_of_the_short_checks_and_a_closed_shop_block_nothing(self):
+        jobs = {**initial_state()["jobs"], **{f"{c}-1": finished_job("Running", c)
+                                              for c in ("rate-limit-check", "queue-check", "order-expiry", "sitemap-generate")}}
         for netpol in (None, CLOSED):
             with self.subTest(netpol=netpol):
                 cluster = self.cluster(jobs=jobs, netpol=netpol)
@@ -792,24 +800,30 @@ class PreviousRun(Case):
                 calls = cluster.kubectl_calls()
                 (at,) = [i for i, c in enumerate(calls) if c[2:4] == ["delete", "job"]]
                 self.assertEqual(["-n", "shop", "delete", "job", JOB, "--cascade=foreground", "--wait=true", "--ignore-not-found"], calls[at])
-                # The Job is read again right before it (it may have started since the checks).
-                self.assertEqual(["-n", "shop", "get", "job", JOB, "--ignore-not-found", "-o", "json"], calls[at - 1])
+                # The active Jobs are read again after tak, right before the Secret (one may have started since the checks).
+                reread = max(i for i, c in enumerate(calls) if c == ["-n", "shop", "get", "jobs", "-o", "json"])
+                self.assertEqual(["delete", "secret"], calls[reread + 1][2:4])
 
     def test_without_tak_the_previous_run_stays(self):
         cluster = self.with_previous()
         self.assert_unchanged(cluster, cluster.run(answer="nie\n"))
         self.assertTrue(cluster.state()["jobs"][JOB]["previous"])
 
-    def test_a_job_that_started_right_before_the_deletion_is_refused_without_deleting_it(self):
-        other = dict(finished_job("Running"), other=True)
-        cluster = self.with_previous(inject_job_after={"event": "create Secret demo-photos", "job": other})
-        result = cluster.run()
-        self.assertEqual(1, result.returncode, result.stderr)
-        self.assertIn(f"the Job {JOB} is active now", result.stderr)
-        self.assertTrue(cluster.state()["jobs"][JOB]["other"])
-        self.assertNotIn(f"delete job {JOB}", cluster.events())
-        self.assertEqual({}, cluster.state()["secrets"])
-        self.assertIn("the data is as it was", result.stderr)
+    def test_a_job_that_started_after_the_checks_stops_the_run_before_the_secret(self):
+        baseline = self.with_previous()
+        baseline.run()
+        calls = baseline.kubectl_calls()
+        reread = 1 + max(i for i, c in enumerate(calls) if c == ["-n", "shop", "get", "jobs", "-o", "json"])
+        for name in (JOB, "reindex-1"):
+            with self.subTest(name=name):
+                jobs = {**initial_state()["jobs"], JOB: finished_job(previous=True), name: dict(finished_job("Running", None), other=True)}
+                cluster = self.with_previous(inject_at_call={"call": reread, "changes": {"jobs": jobs}})
+                result = cluster.run()
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertIn(f"Jobs are active in the namespace shop now: {name}", result.stderr)
+                self.assertTrue(cluster.state()["jobs"][name]["other"])
+                self.assertEqual([], cluster.events())
+                self.assertIn("the data is as it was", result.stderr)
 
     def test_a_job_of_the_same_name_made_meanwhile_ends_the_run_without_a_second_one(self):
         other = dict(finished_job("Running"), other=True)
