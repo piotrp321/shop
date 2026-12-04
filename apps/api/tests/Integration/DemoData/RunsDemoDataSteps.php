@@ -102,13 +102,14 @@ trait RunsDemoDataSteps
     }
 
     /**
-     * The steps after the accounts (5 to 7): the orders, the stock after them and the number sequence.
+     * The steps of the orders: the number sequence (bin/generate-demo takes it right after the reset), the orders and the
+     * stock after them.
      */
     private function orderSteps(): void
     {
+        $this->succeeds('demo-data:order-numbers');
         $this->succeeds('demo-data:orders');
         $this->succeeds('demo-data:stock');
-        $this->succeeds('demo-data:order-numbers');
     }
 
     private function pricingSteps(): void

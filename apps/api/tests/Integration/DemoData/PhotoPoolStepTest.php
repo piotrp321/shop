@@ -4,15 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\DemoData\Catalog\CatalogLoader;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
 use App\DemoData\Console\PhotosCommand;
+use App\DemoData\Console\ProductsCommand;
 use App\DemoData\Copy\CopyWriter;
+use App\DemoData\Photo\PhotoKeys;
 use App\DemoData\Photo\PhotoLoader;
 use App\DemoData\Photo\PhotoPoolLoader;
 use App\DemoData\Photo\PhotoRules;
 use App\DemoData\Photo\PhotoSourceAccess;
-use App\DemoData\Photo\ProductPhotos;
 use App\DemoData\Profile\RunContextFactory;
 use App\Tests\Unit\DemoData\PoolFixture;
 use App\Tests\Unit\DemoData\TarBuilder;
@@ -27,8 +29,9 @@ use Symfony\Component\Yaml\Yaml;
 
 /**
  * Step 2 for a profile other than small: the photo pool from an archive (a local filesystem stands in for the private
- * bucket) is checked against the manifest and only then stored once in the bucket of the originals (Garage) and assigned
- * to the products. The products step runs with the profile medium and 150 products, so the step has something to assign.
+ * bucket) is checked against the manifest and only then stored once in the bucket of the originals (Garage), under the keys
+ * the manifest gives, which the products step has written into the products already. The products step runs with the
+ * profile medium and 150 products, so the products have keys that the photos step has to store.
  */
 final class PhotoPoolStepTest extends KernelTestCase
 {
@@ -78,7 +81,7 @@ final class PhotoPoolStepTest extends KernelTestCase
         parent::tearDown();
     }
 
-    public function testAMatchingArchiveStoresEveryFileOnceAndGivesTheProductsKeysOfTheirGroups(): void
+    public function testAMatchingArchiveStoresEveryFileOnceUnderTheKeysTheProductsHaveOfTheirGroups(): void
     {
         $this->products();
         $expected = $this->expectedKeys();
@@ -94,6 +97,12 @@ final class PhotoPoolStepTest extends KernelTestCase
             self::assertTrue($this->originals->fileExists($key), $key);
         }
         $this->assertProductsHaveKeysOfTheirGroups($expected);
+        $carried = $this->connection()->fetchFirstColumn("SELECT DISTINCT img->>'key' FROM catalog_product, jsonb_array_elements(images) img");
+        self::assertNotSame([], $carried);
+        foreach ($carried as $key) {
+            self::assertIsString($key);
+            self::assertTrue($this->originals->fileExists($key), 'Every key a product carries is in the bucket: '.$key);
+        }
         self::assertSame([], glob($this->dir.'/work/*'), 'The work directory is removed.');
         self::assertStringContainsString('37 files', $tester->getDisplay());
     }
@@ -110,6 +119,38 @@ final class PhotoPoolStepTest extends KernelTestCase
         self::assertSame(37, $written);
         self::assertCount($written, $this->originals->writes, 'The files that are in the bucket are not written again.');
         self::assertSame($first, $this->text($this->connection()->fetchOne('SELECT md5(string_agg(id::text || images::text, \'|\' ORDER BY id)) FROM catalog_product')));
+    }
+
+    public function testABucketThatHoldsEveryFileOfTheManifestNeedsNoArchive(): void
+    {
+        $this->products();
+        $this->succeedsPhotos();
+        $written = \count($this->originals->writes);
+        unlink($this->dir.'/source/demo-photos/v1/photos.tar');
+
+        $tester = $this->photos();
+
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
+        self::assertStringContainsString('37 files', $tester->getDisplay());
+        self::assertCount($written, $this->originals->writes);
+    }
+
+    public function testAFileThatWouldBeStoredUnderAnotherKeyThanTheManifestGivesFailsAndStoresNothing(): void
+    {
+        $this->products();
+        $before = $this->checksums($this->connection());
+        // The manifest says a PNG, the contents are a JPEG: the key by the contents (.jpg) is not the one the products carry (.png).
+        $name = $this->manifest['files'][0]['file'];
+        $renamed = substr($name, 0, -4).'.png';
+        rename($this->dir.'/pool/'.$name, $this->dir.'/pool/'.$renamed);
+        $this->manifest['files'][0]['file'] = $renamed;
+        file_put_contents($this->dir.'/photos.yaml', Yaml::dump($this->manifest, 4));
+        $this->writeArchive();
+
+        $tester = $this->photos();
+
+        $this->assertNothingChanged($tester, $before);
+        self::assertStringContainsString('would be stored under the key', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
     }
 
     public function testAFileWithAnotherSumFailsWithoutAnyChange(): void
@@ -322,7 +363,16 @@ final class PhotoPoolStepTest extends KernelTestCase
     private function products(): void
     {
         $this->succeeds('demo-data:categories', self::MEDIUM);
-        $this->succeeds('demo-data:products', self::MEDIUM);
+
+        // The products step with the manifest of this test, so that the products carry the keys of the pool of the test.
+        $connection = $this->connection();
+        $keys = new PhotoKeys($this->dictionaries, $this->dir.'/photos.yaml', \dirname(__DIR__, 3).'/fixtures/images');
+        $loader = new CatalogLoader($connection, new CopyWriter($connection), $this->dictionaries, $keys);
+        $application = new Application();
+        $application->addCommand(new ProductsCommand(new RunContextFactory(\dirname(__DIR__, 3).'/fixtures/demo-data/profiles.yaml'), $loader));
+        $tester = new CommandTester($application->find('demo-data:products'));
+        $tester->execute(self::MEDIUM + ['--anchor' => self::ANCHOR]);
+        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
     }
 
     /**
@@ -330,11 +380,10 @@ final class PhotoPoolStepTest extends KernelTestCase
      */
     private function photos(array $input = []): CommandTester
     {
-        $connection = $this->connection();
-        $products = new ProductPhotos($connection, new CopyWriter($connection));
         $rules = new PhotoRules(67108864, 50000000);
-        $small = new PhotoLoader($this->dictionaries, $products, $this->originals, \dirname(__DIR__, 3).'/fixtures/images');
-        $pool = new PhotoPoolLoader($products, $this->dictionaries, $rules, $this->access, $this->originals, $this->source, $this->dir.'/photos.yaml', $this->dir.'/work');
+        $images = \dirname(__DIR__, 3).'/fixtures/images';
+        $small = new PhotoLoader(new PhotoKeys($this->dictionaries, $this->dir.'/photos.yaml', $images), $this->originals, $images);
+        $pool = new PhotoPoolLoader($this->dictionaries, $rules, $this->access, $this->originals, $this->source, $this->dir.'/photos.yaml', $this->dir.'/work');
         $application = new Application();
         $application->addCommand(new PhotosCommand(new RunContextFactory(\dirname(__DIR__, 3).'/fixtures/demo-data/profiles.yaml'), $small, $pool));
 

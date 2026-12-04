@@ -19,9 +19,8 @@ each named in the message of an error with its components:
               minute with the largest requests of memory counts for the memory, the minute with the largest requests of CPU for the CPU (a
               CronJob without a deadline runs all the time);
   reindex     ordinary and the Job of the suspended CronJob reindex (`make reindex`: the shop is open);
-  generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The shop is
-              closed then (the NetworkPolicy shop-closed), but its pods run on. It does not run together with the reindex: both take the
-              lock of scripts/shop-closed.sh;
+  generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The pods of
+              the shop run on, open or closed (the NetworkPolicy shop-closed). make reindex refuses while it runs, so the two are no scenario;
   deployment  ordinary, the Job of make reindex (a deployment may run during a rebuild), the Jobs of a version of one sync wave (migrate, ...
               run in parallel) and the extra pod of every Deployment of that wave (rollingUpdate maxSurge), one scenario for every wave that has
               any.
@@ -248,7 +247,7 @@ class Plan:
             result.append(("reindex", "ordinary and the Job of make reindex (the shop is open)", ordinary + [self.component("reindex", self.manual["reindex"])], base))
         if "demo-data" in self.manual:
             generator = self.component("demo-data", self.manual["demo-data"])
-            result.append(("generator", "ordinary and the generator of the demo data (the shop is closed, its pods run on)",
+            result.append(("generator", "ordinary and the generator of the demo data (the pods of the shop run on)",
                            ordinary + [generator], base + [generator]))
         surging = {}
         for s in self.steady:

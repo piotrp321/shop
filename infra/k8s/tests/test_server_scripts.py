@@ -26,10 +26,10 @@ KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0
 # with their Failed condition answers with STUB_JOBS, the read of the logs of the pods of a job by its label prints a line per
 # pod of two (and exits with 1 after them with STUB_LOGS_PARTIAL_FAIL, like kubectl when a container of the pods cannot be read),
 # or nothing with STUB_NO_PODS, a call matching STUB_FAIL_MATCH fails with no output). The reads of the state of the demo data:
-# the NetworkPolicy shop-closed answers with STUB_CLOSED, the lock demo-data-lock with STUB_LOCK, the Jobs initialize with STUB_INIT_JOBS (one name per line, the newest last) and their log with STUB_INIT_LOG
+# the NetworkPolicy shop-closed answers with STUB_CLOSED, the Jobs initialize with STUB_INIT_JOBS (one name per line, the newest last) and their log with STUB_INIT_LOG
 # (nothing with STUB_INIT_NO_PODS), the Jobs with the types of their true conditions with STUB_JOB_STATES ("<name> <types>" lines),
 # the Secret of the photo pool that the CronJob demo-data reads with STUB_PHOTO_SECRET (demo-photos) and that Secret with
-# STUB_SECRET; the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
+# STUB_SECRET; the read of the Job demo-data-run answers "<name> <types>" with STUB_RUN_JOB (nothing: there is no Job); the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
 SSH = r"""#!/bin/sh
 printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 n="$(wc -l < "$STUB_LOG" | tr -d ' ')"
@@ -42,8 +42,8 @@ case "$*" in
     case "$*" in *"${STUB_FAIL_MATCH:-@@never@@}"*) echo "stub: failing" >&2; exit 1 ;; esac
     case "$*" in
       *"get deployment worker-indexing"*) printf '%s' "${STUB_INDEXING-4 8}" ;;
+      *"get job demo-data-run"*) printf '%s' "${STUB_RUN_JOB-}" ;;
       *"get networkpolicy shop-closed"*) printf '%s' "${STUB_CLOSED:-}" ;;
-      *"get configmap demo-data-lock"*) printf '%s' "${STUB_LOCK:-}" ;;
       *"get jobs -l app.kubernetes.io/name=initialize"*) printf '%s' "${STUB_INIT_JOBS-initialize-3fa9c1d2e4
 }" ;;
       *" logs -l job-name="*"--container=initialize"*)
@@ -223,10 +223,10 @@ class Kubeconfig(ServerScripts):
 
 
 class Status(ServerScripts):
-    # The reads of the state of the demo data that follow the logs of the failed jobs: the rule, the lock, the states of the Jobs, the
+    # The reads of the state of the demo data that follow the logs of the failed jobs: the rule, the states of the Jobs, the
     # Secret of the photo pool (its name in the CronJob, then the Secret), the Jobs initialize and the log of the newest one
     # (tests/test_demo_data_state.py has their results), and the read of the replicas of worker-indexing.
-    DEMO_READS = 8
+    DEMO_READS = 7
 
     FAILED_JOBS = "backup-29000000 True\nbackup-verify-29000001 \nbackup-verify-29000002 True\n"
 

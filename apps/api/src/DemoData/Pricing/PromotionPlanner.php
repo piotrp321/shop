@@ -73,7 +73,7 @@ final class PromotionPlanner
      */
     public static function forRun(Dictionaries $dictionaries, RunContext $context): self
     {
-        $products = new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
+        $products = new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize, withContent: false);
 
         return new self($dictionaries, $products, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
     }

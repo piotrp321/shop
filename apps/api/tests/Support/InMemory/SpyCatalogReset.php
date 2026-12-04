@@ -10,8 +10,11 @@ final class SpyCatalogReset implements CatalogReset
 {
     public int $resets = 0;
 
-    public function reset(): void
+    public bool $lastKeptOriginals = false;
+
+    public function reset(bool $keepOriginals = false): void
     {
         ++$this->resets;
+        $this->lastKeptOriginals = $keepOriginals;
     }
 }

@@ -50,7 +50,7 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
   serwerze, zakłada go na początku okna i usuwa na końcu; treść: kto, co i do której godziny); sesja czeka na jego
   usunięcie albo pisze do jego właściciela;
 - zakres `deploy..main` wymaga przed albo po wdrożeniu operacji za zgodą właściciela (`reindex`, `restore`, `reinitialize`,
-  `indexing-scale`, `generate`, `open`, `bootstrap` i inne cele z listy w `CLAUDE.md`): sesja czyta opisy wszystkich
+  `indexing-scale`, `generate`, `open`, `close`, `bootstrap` i inne cele z listy w `CLAUDE.md`): sesja czyta opisy wszystkich
   PR-ów z zakresu (numery z komunikatów commitów, także hotfixy) i zmienione specyfikacje;
 - `make -C infra/k8s status` przed wdrożeniem pokazuje niezdrowy klaster;
 - przebieg `deploy.yml` na `main` już trwa albo czeka.

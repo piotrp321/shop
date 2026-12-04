@@ -375,8 +375,9 @@ Decyzje etapu, które wpływają na planowane 10 mln produktów (`docs/features/
 3. **Rozmiar tabel: pomiar.** Etap mierzy, nie szacuje, rozmiar `catalog_product` i `catalog_product_variant`: sterta,
    TOAST i każdy indeks osobno, w tym indeks unikalny SKU. Dwa pomiary, każdy przed zmianą i po niej, z tego samego
    ziarna:
-   - pełny przebieg generatora na `small` (2 000 produktów): rozmiar końcowy po wszystkich krokach, czyli razem
-     z martwymi wersjami wierszy po kroku zdjęć, który aktualizuje każdy wiersz produktu (`ProductPhotos`);
+   - pełny przebieg generatora na `small` (2 000 produktów): rozmiar końcowy po wszystkich krokach (pomiar
+     wykonano, gdy osobny krok zdjęć aktualizował każdy wiersz produktu i zostawiał martwe wersje wierszy; dziś zdjęcia
+     są w wierszu od zapisu produktu);
    - same kroki katalogu (`demo-data:categories`, `demo-data:products`) na `medium` (1 mln produktów, około 3 mln
      wariantów), bez zdjęć, cen i zamówień: rozmiar tabel i indeksów przy liczbie wierszy, przy której indeks ma
      już kilka poziomów.

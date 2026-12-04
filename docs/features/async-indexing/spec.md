@@ -417,9 +417,9 @@ odtworzona z przebiegiem w każdym etapie.
 
 ### Integracje i pomiar
 
-- `bin/generate-demo`: ostatni krok `catalog:reindex` zastępuje `catalog:reindex --async --wait`. Wymaga działającego
-  `worker-indexing` w klastrze i na stosie lokalnym. Cele `generate`, `open` i `reindex` w `infra/k8s` skalują go jak `worker`
-  i odmawiają przy aktywnym przebiegu (`docs/features/demo-scale/spec.md`, Z4).
+- `bin/generate-demo`: krok `catalog:reindex` zastępuje `catalog:reindex --async --wait`. Wymaga działającego
+  `worker-indexing` w klastrze i na stosie lokalnym. Cele `generate` i `reindex` w `infra/k8s` skalują go jak `worker`
+  i odmawiają przy aktywnym przebiegu (`docs/features/demo-scale/spec.md`).
 - **Postęp i pomiar bez nowych narzędzi.** Postęp przebiegu to log `info` kanałem `search_rebuild` (przebieg, paczki zrobione
   i razem, dokumenty, `documents_per_second`), trafiający do Grafany jak dziś log postępu przebudowy; wynik `--wait` na
   konsoli. Głębokość kolejki `indexing` odczytuje się z RabbitMQ (zarządzanie albo metryki, jeśli już są zbierane) i zadanie
@@ -508,7 +508,7 @@ odtworzona z przebiegiem w każdym etapie.
    innej definicji albo wersji formatu dokumentu: paczka i finalizacja (także wznowiona w `verified` albo `activating`)
    odrzucają indeks docelowy innej wersji; indeks bez `_meta.document_version` ma wersję 1.
 10. `catalog:reindex` bez `--async` działa jak dziś; zdarzenia sklepu nie czekają na `indexing`.
-11. `make check` i testy API przechodzą; chart i compose mają `worker-indexing`; `generate-demo` kończy `--async --wait`.
+11. `make check` i testy API przechodzą; chart i compose mają `worker-indexing`; `generate-demo` przebudowuje indeks `--async --wait`.
 12. **Kryterium wydajnościowe** (zatwierdzone 2026-11-26 na podstawie
     `docs/reports/async-indexing-measurement-2026-11-26.md`): na profilu `server` przy ≤ R = 4 replikach `worker-indexing`
     i paczce B = 500 stałe tempo ≥ T = 800 dokumentów/s (mediana ze środkowych 80% przebiegu), czas przebiegu 10 mln
@@ -834,7 +834,7 @@ liczbę replik `worker-refresh` ustala pomiar.
   - Dlatego wdrożenie z migracją wersjonowania jest jednorazowo wdrożeniem z zatrzymaniem zapisów do indeksu (krok
     runbooka „zgoda użytkownika”, dodany w PERF-6-3):
     1. przed synchronizacją zatrzymane są wszystkie procesy, które piszą do indeksu: Deploymenty `worker`,
-       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex`, `generate`, `open` ani `restore`;
+       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex`, `generate` ani `restore`;
     2. migracja tworzy sekwencję;
     3. procesy startują już w nowej wersji.
   - Mechanizm kroku ustala PERF-6-3 w istniejących celach `infra/k8s` i runbooku. Ten sam przestój obsługuje
