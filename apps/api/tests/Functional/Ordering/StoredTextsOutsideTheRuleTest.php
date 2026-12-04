@@ -115,11 +115,11 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
     }
 
     /**
-     * Runs the handlers of the event as the consumer of `events` does (the test kernel keeps the messages in memory).
+     * Runs the email handlers of the event as the consumer of `notifications` does (the test kernel keeps the messages in memory).
      */
     private function handle(object $event): void
     {
-        $this->bus('event.bus')->dispatch(new Envelope($event, [new ReceivedStamp('events')]));
+        $this->bus('event.bus')->dispatch(new Envelope($event, [new ReceivedStamp('notifications')]));
         $this->entityManager->clear();
     }
 

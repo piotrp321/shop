@@ -406,7 +406,7 @@ publicznej, wejścia albo limitów.
   wyszukiwaniem (`_msearch`, `_search`, `_count`) przez alias `products-published` z filtrem na status (odczyt po
   identyfikatorze go omija); klasa z klientem Elasticsearcha jest na liście `ElasticsearchClientUsersTest`, a czytelnik,
   który musi widzieć szkice, zostaje na `products` (`docs/features/search/spec.md`, M9). Zapis dokumentu robi
-  tylko `ProductIndexing::reindex` z wersją zewnętrzną (`external_gte`, znacznik czasu pobrany przed odczytem), więc
+  tylko `ProductIndexing` (`reindex`, partia `reindexMany`) z wersją zewnętrzną (`external_gte`, znacznik czasu pobrany przed odczytem), więc
   zapis starszego odczytu po nowszym nic nie zmienia. Catalog nie importuje Cart, Pricing ani Inventory.
 - Pliki (zdjęcia produktów) przez Flysystem na Garage, prywatny bucket. Nigdy na lokalny dysk kontenera.
 - Upload: walidacja typu po zawartości (MIME), limit rozmiaru i wymiarów (`docs/features/catalog-admin/spec.md`).
@@ -435,7 +435,7 @@ publicznej, wejścia albo limitów.
     kopię.
   - Api nie przekazuje trace'a dalej: wywołania wychodzące nie niosą `sentry-trace` ani `baggage`
     (`trace_propagation_targets: []`).
-- Workery Messengera: trzy z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
+- Workery Messengera: pięć z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
   Każdy transport poza `failed` konsumuje któryś z workerów (test chartu). Nowy transport: compose i chart w tym samym
   PR (`infra/k8s/CLAUDE.md`). Transporty, przydział do workerów, outbox, ponowienia, `failed`, idempotentni konsumenci
   i testy na kernelu `test_messaging`: skill `messaging`; wczytaj przed zmianą wiadomości, handlera, transportu albo

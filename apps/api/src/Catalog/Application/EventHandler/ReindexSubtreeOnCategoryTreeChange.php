@@ -20,7 +20,7 @@ use Symfony\Component\Messenger\MessageBusInterface;
  * documents unchanged. A new category, a deleted (empty) one and a new place among the same siblings change no
  * document. A repeated event starts another run, which only writes the same documents again.
  */
-#[AsMessageHandler(bus: 'event.bus')]
+#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final readonly class ReindexSubtreeOnCategoryTreeChange
 {
     public function __construct(private MessageBusInterface $commandBus)

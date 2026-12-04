@@ -24,11 +24,14 @@ transport w compose i chartcie („Infrastruktura”), zgodność kształtu wiad
 1. `DomainEventPublisher` (`MessengerDomainEventPublisher`) wysyła zdarzenie na `event.bus`; routing
    `DomainEvent: events`, a transport `events` ma opcję `outbox: outbox` (natywny outbox Messengera), więc wiadomość
    trafia do wiersza w `messenger_messages` na połączeniu agregatu, czyli w transakcji komendy.
-2. `worker` konsumuje `outbox` i przekazuje zdarzenie do `events` bez uruchamiania handlerów. Nieudana publikacja
+2. `worker-relay` konsumuje `outbox` i przekazuje zdarzenie do jego celu (`events`, a zdarzenia zamówienia z e-mailem
+   także `notifications`, osobnym wierszem outboxa) bez uruchamiania handlerów. Nieudana publikacja
    rzuca wyjątek, więc wiersz outboxa jest ponawiany strategią transportu `outbox`.
 3. `events` (AMQP, JSON przez `messenger.transport.symfony_serializer`) czeka na potwierdzenie brokera
    (`confirm_timeout`), a `RoutedAmqpTransport` sprawdza, że wiadomość trafiła do kolejki (publikacja `mandatory`).
-4. Subskrybent to `#[AsMessageHandler(bus: 'event.bus')]`; uruchamia go tylko konsumpcja `events`.
+4. Subskrybent to `#[AsMessageHandler(bus: 'event.bus')]` z `fromTransport: 'events'`. Wyjątek to subskrybenci
+   e-maili: bez `fromTransport`, obsługują kopię z `notifications` i z `events`, a jeden e-mail daje
+   `NotificationSender::sendOnce` (`EventSubscriberTransportTest`).
 
 Wiadomość, która nie jest `DomainEvent`, nie przechodzi przez outbox: trasuje ją `routing` w `messenger.yaml` wprost
 na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`).
@@ -40,7 +43,9 @@ na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`
   przestój workera tylko opóźnia ich obsługę. `indexing_finalize` też jest na Doctrine. Wiersz wzięty przez workera,
   który zginął przed potwierdzeniem, wraca po `redeliver_timeout` z DSN.
 - W `test` transporty są w pamięci (jak `outbox`), w `test_messaging` prawdziwe.
-- `worker` konsumuje `outbox events`, `worker-commands` `payment_simulator scheduled promotions jobs` po kolei, bez
+- `worker-relay` konsumuje `outbox`, `worker` `events`, `worker-notifications` `notifications` (e-maile zamówień,
+  więc zaległość odświeżania produktów ich nie opóźnia; docs/features/async-indexing/spec.md, „Kolejki i workery”),
+  `worker-commands` `payment_simulator scheduled promotions jobs` po kolei, bez
   RabbitMQ (webhooki symulatora przed anulowaniami), więc długa kolejka wcześniejszego transportu opóźnia następne
   w tym samym workerze (`docs/features/async-reliability/spec.md`, W1), a `worker-indexing`
   `indexing_finalize indexing` (pełna przebudowa indeksu, skalowana replikami; zdarzenia sklepu na nią nie czekają).
@@ -58,7 +63,7 @@ na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`
   (konsumenci czytają stan bieżący, więc awarię indeksu, Varnisha albo SMTP przeczekują), `outbox` około 3 godzin
   (zawodzi tylko przy niedostępnym RabbitMQ), transporty komend 5 prób przez około 2 minuty.
 - Handler rozróżnia błąd przejściowy (zwykły wyjątek: ponowienie) od trwałego
-  (`UnrecoverableMessageHandlingException`: od razu `failed`). Wzór: `ReindexProductOnPriceChange` tłumaczy
+  (`UnrecoverableMessageHandlingException`: od razu `failed`). Wzór: `RefreshProductOnPriceChange` tłumaczy
   `SearchIndexError` na wyjątek nieodwracalny, a `SearchUnavailable` i `OfferFactsUnavailable` przepuszcza do ponowień.
 - Wiadomość ponowiona z `failed`, która znów zawiedzie, zostaje w `failed` pod nowym ID
   (`KeepFailedMessageListener`); błąd `RecoverableExceptionInterface` Symfony odsyła sam z opóźnieniem
@@ -78,7 +83,7 @@ w innej kolejności, niż powstały:
 - Zapis skutku, który może się spóźnić względem nowszego, chroni wersja (dokument indeksu z `external_gte`, skill
   `search`).
 - Zdarzenia ze źródła, po którym inny krok i tak odtworzy skutek, potwierdzaj bez pracy (`seed`,
-  `tax_reconciliation` w `ReindexProductOnPriceChange`).
+  `tax_reconciliation` w `RefreshProductOnPriceChange`).
 - Nieistniejący już obiekt (wariant nieznany Catalogowi) to wiadomość obsłużona, nie błąd.
 - Jednorazowy skutek zewnętrzny (e-mail) zajmuj warunkowym zapisem z lease przed wysłaniem
   (`NotificationSender::sendOnce`, `DbalOrderNotifications`); deduplikację webhooka robi

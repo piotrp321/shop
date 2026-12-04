@@ -13,6 +13,8 @@ fali z listą `parallel_with` mogą iść naraz. Plan jest dokumentem roboczym: 
 |---|---|---|
 | — | ASYNC-INDEXING 1–6 (pomiar przyczyny, kryterium 12, przebudowa asynchroniczna) | zrobione: raport 2026-11-26, PR #988 (`b02aa187`), wdrożone 2026-11-29 (`f632d312`) |
 | — | ASYNC-INDEXING 7 (pomiar na serwerze) | R = 4 zrobione 2026-11-29: 1 h 56 min, 1450 dok./s, kryterium 12 spełnione (`docs/reports/async-indexing-server-2026-11-29.md`); 1 i 2 repliki nie mierzone, 8 replik czeka na #997 |
+| — | Audyt 2026-12-04, punkty 8 i 9 (część PERF-6-6 i PERF-6-8 bez wsadu zdarzeń i bez `indexing_category`) | jeden handler ceny i stanu (jeden `GetVariant`, reindeks, potem unieważnienie); partia reindeksu kategorii jednym `_bulk` przez `reindexMany`/`indexMany` |
+| — | Audyt 2026-12-04, punkt 10 (część PERF-6-7 bez `--fetch-size` relaya) | kolejka `notifications` przez routing zdarzeń zamówienia (bez exchange'a `topic`), `fromTransport` każdego handlera `event.bus`, workery `worker-relay`, `worker`, `worker-notifications` z replikami w chartcie |
 | 1 | PERF-6-1 + **brama A**: właściciel decyduje o optymalizacji odczytu (D13) i o kolejności fal | |
 | 2 | PERF-6-2, PERF-6-5 | |
 | 3 | PERF-6-3 | |

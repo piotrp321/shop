@@ -104,7 +104,8 @@ final class WebhookConcurrencyTest extends KernelTestCase
             self::assertSame([Outcome::SUCCESS => 10], self::kinds($outcomes), $message.': every delivery answered 204');
             self::assertSame(['succeeded', null], $this->payment($paymentId), $message);
             self::assertSame(['paid', $paymentId, 2], $this->order($orderId), $message.': paid once (one version step)');
-            self::assertSame(1, $this->orderPaidEvents($orderId), $message.': one OrderPaid');
+            // One event of an order with an email is two rows of the outbox: one for `events`, one for `notifications`.
+            self::assertSame(2, $this->orderPaidEvents($orderId), $message.': one OrderPaid');
             self::assertSame(1, $this->webhookEvents($paymentId), $message.': one row of the deduplication');
         }
     }
@@ -123,7 +124,7 @@ final class WebhookConcurrencyTest extends KernelTestCase
             self::assertSame([Outcome::SUCCESS => 2], self::kinds($outcomes), $message);
             self::assertSame(['succeeded', null], $this->payment($paymentId), $message.': the money weighs more than the refusal');
             self::assertSame(['paid', $paymentId, 2], $this->order($orderId), $message);
-            self::assertSame(1, $this->orderPaidEvents($orderId), $message);
+            self::assertSame(2, $this->orderPaidEvents($orderId), $message);
             self::assertSame(2, $this->webhookEvents($paymentId), $message);
         }
     }

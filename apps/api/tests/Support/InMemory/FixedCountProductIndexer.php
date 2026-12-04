@@ -27,6 +27,11 @@ final class FixedCountProductIndexer implements ProductIndexer
         throw new \LogicException('The seed never indexes directly.');
     }
 
+    public function indexMany(array $documents): array
+    {
+        throw new \LogicException('The seed never indexes directly.');
+    }
+
     public function countDocuments(): int
     {
         return $this->counts[min($this->polls++, \count($this->counts) - 1)];

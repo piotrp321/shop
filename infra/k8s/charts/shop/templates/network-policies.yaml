@@ -6,7 +6,7 @@ the api (its environment reaches every one of these services). Alloy (namespace 
 with the same selector as the rule shop-closed of scripts/generate.sh. smoke-tools and smoke-backup-tools are the pods of the smoke
 test (scripts/smoke.sh); the server has none. Varnish reaches only the web endpoint of Garage (3902), where it reads the sitemap.
 */ -}}
-{{- $api := list "api" "api-profiler" "worker" "worker-commands" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "restore" -}}
+{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-commands" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "restore" -}}
 {{- $services := list
   (dict "name" "postgres" "clients" (concat $api (list "keycloak" "backup")) "metrics" 5432)
   (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)

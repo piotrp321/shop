@@ -64,7 +64,8 @@ final class WebhookFlowTest extends MessagingKernelTestCase
             $this->connection()->fetchOne('SELECT executed_at FROM payment_payment WHERE id = ?', [$paymentId]),
             'executed when the customer paid at the provider',
         );
-        self::assertSame(1, $this->orderPaidEvents($orderId), 'OrderPaid in the outbox');
+        // One event of an order with an email is two rows of the outbox: one for `events`, one for `notifications`.
+        self::assertSame(2, $this->orderPaidEvents($orderId), 'OrderPaid in the outbox');
         self::assertSame(1, $this->webhookEvents($paymentId));
         self::assertSame(0, $this->rows('payment_simulator'), 'the delivery ended');
         self::assertSame(0, $this->rows('failed'));
@@ -89,7 +90,7 @@ final class WebhookFlowTest extends MessagingKernelTestCase
 
         self::assertSame('paid', $this->orderStatus($orderId));
         self::assertSame(['succeeded', null], $this->payment($paymentId));
-        self::assertSame(1, $this->orderPaidEvents($orderId));
+        self::assertSame(2, $this->orderPaidEvents($orderId));
         self::assertSame(0, $this->rows('payment_simulator'));
         self::assertSame(0, $this->rows('failed'));
     }
@@ -105,7 +106,7 @@ final class WebhookFlowTest extends MessagingKernelTestCase
 
         self::assertSame('paid', $this->orderStatus($orderId));
         self::assertSame(['succeeded', null], $this->payment($paymentId));
-        self::assertSame(1, $this->orderPaidEvents($orderId));
+        self::assertSame(2, $this->orderPaidEvents($orderId));
     }
 
     public function testAPaymentExecutedAfterTheDeadlineIsKeptForARefundAndTheOrderStaysNew(): void

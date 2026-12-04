@@ -54,7 +54,8 @@ final class PlaceOrderTest extends MessagingKernelTestCase
         self::assertSame([5, 2], OrderingFixture::stock($this->db, $shoes));
         self::assertSame([], CartFixture::lines($this->db, $cart), 'the cart is empty');
         self::assertSame('open', $this->db->fetchOne('SELECT status FROM cart_cart WHERE id = ?', [$cart]));
-        self::assertSame(1, $this->rows('outbox'));
+        // One event of an order with an email is two rows of the outbox: one for `events`, one for `notifications`.
+        self::assertSame(2, $this->rows('outbox'));
         $body = $this->db->fetchOne("SELECT body FROM messenger_messages WHERE queue_name = 'outbox'");
         self::assertIsString($body);
         // The body escapes the backslashes of the class name.
@@ -100,7 +101,7 @@ final class PlaceOrderTest extends MessagingKernelTestCase
         self::assertEquals($first->order->lines, $replayed->order->lines);
         self::assertSame([5, 1], OrderingFixture::stock($this->db, $shoes));
         self::assertSame([[$shoes, 3]], CartFixture::lines($this->db, $cart), 'the line added after the order stays');
-        self::assertSame(1, $this->rows('outbox'));
+        self::assertSame(2, $this->rows('outbox'));
         self::assertSame(1, $this->rows('scheduled'), 'one expiry for the order');
     }
 

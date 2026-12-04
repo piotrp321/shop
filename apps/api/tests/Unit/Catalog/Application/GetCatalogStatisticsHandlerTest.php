@@ -129,6 +129,11 @@ final class GetCatalogStatisticsHandlerTest extends TestCase
                 throw new \LogicException('Not used.');
             }
 
+            public function indexMany(array $documents): array
+            {
+                throw new \LogicException('Not used.');
+            }
+
             public function countDocuments(): int
             {
                 return $this->result instanceof \Throwable ? throw $this->result : $this->result;

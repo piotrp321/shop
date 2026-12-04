@@ -16,17 +16,24 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockLevelChanged;
-use App\Inventory\Infrastructure\Search\ReindexProductOnStockLevelChange;
+use App\Inventory\Infrastructure\Search\RefreshProductOnStockLevelChange;
+use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
-final class ReindexProductOnStockLevelChangeTest extends TestCase
+/**
+ * One handler for both effects of a change of the availability level: Catalog is asked for the variant once, the
+ * product is written to the index when the change decides whether it can be bought, then its pages are invalidated
+ * (the label of the level is on them); a failure of the index does not keep the pages stale.
+ */
+final class RefreshProductOnStockLevelChangeTest extends TestCase
 {
     private const string VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000011';
     private const string PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
@@ -36,6 +43,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
     private InMemoryCatalogVariants $catalog;
     private InMemoryProductOfferFacts $offers;
     private RecordingProductIndexer $indexer;
+    private SpyStorefrontCache $cache;
 
     protected function setUp(): void
     {
@@ -45,6 +53,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         ]);
         $this->offers = new InMemoryProductOfferFacts([self::PRODUCT => new ProductFacts(5_900, [self::VARIANT => new VariantFacts(5_900, true)])]);
         $this->indexer = new RecordingProductIndexer();
+        $this->cache = new SpyStorefrontCache();
     }
 
     /**
@@ -57,7 +66,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
     }
 
     #[DataProvider('reindexingSources')]
-    public function testReindexesTheProductOfTheVariantWithItsNewOffer(StockChangeSource $source): void
+    public function testReindexesAndInvalidatesTheProductOfTheVariantAfterOneReadOfIt(StockChangeSource $source): void
     {
         $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, $source, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
@@ -65,6 +74,20 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         self::assertCount(1, $this->indexer->indexed);
         self::assertSame(self::PRODUCT, $this->indexer->indexed[0]->id);
         self::assertSame(5_900, $this->indexer->indexed[0]->fromGross);
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
+    }
+
+    public function testTheIndexIsWrittenBeforeThePagesAreInvalidated(): void
+    {
+        $this->cache->failure = new StorefrontCacheFailure('The store revalidation failed: HTTP 503.');
+
+        try {
+            $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
+            self::fail('The failed invalidation was swallowed.');
+        } catch (StorefrontCacheFailure $e) {
+            self::assertSame($this->cache->failure, $e);
+        }
+        self::assertCount(1, $this->indexer->indexed);
     }
 
     /**
@@ -82,7 +105,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
 
     /**
      * The document holds only whether a variant can be bought (available > 0), so a change between in and low stock
-     * writes nothing.
+     * writes nothing to the index; the pages show the level, so every change invalidates them.
      */
     #[DataProvider('levelChanges')]
     public function testOnlyAChangeOfWhetherTheVariantCanBeBoughtReindexes(AvailabilityLevel $previous, AvailabilityLevel $level, bool $reindexes): void
@@ -90,7 +113,8 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         $this->consumer()(new StockLevelChanged(self::VARIANT, $level, StockChangeSource::Staff, new \DateTimeImmutable(), $previous));
 
         self::assertCount($reindexes ? 1 : 0, $this->indexer->indexed);
-        self::assertSame($reindexes ? [self::VARIANT] : [], $this->catalog->asked);
+        self::assertSame([self::VARIANT], $this->catalog->asked);
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
     }
 
     public function testAnEventWithoutThePreviousLevelFromThePreviousVersionReindexes(): void
@@ -107,12 +131,13 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         self::assertCount(1, $this->indexer->indexed);
     }
 
-    public function testAVariantUnknownToCatalogIsHandledWithoutReindexing(): void
+    public function testAVariantUnknownToCatalogIsHandledWithoutReindexingOrInvalidating(): void
     {
         $this->consumer()(new StockLevelChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ee', AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
 
         self::assertSame([], $this->offers->asked);
         self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->cache->calls);
     }
 
     public function testAProductThatIsNotInTheDatabaseIsHandledWithoutWriting(): void
@@ -128,6 +153,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->cache->calls);
     }
 
     /**
@@ -143,16 +169,20 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
      * @param \Closure(self): \Throwable $breakIt
      */
     #[DataProvider('transientFailures')]
-    public function testATransientFailureIsRethrownForTheRetries(\Closure $breakIt): void
+    public function testATransientFailureIsRethrownForTheRetriesAfterThePagesAreInvalidated(\Closure $breakIt): void
     {
         $failure = $breakIt($this);
 
-        $this->expectExceptionObject($failure);
-
-        $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
+        try {
+            $this->consumer()(new StockLevelChanged(self::VARIANT, AvailabilityLevel::LowStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock));
+            self::fail('The transient failure was swallowed.');
+        } catch (\Throwable $e) {
+            self::assertSame($failure, $e);
+        }
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
     }
 
-    public function testAPermanentFailureOfTheIndexIsNotRetried(): void
+    public function testAPermanentFailureOfTheIndexIsNotRetriedAndThePagesAreInvalidated(): void
     {
         $failure = $this->failIndex(new SearchIndexError('Mapping rejected.'));
 
@@ -162,6 +192,7 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());
         }
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
     }
 
     public function failIndex(\Throwable $failure): \Throwable
@@ -178,15 +209,16 @@ final class ReindexProductOnStockLevelChangeTest extends TestCase
         return $failure;
     }
 
-    private function consumer(): ReindexProductOnStockLevelChange
+    private function consumer(): RefreshProductOnStockLevelChange
     {
         $source = new InMemoryProductSearchSource([
             new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
-        return new ReindexProductOnStockLevelChange(
+        return new RefreshProductOnStockLevelChange(
             $this->catalog->queryBus(),
             new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
+            $this->cache,
         );
     }
 }

@@ -1029,7 +1029,7 @@ move_message() {
 # so is queue-check: it keeps one successful Job (successfulJobsHistoryLimit) and its own Job every five minutes, finished after
 # queue-check-smoke-ok, would make the controller delete the Job of the smoke before it is read ("not found").
 #   1. RabbitMQ scaled to zero, an order past its deadline with its message ready: worker-commands (no broker needed) cancels it within
-#      two minutes; the broker comes back and every workload is ready (the pods of `worker` and `worker-indexing`, which need the broker, are deleted: they wait in a back-off);
+#      two minutes; the broker comes back and every workload is ready (the pods of `worker-relay`, `worker`, `worker-notifications` and `worker-indexing`, which need the broker, are deleted: they wait in a back-off);
 #   2. a message in `failed`: a Job of queue-check fails, a Job of order-expiry cancels an order whose message lies there, and when the
 #      message is removed a Job of queue-check succeeds.
 check_messaging_failures() {
@@ -1055,9 +1055,9 @@ check_messaging_failures() {
   echo "ok: with RabbitMQ stopped worker-commands cancelled the order $order_number past its deadline"
   kc scale statefulset/rabbitmq --replicas=1 > /dev/null
   kc rollout status statefulset/rabbitmq --timeout=300s > /dev/null
-  # The pods of worker and worker-indexing restarted in a loop while the broker was down: replace them and wait until the old ones are gone, so that
+  # The pods of the workers that need the broker (worker-relay, worker, worker-notifications, worker-indexing) restarted in a loop while the broker was down: replace them and wait until the old ones are gone, so that
   # check_failures does not see the restarts of a pod that is terminating.
-  kc delete pod -l 'app.kubernetes.io/name in (worker,worker-indexing)' --wait=true --timeout=120s > /dev/null
+  kc delete pod -l 'app.kubernetes.io/name in (worker-relay,worker,worker-notifications,worker-indexing)' --wait=true --timeout=120s > /dev/null
   wait_ready "RabbitMQ is back"
 
   new_order smoke-failed-message@example.com
@@ -1228,7 +1228,7 @@ restic backup --tag smoke-newer --host smoke-newer /work/dumps /work/objects /wo
 SH
 )"
   [ -n "$newer" ] || { echo "smoke: could not make the snapshot with a newer migration" >&2; return 1; }
-  pods_before="$(kc get pods -l 'app.kubernetes.io/name in (api,worker,worker-commands,worker-indexing,store,keycloak)' -o jsonpath='{.items[*].metadata.name}')"
+  pods_before="$(kc get pods -l 'app.kubernetes.io/name in (api,worker-relay,worker,worker-notifications,worker-commands,worker-indexing,store,keycloak)' -o jsonpath='{.items[*].metadata.name}')"
   pre_restore_before="$(list_backups | awk '$4 == "pre-restore"' | wc -l | tr -d ' ')"
   # A Job of the CronJob rate-limit-check that is running (a copy of the Job of the CronJob with the command `sleep`, so that it
   # lasts) is no reason for make restore to refuse: the refusal below comes from the snapshot, after the check of the active Jobs.
@@ -1254,7 +1254,7 @@ SH
   fi
   if grep -q 'type tak' "$work/restore-newer.log"; then echo "smoke: make restore asked before it refused the newer snapshot" >&2; return 1; fi
   all_ready || { echo "smoke: the shop is not running after the refused restore" >&2; dump_state; return 1; }
-  [ "$(kc get pods -l 'app.kubernetes.io/name in (api,worker,worker-commands,worker-indexing,store,keycloak)' -o jsonpath='{.items[*].metadata.name}')" = "$pods_before" ] \
+  [ "$(kc get pods -l 'app.kubernetes.io/name in (api,worker-relay,worker,worker-notifications,worker-commands,worker-indexing,store,keycloak)' -o jsonpath='{.items[*].metadata.name}')" = "$pods_before" ] \
     || { echo "smoke: the refused restore restarted the applications" >&2; return 1; }
   if [ "$(count catalog_product)" != "$products_at_backup" ] || [ "$(count ordering_order)" != "$orders_at_backup" ]; then
     echo "smoke: the refused restore changed the data" >&2; return 1
@@ -1666,7 +1666,7 @@ install r3
 failed_migrate="$(wait_job_failed migrate)"
 echo "smoke: the job $failed_migrate failed, as it must"
 job_log "$failed_migrate" | grep -q 'broken on purpose' || { echo "smoke: the migration failed for another reason:" >&2; job_log "$failed_migrate" >&2; exit 1; }
-for app in api worker worker-commands worker-indexing; do
+for app in api worker-relay worker worker-notifications worker-commands worker-indexing; do
   serving="$(kc get pods -l "app.kubernetes.io/name=$app" -o jsonpath='{range .items[?(@.status.phase=="Running")]}{.spec.containers[0].image}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}')"
   echo "$serving" | grep -q "$registry/api:$serving_revision True" || { echo "smoke: the previous $app pod does not serve:" >&2; echo "$serving" >&2; exit 1; }
   if echo "$serving" | grep -q "$registry/api:r3 True"; then echo "smoke: the new $app pod became ready on the failed migration" >&2; exit 1; fi
@@ -1676,7 +1676,7 @@ import urllib.request
 r = urllib.request.Request('http://traefik.kube-system.svc.cluster.local/health', headers={'Host': 'api.localhost'})
 print(urllib.request.urlopen(r, timeout=30).read().decode())")"
 echo "$status" | grep -q '"status":"ok"' || { echo "smoke: the previous api does not answer /health: $status" >&2; exit 1; }
-echo "smoke: the previous api and the three workers keep serving, the new ones are not ready"
+echo "smoke: the previous api and the five workers keep serving, the new ones are not ready"
 
 log "upgrade r4: a good revision on a database with orders and without products"
 retag "$serving_revision" r4

@@ -52,7 +52,11 @@ resources:
   # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it; the limit stays 2 GiB, below the 16 x 256M
   # of memory_limit that the threads could take.
   api: { requests: { cpu: 750m, memory: 512Mi }, limits: { memory: 2Gi } }
-  worker: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 640Mi } }
+  # The three RabbitMQ workers share the CPU weight of the one worker they were split from (outbox events), so the node budget
+  # stays: the relay only forwards rows and the order emails are rare.
+  workerRelay: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
+  worker: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 640Mi } }
+  workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products on the server
   # (2026-11-29, four replicas); the request is the 192 MB at which the PHP process ends after a message, the limit that of

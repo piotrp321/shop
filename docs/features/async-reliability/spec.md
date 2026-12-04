@@ -16,7 +16,8 @@ Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.gith
 
 ## Cel i zakres
 
-- Dwa procesy workera z tego samego obrazu, w compose i w chartcie: `worker` (zdarzenia: `outbox events`) i
+- Procesy workera z tego samego obrazu, w compose i w chartcie: workery RabbitMQ (`worker-relay` `outbox`, `worker`
+  `events`, `worker-notifications` `notifications`; docs/features/async-indexing/spec.md, „Kolejki i workery”) i
   `worker-commands` (komendy w Postgresie: `payment_simulator scheduled promotions jobs`, webhooki symulatora przed
   anulowaniami). Komendy działają przy niedostępnym RabbitMQ.
 - `--time-limit` i `--memory-limit` dla obu workerów.
@@ -48,7 +49,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
     w terminie czeka w kolejce symulatora (patrz „Ryzyka”).
   - (b) Zastępuje: jeden mechanizm, ale wygaśnięcie o okres CronJoba później (rezerwacja dłużej zajęta), compose bez
     wygaszania (brak harmonogramów), a zgodność wersji wymagałaby jeszcze obsługi wiadomości już w kolejce.
-- **D2. Podział transportów: `worker` = `outbox events`, `worker-commands` = `payment_simulator scheduled promotions jobs`.**
+- **D2. Podział transportów: workery RabbitMQ osobno, `worker-commands` = `payment_simulator scheduled promotions jobs`.**
   - (a) Dwa workery (rekomendacja): transporty Doctrine nie zależą od brokera; w `worker-commands` worker Symfony po
     każdej wiadomości wraca na początek listy, więc dostępne webhooki symulatora idą przed dostępnymi anulowaniami.
     Gwarancja kolejności dotyczy jednego procesu: przy kilku replikach `worker-commands` to tylko pierwszeństwo, nie
@@ -189,8 +190,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - **Odtworzenie.** `restore.sh` odmawia, gdy w przestrzeni jest aktywny Job poza Jobem `rate-limit-check` (`:129-140`), skaluje do zera `api worker
   store keycloak` (`:68`) i wstrzymuje CronJoby `cart-purge-expired`, `backup` i `rate-limit-check`; test dymny sprawdza te CronJoby
   (`smoke.sh:864`).
-- **Reindeksacja przy uzgodnieniu VAT.** `ReindexProductOnPriceChange.php:47` i `InvalidateStorefrontOnPriceChange.php:43`
-  pomijają tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
+- **Reindeksacja przy uzgodnieniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
   (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
   tylko brutto.
@@ -224,13 +224,13 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 ### W1. Dwa workery
 
 - Compose: wspólna definicja workera (kotwica YAML: `build`, jeden obraz dla obu usług, środowisko z własnym
-  `APP_CACHE_DIR` w katalogu kontenera, wolumeny, `restart`); usługa `worker` uruchamia `messenger:consume outbox events`
-  (+ limity z W2) i czeka na `api` i `rabbitmq`; nowa usługa `worker-commands` uruchamia
+  `APP_CACHE_DIR` w katalogu kontenera, wolumeny, `restart`); usługi `worker-relay`, `worker` i
+  `worker-notifications` uruchamiają `messenger:consume` swojego transportu (+ limity z W2) i czekają na `api` i `rabbitmq`; nowa usługa `worker-commands` uruchamia
   `messenger:consume payment_simulator scheduled promotions jobs` (+ limity) i czeka tylko na `api`. Healthcheck każdej
   usługi sprawdza jej listę transportów w PID 1. `make up` startuje obie na końcu (dziś `LAST := worker`, `Makefile:27`)
   i obie tworzy od nowa. CI nie buduje drugiego obrazu: obie usługi używają obrazu oznaczanego dziś dla `worker`
   (`.github/workflows/ci.yml`, tagi `shop-api shop-worker`).
-- Chart: Deployment `worker` (nazwa bez zmian) z listą `outbox events` i initContainerami jak dziś (migracje, RabbitMQ);
+- Chart: Deploymenty `worker-relay`, `worker` i `worker-notifications` z initContainerami (migracje, RabbitMQ);
   nowy Deployment `worker-commands` (fala 1, `shop.deployment`, ten sam obraz `api`, `shop.apiEnv`, sekret) z listą komend,
   initContainer tylko `wait-for-migrate` (bez czekania na RabbitMQ), sonda gotowości jak `worker` z własną listą; jeden
   sparametryzowany szablon kontenera workera. Zasoby: osobne klucze w `resources` (`worker`, `workerCommands`) we
@@ -276,7 +276,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ### W4. Uzgodnienie VAT bez reindeksacji
 
-- `ReindexProductOnPriceChange` i `InvalidateStorefrontOnPriceChange` potwierdzają bez pracy zdarzenie
+- `RefreshProductOnPriceChange` potwierdza bez pracy zdarzenie
   `VariantPriceChanged` ze źródłem `tax_reconciliation` (jak `seed`). Brutto, historia brutto (Omnibus) i dostępność się
   nie zmieniają, a ani indeks, ani odpowiedzi katalogu sklepu nie zawierają stawki ani netto.
 - Zmiana ze źródłem `staff` dalej reindeksuje i unieważnia (test obu źródeł).

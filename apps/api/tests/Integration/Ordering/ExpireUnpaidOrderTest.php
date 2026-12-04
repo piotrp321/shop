@@ -51,7 +51,8 @@ final class ExpireUnpaidOrderTest extends MessagingKernelTestCase
         self::assertSame(['cancelled', 'payment_timeout'], $this->db->fetchNumeric('SELECT status, cancellation_reason FROM ordering_order WHERE id = ?', [$order->order->orderId]));
         self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes), 'reserved decreases by the units of the order');
         self::assertSame('released', $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$order->order->orderId]));
-        self::assertSame(1, $this->cancelledEvents($order->order->orderId));
+        // One event of an order with an email is two rows of the outbox: one for `events`, one for `notifications`.
+        self::assertSame(2, $this->cancelledEvents($order->order->orderId));
     }
 
     public function testTheMessageDeliveredTwiceChangesNothingTheSecondTime(): void
@@ -65,7 +66,7 @@ final class ExpireUnpaidOrderTest extends MessagingKernelTestCase
 
         self::assertSame($after, $this->state($order->order->orderId, $shoes));
         self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes), 'reserved changed once');
-        self::assertSame(1, $this->cancelledEvents($order->order->orderId));
+        self::assertSame(2, $this->cancelledEvents($order->order->orderId));
     }
 
     public function testTheMessageSurvivesARestartOfTheWorker(): void
@@ -94,7 +95,7 @@ final class ExpireUnpaidOrderTest extends MessagingKernelTestCase
         self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes));
         self::assertSame(0, $this->rows('scheduled'), 'the message was acknowledged');
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(1, $this->cancelledEvents($orderId));
+        self::assertSame(2, $this->cancelledEvents($orderId));
     }
 
     public function testAMessageThatCameTooEarlyIsStoredAgainForASecondAfterTheExpiry(): void

@@ -11,10 +11,11 @@ from support import (
 
 STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
 STATELESS = {
-    "api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit",
+    "api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "store", "store-checkout", "admin",
+    "imgproxy", "varnish", "keycloak", "mailpit",
     "redis-cache",
 }
-WORKERS = ("worker", "worker-commands", "worker-indexing")
+WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing")
 FRANKENPHP = REPO / "apps/api/docker/frankenphp"
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
@@ -138,7 +139,7 @@ class WorkloadsTest(unittest.TestCase):
         self.assertNotIn("plugins", volumes)
 
     def test_application_images_use_the_revision_and_the_digest(self):
-        for name in ("api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin"):
+        for name in ("api", *WORKERS, "store", "store-checkout", "admin"):
             app = "api" if name.startswith("worker") else "store" if name == "store-checkout" else name
             image = containers(by_logical("prod", "Deployment")[name])[0]["image"]
             self.assertEqual(f"ghcr.io/piotrp321/shop/{app}:{REVISION}@{DIGESTS[app]}", image)
@@ -175,7 +176,8 @@ class WorkloadsTest(unittest.TestCase):
         """A transport of messenger.yaml that no worker consumes would never be handled: the test fails for it, in the chart and in compose."""
         transports = messenger_transports()
         self.assertLessEqual(
-            {"outbox", "events", "scheduled", "payment_simulator", "promotions", "jobs", "indexing", "indexing_finalize", "failed"}, transports
+            {"outbox", "events", "notifications", "scheduled", "payment_simulator", "promotions", "jobs", "indexing", "indexing_finalize", "failed"},
+            transports,
         )
         for case in ("prod", "ci"):
             commands = [containers(by_logical(case, "Deployment")[name])[0]["command"] for name in WORKERS]
@@ -207,8 +209,12 @@ class WorkloadsTest(unittest.TestCase):
             self.assertEqual(["indexing_finalize", "indexing"], words, case)
             commands = [w for w in containers(deployments["worker-commands"])[0]["command"][3:] if not w.startswith("--")]
             self.assertEqual(["payment_simulator", "scheduled", "promotions", "jobs"], commands, case)
-            events = [w for w in containers(deployments["worker"])[0]["command"][3:] if not w.startswith("--")]
-            self.assertEqual(["outbox", "events"], events, case)
+            # The relay of the outbox, the events and the emails each in a worker of its own (docs/features/async-indexing/spec.md, D14),
+            # so that a backlog of one never delays the others.
+            for name, transports in (("worker-relay", ["outbox"]), ("worker", ["events"]), ("worker-notifications", ["notifications"])):
+                words = [w for w in containers(deployments[name])[0]["command"][3:] if not w.startswith("--")]
+                self.assertEqual(transports, words, f"{case} {name}")
+                self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(deployments[name])), f"{case} {name}")
             # It needs the broker, like the events worker.
             self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(indexing)), case)
 
