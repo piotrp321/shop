@@ -109,13 +109,14 @@ function siteSentry(value: unknown): SiteSentry | null {
 }
 
 /**
- * For the browser: asks the store's `/api/site` (same origin) for the switches of this deployment. A failed read, an
+ * For the browser: asks the store's `/api/site` (same origin) for the switches of this deployment; the browser keeps
+ * the answer for the time the route allows (five minutes), so the pages of a visit share one read. A failed read, an
  * error status or a body that is not JSON gives the defaults, and so does every switch that is not a boolean and a
  * configuration of Sentry that is not one (no Sentry). Never rejects.
  */
 export async function loadSiteSwitches(): Promise<SiteSwitches> {
   try {
-    const response = await fetch("/api/site", { credentials: "same-origin", cache: "no-store" });
+    const response = await fetch("/api/site", { credentials: "same-origin" });
     if (!response.ok) {
       return DEFAULT_SITE_SWITCHES;
     }

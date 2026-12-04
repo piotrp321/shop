@@ -61,11 +61,11 @@ describe("loadSiteSwitches", () => {
   const DEFAULTS = { demoNotice: false, customerAccounts: true, sentry: null };
   const sentry = { dsn: "https://public@o1.ingest.de.sentry.io/2", environment: "demo", release: "abc123" };
 
-  it("asks the store's own /api/site, same origin and uncached", async () => {
+  it("asks the store's own /api/site, same origin, and lets the browser keep the answer", async () => {
     const fetch = stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: false, sentry: null }));
 
     expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: false, sentry: null });
-    expect(fetch).toHaveBeenCalledWith("/api/site", { credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/site", { credentials: "same-origin" });
   });
 
   it("gives the defaults for an error status", async () => {

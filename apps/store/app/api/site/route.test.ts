@@ -43,9 +43,9 @@ describe("GET /api/site", () => {
     expect((await read({ demo: value, accounts: value })).body).toEqual({ demoNotice: false, customerAccounts: true, sentry: null });
   });
 
-  it("is never cached", async () => {
+  it("is kept by the browser for five minutes", async () => {
     const { response } = await read({});
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
     expect(response.headers.get("Content-Type")).toContain("application/json");
   });
 

@@ -98,7 +98,7 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   porty hosta (SSH i API k3s), bo ruch do Traefika k3s kieruje DNAT-em z pominięciem łańcucha INPUT.
 - **D7. Konfiguracja frontów w czasie uruchomienia.** Obrazy są budowane raz. Panel czyta adresy z `/config.js`
   generowanego przy starcie kontenera nginx; sklep podaje przełączniki przeglądarce z dynamicznego endpointu
-  `/api/site` (bez cache), więc HTML stron statycznych i ISR jest niezależny od przełączników.
+  `/api/site` (przeglądarka trzyma odpowiedź 5 minut), więc HTML stron statycznych i ISR jest niezależny od przełączników.
 - **D8. Kolejność startu wymuszają initContainery, fale Argo ją porządkują.** Każdy pod i Job czeka w initContainerze
   na to, czego potrzebuje; fale ustawiają zależności wcześniej niż zależnych. Ta sama kolejność działa przy
   pierwszej synchronizacji pustego klastra, przy aktualizacji i w smoke teście instalowanym Helmem bez fal.
@@ -346,7 +346,8 @@ w chartcie w tym samym PR.
 
 ## Sklep: przełączniki
 
-- Endpoint `/api/site` (route handler, dynamiczny, `Cache-Control: no-store`) zwraca `{ demoNotice, customerAccounts }`
+- Endpoint `/api/site` (route handler, dynamiczny, `Cache-Control: public, max-age=300`: zmiana
+  przełącznika dociera do przeglądarki najpóźniej po 5 minutach) zwraca `{ demoNotice, customerAccounts }`
   ze zmiennych serwera `STORE_DEMO_NOTICE` i `STORE_CUSTOMER_ACCOUNTS`. Domyślnie (lokalnie, w testach):
   `demoNotice: false`, `customerAccounts: true`, czyli zachowanie lokalne.
 - Komponent klienta w layoutcie pokazuje przy dole okna (przypięty, poza przepływem strony, pod oknami dialogowymi)
@@ -502,7 +503,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   klastra i porty z `COMPOSE_PROJECT_NAME` i `.env` worktree), instaluje chart z profilem `ci` na pustym klastrze,
   czeka na Joby i Deploymenty, a potem sprawdza: wtyczkę `analysis-stempel` w Elasticsearchu (`_cat/plugins`)
   i działanie filtra `polish_stem` (`_analyze`: „koszulkami” → „koszulka”), `/health` API, stronę główną sklepu z produktem,
-  `/api/site` (przełączniki profilu `ci`, `no-store`), nagłówek `X-Robots-Tag`, `/config.js` panelu, discovery obu
+  `/api/site` (przełączniki profilu `ci`, `public, max-age=300`), nagłówek `X-Robots-Tag`, `/config.js` panelu, discovery obu
   realmów, brak dostępu do realmu `master` i konsoli przez `auth` (także próby obejścia ścieżkami z `..` i zakodowanymi
   znakami), brak użytkowników demo i rejestracji w realmie `shop`, ustawienia realmów z konfiguracji (SMTP,
   `verifyEmail`, adresy klientów), logowanie klienta sklepu (sekret klienta `store`), zdjęcie przez imgproxy i potwierdzenie zamówienia w Mailpicie. Pasek demonstracji
