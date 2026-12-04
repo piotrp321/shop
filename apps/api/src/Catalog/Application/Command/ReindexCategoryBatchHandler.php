@@ -24,8 +24,9 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * - the row of the run is locked first, so a second copy of the batch waits for the first and then sees the number it
  *   committed: a batch other than the next one, or one of a finished or unknown run, ends without effect;
  * - the next products of the subtree after the cursor come from the search index (no SQL index needed, and the cost
- *   of a batch does not depend on the size of the catalog), each written by ProductIndexing (the external version of
- *   the document makes a repeated write harmless); a product the database no longer has is passed over;
+ *   of a batch does not depend on the size of the catalog), written by ProductIndexing::reindexMany with one read of
+ *   the products, one of their offers and one _bulk (the external version of the documents makes a repeated write
+ *   harmless); a product the database no longer has is passed over;
  * - the cursor and the number of the next batch are saved and its message sent in the same transaction;
  * - the empty batch finishes the run and invalidates the catalog in the store again (the first invalidation came
  *   with the change, before the documents were rewritten). A failed invalidation throws, so the finish is rolled back
@@ -65,9 +66,9 @@ final readonly class ReindexCategoryBatchHandler
 
         try {
             $productIds = $this->subtree->after(CategoryId::fromString($run->categoryId), $run->cursor, $this->batchSize);
-            foreach ($productIds as $productId) {
-                // Stale and ProductNotFound end like Indexed: the index holds a newer read, or the product is gone.
-                $this->indexing->reindex($productId);
+            if ([] !== $productIds) {
+                // A stale document ends like a written one: the index holds a newer read.
+                $this->indexing->reindexMany($productIds);
             }
         } catch (SearchIndexError $e) {
             throw new UnrecoverableMessageHandlingException($e->getMessage(), previous: $e);

@@ -587,13 +587,18 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
   - Przebudowy asynchronicznej (#988) nie zmierzono. Prod ma 4 repliki `worker-indexing` (#996, najwięcej, ile
     mieści budżet węzła według `test_prod_fits_the_server`).
 - **Z kodu:**
-  - Zdarzenia produktu obsługują pary handlerów reindeks + unieważnienie, po jednej wiadomości. Każda wiadomość to osobny
-    odczyt, osobny `_bulk` oraz osobne PURGE i `/api/revalidate`.
+  - Zdarzenia produktu obsługuje się po jednej wiadomości: każda to osobny odczyt, osobny `_bulk` oraz osobne PURGE
+    i `/api/revalidate`. Zmianę ceny i poziomu stanu obsługuje jeden handler na zdarzenie (`RefreshProductOnPriceChange`,
+    `RefreshProductOnStockLevelChange`: jeden `GetVariant`, reindeks, potem unieważnienie); promocję i produkt nadal
+    pary handlerów reindeks + unieważnienie.
   - Unieważnienie idzie przed widocznością zmiany w ES, więc listing wyrenderowany w tym oknie zostaje w Varnishu ze
     starą ceną do 60 s.
   - E-maile zamówień czekają w kolejce `events` (exchange `fanout`) za reindeksami.
   - `worker` = `outbox events`, przy czym outbox ma pierwszeństwo.
-  - Reindeks kategorii to łańcuch na `jobs`, który reindeksuje produkt po produkcie.
+  - Reindeks kategorii to łańcuch na `jobs`; partia 500 produktów to jeden odczyt produktów, jeden odczyt ofert i jeden
+    `_bulk` (`ProductIndexing::reindexMany`, `ProductIndexer::indexMany`: para alias przebudowy, alias na dokument, jak
+    zapis pojedynczy, więc W19a zostaje; `ProductBatchIndexer` pisze do jednego indeksu z pominięciem aliasu przebudowy,
+    więc nie nadaje się do zmian w trakcie przebudowy).
   - Wersja dokumentu pochodzi z zegara procesu PHP sprzed odczytu (`ProductIndexing::version`).
   - Deploymenty workerów mają aktualizację stopniową (`maxUnavailable` 0), więc stary i nowy pod działają chwilę razem.
   - `queue-check` ocenia wiek tylko kolejek Postgresa.

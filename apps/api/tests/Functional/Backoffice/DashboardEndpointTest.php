@@ -382,6 +382,11 @@ final class DashboardEndpointTest extends WebTestCase
                 throw new SearchUnavailable('down');
             }
 
+            public function indexMany(array $documents): array
+            {
+                throw new SearchUnavailable('down');
+            }
+
             public function countDocuments(): int
             {
                 throw new SearchUnavailable('Elasticsearch is unreachable.');

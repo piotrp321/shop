@@ -67,6 +67,11 @@ final class SeedWaitTest extends SeedCommandTestCase
                 throw new \LogicException();
             }
 
+            public function indexMany(array $documents): array
+            {
+                throw new \LogicException();
+            }
+
             public function countDocuments(): int
             {
                 throw new \App\Catalog\Application\Search\SearchUnavailable('Elasticsearch is down.');

@@ -176,6 +176,57 @@ final class ProductIndexerTest extends TestCase
         self::assertSame('Switched', $this->storedName($this->alias()));
     }
 
+    /**
+     * A batch (the category reindex) is one _bulk with the two items of every document in the order of a single write,
+     * and an outcome per document.
+     */
+    public function testManyDocumentsAreOneBulkThroughBothAliasesWithAnOutcomeEach(): void
+    {
+        $other = '0198a1f0-0000-7000-8000-000000000002';
+        $this->maintenance()->setup();
+        $active = $this->maintenance()->activeIndex();
+        $new = $this->maintenance()->createIndex();
+        $this->indexer()->index(self::document($other, 9, 'Newer'));
+        $http = $this->bulks([]);
+
+        $outcomes = $this->indexerWith($http)->indexMany([self::document(self::ID, 7, 'Both'), self::document($other, 8, 'Older')]);
+
+        self::assertSame([IndexOutcome::Indexed, IndexOutcome::Stale], $outcomes);
+        self::assertSame([4], $http->forwardedItems);
+        self::assertSame([$this->rebuildAlias(), $this->alias(), $this->rebuildAlias(), $this->alias()], $http->bulkTargets[0] ?? null);
+        foreach ([$new, $active] as $index) {
+            self::assertSame('Both', $this->storedName($index));
+        }
+    }
+
+    public function testAPermanentFailureOfAnyDocumentFailsTheBatchPermanentlyOverATransientOne(): void
+    {
+        $this->maintenance()->setup();
+
+        $this->expectException(SearchIndexError::class);
+
+        $this->indexerWith($this->bulks([['transient' => [1], 'permanent' => [3]]]))
+            ->indexMany([self::document(self::ID, 1), self::document('0198a1f0-0000-7000-8000-000000000002', 1)]);
+    }
+
+    public function testATransientFailureOfAnyDocumentFailsTheBatchTransiently(): void
+    {
+        $this->maintenance()->setup();
+
+        $this->expectException(SearchUnavailable::class);
+
+        $this->indexerWith($this->bulks([['transient' => [3]]]))
+            ->indexMany([self::document(self::ID, 1), self::document('0198a1f0-0000-7000-8000-000000000002', 1)]);
+    }
+
+    public function testNoDocumentsSendNoRequest(): void
+    {
+        $http = $this->bulks([]);
+
+        self::assertSame([], $this->indexerWith($http)->indexMany([]));
+        self::assertSame([], $http->forwardedItems);
+    }
+
     public function testWriteToAPlainIndexNamedLikeTheAliasIsRejected(): void
     {
         self::esClient()->indices()->create(['index' => $this->alias()]);
