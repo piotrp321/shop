@@ -31,7 +31,9 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
   zaszyfruje sekret bez dostępu do klastra (`make -C infra/k8s seal-secrets`); klucz prywatny jest w kopii u
   użytkownika. Zaszyfrowane sekrety: `environments/prod/secrets/`.
 - **Cloudflare** przed całością: proxy, „Full (strict)” z certyfikatem Origin CA (zaszyfrowany sekret TLS ingressów),
-  Access przed panelem. Serwer przyjmuje HTTP(S) tylko od Cloudflare (middleware `ipAllowList` z zakresami
+  Access przed panelem. Cloudflare kompresuje odpowiedzi dla przeglądarki, więc sklep ich nie kompresuje
+  (`compress: false` w `apps/store/next.config.ts`); rezygnacja z Cloudflare wymaga ponownego włączenia kompresji po
+  stronie serwera. Serwer przyjmuje HTTP(S) tylko od Cloudflare (middleware `ipAllowList` z zakresami
   Cloudflare, lista aktualizowana skryptem); firewall hosta (ufw) chroni porty hosta (SSH, API k3s).
 - **Serwer przygotowuje `make -C infra/k8s bootstrap HOST=…`** (idempotentny skrypt po SSH); `status`, `reinitialize`,
   `rerun` i `create-admin` to pozostałe operacje. Agent wykonuje operacje na serwerze tylko tymi celami; kroki „zgoda
