@@ -34,6 +34,8 @@ WRITE_ACCESS = {"DEMO_PHOTOS_WRITE_ACCESS_KEY_ID": "writekeyid1234abcd", "DEMO_P
 # probe; the kubectl image plays the cluster of $STUB_DIR/state.json. Every call is a JSON line in $STUB_LOG ({"image", "args",
 # "stdin"}). state["trigger"] = {"call": n, "action": kill|INT|TERM|fail} acts on the n-th call of kubectl: fail makes it fail without
 # any effect (a lost connection); a signal goes to the process group of the target once the call took effect.
+# state["held"]: the connections of Traefik opened before the rule exist (the rule made or replaced sets it, deleting the pods of Traefik in
+# kube-system clears it), and the probe says closed only without them.
 # state["inject_at_call"] = {"call": n, "changes": {...}} changes the state right before the n-th call of kubectl and
 # state["inject_after"] = {"event", "changes"} right after the event (another process between two calls); state["inject_job_after"] =
 # {"event", "job"} makes the Job demo-data-run right after the event (another generator, or one made by hand).
@@ -118,7 +120,7 @@ def job_doc(name):
 
 
 if image.startswith("curlimages/curl"):
-    closed = state["netpol"] is not None
+    closed = state["netpol"] is not None and not state.get("held")
     spec = state["probes"].get(rest[-1], "auto")
     sys.stdout.write(("502" if closed else "200") if spec == "auto" else spec)
     sys.exit(0)
@@ -214,6 +216,7 @@ elif verb == "create":
         if state["netpol"] is not None:
             fail(f'Error from server (AlreadyExists): networkpolicies "{name}" already exists')
         state["netpol"] = doc
+        state["held"] = True
     elif kind == "Job":
         if name in state["jobs"]:
             fail(f'Error from server (AlreadyExists): jobs.batch "{name}" already exists')
@@ -230,12 +233,17 @@ elif verb == "replace":
     if state["netpol"] is None:
         fail(f'Error from server (NotFound): networkpolicies "{name}" not found')
     state["netpol"] = doc
+    state["held"] = True
     event(f"replace {kind} {name}")
     save()
 elif verb == "delete":
     # An event only for what was there (--ignore-not-found deletes nothing else).
     kind = rest[1]
-    if kind == "networkpolicy":
+    if kind == "pods":
+        assert namespace == "kube-system" and option("-l") == "app.kubernetes.io/name=traefik" and "--wait=true" in rest, rest
+        state["held"] = False
+        existed = True
+    elif kind == "networkpolicy":
         existed, state["netpol"] = state["netpol"] is not None, None
     elif kind == "secret":
         existed = state["secrets"].pop(words[0], None) is not None
@@ -254,7 +262,7 @@ elif verb == "exec":
             print(state["pg"]["counts"])
     elif target == "statefulset/elasticsearch":
         if "store.size" in text:
-            print(state["es"]["store_sizes"], end="")
+            print(state["es"]["store_sizes"] + "\n" + state["es"].get("code", "200"))
         else:
             print(json.dumps([{"index": i, "docs.count": str(n)} for i, n in state["es"]["indices"].items()]))
     else:
@@ -299,7 +307,7 @@ def initial_state(**changes):
         "netpol": None,
         "secrets": {},
         "probes": {API_URL: "auto", STORE_URL: "auto"},
-        # The tables the reset truncates take 4 GB with their indexes, the indices products_* 2 GB (two lines of bytes).
+        # The tables the reset truncates take 4 GB with their indexes, the index behind the alias products 2 GB (two lines of bytes).
         "pg": {"counts": "1000191|1000001", "freed": str(4 * GB)},
         "es": {"store_sizes": f"{GB}\n{GB}\n"},
         "events": [], "kubectl_calls": 0,
@@ -501,13 +509,15 @@ class Refusals(Case):
 
 
 class DiskRule(Case):
-    """available = the free space of the node + what the reset frees (the tables it truncates and the indices products_*); needed =
-    1.1 x diskPeakGb of the profile (medium 23 GB: 25.3 GB; server 114 GB: 125.4 GB); the seed has no requirement; the minFreeGb of the
-    CronJob is not compared here (it is the floor of the Job itself)."""
+    """available = the free space of the node + what the reset frees (the tables it truncates and the index behind the alias products); needed =
+    1.1 x diskPeakGb of the profile (medium 23 GB: 25.3 GB; server 114 GB: 125.4 GB); the seed has no requirement. Besides the rule, a
+    profile is refused when the plain free space of a node is below the minFreeGb of the CronJob (the Job would refuse to start); the cases
+    of the rule use a floor of 1 GB, so that the floor does not decide them."""
 
     MEDIUM = 253 * GB // 10
 
     def state_with(self, free, freed=0, profile="medium", **more):
+        more.setdefault("min_free", 1)
         crons = initial_state()["cronjobs"]
         return dict(cronjobs={**crons, "demo-data": demo_data_cronjob("server" if profile == "server" else "medium", **more)},
                     nodes={"server-0": free}, pg={"counts": "1|1", "freed": str(freed)}, es={"store_sizes": ""})
@@ -519,7 +529,7 @@ class DiskRule(Case):
     def test_the_room_is_the_free_space_plus_what_the_reset_frees(self):
         for profile, free, freed, refused in (("medium", self.MEDIUM, 0, False), ("medium", self.MEDIUM - 1, 0, True),
                                               ("medium", 20 * GB, 5_300_000_000, False), ("medium", 20 * GB, 5_300_000_000 - 1, True),
-                                              ("medium", 0, self.MEDIUM, False), ("server", 125 * GB, 0, True),
+                                              ("medium", GB, self.MEDIUM - GB, False), ("server", 125 * GB, 0, True),
                                               ("server", 125_400_000_000, 0, False), ("server", 100 * GB, 25_400_000_000, False)):
             with self.subTest(profile=profile, free=free, freed=freed):
                 cluster, result = self.run_asking(profile, free=free, freed=freed)
@@ -540,9 +550,28 @@ class DiskRule(Case):
         self.assert_unchanged(cluster, result)
         self.assertIn("not confirmed", result.stderr)
 
-    def test_the_min_free_gb_of_the_cronjob_is_not_compared(self):
-        cluster, result = self.run_asking(free=30 * GB, min_free=1000)
+    def test_a_plain_free_space_below_the_min_free_gb_of_the_cronjob_is_refused_before_anything_is_deleted(self):
+        """The Job refuses to start (exit 74) below its floor, whatever the reset frees; refused here the previous Job stays."""
+        cluster, result = self.run_asking(free=30 * GB, freed=100 * GB, min_free=32)
+        self.assert_unchanged(cluster, result)
+        self.assertIn("30.00 GB free, below the 32 GB (demoData.minFreeGb)", result.stderr)
+        self.assertNotIn("not confirmed", result.stderr)
+        cluster, result = self.run_asking(free=32 * GB, freed=0, min_free=32)
         self.assertIn("not confirmed", result.stderr)
+
+    def test_the_seed_has_no_floor_and_the_floor_is_said_in_the_disk_line(self):
+        cluster, result = self.run_asking("seed", free=1 * GB, min_free=32)
+        self.assertIn("not confirmed", result.stderr)
+        self.assertIn("the Job itself needs none (the seed) of plain free space", result.stdout)
+        cluster, result = self.run_asking(free=40 * GB, min_free=32)
+        self.assertIn("the Job itself needs 32 GB (demoData.minFreeGb) of plain free space", result.stdout)
+
+    def test_a_floor_that_cannot_be_read_from_the_cronjob_is_refused_for_a_profile(self):
+        cluster = self.cluster(**self.state_with(175 * GB, 0))
+        cluster.change(cronjobs={**cluster.state()["cronjobs"], "demo-data": {**demo_data_cronjob(), "command": ["sh", "/scripts/demo-data.sh", "--profile=medium"]}})
+        result = cluster.run(answer="nie\n")
+        self.assert_unchanged(cluster, result)
+        self.assertIn("--min-free-gb", result.stderr)
 
     def test_a_free_space_that_is_not_a_number_is_refused(self):
         for free in ("a lot", "fail"):
@@ -635,6 +664,19 @@ class Run(Case):
                     # Regeneration and the seed are never offered as the way out.
                     self.assertNotIn("PROFILE=seed", result.stderr)
                     self.assertNotIn("generate again", result.stderr)
+
+    def test_a_job_that_refused_before_it_started_says_the_data_is_as_it_was(self):
+        """Exit 64 and 74 of the Job are worded "nothing was started": the data was not touched, so the text must not say it may be replaced."""
+        for message in ("exit 74: the free space of / is 20.00 GB, below the floor of 32 GB (demoData.minFreeGb); nothing was started",
+                        "exit 64: DEMO_DATA_CONFIRM is empty; nothing was started"):
+            with self.subTest(message=message):
+                outcome = {"outcome": "Failed", "duration": 5, "message": message}
+                cluster = self.cluster(outcomes={**initial_state()["outcomes"], "demo-data-": outcome})
+                result = cluster.run()
+                self.assertEqual(1, result.returncode, result.stderr)
+                self.assertIn("the data is as it was", result.stderr)
+                self.assertNotIn("replaced in part", result.stderr)
+                self.assertIn(message, result.stderr)
 
     def test_a_failure_before_the_job_says_the_data_is_as_it_was(self):
         whole = self.cluster()
@@ -1002,7 +1044,7 @@ class Close(Case):
         cluster = self.cluster()
         result = cluster.close()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["create NetworkPolicy shop-closed"], cluster.events())
+        self.assertEqual(["create NetworkPolicy shop-closed", "delete pods"], cluster.events())
         self.assertIn("the shop is closed", result.stdout)
         (made,) = [json.loads(c["stdin"]) for c in cluster.calls() if '"NetworkPolicy"' in c["stdin"]]
         # No labels and no annotations: Argo CD 3 tracks by an annotation, so the rule is not its.
@@ -1015,7 +1057,7 @@ class Close(Case):
         cluster = self.cluster(netpol=CLOSED)
         result = cluster.close()
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual(["replace NetworkPolicy shop-closed"], cluster.events())
+        self.assertEqual(["replace NetworkPolicy shop-closed", "delete pods"], cluster.events())
         self.assertEqual(fresh.state()["netpol"], cluster.state()["netpol"])
 
     def test_it_looks_at_no_job_and_no_data(self):
@@ -1028,14 +1070,30 @@ class Close(Case):
         whole = self.cluster(netpol=CLOSED)
         whole.close()
         kubectl = whole.kubectl_calls()
-        self.assertEqual(2, len(kubectl), kubectl)
-        for call in range(1, len(kubectl) + 1):
+        self.assertEqual(3, len(kubectl), kubectl)
+        for call in (1, 2):
             with self.subTest(call=call):
                 cluster = self.cluster(netpol=CLOSED, trigger={"call": call, "action": "fail"})
                 result = cluster.close()
                 self.assertEqual(1, result.returncode, result.stderr)
                 self.assertEqual(CLOSED, cluster.state()["netpol"])
                 self.assertEqual([], cluster.events())
+
+    def test_the_connections_opened_before_the_rule_end_with_the_pods_of_traefik(self):
+        """A rule does not cut the connections Traefik already holds: without the restart the probe does not say closed."""
+        cluster = self.cluster()
+        self.assertEqual(0, cluster.close().returncode)
+        calls = cluster.kubectl_calls()
+        self.assertEqual(["-n", "kube-system", "delete", "pods", "-l", "app.kubernetes.io/name=traefik", "--wait=true"], calls[-1])
+        self.assertLess(cluster.events().index("create NetworkPolicy shop-closed"), cluster.events().index("delete pods"))
+
+    def test_pods_of_traefik_that_cannot_be_deleted_fail_before_the_probe(self):
+        cluster = self.cluster(trigger={"call": 3, "action": "fail"})
+        result = cluster.close()
+        self.assertEqual(1, result.returncode, result.stderr)
+        self.assertIn("the pods of Traefik could not be deleted", result.stderr)
+        self.assertEqual(["create NetworkPolicy shop-closed"], cluster.events())
+        self.assertEqual([], [c for c in cluster.calls() if c["image"].startswith("curlimages/curl")])
 
     def test_a_probe_that_does_not_say_closed_fails(self):
         cluster = self.cluster(probes={API_URL: "200", STORE_URL: "auto"})

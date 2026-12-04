@@ -226,7 +226,7 @@ Wszystko **użytkownik**.
    `rerun` służy tylko Jobom wersji (`<job>-<hash>`): Joba `restore-run-*` nie ponawia się nim nigdy, bo powtórzyłby
    odtworzenie bez pytania o `tak` i bez kopii `pre-restore` (odtworzenie ponawia `make restore`, sekcja 8). Job
    `initialize` z błędem „mixed state” (przerwane wczytanie): **zgoda użytkownika**, potem
-   `make -C infra/k8s reinitialize HOST=<user>@<adres>` (kasuje dane sklepu i wczytuje dane demo od nowa; wymaga słowa `tak`).
+   `make -C infra/k8s reinitialize HOST=<user>@<adres>` (kasuje dane sklepu i wczytuje dane demo od nowa; wymaga słowa `tak`; odmawia bez zmian, gdy Job `demo-data-run` generatora jest aktywny albo nie da się go odczytać).
    Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2, krok 3), poprawka przez PR; po niej
    zwykle trzeba przerwać zawieszoną synchronizację i usunąć stary pod (sekcja 7, dwa ostatnie punkty).
 3. **zgoda użytkownika** – pierwszy administrator panelu (Keycloak, realm `backoffice`):
@@ -816,10 +816,11 @@ użytkownika w rozmowie, które nazywa operację i host.
    stosu (Elasticsearch, Postgres, Keycloak, `worker`, `worker-indexing`, Varnish i sklep), ale `generate` tego nie
    sprawdza.
 4. **agent** – wolne miejsce: `generate` odmawia, gdy wolne miejsce węzła razem z miejscem, które zwalnia reset (tabele,
-   które obcina, i indeks wyszukiwarki, który zastępuje), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 25,3 GB,
+   które obcina, i indeks, na który wskazuje alias `products`, bo tylko ten reset usuwa), jest mniejsze niż 1,1 × `diskPeakGb` profilu: `medium` 25,3 GB,
    `server` 125,4 GB (`diskPeakGb` 114 GB to szacunek, nie pomiar: `docs/features/demo-data/spec.md`, „Rozmiar i czas pól
-   treści produktów”). `seed` nie ma wymogu. Odczytem miejsca jest kubelet. Strażnik w Jobie zatrzymuje generator, gdy
-   wolne miejsce spadnie poniżej 32 GB (`demoData.minFreeGb`).
+   treści produktów”). `seed` nie ma wymogu. Odczytem miejsca jest kubelet. `generate` odmawia też, gdy samo wolne miejsce węzła (bez tego, co zwalnia
+   reset) jest poniżej 32 GB (`demoData.minFreeGb`): poniżej tego progu Job nie wystartuje (kod 74), a strażnik w Jobie
+   zatrzymuje generator, gdy wolne miejsce spadnie poniżej niego w trakcie przebiegu.
 5. **agent** – adresy sondy (tylko `open` i `close`): pytają z komputera operatora o `https://api.worf.pl/` i
    `https://worf.pl/` przez Cloudflare (502, 503 i 504 to „zamknięty”, kod poniżej 500 „otwarty”, każdy inny kod i brak
    odpowiedzi to odczyt nieudany, ponawiany do limitu czasu). **Uwaga:** sonda liczy każdy kod poniżej 500 jako
@@ -848,7 +849,7 @@ make -C infra/k8s generate PROFILE=medium KUBE_DIR="$KUBE_DIR"
 - `PROFILE` to `seed` albo profil CronJoba (`server` po `medium`: wdrożona rewizja musi mieć wtedy
   `demoData.profile: server`).
 - Cel wypisuje host klastra, liczby produktów i zamówień w bazie, profil docelowy, miejsce, które zwalnia reset,
-  wolne miejsce węzłów i że sklep zostaje taki, jaki jest, i czeka na słowo `tak` na standardowym wejściu; agent podaje
+  wolne miejsce węzłów (z progiem `minFreeGb` Joba) i że sklep zostaje taki, jaki jest, i czeka na słowo `tak` na standardowym wejściu; agent podaje
   je dopiero po zgodzie użytkownika (`printf 'tak\n' | make … generate …`).
 - Zmienna dodatkowa: `GENERATE_POLL` 30 s (odstęp odczytów Joba; liczba całkowita sekund, inna to kod 2).
 - Przebieg: sprawdzenia bez zmian (CronJob `demo-data` zawieszony, profil, brak aktywnego Joba `demo-data-run` — stała
@@ -865,7 +866,8 @@ make -C infra/k8s generate PROFILE=medium KUBE_DIR="$KUBE_DIR"
   make -C infra/k8s open GENERATE_PROBE_URL='https://api.worf.pl/ https://worf.pl/' KUBE_DIR="$KUBE_DIR"
   ```
 
-  `close` zakłada regułę `shop-closed`: sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open`
+  `close` zakłada regułę `shop-closed` i usuwa pody Traefika w `kube-system` (reguła nie przerywa połączeń, które już
+  trzyma): sklep i API odpowiadają 502, a `admin.`, `auth.` i `img.` działają. `open`
   usuwa regułę. `GENERATE_PROBE_HOST='<host> ...'` (po jednym nagłówku `Host` na adres) tylko w klastrze testowym;
   `GENERATE_CLOSE_WAIT` 120 s i `GENERATE_OPEN_WAIT` 300 s to czasy, w których sonda ma podać „zamknięty” i „otwarty”;
   `GENERATE_PROBE_POLL` 5 s to odstęp rund sondy.
@@ -873,7 +875,7 @@ make -C infra/k8s generate PROFILE=medium KUBE_DIR="$KUBE_DIR"
 **Kody wyjścia.** `generate`: `0` Job zakończony; `1` odmowa bez zmian, brak `tak` albo błąd (komunikat mówi, który
 krok się nie udał, że reguła `shop-closed` nie została ruszona i czy dane są nietknięte); `2` złe argumenty albo
 środowisko (`PROFILE`, `KUBE_DIR`, zmienna czasu, brak pliku puli zdjęć albo zmiennej odczytu, `diskPeakGb`). `open`
-i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo założyć, albo sonda bez „otwarty”
+i `close`: `0` sklep otwarty albo zamknięty; `1` reguły nie dało się usunąć albo założyć (przy `close` także podów Traefika), albo sonda bez „otwarty”
 albo „zamknięty” w limicie (po `open` reguły już nie ma, po `close` jest; ponowne wywołanie kończy sprawdzenie); `2`
 złe argumenty. Job generatora kończy się kodem `64` (odmowa bez zmian: brak albo zły `DEMO_DATA_CONFIRM`), `74` (za
 mało wolnego miejsca albo nieczytelny odczyt przed startem, nic nie ruszyło; `seed` nie ma progu, tylko wymóg

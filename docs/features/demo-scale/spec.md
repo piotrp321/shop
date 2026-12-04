@@ -76,7 +76,8 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
   z podów tej przestrzeni, odcina Traefika (odpowiedź 502), a sondy kubeleta i ruch między podami działają dalej (pody
   zostały `Ready`, 0 restartów). Usunięcie reguły przywraca ruch w kilkanaście sekund. Nowy pod przez ok. 0,1 s po
 - **Z2. Otwarte połączenia przeżywają regułę.** Przy backendzie z keep-alive żądania przez Traefika dostawały 200 jeszcze
-  40 s po założeniu reguły (do końca próby). Dlatego `close` czeka, aż sonda poda „zamknięty” od każdego adresu.
+  40 s po założeniu reguły (do końca próby). Dlatego `close` po założeniu reguły usuwa pody Traefika (połączenia
+  otwarte przed regułą kończą się razem z nimi) i czeka, aż sonda poda „zamknięty” od każdego adresu.
 - **Z3. `df -Pk /` w kontenerze** podaje wolne miejsce systemu plików węzła (ten sam, na którym leżą wolumeny
   `local-path`). Na serwerze wolumeny i warstwy kontenerów są na jednym systemie plików `/`.
 - **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, krok kont
@@ -169,10 +170,14 @@ Przebieg:
    - **dysk.** Wolne miejsce każdego węzła (kubelet, `/api/v1/nodes/<węzeł>/proxy/stats/summary`) da się odczytać jako
      liczbę (odczyt nieudany albo nieliczbowy to odmowa), a razem z miejscem, które zwalnia reset, jest co najmniej
      1,1 × `diskPeakGb` profilu (GB to 10^9 bajtów, jak w `load`). Reset zwalnia tabele Postgresa, które obcina
-     (z indeksami i TOAST), i indeksy `products_*` wyszukiwarki; nic innego się nie liczy. `seed` nie ma wymogu miejsca.
-     Dolny próg miejsca w czasie przebiegu ma sam Job (niżej).
+     (z indeksami i TOAST), i indeks (indeksy) wskazywany przez alias `products` wyszukiwarki, bo tylko ten reset usuwa
+     (`ProductSearchIndexRebuilder::reset`); indeks osierocony albo poprzedni, którego usunięcie się nie udało, zostaje
+     i się nie liczy, a bez aliasu wyszukiwarka zwalnia 0; nic innego się nie liczy. `seed` nie ma wymogu miejsca.
+     Poza tym profil jest odrzucany, gdy samo wolne miejsce węzła (bez tego, co zwalnia reset) jest poniżej
+     `--min-free-gb` (`demoData.minFreeGb`) z poleceniem CronJoba: Job odmówiłby startu (kod 74), a odmowa tutaj
+     następuje przed usunięciem poprzedniego Joba. Dolny próg miejsca w czasie przebiegu ma sam Job (niżej).
 2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
-   zwalnia reset, wolne miejsce węzłów, że sklep zostaje taki, jaki jest, i czeka na `tak` (bez `tak` odmowa, nic bez
+   zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest, i czeka na `tak` (bez `tak` odmowa, nic bez
    zmian).
 3. **Generowanie.** Dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych odczytu (przez
    stdin, bez wartości w linii poleceń i wyjściu). Czyta Job `demo-data-run` jeszcze raz (aktywny: odmowa, nic nie
@@ -183,7 +188,8 @@ Przebieg:
    „Logi i metryki”).
 4. **Wynik.** Job `Complete`: kod 0. Job nieudany albo po czasie: kod 1 i komunikat z powodem z logu zakończenia poda
    (`/dev/termination-log`; bez poda: log w Grafana Cloud), z informacją, że reguła `shop-closed` nie została ruszona
-   i czy dane są nietknięte (błąd przed utworzeniem Joba) czy mogą być zastąpione w części. Krok, który ma własny cel
+   i czy dane są nietknięte (błąd przed utworzeniem Joba albo Job, który odmówił przed startem: kod 64 lub 74 w logu
+   zakończenia, „nothing was started”) czy mogą być zastąpione w części. Krok, który ma własny cel
    (np. `reindex`), uruchamia się osobno.
 
 Sekret `demo-photos` jest usuwany przy każdym wyjściu celu (także po błędzie, HUP, INT i TERM). Po zabiciu skryptu
@@ -211,9 +217,10 @@ zakładają zamówienia próbnego. Oba są idempotentne.
 - **`open`** usuwa regułę `shop-closed` (jeśli jest) i czeka, aż sonda poda „otwarty” od każdego adresu. Kod 0 otwarty;
   1 reguły nie dało się usunąć albo sonda nie poda „otwarty” w limicie (reguły już nie ma, ponowne `open` kończy
   sprawdzenie); 2 złe argumenty.
-- **`close`** zakłada regułę `shop-closed` (zastępuje istniejącą; jedyny wariant, „Stan sklepu”), nie rusząc danych ani
-  Jobów, i czeka, aż sonda poda „zamknięty” od każdego adresu. Kod 0 zamknięty; 1 reguły nie dało się założyć albo
-  sonda nie poda „zamknięty” w limicie (reguła zostaje, „Sonda”); 2 złe argumenty.
+- **`close`** zakłada regułę `shop-closed` (zastępuje istniejącą; jedyny wariant, „Stan sklepu”), usuwa pody Traefika
+  w `kube-system` (reguła nie przerywa połączeń, które Traefik już trzyma do API i sklepu, Z2), nie rusząc danych ani
+  Jobów, i czeka, aż sonda poda „zamknięty” od każdego adresu. Kod 0 zamknięty; 1 reguły nie dało się założyć, podów
+  Traefika nie dało się usunąć albo sonda nie poda „zamknięty” w limicie (reguła zostaje, „Sonda”); 2 złe argumenty.
 
 ### Job generatora na serwerze (chart)
 
@@ -421,8 +428,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 3. `generate` odmawia bez zmian (testy skryptu na atrapach `kubectl`): brak albo zły `PROFILE`, profil inny niż
    w CronJobie, brak `tak`, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
    nie jest usuwany), brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest
-   `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`; `seed` bez
-   wymogu), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
+   `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`, albo samo wolne
+   miejsce poniżej `minFreeGb` CronJoba; `seed` bez wymogu; nieczytelny `--min-free-gb`), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
    `KUBE_DIR`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
 4. `generate` na ścieżce poprawnej (profil i `seed`): po `tak` tworzy sekret (gdy wymagany), usuwa zakończony Job
    `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
@@ -431,8 +438,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    została ruszona, i czy dane są nietknięte. Sekret jest usunięty także po HUP, INT i TERM.
 5. `open` usuwa regułę `shop-closed`, gdy jest, bez czytania Jobów, indeksów ani danych, i kończy kodem 0 po „otwarty”
    od każdego adresu sondy; bez reguły też kończy kodem 0; sonda bez „otwarty” albo reguła, której nie da się usunąć,
-   to kod 1. `close` zakłada regułę (zastępuje istniejącą; jeden wariant) i kończy kodem 0 po „zamknięty” od każdego
-   adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo `KUBE_DIR`: kod 2.
+   to kod 1. `close` zakłada regułę (zastępuje istniejącą; jeden wariant), usuwa pody Traefika (testy: kolejność i błąd
+   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo `KUBE_DIR`: kod 2.
 6. Wartości `DEMO_PHOTOS_*` nie pojawiają się w wyjściu (także z `sh -x`) ani linii poleceń; token zapisu nie trafia
    do klastra (testy jak dla `load`). Reguła `shop-closed`, Job `demo-data-run` i sekret nie mają etykiet ani adnotacji
    śledzenia Argo CD.
@@ -443,7 +450,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    kodem 1 i zostawia sklep otwarty, `close` go zamyka, `generate PROFILE=seed` kończy się kodem 0 i zostawia go
    zamkniętym, a `open` otwiera sklep na seedzie. Raport zawiera wynik obu ścieżek.
 8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`); `reinitialize` nie sprawdza stanu
-   sklepu i nie odmawia przy regule `shop-closed` (testy).
+   sklepu i nie odmawia przy regule `shop-closed`, ale przed pytaniem odmawia (kod 1, „nothing was changed”), gdy Job
+   `demo-data-run` jest aktywny (generator i seed zapisywałyby te same dane) albo nie da się go odczytać (testy).
 9. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
    zdjęć i linię `initialize`.
 10. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`

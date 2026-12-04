@@ -37,7 +37,8 @@ class StatusDemoData(ServerScripts):
 
 
 class ReinitializeDemoData(ServerScripts):
-    """reinitialize does not look at the state of the shop: it asks for tak and runs the seed, whether the shop is open or closed."""
+    """reinitialize does not look at the state of the shop: it asks for tak and runs the seed, whether the shop is open or closed. It refuses
+    while the Job demo-data-run of make generate is active (two writers of the same data), and when the Job cannot be read."""
 
     def reinitialize(self, answer="tak\n", **env):
         return self.run_script("reinitialize.sh", HOST, stdin=answer, **env)
@@ -51,17 +52,41 @@ class ReinitializeDemoData(ServerScripts):
         self.assertEqual(1, len(self.execs()))
         self.assertIn("reinitialize: done", result.stdout)
 
-    def test_it_reads_nothing_before_it_asks_and_still_needs_the_word_tak(self):
+    def test_it_reads_only_the_job_of_the_generator_before_it_asks_and_still_needs_the_word_tak(self):
         result = self.reinitialize(answer="nie\n", STUB_CLOSED=CLOSED)
         self.assertEqual(1, result.returncode)
         self.assertIn("type tak", result.stdout)
-        self.assertEqual([], self.calls())
+        (read,) = self.calls()
+        self.assertIn("get job demo-data-run", read)
         result = self.reinitialize()
         self.assertEqual(0, result.returncode, result.stderr)
-        calls = self.calls()
-        self.assertEqual(1, len(calls), calls)
-        self.assertIn("exec deploy/api", calls[0])
-        self.assertNotIn("networkpolicy", calls[0])
+        calls = self.calls()[1:]
+        self.assertEqual(2, len(calls), calls)
+        self.assertIn("exec deploy/api", calls[1])
+        self.assertTrue(all("networkpolicy" not in call for call in calls))
+
+    def test_a_finished_or_missing_job_of_the_generator_is_no_obstacle(self):
+        for state in ("", "demo-data-run Complete", "demo-data-run Failed", "demo-data-run SuccessCriteriaMet Complete"):
+            with self.subTest(state=state):
+                result = self.reinitialize(STUB_RUN_JOB=state)
+                self.assertEqual(0, result.returncode, result.stderr)
+
+    def test_an_active_job_of_the_generator_refuses_before_the_question_and_changes_nothing(self):
+        for state in ("demo-data-run ", "demo-data-run", "demo-data-run Suspended"):
+            with self.subTest(state=state):
+                result = self.reinitialize(STUB_RUN_JOB=state)
+                self.assertEqual(1, result.returncode)
+                self.assertIn("the Job demo-data-run of make generate is active", result.stderr)
+                self.assertIn("nothing was changed", result.stderr)
+                self.assertNotIn("type tak", result.stdout)
+                self.assertEqual([], self.execs())
+
+    def test_a_job_that_cannot_be_read_refuses(self):
+        result = self.reinitialize(STUB_FAIL_MATCH="get job demo-data-run")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("could not read the Job demo-data-run, so nothing was changed", result.stderr)
+        self.assertEqual([], self.execs())
+        self.assertNotIn("type tak", result.stdout)
 
 
 class RerunDemoData(unittest.TestCase):

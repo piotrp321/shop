@@ -29,7 +29,7 @@ KUBECONFIG = "apiVersion: v1\nclusters:\n- cluster:\n    server: https://127.0.0
 # the NetworkPolicy shop-closed answers with STUB_CLOSED, the Jobs initialize with STUB_INIT_JOBS (one name per line, the newest last) and their log with STUB_INIT_LOG
 # (nothing with STUB_INIT_NO_PODS), the Jobs with the types of their true conditions with STUB_JOB_STATES ("<name> <types>" lines),
 # the Secret of the photo pool that the CronJob demo-data reads with STUB_PHOTO_SECRET (demo-photos) and that Secret with
-# STUB_SECRET; the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
+# STUB_SECRET; the read of the Job demo-data-run answers "<name> <types>" with STUB_RUN_JOB (nothing: there is no Job); the read of worker-indexing answers "<replicas> <annotation shop/max-replicas>" with STUB_INDEXING.
 SSH = r"""#!/bin/sh
 printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >> "$STUB_LOG"
 n="$(wc -l < "$STUB_LOG" | tr -d ' ')"
@@ -42,6 +42,7 @@ case "$*" in
     case "$*" in *"${STUB_FAIL_MATCH:-@@never@@}"*) echo "stub: failing" >&2; exit 1 ;; esac
     case "$*" in
       *"get deployment worker-indexing"*) printf '%s' "${STUB_INDEXING-4 8}" ;;
+      *"get job demo-data-run"*) printf '%s' "${STUB_RUN_JOB-}" ;;
       *"get networkpolicy shop-closed"*) printf '%s' "${STUB_CLOSED:-}" ;;
       *"get jobs -l app.kubernetes.io/name=initialize"*) printf '%s' "${STUB_INIT_JOBS-initialize-3fa9c1d2e4
 }" ;;

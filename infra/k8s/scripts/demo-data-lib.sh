@@ -26,7 +26,7 @@
 #   generator_steps <log file>              the seconds of each step of bin/generate-demo from the [OK] lines of a saved log
 #   data_sizes                              the databases, tables and indexes of Postgres and the indices of Elasticsearch
 #   read_reset_freed                        the bytes that the reset of bin/seed-demo frees on the node into reset_freed_pg (the tables it
-#                                           truncates, with their indexes and TOAST) and reset_freed_es (the indices products_*)
+#                                           truncates, with their indexes and TOAST) and reset_freed_es (the index behind the alias products)
 #   read_disk_peak <profile> <profiles file>  diskPeakGb of the profile into disk_peak and the limits of the room on the disks into
 #                                           required_kib, floor_kib (KiB), required_gb and floor_gb (text, two decimals)
 
@@ -184,7 +184,7 @@ data_sizes() {
 }
 
 # The tables that the reset of the generator truncates (bin/seed-demo --force-reset: DbalCatalogReset, DbalPricingReset,
-# DbalInventoryReset, DbalOrderingReset, DbalPaymentReset, SeedDemoCommand of the payment simulator and ProductPhotos of the demo data),
+# DbalInventoryReset, DbalOrderingReset, DbalPaymentReset, SeedDemoCommand of the payment simulator),
 # one name per line. A TRUNCATE gives their files back to the disk at once; DELETE FROM (delivery_method, the messages of the queues,
 # demo_data_verification) frees nothing before a vacuum and holds a few rows, so those are not here. The images of the products in
 # Garage (purged by the reset too) and the Keycloak accounts (untouched) are not counted either.
@@ -192,11 +192,13 @@ reset_truncated_tables="catalog_product_category catalog_product_variant catalog
 catalog_category_reindex catalog_sitemap_cut pricing_price_history pricing_variant_price pricing_promotion_variant pricing_promotion
 pricing_discount_code_usage pricing_discount_code inventory_reservation_line inventory_reservation inventory_stock_movement inventory_stock_item
 ordering_unpaid_order_claim ordering_order_notification ordering_order_status_change ordering_order_line ordering_order_delivery_vat
-ordering_order ordering_sales_hour ordering_customer payment_payment payment_webhook_event payment_simulator_transaction demo_product_images"
+ordering_order ordering_sales_hour ordering_customer payment_payment payment_webhook_event payment_simulator_transaction"
 
 # What the reset frees on the disk of the node, in bytes: reset_freed_pg is pg_total_relation_size (table, indexes, TOAST) of
-# reset_truncated_tables, reset_freed_es the store size of the indices products_* (the reset replaces the index of the alias with an
-# empty one and deletes the old one). Return 1 with the reason in demo_data_error when either cannot be read as a number.
+# reset_truncated_tables, reset_freed_es the store size of the index (or indices) behind the alias products: the reset replaces that index
+# with an empty one and deletes only it (ProductSearchIndexRebuilder::reset), so an orphaned index or a previous one whose deletion failed
+# stays and is not counted. Without the alias (HTTP 404) nothing is freed there: 0. Return 1 with the reason in demo_data_error when either
+# cannot be read as a number.
 # shellcheck disable=SC2034 # the results (reset_freed_pg, reset_freed_es) are read by the sourcing script
 read_reset_freed() {
   freed_names="$(printf '%s' "$reset_truncated_tables" | tr -s ' \n' ',' | sed "s/[^,][^,]*/'&'/g")"
@@ -206,13 +208,21 @@ read_reset_freed() {
   case "$reset_freed_pg" in
     "" | *[!0-9]*) demo_data_error="the size of the tables that the reset truncates could not be read from Postgres as a number"; return 1 ;;
   esac
-  freed_indices="$(kc exec statefulset/elasticsearch -- curl -fsS 'http://localhost:9200/_cat/indices/products_*?h=store.size&bytes=b' 2>/dev/null)" || {
-    demo_data_error="the size of the indices products_* could not be read from Elasticsearch"
+  # The name of the alias in the path gives the indices behind it; -w adds the status on the last line (404: the alias is not there).
+  freed_indices="$(kc exec statefulset/elasticsearch -- curl -sS -w '\n%{http_code}' 'http://localhost:9200/_cat/indices/products?h=store.size&bytes=b' 2>/dev/null)" || {
+    demo_data_error="the size of the index behind the alias products could not be read from Elasticsearch"
     return 1
   }
-  reset_freed_es="$(printf '%s\n' "$freed_indices" | tr -d '\r' | awk 'NF { if ($1 !~ /^[0-9]+$/) bad = 1; sum += $1 } END { if (bad) print "bad"; else printf "%.0f", sum }')"
+  freed_status="$(printf '%s\n' "$freed_indices" | tr -d '\r' | tail -n 1)"
+  freed_indices="$(printf '%s\n' "$freed_indices" | tr -d '\r' | sed '$d')"
+  case "$freed_status" in
+    200) ;;
+    404) freed_indices="" ;;
+    *) demo_data_error="the size of the index behind the alias products could not be read from Elasticsearch (HTTP $freed_status)"; return 1 ;;
+  esac
+  reset_freed_es="$(printf '%s\n' "$freed_indices" | awk 'NF { if ($1 !~ /^[0-9]+$/) bad = 1; sum += $1 } END { if (bad) print "bad"; else printf "%.0f", sum }')"
   case "$reset_freed_es" in
-    "" | *[!0-9]*) demo_data_error="the size of the indices products_* is not a number: $freed_indices"; return 1 ;;
+    "" | *[!0-9]*) demo_data_error="the size of the index behind the alias products is not a number: $freed_indices"; return 1 ;;
   esac
 }
 

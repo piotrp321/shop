@@ -128,7 +128,7 @@ serwera” i „Smoke test i check”).
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
-    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
+    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia; odmawia przy aktywnym Jobie `demo-data-run`),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
     login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
@@ -143,7 +143,7 @@ serwera” i „Smoke test i check”).
     w trakcie wdrożenia (runbook), a liczbę konsumentów zmienia `indexing-scale`; zgoda nazywa operację i host).
   - Po zwykłym poleceniu użytkownika w rozmowie, które nazywa operację i host (bez profilu danych, bez `tak`): `open`
     (usuwa regułę `shop-closed` i sprawdza sondą, że sklep odpowiada; bez warunków wstępnych) i `close` (zakłada regułę
-    `shop-closed`: Keycloak, panel i imgproxy przez Traefika na 8080 odpowiadają, sklep i API zostają zamknięte); żaden
+    `shop-closed` i usuwa pody Traefika, bo reguła nie przerywa jego otwartych połączeń: Keycloak, panel i imgproxy przez Traefika na 8080 odpowiadają, sklep i API zostają zamknięte); żaden
     nie rusza danych ani Jobów.
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`), `backups` i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,

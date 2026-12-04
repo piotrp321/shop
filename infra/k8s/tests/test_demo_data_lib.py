@@ -295,21 +295,30 @@ class DemoDataLib(unittest.TestCase):
     FREED_KC = (
         'kc() {\n  printf \'%s\\n\' "$*" >> "$KC_ARGS"\n  case "$*" in\n'
         '    *psql*) printf \'%s\\r\\n\' "$PG_OUT"; return "${PG_STATUS:-0}" ;;\n'
-        '    *curl*) printf \'%b\' "$ES_OUT"; return "${ES_STATUS:-0}" ;;\n  esac\n}\n'
+        '    *curl*) printf \'%b\\n%s\\n\' "$ES_OUT" "${ES_CODE:-200}"; return "${ES_STATUS:-0}" ;;\n  esac\n}\n'
     )
 
-    def test_the_freed_space_is_the_tables_of_the_reset_with_their_indexes_plus_the_indices_of_the_search(self):
+    def test_the_freed_space_is_the_tables_of_the_reset_with_their_indexes_plus_the_index_behind_the_alias(self):
         result = self.run_lib(self.FREED_KC + 'read_reset_freed\necho "$reset_freed_pg $reset_freed_es"', PG_OUT="4000000000", ES_OUT="1000\\n2500\\n")
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("4000000000 3500", result.stdout.strip())
         calls = self.kc_args.read_text()
         self.assertIn("pg_total_relation_size", calls)
         self.assertIn("'catalog_product'", calls)
-        self.assertIn("products_*?h=store.size&bytes=b", calls)
+        # The alias in the path, not products_*: orphaned indices and a previous one whose deletion failed survive the reset.
+        self.assertIn("_cat/indices/products?h=store.size&bytes=b", calls)
+        self.assertNotIn("products_*", calls)
+
+    def test_without_the_alias_nothing_is_freed_in_the_search(self):
+        body = '{"error":"index_not_found_exception","status":404}'
+        result = self.run_lib(self.FREED_KC + 'read_reset_freed\necho "$reset_freed_pg $reset_freed_es"', PG_OUT="4000000000", ES_OUT=body, ES_CODE="404")
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("4000000000 0", result.stdout.strip())
 
     def test_a_size_that_is_not_a_number_is_a_failure_with_the_reason(self):
         for env, words in (({"PG_OUT": ""}, "tables that the reset truncates"), ({"PG_OUT": "x"}, "tables that the reset truncates"),
-                           ({"PG_OUT": "1", "ES_OUT": "n/a\\n"}, "indices products_*"), ({"PG_OUT": "1", "ES_STATUS": "1"}, "Elasticsearch")):
+                           ({"PG_OUT": "1", "ES_OUT": "n/a\\n"}, "alias products"), ({"PG_OUT": "1", "ES_STATUS": "1"}, "Elasticsearch"),
+                           ({"PG_OUT": "1", "ES_OUT": "boom", "ES_CODE": "503"}, "HTTP 503")):
             with self.subTest(env=env):
                 result = self.run_lib(self.FREED_KC + 'read_reset_freed || echo "failed: $demo_data_error"', **{"ES_OUT": "0\\n", **env})
                 self.assertIn("failed: ", result.stdout)

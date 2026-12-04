@@ -15,10 +15,12 @@
 # Checks, without changes: the CronJob demo-data is there and suspended, PROFILE is the seed or its profile, no Job demo-data-run is
 # active (the fixed name of the Job is the only protection against two generators; a finished one is deleted and replaced), the file
 # of the photo pool when the profile reads it, and the disk: the free space of every node plus the space the reset frees (the tables
-# it truncates and the search index it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
+# it truncates and the search index behind the alias products that it replaces: read_reset_freed of scripts/demo-data-lib.sh) must be at least 1.1 x diskPeakGb of the
 # profile (the seed has no such requirement). Then it says what will be deleted and asks for tak; then the Secret of the photo pool, the
 # Job, the wait and the log. The Secret is deleted on every exit (HUP, INT and TERM too); a KILL leaves it, and the next run replaces it.
-# The floor of the free space while the Job runs is that of the Job itself (charts/shop/files/scripts/demo-data.sh).
+# The Job has its own floor of the plain free space (demoData.minFreeGb, charts/shop/files/scripts/demo-data.sh): it refuses to start below it
+# (exit 74) and stops the generator when the space falls below it; so a profile is refused here too when the plain free space of a node is
+# below that floor, before anything is deleted. A Job that refuses before it starts (exit 64 or 74) leaves the data as it was, and this target says so.
 #
 # Exit codes: 0 the Job completed; 1 refused, not confirmed or failed (the message says which step); 2 wrong arguments or environment.
 set -eu
@@ -95,11 +97,11 @@ container = spec["jobTemplate"]["spec"]["template"]["spec"]["containers"][0]
 argument = lambda name: next((a.split("=", 1)[1] for a in container.get("command") or [] if a.startswith(name + "=")), "-")
 secret = next((((v.get("valueFrom") or {}).get("secretKeyRef") or {}).get("name", "-") for v in container.get("env") or []
                if v.get("name") == "DEMO_PHOTOS_ENDPOINT"), "-")
-print(str(spec.get("suspend") is True).lower(), argument("--profile"), secret)')" ||
+print(str(spec.get("suspend") is True).lower(), argument("--profile"), secret, argument("--min-free-gb"))')" ||
   refuse "cannot read the CronJob demo-data"
-# shellcheck disable=SC2086 # three words
+# shellcheck disable=SC2086 # four words
 set -- $cron_fields
-cron_suspend="$1" cron_profile="$2" cron_secret="$3"
+cron_suspend="$1" cron_profile="$2" cron_secret="$3" cron_min_free="$4"
 [ "$cron_secret" != - ] || cron_secret=""
 [ "$cron_suspend" = true ] || refuse "the CronJob demo-data is not suspended (the chart has it suspended)"
 [ "$profile" = seed ] || [ "$profile" = "$cron_profile" ] ||
@@ -134,8 +136,12 @@ if read_reset_freed; then
 elif [ "$profile" != seed ]; then
   refuse "$demo_data_error (the disk rule needs the space the reset frees)"
 fi
-need=0 need_text="no requirement (the seed)"
+need=0 need_text="no requirement (the seed)" min_free_text="none (the seed)"
 if [ "$profile" != seed ]; then
+  # The Job refuses to start (exit 74) when the plain free space of the node is below its floor, however much the reset frees: say so now,
+  # before the previous Job is deleted.
+  case "$cron_min_free" in "" | *[!0-9]*) refuse "cannot read --min-free-gb (demoData.minFreeGb) from the command of the CronJob demo-data" ;; esac
+  min_free_text="$cron_min_free GB (demoData.minFreeGb)"
   read_disk_peak "$profile" "$profiles_file" || usage "$demo_data_error"
   need="$(awk -v peak="$disk_peak" 'BEGIN { printf "%.0f", peak * 11 * 100000000 }')"
   need_text="$(awk -v b="$need" 'BEGIN { printf "%.2f", b / 1000000000 }') GB (1.1 x diskPeakGb $disk_peak GB of $profile)"
@@ -150,6 +156,8 @@ value = json.load(sys.stdin).get("node", {}).get("fs", {}).get("availableBytes")
 print(value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else "")')" || free=""
   case "$free" in "" | *[!0-9]*) refuse "cannot read the free space of the node $node (the kubelet, node.fs.availableBytes) as a number" ;; esac
   available=$((free + freed))
+  [ "$profile" = seed ] || [ "$free" -ge $((cron_min_free * 1000000000)) ] ||
+    refuse "the node $node has $(awk -v b="$free" 'BEGIN { printf "%.2f", b / 1000000000 }') GB free, below the $min_free_text that the Job itself needs of plain free space before it starts (the space the reset frees does not count there)"
   free_gb="$(awk -v b="$free" 'BEGIN { printf "%.2f", b / 1000000000 }')"
   available_gb="$(awk -v b="$available" 'BEGIN { printf "%.2f", b / 1000000000 }')"
   [ "$available" -ge "$need" ] ||
@@ -167,7 +175,7 @@ cat <<EOT
 generate: the cluster $server ($KUBE_DIR/config), namespace $namespace
   - DELETED now: ${counts%%|*} products and ${counts#*|} orders, with the rest of the data of the catalog, pricing, inventory, ordering and payment modules; REPLACED with PROFILE=$profile (a Job $job of the CronJob demo-data)
   - the reset frees $freed_text
-  - the free space: $free_text (needed: $need_text)
+  - the free space: $free_text (needed: $need_text; the Job itself needs $min_free_text of plain free space)
   - the shop stays as it is, $shop_text: this target does not close or open it
 EOT
 printf 'generate: type tak to go on: '
@@ -183,6 +191,8 @@ if [ "$photos_needed" = 1 ]; then
   create_photo_secret "$cron_secret" || fail "$demo_data_error"
 fi
 # The Job of the run before goes with its pod. Right before it, once more: an active Job of this name (made since the checks) is never deleted.
+# This does not exclude two operators who confirm at the same moment (the window between this read and the delete): the fixed name of the
+# Job, which the second create refuses, is the only protection.
 previous="$(kc get job "$job" --ignore-not-found -o json)" || fail "cannot read the Job $job"
 if [ -n "$previous" ]; then
   case "$(printf '%s' "$previous" | job_state)" in
@@ -199,6 +209,8 @@ job_ok=1
 RESTORE_POLL_SECONDS="$poll" wait_job "$job" || job_ok=0
 if [ "$job_ok" = 0 ]; then
   reason="$(kc get pods -l "batch.kubernetes.io/job-name=$job" -o 'jsonpath={.items[*].status.containerStatuses[*].state.terminated.message}' 2>/dev/null)" || reason=""
+  # The wrapper of the Job words a refusal before the start (exit 64: arguments, exit 74: too little room) "... nothing was started".
+  case "$reason" in "exit 64: "* | "exit 74: "*) stage=checked ;; esac
   fail "the Job $job did not complete: ${reason:-no reason in the termination log of its pod (the log is in Grafana Cloud)}"
 fi
 echo "generate: the Job $job completed; the shop was not closed or opened (make close, make open)"
