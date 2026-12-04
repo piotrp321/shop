@@ -647,7 +647,7 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
               "outOfStockVariants": null, "lowStockVariants": null, "productsWithoutImages": { "value": 8, "capped": false } },
   "system": {
     "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
-    "outbox": { "pending": 0 },
+    "outbox": { "pending": 0, "capped": false },
     "queues": [{ "name": "events", "messages": 0, "consumers": 0 }],
     "searchIndex": { "indexedProducts": 412, "catalogProducts": 412, "inSync": true }
   }
@@ -665,7 +665,8 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
   około jednego limitu (najwyżej 1 s), a nie sumę limitów. Sekcja `system` jest zbierana przed odczytem katalogu
   (liczenie dokumentów w Elasticsearchu ma własny limit 2 s), więc wolne liczenie nie psuje wyników sond. Niedostępna
   usługa ma `status: "down"` i `latencyMs: null`; endpoint nadal zwraca 200.
-- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`.
+- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`,
+  liczone do 1000 (`capped: true`, gdy jest ich więcej).
   `consumers` to liczba subskrybentów AMQP (`basic.consume`) raportowana przez RabbitMQ. Worker Messengera odbiera
   wiadomości przez `basic.get` (odpytywanie), więc kolejka `events` ma `consumers: 0` także wtedy, gdy worker działa.
   Stanu workera nie wolno z tego wnioskować.

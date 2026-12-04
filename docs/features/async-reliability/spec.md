@@ -354,7 +354,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   (parametr, 600 s); całość jest zdrowa, gdy `failed` jest puste i żadna kolejka nie stoi.
 - `GET /api/v1/admin/dashboard`, sekcja `system` (tylko `admin`), nowe wymagane pole `messages`:
   `{ healthy: bool, failed: { count: int, capped: bool, oldestAt: date-time|null }, transports: [{ name, ready: int,
-  capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }`. `outbox.pending` i `queues` (RabbitMQ) bez zmian.
+  capped: bool, oldestReadyAgeSeconds: int|null, stalled: bool }] }`. `outbox` to `{ pending: int, capped: bool }` (liczone do 1000, panel
+  pokazuje „1000+”), `queues` (RabbitMQ) bez zmian.
   Eksport `openapi-admin.json` i klient panelu (`make -C apps/api openapi`, `make api-client`) w tym samym zadaniu, razem
   z typowanymi danymi testowymi panelu (`apps/admin/tests/dashboardSupport.ts`). Inne role: `system` dalej `null`.
 - Komenda `app:messaging:check` (warstwa UI Backoffice) wypisuje tę samą ocenę: linię `failed` i linię na transport (bez

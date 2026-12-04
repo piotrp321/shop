@@ -41,7 +41,7 @@ export function messages(overrides: Partial<Messages> = {}): Messages {
 export function system(overrides: Partial<System> = {}): System {
   return {
     services: serviceNames.map((name, index) => ({ name, status: "up" as const, latencyMs: index + 1 })),
-    outbox: { pending: 3 },
+    outbox: { pending: 3, capped: false },
     queues: [{ name: "events", messages: 7, consumers: 1 }],
     searchIndex: { indexedProducts: 412, catalogProducts: 412, inSync: true },
     messages: messages(),

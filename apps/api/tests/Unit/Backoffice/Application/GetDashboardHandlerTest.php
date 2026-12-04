@@ -78,7 +78,7 @@ final class GetDashboardHandlerTest extends TestCase
         $dashboard = $this->handler(new CatalogCounts(1, 1, null, 1), new RecordingSystemHealth([]), new FakeMessagingStatistics(7, $queues))(new GetDashboard(true, QueueAccess::none()));
 
         self::assertNotNull($dashboard->system);
-        self::assertSame(7, $dashboard->system->outboxPending);
+        self::assertEquals(new BoundedCount(7, false), $dashboard->system->outboxPending);
         self::assertEquals($queues, $dashboard->system->queues);
     }
 
@@ -104,7 +104,7 @@ final class GetDashboardHandlerTest extends TestCase
 
         self::assertNotNull($dashboard->system);
         self::assertNull($dashboard->system->queues);
-        self::assertSame(0, $dashboard->system->outboxPending);
+        self::assertEquals(new BoundedCount(0, false), $dashboard->system->outboxPending);
     }
 
     public function testIndexWithinOnePercentOfTheEstimateIsInSync(): void

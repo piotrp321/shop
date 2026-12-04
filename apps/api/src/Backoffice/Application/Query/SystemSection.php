@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Backoffice\Application\Query;
 
+use App\Shared\Domain\BoundedCount;
+
 final readonly class SystemSection
 {
     /**
@@ -12,7 +14,7 @@ final readonly class SystemSection
      */
     public function __construct(
         public array $services,
-        public int $outboxPending,
+        public BoundedCount $outboxPending,
         public ?array $queues,
         public SearchIndexStatus $searchIndex,
         public MessagingSection $messages,

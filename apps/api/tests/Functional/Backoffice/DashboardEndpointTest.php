@@ -79,6 +79,7 @@ final class DashboardEndpointTest extends WebTestCase
 
         self::assertIsArray($system['outbox']);
         self::assertIsInt($system['outbox']['pending']);
+        self::assertIsBool($system['outbox']['capped']);
         self::assertIsArray($system['queues']);
         self::assertIsArray($system['searchIndex']);
         self::assertSame(['indexedProducts' => 2, 'catalogProducts' => 3, 'inSync' => false], $system['searchIndex']);
