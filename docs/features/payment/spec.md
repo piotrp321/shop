@@ -534,6 +534,9 @@ zamówienia.”. 422 pola `provider`: „Wybierz sposób płatności.” (brak, 
 | odczyt statusu: 404 | „Nie znaleźliśmy zamówienia.” i link do sklepu |
 | brak ciasteczka | jak w CHECKOUT |
 
+Odświeżanie co 2 s przez 30 s pomija odczyt, gdy karta jest ukryta (`document.hidden`), a po jej pokazaniu
+(`visibilitychange`) sklep od razu czyta status, także po upływie 30 s, jeśli płatność jest nadal oczekiwana.
+
 - Region statusu i „Sprawdź ponownie” (S6 STORE-UX-FIXES): zdania statusu płatności z tabeli („Płatność przyjęta. …”,
   „Zamówienie zostało anulowane.”, „Opłać do …”, „Czekamy na potwierdzenie płatności…”, „Nie mamy jeszcze potwierdzenia
   płatności.”, „Minął termin płatności. …”, „Płatność nie powiodła się.”) są w jednym regionie `role="status"`
