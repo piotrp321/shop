@@ -63,8 +63,9 @@ na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`
   (konsumenci czytają stan bieżący, więc awarię indeksu, Varnisha albo SMTP przeczekują), `outbox` około 3 godzin
   (zawodzi tylko przy niedostępnym RabbitMQ), transporty komend 5 prób przez około 2 minuty.
 - Handler rozróżnia błąd przejściowy (zwykły wyjątek: ponowienie) od trwałego
-  (`UnrecoverableMessageHandlingException`: od razu `failed`). Wzór: `RefreshProductOnPriceChange` tłumaczy
-  `SearchIndexError` na wyjątek nieodwracalny, a `SearchUnavailable` i `OfferFactsUnavailable` przepuszcza do ponowień.
+  (`UnrecoverableMessageHandlingException`: od razu `failed`). Wzór: `RefreshProductOnPriceChange` (handler wsadowy,
+  `BoundedWaitBatch`: do 100 zdarzeń, pierwsze czeka najwyżej ok. 1 s) odrzuca (`Acknowledger::nack`) z wyjątkiem nieodwracalnym
+  tylko zdarzenia produktu z `SearchIndexError`, a przy `SearchUnavailable` i `OfferFactsUnavailable` odrzuca cały wsad do ponowień.
 - Wiadomość ponowiona z `failed`, która znów zawiedzie, zostaje w `failed` pod nowym ID
   (`KeepFailedMessageListener`); błąd `RecoverableExceptionInterface` Symfony odsyła sam z opóźnieniem
   (`docs/features/async-reliability/spec.md`, W12).
@@ -83,7 +84,7 @@ w innej kolejności, niż powstały:
 - Zapis skutku, który może się spóźnić względem nowszego, chroni wersja (dokument indeksu z `external_gte`, skill
   `search`).
 - Zdarzenia ze źródła, po którym inny krok i tak odtworzy skutek, potwierdzaj bez pracy (`seed`,
-  `tax_reconciliation` w `RefreshProductOnPriceChange`).
+  `tax_reconciliation` w `RefreshProductOnPriceChange`, potwierdzane przez `ack()` we wsadzie).
 - Nieistniejący już obiekt (wariant nieznany Catalogowi) to wiadomość obsłużona, nie błąd.
 - Jednorazowy skutek zewnętrzny (e-mail) zajmuj warunkowym zapisem z lease przed wysłaniem
   (`NotificationSender::sendOnce`, `DbalOrderNotifications`); deduplikację webhooka robi

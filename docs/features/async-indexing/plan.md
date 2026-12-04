@@ -13,7 +13,7 @@ fali z listą `parallel_with` mogą iść naraz. Plan jest dokumentem roboczym: 
 |---|---|---|
 | — | ASYNC-INDEXING 1–6 (pomiar przyczyny, kryterium 12, przebudowa asynchroniczna) | zrobione: raport 2026-11-26, PR #988 (`b02aa187`), wdrożone 2026-11-29 (`f632d312`) |
 | — | ASYNC-INDEXING 7 (pomiar na serwerze) | R = 4 zrobione 2026-11-29: 1 h 56 min, 1450 dok./s, kryterium 12 spełnione (`docs/reports/async-indexing-server-2026-11-29.md`); 1 i 2 repliki nie mierzone, 8 replik czeka na #997 |
-| — | Audyt 2026-12-04, punkty 8 i 9 (część PERF-6-6 i PERF-6-8 bez wsadu zdarzeń i bez `indexing_category`) | jeden handler ceny i stanu (jeden `GetVariant`, reindeks, potem unieważnienie); partia reindeksu kategorii jednym `_bulk` przez `reindexMany`/`indexMany` |
+| — | Audyt 2026-12-04, punkty 8 i 9 (część PERF-6-6 i PERF-6-8 bez wsadu zdarzeń i bez `indexing_category`) | wsadowe handlery ceny i stanu na `events` (do 100 zdarzeń, jedno `GetVariants`, jeden `_bulk`, jedno unieważnienie na wsad); partia reindeksu kategorii jednym `_bulk` przez `reindexMany`/`indexMany` |
 | — | Audyt 2026-12-04, punkt 10 (część PERF-6-7 bez `--fetch-size` relaya) | kolejka `notifications` przez routing zdarzeń zamówienia (bez exchange'a `topic`), `fromTransport` każdego handlera `event.bus`, workery `worker-relay`, `worker`, `worker-notifications` z replikami w chartcie |
 | 1 | PERF-6-1 + **brama A**: właściciel decyduje o optymalizacji odczytu (D13) i o kolejności fal | |
 | 2 | PERF-6-2, PERF-6-5 | |
@@ -213,8 +213,8 @@ specyfikacji:
     },
     {
       "id": "PERF-6-6",
-      "title": "Wsadowe odświeżanie produktów, worker-refresh i unieważnienie po widoczności (D9, D14)",
-      "scope": "Spec: „Wsadowe odświeżanie produktów”, „Budżet W16”, „Zapis wsadu (D9)”, kryteria 4, 5 i 7. Wiadomość RefreshProducts i transport AMQP product_refresh; tłumacze zdarzeń w Pricing, Inventory i Catalog zamiast par reindeks + unieważnienie; RefreshProductsHandler (BatchHandlerInterface, rozmiar i batch_max_wait z parametrów); ProductIndexing::reindexMany, ProductIndexer::indexMany (dwa _bulk, wait_for), StorefrontCache::invalidateProducts (po 100 tagów), ścieżka ofert bez limitu 48; usługa worker-refresh w compose i Deployment w chartcie (repliki, zasoby, --sleep), test konsumentów transportów.",
+      "title": "Wsadowe odświeżanie produktów (D9, D14): zrobione jako wsadowe handlery ceny i stanu na events (Status)",
+      "scope": "Spec: „Wsadowe odświeżanie produktów”. Zrobione bez osobnej wiadomości, transportu i workera: RefreshProductOnPriceChange i RefreshProductOnStockLevelChange są handlerami wsadowymi (BoundedWaitBatch) na events, z GetVariants, ProductIndexing::reindexEach i StorefrontCache::invalidateTags po 100 tagów. Do zrobienia zostaje tylko to, czego wymaga spec poza tym (unieważnienie po widoczności D9).",
       "acceptance_criteria": [
         "TDD dla handlera, reindexMany, indexMany i invalidateProducts (wyniki obu uruchomień)",
         "Wsad: jeden odczyt migawek, jedno wywołanie ofert, dwa _bulk w kolejności alias przebudowy, potem alias z wait_for; unieważnienie po odpowiedzi drugiego; duplikaty raz; wynik każdej wiadomości osobno (zapisany, przestarzały, przejściowy, trwały, brak produktu)",
@@ -247,7 +247,7 @@ specyfikacji:
       "title": "Exchange topic, kolejka notifications i worker-relay (D14)",
       "scope": "Spec: „Kolejki i workery”, „Przejście”, kryteria 6 i 7. Nowy exchange typu topic z kluczem trasy z klasy, kolejka events wiąże #, transport notifications z powiązaniami klas handlerów Send* (fromTransport notifications), --fetch-size relaya; usługi worker-relay i worker-notifications w compose i chartcie; krok runbooka usuwający stary exchange i kolejkę.",
       "acceptance_criteria": [
-        "E-mail zamówienia obsłużony przy zaległości events i product_refresh (test na stosie test_messaging)",
+        "E-mail zamówienia obsłużony przy zaległości events (test na stosie test_messaging)",
         "Zbiór powiązań kolejki notifications równa się zbiorowi klas handlerów z fromTransport notifications (test z kontenera, także przypadek handlera bez powiązania)",
         "Zdarzenie bez trasy kończy relay błędem z ponowieniem, nie znika",
         "worker-commands konsumuje tylko swoje cztery transporty; make check, testy API i make -C infra/k8s check przechodzą; runbook i infra/k8s/CLAUDE.md opisują przejście"
@@ -293,7 +293,7 @@ specyfikacji:
     {
       "id": "PERF-6-9",
       "title": "Alert zaległości kolejek RabbitMQ",
-      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events, product_refresh i notifications ponad 10 min, brak konsumenta niepustej indexing, zamknięta lista kolejek; własny próg wieku 3600 s kolejki bazy indexing_category (pozostałe kolejki bazy 600 s); dokumentacja async-reliability.",
+      "scope": "Spec: „Alert zaległości”, kryterium 9. app:messaging:check czyta API zarządzania RabbitMQ: wiek (head_message_timestamp) events i notifications ponad 10 min, brak konsumenta niepustej indexing, zamknięta lista kolejek; własny próg wieku 3600 s kolejki bazy indexing_category (pozostałe kolejki bazy 600 s); dokumentacja async-reliability.",
       "acceptance_criteria": [
         "TDD (wyniki obu uruchomień): wiek ponad próg, brak konsumenta, niedostępne API zarządzania (błąd, nie zdrowe), kolejka z listy nieobecna (błąd), kolejka spoza listy (ostrzeżenie), indexing_category starsza niż 600 s, a młodsza niż 3600 s zdrowa, starsza niezdrowa",
         "Test na prawdziwym RabbitMQ: wiadomość z timestamp starszym niż próg daje stan niezdrowy",

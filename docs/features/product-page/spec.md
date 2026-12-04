@@ -142,7 +142,8 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
 
 - `StorefrontCache` w `Shared_Infrastructure` (interfejs; implementacja `HttpStorefrontCache`): `invalidateTags(tags)`
   (co najmniej jeden tag z alfabetu `CacheTags`, inaczej wyjątek bez żadnego żądania) i `invalidateProduct(id)` (to samo
-  dla tagu `product-<id>`) robią kolejno, każda warstwa jednym żądaniem dla wszystkich tagów:
+  dla tagu `product-<id>`) robią kolejno, każda warstwa jednym żądaniem, a `invalidateTags` dla więcej niż 100 tagów
+  powtarza obie warstwy dla kolejnych części po 100 (limit trasy `/api/revalidate`; tag powtórzony wysyła raz):
   1. Varnish: `PURGE` z nagłówkami `xkey-purge: <tagi>` i `X-Purge-Token: <VARNISH_PURGE_SECRET>` (twarde usunięcie, `xkey.purge`, nie `softpurge`, żeby
      regenerowana strona nie dostała starej odpowiedzi);
   2. sklep: `POST <STORE_INTERNAL_URL>/api/revalidate` z `{tags}` i sekretem `STORE_REVALIDATE_SECRET`.
@@ -150,8 +151,9 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   Własne limity czasu klienta HTTP (domyślny klient API ma 2 s i 5 s): Varnish 5 s, sklep 30 s (pierwsze wywołanie
   trasy w `next dev` ją kompiluje).
 - Konsumenci (transport `events`, idempotentni, A4):
-  - `Pricing_Infrastructure`: `VariantPriceChanged` → `productId` z Catalog `GetVariant` → `invalidateProduct(productId)`;
-    wariant nieznany Catalogowi: nic do unieważnienia, wiadomość obsłużona.
+  - `Pricing_Infrastructure`: `VariantPriceChanged` (wsadowo, do 100 zdarzeń) → `productId` z Catalog `GetVariants`
+    (jedno zapytanie) → jedno `invalidateTags` z tagami `product-<id>` bez powtórzeń; wariant nieznany Catalogowi:
+    nic do unieważnienia, zdarzenie obsłużone.
   - `Inventory_Infrastructure`: `StockLevelChanged` → to samo.
   - `Pricing_Infrastructure` (`InvalidateStorefrontOnPromotionChange`): `PromotionPricesChanged` (granica okresu
     promocji albo przesunięty koniec aktywnej, jedno na produkt) → `invalidateProduct(productId)` ze zdarzenia, bez

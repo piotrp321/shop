@@ -41,8 +41,8 @@ a Pricing przelicza po niej ceny wariantów (sekcja „Przeliczenie po zmianie k
 - Odczyt cen (`GetCurrentPrices`) czyta wyłącznie tabele Pricing (ceny, promocje, historia), bez odczytu z Catalog.
 - Każdy zapis zmiany ceny (panel, seed, `pricing:reconcile-tax`, przeliczenie po zmianie klasy) publikuje `VariantPriceChanged {variantId, source,
   occurredAt}`: `DoctrineVariantPriceRepository::save` wpisuje je do outboxu w transakcji zapisu ceny i historii, więc
-  zapis odrzucony albo wycofany nie zostawia zdarzenia. Konsument `RefreshProductOnPriceChange` (`Pricing_Infrastructure`, transport `events`)
-  jednym odczytem wariantu (`GetVariant`) reindeksuje jego produkt, a potem unieważnia jego cache sklepu
+  zapis odrzucony albo wycofany nie zostawia zdarzenia. Konsument `RefreshProductOnPriceChange` (`Pricing_Infrastructure`, transport `events`, handler
+  wsadowy do 100 zdarzeń) jednym odczytem wariantów wsadu (`GetVariants`) reindeksuje ich produkty, a potem unieważnia ich cache sklepu
   (`docs/features/product-page/spec.md`, „Unieważnianie”), także gdy zapis do indeksu się nie udał; zdarzenia ze źródeł
   `seed` i `tax_reconciliation` (brutto, historia i oferta się nie zmieniają, a cache i indeks nie zawierają stawki ani
   netto) potwierdza bez unieważnienia i bez reindeksacji.

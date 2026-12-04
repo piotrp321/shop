@@ -384,12 +384,13 @@ trwały (`SearchIndexError`) i produkt, którego nie da się odczytać (wynik �
 więc to niespójność), kończą się `UnrecoverableMessageHandlingException`: wiadomość od razu trafia do `failed`.
 
 Zmiana ceny i poziomu stanu reindeksuje produkt: `RefreshProductOnPriceChange` (`Pricing_Infrastructure`,
-`VariantPriceChanged`) i `RefreshProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) biorą
-produkt z Catalog `GetVariant` (`query.bus`), wołają `ProductIndexing::reindex` i potem unieważniają produkt w cache
-sklepu. Wariant nieznany Catalogowi, wynik „brak produktu” i wynik
-„przestarzały” to wiadomość obsłużona bez zapisu. Zdarzenie ze źródła `seed` jest obsłużone bez reindeksacji, bo
+`VariantPriceChanged`) i `RefreshProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) to
+handlery wsadowe (do 100 zdarzeń). Biorą produkty z Catalog `GetVariants` (`query.bus`, jedno zapytanie), wołają
+`ProductIndexing::reindexEach` i potem unieważniają produkty wsadu w cache sklepu (jedno `invalidateTags`). Wariant
+nieznany Catalogowi, wynik „brak produktu” i wynik „przestarzały” to zdarzenie obsłużone bez zapisu. Zdarzenie ze źródła `seed` jest obsłużone bez reindeksacji, bo
 `make seed` przebudowuje indeks po wszystkich seedach. Błędy jak w `IndexProduct`: przejściowy (`SearchUnavailable`,
-`OfferFactsUnavailable`) ponawia Messenger, trwały (`SearchIndexError`) idzie od razu do `failed`.
+`OfferFactsUnavailable`) ponawia Messenger, trwały (`SearchIndexError`) idzie od razu do `failed`: przejściowy odrzuca cały wsad, trwały tylko zdarzenia
+zawodzącego produktu.
 
 ### Indeks Elasticsearch
 

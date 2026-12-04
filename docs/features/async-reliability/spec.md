@@ -276,7 +276,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ### W4. Uzgodnienie VAT bez reindeksacji
 
-- `RefreshProductOnPriceChange` potwierdza bez pracy zdarzenie
+- `RefreshProductOnPriceChange` (handler wsadowy) potwierdza bez pracy zdarzenie
   `VariantPriceChanged` ze źródłem `tax_reconciliation` (jak `seed`). Brutto, historia brutto (Omnibus) i dostępność się
   nie zmieniają, a ani indeks, ani odpowiedzi katalogu sklepu nie zawierają stawki ani netto.
 - Zmiana ze źródłem `staff` dalej reindeksuje i unieważnia (test obu źródeł).
