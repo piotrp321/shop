@@ -2,7 +2,7 @@
 
 Repozytorium jest publiczne, a agenty (sesje Claude Code, skille, subagenty) pracują bez nadzoru człowieka nad każdym
 krokiem. Poza zdaniami w promptach i klasyfikatorem trybu auto chronią je zabezpieczenia techniczne: bramka pochodzenia
-treści z GitHuba, bramka wdrożenia na produkcję (środowiska GitHub z zatwierdzeniem) i reguły merge'a z obejściem
+treści z GitHuba, bramka wdrożenia na produkcję (środowiska GitHub tylko dla `main`) i reguły merge'a z obejściem
 z bypassem dla użytkownika.
 
 Agenty działają w uprawnieniach tokenu użytkownika i nie mają sandboxa systemowego. Zabezpieczenia poniżej ograniczają
@@ -19,16 +19,16 @@ Zakres: `tools/agent-security/github_trust.py`, `tools/rulesets/`, `.github/work
 - Zakazu usuwania i force-pusha `main`, `develop` i `epic/*` ani wymogu PR do `epic/*` nie pomija nikt. Wymagane checki
   merge'a do `main` (`checks`, `e2e`) i do `develop` (`quick`) pomija tylko użytkownik, na stronie PR (bypass roli admina). Agent nie używa bypassu
   roli admina; zakaz jest zasadą w `CLAUDE.md` (R8).
-- Wdrożenie na produkcję wymaga zatwierdzenia przez użytkownika; sekrety Actions poza `GITHUB_TOKEN` dostaje tylko kod
-  z `main` (R5).
+- Na produkcję trafia tylko kod z `main`, a sekrety Actions poza `GITHUB_TOKEN` dostaje tylko kod z `main` (R5);
+  wdrożenie nie wymaga zatwierdzenia (tryb nocny, `docs/features/night-mode/spec.md`).
 - Model zagrożeń i luki, których ta specyfikacja nie zamyka, są w `docs/adr/agent-security.md`.
 
 ## Decyzje użytkownika
 
 - P1. Zaufany autor treści z GitHuba to konto z prawem zapisu do repozytorium (`write`, `maintain`, `admin`).
-- P3. Wdrożenie na produkcję wymaga zatwierdzenia użytkownika w środowisku GitHub `production` (tylko gałąź `main`,
-  „Prevent self-review” wyłączone, bo każde wdrożenie uruchamia konto użytkownika); każdy sekret Actions poza
-  `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`.
+- P3. Wdrożenie na produkcję idzie przez środowisko GitHub `production` z polityką „tylko `main`”, bez wymaganego
+  zatwierdzenia (decyzja z 2026-12-04, tryb nocny); każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska
+  dostępnego tylko z `main`.
 - P5. Zgłoszenia zewnętrzne agenci i użytkownik widzą jako numer, autora i link; użytkownik, który chce się nimi zająć,
   przepisuje je we własne issue.
 - P13. Użytkownik merguje PR do `main` i `develop` z pominięciem wymaganych checków na stronie PR: `main-merge`
@@ -63,8 +63,8 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
 
 ## Operacje produkcyjne (R5)
 
-- `deploy.yml`: job `deploy` (jedyny, który używa `DEPLOY_KEY`) ma `environment: production`; środowisko wymaga zatwierdzenia
-  przez użytkownika i przyjmuje tylko gałąź `main` (P3). `DEPLOY_KEY` jest sekretem środowiska; sekret repozytorium o tej
+- `deploy.yml`: job `deploy` (jedyny, który używa `DEPLOY_KEY`) ma `environment: production`; środowisko przyjmuje tylko gałąź
+  `main`, bez wymaganego zatwierdzenia (P3). `DEPLOY_KEY` jest sekretem środowiska; sekret repozytorium o tej
   nazwie użytkownik usuwa po merge'u (runbook). Zmiana workflowu usuwająca środowisko traci dostęp do `DEPLOY_KEY`.
 - Każdy workflow: każde wyrażenie z kontekstem `secrets` innym niż `secrets.GITHUB_TOKEN` (także `env:` na poziomie
   workflowu, `secrets['X']`, `toJSON(secrets)`, `secrets: inherit` w wywołaniu workflowu wielokrotnego użytku) jest tylko
@@ -77,9 +77,7 @@ w którym skrypty i skille pobierają treść issues, PR i komentarzy dla agent�
   w rozmowie, która nazywa operację i host (`CLAUDE.md`); cel nie sprawdza procesów agentów. `kubeconfig` zapisuje
   `KUBE_DIR` poza repozytorium (sprawdzenie w `infra/k8s/scripts/kubeconfig.sh`, bez rejestru katalogów). Potwierdzenie
   `tak` zostaje na stdin.
-- Runbook: `KUBE_DIR` tworzony na operację (`mktemp -d`) i usuwany po niej. Zatwierdzanie wdrożeń w GitHubie (także w
-  aplikacji mobilnej). Przebieg czekający na zatwierdzenie blokuje nowsze (`concurrency` dla `main`), więc odrzucenie
-  starszego przepuszcza najnowszy, a niezatwierdzony wygasa po 30 dniach.
+- Runbook: `KUBE_DIR` tworzony na operację (`mktemp -d`) i usuwany po niej.
 
 ## Merge i obejście (R8)
 
@@ -105,7 +103,7 @@ bypass mają tylko `main-merge` i `develop-merge`:
   rulesety merge'a ich nie mają; `main`, `develop`, `epic` i `epic-merge` mają puste `bypass_actors`, a `main-merge`
   i `develop-merge` dokładnie jednego aktora: `RepositoryRole` 5 (admin) w trybie `pull_request`. Test łapie próby
   osłabienia (inna rola, App, inny typ aktora, tryb `always` albo `exempt`, drugi aktor, brak aktora w `main-merge`
-  albo `develop-merge`, aktor w `epic-merge` albo w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`ApprovalEnvironments`) pilnuje, że
+  albo `develop-merge`, aktor w `epic-merge` albo w `develop`, brak `checks`, `e2e` albo `quick`). `infra/k8s/tests/test_deploy_workflow.py` (`ExclusiveEnvironments`) pilnuje, że
   środowisko `production` używa tylko job `deploy` w `deploy.yml`.
 - Zakładanie i aktualizacja (pozycja użytkownika, wymaga admina repozytorium; najpierw rulesety merge'a, potem pary):
   `gh api repos/piotrp321/shop/rulesets -X POST --input tools/rulesets/<plik>.json` albo `-X PUT
@@ -113,8 +111,8 @@ bypass mają tylko `main-merge` i `develop-merge`:
 
 ## Wymagane przed startem
 
-- Środowisko GitHub `production` (P3): wymagane zatwierdzenie przez użytkownika, „Prevent self-review” wyłączone, polityka
-  gałęzi wdrożenia „tylko `main`”, sekret środowiska `DEPLOY_KEY`. Źródło: użytkownik (Settings → Environments).
+- Środowisko GitHub `production` (P3): bez wymaganego recenzenta, polityka gałęzi wdrożenia „tylko `main`”, sekret
+  środowiska `DEPLOY_KEY`. Źródło: użytkownik (Settings → Environments).
 - Środowisko GitHub `sentry` (R5): polityka gałęzi „tylko `main`”, bez wymaganego zatwierdzenia, sekret środowiska
   `SENTRY_AUTH_TOKEN` (job `images` ma `environment: sentry`). Źródło: użytkownik (runbook `infra/k8s/README.md`).
 - Rulesety z R8 w GitHubie zgodne z `tools/rulesets/`: `main`, `develop`, `epic` i `epic-merge` bez aktora bypass,
@@ -126,7 +124,6 @@ bypass mają tylko `main-merge` i `develop-merge`:
 |---|---|
 | `gh` w bramce zwraca błąd albo limit API | wywołanie kończy się błędem; wołający zgłasza błąd, bez treści |
 | Autor issue zmienił login albo usunął konto (`ghost`) | rekord niezaufany |
-| Wdrożenie czeka na zatwierdzenie | GitHub pokazuje oczekujące wdrożenie; użytkownik zatwierdza w GitHubie |
 | Ruleset `main-merge`, `develop-merge` albo `epic-merge` nie jest założony | merge nie jest wymuszony; użytkownik zakłada rulesety (R8) |
 | PR do `main` albo `develop` z czerwonym CI | zwykły merge jest zablokowany; agent naprawia kolejnym commitem w PR; użytkownik może zmergować z bypassem na stronie PR (R8) |
 
@@ -145,7 +142,8 @@ bypass mają tylko `main-merge` i `develop-merge`:
 
 ## Ryzyka
 
-- Koszt zatwierdzania: każde uruchomienie `deploy.yml` na `main` wymaga czynności użytkownika w GitHubie.
+- Bez zatwierdzenia każda sesja z tokenem użytkownika technicznie może wdrożyć czubek `main` o dowolnej porze; przed
+  wdrożeniem poza poleceniem i trybem nocnym chroni zasada w `CLAUDE.md` (`docs/adr/agent-security.md`).
 - PR z czerwonym CI z przyczyn zewnętrznych (awaria GitHuba, rejestru) czeka na zielony przebieg; zwykłą drogą jest
   ponowienie CI albo poprawka w PR, a użytkownik może zmergować z bypassem na stronie PR.
 - Bypass roli admina obejmuje też token agenta (ta sama tożsamość): przed agentem chroni zasada w `CLAUDE.md` i reguła

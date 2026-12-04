@@ -55,9 +55,9 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
 
 - Rulesety `deploy` i `deploy-push` obejmują obie gałęzie; repo ma mieć jeden deploy key (aktor `DeployKey` obejmuje
   każdy). Ruleset i deploy key zakłada użytkownik po merge'u epiku (runbook).
-- Wdrożenie nowej wersji startuje tylko na życzenie użytkownika (`gh workflow run deploy.yml --ref main`, zdarzenie
-  `workflow_dispatch` na `main`), nie po merge'u ani pushu do `main`: o tym, co trafia na serwer i kiedy, decyduje
-  człowiek, a merge zostaje czynnością na repozytorium.
+- Wdrożenie nowej wersji startuje tylko na żądanie (`gh workflow run deploy.yml --ref main`, zdarzenie
+  `workflow_dispatch` na `main`): użytkownika albo trybu nocnego (`docs/features/night-mode/spec.md`), nie po merge'u
+  ani pushu do `main`, a merge zostaje czynnością na repozytorium.
 - Rollback to revert na `main` i uruchomienie wdrożenia. Awaryjnie można zsynchronizować `shop` z poprzednim snapshotem
   `deploy-images`, po wyłączeniu automatycznej synchronizacji `root` (inaczej przywraca ona `syncPolicy` aplikacji `shop`),
   a potem `shop`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`): cofnięcie
