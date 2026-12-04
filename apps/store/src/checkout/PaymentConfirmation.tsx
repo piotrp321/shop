@@ -106,11 +106,20 @@ export function PaymentConfirmation({ order, initial, providers }: { order: Plac
       });
     };
     // A hidden tab asks nothing; shown again, it asks at once, also after the 30 seconds.
-    const onVisibility = () => {
+    const tick = () => {
       if (!document.hidden) poll();
     };
+    let interval = windowOpen ? setInterval(tick, POLL_INTERVAL_MS) : undefined;
+    const onVisibility = () => {
+      if (document.hidden) return;
+      poll();
+      // The next refresh comes 2 seconds after this read, not at the old rhythm right after it.
+      if (interval !== undefined) {
+        clearInterval(interval);
+        interval = setInterval(tick, POLL_INTERVAL_MS);
+      }
+    };
     document.addEventListener("visibilitychange", onVisibility);
-    const interval = windowOpen ? setInterval(onVisibility, POLL_INTERVAL_MS) : undefined;
     const stop = windowOpen ? setTimeout(() => setWindowOpen(false), POLL_WINDOW_MS) : undefined;
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);

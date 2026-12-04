@@ -330,9 +330,12 @@ describe("refreshing the status", () => {
     await advance(10_000);
     expect(getPaymentStatus).not.toHaveBeenCalled();
 
+    await advance(1_900);
     await showTab(true);
     expect(getPaymentStatus).toHaveBeenCalledTimes(1);
-    await advance(2_000);
+    await advance(1_999);
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1);
+    await advance(1);
     expect(getPaymentStatus).toHaveBeenCalledTimes(2);
   });
 
