@@ -28,7 +28,7 @@ value_of() {
   sed -n "s/^$1=//p" "$target"
 }
 
-# 1. A fresh file has every key, the four provider secrets among them, each a non-empty random hex value.
+# 1. A fresh file has every key, the two provider secrets among them, each a non-empty random hex value.
 rm -f "$target"
 run
 [ "$status" -eq 0 ] || fail "creating a fresh file exits $status: $out"
@@ -40,7 +40,7 @@ for key in $payment_keys; do
   esac
   [ "${#value}" -ge 32 ] || fail "fresh file: $key is shorter than 16 bytes"
 done
-[ "$(for key in $payment_keys; do value_of "$key"; done | sort -u | wc -l | tr -d ' ')" -eq 4 ] || fail "fresh file: the four provider secrets are not distinct"
+[ "$(for key in $payment_keys; do value_of "$key"; done | sort -u | wc -l | tr -d ' ')" -eq 2 ] || fail "fresh file: the two provider secrets are not distinct"
 
 # 2. A second run leaves a complete file as it is.
 before="$(cat "$target")"

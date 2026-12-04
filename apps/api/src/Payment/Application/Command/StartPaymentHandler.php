@@ -40,8 +40,8 @@ use Symfony\Component\Uid\Uuid;
  *    its payment is not committed yet, also one with the same key) → 409 at once, instead of waiting on the unique
  *    indexes of step 8 with the thread and the connection; the end of the transaction releases it;
  * 4. the replay again, under the lock: a start with the same key may have committed and released the lock between
- *    step 2 and step 3, and step 6 would cancel its session at the provider (no rollback undoes that); the same
- *    rules as in step 2;
+ *    step 2 and step 3, and step 6 would cancel its session at the provider (no rollback undoes that over HTTP); the
+ *    same rules as in step 2;
  * 5. the state of the order: paid, cancelled or past the deadline is a 409;
  * 6. the pending payment of the order, under the lock of its row, is cancelled at its provider first
  *    (PendingPaymentClosing): cancelled there → cancelled here; rejected there → failed here; paid there → 409,
@@ -98,7 +98,7 @@ final readonly class StartPaymentHandler
             throw PaymentInProgress::concurrentStart();
         }
         // A start with this key may have committed between the lookup above and the lock: it must not be cancelled at
-        // its provider below, where no rollback would undo it.
+        // its provider below, where no rollback undoes it at a provider called over HTTP.
         $replay = $this->replayOf($key, $fingerprint);
         if (null !== $replay) {
             return $replay;
