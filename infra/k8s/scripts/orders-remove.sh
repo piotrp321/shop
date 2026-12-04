@@ -21,7 +21,7 @@ fi
 [ -f "$KUBE_DIR/config" ] || { echo "orders-remove: no kubeconfig at $KUBE_DIR/config" >&2; exit 1; }
 KUBE_NETWORK="${KUBE_NETWORK:-host}"
 namespace="${KUBE_NAMESPACE:-shop}"
-numbers="$(printf '%s' "${NUMBERS:-}" | tr -s ' ' | sed 's/^ //; s/ $//')"
+numbers="$(printf '%s' "${NUMBERS:-}" | tr -s ' ' '\n' | sed '/^$/d' | sort -u | tr '\n' ' ' | sed 's/ $//')"
 [ -n "$numbers" ] || { echo "orders-remove: set NUMBERS=\"R-<number> ...\"" >&2; exit 2; }
 for number in $numbers; do
   case "$number" in R-[0-9]*) ;; *) echo "orders-remove: not an order number: $number" >&2; exit 2 ;; esac

@@ -54,6 +54,12 @@ class OrdersRemoveTest(unittest.TestCase):
             self.assertIn("-d shop", call)
         self.assertEqual(SQL.read_text(), stdin)
 
+    def test_repeated_numbers_are_given_once(self):
+        result, calls, _ = self.run_script(numbers=" R-2  R-1 R-2 ")
+        self.assertEqual(0, result.returncode, result.stderr)
+        for call in calls:
+            self.assertIn("numbers=R-1 R-2 ", call)
+
     def test_without_the_word_tak_only_the_dry_run_runs(self):
         for answer in ("nie\n", "\n", "", "TAK\n", "tak tak\n"):
             result, calls, _ = self.run_script(answer=answer)
@@ -84,7 +90,7 @@ class OrdersRemoveTest(unittest.TestCase):
     def test_the_sql_rolls_back_unless_apply_is_on_and_refuses_anything_but_a_test_order(self):
         sql = SQL.read_text()
         self.assertIn("\\if :apply\nCOMMIT;\n\\else\nROLLBACK;\n\\endif", sql)
-        for guard in ("o.status <> 'cancelled'", "o.owner_type <> 'guest'", "o.paid_at IS NOT NULL", "p.status = 'succeeded'",
+        for guard in ("o.status <> 'cancelled'", "o.owner_type <> 'guest'", "o.paid_at IS NOT NULL", "p.status NOT IN ('failed', 'cancelled')",
                       "r.status <> 'released'", "found <> requested"):
             self.assertIn(guard, sql)
         self.assertNotIn("inventory_stock", sql.split("\\set ON_ERROR_STOP on", 1)[1])
