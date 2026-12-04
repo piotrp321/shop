@@ -259,14 +259,15 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   (handler deleguje do `ProductIndexing`; „brak produktu” kończy się `failed`: katalog nie ma usuwania, więc to
   niespójność, a nie powód do ponowienia). Produkt utworzony jako szkic ma od `ProductCreated` dokument `draft`, po
   publikacji dokument `published`.
-- `Pricing_Infrastructure`: `ReindexProductOnPriceChange` na `VariantPriceChanged` (transport `events`, niezależny od
-  konsumenta unieważniania z PRODUCT-PAGE) → `productId` z Catalog `GetVariant` → `ProductIndexing::reindex`. Wariant nieznany
-  Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) → ponowienie, trwały → `failed`.
-  `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak samo, ale `productId` jest
-  w zdarzeniu, bez `GetVariant`.
-- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo, ale tylko przy
-  przejściu z albo do `out_of_stock`: dokument niesie tylko to, czy wariant można kupić, więc przejście
-  `in_stock`↔`low_stock` potwierdza bez zapisu. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
+- `Pricing_Infrastructure`: `RefreshProductOnPriceChange` na `VariantPriceChanged` (transport `events`) → `productId`
+  z Catalog `GetVariant` (jeden odczyt) → `ProductIndexing::reindex`, potem unieważnienie produktu w cache sklepu
+  (PRODUCT-PAGE). Unieważnienie idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po
+  nim. Wariant nieznany Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) →
+  ponowienie, trwały → `failed`. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak
+  samo, ale `productId` jest w zdarzeniu, bez `GetVariant`, a unieważnia osobny konsument.
+- `Inventory_Infrastructure`: `RefreshProductOnStockLevelChange` na `StockLevelChanged`, tak samo, ale reindeksuje tylko
+  przy przejściu z albo do `out_of_stock`: dokument niesie tylko to, czy wariant można kupić, więc przejście
+  `in_stock`↔`low_stock` tylko unieważnia cache. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
 - Zdarzenia ze źródła `seed` te handlery potwierdzają bez reindeksacji: `make seed` po seedach katalogu, cen, zamówień
   i stanów uruchamia `catalog:reindex` (synchronicznie), a dopiero potem `storefront:cache:purge-all`. Indeks jest pełny przed końcem
   `make seed`, a ok. 2 tys. zdarzeń seeda nie zajmuje workera.

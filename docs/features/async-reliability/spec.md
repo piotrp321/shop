@@ -189,8 +189,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - **Odtworzenie.** `restore.sh` odmawia, gdy w przestrzeni jest aktywny Job poza Jobem `rate-limit-check` (`:129-140`), skaluje do zera `api worker
   store keycloak` (`:68`) i wstrzymuje CronJoby `cart-purge-expired`, `backup` i `rate-limit-check`; test dymny sprawdza te CronJoby
   (`smoke.sh:864`).
-- **Reindeksacja przy uzgodnieniu VAT.** `ReindexProductOnPriceChange.php:47` i `InvalidateStorefrontOnPriceChange.php:43`
-  pomijają tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
+- **Reindeksacja przy uzgodnieniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
   (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
   tylko brutto.
@@ -276,7 +275,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ### W4. Uzgodnienie VAT bez reindeksacji
 
-- `ReindexProductOnPriceChange` i `InvalidateStorefrontOnPriceChange` potwierdzają bez pracy zdarzenie
+- `RefreshProductOnPriceChange` potwierdza bez pracy zdarzenie
   `VariantPriceChanged` ze źródłem `tax_reconciliation` (jak `seed`). Brutto, historia brutto (Omnibus) i dostępność się
   nie zmieniają, a ani indeks, ani odpowiedzi katalogu sklepu nie zawierają stawki ani netto.
 - Zmiana ze źródłem `staff` dalej reindeksuje i unieważnia (test obu źródeł).

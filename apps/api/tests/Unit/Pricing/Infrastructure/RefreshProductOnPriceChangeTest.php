@@ -15,17 +15,23 @@ use App\Catalog\Application\Search\VariantFacts;
 use App\Catalog\Domain\Product\ProductStatus;
 use App\Pricing\Domain\Price\PriceChangeSource;
 use App\Pricing\Domain\Price\VariantPriceChanged;
-use App\Pricing\Infrastructure\Search\ReindexProductOnPriceChange;
+use App\Pricing\Infrastructure\Search\RefreshProductOnPriceChange;
+use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Tests\Support\InMemory\FixedCatalogClock;
 use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
+use App\Tests\Support\InMemory\SpyStorefrontCache;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
-final class ReindexProductOnPriceChangeTest extends TestCase
+/**
+ * One handler for both effects of a price change: Catalog is asked for the variant once, the product is written to the
+ * index, then its pages are invalidated; a failure of the index does not keep the pages stale.
+ */
+final class RefreshProductOnPriceChangeTest extends TestCase
 {
     private const string VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000011';
     private const string PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
@@ -35,6 +41,7 @@ final class ReindexProductOnPriceChangeTest extends TestCase
     private InMemoryCatalogVariants $catalog;
     private InMemoryProductOfferFacts $offers;
     private RecordingProductIndexer $indexer;
+    private SpyStorefrontCache $cache;
 
     protected function setUp(): void
     {
@@ -44,9 +51,10 @@ final class ReindexProductOnPriceChangeTest extends TestCase
         ]);
         $this->offers = new InMemoryProductOfferFacts([self::PRODUCT => new ProductFacts(5_900, [self::VARIANT => new VariantFacts(5_900, true)])]);
         $this->indexer = new RecordingProductIndexer();
+        $this->cache = new SpyStorefrontCache();
     }
 
-    public function testReindexesTheProductOfTheVariantWithItsNewOffer(): void
+    public function testReindexesAndInvalidatesTheProductOfTheVariantAfterOneReadOfIt(): void
     {
         $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
 
@@ -54,6 +62,20 @@ final class ReindexProductOnPriceChangeTest extends TestCase
         self::assertCount(1, $this->indexer->indexed);
         self::assertSame(self::PRODUCT, $this->indexer->indexed[0]->id);
         self::assertSame(5_900, $this->indexer->indexed[0]->fromGross);
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
+    }
+
+    public function testTheIndexIsWrittenBeforeThePagesAreInvalidated(): void
+    {
+        $this->cache->failure = new StorefrontCacheFailure('The store revalidation failed: HTTP 503.');
+
+        try {
+            $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
+            self::fail('The failed invalidation was swallowed.');
+        } catch (StorefrontCacheFailure $e) {
+            self::assertSame($this->cache->failure, $e);
+        }
+        self::assertCount(1, $this->indexer->indexed);
     }
 
     /**
@@ -65,14 +87,16 @@ final class ReindexProductOnPriceChangeTest extends TestCase
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->cache->calls);
     }
 
-    public function testAVariantUnknownToCatalogIsHandledWithoutReindexing(): void
+    public function testAVariantUnknownToCatalogIsHandledWithoutReindexingOrInvalidating(): void
     {
         $this->consumer()(new VariantPriceChanged('0192f0c4-7c1a-7c4e-9a6e-0000000000ee', PriceChangeSource::Staff, new \DateTimeImmutable()));
 
         self::assertSame([], $this->offers->asked);
         self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->cache->calls);
     }
 
     public function testAProductThatIsNotInTheDatabaseIsHandledWithoutWriting(): void
@@ -88,6 +112,7 @@ final class ReindexProductOnPriceChangeTest extends TestCase
 
         self::assertSame([], $this->catalog->asked);
         self::assertSame([], $this->indexer->indexed);
+        self::assertSame([], $this->cache->calls);
     }
 
     /**
@@ -103,16 +128,20 @@ final class ReindexProductOnPriceChangeTest extends TestCase
      * @param \Closure(self): \Throwable $breakIt
      */
     #[DataProvider('transientFailures')]
-    public function testATransientFailureIsRethrownForTheRetries(\Closure $breakIt): void
+    public function testATransientFailureIsRethrownForTheRetriesAfterThePagesAreInvalidated(\Closure $breakIt): void
     {
         $failure = $breakIt($this);
 
-        $this->expectExceptionObject($failure);
-
-        $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
+        try {
+            $this->consumer()(new VariantPriceChanged(self::VARIANT, PriceChangeSource::Staff, new \DateTimeImmutable()));
+            self::fail('The transient failure was swallowed.');
+        } catch (\Throwable $e) {
+            self::assertSame($failure, $e);
+        }
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
     }
 
-    public function testAPermanentFailureOfTheIndexIsNotRetried(): void
+    public function testAPermanentFailureOfTheIndexIsNotRetriedAndThePagesAreInvalidated(): void
     {
         $failure = $this->failIndex(new SearchIndexError('Mapping rejected.'));
 
@@ -122,6 +151,7 @@ final class ReindexProductOnPriceChangeTest extends TestCase
         } catch (UnrecoverableMessageHandlingException $e) {
             self::assertSame($failure, $e->getPrevious());
         }
+        self::assertSame(['product:'.self::PRODUCT], $this->cache->calls);
     }
 
     public function failIndex(\Throwable $failure): \Throwable
@@ -138,15 +168,16 @@ final class ReindexProductOnPriceChangeTest extends TestCase
         return $failure;
     }
 
-    private function consumer(): ReindexProductOnPriceChange
+    private function consumer(): RefreshProductOnPriceChange
     {
         $source = new InMemoryProductSearchSource([
             new ProductSearchSnapshot(self::PRODUCT, 'Kurtka', 'kurtka', '', self::CATEGORY, [], [[self::CATEGORY]], null, ['Odzież'], [], [['id' => self::VARIANT, 'values' => []]], ProductStatus::Published, 0, 1),
         ]);
 
-        return new ReindexProductOnPriceChange(
+        return new RefreshProductOnPriceChange(
             $this->catalog->queryBus(),
             new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
+            $this->cache,
         );
     }
 }

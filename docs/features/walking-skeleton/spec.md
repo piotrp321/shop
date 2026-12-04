@@ -355,8 +355,8 @@ Przepływ:
    Kolejkę i binding transport deklaruje raz na proces. Gdy znikną, przekaźnik ponawia wiersze, a worker przy
    pobieraniu z `events` kończy się błędem 404; po restarcie (`restart: unless-stopped`) deklaruje je od nowa.
 3. `worker` konsumuje `events`. Handlery odbiorców mają `from_transport: events`, dla indeksu wyszukiwarki są to
-   `IndexProduct` (`ProductCreated`), `ReindexProductOnPriceChange` (`VariantPriceChanged`) i
-   `ReindexProductOnStockLevelChange` (`StockLevelChanged`).
+   `IndexProduct` (`ProductCreated`), `RefreshProductOnPriceChange` (`VariantPriceChanged`) i
+   `RefreshProductOnStockLevelChange` (`StockLevelChanged`).
 4. Każdy handler zdarzenia ma jawny `from_transport`. Przekaźnik nigdy nie działa przy konsumpcji z `events`,
    a odbiorcy nigdy przy konsumpcji z `outbox`, więc nie ma pętli ani podwójnej obsługi.
 5. Ponowienia (z domyślnym jitterem ±10 %), potem transport `failed`, gdzie zdarzenie czeka na
@@ -382,10 +382,10 @@ Błąd przejściowy (`SearchUnavailable`, `OfferFactsUnavailable`) ponawia Messe
 trwały (`SearchIndexError`) i produkt, którego nie da się odczytać (wynik „brak produktu”; katalog nie ma usuwania,
 więc to niespójność), kończą się `UnrecoverableMessageHandlingException`: wiadomość od razu trafia do `failed`.
 
-Zmiana ceny i poziomu stanu reindeksuje produkt: `ReindexProductOnPriceChange` (`Pricing_Infrastructure`,
-`VariantPriceChanged`) i `ReindexProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) biorą
-produkt z Catalog `GetVariant` (`query.bus`) i wołają `ProductIndexing::reindex`. Są niezależne od konsumentów
-unieważniania cache sklepu na tych samych zdarzeniach. Wariant nieznany Catalogowi, wynik „brak produktu” i wynik
+Zmiana ceny i poziomu stanu reindeksuje produkt: `RefreshProductOnPriceChange` (`Pricing_Infrastructure`,
+`VariantPriceChanged`) i `RefreshProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) biorą
+produkt z Catalog `GetVariant` (`query.bus`), wołają `ProductIndexing::reindex` i potem unieważniają produkt w cache
+sklepu. Wariant nieznany Catalogowi, wynik „brak produktu” i wynik
 „przestarzały” to wiadomość obsłużona bez zapisu. Zdarzenie ze źródła `seed` jest obsłużone bez reindeksacji, bo
 `make seed` przebudowuje indeks po wszystkich seedach. Błędy jak w `IndexProduct`: przejściowy (`SearchUnavailable`,
 `OfferFactsUnavailable`) ponawia Messenger, trwały (`SearchIndexError`) idzie od razu do `failed`.
