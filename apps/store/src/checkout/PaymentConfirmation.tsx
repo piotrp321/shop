@@ -65,9 +65,10 @@ function viewOf(result: PaymentStatusReadResult): StatusView | null {
 
 /**
  * The confirmation page of an order: what became of its payment, from the status the server read (`initial`) and
- * refreshed through `/api/checkout/payment`. A pending payment is awaited with a refresh every 2 seconds for 30 seconds;
- * after that the customer can check again, go back to the payment of the provider or pay another way. All texts and
- * states follow the API; the browser's clock is not used.
+ * refreshed through `/api/checkout/payment`. A pending payment is awaited with a refresh every 2 seconds for 30 seconds,
+ * skipped while the tab is hidden and done at once when it is shown again; after that the customer can check again, go
+ * back to the payment of the provider or pay another way. All texts and states follow the API; the browser's clock is
+ * not used.
  */
 export function PaymentConfirmation({ order, initial, providers }: { order: PlacedOrder; initial: StatusView; providers: PaymentProvider[] | null }) {
   const [view, setView] = useState<StatusView>(initial);
@@ -92,8 +93,8 @@ export function PaymentConfirmation({ order, initial, providers }: { order: Plac
   const awaited = isAwaited(view);
 
   useEffect(() => {
-    if (!awaited || !windowOpen) return;
-    const interval = setInterval(() => {
+    if (!awaited) return;
+    const poll = () => {
       const read = ++newestRead.current;
       void getPaymentStatus().then((result) => {
         const next = viewOf(result);
@@ -103,9 +104,16 @@ export function PaymentConfirmation({ order, initial, providers }: { order: Plac
         // The change may remove the element with the focus (the way back to the payment): the effect below checks that.
         if (active && active !== document.body) setPolled((current) => ({ active, seq: (current?.seq ?? 0) + 1 }));
       });
-    }, POLL_INTERVAL_MS);
-    const stop = setTimeout(() => setWindowOpen(false), POLL_WINDOW_MS);
+    };
+    // A hidden tab asks nothing; shown again, it asks at once, also after the 30 seconds.
+    const onVisibility = () => {
+      if (!document.hidden) poll();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    const interval = windowOpen ? setInterval(onVisibility, POLL_INTERVAL_MS) : undefined;
+    const stop = windowOpen ? setTimeout(() => setWindowOpen(false), POLL_WINDOW_MS) : undefined;
     return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
       clearInterval(interval);
       clearTimeout(stop);
     };
