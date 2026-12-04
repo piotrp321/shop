@@ -237,7 +237,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      (sprzedaż godzinowa i klienci panelu z zamówień) i `ANALYZE` wypełnionych tabel (pulpit liczy produkty ze
      statystyk `catalog_product`). Zastępuje to kroki `app:backfill --force`, które pomija wywołanie
   `bin/seed-demo --generator`: rekordy stanów robi krok 6, sprzedaż i klientów krok 8, statystyki
-  `catalog_product` `ANALYZE` kroku 8.
+  `catalog_product` `ANALYZE` kroku 8. Wpisy ukończonych kroków w dzienniku `app:backfill` zostają z poprzednich
+  przebiegów (reset ich nie kasuje), więc Job `backfill` następnego wdrożenia nie przelicza wygenerowanych danych.
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset

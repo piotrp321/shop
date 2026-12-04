@@ -210,7 +210,7 @@ RESTORE_POLL_SECONDS="$poll" wait_job "$job" || job_ok=0
 if [ "$job_ok" = 0 ]; then
   reason="$(kc get pods -l "batch.kubernetes.io/job-name=$job" -o 'jsonpath={.items[*].status.containerStatuses[*].state.terminated.message}' 2>/dev/null)" || reason=""
   # The wrapper of the Job words a refusal before the start (exit 64: arguments, exit 74: too little room) "... nothing was started".
-  case "$reason" in "exit 64: "* | "exit 74: "*) stage=checked ;; esac
+  case "$reason" in "exit 64: "* | "exit 74: "* | "exit 75: "*"nothing was started"*) stage=checked ;; esac
   fail "the Job $job did not complete: ${reason:-no reason in the termination log of its pod (the log is in Grafana Cloud)}"
 fi
 echo "generate: the Job $job completed; the shop was not closed or opened (make close, make open)"
