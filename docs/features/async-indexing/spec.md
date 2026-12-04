@@ -759,8 +759,9 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     dotknięte produkty.
 - **Wynik zdarzeń:**
   - Produkt zapisany albo przestarzały (409): potwierdzenie.
-  - Błąd trwały produktu (`SearchIndexError`): do `failed` trafiają tylko zdarzenia tego produktu
-    (`UnrecoverableMessageHandlingException`), pozostałe są potwierdzane.
+  - Błąd trwały produktu (`SearchIndexError`): do `failed` trafiają tylko zdarzenia tego produktu, które go
+    reindeksowały (`UnrecoverableMessageHandlingException`), pozostałe są potwierdzane (zdarzenie stanu bez zmiany
+    możliwości zakupu potrzebowało tylko unieważnienia).
   - Błąd przejściowy (`SearchUnavailable`, `OfferFactsUnavailable`): strony i tak są unieważniane, potem odrzucany jest
     cały wsad i ponawia go strategia `events`.
   - Błąd unieważnienia (Varnish, sklep): odrzucenie całego wsadu i ponowienie razem z zapisem (wersja czyni je
@@ -1033,7 +1034,7 @@ liczbę replik `worker` ustala pomiar.
 | Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie wiadomości dotkniętych produktów albo całego wsadu, ponowienia, potem `failed` z alertem |
 | Worker `worker` zabity z niepełnym wsadem | Niepotwierdzone wiadomości wracają; powtórka nieszkodliwa |
 | Dwie repliki odświeżają ten sam produkt | Wygrywa wyższa wersja, czyli późniejszy odczyt (D10) |
-| Błąd trwały jednego produktu we wsadzie | Do `failed` trafiają tylko zdarzenia tego produktu; reszta wsadu potwierdzona |
+| Błąd trwały jednego produktu we wsadzie | Do `failed` trafiają tylko zdarzenia, które reindeksowały ten produkt; reszta wsadu potwierdzona |
 | Zdarzenie bez trasy w exchange | Błąd relaya, ponowienie, potem `failed`; nie ginie |
 | Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `events` w alercie po progu |
 | Produkt utworzony w trakcie przebudowy (przed kursorem producenta i za nim, ze zdarzeniem opóźnionym do po przełączeniu) | W nowym indeksie przed przełączeniem (paczka, alias przebudowy albo okno z dziennika); przebudowa kończy się powodzeniem |

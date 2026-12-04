@@ -242,6 +242,22 @@ final class RefreshProductOnStockLevelChangeTest extends TestCase
         self::assertSame($failure, $outcomes[2]->getPrevious());
     }
 
+    /** An event that wrote nothing to the index only needed the invalidation, which ran, so it is not failed with the product. */
+    public function testAPermanentFailureOfAProductDoesNotFailItsEventsThatWroteNothing(): void
+    {
+        $failure = new SearchIndexError('Mapping rejected.');
+        $this->indexer->willReturn($failure, $failure);
+
+        $outcomes = $this->inOneBatch([
+            self::levelChange(self::VARIANT, AvailabilityLevel::InStock, AvailabilityLevel::OutOfStock),
+            self::levelChange(self::SECOND_VARIANT, AvailabilityLevel::InStock, AvailabilityLevel::LowStock),
+        ]);
+
+        self::assertInstanceOf(UnrecoverableMessageHandlingException::class, $outcomes[0]);
+        self::assertNull($outcomes[1]);
+        self::assertSame(['tags:product-'.self::PRODUCT], $this->cache->calls);
+    }
+
     private static function levelChange(string $variantId, AvailabilityLevel $previous, AvailabilityLevel $level): StockLevelChanged
     {
         return new StockLevelChanged($variantId, $level, StockChangeSource::Staff, new \DateTimeImmutable(), $previous);

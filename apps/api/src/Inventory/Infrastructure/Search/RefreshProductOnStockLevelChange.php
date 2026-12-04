@@ -114,7 +114,8 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
         }
 
         foreach ($pending as [$variantId, $ack]) {
-            $failure = $failures[$variants[$variantId]->productId ?? ''] ?? null;
+            // An event that wrote nothing to the index needed only the invalidation, which ran.
+            $failure = isset($reindexed[$variantId]) ? $failures[$variants[$variantId]->productId ?? ''] ?? null : null;
             if (null === $failure) {
                 $ack->ack();
             } else {
