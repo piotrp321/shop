@@ -27,11 +27,11 @@ budżetu połączeń w `infra/k8s/charts/shop/values.yaml`, `apps/api/CLAUDE.md`
 | pomiar trybu worker na serwerze (przepustowość, W13, W14) | PERF-9 |
 | `max_wait_time`, limity współbieżności Varnisha i Traefika, budżet `V × (S + C) + T_r × I ≤ N − Z` przy N = 16; PERF-4 zmienia czas zajęcia wątku przez żądanie (dane dla S, C, I w raporcie, §5) | PERF-3 |
 | limity czasu bazy (`statement_timeout`, profile tras), `max_connections`, pamięć Postgresa | PERF-1 (PERF-4 ich nie zmienia, zachowuje działanie) |
-| repliki API (każda replika to stałe +16 połączeń) | PERF-5 |
+| repliki API (każda replika to stałe +32 połączenia) | PERF-5 |
 | czas blokad w zamówieniu, indeksy zapisu | PERF-8 |
 
 Liczba wątków API należy do PERF-4 (zgodnie z granicami PERF-3): przy trwałych połączeniach każdy wątek to stałe połączenie
-z PostgreSQL. PERF-4 zostawia 16 wątków żądań w każdym trybie (R7) bez `max_threads`; zwiększenie N to osobna decyzja
+z PostgreSQL. API ma 32 wątki żądań w trybach `worker` i `classic` (R7) bez `max_threads`; zwiększenie N to osobna decyzja
 po pomiarze, razem z budżetem połączeń (R5, P6).
 
 ## Stan wyjściowy
@@ -60,7 +60,7 @@ Eksperymenty z raportu (§ w nawiasie). „Prywatny Postgres”: PostgreSQL 18.6
 | Z5 | `DISCARD ALL` czyści stan Z3 | tak: ustawienia, blokady sesyjne, tabele tymczasowe, przygotowane instrukcje, `LISTEN`; koszt 0,06 ms; nie działa w transakcji (przy zestawieniu jej nie ma) | §3, §4, dokumentacja PostgreSQL 18 `DISCARD` |
 | Z6 | trwałe PDO wykrywa martwe połączenie przed użyciem | nie: pierwsza instrukcja pada (`HY000/7`, „server closed the connection unexpectedly”), ponowne `new PDO` w tym samym żądaniu łączy się na nowo | §4 |
 | Z7 | reset sesji z jednym ponownym połączeniem usuwa błędy po zerwaniu | tak, gdy reset idzie przed `SET NAMES` sterownika (sterownik PDO PgSQL DBAL wysyła `SET NAMES` w `connect()`, czyli przed kodem middleware): 0 × 500 po `pg_terminate_backend` i po restarcie PostgreSQL; na `server` 128 × 200 po zakończeniu 16 połączeń API (raport 2026-11-28: 8 × 500 na 64) | §4, §6.1, `vendor/doctrine/dbal/src/Driver/PDO/PgSQL/Driver.php` |
-| Z8 | API trzyma najwyżej jedno połączenie na wątek | tak: 16 połączeń przy `num_threads 16` po każdym przebiegu, wszystkie `idle` między żądaniami | §5 |
+| Z8 | API trzyma najwyżej jedno połączenie na wątek | tak: 16 połączeń przy `num_threads 16` w pomiarze z czasu PERF-4 (dziś 32 wątki, więc do 32 połączeń), wszystkie `idle` między żądaniami | §5 |
 | Z9 | przepustowość strony produktu i koszyka rośnie co najmniej 3 razy | produkt i odczyt koszyka tak (N=32: ×7,6 i ×5,1); zapis koszyka na granicy: ×2,97 i ×3,20 w powtórzeniach, z `tcp_tw_reuse` i przed #992; łączny CPU API i PostgreSQL na zapis spada ×3,1 przy N=32, ale ×2,3 przy N=1; przy N=1 ×3,6 / ×2,8 / ×2,1; zamówienia ×2,7; listing ×1,4 | §5, §6.3 |
 | Z10 | trwałe połączenia nie psują idempotencji zamówień ani spójności rezerwacji przy równoległych żądaniach | tak w próbie: 2923 zamówienia z podwójnym `Idempotency-Key`, 0 rozbieżności sum, linii i rezerwacji, 0 `failed` | §6.3 |
 | Z11 | trwałe PDO nie zmienia stabilności procesu FrankenPHP | **nie**: przy nieudanych połączeniach z Redisem (odmowa albo wyczerpanie portów) proces pada z `zend_mm_heap corrupted` (6 z 8 przebiegów, także sam `persistent: true` bez innej zmiany); tryb klasyczny 0 z 4 przy 130 tys. nieudanych połączeń; bez nieudanych połączeń 0 awarii w 192 tys. zapisów. Odtworzone skryptem z samych zależności: wyzwalaczem jest nieudane **leniwe** połączenie Symfony z Redisem (`lazy: true`) w procesie ze stanem między żądaniami; bez `lazy` 0 awarii w 857 tys. żądań; tryb worker pada tak samo (2 z 2). Ten sam skrypt na phpredis 6.4.0RC1: 0 awarii w 3 przebiegach (584–797 tys. żądań) | §6.2, [raport phpredis](../../reports/perf-4-phpredis-6-4-2026-11-30.md) §3 |
@@ -147,9 +147,10 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
 
 ### R5. Budżet połączeń
 
-- API trzyma stale do 16 połączeń na pod (po jednym na wątek), nie tylko w trakcie żądań. Budżet PERF-1 (API 16,
-  razem 50 ze 100) się nie zmienia; komentarz w `values.yaml` opisuje połączenia stałe. W trakcie wdrożenia API, gdy
-  stary i nowy pod działają naraz, połączeń jest 2 × 16 (mieści się w zapasie 50).
+- API trzyma stale do 32 połączeń na pod (po jednym na wątek), nie tylko w trakcie żądań. Budżet połączeń (API 32,
+  workery 7, `worker-indexing` do 8, Keycloak 20, joby i rezerwa: razem 79 ze 150) jest w komentarzu `postgres` w
+  `values.yaml`; `max_connections` to 150 (`infra/postgres/postgresql.conf`). W trakcie wdrożenia API, gdy stary i nowy
+  pod działają naraz, połączeń jest 2 × 32, razem 111 ze 150 (zapas 39).
 
 ### R6. Połączenia HTTP z Elasticsearchem (D8)
 
@@ -182,7 +183,8 @@ stos z danymi `seed` (raport worker, § w nawiasie). Czasy z hosta obciążonego
   odpowiedzi wysłałoby 200 przed 422 uploadu i zakończyło skrypt. Bez tej obsługi zostaje `display_errors = Off`
   z `app.ini`, a jądro rejestruje własną obsługę błędów. `worker` (`APP_DEBUG=0`) ma `display_errors = 0` bez zmian.
 - `api-profiler` działa zawsze w `classic`: SPX w trybie worker profilowałby cały skrypt workera, nie żądanie.
-- Każdy tryb ma 16 wątków żądań (`num` workera albo `num_threads`), więc budżet połączeń (R5) się nie zmienia (P6).
+- Tryby `worker`, `worker-dev` i `classic` mają 32 wątki żądań (`num` workera albo `num_threads`), które wyznaczają udział API
+  w budżecie połączeń (R5, P6).
   FrankenPHP dodaje do workera jeden wątek klasyczny (`num_threads 1`) dla skryptów spoza workera; API ich nie ma.
 - Stan żądania czyści reset usług Symfony (`kernel.reset`, Z14). Usługa, która trzyma stan żądania, implementuje
   `ResetInterface` albo ma tag `kernel.reset` (`apps/api/CLAUDE.md`).

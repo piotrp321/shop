@@ -314,8 +314,8 @@ services:
       # checked by the API, which also defaults to 500). --batch-size of the command overrides it for one run.
       SEARCH_INDEX_BATCH_SIZE: ${SEARCH_INDEX_BATCH_SIZE:-500}
       # Searches of the store listings and of the panel product list at once in one container of the API (overload protection R1,
-      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 8 too.
-      SEARCH_SLOTS: ${SEARCH_SLOTS:-8}
+      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 16 too.
+      SEARCH_SLOTS: ${SEARCH_SLOTS:-16}
       # Queries of the order list and the customer list of the panel with a search phrase at once in one container of the API
       # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
       PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
@@ -455,9 +455,12 @@ services:
       retries: 3
       start_period: 10s
 
-  # The emails of the orders (`notifications`), apart from the events of the catalog.
+  # The emails of the orders (`notifications`), apart from the events of the catalog: four replicas, as in prod (each holds a connection to
+  # Postgres; the budget of the connections is at `postgres` in infra/k8s/charts/shop/values.yaml).
   worker-notifications:
     <<: *worker
+    deploy:
+      replicas: 4
     environment:
       <<: *api-environment
       APP_CACHE_DIR: /tmp/cache-notifications

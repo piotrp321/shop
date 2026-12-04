@@ -71,7 +71,7 @@ do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-p
 
 ### Budżet połączeń Postgresa
 
-Ok. 50 ze 100 (`max_connections` bez zmiany): API 16 (trwałe, jedno na wątek przez całe życie poda), workery 2, `worker-indexing` według
+79 ze 150, 111 podczas wdrożenia API (`max_connections` 150): API 32 (trwałe, jedno na wątek przez całe życie poda; 2 × 32 przy wdrożeniu), workery 7, `worker-indexing` według
 liczby replik, CronJoby 3, reindeks albo generator 4, kopia 1, eksporter Alloy 1, Keycloak 20 (`KC_DB_POOL_MAX_SIZE`),
 rezerwa superużytkownika 3. Zmierzone szczyty: `shop` 6, `keycloak` 6 przy imporcie kont (raport §5.4).
 
@@ -101,10 +101,10 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | `idle_in_transaction_session_timeout` | 60 s (API, workery) | zabity proces nie trzyma blokad `FOR UPDATE` | spec |
 | `lock_timeout` migracji | 5 s, bez limitu dla `CONCURRENTLY` | DDL czekający na blokadę nie zatrzymuje ruchu; limit zostawiłby nieważny indeks | spec |
 | Redis `maxmemory`, `maxmemory-policy` | 512 mb, `noeviction` | żaden klucz (sesja, licznik limitera) nie jest cache; sesja 3,6 KB przez 30 min bezczynności, więc 60 tys. aktywnych użytkowników (`docs/vision.md`) to ok. 216 MB sesji | raport §10.2 |
-| wątki żądań FrankenPHP (`num` workera albo `num_threads`, `docker/frankenphp/php-*.caddy`) | 16 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
+| wątki żądań FrankenPHP (`num` workera albo `num_threads`, `docker/frankenphp/php-*.caddy`) | 32 | domyślnie 2 × CPU; jawne, żeby `prod`, `load` i compose działały tak samo | raport §9 |
 | `IMGPROXY_WORKERS` | 4 | 248 MiB przy 16 równoległych zimnych przetworzeniach, domyślne 16 przy limicie 512 MiB | raport §4.1, §9 |
 | `VARNISH_SIZE` | 256M | szczyt `SMA.s0.g_bytes` 0,9 MB; wartość jawna, niezależna od obrazu; request poda 320 Mi (cache i narzut) | raport §4.3, §9 |
-| `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 100; zmierzony szczyt 6 | raport §4.2, §5.4 |
+| `KC_DB_POOL_MAX_SIZE` | 20 | pula domyślnie do 100 połączeń przy `max_connections` 150; zmierzony szczyt 6 | raport §4.2, §5.4 |
 
 Przerwane zapytanie (`SQLSTATE 57014`) daje w API 503 z `Retry-After: 5`. Przy pełnym Redisie API przepuszcza żądanie
 bez limitu (alert `RateLimitsOff`), a sklep odpowiada 503 na nowe logowanie.
