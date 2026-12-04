@@ -23,21 +23,21 @@ final class MessagingStatisticsAdapterTest extends MessagingKernelTestCase
 {
     public function testOutboxPendingReflectsTheEventsWaitingToBeRelayed(): void
     {
-        $before = $this->statistics()->outboxPending()->value;
+        MessengerRows::clear($this->connection());
 
         $this->publisher()->publish(new ProductCreated('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', new \DateTimeImmutable()));
 
-        self::assertEquals(new BoundedCount($before + 1, false), $this->statistics()->outboxPending());
+        self::assertEquals(new BoundedCount(1, false), $this->statistics()->outboxPending());
     }
 
     public function testOutboxPendingCountsOnlyTheOutboxQueue(): void
     {
-        $before = $this->statistics()->outboxPending();
+        MessengerRows::clear($this->connection());
         $this->connection()->executeStatement(
             "INSERT INTO messenger_messages (body, headers, queue_name, created_at, available_at) VALUES ('{}', '{}', 'failed', now(), now())",
         );
 
-        self::assertEquals($before, $this->statistics()->outboxPending());
+        self::assertEquals(new BoundedCount(0, false), $this->statistics()->outboxPending());
     }
 
     public function testOutboxPendingStopsCountingAtTheLimit(): void
