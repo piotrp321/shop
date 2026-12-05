@@ -30,6 +30,9 @@ const nextConfig: NextConfig = {
   cacheHandler: createRequire(__filename).resolve("./cache-handler.mjs"),
   cacheMaxMemorySize: 0,
   experimental: {
+    // No upgrade reminders: they write a block into AGENTS.md during `next dev` and stop a `next build` run by a coding
+    // agent. Upgrades of dependencies are decided by the project (npm audit in `make check`).
+    agentUpgrade: false,
     isrFlushToDisk: false,
     // `.next` lives in the bind-mounted source tree, so the Turbopack dev cache outlives the container. A dev server
     // started on a cache written for other sources (e.g. a new stack after a checkout) sends HMR `restart` in a loop.
