@@ -40,7 +40,8 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
   deweloperskiej `@sentry/vite-plugin`, sklep wtyczki z `@sentry/nextjs`.
 - **P4. Próbkowanie trace'ów.** `tracesSampleRate` z wartości chartu, domyślnie i w `prod` 0: trace'y są
   wyłączone, zdarzenia błędów działają. Wartość większa od 0 włącza je na czas diagnozy (serwer sklepu przy 0 nie
-  instaluje instrumentacji żądań); żądania `/health` i sond nie są śledzone.
+  instaluje instrumentacji żądań ani dostawcy tracerów OpenTelemetry, więc spany Next.js nie kosztują CPU, a błędy
+  dochodzą z zakresem własnego żądania: `server-tracing-off.test.ts`); żądania `/health` i sond nie są śledzone.
 - **P5. Użytkownik w zdarzeniu.** Klient sklepu: brak identyfikacji. Pracownik panelu: tylko `id` (sub z `/me`), bez
   loginu i e-maila.
 - **P6. Logi jako zdarzenia.** Jawne logi aplikacji od `error` w górę (np. „requires a manual refund”) są zdarzeniami
