@@ -561,6 +561,9 @@ services:
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"
+      # The metrics of the Node.js process (event loop, GC, heap, memory) on their own port, which only Alloy scrapes in the
+      # cluster (src/observability/process-metrics.ts); not published to the host.
+      STORE_METRICS_PORT: "9464"
       # Keycloak: the browser is sent to the public URL (also the token issuer), the server
       # fetches discovery, keys and tokens through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}

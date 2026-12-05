@@ -1,0 +1,1 @@
+{"node":"v24.22.3","cpus":8,"model":"Intel Core Processor (Haswell, no TSX)","results":[{"threads":1,"opsPerSec":16900},{"threads":1,"opsPerSec":17836},{"threads":1,"opsPerSec":17772},{"threads":2,"opsPerSec":29344},{"threads":4,"opsPerSec":55864},{"threads":8,"opsPerSec":40468}]}

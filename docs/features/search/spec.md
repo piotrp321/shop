@@ -51,7 +51,7 @@ Poza zakresem:
 | A2 | Polska analiza tekstu przez oficjalną wtyczkę Elasticsearch `analysis-stempel`: własny obraz `infra/elasticsearch/Dockerfile` (`FROM` oficjalnego obrazu + instalacja wtyczki). |
 | A3 | Kategoria dostaje slug w domenie Catalog (`CategorySlug`, unikalny wśród rodzeństwa); ścieżkę slugów liczy odczyt drzewa, bez kolumny w bazie. Nazwa osi wariantu nie może zawierać `:` (reguła `VariantAxes`, potrzebna formatowi filtra). |
 | M1 | Model R: warunki i fasety liczone z pól produktu (tokeny), `nested` jednego poziomu tylko tam, gdzie cena musi należeć do tego samego wariantu co opcja. Równoważność z warunkiem „ten sam wariant” (S2) wynika z dwóch reguł domeny: wariant ma najwyżej 2 osie (`VariantAxes::MAX_AXES`), a krotki opcji wariantów jednego produktu są unikalne (`ProductVariants`, `DuplicateVariantValues`). Budowa dokumentu odrzuca produkt, który ich nie spełnia (`SearchIndexError`), zamiast liczyć go błędnie. |
-| M2 | Listing to jedno żądanie `_msearch`: wyniki strony oraz grupy agregacji pogrupowane według zestawu warunków (każda grupa `size: 0` z warunkami w `query`), zakres cen bez warunków opcji dwoma wyszukiwaniami „top 1”. Listing z frazą liczy dopasowanie tekstu raz (jedno żądanie); fraza bez dokładnego trafienia daje drugie takie żądanie z literówkami („Zapytanie”). Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (jak dziś: 503 albo 500), nigdy częściowe fasety. Odpowiedź `GET /api/v1/products` i sklep bez zmian. |
+| M2 | Listing to jedno żądanie `_msearch`: wyniki strony oraz grupy agregacji pogrupowane według zestawu warunków (każda grupa `size: 0` z warunkami w `query`), zakres cen bez warunków opcji dwoma wyszukiwaniami „top 1”. Listing z frazą to strona i jedno wyszukiwanie faset `size: 0` z grupami jako agregacjami (jedno żądanie); fraza bez dokładnego trafienia daje drugie takie żądanie z literówkami („Zapytanie”). Błąd którejkolwiek części `_msearch` to błąd całej odpowiedzi (jak dziś: 503 albo 500), nigdy częściowe fasety. Odpowiedź `GET /api/v1/products` i sklep bez zmian. |
 | M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej, a `SEARCH_SHARDS` inne niż 1 w środowisku kontenera API jest odrzucane; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
@@ -307,7 +307,7 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
     `max_expansions: 20`; tu `operator: and` działa w obrębie jednego pola, więc fraza z literówką trafia, gdy
     wszystkie jej słowa są w jednym polu.
 - O zapasie decyduje liczba produktów, do których fraza pasuje dokładnie w zakresie `query` (status, kategoria), bez
-  warunków wariantu z `post_filter` (agregacja `matched`; bez warunków wariantu to `total`). Przy 0 cały listing
+  warunków wariantu (trafienia wyszukiwania faset; bez warunków wariantu to `total`). Przy 0 cały listing
   (strona, `total`, fasety, zakres ceny i dalsze wyszukiwania przepełnienia) liczy się drugi raz z literówkami, więc
   odpowiedź pochodzi w całości z zapytania, które dało wyniki. Warunki wariantu (osie, cena, dostępność) nie przełączają
   trybu, więc liczba przy wartości fasety zostaje `total` po jej wybraniu (S2): fraza z dokładnymi trafieniami, które
@@ -326,10 +326,15 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   - trzy i więcej osi: brak wyników (wariant ma najwyżej 2 osie);
   - cena: `range` na `buy_prices`; razem z osią dodatkowo zapytanie `nested` na `variants` (opcje, `purchasable`
     i `gross` w zakresie w jednym wariancie), zawężone już warunkami na polach produktu.
-- Listing bez frazy: warunek wariantu jest w `query` żądania wyników (bez agregacji w tym żądaniu); każda grupa faset
-  ma własny zestaw warunków w swoim `query` (M2), więc `post_filter` nie jest potrzebny. Listing z frazą to jedno
-  wyszukiwanie w `_msearch` (tekst dopasowany raz; zapas z literówkami to drugie takie `_msearch`): warunek wariantu wyników w `post_filter`, każda grupa faset jako
-  agregacja `filter` ze swoim zestawem warunków.
+- Warunek wariantu jest w `query` żądania wyników (bez agregacji w tym żądaniu), więc `post_filter` nie jest
+  potrzebny. Listing bez frazy: każda grupa faset ma własny zestaw warunków w swoim `query` (M2). Listing z frazą:
+  po stronie jedno wyszukiwanie faset `size: 0` z samą frazą (i kategorią) w `query`, a każda grupa faset, zakres
+  ceny i `total` (warunki strony) to jego agregacje `filter`; zapas z literówkami to drugie takie `_msearch`. Warunek
+  wariantu jest w `filter`, więc nie zmienia oceny trafności ani kolejności strony. Powód podziału: wyszukiwanie
+  z agregacjami i stroną naraz ocenia każde trafienie frazy, a wyszukiwanie `size: 0` tylko je filtruje; strona bez
+  liczenia ocenia tylko trafienia, które mogą wejść na stronę, a wyszukiwanie faset nie zależy od strony ani sortu,
+  więc kolejne strony i sorty biorą je z request cache (pomiar: opis PR podziału, linia bazowa
+  `docs/reports/es-profiling-2026-12-05.md`).
 - Produkt bez wariantu możliwego do kupienia (`from_gross` brak) jest w wynikach bez `priceMin`, `priceMax`
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
 - Sortowanie: `relevance` → `_score`, potem `name.sort`, `id`; `name` → `name.sort`, `id`; `price_asc`/`price_desc` →
@@ -344,13 +349,15 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
   (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
   `size: 0` bez agregacji), a strona ma `track_total_hits: false`, więc sortowanie pomija segmenty bez lepszych
-  trafień; listing z frazą jest jednym wyszukiwaniem i liczy `total` na stronie.
+  trafień; listing z frazą liczy go w wyszukiwaniu faset (agregacja `filter` z warunkami strony, bez warunków
+  wariantu jego trafienia).
 
 ### Fasety
 
 Odpowiedź `ProductPage` ma pole `facets`, liczone w tym samym `_msearch` co wyniki (M2). Każda faseta widzi status,
 frazę i kategorię oraz warunek wariantu bez swojego warunku. Faseta z tym samym zestawem warunków należy do jednej
-grupy, czyli jednego wyszukiwania `size: 0` z tymi warunkami w `query`. Wyszukiwania faset nie zależą od strony ani
+grupy, czyli jednego wyszukiwania `size: 0` z tymi warunkami w `query` (z frazą: agregacji `filter` z tymi warunkami
+w jednym wyszukiwaniu faset). Wyszukiwania faset nie zależą od strony ani
 sortowania, więc trafiają do natywnego request cache (M6) także między stronami i sortowaniami listingu; listing bez frazy liczy fasety bez dopasowania tekstu:
 
 | Warunki faset | Jak liczone |
@@ -569,8 +576,10 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   i PERF-6). Zmiana wartości działa po wdrożeniu (`setup` w Jobie `migrate`), bez przebudowy. Dozwolony format to
   liczba z jednostką `ms` albo `s`; inną wartość odrzuca kontener (i schemat chartu).
 - Request cache: ustawienia domyślne Elasticsearcha (włączony dla `size: 0`, rozmiar 1% sterty). Pomiar akceptacyjny
-  podaje trafienia i wyrugowania (`_nodes/stats/indices/request_cache`); rozmiar zmienia się tylko po wykazanych
-  wyrugowaniach.
+  podaje trafienia i wyrugowania (`_nodes/stats/indices/request_cache`; na serwerze w Grafana Cloud trafienia
+  `elasticsearch_indices_request_cache_count`, chybienia `elasticsearch_indices_request_miss_count`, wyrugowania
+  `elasticsearch_indices_request_cache_evictions`, a query cache `elasticsearch_indices_query_cache_count`
+  i `elasticsearch_indices_query_miss_count`); rozmiar zmienia się tylko po wykazanych wyrugowaniach.
 - Pamięć: etap B nie zmienia sterty ani limitów. Gorące dane modelu R przy 10 mln to ok. 4,5 GB (etap A, górna
   granica), a `prod` ma limit 4 GiB przy stercie 2 GiB, czyli 1–1,5 GiB na cache plików; docelowe wartości ustala
   PERF-1 (D2, D3: według szacunku ok. 8 GiB limitu przy stercie 2 GiB). Pomiar akceptacyjny etapu B biegnie przy

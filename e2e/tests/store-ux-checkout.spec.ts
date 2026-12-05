@@ -21,9 +21,8 @@ function gate(): { opened: Promise<void>; open: () => void } {
 const failure = (route: Route) => route.fulfill({ status: 500, contentType: "application/json", body: "{}" });
 
 /**
- * Opens the checkout with the first read of `url` failed. The reads after that (the retries; `/auth/session` is also
- * read by the header, which is why the first read is not counted but the moment the failure is shown) are held until
- * the returned `release()` and then go on to the server (`success`) or fail again.
+ * Opens the checkout with the reads of `url` failed until the failure is shown. The reads after that (the retries) are
+ * held until the returned `release()` and then go on to the server (`success`) or fail again.
  */
 async function openFailedCheckout(page: Page, url: string, outcome: "success" | "failure") {
   const held = gate();

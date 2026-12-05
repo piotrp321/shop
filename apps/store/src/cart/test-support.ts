@@ -4,6 +4,7 @@ import { vi } from "vitest";
 import { createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import { SESSION_COOKIE, signValue } from "@/auth/cookies";
+import type { MeResult } from "@/auth/me";
 import { memorySessionStore, testConfig } from "@/auth/test-support";
 import { CONFIRMATION_COOKIE, type OrderConfirmation } from "@/checkout/cookies";
 import { forgetPaymentProviders } from "@/checkout/payment-api";
@@ -77,6 +78,7 @@ export function cartTestDeps() {
     config: testConfig,
     sessions: sessions.store,
     freshAccessToken: vi.fn(async (id: string) => (await sessions.store.get(id))?.accessToken ?? null),
+    fetchMe: vi.fn(async (): Promise<MeResult> => ({ kind: "ok", name: "Jan", email: "jan.kowalski@example.com" })),
     api: (accessToken?: string) =>
       createApiClient({
         baseUrl: "http://api",

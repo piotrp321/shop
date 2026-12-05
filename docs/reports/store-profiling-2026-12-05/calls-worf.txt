@@ -1,0 +1,24 @@
+# Outgoing API calls of the store per page request on worf.pl (diagnostics_channel undici): page type, x-nextjs-cache,
+# path, wall ms of the page | per call: path (values shortened), Varnish x-cache, ms.
+home           MISS   /                                                            wall   96 | /api/v1/categories MISS 17.4; /api/v1/products HIT 4.9; /api/v1/product-offers?productId=6ba6ba13-25b~&productId=b31d8f56-543~ HIT 1.1
+home           HIT    /                                                            wall   25 | 
+category       MISS   /c/rower/ubrania-rowerowe                                    wall  159 | /api/v1/categories HIT 4.5; /api/v1/categories HIT 2.6; /api/v1/products?category=1e458f55-155~ MISS 101.1; /api/v1/product-offers?productId=7f7503ca-94f~&productId=351e2154-d0a~ HIT 1.1
+category       HIT    /c/rower/ubrania-rowerowe                                    wall   16 | 
+search         MISS   /szukaj?q=zegarek                                            wall  185 | /api/v1/categories HIT 3.1; /api/v1/products?q=zegarek MISS 110.4; /api/v1/product-offers?productId=bb5ab489-f34~&productId=52b4c76b-275~ HIT 1.6
+search         HIT    /szukaj?q=zegarek                                            wall   18 | 
+filtered       MISS   /c/sporty-druzynowe?o=Kolor:czarne&cena-od=332               wall  206 | /api/v1/categories HIT 1.7; /api/v1/products?category=8c10569a-2f2~&option=Kolor%3Aczar~&priceMin= MISS 135.3; /api/v1/product-offers?productId=bc6f88d5-c97~&productId=fc174538-d84~ HIT 1.3
+filtered       HIT    /c/sporty-druzynowe?o=Kolor:czarne&cena-od=332               wall   24 | 
+product        HIT    /p/bielizna-termoaktywna-arneren-agat-200-5600670            wall   10 | 
+product        HIT    /p/bielizna-termoaktywna-arneren-agat-200-5600670            wall   10 | 
+search-zero    MISS   /szukaj?q=zzqxv                                              wall   54 | /api/v1/categories HIT 3.0; /api/v1/products?q=zzqxv MISS 28.1
+search-zero    HIT    /szukaj?q=zzqxv                                              wall   13 | 
+product-dyn    HIT    /p/bielizna-termoaktywna-arneren-agat-200-5600670?utm_source wall    9 | 
+category-utm   None   /c/rower/ubrania-rowerowe?utm_source=x                       wall   56 | /api/v1/categories HIT 4.1; /api/v1/products?category=1e458f55-155~ HIT 1.8; /api/v1/product-offers?productId=7f7503ca-94f~&productId=351e2154-d0a~ HIT 0.8
+product        MISS   /p/atlas-szlakow-alitar-agat-120-8597786                     wall  100 | /api/v1/categories HIT 14.0; /api/v1/products/atlas-szlakow-alitar-agat-120-8597786 MISS 15.3; /api/v1/product-offers?productId=6ba6ba13-25b~ MISS 10.8
+product        HIT    /p/atlas-szlakow-alitar-agat-120-8597786                     wall   11 | 
+product        MISS   /p/atlas-szlakow-alitar-agat-120-lite-765582                 wall   80 | /api/v1/categories HIT 4.8; /api/v1/products/atlas-szlakow-alitar-agat-120-lite-765582 MISS 11.7; /api/v1/product-offers?productId=b31d8f56-543~ MISS 11.4
+product        HIT    /p/atlas-szlakow-alitar-agat-120-lite-765582                 wall   10 | 
+product        MISS   /p/atlas-szlakow-alitar-agat-150-4100284                     wall   55 | /api/v1/categories HIT 3.7; /api/v1/products/atlas-szlakow-alitar-agat-150-4100284 MISS 10.5; /api/v1/product-offers?productId=fe1b7d86-62f~ MISS 7.9
+product        HIT    /p/atlas-szlakow-alitar-agat-150-4100284                     wall   14 | 
+product        MISS   /p/atlas-szlakow-alitar-agat-200-lite-1683351                wall  107 | /api/v1/categories HIT 8.3; /api/v1/products/atlas-szlakow-alitar-agat-200-lite-1683351 MISS 12.3; /api/v1/product-offers?productId=226acfd2-055~ MISS 12.0
+product        HIT    /p/atlas-szlakow-alitar-agat-200-lite-1683351                wall   10 | 

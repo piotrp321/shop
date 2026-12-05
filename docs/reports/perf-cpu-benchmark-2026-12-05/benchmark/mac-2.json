@@ -1,0 +1,1 @@
+{"node":"v24.22.3","cpus":16,"model":"unknown","results":[{"threads":1,"opsPerSec":45760},{"threads":1,"opsPerSec":49432},{"threads":1,"opsPerSec":47412},{"threads":2,"opsPerSec":68388},{"threads":4,"opsPerSec":64604},{"threads":8,"opsPerSec":103252},{"threads":12,"opsPerSec":55072},{"threads":16,"opsPerSec":115708}]}

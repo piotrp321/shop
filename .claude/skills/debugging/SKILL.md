@@ -38,7 +38,7 @@ Przyczynę potwierdza zmiana jednego czynnika (skill `perf`, „Wynik a szum”)
   `catalog:reindex`.
 - **Wolno.** SPX w obrazie deweloperskim API (`apps/api/docker/php/conf.d/spx.ini`, klucz `dev`): interfejs pod
   `http://localhost:<API_PORT>/?SPX_KEY=dev&SPX_UI_URI=/`, tam włączasz profilowanie kolejnych żądań i oglądasz flame
-  graph. Zapytania i pomiary: skill `perf`.
+  graph. Wolna komenda albo worker: SPX w CLI (`SPX_ENABLED=1`, skill `perf`, „Diagnostyka”). Zapytania i pomiary: skill `perf`.
 - **CI czerwone.** `.github/scripts/ci-wait.sh <sha>` wypisuje wynik i każdy czerwony job; log: `gh run view <run>
   --log-failed`. Kod 3 skryptu to brak przebiegu, najczęściej konflikt PR z bazą (bez rozwiązania konfliktu przebiegu
   nie będzie). Zakres CI liczy `.github/scripts/scope.sh`, więc część jobów może być celowo pominięta; `make -C infra/k8s

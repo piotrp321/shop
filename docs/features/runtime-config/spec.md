@@ -333,7 +333,7 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
   oczekiwanie: bez nich wiersze grup się zlewają i liczba sesji, z której liczy się budżet połączeń według ról, jest za niska);
   lista dozwolonych serii i ich etykiet jest w teście, który liczy też serie (ok. 140 przy trzech bazach, jednym węźle i 40
   grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty jego celów (5432, 9200,
-  6379, 15692 i 9180; regułę na serwerze odświeża `make -C infra/k8s close`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
+  6379, 15692, 9180 i 9464; regułę na serwerze odświeża `make -C infra/k8s close`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
 
 ## Budżet węzła
 

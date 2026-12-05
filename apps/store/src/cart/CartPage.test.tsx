@@ -99,8 +99,10 @@ afterEach(async () => {
 const renderWith = async (cart: CartView) => {
   vi.mocked(loadCart).mockResolvedValue(ok(cart));
   render(<CartPage />);
-  await screen.findByRole("heading", { name: "Koszyk" });
-  await act(async () => {});
+  // The read finishes inside `act` (its mocked answer settles in microtasks, before a timer), so it renders with its
+  // effects before the test goes on. Not `findBy` of the heading „Koszyk”: the page shows it while it loads too, and a
+  // read that settles during `findBy` (outside `act`) renders in a task of the React scheduler, maybe after the test reads.
+  await act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 };
 
 const qty = (name: string) => screen.getByRole("spinbutton", { name: `Ilość: ${name}` }) as HTMLInputElement;
