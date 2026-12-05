@@ -212,7 +212,7 @@ final readonly class OrdersVerifier
 
     /**
      * The customers of the orders against the ids of the generated accounts (AccountGenerator, the function of the
-     * accounts step), in a temporary table.
+     * account generator), in a temporary table.
      *
      * @return list<string>
      */
