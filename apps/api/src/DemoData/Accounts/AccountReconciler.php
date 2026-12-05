@@ -42,7 +42,7 @@ final readonly class AccountReconciler
      * @param positive-int $streams   import requests at a time
      */
     public function __construct(
-        private int $pageSize = 1000,
+        private int $pageSize = 20000,
         private int $batchSize = 2000,
         private int $streams = 4,
     ) {

@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove restore generate accounts open reindex measure backups seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale reinitialize cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -149,6 +149,14 @@ restore:
 # refused or failed, the shop state unchanged; 2 for wrong arguments). The variables: the header of scripts/generate.sh.
 generate:
 	PROFILE="$(PROFILE)" sh scripts/generate.sh
+
+# Reconciles the generated accounts in Keycloak with the profile of the CronJob demo-data (make generate leaves Keycloak untouched):
+# make -C infra/k8s accounts PROFILE=<profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in the
+# conversation that names the operation, the host and the profile. It changes no data of the shop and does not touch the shop; asks for the word
+# tak, then runs the Job demo-data-run (DEMO_DATA_CONFIRM=accounts) and waits for it (exit 1 when refused or failed; 2 for wrong arguments).
+# The variables: the header of scripts/accounts.sh.
+accounts:
+	PROFILE="$(PROFILE)" sh scripts/accounts.sh
 
 # Opens the shop: deletes the rule shop-closed (if it is there) and checks with the probe that the public addresses answer:
 # make -C infra/k8s open GENERATE_PROBE_URL='<url> ...' [GENERATE_PROBE_HOST='<host> ...'] KUBE_DIR=<directory>. Only after the consent
