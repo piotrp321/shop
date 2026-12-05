@@ -71,6 +71,23 @@ final class FakeVariantSource implements VariantSource
         return null;
     }
 
+    public function findMany(array $ids): array
+    {
+        $this->calls[] = 'findMany';
+        $rows = [];
+        foreach ($ids as $id) {
+            foreach ($this->products as $product) {
+                foreach ($product['variants'] as $variant) {
+                    if ($variant['id'] === $id->toString()) {
+                        $rows[$variant['id']] = ['id' => $variant['id'], 'productId' => $product['id'], 'taxClass' => $product['taxClass']];
+                    }
+                }
+            }
+        }
+
+        return array_values($rows);
+    }
+
     public function ofProducts(array $ids): array
     {
         $this->calls[] = 'ofProducts';

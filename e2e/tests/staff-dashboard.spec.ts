@@ -50,7 +50,7 @@ test("admin sees the dashboard and opens „Stan systemu” from the menu", asyn
     expect(["Działa", "Nie działa"]).toContain(status.trim());
   }
   await expect(page.getByRole("heading", { level: 2, name: "Zdarzenia czekające na wysłanie" })).toBeVisible();
-  await expect(page.getByTestId("outbox-pending")).toHaveText(/^\d+$/);
+  await expect(page.getByTestId("outbox-pending")).toHaveText(/^\d+\+?$/);
   // Structure only: what is in `failed` depends on the tests that ran before in the shard.
   await expect(page.getByRole("heading", { level: 2, name: "Wiadomości" })).toBeVisible();
   await expect(page.getByTestId("failed-count")).toHaveText(/^(\d+|1000\+|Brak)$/);

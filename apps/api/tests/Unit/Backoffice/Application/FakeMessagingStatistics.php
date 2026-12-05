@@ -22,11 +22,11 @@ final class FakeMessagingStatistics implements MessagingStatistics
         $this->database ??= new DatabaseQueues(new FailedMessages(new BoundedCount(0, false), null), []);
     }
 
-    public function outboxPending(): int
+    public function outboxPending(): BoundedCount
     {
         ++$this->calls;
 
-        return $this->outboxPending;
+        return new BoundedCount($this->outboxPending, false);
     }
 
     public function startQueues(): \Closure

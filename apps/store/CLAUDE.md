@@ -97,15 +97,15 @@ Klienta API generuje `make api-client` z katalogu głównego.
     strony produktu) idą przez Varnish,
     który trzyma je według `Cache-Control` API; brak zmiennej to błąd, bez obejścia na adres bezpośredni; te odczyty mają
     limit czasu `CATALOG_READ_TIMEOUT_MS` klienta API (bez mapy strony; `docs/features/overload-protection/spec.md`, R3);
-  - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i logowanie (`/api/v1/me`) idą do API
+  - `API_INTERNAL_URL` (`http://api`): koszyk, kasa, scalanie koszyka i odczyt klienta (`/api/v1/me`) idą do API
     bezpośrednio (klient z `getAuthDeps()`), nigdy przez Varnish.
 - Odczyty dostają tagi cache Next.js wyłącznie przez opcję `tags` klienta API (`createApiClient`); mechanizm: skill
   `store-caching`.
 - Nazwy tagów cache Next.js powstają wyłącznie w `src/catalog/isr-tags.ts` (typ `NextCacheTag`, jedyny przyjmowany
-  przez `tags`; test typów w `src/api/client.test.ts`). Tag z identyfikatorem encji (id, slug) jest zabroniony: Next
-  trzyma każdy tag rewalidowany przez `revalidateTag` w pamięci do restartu procesu, więc taka lista rosłaby bez
-  granicy. Nowy rodzaj tagu
-  dopisuje się do modułu jako stała liczba nazw (jak kubełki produktów). Rzutowania `as NextCacheTag` poza modułem typ
+  przez `tags`; test typów w `src/api/client.test.ts`); to nazwy z API bez zmian, także z identyfikatorem i slugiem.
+  Rewalidacja idzie wyłącznie przez `revalidateSharedCache` (`cache-handler.mjs`): `revalidateTag`, `revalidatePath`
+  i `updateTag` z `next/cache` blokuje ESLint, bo Next trzyma każdy tag rewalidowany nimi w pamięci do restartu
+  procesu, więc lista tagów z identyfikatorem rosłaby bez granicy. Rzutowania `as NextCacheTag` poza modułem typ
   nie zablokuje: nie używaj go.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
 - Jedno wejście to jedno żądanie na endpoint: `generateMetadata` i strona czytają dane przez loadery owinięte
@@ -226,12 +226,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
 
 ## Mapa strony i `robots.txt`
 
-- Trasy, treść i odpowiedzi mapy strony oraz reguły `robots.txt` (także dlaczego to własne route handlery i dlaczego
-  `app/robots.ts` jest dynamiczny): `docs/features/seo/spec.md`.
-- Sklep nie dekoduje klucza segmentu `[file]` (`<klucz>.xml`), API go sprawdza.
-- Sklep nigdy nie wysyła pustej ani częściowej mapy zamiast błędu.
-- Bez data cache Next.js: trasy mają `export const dynamic = "force-dynamic"`, a każdy odczyt API `cache: "no-store"`.
-  `STORE_URL` i `API_CATALOG_URL` są czytane przy żądaniu, a brak którejkolwiek to błąd konfiguracji (wyjątek, 500).
+- Trasy i działanie mapy strony oraz reguły `robots.txt` (także dlaczego `app/robots.ts` jest dynamiczny):
+  `docs/features/seo/spec.md`.
+- Mapę strony generuje API do bucketu, a serwuje Varnish; sklep jej nie buduje. Trasy mapy w sklepie tylko podają
+  plik z Varnisha (`API_CATALOG_URL`) tam, gdzie nie ma ingressu (compose, E2E): bez data cache Next.js
+  (`force-dynamic`, `cache: "no-store"`), brak pliku to 404, a błąd Varnisha 503, nigdy pusta mapa.
 - `robots.txt` nie blokuje stron z `noindex, follow`, żeby robot widział ich dyrektywę. Reguły są takie same w każdym
   środowisku.
 - Nowa trasa mapy albo `robots.txt` musi być dynamiczna; build produkcyjny pilnuje tego `check-dynamic-routes`

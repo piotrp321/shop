@@ -74,6 +74,17 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         self::assertSame('lock', $this->runs->calls[0], 'the run is locked before anything else');
     }
 
+    public function testABatchIsOneReadOfTheProductsAndTheirOffersAndOneWriteToTheIndex(): void
+    {
+        $this->handle(0);
+
+        $batch = [self::SUBTREE[0], self::SUBTREE[1]];
+        self::assertSame([$batch], $this->source->findManyCalls);
+        self::assertSame([$batch], $this->offers->asked);
+        self::assertSame([$batch], $this->indexer->writes);
+        self::assertSame($this->indexer->indexed[0]->version, $this->indexer->indexed[1]->version, 'one version, taken before the reads');
+    }
+
     public function testTheNextBatchContinuesAfterTheCursor(): void
     {
         $this->handle(0);
@@ -146,6 +157,7 @@ final class ReindexCategoryBatchHandlerTest extends TestCase
         $this->handle(0);
 
         self::assertSame([self::SUBTREE[1]], $this->indexedIds());
+        self::assertSame([[self::SUBTREE[1]]], $this->offers->asked);
         self::assertEquals(new CategoryReindexRun(self::RUN, self::CATEGORY, self::SUBTREE[1], 1, false), $this->runs->runs[self::RUN]);
         self::assertSame([[self::RUN, 1]], $this->batches->sent);
     }

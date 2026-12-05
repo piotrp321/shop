@@ -16,7 +16,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * Varnish, then revalidates it in the store, once per event. Changes of the tree are rare, so the whole catalog is
  * invalidated instead of tags per category. Reads nothing; idempotent like every invalidation.
  */
-#[AsMessageHandler(bus: 'event.bus')]
+#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final readonly class InvalidateStorefrontOnCategoryTreeChange
 {
     public function __construct(private StorefrontCache $cache)

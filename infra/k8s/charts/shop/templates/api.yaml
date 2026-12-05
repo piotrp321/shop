@@ -90,9 +90,7 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
   value: http://varnish
 - name: STORE_INTERNAL_URL
   value: http://store:3000
-# The payment simulator inside the API: addresses only (the keys and webhook secrets are in the secret).
-- name: PAYMENT_PROVIDER_BASE_URL
-  value: http://api
+# The payment simulator inside the API: addresses only (the webhook secrets are in the secret).
 - name: PAYMENT_SIMULATOR_PUBLIC_URL
   value: {{ include "shop.url" (dict "root" . "sub" "api") | quote }}
 - name: PAYMENT_WEBHOOK_BASE_URL
@@ -126,6 +124,9 @@ The keys of the secret come with shop.secretEnv (the .env.local of the compose f
 imagePullPolicy: {{ .Values.image.pullPolicy }}
 env:
   {{- include "shop.apiEnv" . | nindent 2 }}
+  # How PHP runs the API: worker or classic (values.yaml, api.phpMode).
+  - name: API_PHP_MODE
+    value: {{ .Values.api.phpMode | quote }}
   # The rate limits count by the address of this header (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
   {{- include "shop.secretEnv" (dict "root" . "set" "api") | nindent 2 }}
@@ -173,10 +174,22 @@ readinessProbe:
   "initContainers" (include "shop.api.waitMigrations" .)
   "container" (include "shop.api.container" .)) }}
 ---
-{{- /* The events: the relay of the outbox to RabbitMQ (first) and the events of RabbitMQ. The only worker that needs the broker. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{- /* The relay of the outbox (Postgres) to RabbitMQ: it only forwards, so an event leaves the outbox in milliseconds whatever
+waits in the queues of RabbitMQ (docs/features/async-indexing/spec.md, D14). Needs the broker. */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker-relay" "resources" "workerRelay" "replicas" .Values.workers.relay.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
-  "container" (include "shop.worker.container" (dict "root" . "transports" (list "outbox" "events")))) }}
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "outbox")))) }}
+---
+{{- /* The events of RabbitMQ (events): the refresh of the search index, the purges of the caches, the stock records. A worker of
+its own, so that a backlog here never delays the relay of the outbox or an email. Needs the broker. */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker" "replicas" .Values.workers.events.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+  "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "events")))) }}
+---
+{{- /* The emails of the orders (notifications), apart from the events of the catalog. Needs the broker and the mail server. */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker-notifications" "resources" "workerNotifications" "replicas" .Values.workers.notifications.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+  "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "notifications")))) }}
 ---
 {{- /* The commands that wait in Postgres: the webhook deliveries of the payment simulator come before the cancellations of
 unpaid orders (the worker starts from the first transport after every message), then the promotion boundaries and the
@@ -187,7 +200,7 @@ batches of background jobs. It does not wait for RabbitMQ and does not need it. 
 ---
 {{- /* The batches of the rebuild of the search index and its finalization (docs/features/async-indexing/spec.md): the finalization
 (Postgres) goes first, so that it never waits behind the batches (RabbitMQ). A worker of its own, so that the events of the shop
-(worker) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas when the Deployment is created, and
+(worker, worker-relay, worker-notifications) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas when the Deployment is created, and
 make -C infra/k8s indexing-scale changes them on the cluster (Argo CD ignores them: argocd/apps/shop.yaml) up to the annotation
 shop/max-replicas, workers.indexing.maxReplicas. Needs the broker. */}}
 {{- if gt (int .Values.workers.indexing.replicas) (int .Values.workers.indexing.maxReplicas) }}

@@ -12,6 +12,8 @@ final class CacheTags
 {
     /** Every catalog read. */
     public const string CATALOG = 'catalog';
+    /** Set by the VCL on the files of the sitemap (infra/varnish/default.vcl). */
+    public const string SITEMAP = 'sitemap';
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i';
     /** The format of Catalog's Slug (Shared cannot depend on Catalog); the store's /api/revalidate has the same one. */

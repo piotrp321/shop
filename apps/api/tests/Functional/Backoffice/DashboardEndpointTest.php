@@ -79,6 +79,7 @@ final class DashboardEndpointTest extends WebTestCase
 
         self::assertIsArray($system['outbox']);
         self::assertIsInt($system['outbox']['pending']);
+        self::assertIsBool($system['outbox']['capped']);
         self::assertIsArray($system['queues']);
         self::assertIsArray($system['searchIndex']);
         self::assertSame(['indexedProducts' => 2, 'catalogProducts' => 3, 'inSync' => false], $system['searchIndex']);
@@ -377,6 +378,11 @@ final class DashboardEndpointTest extends WebTestCase
         $this->seedCatalog();
         self::getContainer()->set(ElasticsearchProductIndexer::class, new class implements ProductIndexer {
             public function index(ProductDocument $document): IndexOutcome
+            {
+                throw new SearchUnavailable('down');
+            }
+
+            public function indexMany(array $documents): array
             {
                 throw new SearchUnavailable('down');
             }

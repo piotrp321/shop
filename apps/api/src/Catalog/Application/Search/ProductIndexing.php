@@ -56,6 +56,65 @@ final readonly class ProductIndexing
     }
 
     /**
+     * reindex() for many products with one read of the products, one of their offers and one write to the index (the
+     * batch of the category reindex), all with one version taken before the reads. A product the database no longer
+     * has is passed over.
+     *
+     * @param list<string> $productIds UUIDs, case-insensitive
+     *
+     * @throws OfferFactsUnavailable the offers could not be read; nothing was written
+     * @throws SearchUnavailable     a transient failure of the index for any product
+     * @throws SearchIndexError      a permanent failure of the index for any product
+     */
+    public function reindexMany(array $productIds): void
+    {
+        $version = self::version($this->clock->now());
+        $snapshots = $this->source->findMany($productIds);
+        if ([] === $snapshots) {
+            return;
+        }
+        $facts = $this->offers->of(array_map(static fn (ProductSearchSnapshot $snapshot): string => $snapshot->id, $snapshots));
+        $this->indexer->indexMany(array_map(
+            fn (ProductSearchSnapshot $snapshot): ProductDocument => $this->documents->build($snapshot, $facts[$snapshot->id] ?? null, $version),
+            $snapshots,
+        ));
+    }
+
+    /**
+     * reindexMany() that tells which products failed permanently instead of failing all of them: a permanent failure of
+     * the batch (one document refused by the index fails the whole call) is followed by reindex() product by product,
+     * so only the products that fail on their own are returned. A rewrite of a product already written by the batch is
+     * harmless: it carries a newer version of the same data.
+     *
+     * @param list<string> $productIds UUIDs, case-insensitive
+     *
+     * @return array<string, SearchIndexError> the permanent failure of every product that failed, by its id as given
+     *
+     * @throws OfferFactsUnavailable the offers could not be read
+     * @throws SearchUnavailable     a transient failure of the index; the products may be written in part
+     */
+    public function reindexEach(array $productIds): array
+    {
+        try {
+            $this->reindexMany($productIds);
+
+            return [];
+        } catch (SearchIndexError) {
+        }
+
+        $failures = [];
+        foreach ($productIds as $productId) {
+            try {
+                $this->reindex($productId);
+            } catch (SearchIndexError $e) {
+                $failures[$productId] = $e;
+            }
+        }
+
+        return $failures;
+    }
+
+    /**
      * Microseconds since the epoch: the version of the documents written from reads started at $time.
      */
     public static function version(\DateTimeImmutable $time): int

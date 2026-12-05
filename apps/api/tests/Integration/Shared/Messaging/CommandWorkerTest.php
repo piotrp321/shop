@@ -56,7 +56,7 @@ final class CommandWorkerTest extends MessagingKernelTestCase
         self::assertSame('cancelled', $this->orderStatus($expired));
         self::assertSame('released', $this->connection()->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$expired]));
         self::assertSame([10, 0], OrderingFixture::stock($this->connection(), $expiredVariant));
-        self::assertSame(1, $this->outboxEvents(OrderCancelled::class, $expired));
+        self::assertSame(2, $this->outboxEvents(OrderCancelled::class, $expired), 'one OrderCancelled, a row for `events` and one for `notifications`');
         self::assertSame('paid', $this->orderStatus($paying));
         self::assertSame(0, $this->rows('payment_simulator'), 'DeliverSimulatedWebhook was handled');
         self::assertSame(0, $this->rows('failed'));

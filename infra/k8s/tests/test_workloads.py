@@ -1,6 +1,7 @@
 import json
 import re
 import unittest
+from pathlib import Path
 
 import budget
 from support import (
@@ -10,10 +11,12 @@ from support import (
 
 STATEFUL = {"postgres", "elasticsearch", "rabbitmq", "redis", "garage"}
 STATELESS = {
-    "api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin", "imgproxy", "varnish", "keycloak", "mailpit",
+    "api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "store", "store-checkout", "admin",
+    "imgproxy", "varnish", "keycloak", "mailpit",
     "redis-cache",
 }
-WORKERS = ("worker", "worker-commands", "worker-indexing")
+WORKERS = ("worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing")
+FRANKENPHP = REPO / "apps/api/docker/frankenphp"
 VERSION_JOBS = {"garage-init", "migrate", "keycloak-config", "initialize", "purge-caches", "backfill"}
 # Diagnostics of the cluster with no service of compose: the API with the profilers (templates/api-profiler.yaml), 0 replicas unless
 # switched on, recreated because its volume of profiles is ReadWriteOnce.
@@ -136,7 +139,7 @@ class WorkloadsTest(unittest.TestCase):
         self.assertNotIn("plugins", volumes)
 
     def test_application_images_use_the_revision_and_the_digest(self):
-        for name in ("api", "worker", "worker-commands", "worker-indexing", "store", "store-checkout", "admin"):
+        for name in ("api", *WORKERS, "store", "store-checkout", "admin"):
             app = "api" if name.startswith("worker") else "store" if name == "store-checkout" else name
             image = containers(by_logical("prod", "Deployment")[name])[0]["image"]
             self.assertEqual(f"ghcr.io/piotrp321/shop/{app}:{REVISION}@{DIGESTS[app]}", image)
@@ -173,7 +176,8 @@ class WorkloadsTest(unittest.TestCase):
         """A transport of messenger.yaml that no worker consumes would never be handled: the test fails for it, in the chart and in compose."""
         transports = messenger_transports()
         self.assertLessEqual(
-            {"outbox", "events", "scheduled", "payment_simulator", "promotions", "jobs", "indexing", "indexing_finalize", "failed"}, transports
+            {"outbox", "events", "notifications", "scheduled", "payment_simulator", "promotions", "jobs", "indexing", "indexing_finalize", "failed"},
+            transports,
         )
         for case in ("prod", "ci"):
             commands = [containers(by_logical(case, "Deployment")[name])[0]["command"] for name in WORKERS]
@@ -205,8 +209,12 @@ class WorkloadsTest(unittest.TestCase):
             self.assertEqual(["indexing_finalize", "indexing"], words, case)
             commands = [w for w in containers(deployments["worker-commands"])[0]["command"][3:] if not w.startswith("--")]
             self.assertEqual(["payment_simulator", "scheduled", "promotions", "jobs"], commands, case)
-            events = [w for w in containers(deployments["worker"])[0]["command"][3:] if not w.startswith("--")]
-            self.assertEqual(["outbox", "events"], events, case)
+            # The relay of the outbox, the events and the emails each in a worker of its own (docs/features/async-indexing/spec.md, D14),
+            # so that a backlog of one never delays the others.
+            for name, transports in (("worker-relay", ["outbox"]), ("worker", ["events"]), ("worker-notifications", ["notifications"])):
+                words = [w for w in containers(deployments[name])[0]["command"][3:] if not w.startswith("--")]
+                self.assertEqual(transports, words, f"{case} {name}")
+                self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(deployments[name])), f"{case} {name}")
             # It needs the broker, like the events worker.
             self.assertEqual({"migrate", "rabbitmq"}, set(waits_for(indexing)), case)
 
@@ -341,8 +349,8 @@ class BudgetRuleTest(unittest.TestCase):
         def big_init(copy):
             spec = budget.pod_spec(budget.find(copy, "Deployment", "store"))
             spec["initContainers"] = [{"name": "wait", "image": "x", "resources": {"requests": {"cpu": "1m", "memory": "9Gi"}, "limits": {"memory": "9Gi"}}}]
-        # Two replicas of store in prod, so the pod of 9 GiB counts twice.
-        self.assertCaught(big_init, "store 18.00 GiB")
+        # Four replicas of store in prod, so the pod of 9 GiB counts four times.
+        self.assertCaught(big_init, "store 36.00 GiB")
 
     def test_a_native_sidecar_counts_with_the_containers(self):
         """An init container with restartPolicy Always runs on next to the containers (backup-verify has one): Kubernetes adds it to their
@@ -526,25 +534,67 @@ class ExplicitSettingsTest(unittest.TestCase):
         self.assertIsNotNone(match, f"{variable} is not in the {service} of compose")
         return match.group(1)
 
-    def test_the_threads_of_frankenphp_are_16(self):
-        self.assertEqual(16, self.api_threads())
+    def test_the_threads_of_frankenphp_are_32(self):
+        self.assertEqual(32, self.api_threads())
 
     def test_the_threads_of_frankenphp_are_the_api_share_of_the_budget_of_the_connections(self):
-        """Every thread of the API keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md, R5, P6): the share
-        of the API in the budget comment of values.yaml is num_threads, and nothing lets the pool grow past it."""
+        """Every thread of the API that runs a request keeps a persistent connection to PostgreSQL (docs/features/api-runtime/spec.md,
+        R5, R7, P6): the share of the API in the budget comment of values.yaml is the threads of every mode, and nothing lets the pool
+        grow past it."""
         budget = re.search(r"# The budget of the connections .*?: the API (\d+) ", (REPO / "infra/k8s/charts/shop/values.yaml").read_text(), re.S)
         self.assertIsNotNone(budget, "values.yaml has no budget of the connections with the share of the API")
         self.assertEqual(self.api_threads(), int(budget.group(1)))
-        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
+        caddyfile = (FRANKENPHP / "Caddyfile").read_text()
         self.assertNotIn("max_threads", caddyfile, "max_threads would let the API hold more connections than the budget says")
 
+    def test_the_budget_of_the_connections_names_the_max_connections_of_the_file_and_fits_a_rollout(self):
+        """The comment at `postgres` in values.yaml counts the connections: max_connections of postgresql.conf is the number it divides by,
+        and the API twice (a rollout runs the old and the new pod) with the rest of the steady connections stays under it."""
+        comment = (REPO / "infra/k8s/charts/shop/values.yaml").read_text()
+        budget = re.search(r"# The budget of the connections \(max_connections (\d+) ", comment)
+        self.assertIsNotNone(budget, "values.yaml has no budget of the connections")
+        conf = re.search(r"(?m)^max_connections = (\d+)$", (REPO / "infra/postgres/postgresql.conf").read_text())
+        self.assertIsNotNone(conf, "postgresql.conf does not set max_connections")
+        self.assertEqual(int(conf.group(1)), int(budget.group(1)))
+        rollout = re.search(r"2 x (\d+): (\d+) of (\d+)", comment)
+        self.assertIsNotNone(rollout, "the budget in values.yaml has no sum for a rollout")
+        self.assertEqual(self.api_threads(), int(rollout.group(1)))
+        self.assertLess(int(rollout.group(2)), int(rollout.group(3)))
+        self.assertEqual(int(conf.group(1)), int(rollout.group(3)))
+
+    def test_every_mode_of_php_the_caddyfile_names_is_a_file_of_the_image(self):
+        """API_PHP_MODE selects php-<mode>.caddy (R7): the default of the Caddyfile, the mode of the chart and of compose and the
+        classic of the diagnostic API are files that the Dockerfile copies."""
+        caddyfile = (FRANKENPHP / "Caddyfile").read_text()
+        default = re.search(r"import /etc/frankenphp/php-\{\$API_PHP_MODE:([a-z-]+)\}\.caddy", caddyfile)
+        self.assertIsNotNone(default, "the Caddyfile does not import the file of API_PHP_MODE")
+        copied = re.search(r"^COPY (docker/frankenphp/Caddyfile .*) /etc/frankenphp/$", (REPO / "apps/api/Dockerfile").read_text(), re.M)
+        self.assertIsNotNone(copied, "the Dockerfile does not copy the Caddyfile")
+        files = {Path(f).name for f in copied.group(1).split()}
+        self.assertEqual({"Caddyfile"} | {f.name for f in FRANKENPHP.glob("php-*.caddy")}, files)
+        modes = {"Caddyfile": default.group(1), "compose": self.compose_environment("api", "API_PHP_MODE").split(":-")[-1].rstrip("}")}
+        for case in self.CASES:
+            workloads = by_logical(case, "Deployment")
+            for workload in ("api", "api-profiler"):
+                modes[f"{case}/{workload}"] = env_of(containers(workloads[workload])[0]).get("API_PHP_MODE")
+        self.assertEqual("classic", modes["prod/api-profiler"], "SPX of the diagnostic API profiles one request only in the classic mode")
+        for where, mode in modes.items():
+            with self.subTest(where=where):
+                self.assertIn(f"php-{mode}.caddy", files)
+
     def api_threads(self):
-        caddyfile = (REPO / "apps/api/docker/frankenphp/Caddyfile").read_text()
-        block = re.search(r"^\tfrankenphp \{\n(.*?)^\t\}", caddyfile, re.M | re.S)
-        self.assertIsNotNone(block, "the global block of the Caddyfile has no `frankenphp { ... }`")
-        threads = re.search(r"(?m)^\t\tnum_threads (\d+)$", block.group(1))
-        self.assertIsNotNone(threads, "the Caddyfile has no num_threads")
-        return int(threads.group(1))
+        """The threads that run requests, the same in every mode: the workers of index.php (num) in a worker mode, num_threads in the
+        classic one; max_threads in none."""
+        threads = set()
+        for path in sorted(FRANKENPHP.glob("php-*.caddy")):
+            text = path.read_text()
+            self.assertNotIn("max_threads", text, f"max_threads in {path.name} would let the API hold more connections than the budget says")
+            worker = re.search(r"(?ms)^worker \{\n\tfile /app/public/index\.php\n.*?^\tnum (\d+)$", text)
+            count = worker or re.search(r"(?m)^num_threads (\d+)$", text)
+            self.assertIsNotNone(count, f"{path.name} names no number of threads")
+            threads.add(int(count.group(1)))
+        self.assertEqual(1, len(threads), f"the modes run requests on different numbers of threads: {threads}")
+        return threads.pop()
 
     def test_redis_has_the_same_maxmemory_and_policy_in_the_chart_and_in_compose(self):
         # Both start the server with the password of their secret (tests/test_secrets.py, RedisPasswordTest), then the settings.

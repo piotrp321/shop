@@ -32,7 +32,7 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
  * The confirmation email on real infrastructure (the `test_messaging` kernel): PlaceOrder → outbox (Postgres) →
- * RabbitMQ (`events`, vhost `test`) → SendOrderConfirmation → SMTP of Mailpit. The test consumes the
+ * RabbitMQ (`notifications`, vhost `test`) → SendOrderConfirmation → SMTP of Mailpit. The test consumes the
  * transports in its own process, so it does not depend on the worker of the stack, and reads Mailpit by an address
  * of its own.
  */
@@ -58,7 +58,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
     {
         $order = $this->place();
 
-        $this->consumeOutboxAndEvents();
+        $this->consumeOutboxAndNotifications();
 
         $messages = $this->inbox->awaitMessages(1);
         self::assertCount(1, $messages);
@@ -68,14 +68,30 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         self::assertNotNull($this->confirmationSentAt($order->orderId));
         self::assertSame(0, $this->rows('outbox'));
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
     }
 
-    public function testTheSameEventDeliveredTwiceInARowGivesOneEmail(): void
+    public function testTheEmailLeavesFromItsOwnQueueWhileTheEventsQueueWaits(): void
     {
+        $this->place();
+        $this->consume('outbox');
+        $this->consume('outbox');
+
+        // A backlog of `events` (a refresh of products, a purge) never holds the email up: the event is in each queue.
+        $this->consume('notifications');
+
+        self::assertCount(1, $this->inbox->awaitMessages(1));
+        self::assertSame(0, $this->inQueue('notifications'));
+        self::assertSame(1, $this->eventsInQueue(), 'the copy for the catalog and stock subscribers still waits');
+    }
+
+    public function testAnEventThatReachesOnlyEventsStillSendsItsEmail(): void
+    {
+        // An event written before the split (one row of the outbox, target `events`), in a retry delay queue of
+        // `events` or retried from `failed` with `events` as its receiver reaches no `notifications` queue.
         $order = $this->place();
-        $this->consumeOutboxAndEvents();
-        // At-least-once delivery: the broker hands the same event over again.
+        $this->drain('notifications');
+        $this->connection()->executeStatement("DELETE FROM messenger_messages WHERE queue_name = 'outbox'");
         $this->transport('events')->send(new Envelope(
             new OrderPlaced($order->orderId, new \DateTimeImmutable()),
             [new BusNameStamp('event.bus')],
@@ -83,10 +99,41 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
 
         $this->consume('events');
 
+        self::assertCount(1, $this->inbox->awaitMessages(1));
+        self::assertNotNull($this->confirmationSentAt($order->orderId));
+    }
+
+    public function testBothCopiesOfAnEventGiveOneEmail(): void
+    {
+        $order = $this->place();
+        $this->consumeOutboxAndNotifications();
+
+        // The copy in `events` comes later (behind a backlog) and finds the email sent.
+        $this->consume('events');
+
+        usleep(300_000);
+        self::assertCount(1, $this->inbox->awaitMessages(1));
+        self::assertNotNull($this->confirmationSentAt($order->orderId));
+        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->rows('failed'));
+    }
+
+    public function testTheSameEventDeliveredTwiceInARowGivesOneEmail(): void
+    {
+        $order = $this->place();
+        $this->consumeOutboxAndNotifications();
+        // At-least-once delivery: the broker hands the same event over again.
+        $this->transport('notifications')->send(new Envelope(
+            new OrderPlaced($order->orderId, new \DateTimeImmutable()),
+            [new BusNameStamp('event.bus')],
+        ));
+
+        $this->consume('notifications');
+
         // A failed handler would put the message back through the retry delay (2 ms ±10 %), so wait it out.
         usleep(300_000);
         self::assertCount(1, $this->inbox->awaitMessages(1));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
         self::assertSame(0, $this->rows('failed'));
     }
 
@@ -95,7 +142,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $mailer = $this->smtpSwitch();
         $order = $this->place();
 
-        $this->consumeOutboxAndEvents();
+        $this->consumeOutboxAndNotifications();
 
         self::assertSame(1, $mailer->failedAttempts);
         self::assertSame(0, $this->inbox->count());
@@ -103,13 +150,13 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         self::assertSame(0, $this->rows('failed'), 'the first failure is a retry, not a failure of the message');
 
         $mailer->up = true;
-        $this->consume('events', 10);
+        $this->consume('notifications', 10);
 
         self::assertSame(1, $mailer->failedAttempts);
         self::assertCount(1, $this->inbox->awaitMessages(1));
         self::assertNotNull($this->confirmationSentAt($order->orderId));
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
     }
 
     public function testAfterTheRetriesAreSpentTheMessageIsInFailedAndTheOrderIsUnmarked(): void
@@ -117,15 +164,15 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $mailer = $this->smtpSwitch();
         $order = $this->place();
 
-        $this->consumeOutboxAndEvents();
-        // `events` retries ten times, 2 ms apart at first and growing threefold (1 s in production).
+        $this->consumeOutboxAndNotifications();
+        // `notifications` retries ten times, 2 ms apart at first and growing threefold (1 s in production).
         for ($retry = 1; $retry <= 10; ++$retry) {
-            $this->consume('events', 20);
+            $this->consume('notifications', 20);
         }
 
         self::assertSame(11, $mailer->failedAttempts);
         self::assertSame(1, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
         self::assertSame(0, $this->inbox->count());
         self::assertNull($this->confirmationSentAt($order->orderId));
         self::assertSame(
@@ -144,7 +191,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         // ends in 1 second.
         new DbalOrderNotifications($this->connection())->claim(OrderId::fromString($order->orderId), NotificationKind::Confirmation, $clock->now->modify('-5 minutes')->modify('+1 second'));
 
-        $this->consumeOutboxAndEvents();
+        $this->consumeOutboxAndNotifications();
 
         self::assertSame(0, $this->inbox->count(), 'the claim of the other handler holds the sending');
         self::assertNull($this->confirmationSentAt($order->orderId));
@@ -153,13 +200,13 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         // The message comes back one second after the end of the lease, 2 seconds after the first attempt.
         $clock->now = $clock->now->modify('+2 seconds');
         $start = microtime(true);
-        $this->consume('events', 15);
+        $this->consume('notifications', 15);
 
         self::assertGreaterThanOrEqual(1.5, microtime(true) - $start, 'the retry waited for the end of the lease');
         self::assertCount(1, $this->inbox->awaitMessages(1));
         self::assertEquals($clock->now, $this->confirmationSentAt($order->orderId));
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
     }
 
     /**
@@ -194,7 +241,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $result = $bus->dispatch(new PlaceOrder(CartReference::guest($cart), $this->inbox->recipient, 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', OrderingFixture::freeDeliveryMethod($db), 12_300, OrderingFixture::expectedOfCart($db, $cart), 'key-'.$cart))
             ->last(HandledStamp::class)?->getResult();
         self::assertInstanceOf(PlacedOrder::class, $result);
-        self::assertSame(1, $this->rows('outbox'));
+        self::assertSame(2, $this->rows('outbox'), 'OrderPlaced for `events` and for `notifications`');
 
         return $result->order;
     }
@@ -204,11 +251,11 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         return OrderingFixture::notificationSentAt($this->connection(), $orderId, 'confirmation');
     }
 
-    private function consumeOutboxAndEvents(): void
+    private function consumeOutboxAndNotifications(): void
     {
         self::assertNotNull(self::$kernel);
         $tester = new CommandTester((new Application(self::$kernel))->find('messenger:consume'));
-        $tester->execute(['receivers' => ['outbox', 'events'], '--limit' => 2, '--time-limit' => 10, '--sleep' => 0.05]);
+        $tester->execute(['receivers' => ['outbox', 'notifications'], '--limit' => 3, '--time-limit' => 10, '--sleep' => 0.05]);
         $tester->assertCommandIsSuccessful();
     }
 }

@@ -117,7 +117,7 @@ case "$1" in
             fi ;;
           *"logs job/demo-data-load"*) printf '%s\n' "${STUB_DATA_LOG:-2026-11-18T10:00:00.000000000Z seeding}" ;;
         esac ;;
-      *curlimages/curl*"/api/v1/sitemap/product-chunks"*)
+      *curlimages/curl*"/sitemap.xml"*)
         printf '%s' "${STUB_CHUNKS:-}"
         exit "${STUB_CHUNKS_STATUS:-0}" ;;
       *grafana/k6*)
@@ -300,7 +300,9 @@ def process_alive(pid):
 BOUNDARIES = [None, "1f000000-0000-4000-8000-000000000000", "3f000000-0000-4000-8000-000000000000",
               "5f000000-0000-4000-8000-000000000000", "7f000000-0000-4000-8000-000000000000", None]
 CHUNK_KEYS = [chunk_key(BOUNDARIES[i], BOUNDARIES[i + 1]) for i in range(len(BOUNDARIES) - 1)]
-CHUNKS_ANSWER = json.dumps({"chunks": [{"key": key} for key in CHUNK_KEYS]}, separators=(",", ":"))
+INDEX_HEAD = '<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <sitemap><loc>http://localhost/sitemaps/listing.xml</loc></sitemap>\n'
+# The index of the sitemap as the generator writes it (/sitemap.xml): the listing and the chunk files of the products.
+CHUNKS_ANSWER = INDEX_HEAD + "".join(f"  <sitemap><loc>http://localhost/sitemaps/products/{key}.xml</loc></sitemap>\n" for key in CHUNK_KEYS) + "</sitemapindex>\n"
 
 # The log of the Job as kubectl logs --timestamps prints it: the steps end with the [OK] line of SymfonyStyle, the parts of a
 # step one line per worker.
@@ -701,7 +703,7 @@ class LoadScript(unittest.TestCase):
         self.assertEqual([], self.update_calls())
 
     def test_the_chunks_that_cannot_be_read_end_with_2_and_the_cluster_is_deleted(self):
-        for env in ({"STUB_CHUNKS_STATUS": "22"}, {"STUB_CHUNKS": '{"chunks":[]}'}, {"STUB_CHUNKS": "<html>bad gateway</html>"}):
+        for env in ({"STUB_CHUNKS_STATUS": "22"}, {"STUB_CHUNKS": INDEX_HEAD + "</sitemapindex>\n"}, {"STUB_CHUNKS": "<html>bad gateway</html>"}):
             with self.subTest(env=env):
                 self.log.write_text("")
                 result = self.run_data(**env)

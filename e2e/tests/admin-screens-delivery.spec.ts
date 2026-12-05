@@ -200,7 +200,8 @@ test("the form shows a rule of the API at its field with the focus on it, and a 
     await expect(page).toHaveURL(`${urls.admin}/delivery/new`);
 
     // A text that is not an amount is shown at the field without a request.
-    await page.getByLabel("Nazwa", { exact: true }).fill(uniqueName());
+    const typedName = uniqueName();
+    await page.getByLabel("Nazwa", { exact: true }).fill(typedName);
     await page.getByLabel("Cena brutto (zł)").fill("dużo");
     await page.getByTestId("save").click();
     await expect(page.getByTestId("price-error")).toHaveText("Wpisz kwotę w złotych, np. 54,90.");
@@ -218,15 +219,16 @@ test("the form shows a rule of the API at its field with the focus on it, and a 
     await expect(page.getByLabel("Nazwa", { exact: true })).toHaveValue(SEED_STANDARD.toUpperCase());
     await expect(page).toHaveURL(`${urls.admin}/delivery/new`);
 
-    // „Anuluj” asks about the typed values; leaving adds nothing: no method of the test, and the demo method once (the
-    // text filter ignores the case).
+    // „Anuluj” asks about the typed values; leaving adds nothing: the demo method once (the text filter ignores the case),
+    // which also waits for the list, and no method with the name typed above. The methods of the other tests of this
+    // file stay in the list, switched off.
     await page.getByTestId("cancel").click();
     const dialog = page.getByRole("alertdialog", { name: "Masz niezapisane zmiany" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("button", { name: "Opuść bez zapisu" }).click();
     await expect(page.getByRole("heading", { level: 1, name: "Dostawa" })).toBeVisible();
-    await expect(page.getByTestId("delivery-row").filter({ hasText: OWN_PREFIX })).toHaveCount(0);
     await expect(page.getByTestId("delivery-row").filter({ hasText: SEED_STANDARD })).toHaveCount(1);
+    await expect(page.getByTestId("delivery-row").filter({ hasText: typedName })).toHaveCount(0);
   } finally {
     await page.close();
   }

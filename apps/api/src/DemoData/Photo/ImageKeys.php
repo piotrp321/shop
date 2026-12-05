@@ -8,7 +8,9 @@ use App\Catalog\Domain\Product\OriginalImageType;
 
 /**
  * The key of an original in the bucket, `originals/<sha256>.<extension>`, as FlysystemProductImageStorage writes it
- * (a contract test compares the two), so a file shared by many products is one object.
+ * (a contract test compares the two), so a file shared by many products is one object. The products step computes the keys
+ * without the files of the pool, from the sum and the extension of the name that the manifest holds (forFile); the step that
+ * stores the files accepts a file only under the very key that was computed (verified).
  */
 final class ImageKeys
 {
@@ -45,5 +47,28 @@ final class ImageKeys
         }
 
         return \sprintf('originals/%s.%s', hash('sha256', $contents), $type->value);
+    }
+
+    /**
+     * The key of a file known by its SHA-256 and its name: the extension of the name, in lower case, is the type.
+     */
+    public static function forFile(string $sha256, string $fileName): string
+    {
+        return \sprintf('originals/%s.%s', $sha256, strtolower(pathinfo($fileName, \PATHINFO_EXTENSION)));
+    }
+
+    /**
+     * The key the contents are stored under, when it is the one that was computed for the file before (forFile).
+     *
+     * @throws \RuntimeException when the contents would be stored under another key, which products already point away from
+     */
+    public static function verified(string $name, string $contents, string $expected): string
+    {
+        $key = self::forContents($contents);
+        if ($key !== $expected) {
+            throw new \RuntimeException(\sprintf('The photo "%s" would be stored under the key %s, not under %s, which the products point at.', $name, $key, $expected));
+        }
+
+        return $key;
     }
 }

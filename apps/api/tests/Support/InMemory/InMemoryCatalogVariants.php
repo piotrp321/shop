@@ -4,18 +4,18 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\InMemory;
 
-use App\Catalog\Application\Query\GetVariant;
+use App\Catalog\Application\Query\GetVariants;
 use App\Catalog\Application\Query\VariantInfo;
 use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 
 /**
- * A query bus that answers Catalog's GetVariant from a map of variant id => product id, and records the queries.
+ * A query bus that answers Catalog's GetVariants from a map of variant id => product id, and records the queries.
  */
 final class InMemoryCatalogVariants
 {
-    /** @var list<string> the variant ids asked for */
+    /** @var list<list<string>> the variant ids of every query */
     public array $asked = [];
 
     /**
@@ -28,11 +28,17 @@ final class InMemoryCatalogVariants
     public function queryBus(): MessageBus
     {
         return new MessageBus([new HandleMessageMiddleware(new HandlersLocator([
-            GetVariant::class => [function (GetVariant $query): ?VariantInfo {
-                $this->asked[] = $query->variantId;
-                $productId = $this->productOfVariant[$query->variantId] ?? null;
+            GetVariants::class => [function (GetVariants $query): array {
+                $this->asked[] = $query->variantIds;
+                $variants = [];
+                foreach ($query->variantIds as $variantId) {
+                    $productId = $this->productOfVariant[$variantId] ?? null;
+                    if (null !== $productId) {
+                        $variants[$variantId] = new VariantInfo($variantId, $productId, 'standard');
+                    }
+                }
 
-                return null === $productId ? null : new VariantInfo($query->variantId, $productId, 'standard');
+                return $variants;
             }],
         ]))], unwrapExceptions: true);
     }

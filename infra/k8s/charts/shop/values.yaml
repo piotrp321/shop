@@ -31,7 +31,7 @@ image:
 # multi-arch index of that tag (`docker buildx imagetools inspect <name:tag>`); `make check` compares the tags with
 # compose and requires the digests.
 # `kubectl` is the image of the initContainers of the jobs initialize, purge-caches and backfill that wait for the rollout of the
-# deployments they need (api, varnish, store, worker, worker-commands, worker-indexing), and of the one that reads the identifier of the cluster for the backup.
+# deployments they need (api, varnish, store, worker-relay, worker, worker-notifications, worker-commands, worker-indexing), and of the one that reads the identifier of the cluster for the backup.
 # `restic` and `rclone` are the tools of the backup.
 images:
   postgres: postgres:18.7@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
@@ -133,9 +133,9 @@ cartPurge:
   schedule: "0 * * * *"
   timeZone: Europe/Warsaw
 
-# The CronJob sitemap-cut (docs/features/admin-queries/spec.md, "Granice mapy strony"): every hour it cuts the chunks of the sitemap
-# of the products (bin/console catalog:sitemap:cut) and publishes the boundaries the endpoints read, so a version is at most an hour old.
-sitemapCut:
+# The CronJob sitemap-generate: every hour it writes the files of the sitemap to the bucket `sitemaps` of Garage and purges Varnish
+# (bin/console catalog:sitemap:generate), so the sitemap is at most an hour old.
+sitemapGenerate:
   schedule: "20 * * * *"
   timeZone: Europe/Warsaw
 
@@ -235,6 +235,13 @@ elasticsearch:
   # the index of the cluster with the next deployment (catalog:search-index:setup of the Job migrate), without a rebuild.
   refreshInterval: 1s
 
+api:
+  # API_PHP_MODE of the API (docs/features/api-runtime/spec.md, R7): worker (FrankenPHP keeps the kernel of Symfony between the
+  # requests of a thread) or classic (a kernel per request), the files apps/api/docker/frankenphp/php-<mode>.caddy of the image.
+  # classic switches the worker mode off with the same image; any other value stops the API at its start. The diagnostic API
+  # (api-profiler) is classic always: SPX profiles a whole script, which in the worker mode is hundreds of requests.
+  phpMode: worker
+
 # The rebuild of the search index on the queue (docs/features/async-indexing/spec.md): the batches and the finalization are
 # consumed by the Deployment worker-indexing.
 search:
@@ -242,13 +249,22 @@ search:
   # the option --batch-size of catalog:reindex overrides it for one run).
   indexBatchSize: 500
   # SEARCH_SLOTS of the API: searches of the store listings and of the panel product list at once in one pod (S of the thread
-  # invariant S + A + F + λ·t ≤ num_threads − Z, docs/features/overload-protection/spec.md, R1); one more is refused at once.
-  slots: 8
+  # invariant S + A + F + λ·t ≤ N − Z, N the 32 threads of the API, docs/features/overload-protection/spec.md, R1); one more is refused at once.
+  slots: 16
   # PANEL_QUERY_SLOTS of the API: queries of the order list and the customer list of the panel with a search phrase at once in one
   # pod (A of the same invariant, R4); one more is refused at once.
   panelQuerySlots: 2
 
 workers:
+  # The replicas of the Deployments worker-relay (the relay of the outbox to RabbitMQ), worker (the events of RabbitMQ) and
+  # worker-notifications (the emails of the orders); docs/features/async-indexing/spec.md, "Kolejki i workery". Each replica holds a
+  # connection to Postgres (the budget of the connections at postgres) and its requests count in the budget of the node.
+  relay:
+    replicas: 1
+  events:
+    replicas: 1
+  notifications:
+    replicas: 1
   indexing:
     # The replicas of worker-indexing, which write the batches of a rebuild in parallel (the demand on Postgres and Elasticsearch
     # grows with them: the measurement of the rebuild compares 1, 2 and 4). The finalization of a run is one message, so it is
@@ -272,15 +288,18 @@ reindex:
 # is shared_buffers plus the file cache that the limit leaves (the limit minus the processes, `maintenance_work_mem` and `autovacuum_work_mem`).
 # The values here are those of the profile ci (the pod has no limit, requests of 128Mi); prod and load set their own.
 # The memory of the pod is at least shared_buffers + 4 x maintenance_work_mem (the four COPY processes of the generator build indexes) +
-# autovacuum_max_workers (3) x autovacuum_work_mem + about 250 MB of the processes of the connections; /dev/shm (an emptyDir in memory, 1Gi)
+# autovacuum_max_workers (3) x autovacuum_work_mem + about 384 MB of the processes of the connections (2.5 MB x max_connections 150); /dev/shm (an emptyDir in memory, 1Gi)
 # comes on top while a parallel query uses it.
 #
-# The budget of the connections (max_connections 100, superuser_reserved_connections 3 of them): the API 16 (a persistent connection per
-# thread of an HTTP request, num_threads 16, kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md,
-# R5), the workers 2 (worker, worker-commands), the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1,
-# Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 50 of 100. While the API is rolled out the old and the new pod hold their
-# 16 each, 2 x 16, which fits in the margin of 50. Another replica or worker adds its connections here; the sum stays under max_connections
-# with the margin of a job that runs besides. test_the_threads_of_frankenphp_are_the_api_share_of_the_budget keeps the 16 and the Caddyfile equal.
+# The budget of the connections (max_connections 150 in infra/postgres/postgresql.conf, superuser_reserved_connections 3 of them): the API 32 (a
+# persistent connection per thread of an HTTP request, the 32 threads of the worker and classic modes of apps/api/docker/frankenphp/php-*.caddy,
+# kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 7 (worker-relay 1,
+# worker 1, worker-notifications 4, worker-commands 1), worker-indexing 8 (workers.indexing.maxReplicas of prod), the cron jobs 3, a reindex or
+# the generator 4, the backup 1, the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the superuser 3: 79 of 150. While
+# the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 111 of 150, the margin of 39 is a job that runs besides. Another
+# replica or worker adds its connections here; the sum with a rollout stays under max_connections. The processes of the connections
+# (about 2.5 MB each, 384 MB at max_connections) are in the memory of the pod below.
+# test_the_threads_of_frankenphp_are_the_api_share_of_the_budget keeps the 32 and the files of the modes equal.
 postgres:
   sharedBuffers: 128MB
   effectiveCacheSize: 512MB
@@ -310,6 +329,10 @@ imgproxy:
 
 # The malloc storage of Varnish (the image defaults to 100M); the pod has to hold it with the threads and the transient storage.
 varnish:
+  # The cache of the catalog reads of the API and of the files of the sitemap served from Garage. At 10 million products the sitemap is
+  # about 1000 chunk files of ~120 KB in gzip (10 000 addresses each), ~120 MB when every one of them is cached; they live 1 hour, and the
+  # whole is purged by the tag `sitemap` after each run of sitemap-generate. The limit of the container (resources.varnish) holds this size
+  # plus 64 MiB of overhead (tests/budget.py).
   size: 256M
 
 keycloak:
@@ -346,9 +369,12 @@ resources:
   api: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }
   # `apiProfiler` the diagnostic API, 0 replicas unless switched on; the CPU limit keeps a profiled request off the cores of the shop.
   apiProfiler: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: "1", memory: 1Gi } }
-  # The workers (docs/features/async-reliability/spec.md, W1): `worker` the events, `workerCommands` the commands,
-  # `workerIndexing` the batches of the rebuild of the search index and its finalization (one replica's resources).
+  # The workers (docs/features/async-reliability/spec.md, W1; docs/features/async-indexing/spec.md, D14): `workerRelay` the relay of
+  # the outbox, `worker` the events, `workerNotifications` the emails of the orders, `workerCommands` the commands, `workerIndexing`
+  # the batches of the rebuild of the search index and its finalization (the resources of one replica each).
+  workerRelay: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   worker: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 640Mi } }
+  workerNotifications: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerCommands: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 384Mi } }
   workerIndexing: { requests: { cpu: 100m, memory: 192Mi }, limits: { memory: 384Mi } }
   store: { requests: { cpu: 250m, memory: 256Mi }, limits: { memory: 1Gi } }

@@ -4,10 +4,13 @@ import { openMenuItem, panelMenu } from "../support/panel-menu";
 import { ensurePaidOrder, openOrderList, openPanelAs } from "../support/panel-orders";
 import { urls } from "../support/urls";
 
-/** The query of the next request of the panel for the list of orders. */
+/**
+ * The query of the next request of the panel for the list of orders, sent from the page of the list: the dashboard the
+ * login lands on asks for its recent orders too, and that request can still leave after the listener is set.
+ */
 function nextOrderListQuery(page: Page): Promise<URLSearchParams> {
   return page
-    .waitForRequest((request) => new URL(request.url()).pathname === "/api/v1/admin/orders")
+    .waitForRequest((request) => new URL(request.url()).pathname === "/api/v1/admin/orders" && new URL(request.frame().url()).pathname === "/orders")
     .then((request) => new URL(request.url()).searchParams);
 }
 

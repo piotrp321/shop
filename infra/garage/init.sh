@@ -1,10 +1,10 @@
 #!/bin/sh
-# Idempotent Garage bootstrap: node layout, S3 key import, buckets and permissions.
+# Idempotent Garage bootstrap: node layout, S3 key import, buckets, permissions and the public sitemap bucket.
 # Secrets come from the environment (.env.local).
 set -eu
 
 ADMIN_URL="http://garage:3903"
-BUCKETS="product-images product-images-test"
+BUCKETS="product-images product-images-test sitemaps sitemaps-test"
 
 # Wait for the admin API and read the node id.
 node_id=""
@@ -37,6 +37,9 @@ for bucket in $BUCKETS; do
     g bucket create "$bucket"
   fi
   g bucket allow --read --write --owner "$bucket" --key "$GARAGE_ACCESS_KEY_ID"
+  # The sitemaps are public: Varnish reads them through the web endpoint (port 3902). Only when the bucket is
+  # in the list: the backup Garage of the smoke test reuses this script with BUCKETS="restic".
+  case "$bucket" in sitemaps) g bucket website --allow "$bucket" ;; esac
 done
 
 echo "Garage ready"

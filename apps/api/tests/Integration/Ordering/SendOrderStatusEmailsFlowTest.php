@@ -34,7 +34,7 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The emails about the payment, the shipment, the cancellation and the return on real infrastructure (the
- * `test_messaging` kernel): the command that changes the order → outbox (Postgres) → RabbitMQ (`events`, vhost
+ * `test_messaging` kernel): the command that changes the order → outbox (Postgres) → RabbitMQ (`notifications`, vhost
  * `test`) → SendPaymentReceived, SendOrderShipped, SendOrderCancelled or SendReturnReceived → SMTP of Mailpit. Each test
  * reads Mailpit by an address of its own.
  */
@@ -62,10 +62,10 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $order = $this->place();
         $paid = $this->bus()->dispatch(new MarkOrderPaid($order->orderId, Uuid::v7()->toRfc4122(), 12_300, 'PLN', $this->clock->now))->last(HandledStamp::class)?->getResult();
         self::assertSame(MarkOrderPaidResult::Paid, $paid);
-        self::assertSame(2, $this->rows('outbox'), 'OrderPlaced and OrderPaid');
+        self::assertSame(4, $this->rows('outbox'), 'OrderPlaced and OrderPaid, each for `events` and for `notifications`');
         $version = $this->version($order->orderId);
 
-        $this->consumeOutboxAndEvents(4);
+        $this->consumeOutboxAndNotifications(6);
         $this->redeliver(new OrderPaid($order->orderId, $this->clock->now));
 
         $emails = $this->emails('Płatność przyjęta – zamówienie '.$order->number);
@@ -75,7 +75,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertNotNull(OrderingFixture::notificationSentAt($this->connection(), $order->orderId, 'payment_received'));
         self::assertSame($version, $this->version($order->orderId), 'sending the emails does not change the order');
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
     }
 
     public function testACancelledOrderGetsOneCancellationEmailAlsoWhenTheEventIsDeliveredTwice(): void
@@ -86,7 +86,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertSame('cancelled', $this->connection()->fetchOne('SELECT status FROM ordering_order WHERE id = ?', [$order->orderId]));
         $version = $this->version($order->orderId);
 
-        $this->consumeOutboxAndEvents(4);
+        $this->consumeOutboxAndNotifications(6);
         $this->redeliver(new OrderCancelled($order->orderId, 'payment_timeout', $this->clock->now));
 
         $emails = $this->emails('Zamówienie '.$order->number.' anulowane');
@@ -95,7 +95,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         self::assertNotNull(OrderingFixture::notificationSentAt($this->connection(), $order->orderId, 'cancelled'));
         self::assertSame($version, $this->version($order->orderId), 'sending the emails does not change the order');
         self::assertSame(0, $this->rows('failed'));
-        self::assertSame(0, $this->eventsInQueue());
+        self::assertSame(0, $this->inQueue('notifications'));
     }
 
     public function testAShippedOrderGetsOneEmailWithTheAddress(): void
@@ -103,7 +103,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $order = $this->placeAndPay();
         $this->changeStatus($order->orderId, StaffTransition::Ship, 2, 'Notatka magazynu');
 
-        $this->consumeOutboxAndEvents(6);
+        $this->consumeOutboxAndNotifications(9);
         $this->redeliver(new OrderShipped($order->orderId, $this->clock->now));
 
         $emails = $this->emails('Zamówienie '.$order->number.' wysłane', 3);
@@ -120,7 +120,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $this->connection()->executeStatement("UPDATE ordering_order SET delivery_tracking_url_template = 'https://tracking.example.com/{numer}' WHERE id = ?", [$order->orderId]);
         $this->changeStatus($order->orderId, StaffTransition::Ship, 2, null, 'JJD0002-4455');
 
-        $this->consumeOutboxAndEvents(6);
+        $this->consumeOutboxAndNotifications(9);
 
         $emails = $this->emails('Zamówienie '.$order->number.' wysłane', 3);
         self::assertCount(1, $emails);
@@ -135,7 +135,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $order = $this->placeAndPay();
         $this->changeStatus($order->orderId, StaffTransition::Ship, 2, null);
 
-        $this->consumeOutboxAndEvents(6);
+        $this->consumeOutboxAndNotifications(9);
 
         $emails = $this->emails('Zamówienie '.$order->number.' wysłane', 3);
         self::assertCount(1, $emails);
@@ -149,7 +149,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
     {
         $order = $this->placeAndPay();
         $this->changeStatus($order->orderId, StaffTransition::Ship, 2, null, 'AAA-1');
-        $this->consumeOutboxAndEvents(6);
+        $this->consumeOutboxAndNotifications(9);
         self::assertCount(1, $this->emails('Zamówienie '.$order->number.' wysłane', 3));
         $messages = $this->rows('outbox') + $this->eventsInQueue();
 
@@ -164,7 +164,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $order = $this->placeAndPay();
         $this->changeStatus($order->orderId, StaffTransition::Cancel, 2, 'Brak towaru');
 
-        $this->consumeOutboxAndEvents(6);
+        $this->consumeOutboxAndNotifications(9);
         $this->redeliver(new OrderCancelled($order->orderId, 'staff', $this->clock->now));
 
         $emails = $this->emails('Zamówienie '.$order->number.' anulowane', 3);
@@ -180,7 +180,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $this->changeStatus($order->orderId, StaffTransition::Ship, 2, null);
         $this->changeStatus($order->orderId, StaffTransition::Return, 3, 'Paczka wróciła');
 
-        $this->consumeOutboxAndEvents(8);
+        $this->consumeOutboxAndNotifications(12);
         $this->redeliver(new OrderReturned($order->orderId, $this->clock->now));
 
         $emails = $this->emails('Zamówienie '.$order->number.' wróciło do nas', 4);
@@ -209,8 +209,8 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
      */
     private function redeliver(object $event): void
     {
-        $this->transport('events')->send(new Envelope($event, [new BusNameStamp('event.bus')]));
-        $this->consume('events');
+        $this->transport('notifications')->send(new Envelope($event, [new BusNameStamp('event.bus')]));
+        $this->consume('notifications');
         // A failed handler would put the message back through the retry delay (2 ms ±10 %), so wait it out.
         usleep(300_000);
     }
@@ -247,11 +247,11 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         return $result->order;
     }
 
-    private function consumeOutboxAndEvents(int $messages): void
+    private function consumeOutboxAndNotifications(int $messages): void
     {
         self::assertNotNull(self::$kernel);
         $tester = new CommandTester((new Application(self::$kernel))->find('messenger:consume'));
-        $tester->execute(['receivers' => ['outbox', 'events'], '--limit' => $messages, '--time-limit' => 10, '--sleep' => 0.05]);
+        $tester->execute(['receivers' => ['outbox', 'notifications'], '--limit' => $messages, '--time-limit' => 10, '--sleep' => 0.05]);
         $tester->assertCommandIsSuccessful();
     }
 

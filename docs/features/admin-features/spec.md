@@ -351,8 +351,8 @@ Parametr `sort=<klucz>` z zamkniętą listą na endpoint; każdy klucz ma indeks
     z `next_batch` (inny albo przebieg zakończony: koniec bez zmian), pobiera identyfikatory 500 kolejnych produktów
     z indeksu wyszukiwania (zapytanie `term category_ancestor_ids = <kategoria>`, sort po `id`, `search_after` =
     `cursor`: dokumenty poddrzewa zawierają kategorię także przed zmianą, a koszt partii nie zależy od rozmiaru
-    katalogu, bez nowych indeksów SQL), przebudowuje ich dokumenty istniejącym `ProductIndexing` (wersja zewnętrzna ES
-    daje idempotencję), zapisuje `cursor` i `next_batch + 1` i wysyła wiadomość następnej partii; pusta partia ustawia
+    katalogu, bez nowych indeksów SQL), przebudowuje ich dokumenty istniejącym `ProductIndexing::reindexMany` (jeden odczyt produktów, jeden
+    odczyt ofert i jeden `_bulk` przez alias przebudowy i alias na partię; wersja zewnętrzna ES daje idempotencję), zapisuje `cursor` i `next_batch + 1` i wysyła wiadomość następnej partii; pusta partia ustawia
     `finished_at` i unieważnia `catalog` jeszcze raz. Druga kopia tej samej partii czeka na blokadę i po niej widzi
     nowy `next_batch`, więc nie przetwarza partii drugi raz ani nie wysyła drugiej wiadomości;
   - partia trwa sekundy, daleko poniżej `redeliver_timeout` (300 s); transport `jobs` ponawia 5 razy z rosnącym

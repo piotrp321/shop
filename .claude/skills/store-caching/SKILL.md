@@ -7,8 +7,8 @@ description: "Renderowanie i cache stron sklepu (Next.js): ISR strony produktu, 
 
 Zasady (tagi tylko z `src/catalog/isr-tags.ts`, cache ISR tylko w Redisie cache, HTML listingów w krótkim ISR bez tagów produktów, trasy mapy dynamiczne,
 kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi strony produktu i rewalidacja:
-`docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5) i
-`docs/features/isr-tag-limit/spec.md`. Tu są wzorce i pułapki.
+`docs/features/product-page/spec.md` („Strona `/p/[slug]`”, „Rewalidacja”, „Cache ISR”, P5). Tu są wzorce
+i pułapki.
 
 ## Gdzie jest cache
 
@@ -31,10 +31,9 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
 
 - Klient API (`createApiClient`) przyjmuje `tags`: trafiają do fetch jako `next: { tags }` przez `requestInitExt`
   openapi-fetch, bo biblioteka wywołuje fetch gotowym `Request` i zwykłe opcje `next` by się zgubiły.
-- Strona dziedziczy sumę tagów swoich odczytów. Odczyt szczegółów produktu ma `catalog` i kubełek nazwy
-  `product-slug-<slug>` (id nie jest jeszcze znane), oferta `catalog` i kubełek nazwy `product-<id>` (UUID małymi
-  literami). Rewalidacja tych nazw unieważnia HTML strony, także strony 404 sluga, który właśnie został opublikowany,
-  i wpisy innych produktów z tego samego kubełka (koszt świadomy: lista tagów ma stałą długość).
+- Strona dziedziczy sumę tagów swoich odczytów. Odczyt szczegółów produktu ma `catalog` i
+  `product-slug-<slug>` (id nie jest jeszcze znane), oferta `catalog` i `product-<id>` (UUID małymi literami).
+  Rewalidacja tych nazw unieważnia HTML strony, także strony 404 sluga, który właśnie został opublikowany.
 - `isProductSlug` z `src/catalog/load-product.ts` sprawdza slug na stronie produktu (slug spoza formatu daje 404 bez
   wywołania API) i jest importowana przez `app/api/revalidate/route.ts` do walidacji tagu `product-slug-<slug>`: zmiana
   formatu sluga w tej funkcji zmienia oba miejsca naraz.
@@ -78,8 +77,7 @@ kto woła rewalidację) są w `apps/store/CLAUDE.md`. Działanie cache ISR, tagi
   wejściu (P5).
 - Porównanie sekretu w stałym czasie (zasada: `apps/store/CLAUDE.md`, „Rewalidacja”) idzie przez skróty SHA-256 obu
   wartości i `timingSafeEqual` na buforach równej długości.
-- Nowy rodzaj tagu treści dotyka słownika tagów API, mapowania w `src/catalog/isr-tags.ts` (stała liczba nazw, jak
-  kubełki produktów) i walidacji treści w route handlerze.
+- Nowy rodzaj tagu treści dotyka słownika tagów API, typu w `src/catalog/isr-tags.ts` i walidacji treści w route handlerze.
 
 ## Błędy a cache
 

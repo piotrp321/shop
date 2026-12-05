@@ -17,7 +17,7 @@ entries left the caches: a listing stays 60 s in Varnish, a product page an hour
 seen in the report, never counted as cold. Listings: the home page, departments and their deep pages
 (2–200), leaves, phrases, filters (option, price, availability, sort) and deep pages, as store pages and as API calls;
 product pages as store pages and API calls. Reading the data touches only listings with perPage=48 (60 s in Varnish), the
-category tree and the sitemap (not cached), never a product page of the mix.
+category tree and the sitemap files of the store (/sitemap.xml and the chunk files), never a product page of the mix.
 
 run, single: every address once (cold), then at once again (warm). open: an open model, requests leave at a constant rate
 whatever the earlier ones do, each address used once; a request that left more than 100 ms late is a failure; the run stops
@@ -40,8 +40,10 @@ Exit codes: 0 done; 1 the run had failures (the samples are written); 2 wrong ar
 returning no data.
 """
 import argparse
+import gzip
 import json
 import random
+import re
 import statistics
 import subprocess
 import sys
@@ -74,6 +76,29 @@ def api_json(api, path, required=True):
         # A sampled listing that fails is a finding, not a reason to lose the whole list of addresses.
         print(f"baseline: skipped, GET {api}{path} failed: {error}", file=sys.stderr)
         return None
+
+
+def sitemap_text(base, path):
+    """The text of a file of the sitemap of the store (gzip XML, unpacked here when the answer says so)."""
+    request = urllib.request.Request(base + path, headers={"User-Agent": UA, "Accept-Encoding": "gzip"})
+    try:
+        with urllib.request.urlopen(request, timeout=60) as response:
+            body = response.read()
+            if response.headers.get("Content-Encoding") == "gzip":
+                body = gzip.decompress(body)
+            return body.decode("utf-8")
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as error:
+        fail(f"GET {base}{path} failed: {error}")
+
+
+def sitemap_chunks(base):
+    """The keys of the chunk files of the products, from the index /sitemap.xml."""
+    return re.findall(r"/sitemaps/products/([A-Za-z0-9_-]+)\.xml", sitemap_text(base, "/sitemap.xml"))
+
+
+def sitemap_slugs(base, key):
+    """The slugs of the products of a chunk file (/p/<slug> addresses)."""
+    return [urllib.parse.unquote(slug) for slug in re.findall(r"<loc>[^<]*/p/([^<]+)</loc>", sitemap_text(base, f"/sitemaps/products/{key}.xml"))]
 
 
 def nodes_of(tree, depth=1):
@@ -166,13 +191,13 @@ def build_urls(args):
     if made < args.listings:
         fail(f"only {made} different listings of {args.listings} after {attempts} tries; the data has too few categories or phrases")
 
-    chunks = [c["key"] for c in api_json(args.api, "/api/v1/sitemap/product-chunks")["chunks"]]
+    chunks = sitemap_chunks(args.store)
     if not chunks:
         fail("the sitemap has no product chunks")
     slugs = set()
     for key in rng.sample(chunks, min(len(chunks), max(1, args.products // 50))):
-        items = api_json(args.api, f"/api/v1/sitemap/products?chunk={urllib.parse.quote(key)}")["items"]
-        slugs.update(item["slug"] for item in rng.sample(items, min(len(items), 50)))
+        items = sitemap_slugs(args.store, key)
+        slugs.update(rng.sample(items, min(len(items), 50)))
     for slug in sorted(slugs)[: args.products]:
         add("product", f"/p/{urllib.parse.quote(slug)}", f"/api/v1/products/{urllib.parse.quote(slug)}")
 

@@ -62,6 +62,25 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(['tags' => ['product-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'product-slug-buty-puls']], json_decode($requests[1]['body'], true));
     }
 
+    /**
+     * The store takes at most 100 tags in one revalidation, so a longer list goes in parts of 100, each purged in
+     * Varnish before it is revalidated in the store.
+     */
+    public function testInvalidatingMoreThanAHundredTagsSendsThemInPartsOfAHundred(): void
+    {
+        $this->double = HttpDouble::start();
+        $tags = array_map(static fn (int $i): string => \sprintf('product-0192f0c4-7c1a-7c4e-9a6e-%012d', $i), range(1, 150));
+
+        $this->cache($this->double->url, $this->double->url)->invalidateTags($tags);
+
+        $requests = $this->double->requests();
+        self::assertSame(['varnish', 'store', 'varnish', 'store'], array_column($requests, 'side'));
+        self::assertSame(implode(' ', \array_slice($tags, 0, 100)), $requests[0]['headers']['xkey-purge']);
+        self::assertSame(['tags' => \array_slice($tags, 0, 100)], json_decode($requests[1]['body'], true));
+        self::assertSame(implode(' ', \array_slice($tags, 100)), $requests[2]['headers']['xkey-purge']);
+        self::assertSame(['tags' => \array_slice($tags, 100)], json_decode($requests[3]['body'], true));
+    }
+
     public function testAFailedPurgeOfTagsStopsTheRevalidation(): void
     {
         $double = $this->double = HttpDouble::start(['varnish' => ['statuses' => [500]]]);
@@ -103,6 +122,18 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(['varnish', 'store'], array_column($requests, 'side'));
         self::assertSame('catalog', $requests[0]['headers']['xkey-purge']);
         self::assertSame(['tags' => ['catalog']], json_decode($requests[1]['body'], true));
+    }
+
+    public function testTheSitemapIsPurgedInVarnishOnlyByItsTag(): void
+    {
+        $this->double = HttpDouble::start();
+        $cache = $this->cache($this->double->url, $this->double->url);
+
+        $cache->purgeSitemap();
+
+        $requests = $this->double->requests();
+        self::assertSame(['varnish'], array_column($requests, 'side'));
+        self::assertSame('sitemap', $requests[0]['headers']['xkey-purge']);
     }
 
     public function testAFailedPurgeIsAnExceptionAndStopsTheRevalidation(): void

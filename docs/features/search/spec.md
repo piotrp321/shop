@@ -259,14 +259,18 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   (handler deleguje do `ProductIndexing`; „brak produktu” kończy się `failed`: katalog nie ma usuwania, więc to
   niespójność, a nie powód do ponowienia). Produkt utworzony jako szkic ma od `ProductCreated` dokument `draft`, po
   publikacji dokument `published`.
-- `Pricing_Infrastructure`: `ReindexProductOnPriceChange` na `VariantPriceChanged` (transport `events`, niezależny od
-  konsumenta unieważniania z PRODUCT-PAGE) → `productId` z Catalog `GetVariant` → `ProductIndexing::reindex`. Wariant nieznany
-  Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) → ponowienie, trwały → `failed`.
-  `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak samo, ale `productId` jest
-  w zdarzeniu, bez `GetVariant`.
-- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo, ale tylko przy
-  przejściu z albo do `out_of_stock`: dokument niesie tylko to, czy wariant można kupić, więc przejście
-  `in_stock`↔`low_stock` potwierdza bez zapisu. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
+- `Pricing_Infrastructure`: `RefreshProductOnPriceChange` na `VariantPriceChanged` (transport `events`) to handler
+  wsadowy (do 100 zdarzeń, najstarsze czeka najwyżej ok. 1 s od pierwszej wiadomości wsadu, `BoundedWaitBatch`):
+  `productId` z Catalog `GetVariants` (jedno zapytanie na wsad), `ProductIndexing::reindexEach` (jeden `_bulk`
+  produktów bez powtórzeń; przy błędzie trwałym zapis po jednym, żeby wskazać zawodzące produkty), potem jedno
+  unieważnienie produktów wsadu w cache sklepu (PRODUCT-PAGE, `invalidateTags` częściami po 100 tagów). Unieważnienie
+  idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po nim. Wariant nieznany
+  Catalogowi albo „brak produktu”: zdarzenie obsłużone. Błąd przejściowy (ES, oferta) → ponowienie całego wsadu,
+  trwały → do `failed` tylko zdarzenia zawodzącego produktu. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak
+  samo, ale `productId` jest w zdarzeniu, bez `GetVariant`, a unieważnia osobny konsument.
+- `Inventory_Infrastructure`: `RefreshProductOnStockLevelChange` na `StockLevelChanged`, tak samo wsadowo, ale
+  reindeksuje tylko produkty z wariantem, który przeszedł z albo do `out_of_stock` (unieważnia wszystkie dotknięte): dokument niesie tylko to, czy wariant można kupić, więc przejście
+  `in_stock`↔`low_stock` tylko unieważnia cache. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
 - Zdarzenia ze źródła `seed` te handlery potwierdzają bez reindeksacji: `make seed` po seedach katalogu, cen, zamówień
   i stanów uruchamia `catalog:reindex` (synchronicznie), a dopiero potem `storefront:cache:purge-all`. Indeks jest pełny przed końcem
   `make seed`, a ok. 2 tys. zdarzeń seeda nie zajmuje workera.
@@ -574,10 +578,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   ustalonym.
 - Przebudowa indeksu na klastrze: `make -C infra/k8s reindex KUBE_DIR=<katalog>`, tylko po zgodzie użytkownika
   w rozmowie, która nazywa operację i host. Cel odmawia bez zmian, gdy w przestrzeni nazw działa Job (poza Jobami
-  CronJobów `rate-limit-check`, `queue-check` i `order-expiry`), gdy blokadę `demo-data-lock` trzyma `generate` albo
-  `open`, albo gdy nie da się odczytać indeksu aliasu `products`; wypisuje bieżący indeks (z jego shardami) i jeden shard nowego
-  i pyta o słowo `tak`. Po nim bierze blokadę `demo-data-lock` na czas przebiegu (`generate` i `open` wtedy
-  odmawiają), sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
+  CronJobów `rate-limit-check`, `queue-check` i `order-expiry`) albo gdy nie da się odczytać indeksu aliasu `products`;
+  wypisuje bieżący indeks (z jego shardami) i jeden shard nowego i pyta o słowo `tak`. Po nim
+  sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
   czeka na niego i sprawdza, że alias wskazuje nowy indeks o jednym shardzie. Sklep działa w trakcie

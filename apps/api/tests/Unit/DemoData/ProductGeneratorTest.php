@@ -112,6 +112,28 @@ final class ProductGeneratorTest extends TestCase
         self::assertEquals($alone, $afterAnother);
     }
 
+    public function testWithoutContentOnlyTheDescriptionAndTheParametersAreLeftOut(): void
+    {
+        $profiles = self::profiles();
+        $without = new ProductGenerator(self::dictionaries(), $profiles->namespace, self::anchor(), 2000, $profiles->partSize, withContent: false);
+
+        foreach ([0, 3] as $part) {
+            $full = iterator_to_array(self::generator()->part($part), false);
+            $light = iterator_to_array($without->part($part), false);
+
+            self::assertCount(\count($full), $light);
+            foreach ($full as $position => $spec) {
+                $values = get_object_vars($spec);
+                $others = get_object_vars($light[$position]);
+                self::assertSame('', $others['description']);
+                self::assertSame([], $others['parameters']);
+                self::assertNotSame('', $values['description']);
+                unset($values['description'], $values['parameters'], $others['description'], $others['parameters']);
+                self::assertEquals($values, $others, 'product '.$spec->index);
+            }
+        }
+    }
+
     public function testTheSameInputsGiveTheSameProducts(): void
     {
         self::assertEquals(

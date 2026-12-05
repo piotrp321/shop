@@ -29,6 +29,15 @@ interface VariantSource
     public function find(VariantId $id): ?array;
 
     /**
+     * find() for many variants in one read. A variant that does not exist is left out, the order is unspecified.
+     *
+     * @param list<VariantId> $ids
+     *
+     * @return list<array{id: string, productId: string, taxClass: string}>
+     */
+    public function findMany(array $ids): array;
+
+    /**
      * A product that does not exist is left out, the order of products is unspecified; the variants of a product
      * are in position order.
      *

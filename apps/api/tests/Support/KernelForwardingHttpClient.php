@@ -12,12 +12,12 @@ use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
 /**
- * The HTTP client of the calls between the shop and the payment simulator in the tests (spec: "Testy wywołań HTTP
- * dostawców"): a MockHttpClient that does not leave the process but hands every request, whatever its host, to
+ * The HTTP client of the webhooks and the payment page of the payment simulator in the tests (spec: "Testy wywołań
+ * HTTP symulatora"): a MockHttpClient that does not leave the process but hands every request, whatever its host, to
  * another instance of the `test` kernel and returns its response. The other instance has its own container and
  * EntityManager, so a `flush` or an error on the called side never touches the UnitOfWork of the caller; the
  * database is the same (the connection of DAMA, the transaction of the test), so what one side stores the other
- * reads. A test of a failing provider replaces the client with a MockHttpClient of constant responses.
+ * reads. A test of a failing delivery replaces the client with a MockHttpClient of constant responses.
  *
  * The request is built from the client's normalized options (the body is already a string, `auth_basic` and
  * `auth_bearer` are already in the headers; a form body also fills the request parameters, as PHP does). Redirects are followed by MockHttpClient as by any client.

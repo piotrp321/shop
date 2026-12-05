@@ -24,11 +24,10 @@ use Symfony\Component\Uid\Uuid;
 /**
  * Scenarios W4, W5 and W7 of the Payment specification ("Współbieżność") and the starts during a start at the
  * operator (ABUSE-LIMITS L7) on PostgreSQL: every participant is a process of its own dispatching StartPayment on
- * command.bus (ConcurrentCommands), all start at once; each calls the simulator through KernelForwardingHttpClient on
- * its own connection. In W7 the webhook of the earlier payment is a forked process of its own that holds its
- * transaction open until the start waits for its lock. The paused operator is a forked process that locks the table
- * of the simulator's sessions, so a start opening its session waits there in its transaction, as for an operator that
- * does not answer; it lets the start go when the test resumes it or after the time limit of a call to the operator.
+ * command.bus (ConcurrentCommands), all start at once; each calls the simulator in its process on its own connection.
+ * In W7 the webhook of the earlier payment is a forked process of its own that holds its transaction open until the
+ * start waits for its lock. The paused operator is a forked process that locks the table of the simulator's sessions,
+ * so a start opening its session waits there in its transaction, as for an operator that does not answer; it lets the start go when the test resumes it or after the time limit of a call to the operator.
  * Each scenario runs 5 rounds on a fresh order. The rows commit, so they are deleted after the test.
  */
 final class StartPaymentConcurrencyTest extends KernelTestCase
@@ -37,7 +36,7 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
 
     private const float WEBHOOK_TIMEOUT_SECONDS = 30.0;
 
-    /** The time limit of a call to the operator (ProviderHttp): a paused operator answers after it at the latest. */
+    /** How long the paused operator holds the simulator's sessions at most, as the time limit of a call over HTTP. */
     private const float OPERATOR_TIMEOUT_SECONDS = 5.0;
 
     /** The starts that run while another start of the order is at the operator. */
@@ -114,7 +113,13 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
         }
     }
 
-    public function testW5TwoStartsWithDifferentKeysGiveOnePendingPaymentAndOneInProgress(): void
+    /**
+     * W5: two starts with different keys never leave two pending payments. A start opens its session in the process in
+     * milliseconds, so the two starts do not always overlap: when they do, the second one is a 409 and writes nothing;
+     * when the second one comes after the first committed, it cancels the first payment and starts its own. That a start
+     * in flight always refuses the others at once is proven deterministically by the paused operator (L7 below).
+     */
+    public function testW5TwoStartsWithDifferentKeysGiveOnePendingPayment(): void
     {
         for ($round = 1; $round <= self::ROUNDS; ++$round) {
             [$orderId, $token] = $this->order();
@@ -125,8 +130,14 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
             ]);
 
             $message = 'W5 round '.$round.': '.self::messages($outcomes);
-            self::assertSame([PaymentInProgress::class => 1, Outcome::SUCCESS => 1], self::kinds($outcomes), $message);
             self::assertSame(1, $this->rowCount("SELECT COUNT(*) FROM payment_payment WHERE order_id = ? AND status = 'pending'", $orderId), $message.': one pending payment');
+            if ([Outcome::SUCCESS => 2] === self::kinds($outcomes)) {
+                self::assertSame(1, $this->rowCount("SELECT COUNT(*) FROM payment_payment WHERE order_id = ? AND status = 'cancelled'", $orderId), $message.': one after the other, the first payment cancelled');
+                self::assertSame(1, $this->rowCount("SELECT COUNT(*) FROM payment_simulator_transaction WHERE id::text IN (SELECT provider_payment_id FROM payment_payment WHERE order_id = ?) AND status = 'open'", $orderId), $message.': one open session at the simulator, the other cancelled');
+
+                continue;
+            }
+            self::assertSame([PaymentInProgress::class => 1, Outcome::SUCCESS => 1], self::kinds($outcomes), $message);
             self::assertSame(1, $this->rowCount('SELECT COUNT(*) FROM payment_payment WHERE order_id = ?', $orderId), $message.': the loser wrote nothing');
             $loser = PaymentInProgress::class === $outcomes[0]->kind ? $outcomes[0] : $outcomes[1];
             self::assertSame('Płatność za to zamówienie jest w toku. Spróbuj za chwilę.', $loser->message, $message);

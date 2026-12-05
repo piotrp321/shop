@@ -78,6 +78,23 @@ describe("GET /auth/callback", () => {
     expect(response.headers.get("location")).not.toMatch(/new-access|new-refresh|new-id/);
   });
 
+  it("keeps the name and the e-mail of the id_token in the session without asking the API", async () => {
+    const profile = { name: "Jan Kowalski", email: "jan.kowalski@example.com" };
+    exchangeCode.mockResolvedValue({ sub: "user-7", tokens: { ...tokens, profile } });
+    await callback("?code=abc&state=state-1", await startTransaction());
+
+    expect(setup.deps.fetchMe).not.toHaveBeenCalled();
+    expect([...setup.sessions.values()][0]).toMatchObject({ sub: "user-7", profile });
+  });
+
+  it("logs in without the name and the e-mail when the id_token has none", async () => {
+    const response = await callback("?code=abc&state=state-1", await startTransaction());
+
+    expect(cookieNamed(response, SESSION_COOKIE)).toBeDefined();
+    expect([...setup.sessions.values()][0]).not.toHaveProperty("profile");
+    expect(setup.deps.fetchMe).not.toHaveBeenCalled();
+  });
+
   it("exchanges the code with the checks from the transaction and the callback query", async () => {
     await callback("?code=abc&state=state-1&iss=x", await startTransaction());
 

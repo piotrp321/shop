@@ -1,7 +1,7 @@
-# PERF-7. Zapytania panelu i mapy strony
+# PERF-7. Zapytania panelu
 
 Epik programu wydajności ([`docs/features/performance-program/plan.md`](../performance-program/plan.md), PERF-7).
-Cel: listy, wyszukiwanie i filtry panelu oraz granice mapy strony spełniają W7 i nie pogarszają sklepu przy 10 mln
+Cel: listy, wyszukiwanie i filtry panelu spełniają W7 i nie pogarszają sklepu przy 10 mln
 produktów, 1 mln klientów i 5 mln zamówień (profil `server`). Rodzaj: lista produktów panelu ze wspólnego indeksu
 wyszukiwania (niżej) oraz zapytania i indeksy PostgreSQL. Zakres funkcji i semantyka wyszukiwania bez zmian, bez nowych
 usług, bez cache'u nad wolnym zapytaniem. Kolejność
@@ -24,7 +24,6 @@ powtarza tych pomiarów, tylko je wskazuje. Liczby oznaczone [SZACUNEK] to ekstr
 | produkty: fraza 2-znakowa „qx”, fraza z samej interpunkcji `#!#` (#10–#12) | 0,3–1,5 s, licznik do 0,85 s | 4–15 s [SZACUNEK] | pg_trgm nie wyciąga trygramu: GIN zwraca 617 tys. kandydatów albo pełne przejście |
 | zamówienia i klienci: fraza `#!#` (#23, #24, #28) | 0,33–0,41 s i 40–52 ms | ok. 2 s przy 5 mln zamówień, ok. 0,5 s przy 1 mln klientów [SZACUNEK] | jak wyżej: fragment ma 3 znaki, ale pg_trgm nie wyciąga z niego trygramu |
 | kody rabatowe: aktywne użycia na wiersz (A4) | 15,6 ms ciepło, 176 ms zimno | ok. 80 ms ciepło, ok. 1 s zimno [SZACUNEK] | `count(*)` bez limitu na wiersz strony |
-| granice porcji mapy strony (#33, K6) | 0,55–1,3 s | 10,2 s (zmierzone) | `row_number()` po całym kluczu głównym, liczone poza żądaniem i publikowane w `catalog_sitemap_cut` |
 | front panelu (A3) | `useCursorPager` ignoruje spóźnione odpowiedzi, ale ich nie przerywa | – | brak `AbortController` w panelu |
 
 Indeksy `catalog_product` dziś: `(name, id)`, `(updated_at, id)`, te same dwa częściowe dla szkiców, częściowy
@@ -88,7 +87,6 @@ a spełnienie wymagań rozstrzyga pomiar na `server`, nie klasa.
 | P2 | Każdy przypadek macierzy w maksimum W7 na `server`; przypadki z audytu (#10–#16, #23, #24, #28, „termos”) obowiązkowo | maksimum z 20 powtórzeń zimnych i ciepłych, z licznikiem pierwszej strony |
 | P3 | Koszt każdego przypadku zgodny z jego klasą | `EXPLAIN (ANALYZE, BUFFERS)` na `small`, `medium` i `server`: przypadki z klasą ograniczoną konstrukcją nie rosną z wolumenem; pozostałe rosną najwyżej proporcjonalnie do nazwanej zmiennej (trafienia, rozmiar kategorii, lista pozycji), której wartość raport podaje |
 | P4 | Praca panelu nie pogarsza sklepu | niżej, „Wpływ na sklep” |
-| P5 | Mapa strony: twardy limit, kompletność, poprawność przy nieaktualnych statystykach i zmianach danych | niżej, „Granice mapy strony”, gwarancje G1–G3; czas zimnego obliczenia granic na `server` w raporcie |
 | P6 | Panel przerywa żądanie listy, które zastąpiło nowsze, i żądania odmontowanego widoku | test jednostkowy pagera: sygnał poprzedniego żądania jest przerwany, przerwanie nie daje komunikatu błędu |
 | P7 | Wyniki bez zmian: te same wiersze, kolejność, kursory i liczniki co przed zmianą, także dla zamówień i klientów | test równoważności z zapytaniem referencyjnym (obecny SQL) |
 | P8 | Koszt zapisu nowych indeksów i struktur jest zmierzony i zaakceptowany | WAL i czas na zapis produktu, cykl zamówienia (złożenie, płatność, zmiana statusu) i zapis klienta, przed i po; W6 i W11 z nowymi indeksami |
@@ -98,7 +96,7 @@ właściciela 2026-11-30): P1, P2 i P4 nominalne spełnione; P4 przeciążeniowe
 PostgreSQL należy do PERF-3 (`docs/features/overload-protection/spec.md`, K8, K9); P3 niezmierzone na `server`
 (PERF-3, K9); P8 niezmierzone (PERF-8); worf.pl niezmierzony (PERF-9).
 
-**Akceptacja tylko na `server`.** P1, P2, P4 i czas z P5 uznajemy za spełnione wyłącznie na podstawie pomiaru na
+**Akceptacja tylko na `server`.** P1, P2 i P4 uznajemy za spełnione wyłącznie na podstawie pomiaru na
 skali `server` (10 mln produktów, 1 mln klientów, 5 mln zamówień): na worf.pl za osobną zgodą właściciela albo
 lokalnie na wspólnym profilu `server` programu PERF (D9). `small` i `medium` służą do wyboru wariantu i porównań przed
 i po; ich wynik nie jest akceptacją. Bez pomiaru na `server` raport oznacza te wymagania jako niepotwierdzone, a plan
@@ -287,46 +285,6 @@ z P8 jest akceptowalny; jeśli żaden, decyzja właściciela z liczbami obu wari
 fraz (zmienia funkcję), rozszerzenie `pg_bigm` (nowa zależność i własny obraz Postgresa), przejście `placed_at`
 z budżetem (fragmenty bez trygramu mają zwykle mało trafień, więc i tak czyta całą tabelę).
 
-### Granice mapy strony
-
-Granice porcji liczy M0 poza ścieżką żądania i publikuje je jako jedną wersję; endpointy mapy strony tylko je czytają.
-
-- **Obliczenie (M0):** jedno zapytanie `row_number()` po kluczu głównym `catalog_product` (identyfikatory na pozycjach
-  N + 1, 2N + 1, …). Jedno zapytanie widzi jeden stan danych, więc nie potrzebuje transakcji `REPEATABLE READ`.
-  Uruchamia je komenda `catalog:sitemap:cut`: w Jobie wdrożenia przed startem nowej wersji API (po migracjach), co
-  godzinę w CronJobie, na końcu generatora danych demo i seeda, oraz w workerze po wiadomości o przepełnieniu porcji
-  (G3).
-- **Publikacja:** wynik trafia do tabeli `catalog_sitemap_cut` jednym zapisem (granice, rozmiar porcji, liczba
-  produktów, chwila cięcia), więc czytający widzi poprzednią albo nową wersję, nigdy część. Błąd obliczenia albo zapisu
-  zostawia poprzednią wersję bez zmian.
-- **Równoległość:** komenda bierze blokadę doradczą PostgreSQL na czas obliczenia i zapisu; druga, która jej nie
-  dostanie, kończy się bez obliczenia (kod 0, komunikat), więc w danej chwili liczy jedna instancja.
-- **Odczyt:** lista porcji czyta opublikowaną wersję dla rozmiaru porcji z konfiguracji. Bez opublikowanej wersji
-  (pierwsze wdrożenie przed Jobem, ręcznie wyczyszczona tabela) endpoint `product-chunks` odpowiada 503 z `Retry-After`
-  i wysyła wiadomość o cięciu; to zachowanie awaryjne, normalne wdrożenie ma granice przed startem API.
-
-Gwarancje, niezależne od statystyk:
-
-- **G1, twardy limit:** odpowiedź porcji nigdy nie ma więcej niż `app.sitemap.row_limit` (50 000) produktów
-  (`LIMIT` w `DbalSitemapProductSource::publishedInRange`).
-- **G2, kompletność w chwili cięcia:** granice dzielą całą przestrzeń kluczy (pierwsza porcja bez początku, ostatnia
-  bez końca), więc każdy produkt należy do dokładnie jednej porcji, także produkt dodany po cięciu; każda porcja ma
-  w chwili cięcia dokładnie N produktów (ostatnia najwyżej N), bo cięcie jest jednym zapytaniem na jednym stanie danych.
-  Granice są ściśle rosnące; granicą może być identyfikator produktu usuniętego później (przedziały są po wartościach).
-  Test: równoległe wstawienia i usunięcia w trakcie cięcia, potem każdy produkt ze stanu cięcia w dokładnie jednej
-  porcji i każda porcja do `row_limit`.
-- **G3, zmiany po cięciu:** porcja opublikowanej wersji (`from` i `to` to kolejne granice tej wersji albo otwarte końce),
-  która urosła ponad `row_limit`, jest obcinana z ostrzeżeniem w logu i wysyła wiadomość o cięciu; do publikacji nowej
-  wersji endpointy czytają poprzednią. Klucz ręczny albo ze starszego cięcia wiadomości nie wysyła. Test: przepełnienie
-  po dodaniu produktów do jednej porcji, przetworzenie wiadomości, potem pełna mapa bez braków.
-- **Aktualność:** wersja ma najwyżej godzinę przy działającym CronJobie; starsza wersja jest dalej poprawna według G1
-  i G2 (zmienia się tylko rozmiar porcji), a przepełnienie obsługuje G3.
-
-Zmierzone na `server` (10 mln produktów, raport `docs/reports/admin-queries-server-2026-11-28*`): M0 10,2 s przy
-mapie widoczności tabeli 75% (stan po generatorze), 3,1 s po `VACUUM`; keyset (M1) 85–118 s i 1,3 s w tych samych
-stanach, więc w zwykłym stanie tabeli M1 jest wolniejszy i odpada. Odczyt opublikowanych granic przez endpoint jest
-odczytem jednego wiersza. Kontrakt API (`product-chunks`, `products`) bez zmian poza 503 w zachowaniu awaryjnym.
-
 ### Front panelu
 
 `useCursorPager` tworzy `AbortController` dla każdego żądania i przerywa poprzednie przy nowym zapytaniu, zmianie
@@ -341,7 +299,7 @@ i `statement_timeout` z PERF-1.
 Panel i sklep obsługuje to samo wdrożenie `api` i ta sama baza. Pomiar: W1 i W5 przy obciążeniu nominalnym (model
 otwarty, metodologia programu), trzy przebiegi każdego wariantu tła, zawsze przez rzeczywiste API. Dwa osobne testy:
 
-- **P4 nominalne:** bez panelu i z mieszanką W7 panelu w tempie nominalnym (5/s, D4) z cięciem granic mapy strony.
+- **P4 nominalne:** bez panelu i z mieszanką W7 panelu w tempie nominalnym (5/s, D4).
   To jest reprezentatywna praca panelu. Warianty rozwiązania porównujemy przy tym samym zadanym obciążeniu.
 - **P4 przeciążeniowe:** jak nominalne plus 8 wątków najgorszych przypadków macierzy bez przerwy (test saturacji,
   setki zapytań na sekundę). Kryteria te same. Izolację zasobów, która je spełnia (limit współbieżności tras panelu
@@ -365,9 +323,8 @@ Podjęte przez właściciela:
 | ID | Decyzja |
 |---|---|
 | D2 | Semantyka wyszukiwania zamówień i klientów bez zmian; wariant według kosztu (Z0, Z1). |
-| D3 | Histogram dopuszczalny wyłącznie jako optymalizacja; gwarancje G1–G3 obowiązują w każdym wariancie. |
 | D4 | Tempo mieszanki panelu do W7: 5 żądań na sekundę. |
-| D5 | Warianty po zadaniu 1: Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`), granice mapy strony M0 liczone poza żądaniem i publikowane atomowo (zmierzone na `server`: M1 wolniejszy od M0 przy zwykłym stanie tabeli; decyzja właściciela 2026-11-28). |
+| D5 | Warianty po zadaniu 1: Z0 (Z1, jeśli Z0 nie spełni P2 albo P4 na profilu `server`). |
 | D6 | Bez wyjątków od W7 i bez ograniczania funkcjonalności, dokładności wyszukiwania, sortowania, paginacji ani liczników. |
 | D7 | Kryterium P4 z progiem szumu: największa z wartości 2 × rozrzut bez panelu, 10% mediany bez panelu, 5 ms (p50) albo 10 ms (p95, p99). |
 | D8 | Koszt zapisu (P8) zaakceptowany warunkowo: zadanie 7 mierzy wpływ nowych indeksów na W20, przepustowość zapisów produktów i zasoby (rozmiar, pamięć, WAL, odczyty dysku). |
@@ -419,12 +376,9 @@ Przypadki, których żaden wariant nie spełnia, wracają do właściciela z lic
 4. P1, P2: wynik na `server` (worf.pl za osobną zgodą właściciela, tylko żądaniami GET, albo lokalny `server`);
    `medium` przed i po jako porównanie. Bez pomiaru na `server` wymagania są niepotwierdzone (R5).
 5. P4: tabela z sekcji „Wpływ na sklep” na `server`, trzy przebiegi każdego wariantu tła, z rozrzutem.
-6. P5: testy G1–G3 (porcja do `row_limit` także przy błędnych statystykach, każdy produkt w dokładnie jednej
-   porcji, także przy równoległych wstawieniach i usunięciach w trakcie cięcia, przepełnienie porcji opublikowanej
-   wersji wysyła wiadomość o cięciu i po jej przetworzeniu mapa jest pełna); czas zimnego obliczenia granic na `server`.
-7. P6: test pagera (przerwanie poprzedniego żądania, brak błędu po przerwaniu, przerwanie przy odmontowaniu) dla
+6. P6: test pagera (przerwanie poprzedniego żądania, brak błędu po przerwaniu, przerwanie przy odmontowaniu) dla
    wszystkich list używających `useCursorPager`.
-8. P8: WAL i czas zapisu przed i po dla każdego nowego indeksu albo struktury; W6 i W11 z nowymi indeksami, jeśli
+7. P8: WAL i czas zapisu przed i po dla każdego nowego indeksu albo struktury; W6 i W11 z nowymi indeksami, jeśli
    dotyczą zamówień.
 9. `make check` i testy `apps/api` i `apps/admin` przechodzą; dokumentacja opisuje stan po zmianie
     (`docs/features/seo/spec.md`, jeśli wybrano M2).

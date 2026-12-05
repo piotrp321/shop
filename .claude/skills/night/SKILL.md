@@ -61,7 +61,7 @@ commit synchronizacji jest tylko na `develop`):
   hotfixy i PR-y z wnętrza epików), opisy przez bramkę (`github_trust.py prs --state merged --limit 500 --json
   number,title,body`, bez `--base`, bo PR-y epików mają bazę `epic/*`; numer, którego nie ma w wyniku, wstrzymuje
   wdrożenie) i zmienione specyfikacje; wzmianka o kroku wdrożenia, kolejności, `reindex`, `restore`, `reinitialize`,
-  `indexing-scale`, `generate`, `open`, `bootstrap`, `create-admin` albo innej operacji na serwerze wstrzymuje wdrożenie;
+  `indexing-scale`, `generate`, `open`, `close`, `bootstrap`, `create-admin` albo innej operacji na serwerze wstrzymuje wdrożenie;
 - `make -C infra/k8s status HOST=… SSH_OPTS=…` pokazuje niezdrowy klaster albo niezsynchronizowane aplikacje Argo CD;
 - `gh run list --workflow deploy.yml --branch main --status in_progress` albo `--status waiting` nie jest puste.
 

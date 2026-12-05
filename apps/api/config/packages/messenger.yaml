@@ -67,6 +67,23 @@ framework:
                     delay: 1000
                     multiplier: 3
                     max_delay: 300000
+            # The emails of the orders, consumed by worker-notifications: the events of an order (routing below) are
+            # stored in the outbox once more with this target, so a backlog in `events` (the refresh of products, the
+            # purges) never delays an email (docs/features/async-indexing/spec.md, D14). The email subscribers take the
+            # copy in `events` too and NotificationSender sends once, so an event that reached only `events` still
+            # sends its email. An exchange and a queue of its own; a retry goes back to this queue only, with the
+            # retries of `events`.
+            notifications:
+                outbox: outbox
+                dsn: 'amqp://%env(urlencode:RABBITMQ_USER)%:%env(urlencode:RABBITMQ_DEFAULT_PASS)%@%env(RABBITMQ_HOST)%:5672/%env(urlencode:RABBITMQ_VHOST)%/notifications'
+                serializer: messenger.transport.symfony_serializer
+                options:
+                    confirm_timeout: 5
+                retry_strategy:
+                    max_retries: 10
+                    delay: 1000
+                    multiplier: 3
+                    max_delay: 300000
             # Delayed commands (DelayStamp sets available_at): ExpireUnpaidOrder, written in the transaction of the
             # placement on the same connection, waits in the table through any restart or outage of the worker. A row
             # taken by a worker that died before the ack is retaken after redeliver_timeout, as in `outbox`.
@@ -110,8 +127,6 @@ framework:
             # before the ack is retaken after redeliver_timeout; a batch takes seconds. Retried like `scheduled` (1, 3, 9,
             # 27, 81 s), then `failed` with the error in the log (the run stays unfinished; catalog:reindex repairs the
             # index).
-            # The cut of the sitemap chunks (CutSitemap) is here too: the endpoints of the sitemap send it when no cut is published or
-            # a chunk of the published one has outgrown the row limit, and SitemapCutter takes an advisory lock, so one cut runs at a time.
             jobs:
                 dsn: 'doctrine://default?queue_name=jobs&auto_setup=false&redeliver_timeout=300'
                 options:
@@ -164,11 +179,16 @@ framework:
 
         routing:
             App\Shared\Domain\Event\DomainEvent: events
+            # The events with an email (EventSubscriberTransportTest keeps this list equal to the email subscribers).
+            App\Ordering\Domain\OrderPlaced: notifications
+            App\Ordering\Domain\OrderPaid: notifications
+            App\Ordering\Domain\OrderShipped: notifications
+            App\Ordering\Domain\OrderCancelled: notifications
+            App\Ordering\Domain\OrderReturned: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
             App\PaymentSimulator\DeliverSimulatedWebhook: payment_simulator
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions
             App\Pricing\Application\Command\RefreshPromotionProducts: promotions
             App\Catalog\Application\Command\ReindexCategoryBatch: jobs
-            App\Catalog\Application\Command\CutSitemap: jobs
             App\Shared\Infrastructure\Indexing\IndexDocuments: indexing
             App\Catalog\Application\Command\FinalizeSearchRebuild: indexing_finalize

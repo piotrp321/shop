@@ -160,7 +160,7 @@ final class OrderGenerator
             $context->profile->customers,
             $context->profile->staff,
             $context->partSize,
-            new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize),
+            new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize, withContent: false),
             $people,
             new DiscountCodePlan($context->namespace, $context->anchor),
         );

@@ -43,9 +43,10 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `closed-rule`, `reindex`, `create-admin`, `bootstrap`),
-  uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate` i `open`) profil
-  danych. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
+  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `reindex`, `create-admin`, `bootstrap`),
+  uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate`) profil danych.
+  `open` i `close` (otwierają i zamykają sklep, nie ruszając danych) uruchamia po zwykłym poleceniu użytkownika
+  w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
@@ -180,8 +181,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   repo albo `infra/k8s` uruchamia część CI, a `make -C infra/k8s check` biegnie w CI tylko przy zmianie w
   `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
   w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy generatora danych demo (`demo-data.yml`) biegną tylko
-  na żądanie (wdrożenie ich nie uruchamia), standardowe CI ma ich smoke, a `make -C infra/k8s generate` wymaga ich
-  zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie) (`deploy.yml`). Push na `main`, którego
+  na żądanie (wdrożenie ich nie uruchamia), a standardowe CI ma ich smoke. Push na `main`, którego
   drzewo ma potwierdzenie pełnego CI (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie
   wymaga tego potwierdzenia dla wdrażanej rewizji; rewizję bez niego odblokowuje tylko pełny przebieg
   `gh workflow run ci.yml --ref main`. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie

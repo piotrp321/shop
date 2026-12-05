@@ -29,10 +29,16 @@ postgres:
   sharedBuffers: 1GB
   effectiveCacheSize: 4GB
 
-# Two replicas of store (the catalog): one that is busy or restarted is not every page of the catalog; they share the ISR cache in the
-# cache Redis (docs/features/product-page/spec.md, "Cache ISR"). The same as prod (tests/test_load_profile.py).
+# Four replicas of store (the catalog): a replica renders on one event loop, so two saturate at 1.25 of the required load while the
+# node still has cores (the local 8 vCPU measurement of 2026-12-04: p95 1.7 s with two, 54 ms with four, the same CPU in total); one that
+# is busy or restarted is not every page of the catalog. They share the ISR cache in the cache Redis (docs/features/product-page/spec.md,
+# "Cache ISR"). The same as prod (tests/test_load_profile.py).
 store:
-  replicas: 2
+  replicas: 4
+
+workers:
+  notifications:
+    replicas: 4
 
 # The resources of prod (requests and limits), copied: a profile cannot include another one (tests/test_load_profile.py compares them).
 resources:
@@ -47,10 +53,16 @@ resources:
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
   keycloak: { requests: { cpu: 100m, memory: 1792Mi }, limits: { memory: 1792Mi } }
   mailpit: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 256Mi } }
-  # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it; the limit stays 2 GiB, below the 16 x 256M
-  # of memory_limit that the threads could take.
+  # 511 MiB at 16 of the heaviest requests at once (the report, 10.2): the request holds it. The API has 32 threads now and that load has not
+  # been measured at them (an estimate is about 1 GiB: 87 MiB idle plus about 26 MiB for each of the heaviest requests); the request stays,
+  # because the node budget below does not leave room for more during a deployment (api and api (surge) are both counted), and the limit
+  # stays 2 GiB, below the 32 x 256M of memory_limit that the threads could take.
   api: { requests: { cpu: 750m, memory: 512Mi }, limits: { memory: 2Gi } }
-  worker: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 640Mi } }
+  # The three RabbitMQ workers share the CPU weight of the one worker they were split from (outbox events), so the node budget
+  # stays: the relay only forwards rows and the order emails are rare.
+  workerRelay: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
+  worker: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 640Mi } }
+  workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products on the server
   # (2026-11-29, four replicas); the request is the 192 MB at which the PHP process ends after a message, the limit that of
@@ -60,11 +72,13 @@ resources:
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
-  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load. store-checkout also
+  # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load with
+  # two replicas; with four, about 0.42 each at the required load and 220-310 MiB of working set at 1.5 of it (local, 2026-12-04, no
+  # cache in its memory: cacheMaxMemorySize 0). store-checkout also
   # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
   # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6. Its request is the most the deployment wave of the
   # budget leaves, taken from Keycloak and imgproxy (both below 0.05 of a core).
-  store: { requests: { cpu: 500m, memory: 768Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
+  store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.

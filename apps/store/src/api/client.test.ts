@@ -61,11 +61,11 @@ describe("loadSiteSwitches", () => {
   const DEFAULTS = { demoNotice: false, customerAccounts: true, sentry: null };
   const sentry = { dsn: "https://public@o1.ingest.de.sentry.io/2", environment: "demo", release: "abc123" };
 
-  it("asks the store's own /api/site, same origin and uncached", async () => {
+  it("asks the store's own /api/site, same origin, and lets the browser keep the answer", async () => {
     const fetch = stubFetch(async () => Response.json({ demoNotice: true, customerAccounts: false, sentry: null }));
 
     expect(await loadSiteSwitches()).toEqual({ demoNotice: true, customerAccounts: false, sentry: null });
-    expect(fetch).toHaveBeenCalledWith("/api/site", { credentials: "same-origin", cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/site", { credentials: "same-origin" });
   });
 
   it("gives the defaults for an error status", async () => {
@@ -632,15 +632,14 @@ describe("getPaymentStatus", () => {
 describe("createApiClient cache tags", () => {
   it("passes the tags to fetch as next.tags, so the page that reads the data is tagged", async () => {
     const fetch = vi.fn(async () => Response.json([]));
-    const bucket = nextCacheTagOf("product-slug-x");
-    const client = createApiClient({ baseUrl: "http://api.test", fetch, tags: [CATALOG_TAG, bucket] });
+    const client = createApiClient({ baseUrl: "http://api.test", fetch, tags: [CATALOG_TAG, nextCacheTagOf("product-slug-x")] });
 
     await client.GET("/api/v1/categories");
 
     expect(fetch).toHaveBeenCalledTimes(1);
     const calls = fetch.mock.calls as unknown as [Request, { next?: { tags?: string[] } }][];
     expect(calls[0][0].url).toBe("http://api.test/api/v1/categories");
-    expect(calls[0][1]).toEqual({ next: { tags: ["catalog", "product-bucket-72c4"] } });
+    expect(calls[0][1]).toEqual({ next: { tags: ["catalog", "product-slug-x"] } });
   });
 
   it("adds the time limit of the data cache to next when it is given", async () => {
@@ -651,8 +650,7 @@ describe("createApiClient cache tags", () => {
   });
 
   // A test of the types, checked by `tsc --noEmit` in `make check`: `tags` takes only the tags of `isr-tags.ts`, so a
-  // read cannot carry a name built anywhere else (a tag with the id of an entity would grow the list of revalidated
-  // tags of Next.js without a bound). A cast (`as`) is the one way around it that a type cannot stop.
+  // read cannot carry a name the API never revalidates. A cast (`as`) is the one way around it that a type cannot stop.
   it("takes only the tags of isr-tags.ts", () => {
     const id = "0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60";
     const names: string[] = ["catalog"];
@@ -664,8 +662,6 @@ describe("createApiClient cache tags", () => {
     createApiClient({ baseUrl: "http://api.test", tags: [`product-${id}`] });
     // @ts-expect-error a list of plain strings
     createApiClient({ baseUrl: "http://api.test", tags: names });
-    // @ts-expect-error a bucket name written by hand
-    createApiClient({ baseUrl: "http://api.test", tags: ["product-bucket-72c4"] });
   });
 
   it("leaves fetch alone without tags", async () => {

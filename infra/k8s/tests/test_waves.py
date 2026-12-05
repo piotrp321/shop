@@ -5,7 +5,8 @@ from support import WORKLOADS, by_logical, docs, logical, of_kind, wave, waits_f
 EXPECTED_WAVES = {
     "postgres": -1, "elasticsearch": -1, "rabbitmq": -1, "redis": -1, "redis-cache": -1, "garage": -1, "keycloak": -1, "mailpit": -1,
     "garage-init": 0, "migrate": 0, "keycloak-config": 0,
-    "api": 1, "api-profiler": 1, "worker": 1, "worker-commands": 1, "worker-indexing": 1, "store": 1, "store-checkout": 1, "admin": 1, "imgproxy": 1, "varnish": 1,
+    "api": 1, "api-profiler": 1, "worker-relay": 1, "worker": 1, "worker-notifications": 1, "worker-commands": 1, "worker-indexing": 1,
+    "store": 1, "store-checkout": 1, "admin": 1, "imgproxy": 1, "varnish": 1,
     "initialize": 2, "purge-caches": 3, "backfill": 3,
 }
 
@@ -16,13 +17,15 @@ EXPECTED_WAITS = {
     "migrate": {"postgres", "elasticsearch"},
     "keycloak-config": {"keycloak"},
     "api": {"migrate"},
+    "worker-relay": {"migrate", "rabbitmq"},
     "worker": {"migrate", "rabbitmq"},
+    "worker-notifications": {"migrate", "rabbitmq"},
     "worker-commands": {"migrate"},
     "worker-indexing": {"migrate", "rabbitmq"},
     "imgproxy": {"garage-init"},
-    "initialize": {"api", "worker", "worker-commands", "worker-indexing", "varnish", "store"},
+    "initialize": {"api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "varnish", "store"},
     "purge-caches": {"api", "varnish", "store"},
-    "backfill": {"api", "worker", "worker-commands", "worker-indexing"},
+    "backfill": {"api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing"},
 }
 
 

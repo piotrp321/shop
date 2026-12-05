@@ -27,6 +27,7 @@ use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeUsageRep
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
 use App\Tests\Unit\DemoData\GeneratedOrderCatalog;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -193,6 +194,58 @@ final class OrderStepsTest extends KernelTestCase
         $last = $this->int($connection->fetchOne('SELECT max(substr(number, 3)::bigint) FROM ordering_order'));
         self::assertSame(OrderNumber::FIRST + self::ORDERS - 1, $last);
         self::assertGreaterThan($last, $this->int($connection->fetchOne("SELECT nextval('ordering_order_number_seq')")));
+    }
+
+    public function testTheSequenceIsPastTheWholeRangeOfTheGeneratorBeforeAnyOrderIsWritten(): void
+    {
+        $connection = $this->connection();
+        // ALTER SEQUENCE ... RESTART is rolled back with the test, unlike setval.
+        $connection->executeStatement('ALTER SEQUENCE ordering_order_number_seq RESTART WITH '.OrderNumber::FIRST);
+
+        $this->succeeds('demo-data:order-numbers');
+
+        // An order of a customer placed now (before, during or after the generation) never gets a number of the generator.
+        self::assertGreaterThanOrEqual(OrderNumber::FIRST + self::ORDERS, $this->int($connection->fetchOne("SELECT nextval('ordering_order_number_seq')")));
+    }
+
+    public function testTheSequenceNeverGoesBack(): void
+    {
+        $connection = $this->connection();
+        $connection->executeStatement('ALTER SEQUENCE ordering_order_number_seq RESTART WITH 900000');
+        // The next number is 900000 and the step may only move it forward (never back to the end of the range of the generator).
+
+        $this->succeeds('demo-data:order-numbers');
+
+        self::assertGreaterThanOrEqual(900_000, $this->int($connection->fetchOne("SELECT nextval('ordering_order_number_seq')")));
+    }
+
+    /**
+     * @return iterable<string, array{int}> the number of an order that is not of the generator, as the index from the first number
+     */
+    public static function numbersOutsideTheRange(): iterable
+    {
+        yield 'past the range' => [self::ORDERS + 7];
+        yield 'below the first number' => [-5];
+    }
+
+    #[DataProvider('numbersOutsideTheRange')]
+    public function testTheStockStepLeavesAnOrderOfACustomerOutsideTheRangeOfTheGeneratorAlone(int $index): void
+    {
+        $this->generatedSteps();
+        $this->succeeds('demo-data:orders');
+        $connection = $this->connection();
+        // An order the shop took while the generator ran: a number outside the range, and the reservation the shop made for it.
+        $id = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE status <> 'paid' AND placed_at > ?::timestamptz - interval '30 days' ORDER BY number LIMIT 1", [self::ANCHOR]));
+        $connection->executeStatement('UPDATE ordering_order SET number = ? WHERE id = ?', ['R-'.(OrderNumber::FIRST + $index), $id]);
+        $connection->executeStatement("INSERT INTO inventory_reservation (reservation_key, status, created_at, updated_at) VALUES (?, 'active', now(), now())", [$id]);
+
+        $this->succeeds('demo-data:stock');
+
+        self::assertSame('active', $this->text($connection->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$id])));
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_reservation_line WHERE reservation_key = ?', [$id])));
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_stock_movement WHERE reference = ?', [$id])));
+        // The orders of the generator in the window have theirs.
+        self::assertGreaterThan(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_reservation WHERE reservation_key <> ?', [$id])));
     }
 
     public function testTheStockKeepsItsInvariantsAndEndsWithTheLastMovement(): void

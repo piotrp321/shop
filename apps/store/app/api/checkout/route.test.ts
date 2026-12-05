@@ -853,6 +853,36 @@ describe("POST /api/checkout: the payment provider", () => {
     expect(setup.calls.map((call) => call.path)).toEqual([PROVIDERS]);
   });
 
+  it("asks the API for the list of providers once for the orders of five minutes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      setup.answer("POST", GUEST_ORDERS, () => problem(404, "Koszyk nie jest już dostępny."));
+      const providerCalls = () => setup.calls.filter((call) => call.path === PROVIDERS).length;
+
+      await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+      vi.advanceTimersByTime(5 * 60_000 - 1);
+      const unknown = await checkout({ cookie: signedCartCookie(GUEST_CART_ID), body: { ...GUEST_FORM, provider: "unknown" } });
+      expect(unknown.status).toBe(422);
+      expect(providerCalls()).toBe(1);
+
+      vi.advanceTimersByTime(1);
+      await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+      expect(providerCalls()).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks again after an empty list: an API without providers is not kept", async () => {
+    setup = cartTestDeps();
+    vi.mocked(getCartDeps).mockResolvedValue(setup.deps);
+    setup.answer("GET", PROVIDERS, () => Response.json([]));
+
+    expect((await checkout({ cookie: signedCartCookie(GUEST_CART_ID) })).status).toBe(422);
+    await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });
+    expect(setup.calls.filter((call) => call.path === PROVIDERS)).toHaveLength(2);
+  });
+
   it("checks the provider with the list of the API and without a token", async () => {
     setup.answer("POST", GUEST_ORDERS, () => problem(404, "Koszyk nie jest już dostępny."));
     await checkout({ cookie: signedCartCookie(GUEST_CART_ID) });

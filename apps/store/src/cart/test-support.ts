@@ -6,6 +6,7 @@ import type { components } from "@/api/schema";
 import { SESSION_COOKIE, signValue } from "@/auth/cookies";
 import { memorySessionStore, testConfig } from "@/auth/test-support";
 import { CONFIRMATION_COOKIE, type OrderConfirmation } from "@/checkout/cookies";
+import { forgetPaymentProviders } from "@/checkout/payment-api";
 import { CART_COOKIE } from "./cookies";
 import type { CartDeps } from "./deps";
 
@@ -66,6 +67,8 @@ export type ApiCall = {
 
 /** The API client of the BFF on a fake network: every request is recorded and answered by `respond`. */
 export function cartTestDeps() {
+  // The list of providers is kept in the process between requests; every test starts without it.
+  forgetPaymentProviders();
   const sessions = memorySessionStore();
   const calls: ApiCall[] = [];
   const handlers: ((call: ApiCall) => Response | undefined)[] = [];

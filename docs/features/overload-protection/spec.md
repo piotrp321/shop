@@ -44,13 +44,13 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 | proces sklepu przy przeciążeniu | przepustowość ruchu mieszanego przez sklep produkcyjny około 169 iteracji/s; sklep zużywa 1,1–1,2 rdzenia (jeden proces), API 0,6–0,7, Elasticsearch 1,5. Przy 169/s zamówienia p50 1,4 s, p95 2,5 s; przy 338/s p95 4,1 s. Przy 338/s proces sklepu w 2 z 4 przebiegów zabity przez limit pamięci 1 GiB, a z nim koszyk i kasa (E5) | **potwierdzone**: BFF czeka w tej samej pętli zdarzeń co rendery i umiera razem z nimi. Mechanizmy w API tego nie zmienią (D14, D16) |
 | panel przy ruchu sklepu (K8) | 8 wątków najgorszych przypadków: koszyk p95 22 → 43 ms, listingi p95 180 → 214 ms, 0 błędów; D7 niespełnione, W1 i W5 w normie (E4) | pogorszenie przy około 10 z 16 zajętych wątków i przy CPU API 2,3 oraz PostgreSQL 2,6 rdzenia; jeden przebieg nie rozdziela udziału wątków, CPU i dysku |
 | odczyt PostgreSQL P4 (K9) | 94% z około 50 GB pochodzi z ograniczonego licznika pierwszej strony listy zamówień z frazą, około 60 MB na wywołanie (E4). Plany: częste krótkie fragmenty (`wojc`, `gąsi`, nazwisko) czytają przez indeks trygramowy 70–75 MB stron tabeli, żeby zebrać 10 001 pasujących wierszy (124–226 ms); fraza bez użytecznego trygramu (`a.b`) czyta całą tabelę, 144 MB (186 ms). Rzadkie fragmenty i strona listy: poniżej 25 ms (E4, plany) | **przypisane**. Koszt wynika z limitu 10 001 rozproszonych wierszy, nie z indeksu; tańszy licznik bez zmiany tego, co widzi operator, nie istnieje (D17). Na worf.pl to odczyt dysku wspólnego z koszykiem |
-| długie trzymanie wątku przez panel | `http_long` pozwala na 90 s na zapytanie listy zamówień i klientów; przerwane przez panel żądanie liczy dalej (eksp. 6) | kilka ciężkich żądań panelu może zająć większość z 16 wątków na dziesiątki sekund. Wniosek z kodu, niezmierzony |
+| długie trzymanie wątku przez panel | `http_long` pozwala na 90 s na zapytanie listy zamówień i klientów; przerwane przez panel żądanie liczy dalej (eksp. 6) | kilka ciężkich żądań panelu może zająć większość z 32 wątków na dziesiątki sekund. Wniosek z kodu, niezmierzony |
 
 ## Zweryfikowane założenia
 
 | Założenie | Stan |
 |---|---|
-| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2` |
+| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2`; obraz API ma teraz FrankenPHP 1.14.1, którego informacje o wydaniu nie zmieniają `max_wait_time` ani wątków |
 | `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
 | 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
 | przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |
@@ -89,11 +89,11 @@ Eksperymenty w kontenerach obrazów z repo, 2026-11-28; wersje bez zmian.
 
 ## Budżet współbieżności
 
-Wątki PHP jednego poda API (`N` = `num_threads`, dziś 16) dzielą wszystkie wejścia, także zagnieżdżone wywołanie
+Wątki PHP jednego poda API (`N` = `num_threads`, dziś 32) dzielą wszystkie wejścia, także zagnieżdżone wywołanie
 płatności demo.
 
 - **Prawo Little'a.** Zapotrzebowanie na wątki = tempo × czas trzymania.
-- **Zawieszona wyszukiwarka.** Czas trzymania to 3 s, więc 16 wątków kończy się przy około 5 listingach/s.
+- **Zawieszona wyszukiwarka.** Czas trzymania to 3 s, więc 32 wątki kończą się przy około 11 listingach/s (16 wątków: 5).
 - **Krótszy limit klienta.** Tylko przesuwa próg.
 - **Wniosek.** Trzeba ograniczyć albo liczbę równoczesnych wywołań wyszukiwarki, albo czas, przez który seria błędów
   trzyma wątki.
@@ -104,7 +104,7 @@ płatności demo.
   - Klient, który się rozłącza, zwalnia miejsce, a PHP liczy dalej (eksp. 6 i 7).
   - Panel rozłącza się z założenia (`abort()`).
 - Niezmiennik dla kolejki Varnisha to `V × (S + C) + T_r × I ≤ N − Z`, gdzie Z to zapas.
-  - Przy N = 16 i Z = 4 zostawia S ≤ 5, bo każdy listing woła też oferty przez backend `api`.
+  - Przy N = 32 i Z = 4 zostawia S ≤ 21, bo każdy listing woła też oferty przez backend `api` (przy N = 16: S ≤ 5).
   - Wartości maleją z każdą repliką Varnisha i nie rosną z replikami API.
   - `first_byte_timeout` musiałby wynosić co najmniej `max_wait_time` + połączenie + T, inaczej Varnish zwalnia miejsce,
     zanim PHP skończy.
@@ -119,8 +119,11 @@ płatności demo.
     `statement_timeout`, więc F trzyma wątek do około 6 s.
   - t_odmowy to czas odrzucenia listingu bez miejsca (około 20–50 ms, E3).
   - Z to zapas dla koszyka, kasy, `/health` i zagnieżdżonej płatności demo (dwa wątki na jedno rozpoczęcie płatności).
-  - Przy S = 8, A = 2, F = 2 i 40 listingach/s zostają około 3 wątki. E10 sprawdził ten przypadek prototypem z 12
-    miejscami zawieszonymi naraz: koszyk maks. 77 ms, zamówienia maks. 102 ms przez całą pauzę przy 40/s.
+  - Przy N = 32, S = 16, A = 2, F = 2 i 40 listingach/s (λ × t_odmowy ≈ 1,4) zostaje około 10 wątków dla Z: niezmiennik
+    jest spełniony, a koszyk i kasa mają zarezerwowane co najmniej tyle wątków, ile przy S = 8 na N = 16 (około 3). Największe S,
+    które zostawia Z = 4, to 22; przyjęte jest 16, żeby zostawić zapas. E10 sprawdził ten przypadek dla N = 16 i S = 8
+    (prototyp z 12 miejscami zawieszonymi naraz: koszyk maks. 77 ms, zamówienia maks. 102 ms przez całą pauzę przy 40/s); dla
+    N = 32 i S = 16 przebiegu nie powtórzono.
 - Czekanie na miejsce psuje niezmiennik: czekający trzymają wątki (λ × T), a nadmiar ponad N stoi w kolejce FrankenPHP
   razem z koszykiem. E10 sprawdził dwie reguły, które miały czekać tylko w zdrowym skoku. Żadna nie odróżnia skoku od
   wyszukiwarki działającej, ale wolnej, i przy 40/s obie łamią W5: reguła M przy zawieszeniu, reguła H przy
@@ -144,7 +147,7 @@ płatności demo.
   otwarcia; zwolnienie w `finally`. Przy błędzie krytycznym (np. `memory_limit`) wątek FrankenPHP żyje dalej, a blokadę
   zwalnia zamknięcie zasobów strumieni na końcu żądania PHP; potwierdza to test w zadaniu. Bez sieci, Redisa i bazy, więc
   trwałe połączenia PDO tego nie dotyczą.
-- **Bez czekania (D18).** Gdy wszystkie miejsca są zajęte, żądanie dostaje odmowę od razu. Kandydat: S = 8.
+- **Bez czekania (D18).** Gdy wszystkie miejsca są zajęte, żądanie dostaje odmowę od razu. Przyjęte S = 16 (N = 32).
   Najgorszy budżet wątków (S + A + F) zmierzony w E10 mieści koszyk i kasę w W5 i W6.
 - **Skutek dla W8 (D18).** Na jednym podzie skok 100 jednoczesnych zimnych listingów daje 35–42 pełne odpowiedzi
   (E8), a reszta dostaje stronę R3.

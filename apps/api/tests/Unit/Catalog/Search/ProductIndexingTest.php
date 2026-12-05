@@ -26,6 +26,7 @@ use PHPUnit\Framework\TestCase;
 final class ProductIndexingTest extends TestCase
 {
     private const string PRODUCT_ID = '10000000-0000-4000-8000-000000000001';
+    private const string OTHER_PRODUCT_ID = '10000000-0000-4000-8000-000000000002';
     private const string VARIANT_ID = '20000000-0000-4000-8000-000000000001';
     private const string CATEGORY_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -177,15 +178,49 @@ final class ProductIndexingTest extends TestCase
         $this->indexing()->reindex(self::PRODUCT_ID);
     }
 
+    public function testReindexEachWritesAllTheProductsWithOneReadOfOffersAndOneBulkWrite(): void
+    {
+        $this->source = new InMemoryProductSearchSource([self::snapshot(), self::snapshot(id: self::OTHER_PRODUCT_ID)]);
+
+        self::assertSame([], $this->indexing()->reindexEach([self::PRODUCT_ID, self::OTHER_PRODUCT_ID]));
+
+        self::assertCount(1, $this->offers->asked);
+        self::assertSame([[self::PRODUCT_ID, self::OTHER_PRODUCT_ID]], $this->indexer->writes);
+    }
+
+    /**
+     * A permanent failure of one document must not fail the products written with it: the batch is written again
+     * product by product, and only the products that fail on their own are returned.
+     */
+    public function testReindexEachFindsTheProductsThatFailPermanentlyOneByOne(): void
+    {
+        $this->source = new InMemoryProductSearchSource([self::snapshot(), self::snapshot(id: self::OTHER_PRODUCT_ID)]);
+        $failure = new SearchIndexError('Mapping rejected.');
+        $this->indexer->willReturn(IndexOutcome::Indexed, new SearchIndexError('Mapping rejected.'), IndexOutcome::Indexed, $failure);
+
+        self::assertSame([self::OTHER_PRODUCT_ID => $failure], $this->indexing()->reindexEach([self::PRODUCT_ID, self::OTHER_PRODUCT_ID]));
+        self::assertSame([[self::PRODUCT_ID, self::OTHER_PRODUCT_ID], [self::PRODUCT_ID], [self::OTHER_PRODUCT_ID]], $this->indexer->writes);
+    }
+
+    public function testReindexEachPassesOnATransientFailure(): void
+    {
+        $failure = new SearchUnavailable('Elasticsearch is down.');
+        $this->indexer->willReturn($failure);
+
+        $this->expectExceptionObject($failure);
+
+        $this->indexing()->reindexEach([self::PRODUCT_ID]);
+    }
+
     private function indexing(): ProductIndexing
     {
         return new ProductIndexing($this->source, $this->offers, $this->indexer, new ProductDocumentBuilder(), $this->clock);
     }
 
-    private static function snapshot(ProductStatus $status = ProductStatus::Published): ProductSearchSnapshot
+    private static function snapshot(ProductStatus $status = ProductStatus::Published, string $id = self::PRODUCT_ID): ProductSearchSnapshot
     {
         return new ProductSearchSnapshot(
-            self::PRODUCT_ID,
+            $id,
             'Buty biegowe',
             'buty-biegowe',
             'Lekkie',
