@@ -635,7 +635,9 @@ def relabel_rules(text, label):
 # keycloak and postgres; the template databases are dropped), the groups of sessions (a row of pg_stat_activity_count is a group of the
 # role, the application, the state and the wait; four roles, a few applications and states and the waits that show: an estimate, 40),
 # the nodes of Elasticsearch (one), the collectors of the garbage of the JVM, the areas of its memory, the pools and the breakers.
-# The test compares the names with the allow lists of the manifest, so a new metric is a new line here with its count.
+# The test compares the names with the allow lists of the manifest, so a new metric is a new line here with its count. The exporter of
+# Elasticsearch names the hits and the misses of a cache differently (elasticsearch_indices_query_cache_count{cache="hit"} and
+# elasticsearch_indices_query_miss_count{cache="miss"}, the same for the request cache): one series each.
 DATABASES, SESSION_GROUPS, NODES, GC_COLLECTORS, JVM_AREAS, POOLS, BREAKERS, COLORS = 3, 40, 1, 3, 2, 3, 6, 3
 POSTGRES_SERIES = {
     "up": 1, "pg_up": 1, "pg_database_size_bytes": DATABASES, "pg_long_running_transactions": 1,
@@ -654,9 +656,11 @@ ELASTICSEARCH_SERIES = {
     "elasticsearch_cluster_health_relocating_shards": 1, "elasticsearch_cluster_health_status": COLORS,
     "elasticsearch_cluster_health_unassigned_shards": 1, "elasticsearch_filesystem_data_available_bytes": NODES,
     "elasticsearch_filesystem_data_size_bytes": NODES, "elasticsearch_indices_indexing_index_time_seconds_total": NODES,
-    "elasticsearch_indices_indexing_index_total": NODES, "elasticsearch_indices_query_cache_count": 2 * NODES,
+    "elasticsearch_indices_indexing_index_total": NODES, "elasticsearch_indices_query_cache_count": NODES,
     "elasticsearch_indices_query_cache_evictions": NODES, "elasticsearch_indices_query_cache_memory_size_bytes": NODES,
+    "elasticsearch_indices_query_miss_count": NODES, "elasticsearch_indices_request_cache_count": NODES,
     "elasticsearch_indices_request_cache_evictions": NODES, "elasticsearch_indices_request_cache_memory_size_bytes": NODES,
+    "elasticsearch_indices_request_miss_count": NODES,
     "elasticsearch_indices_search_query_time_seconds": NODES, "elasticsearch_indices_search_query_total": NODES,
     "elasticsearch_indices_segments_memory_bytes": NODES, "elasticsearch_indices_store_size_bytes": NODES,
     "elasticsearch_jvm_gc_collection_seconds_count": GC_COLLECTORS * NODES, "elasticsearch_jvm_gc_collection_seconds_sum": GC_COLLECTORS * NODES,
