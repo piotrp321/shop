@@ -15,7 +15,7 @@ Zakres: `apps/api/src/DemoData`, `apps/api/tests/Unit/DemoData`, `apps/api/tests
 
 ## Cel i zakres
 
-- Generator danych w skali: 500 pracowników, 1 mln klientów, 10 mln produktów i 5 mln zamówień (profil `server`,
+- Generator danych w skali: 500 pracowników, 1 mln klientów, 10 mln produktów i 10 mln zamówień (profil `server`,
   docelowo dla serwera demo) albo 50 mln zamówień (profil `full`); mała skala w testach i CI.
 - Dane wyglądają realnie: słowniki po polsku, realistyczne rozkłady, prawdziwe zdjęcia, spójność między modułami
   (zamówienie ↔ płatność ↔ rezerwacja i stany ↔ kod rabatowy ↔ konto klienta), a panel i sklep obsługują wygenerowane
@@ -30,7 +30,7 @@ Zakres: `apps/api/src/DemoData`, `apps/api/tests/Unit/DemoData`, `apps/api/tests
 
 Ustalone z użytkownikiem 2026-11-13 przed przygotowaniem epiku:
 
-- **U1. Skala.** Serwer demo: 500 pracowników, 1 mln klientów, 10 mln produktów, 5 mln zamówień. k3d na komputerze
+- **U1. Skala.** Serwer demo: 500 pracowników, 1 mln klientów, 10 mln produktów, 10 mln zamówień. k3d na komputerze
   użytkownika: te same dane i 50 mln zamówień. Liczba zamówień jest jedynym parametrem, który różni oba profile.
 - **U2. Pomiar w dwóch miejscach.** k3d (architektura, 50 mln zamówień) i serwer demo (k6 jako Job w klastrze,
   z pominięciem Cloudflare, w nocy, na żądanie). Kolejność prac: P2.
@@ -44,6 +44,18 @@ Ustalone z użytkownikiem 2026-11-13 przed przygotowaniem epiku:
   w `docs/features/catalog-admin/spec.md`).
 - **U6. Bez nocnego resetu.** Dane demo nie są resetowane co noc (zmiana #179 należy do osobnego epiku dostępu do
   demo); przywrócenie danych to świadome uruchomienie generatora.
+
+Decyzje użytkownika z 2026-12-05 (wariant D generatora):
+
+- **D1.** Produkty, ceny i przypisania zdjęć powstają w jednym przejściu (jeden krok, bez osobnego kroku cen), z niezależnym
+  deterministycznym ziarnem dla każdego produktu i wspólną logiką (czyste funkcje indeksu produktu) dla produktów, cen
+  i zamówień. Zamówienia nie czytają katalogu z PostgreSQL; warstwa `DbalOrderCatalog` jest usunięta.
+- **D2.** Konkretne wartości danych demo mogą się zmienić; zostają determinizm, spójność (`demo-data:verify`) i realizm.
+  Zostaje pełny zakres danych, wszystkie indeksy PostgreSQL i historia magazynowa; bez nowych warstw, pamięci podręcznych
+  i mechanizmów.
+- **D3.** Zamówienia biegną równolegle z produktami i cenami tylko wtedy, gdy pomiar lokalny potwierdza korzyść.
+- **D4.** Profil `server` ma 10 mln zamówień (było 5 mln); `diskPeakGb` 131 GB (było 114 GB), próg miejsca 1,25 ×
+  `diskPeakGb` to 163,75 GB; minimum wolnego miejsca węzła `demoData.minFreeGb` (32 GB) zostaje.
 
 Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
@@ -149,7 +161,7 @@ rozmiar części są w tym pliku wspólne dla wszystkich profili, więc profile 
 |---|---|---|---|---|---|
 | `small` | 20 | 1 000 | 2 000 | 5 000 | testy API, test dymny k3d |
 | `medium` | 50 | 100 000 | 1 000 000 | 1 000 000 | zadanie epiku (k3d), lokalnie |
-| `server` | 500 | 1 000 000 | 10 000 000 | 5 000 000 | k3d (później serwer demo) |
+| `server` | 500 | 1 000 000 | 10 000 000 | 10 000 000 | k3d (później serwer demo) |
 | `full` | 500 | 1 000 000 | 10 000 000 | 50 000 000 | k3d |
 
 Rozmiary `medium` są zmierzone (raport `docs/reports/demo-load-medium-2026-11-19.md`) dla generatora bez pól treści produktów
@@ -162,7 +174,7 @@ Rozmiary `server` i `full` to ekstrapolacja liniowa z tych liczb (bez pól treś
 
 | Profil | Postgres (ekstrapolacja) | Elasticsearch (ekstrapolacja) | Keycloak (ekstrapolacja) |
 |---|---|---|---|
-| `server` | około 73 GB | około 10,6 GB | około 1,5 GB |
+| `server` | około 90 GB | około 10,6 GB | około 1,5 GB |
 | `full` | około 227 GB | około 10,6 GB | około 1,5 GB |
 
 Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEMO-SCALE); `full` nie ma pomiaru.
@@ -228,10 +240,12 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   z niezerowym kodem; przerwane generowanie zaczyna się od nowa (reset seedów to `TRUNCATE`).
 - Kroki (komendy `demo-data:*`); numer to nazwa kroku, nie kolejność wykonania (ta jest w nagłówku
   `apps/api/bin/generate-demo`, patrz niżej):
-  1. katalog: kategorie, produkty, warianty, przypisania kategorii; produkt dostaje od razu swoje zdjęcia (klucze z grupy
-     typu, `PhotoAssigner`, własny strumień na część), bez późniejszej aktualizacji wiersza;
+  1. katalog: kategorie, produkty, warianty, przypisania kategorii, ceny z historią i zdjęcia w jednym przejściu po
+     produktach (jedna część: produkt, jego warianty, ich ceny i historia cen oraz klucze zdjęć wyliczone w jednym
+     łańcuchu czystych funkcji, bez późniejszej aktualizacji wiersza); osobnego kroku cen nie ma;
   2. zdjęcia: tylko pliki puli do Garage (`demo-data:photos` nie czyta ani nie zmienia bazy; klucze zna już krok 1);
-  3. ceny z historią, zakończone promocje i historyczne kody rabatowe;
+  3. zakończone promocje i historyczne kody rabatowe (`demo-data:promotions`; potrzebuje tylko kategorii i seedów,
+     nie produktów w tabelach: plan promocji wynika z ziarna, więc krok produktów wylicza go sam);
   4. konta w Keycloak: osobna operacja `demo-data:accounts`, której skrypt generatora nie woła (sekcja „Konta w Keycloak”);
   5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
   6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
@@ -248,18 +262,28 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
   (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),
   wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
-  nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, części produktów
-  (z kluczami zdjęć), części cen, promocje i kody, części zamówień, potem dwa łańcuchy obok siebie:
+  nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, promocje i kody, części produktów
+  (z cenami i kluczami zdjęć), części zamówień, potem dwa łańcuchy obok siebie:
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
 - Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify --no-accounts` po generatorze
   osobnym poleceniem (skrypt nie zmienia Keycloaka) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
-- Kroki 1, 3 i 5 dzielą dane na części o stałym rozmiarze z `profiles.yaml` (niezależnym od liczby procesów);
+- Kroki 1 i 5 dzielą dane na części o stałym rozmiarze z `profiles.yaml` (niezależnym od liczby procesów);
   skrypt uruchamia części równolegle (liczba procesów z opcji, domyślnie 4), czeka na każdy proces osobno, a błąd
-  jednej części zatrzymuje pozostałe i kończy krok kodem różnym od 0. Każda część ma własny strumień liczb
-  pseudolosowych z ziarna i numeru części.
+  jednej części zatrzymuje pozostałe i kończy krok kodem różnym od 0. Produkt ma własne strumienie liczb
+  pseudolosowych z ziarna i swojego indeksu (`Prng::forPart(przestrzeń, strumień, indeks produktu)`: `catalog`,
+  `catalog-content`, `photos`, `pricing`), więc jego wiersze, ceny i zdjęcia nie zależą od rozmiaru części ani od tego,
+  które produkty liczy ten sam proces; zamówienie ma strumień swojej części zamówień.
+- **Wspólna logika katalogu (D, 2026-12-05).** Produkt, warianty, ceny z historią i klucze zdjęć to czyste funkcje
+  indeksu produktu (`ProductGenerator::product`, `PriceGenerator::forProduct` z planem promocji `PromotionPlanner`,
+  `PhotoAssigner::assign`). Używają ich ten sam krok produktów (zapis) i krok zamówień, który z nich liczy
+  identyfikatory wariantów, ceny skuteczne w chwili złożenia i promocje bez jednego odczytu katalogu z PostgreSQL
+  (warstwa `DbalOrderCatalog` nie istnieje). Kandydata na linię zamówienia krok sprawdza tanim wylosowaniem
+  publikacji (`ProductGenerator::publication`: typ, szkic, czas publikacji), a pełny produkt i jego ceny liczy tylko
+  dla wybranych linii (pamięć podręczna na czas jednej części). Zamówienia nie czekają więc na tabele produktów i
+  cen, ale skrypt uruchamia je dopiero po krokach produktów (`bin/generate-demo`, nagłówek: powód i pomiar).
 - Ładowanie przez `COPY FROM STDIN` (natywne `Pdo\Pgsql::copyFromArray` na połączeniu DBAL), paczkami, do tabel
   z indeksami z migracji (bez usuwania indeksów: pomiar na 1 mln produktów i 1 mln zamówień dał 2–3 razy wolniejsze
   ładowanie niż bez indeksów, a przerwanie nie zostawia bazy bez indeksów). Sesja ładowania ustawia
@@ -270,7 +294,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - Wyjątek od persystencji przez rekordy ORM (`apps/api/CLAUDE.md`): `DemoData` pisze przez `COPY` i SQL. Tabele, które
   generator wypełnia: `catalog_category`, `catalog_product`, `catalog_product_variant`, `catalog_product_category`
   (krok 1), `pricing_variant_price`,
-  `pricing_price_history` (krok 3, części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
+  `pricing_price_history` (krok 1, te same części), `pricing_promotion`, `pricing_promotion_variant` i `pricing_discount_code`
   (krok 3, jeden proces), `ordering_order`, `ordering_order_line`, `ordering_order_status_change`, `payment_payment`
   i `pricing_discount_code_usage` (krok 5, części), `inventory_reservation`, `inventory_reservation_line`,
   `inventory_stock_movement`, `inventory_stock_item` (krok 6, SQL) i sekwencję `ordering_order_number_seq` (krok 7,
@@ -304,10 +328,10 @@ a każdy wariant kody; wszystkie wartości są w postaci, którą zachowują reg
 - **EAN** (`VariantCodes::ean`): EAN-13 `2` + numer produktu (9 cyfr) + numer wariantu (2 cyfry) + cyfra kontrolna GS1.
   Prefiks `2` to pula numerów obiegu ograniczonego (fikcyjny produkt nie nosi kodu prawdziwego towaru), więc sklep nie
   pokazuje dla niego `gtin`. Numer produktu albo wariantu, który nie mieści się w kodzie, to wyjątek, nie nieważny kod.
-- **Determinizm.** Markę, opis i parametry losuje osobny strumień (`catalog-content`, ta sama część), więc nie przesuwa
-  żadnego losowania strumienia `catalog`: identyfikatory, slugi, nazwy, krótkie opisy, warianty i ceny profilu są takie
-  jak przed dodaniem pól (`GeneratedCatalogDigestTest` trzyma skróty tych kolumn profilu `small`), a nowe pola
-  nie zależą od liczby procesów (`ProcessCountDeterminismTest`: 1, 3 i 4 procesy).
+- **Determinizm.** Markę, opis i parametry losuje osobny strumień produktu (`catalog-content`), więc nie przesuwa
+  żadnego losowania strumienia `catalog`; wszystkie wartości produktu nie zależą od liczby procesów ani od podziału na
+  części (`ProcessCountDeterminismTest`: 1, 3 i 4 procesy; `GeneratedCatalogDigestTest` trzyma skróty kolumn profilu
+  `small`, które zmienia się świadomie, gdy zmienia się losowanie).
 
 ### Identyfikatory, czas i determinizm
 
@@ -564,7 +588,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   się kodem 2. Każdy odczyt trafia do `space.log` w wynikach (pierwszy wiersz to odczyt sprzed startu), a na końcu
   przebiegu plik dostaje podsumowanie z najmniejszym wolnym miejscem i zużyciem względem pierwszego odczytu (szczytowe
   zużycie dysku, z którego uaktualnia się `diskPeakGb`). Próbniki pamięci i CPU (`top.log`, `node-stats.log`) działają
-  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 23 GB, `server` 114 GB i `full` 268 GB. Każda to suma szczytu przebiegu `medium`
+  od chwili, gdy klaster jest gotowy, więc obejmują generator. Wartości `diskPeakGb`: `medium` 23 GB, `server` 131 GB i `full` 268 GB. Każda to suma szczytu przebiegu `medium`
   z 2026-11-19 bez pól treści produktów (20,52 GB zmierzone; `server` i `full` jego ekstrapolacja, rachunek w „Wyniki
   przebiegu `medium`”) i szacunku przyrostu od tych pól i indeksu SKU („Rozmiar i czas pól treści produktów”). Wszystkie
   trzy są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora.
@@ -602,21 +626,21 @@ i indeksów, dysk, pamięć i CPU podów oraz wyniki k6. Z pomiaru wynikają:
   zmierzono.
 
 **Ekstrapolacja `server` i `full` (niezweryfikowana pomiarem).** Liniowa z wartości `medium`; produkty, warianty,
-klienci i konta ×10 (oba profile), zamówienia ×5 (`server`) albo ×50 (`full`):
+klienci i konta ×10 (oba profile), zamówienia ×10 (`server`) albo ×50 (`full`):
 
 | Składnik `medium` | `medium` | `server` | `full` |
 |---|---|---|---|
 | tabele produktowe i Elasticsearch (×10) | 6,48 GB | 64,8 GB | 64,8 GB |
-| tabele zamówieniowe | 3,44 GB | 17,2 GB | 171,7 GB |
+| tabele zamówieniowe | 3,44 GB | 34,4 GB | 171,7 GB |
 | klienci i Keycloak (×10) | 0,29 GB | 2,9 GB | 2,9 GB |
 | stały narzut (obrazy, klaster, pula zdjęć, WAL) | 10,31 GB | 10,31 GB | 10,31 GB |
-| razem (szczyt bez pól treści produktów) | 20,52 GB | 95,2 GB | 249,7 GB |
+| razem (szczyt bez pól treści produktów) | 20,52 GB | 112,4 GB | 249,7 GB |
 
 Do tej sumy dochodzi przyrost od pól treści produktów i indeksu SKU (szacunek, niżej), z którego wychodzi `diskPeakGb`.
 
 Czas generatora: kroki produktowe (produkty, zdjęcia, ceny, stany: 303 s) ×10, przebudowa indeksu (447 s) ×10,
-zamówienia i sprzedaż (173 s) ×5 albo ×50, a `demo-data:verify` (596 s, przy założeniu, że połowa przypada na
-produkty, a połowa na zamówienia) ×7,5 albo ×30. Wychodzi około 12 800 s (3,6 h) dla `server` i około 34 000 s
+zamówienia i sprzedaż (173 s) ×10 albo ×50, a `demo-data:verify` (596 s, przy założeniu, że połowa przypada na
+produkty, a połowa na zamówienia) ×10 albo ×30. Wychodzi około 15 200 s (4,2 h) dla `server` i około 34 000 s
 (9,5 h) dla `full`; konta (162 s dla 100 tys. kont, osobna operacja) nie wchodzą do tej sumy; limity Joba (9 h i 20 h) dają około dwukrotny zapas. Założenia nie sprawdzono:
 indeksy B-drzewa, scalanie segmentów Elasticsearcha i weryfikacja mogą rosnąć szybciej niż liniowo.
 
@@ -693,8 +717,8 @@ rozmiar tabel po nim (tabele po kroku to część rachunku, nie szczyt). Przyros
 | tabele i indeksy wariantów, w tym indeks SKU | +70 B × warianty (3,009 na produkt; pomiar 2) | 0,21 GB | 2,10 GB | 2,10 GB |
 | WAL nowych kolumn i indeksu SKU | zapis kroku produktów 8,93 → 10,84 GB na `medium` (+1,91 GB), ale na dysku WAL trzyma `max_wal_size` (1 GB, chart go nie zmienia, kopie zapasowe to `pg_dump`, bez archiwizacji WAL), więc szczytu nie zwiększa; zawiera go stały narzut 10,31 GB | 0 | 0 | 0 |
 | **przyrost szczytu** | | **1,79 GB** | **17,85 GB** | **17,85 GB** |
-| szczyt bez pól treści | tabela „Ekstrapolacja `server` i `full`” wyżej | 20,52 GB | 95,2 GB | 249,7 GB |
-| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **22,3 → 23 GB** | **113,05 → 114 GB** | **267,55 → 268 GB** |
+| szczyt bez pól treści | tabela „Ekstrapolacja `server` i `full`” wyżej | 20,52 GB | 112,4 GB | 249,7 GB |
+| **razem, w górę do pełnego GB (`diskPeakGb`)** | | **22,3 → 23 GB** | **130,25 → 131 GB** | **267,55 → 268 GB** |
 
 Wszystkie trzy wartości `diskPeakGb` są szacunkiem niezweryfikowanym przebiegiem po zmianie generatora: przyrost tabel
 pochodzi z pomiaru `medium` skalowanego liniowo, a WAL to założenie. Sumy w tabeli wyżej (przyrost szczytu i `diskPeakGb`)
@@ -703,7 +727,7 @@ powstały z rachunku, który liczył jeszcze drugą kopię przyrostu wiersza pro
 produktu), więc te wartości są teraz górną granicą; nie przeliczono ich po zmianie. Założenie o WAL
 (przyrost 0): `max_wal_size` jest limitem miękkim, więc przy zapisie większym o 21% WAL może go chwilowo przekroczyć;
 nie mierzono, o ile; zakładamy, że ewentualny nadmiar mieści się w zapasie 1,25 strażnika miejsca. Strażnik wolnego
-miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 28,75 GB, dla `server` 142,5 GB, dla `full` 335 GB.
+miejsca (wolne ≥ 1,25 × `diskPeakGb`) wymaga więc dla `medium` 28,75 GB, dla `server` 163,75 GB, dla `full` 335 GB.
 
 **Czas kroku `demo-data:products`, `medium`, 4 procesy** (od startu pierwszego procesu do końca ostatniego, bez resetu
 i kategorii; indeks SKU obecny):

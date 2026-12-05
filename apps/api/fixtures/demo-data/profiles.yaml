@@ -29,8 +29,8 @@ profiles:
     staff: 500
     customers: 1000000
     products: 10000000
-    orders: 5000000
-    diskPeakGb: 114
+    orders: 10000000
+    diskPeakGb: 131
   full:
     staff: 500
     customers: 1000000

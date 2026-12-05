@@ -78,8 +78,8 @@ trait RunsDemoDataSteps
     }
 
     /**
-     * The steps of the catalog and of the prices (step 3: the prices with their history, then the promotions and the
-     * discount codes) and the ANALYZE that bin/generate-demo runs before demo-data:verify: the checks of the prices join
+     * The steps of the catalog (the products step writes their prices with their history) and of the promotions and the
+     * discount codes, and the ANALYZE that bin/generate-demo runs before demo-data:verify: the checks of the prices join
      * the big tables ({@see analyze()}).
      */
     private function generatedSteps(): void
@@ -114,7 +114,6 @@ trait RunsDemoDataSteps
 
     private function pricingSteps(): void
     {
-        $this->succeeds('demo-data:prices');
         $this->succeeds('demo-data:promotions');
     }
 
@@ -138,19 +137,24 @@ trait RunsDemoDataSteps
 
     private function emptyCatalog(): void
     {
-        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex');
+        $this->connection()->executeStatement('TRUNCATE catalog_product_category, catalog_product_variant, catalog_product, catalog_category_redirect, catalog_category, catalog_category_reindex, pricing_variant_price, pricing_price_history');
     }
 
     /**
-     * An md5 per table over the rows in the order of their keys; the table of a fresh shop_test has no seed rows.
+     * An md5 per table over the rows in the order of their keys (the tables of the catalog and the prices the products step
+     * writes); the table of a fresh shop_test has no seed rows.
      *
      * @return array<string, string>
      */
     private function checksums(Connection $connection): array
     {
         $sums = [];
-        foreach (self::CATALOG_TABLES as $table) {
-            $order = 'catalog_product_category' === $table ? 't.product_id, t.category_id' : 't.id';
+        foreach ([...self::CATALOG_TABLES, 'pricing_variant_price', 'pricing_price_history'] as $table) {
+            $order = match ($table) {
+                'catalog_product_category' => 't.product_id, t.category_id',
+                'pricing_variant_price' => 't.variant_id',
+                default => 't.id',
+            };
             $sums[$table] = Sql::string($connection->fetchOne(\sprintf("SELECT coalesce(md5(string_agg(t::text, '|' ORDER BY %s)), 'empty') FROM %s t", $order, $table)));
         }
 

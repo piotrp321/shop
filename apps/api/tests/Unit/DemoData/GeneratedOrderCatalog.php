@@ -4,25 +4,22 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\DemoData;
 
-use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
-use App\DemoData\Orders\CatalogProduct;
-use App\DemoData\Orders\CatalogVariant;
-use App\DemoData\Orders\OrderCatalog;
+use App\DemoData\Catalog\ProductSpec;
 use App\DemoData\Pricing\PriceGenerator;
 use App\DemoData\Pricing\PriceTimeline;
 use App\DemoData\Pricing\PromotionPlanner;
 use App\DemoData\Profile\RunContext;
 
 /**
- * The catalog the orders read, computed from the generators of the earlier steps instead of read from the tables: the
- * same products, variants and price timelines the steps write.
+ * The oracle of the tests of the orders: every product of the profile, generated part by part by the generators of the
+ * products step, with the price timeline of every variant, kept by id (OrderGenerator computes the few it takes, one by one).
  */
-final class GeneratedOrderCatalog implements OrderCatalog
+final class GeneratedOrderCatalog
 {
-    /** @var array<int, CatalogProduct> */
+    /** @var array<int, ProductSpec> */
     private array $products = [];
     /** @var array<string, PriceTimeline> */
     private array $timelines = [];
@@ -31,21 +28,13 @@ final class GeneratedOrderCatalog implements OrderCatalog
     {
         $directory = \dirname(__DIR__, 3).'/fixtures/demo-data';
         $dictionaries = new Dictionaries($directory);
-        $departments = [];
-        foreach ($dictionaries->types() as $type) {
-            $departments[$type->key] = $type->department();
-        }
         $generator = new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
         $prices = new PriceGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->staff, new PersonDictionaries($directory));
         $byVariant = PromotionPlanner::byVariant(PromotionPlanner::forRun($dictionaries, $context)->plan());
 
         for ($part = 0; $part < $context->productParts(); ++$part) {
             foreach ($generator->part($part) as $spec) {
-                $variants = [];
-                foreach ($spec->variants as $variant) {
-                    $variants[] = new CatalogVariant($variant->id, VariantValues::fromList($variant->values)->label());
-                }
-                $this->products[$spec->index] = new CatalogProduct($spec->index, $spec->id, $spec->name, 'published' === $spec->status, $spec->firstPublishedAt, $departments[$spec->typeKey], $spec->taxClass, $variants);
+                $this->products[$spec->index] = $spec;
                 foreach ($prices->forProduct($spec, $byVariant) as $position => $timeline) {
                     $this->timelines[$spec->variants[$position]->id] = $timeline;
                 }
@@ -53,17 +42,7 @@ final class GeneratedOrderCatalog implements OrderCatalog
         }
     }
 
-    public function products(array $indexes): array
-    {
-        return array_intersect_key($this->products, array_flip($indexes));
-    }
-
-    public function timelines(array $variantIds): array
-    {
-        return array_intersect_key($this->timelines, array_flip($variantIds));
-    }
-
-    public function productById(string $id): CatalogProduct
+    public function productById(string $id): ProductSpec
     {
         foreach ($this->products as $product) {
             if ($product->id === $id) {

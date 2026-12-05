@@ -233,13 +233,13 @@ final class ScopedVerifyTest extends KernelTestCase
     }
 
     /**
-     * A copy of an unpaid cancelled order of the generator as a guest order placed now (after any verification), under a
+     * A copy of an unpaid cancelled order of the generator (one whose lines are still at the current price of their variants, without a promotion, since the copy is placed now) as a guest order placed now (after any verification), under a
      * new number after the last one. Returns the number.
      */
     private function loadOrder(string $email = 'load-1-1-1-1@example.com', ?int $remainder = null): string
     {
         $connection = $this->connection();
-        $source = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE paid_at IS NULL AND status = 'cancelled' AND discount_code IS NULL AND owner_type = 'guest' ORDER BY number LIMIT 1"));
+        $source = $this->text($connection->fetchOne("SELECT id FROM ordering_order WHERE paid_at IS NULL AND status = 'cancelled' AND discount_code IS NULL AND owner_type = 'guest' AND NOT EXISTS (SELECT 1 FROM ordering_order_line l LEFT JOIN pricing_variant_price p ON p.variant_id = l.variant_id WHERE l.order_id = ordering_order.id AND (p.variant_id IS NULL OR l.unit_gross <> p.gross_amount OR l.promotion_id IS NOT NULL)) ORDER BY number LIMIT 1"));
         $last = $this->text($connection->fetchOne('SELECT number FROM ordering_order ORDER BY CAST(substr(number, 3) AS bigint) DESC LIMIT 1'));
         $index = (int) substr($last, 2) + 1;
         while (null !== $remainder && ($index - OrderNumber::FIRST) % 10 !== $remainder) {

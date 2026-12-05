@@ -10,9 +10,9 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * One deterministic stream of pseudo-random numbers: xoshiro256** seeded from the namespace of the seed, the name of
- * the stream and the number of the part (sha256 of the three), never from the global generator or the clock. A part
- * draws only from its own stream, so the rows of a part do not depend on the other parts or on how many processes
- * generate them.
+ * the stream and a number (sha256 of the three), never from the global generator or the clock: the number of a part of
+ * rows or, for the streams that are drawn per item (a product, a promotion), the index of the item. A part or an item
+ * draws only from its own stream, so its rows do not depend on the others or on how many processes generate them.
  */
 final class Prng
 {
@@ -23,12 +23,12 @@ final class Prng
     /**
      * @throws \InvalidArgumentException when the namespace is not a UUID
      */
-    public static function forPart(string $namespace, string $stream, int $part): self
+    public static function forPart(string $namespace, string $stream, int $number): self
     {
         if (!Uuid::isValid($namespace)) {
             throw new \InvalidArgumentException(\sprintf('The seed "%s" is not a UUID.', $namespace));
         }
-        $seed = hash('sha256', Uuid::fromString($namespace)->toRfc4122().'|'.$stream.'|'.$part, true);
+        $seed = hash('sha256', Uuid::fromString($namespace)->toRfc4122().'|'.$stream.'|'.$number, true);
 
         return new self(new Randomizer(new Xoshiro256StarStar($seed)));
     }

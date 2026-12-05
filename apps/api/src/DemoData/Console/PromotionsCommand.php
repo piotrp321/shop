@@ -12,11 +12,11 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Step 3b of the generator: the ended promotions with their variants and the ended historical discount codes (one
- * process; the codes have no usages, the orders make them). Needs demo-data:prices first (a variant of a promotion has a
- * price). Exit codes: 0 done, 1 refused (bad option) or failed.
+ * Step 2 of the generator: the ended promotions with their variants and the ended historical discount codes (one
+ * process; the codes have no usages, the orders make them). The promotions are computed from the seed, so the step needs no
+ * product in the tables; it comes before the orders, whose code usages point at the codes. Exit codes: 0 done, 1 refused (bad option) or failed.
  */
-#[AsCommand(name: 'demo-data:promotions', description: 'Writes the ended promotions and the historical discount codes (step 3).')]
+#[AsCommand(name: 'demo-data:promotions', description: 'Writes the ended promotions and the historical discount codes (step 2).')]
 final readonly class PromotionsCommand
 {
     public function __construct(
