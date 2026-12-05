@@ -22,7 +22,8 @@ w `docs/vision.md` i specyfikacjach funkcji.
 7. Obecny serwer zostaje (8 vCPU, 22,9 GiB, 193 GB). Decyzje o zasobach zapadają po pomiarach.
 8. Wymagań nie obniżamy bez uzasadnienia pomiarem i zgody właściciela.
 9. Wdrożenie i każde okno pomiarowe na worf.pl wymagają zgody właściciela w rozmowie; jedna zgoda na okno (host,
-   czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. Wdrożenie nie pociąga przebudowy indeksu, jeśli
+   czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. W oknie nocnym (23:00–10:00) sesja wdraża i otwiera
+   okno pomiarowe sama (`docs/features/night-mode/spec.md`). Wdrożenie nie pociąga przebudowy indeksu, jeśli
    zmiana jej nie wymaga.
 10. Celem jest wydajny i poprawnie działający sklep, nie platforma pomiarowa ani realizacja planu.
 
