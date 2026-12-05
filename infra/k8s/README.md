@@ -856,6 +856,11 @@ make -C infra/k8s generate PROFILE=medium KUBE_DIR="$KUBE_DIR"
   nazwa Joba to jedyna ochrona przed dwoma generatorami naraz — plik puli zdjęć, miejsce), pytanie, sekret puli zdjęć,
   usunięcie Joba `demo-data-run` poprzedniego przebiegu, nowy Job `demo-data-run` (skrypt tylko czeka). Kolejność
   kroków generatora: nagłówek `apps/api/bin/generate-demo`.
+- Konta generatora w Keycloaku nie są częścią `generate`. Uzgadnia je osobno `make -C infra/k8s accounts PROFILE=<profil>
+  KUBE_DIR="$KUBE_DIR"` (po zgodzie użytkownika, która nazywa operację, host i profil; słowo `tak`): ten sam Job
+  `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`, te same sprawdzenia CronJoba i aktywnych Jobów, bez sprawdzenia dysku
+  i puli zdjęć; zmienia tylko konta grupy `demo-data-generated`. Odczyt kont to większość czasu przebiegu
+  (`docs/features/demo-data/spec.md`, W1).
 - Weryfikacja danych jest osobnym krokiem, nie częścią Joba: na klastrze `make -C infra/k8s measure
   MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profil> KUBE_DIR=… MEASURE_OUT=<katalog poza repo>` (zgoda na okno
   pomiarowe; nagłówek `scripts/measure.sh`). Jej wynik jest raportem: nic nie blokuje i niczego nie cofa.
@@ -900,8 +905,9 @@ zamkniętym sklepie jest możliwe (reguła zostaje), ale Job `initialize` może 
 i zatrzymać synchronizację przed `purge-caches` i `backfill`; po udanym generowaniu albo seedzie domyka ją kolejne
 wdrożenie albo ręczna synchronizacja aplikacji `shop` w Argo CD (**użytkownik**).
 
-**Powrót do `medium` z `server`.** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Krok kont
-usuwa wtedy do 900 tys. kont pojedynczymi wywołaniami, a jego czas jest niezmierzony.
+**Powrót do `medium` z `server`.** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Potem
+`make -C infra/k8s accounts PROFILE=medium KUBE_DIR="$KUBE_DIR"` (po zgodzie użytkownika; słowo `tak`) usuwa do 900 tys. kont
+pojedynczymi wywołaniami, a jego czas jest niezmierzony.
 
 W trakcie zamknięcia pody działają, więc alert `WorkloadNotReady` się nie odzywa, a strażnik zatrzymuje generator tuż
 przed progiem alertu `NodeDiskFull` (85% zajętego miejsca). Ewentualne wyciszenie alertów na czas przebiegu robi ręcznie

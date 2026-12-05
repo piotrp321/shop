@@ -14,6 +14,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Agent wdraża na produkcję poza trybem nocnym albo obchodzi wymagane checki merge'a. Przed wdrożeniem kodu spoza `main`
   chroni środowisko `production` (R5), przed merge'em bez checków rulesety (R8); przed wdrożeniem poza trybem nocnym
   tylko zasada w `CLAUDE.md`.
+- Agent w trybie nocnym uruchamia na serwerze operację, która zostawia sklep zamknięty, wolny albo z utraconymi danymi.
+  Chronią wyjątki trybu nocnego (cele usuwające dane, zakładające konta i zmieniające serwer wymagają zgody w rozmowie),
+  kontrola po operacji i poranny raport.
 - Agent zmienia reguły repozytorium (rulesety, środowiska, workflowy wdrożeniowe). Chroni brak aktorów bypass
   w rulesetach zakazu usuwania i force-pusha i zasada w `CLAUDE.md`.
 
@@ -29,7 +32,9 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   wymaganego zatwierdzenia: w trybie nocnym (23:00–10:00) sesja, która potrzebuje swojej zmiany na serwerze, wdraża ją bez właściciela
   (`docs/features/night-mode/spec.md`). Wdraża się tylko
   commit `main` z potwierdzeniem pełnego CI i po zielonym smoke teście. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem środowiska dostępnego tylko z `main`. Cele
-  `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host.
+  `infra/k8s` z dostępem do kubeconfigu produkcji działają po zgodzie użytkownika w rozmowie, która nazywa operację i host,
+  a w trybie nocnym na potrzebę pracy sesji, poza celami, które usuwają albo zastępują dane demo, zakładają konta albo
+  zmieniają serwer (`docs/features/night-mode/spec.md`, N6).
 - **R8. Merge z zielonym CI; obejście ma użytkownik.** Rulesety `main`, `develop` i `epic` (zakaz usuwania
   i force-pusha) oraz `epic-merge` (tylko PR, bez checków) nie mają aktora bypass. `main-merge` (PR, `checks` i `e2e`)
   i `develop-merge` (PR i `quick`) mają jednego, w trybie `pull_request`: rolę Repository admin (użytkownik merguje PR
@@ -44,6 +49,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
   agentem merge z pominięciem checków chroni zasada w `CLAUDE.md`, nie GitHub. Pomyłkę agenta na `develop` wyłapuje
   najpóźniej pełne CI kandydata do `main`; na `main` taka pomyłka trafia na gałąź wdrożeń, więc zasada nie ma wyjątków.
 - Środowisko `production` bez zatwierdzenia: właściciel wybrał nocne wdrożenia na żądanie sesji bez swojego udziału za cenę tej granicy.
+  Z tego samego powodu w nocy sesja sama uruchamia operacje na serwerze, których wymaga jej praca albo wdrożenie
+  (np. `reindex`): wstrzymanie nocy na brakującej zgodzie kosztuje całą noc pracy, a etap demo dopuszcza przestój.
   Polityka „tylko `main`” zostaje, więc wdrożyć da się tylko kod, który przeszedł PR z wymaganymi checkami, pełne CI
   i smoke test. Kiedy wdrażać, pilnuje zasada w `CLAUDE.md`, nie GitHub.
 - Osobna tożsamość agentów pozwoliłaby nadać uprawnienia wprost bez współdzielenia tokenu właściciela. Nie jest wdrożona.
@@ -54,7 +61,8 @@ wynikają więc z mechanizmów technicznych, a nie z instrukcji w promptach. Spe
 - Zgłoszenia osób bez prawa zapisu nie trafiają do backlogu automatycznie: użytkownik przepisuje je we własne issue.
 - Błąd API w bramce (sieć, limit) zatrzymuje skille, które jej używają, jak dziś błąd `gh`.
 - Wdrożenie na produkcję nie wymaga zatwierdzenia w GitHubie; za dnia uruchamia je agent tylko na polecenie użytkownika,
-  w oknie 23:00–10:00 także sesja, która potrzebuje swojej zmiany na serwerze (tryb nocny).
+  w oknie 23:00–10:00 także sesja, która potrzebuje swojej zmiany na serwerze (tryb nocny), i ta sama sesja uruchamia
+  wtedy cele `infra/k8s` za zgodą (poza wyjątkami trybu nocnego).
 
 ## Luki, których ta decyzja nie zamyka
 

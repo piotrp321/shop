@@ -9,8 +9,9 @@
 #
 # Environment:
 #   DEMO_DATA_CONFIRM          the profile of --profile (bin/generate-demo --profile=<profile> [--anchor=<anchor>] --force-reset) or
-#                              `seed` (bin/seed-demo). Only make -C infra/k8s generate, make -C infra/k8s load and the smoke test set
-#                              it when they create the Job (scripts/kube-jobs.sh, cronjob_job), so a Job created from the CronJob by
+#                              `seed` (bin/seed-demo) or `accounts` (bin/console demo-data:accounts --demo-profile=<profile>, the accounts
+#                              in Keycloak only, no data of the shop). Only make -C infra/k8s generate, accounts and load and the
+#                              smoke test set it when they create the Job (scripts/kube-jobs.sh, cronjob_job), so a Job created from the CronJob by
 #                              hand or by Argo CD refuses and deletes nothing.
 #   DEMO_DATA_SPACE_POLL=30    seconds between two readings of the free space
 #   DEMO_DATA_STOP_GRACE=30    seconds between TERM and KILL to the process group of the generator
@@ -217,12 +218,14 @@ if [ -z "$confirm" ]; then
 fi
 if [ "$confirm" = seed ]; then
   set -- bin/seed-demo
+elif [ "$confirm" = accounts ]; then
+  set -- bin/console demo-data:accounts "--demo-profile=$profile"
 elif [ "$confirm" = "$profile" ]; then
   set -- bin/generate-demo "--profile=$profile"
   [ -z "$anchor" ] || set -- "$@" "--anchor=$anchor"
   set -- "$@" --force-reset
 else
-  finish 64 "DEMO_DATA_CONFIRM '$confirm' is neither the profile '$profile' of the CronJob nor seed; nothing was started"
+  finish 64 "DEMO_DATA_CONFIRM '$confirm' is neither the profile '$profile' of the CronJob nor seed or accounts; nothing was started"
 fi
 command_line="$*"
 

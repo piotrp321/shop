@@ -1,26 +1,54 @@
 ---
 name: night
-description: Wdrożenie własnej zmiany na worf.pl bez właściciela w oknie nocnym (23:00–10:00 czasu polskiego) - merge własnego PR do develop, promocja develop do main, wdrożenie main, kontrola serwera i raport na telefon. Użyj, gdy w oknie nocnym sesja potrzebuje swojej zmiany na serwerze, żeby pracować dalej (np. pomiar PERF). Poza oknem nocnym nie używaj.
+description: Autonomiczna praca na worf.pl bez właściciela w oknie nocnym (23:00–10:00 czasu polskiego) - merge własnego PR do develop, promocja develop do main, wdrożenie main, operacje na serwerze (reindex, indexing-scale, open/close, okno pomiarowe, diagnostyka), kontrola serwera i jeden poranny raport na telefon. Użyj, gdy w oknie nocnym sesja potrzebuje do dalszej pracy swojej zmiany na serwerze albo operacji na nim (np. pomiar PERF, przebudowa indeksu). Poza oknem nocnym nie używaj.
 effort: high
 ---
 
-# Wdrożenie w oknie nocnym
+# Praca w oknie nocnym
 
-Specyfikacja i decyzje właściciela (N1–N5): `docs/features/night-mode/spec.md`. Ten skill to jedyne miejsce, w którym
-sesja merguje i wdraża bez polecenia w rozmowie. Godziny w raporcie są w czasie polskim.
+Specyfikacja i decyzje właściciela (N1–N6): `docs/features/night-mode/spec.md`. Ten skill to jedyne miejsce, w którym
+sesja merguje, wdraża i uruchamia cele `infra/k8s` za zgodą bez polecenia w rozmowie. Godziny w raporcie są w czasie
+polskim.
 
-Nie pytaj właściciela i nie czekaj na zgodę. Krok, który wymaga zgody, pomiń i opisz w raporcie. Zapisuj przebieg na
-bieżąco do `~/.shop-night/<data>-<godzina>.html` (poza repozytorium i scratchpadem, który bywa czyszczony), żeby
-przerwana próba też go zostawiła.
+Cel: jak najwięcej skończonej pracy do rana, nie wykonanie procedury. Decydujesz sam, problemy rozwiązujesz sam (naprawa
+u przyczyny, obejście w granicach zasad, zmiana kolejności pracy), nie pytasz właściciela i nie czekasz bezczynnie na
+zgodę. Krok z wyjątków (niżej) pomiń,
+zapisz w raporcie z rekomendacją i rób dalej wszystko, co od niego nie zależy; czekanie na inną sesję albo CI wypełniaj
+inną pracą. Zapisuj przebieg na bieżąco do `~/.shop-night/<data>-<sesja>.html` (poza repozytorium i scratchpadem, który
+bywa czyszczony), żeby przerwana praca też go zostawiła.
 
-## 0. Warunki
+## Wolno i nie wolno (N6)
 
-- `TZ=Europe/Warsaw date`: tylko od 23:00 do 10:00. Przed promocją i wdrożeniem sprawdź, czy zdążysz przed 10:00;
-  jeśli nie, zostaw krok na dzień i przejdź do raportu.
-- `HOST` i `SSH_OPTS` serwera zna sesja z pracy na serwerze (adresu nie ma w repozytorium). Bez nich kroki 3–5 się
+- Wolno bez zgody, gdy potrzebuje tego praca sesji albo wdrożenie: każdy cel `infra/k8s/Makefile` za zgodą spoza
+  wyjątków, m.in. `reindex`, `indexing-scale`, `open`, `close`, `measure`, cele diagnostyki PERF
+  (`profiler`, `profiler-forward`, `node-inspect`, `search-slowlog`, `pg-top RESET=1`), `search-cache-clear`,
+  `failed-retry`, `failed-remove` (nigdy webhooka płatności), i kroki runbooka „zgoda użytkownika” spoza wyjątków.
+  Skryptom, które pytają o `tak`, podajesz je sam. Zasady samych celów zostają (`infra/k8s/CLAUDE.md`, „Cele
+  Makefile”: `KUBE_DIR` na jedną operację, `reindex` nie w trakcie wdrożenia, gotowa replika `worker-indexing`, pełna
+  weryfikacja W13 przed pierwszym i po ostatnim pomiarze okna, wyłączenie diagnostyki na końcu okna). Pomiar: skill
+  `perf` (sprawdzenie obciążenia hosta, przebieg spod obciążenia jest porównawczy).
+- Nie wolno bez zgody w rozmowie: `reinitialize`, `restore`, `generate`, `accounts`, `create-admin`, `otp-remove`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
+  rulesetów (`--admin`, API, przeglądarka), merge bez wymaganych zielonych checków, merge cudzych PR-ów i hotfixów.
+  Przed krokiem, który usuwa albo zastępuje dane demo, raport mówi jednym zdaniem, co zniknie i ile trwa odtworzenie.
+
+## 0. Warunki i plan nocy
+
+- `TZ=Europe/Warsaw date`: nowy krok (promocja, wdrożenie, `reindex`, okno pomiarowe) zaczynasz od 23:00 do 10:00.
+  10:00 nie przerywa kroku już rozpoczętego: dokończ go razem z operacjami, których wymaga (np. `reindex` po wdrożeniu),
+  przywróć poprawny stan serwera (kontrola z kroku 5, diagnostyka wyłączona, sklep w zastanym stanie) i zaktualizuj
+  raport. Szacowany czas kroku (np. `reindex` 10 mln produktów trwa godziny) trafia do planu nocy i raportu.
+- `HOST` i `SSH_OPTS` serwera zna sesja z pracy na serwerze (adresu nie ma w repozytorium). Bez nich kroki 3–6 się
   nie odbywają.
 - Właściciel to `gh api user --jq .login`. PR-y czytasz tylko przez bramkę `tools/agent-security/github_trust.py prs`
   (zawsze dodaje `number`, `author` jako login i `url`).
+- Plan nocy, zanim cokolwiek zmergujesz: zakres `origin/deploy..origin/develop` (to, co wdroży promocja). Numery PR-ów
+  z `(#NNN)` w `git log --format=%s origin/deploy..origin/develop` (także hotfixy i PR-y z wnętrza epików), opisy przez
+  bramkę (`github_trust.py prs --state merged --limit 500 --json number,title,body`, bez `--base`, bo PR-y epików mają
+  bazę `epic/*`) i zmienione specyfikacje. Wypisz operacje przed i po wdrożeniu (kroki wdrożenia, kolejność, `reindex`,
+  `indexing-scale`, `open`, `close`, zmiana kształtu wiadomości, operacje na danych) i swoje operacje na serwerze.
+  Numer, którego nie ma w wyniku bramki, albo operacja z wyjątków wstrzymuje wdrożenie: zapisz to od razu w raporcie
+  i rób pracę, która wdrożenia nie wymaga. Po promocji (krok 2) zakres jest już pewny: powtórz plan dla
+  `origin/deploy..origin/main` i popraw w raporcie operacje i szacowany czas.
 
 ## 1. Własny PR do `develop` (N2)
 
@@ -50,48 +78,69 @@ commit synchronizacji jest tylko na `develop`):
 5. Główny checkout (skille czytane są z niego): `git -C <główny checkout> pull --ff-only`, tylko gdy jest czysty i stoi
    na `main`; inaczej zapisz to w raporcie.
 
-## 3. Warunki wdrożenia
+## 3. Okno serwera i warunki wdrożenia
+
+Przed pierwszą operacją na serwerze (wdrożenie albo cel `infra/k8s`) zajmij okno serwera atomowo, bez osobnego
+sprawdzenia: `(set -C; printf '%s\n' "<sesja>, <co>, do <godzina>" > ~/.shop-server-window)` (`noclobber` tworzy plik
+tylko, gdy go nie ma). Błąd znaczy, że okno ma inna sesja: zacytuj plik, napisz do niej albo ponów później i w tym czasie
+rób inną pracę. Plik, którego godzina minęła, a jego sesja nie pracuje: przenieś go `mv ~/.shop-server-window
+~/.shop-night/stale-window-<czas>` (udaje się tylko jednej sesji) i zajmij okno jak wyżej. Usuń plik po ostatniej
+operacji.
 
 `git fetch origin`. Wdrażasz, gdy drzewo `origin/main` różni się od drzewa `origin/deploy`
 (`git diff --quiet origin/deploy origin/main` kończy się kodem 1). Wstrzymaj (powód do raportu), gdy:
 
-- istnieje `~/.shop-server-window` innej sesji: zacytuj go, czekaj na usunięcie albo napisz do tej sesji; własne okno
-  nie wstrzymuje;
-- zakres wymaga operacji za zgodą: numery PR-ów z `(#NNN)` w `git log --format=%s origin/deploy..origin/main` (także
-  hotfixy i PR-y z wnętrza epików), opisy przez bramkę (`github_trust.py prs --state merged --limit 500 --json
-  number,title,body`, bez `--base`, bo PR-y epików mają bazę `epic/*`; numer, którego nie ma w wyniku, wstrzymuje
-  wdrożenie) i zmienione specyfikacje; wzmianka o kroku wdrożenia, kolejności, `reindex`, `restore`, `reinitialize`,
-  `indexing-scale`, `generate`, `open`, `close`, `bootstrap`, `create-admin` albo innej operacji na serwerze wstrzymuje wdrożenie;
-- `make -C infra/k8s status HOST=… SSH_OPTS=…` pokazuje niezdrowy klaster albo niezsynchronizowane aplikacje Argo CD;
+- plan nocy (krok 0, dla zakresu `origin/deploy..origin/main`) zawiera operację z wyjątków albo numer PR-a spoza wyniku
+  bramki;
+- `make -C infra/k8s status HOST=… SSH_OPTS=…` pokazuje niezdrowy klaster albo niezsynchronizowane aplikacje Argo CD,
+  chyba że to skutek wcześniejszego wdrożenia, a `main` niesie naprawę: wtedy wdrożenie naprawcze idzie i opisuje to
+  raport;
 - `gh run list --workflow deploy.yml --branch main --status in_progress` albo `--status waiting` nie jest puste.
 
 ## 4. Wdrożenie
 
-Zapisz czas (`date -u +%FT%TZ`), `gh workflow run deploy.yml --ref main`, a numer przebiegu weź z
-`gh run list --workflow deploy.yml --branch main --event workflow_dispatch --json databaseId,createdAt` jako pierwszy
-przebieg utworzony po zapisanym czasie (ponawiaj co 10 s do 2 minut; nigdy wcześniejszy). Czekaj w tle
-(`gh run watch <id> --exit-status`). Czerwony przebieg: nic nie zostało opublikowane; padający job do raportu. Brak
-potwierdzenia pełnego CI (`ci-verified`): `gh workflow run ci.yml --ref main`, po zielonym wyniku jedno ponowienie
-wdrożenia, jeśli zdążysz.
+Najpierw operacje „przed wdrożeniem” z planu nocy. Zapisz czas (`date -u +%FT%TZ`), `gh workflow run deploy.yml --ref
+main`, a numer przebiegu weź z `gh run list --workflow deploy.yml --branch main --event workflow_dispatch --json
+databaseId,createdAt` jako pierwszy przebieg utworzony po zapisanym czasie (ponawiaj co 10 s do 2 minut; nigdy
+wcześniejszy). Czekaj w tle (`gh run watch <id> --exit-status`). Czerwony przebieg: nic nie zostało opublikowane;
+padający job do raportu, naprawa u przyczyny, jeśli to Twoja zmiana. Brak potwierdzenia pełnego CI (`ci-verified`):
+`gh workflow run ci.yml --ref main`, po zielonym wyniku jedno ponowienie wdrożenia, jeśli zdążysz. Po synchronizacji
+Argo CD (krok 5) operacje „po wdrożeniu” z planu nocy w opisanej kolejności (np. `reindex` po zmianie definicji indeksu
+albo formatu dokumentu, z `KUBE_DIR` i `tak`).
 
-## 5. Kontrola po wdrożeniu (N3)
+## 5. Kontrola po wdrożeniu i po operacji zmieniającej serwer (N3)
 
 Do 15 minut na synchronizację Argo CD (`status` co 2 minuty): aplikacja `shop` `Synced` i `Healthy` na wdrożonym
 commicie, pody gotowe, bez restartów. Gdy `status` pokazuje `shop: closed`, sklep i API odpowiadają 502 z założenia:
 pomiń sprawdzenia HTTP i zapisz to w raporcie. Inaczej `curl -sS -o /dev/null -w '%{http_code}'` na `https://worf.pl/`,
 stronę kategorii i stronę produktu wziętą z odpowiedzi strony głównej i `https://admin.worf.pl/` (każdy kod poza 5xx),
-a `curl -fsS https://api.worf.pl/health` osobno, z treścią: odpowiedź ma `"status":"ok"`. Błąd albo brak synchronizacji:
-od razu powiadomienie na telefon („Wdrożenie <sha> na worf.pl: <objaw>”), krótka diagnoza (`status`, `failed`, Sentry
-i Grafana tylko do odczytu) do raportu. Wersji nie cofasz.
+a `curl -fsS https://api.worf.pl/health` osobno, z treścią: odpowiedź ma `"status":"ok"`. Po `reindex` także koniec Joba
+i alias na nowym indeksie (wyjście celu). Błąd albo brak synchronizacji: od razu powiadomienie na telefon („worf.pl
+po <operacja/sha>: <objaw>”), krótka diagnoza (`status`, `failed`, Sentry i Grafana tylko do odczytu) do raportu
+i naprawa u przyczyny zwykłą drogą (PR do `develop` albo revert własnej zmiany, promocja, wdrożenie), jeśli zdążysz.
+Ręcznie wersji nie cofasz.
 
-## 6. Raport (N5)
+## 6. Praca sesji na serwerze (N6)
 
-Po każdym wdrożeniu albo przerwanej próbie. Wczytaj skill `artifact-design` i opublikuj stronę narzędziem Artifact
-(tytuł „Wdrożenie nocne <data> <godzina>”, ikona `moon`), potem powiadomienie na telefon: jedno zdanie stanu i link.
-Gdy publikacja albo powiadomienie się nie uda, podaj ścieżkę kopii w `~/.shop-night/`. Sekcje:
+Pomiary, diagnostyka, przebudowa indeksu, otwarcie albo zamknięcie sklepu i inne operacje spoza wyjątków, których
+potrzebuje zadanie sesji, z zasadami celów i skillem `perf`. Każdą operację (cel, parametry, czas startu i końca, wynik)
+dopisz do kopii raportu. Na końcu okna: diagnostyka wyłączona (`profiler ON=0`, `search-slowlog ON=0`), Joby i `KUBE_DIR`
+usunięte, sklep w stanie, w jakim go zastałeś, chyba że zadanie wymagało zmiany (wtedy raport to podaje), plik okna
+serwera usunięty.
 
-1. Podsumowanie: sesja, po co wdrożenie, stan worf.pl (rewizja przed i po).
-2. Zmergowany PR: numer i link, tytuł, wynik przeglądu.
+## 7. Raport poranny (N5)
+
+Jedna strona na sesję i noc. Wczytaj skill `artifact-design` i opublikuj stronę narzędziem Artifact po pierwszym kroku
+(tytuł „Noc <data>: <sesja>”, ikona `moon`) i od razu zapisz jej adres w kopii w `~/.shop-night/`. Potem aktualizuj ją
+po każdym kroku pod tym adresem (publikacja z `url`, po kompaktowaniu albo restarcie sesji najpierw `read`), żeby noc
+miała jedną stronę.
+Gdy kończysz nocną pracę, najpóźniej o 10:00: ostatnia aktualizacja i powiadomienie na telefon z jednym zdaniem stanu
+i linkiem. Wcześniej powiadamiasz tylko o awarii serwera (krok 5). Gdy publikacja albo powiadomienie się nie uda, podaj
+ścieżkę kopii w `~/.shop-night/`. Sekcje:
+
+1. Podsumowanie: co sesja zrobiła w nocy i po co, stan worf.pl rano (rewizja, sklep otwarty czy zamknięty, zdrowie).
+2. Zmergowane PR-y: numer i link, tytuł, wynik przeglądu.
 3. Promocja: kandydat, wynik `checks` i `e2e`, merge commit, synchronizacja, zmiany innych sesji w kandydacie.
-4. Wdrożenie i kontrola: link do przebiegu, wynik każdego sprawdzenia.
-5. Do decyzji właściciela: każdy wstrzymany krok i czego potrzebuje.
+4. Wdrożenia i kontrola: link do przebiegu, wynik każdego sprawdzenia.
+5. Operacje na serwerze: cel, czas, wynik; wyniki pomiarów i wnioski (przebieg porównawczy oznaczony).
+6. Do decyzji właściciela: każdy pominięty krok, czego potrzebuje i rekomendacja.
