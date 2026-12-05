@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { request } from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { readMetricsPort, startProcessMetrics, type ProcessMetrics } from "./process-metrics";
@@ -113,6 +114,22 @@ describe("the metrics server", () => {
       .map((line) => /kind="([a-z]+)"/.exec(line)?.[1]);
     expect(kinds).toEqual(["minor", "major", "incremental", "weakcb"]);
     expect(value(body, 'nodejs_gc_duration_seconds_total{kind="minor"}')).toBeGreaterThan(0);
+  });
+
+  it("does not keep the process alive by itself", async () => {
+    const script = `import("./src/observability/process-metrics.ts").then((m) => m.startProcessMetrics(0))`;
+    const child = spawn(process.execPath, ["--experimental-strip-types", "-e", script], { stdio: "ignore" });
+    const code = await new Promise<number | null>((resolve) => {
+      const timer = setTimeout(() => {
+        child.kill();
+        resolve(-1);
+      }, 10_000);
+      child.on("exit", (exitCode) => {
+        clearTimeout(timer);
+        resolve(exitCode);
+      });
+    });
+    expect(code).toBe(0);
   });
 
   it("answers 404 to any other path, so it serves nothing of the shop", async () => {

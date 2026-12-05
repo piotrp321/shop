@@ -98,6 +98,9 @@ export function startProcessMetrics(port: number): Promise<ProcessMetrics> {
       reject(error);
     });
     server.listen(port, () => {
+      // The server of the shop keeps the process alive; this one never does, so a process that runs register() and must
+      // end (a worker of the build) ends.
+      server.unref();
       resolve({
         port: (server.address() as AddressInfo).port,
         close: () =>
