@@ -1,0 +1,6 @@
+/szukaj?q=latarka            page MISS  wall   110 cpu 162.4 | API direct cat   18 prod   29 offers   16 (items  4 total 4) | varnish ['HIT', 'HIT', 'MISS']    5/   5/   7 | dyn page wall    52 cpu  72.1
+/szukaj?q=termos             page MISS  wall   162 cpu 314.0 | API direct cat   17 prod   73 offers    4 (items 24 total 127059) | varnish ['HIT', 'HIT', 'MISS']    3/   2/   5 | dyn page wall    49 cpu  93.9
+/szukaj?q=rolki              page MISS  wall   235 cpu  99.8 | API direct cat   14 prod   83 offers    7 (items 24 total 138055) | varnish ['HIT', 'HIT', 'MISS']    4/   3/   6 | dyn page wall    66 cpu  85.8
+/szukaj?q=hantle             page MISS  wall    84 cpu  62.6 | API direct cat   12 prod   27 offers    3 (items  4 total 4) | varnish ['HIT', 'HIT', 'MISS']    2/   2/   4 | dyn page wall    50 cpu  69.8
+/szukaj?q=mata               page MISS  wall    86 cpu  55.5 | API direct cat   10 prod   25 offers    4 (items  8 total 8) | varnish ['HIT', 'HIT', 'MISS']    3/   2/   4 | dyn page wall    36 cpu  51.3
+/szukaj?q=wios%C5%82o        page MISS  wall   118 cpu  95.3 | API direct cat   14 prod   58 offers    4 (items 24 total 99607) | varnish ['HIT', 'HIT', 'MISS']    3/   3/   4 | dyn page wall    51 cpu  71.3

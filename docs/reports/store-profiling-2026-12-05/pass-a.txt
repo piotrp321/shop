@@ -1,0 +1,40 @@
+# worf.pl pass A1
+idle us/ms 0.72
+category   HIT  HIT    n=10 cpu med   20.7 min   13.1 max   34.7 | wall med     18 | ttfb med     16 | KB   22 | [200]
+category   MISS MISS   n=10 cpu med   92.8 min   60.5 max  370.5 | wall med    132 | ttfb med    131 | KB   22 | [200]
+filtered   HIT  HIT    n=10 cpu med   21.9 min   10.5 max   35.2 | wall med     21 | ttfb med     20 | KB   30 | [200]
+filtered   MISS MISS   n=10 cpu med   91.5 min   51.0 max  288.2 | wall med    270 | ttfb med    268 | KB   30 | [200]
+home       HIT  HIT    n= 3 cpu med   37.7 min   34.2 max  193.7 | wall med     30 | ttfb med     28 | KB   32 | [200]
+home       MISS MISS   n= 3 cpu med  176.3 min  120.4 max  276.1 | wall med     97 | ttfb med     95 | KB   32 | [200]
+product    HIT  HIT    n=10 cpu med   12.9 min    9.8 max   23.5 | wall med     11 | ttfb med      9 | KB   11 | [200]
+product    MISS MISS   n=10 cpu med   53.6 min   37.2 max   77.9 | wall med     52 | ttfb med     51 | KB   11 | [200]
+search     HIT  HIT    n=10 cpu med   22.2 min   14.6 max   35.4 | wall med     19 | ttfb med     17 | KB   27 | [200]
+search     MISS MISS   n=10 cpu med   97.4 min   48.2 max  273.4 | wall med    263 | ttfb med    261 | KB   27 | [200]
+
+# worf.pl pass A2
+idle us/ms 0.609
+category   HIT  HIT    n=10 cpu med   21.1 min   13.6 max  189.9 | wall med     19 | ttfb med     18 | KB   28 | [200]
+category   MISS MISS   n=10 cpu med   86.3 min   46.0 max  115.8 | wall med    135 | ttfb med    133 | KB   28 | [200]
+filtered   HIT  HIT    n=10 cpu med   28.5 min   14.1 max  224.8 | wall med     22 | ttfb med     19 | KB   30 | [200]
+filtered   MISS MISS   n=10 cpu med  102.3 min   38.2 max  348.9 | wall med    285 | ttfb med    283 | KB   30 | [200]
+home       HIT  HIT    n= 3 cpu med   26.6 min   23.6 max   36.4 | wall med     28 | ttfb med     22 | KB   32 | [200]
+home       MISS MISS   n= 3 cpu med  306.7 min  268.5 max  359.7 | wall med     91 | ttfb med     88 | KB   32 | [200]
+product    HIT  HIT    n=10 cpu med   12.9 min    9.6 max   25.6 | wall med     12 | ttfb med     11 | KB   12 | [200]
+product    MISS HIT    n= 1 cpu med   10.8 min   10.8 max   10.8 | wall med     10 | ttfb med     10 | KB   10 | [200]
+product    MISS MISS   n= 9 cpu med   55.5 min   40.1 max   66.9 | wall med     61 | ttfb med     60 | KB   12 | [200]
+search     HIT  HIT    n=10 cpu med   18.7 min   15.6 max   29.2 | wall med     18 | ttfb med     17 | KB   28 | [200]
+search     MISS MISS   n=10 cpu med   78.4 min   62.5 max  242.8 | wall med    145 | ttfb med    142 | KB   28 | [200]
+
+# local pass A (comparative)
+idle us/ms 0.096
+category   HIT  HIT    n=10 cpu med   11.7 min    5.1 max   76.6 | wall med      9 | ttfb med      8 | KB   18 | [200]
+category   MISS MISS   n=10 cpu med   30.0 min   24.7 max   67.5 | wall med     98 | ttfb med     98 | KB   18 | [200]
+filtered   HIT  HIT    n=10 cpu med   11.3 min    4.1 max   57.4 | wall med      8 | ttfb med      7 | KB   31 | [200]
+filtered   MISS MISS   n=10 cpu med   32.0 min   17.0 max   93.6 | wall med    244 | ttfb med    244 | KB   31 | [200]
+home       HIT  HIT    n= 2 cpu med   33.6 min    9.7 max   57.4 | wall med      9 | ttfb med      8 | KB   32 | [200]
+home       HIT  MISS   n= 1 cpu med   40.5 min   40.5 max   40.5 | wall med     32 | ttfb med     31 | KB   32 | [200]
+home       MISS MISS   n= 3 cpu med   47.9 min   40.9 max  100.1 | wall med     39 | ttfb med     38 | KB   32 | [200]
+product    HIT  HIT    n=10 cpu med    4.5 min    3.9 max   10.1 | wall med      4 | ttfb med      3 | KB   11 | [200]
+product    MISS MISS   n=10 cpu med   22.5 min   13.7 max   86.7 | wall med     21 | ttfb med     21 | KB   11 | [200]
+search     HIT  HIT    n=10 cpu med    9.8 min    8.0 max   54.5 | wall med      7 | ttfb med      7 | KB   29 | [200]
+search     MISS MISS   n=10 cpu med   29.8 min   23.5 max   83.5 | wall med    170 | ttfb med    169 | KB   29 | [200]

@@ -1,0 +1,13 @@
+start 14:11:35 evicted_keys:0 21 used_memory:4696272
+200 14:11:41 evicted_keys:0 221 used_memory:40654280
+400 14:11:46 evicted_keys:0 421 used_memory:76448952
+600 14:11:51 evicted_keys:0 621 used_memory:111820472
+800 14:11:56 evicted_keys:0 821 used_memory:147514072
+1000 14:12:02 evicted_keys:0 1021 used_memory:183470168
+1200 14:12:08 evicted_keys:0 1222 used_memory:219896240
+1400 14:12:14 evicted_keys:0 1422 used_memory:255885488
+1600 14:12:21 evicted_keys:129 1492 used_memory:268419136
+1800 14:12:30 evicted_keys:331 1490 used_memory:268421024
+2000 14:12:39 evicted_keys:540 1481 used_memory:268290336
+2200 14:12:46 evicted_keys:741 1480 used_memory:268423584
+end 2232 evicted_keys:774 1479 used_memory:268292640
