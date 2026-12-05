@@ -5,7 +5,7 @@
 #   --profile    profile of fixtures/demo-data/profiles.yaml (default small)
 #   --anchor     reference moment of every generated time (default: the start of the current UTC day, taken once, so
 #                every step gets the same one)
-#   --processes  processes that write the parts of the products, the prices and the orders at the same time (default 4); the rows do not depend on it
+#   --processes  processes that write the parts of the products and the orders at the same time (default 4); the rows do not depend on it
 #   --force-reset  required in prod, where the run starts with bin/seed-demo, which deletes the data of every module
 #
 # A profile other than small takes its photos from the private bucket of the photo pool, so it needs the read variables
@@ -190,7 +190,7 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 130' INT TERM
 
-# The parts of a step (the products, the prices, the orders): one process per worker, each in a subshell of its own that records the
+# The parts of a step (the products, the orders): one process per worker, each in a subshell of its own that records the
 # process id of the command and, when it ends, its exit code. The script polls those records, so it notices a failing part
 # at once instead of when the parts before it have finished, and then stops the others. The step is the name of the
 # command.
@@ -276,13 +276,13 @@ start_background photos "$console" demo-data:photos $common
 "$console" demo-data:categories $common
 check_background || exit "$?"
 
-run_parts demo-data:products || exit "$?"
-
-run_parts demo-data:prices || exit "$?"
-
+# The promotions and the codes are computed from the seed: the products step plans the promotions itself (no price changes
+# inside them) and the orders point their code usages at the codes, so only the rows of the codes have to be there.
 # shellcheck disable=SC2086
 "$console" demo-data:promotions $common
 check_background || exit "$?"
+
+run_parts demo-data:products || exit "$?"
 
 run_parts demo-data:orders || exit "$?"
 

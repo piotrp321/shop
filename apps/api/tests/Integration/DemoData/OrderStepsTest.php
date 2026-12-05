@@ -25,7 +25,6 @@ use App\Payment\Infrastructure\Persistence\Doctrine\DoctrinePaymentRepository;
 use App\Pricing\Domain\DiscountCode\OrderId as PricingOrderId;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeUsageRepository;
 use App\Tests\Support\InMemory\RecordingDomainEventPublisher;
-use App\Tests\Unit\DemoData\GeneratedOrderCatalog;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -89,7 +88,7 @@ final class OrderStepsTest extends KernelTestCase
         $this->succeeds('demo-data:orders');
 
         $generator = OrderGenerator::forRun(new Dictionaries(self::directory()), new PersonDictionaries(self::directory()), self::context());
-        $expected = $generator->part(7, new GeneratedOrderCatalog(self::context()));
+        $expected = $generator->part(7);
         self::assertCount(500, $expected);
         foreach ($expected as $order) {
             $row = $this->connection()->fetchAssociative('SELECT * FROM ordering_order WHERE id = ?', [$order->id]);

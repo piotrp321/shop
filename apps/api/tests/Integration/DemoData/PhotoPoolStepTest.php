@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\CatalogLoader;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
@@ -15,6 +16,7 @@ use App\DemoData\Photo\PhotoLoader;
 use App\DemoData\Photo\PhotoPoolLoader;
 use App\DemoData\Photo\PhotoRules;
 use App\DemoData\Photo\PhotoSourceAccess;
+use App\DemoData\Pricing\PricingLoader;
 use App\DemoData\Profile\RunContextFactory;
 use App\Tests\Unit\DemoData\PoolFixture;
 use App\Tests\Unit\DemoData\TarBuilder;
@@ -367,7 +369,8 @@ final class PhotoPoolStepTest extends KernelTestCase
         // The products step with the manifest of this test, so that the products carry the keys of the pool of the test.
         $connection = $this->connection();
         $keys = new PhotoKeys($this->dictionaries, $this->dir.'/photos.yaml', \dirname(__DIR__, 3).'/fixtures/images');
-        $loader = new CatalogLoader($connection, new CopyWriter($connection), $this->dictionaries, $keys);
+        $copy = new CopyWriter($connection);
+        $loader = new CatalogLoader($connection, $copy, $this->dictionaries, $keys, new PersonDictionaries(\dirname(__DIR__, 3).'/fixtures/demo-data'), new PricingLoader($connection, $copy, $this->dictionaries));
         $application = new Application();
         $application->addCommand(new ProductsCommand(new RunContextFactory(\dirname(__DIR__, 3).'/fixtures/demo-data/profiles.yaml'), $loader));
         $tester = new CommandTester($application->find('demo-data:products'));

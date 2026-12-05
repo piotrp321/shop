@@ -7,20 +7,20 @@ namespace App\Tests\Integration\DemoData;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * A regression test of the rows the generator wrote before the content fields (brand, description, parameters, SKU,
- * EAN): the digest of the columns that existed then, for the profile small with the seed of profiles.yaml and the
- * reference moment of the tests. The digests were computed on the code before the generator got the new fields, so a
- * change of the generator that moves an id, a slug, a name, a short description, a variant or a price fails here
- * (docs/features/product-data/spec.md, criterion 14).
+ * A regression test of the rows the products step writes: the digest of the identity columns of the products, their
+ * variants, prices and price history, for the profile small with the seed of profiles.yaml and the reference moment of the
+ * tests. A change of the generator that moves an id, a slug, a name, a short description, a variant or a price fails here:
+ * update the digest only when the change of the values is intended (every product draws from a stream of its own since
+ * the products and the prices are written in one pass, so the digests were recomputed then; docs/features/demo-data/spec.md).
  */
 final class GeneratedCatalogDigestTest extends KernelTestCase
 {
     use RunsDemoDataSteps;
 
     /** The columns of catalog_product and catalog_product_variant of the catalog step, one line per row. */
-    private const string PRODUCTS_AND_VARIANTS = '9796332ebde609fa8987d2c8412d6d90';
-    /** The columns of pricing_variant_price and pricing_price_history of the prices step, one line per row. */
-    private const string PRICES = 'e2124bfba0d358e0932ca0e1842fa3c4';
+    private const string PRODUCTS_AND_VARIANTS = '3407ccbbf9f03649238ff003e55521ec';
+    /** The columns of pricing_variant_price and pricing_price_history of the products step, one line per row. */
+    private const string PRICES = 'dee4f9de86ef22fb9b6aa698e33153d8';
 
     protected function setUp(): void
     {
@@ -28,7 +28,7 @@ final class GeneratedCatalogDigestTest extends KernelTestCase
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM pricing_variant_price')), 'shop_test has price rows that are not the ones of this test.');
     }
 
-    public function testTheIdsSlugsNamesShortDescriptionsAndVariantsAreTheOnesOfBeforeTheContentFields(): void
+    public function testTheIdsSlugsNamesShortDescriptionsAndVariantsAreTheOnesOfTheDigest(): void
     {
         $this->succeeds('demo-data:categories');
         $this->succeeds('demo-data:products');
@@ -41,11 +41,10 @@ final class GeneratedCatalogDigestTest extends KernelTestCase
         self::assertSame(self::PRODUCTS_AND_VARIANTS, md5($products.'|'.$variants), 'products '.$products.', variants '.$variants);
     }
 
-    public function testThePricesAndTheirHistoryAreTheOnesOfBeforeTheContentFields(): void
+    public function testThePricesAndTheirHistoryAreTheOnesOfTheDigest(): void
     {
         $this->succeeds('demo-data:categories');
         $this->succeeds('demo-data:products');
-        $this->succeeds('demo-data:prices');
 
         $connection = $this->connection();
         $prices = $this->text($connection->fetchOne("SELECT md5(string_agg(t::text, E'\\n' ORDER BY t.variant_id)) FROM pricing_variant_price t"));

@@ -33,8 +33,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
 
 /**
- * The price steps of the generator with the profile small, on shop_test in the transaction of the test: a price with
- * history for every variant, the ended promotions and the historical discount codes, all read back through the
+ * The pricing rows of the generator with the profile small, on shop_test in the transaction of the test: a price with
+ * history for every variant (written by the products step), the ended promotions and the historical discount codes, all read back through the
  * repositories of Pricing.
  */
 final class PricingStepsTest extends KernelTestCase
@@ -247,25 +247,12 @@ final class PricingStepsTest extends KernelTestCase
         $first = $this->pricingChecksums();
         self::assertNotContains('empty', $first);
 
+        $this->emptyCatalog();
         $this->emptyPricing();
+        $this->catalogSteps();
         $this->pricingSteps();
 
         self::assertSame($first, $this->pricingChecksums());
-    }
-
-    public function testThePriceStepSplitIntoWorkersGivesTheSameRowsAsOneProcess(): void
-    {
-        $this->catalogSteps();
-        $this->pricingSteps();
-        $whole = $this->pricingChecksums();
-
-        $this->emptyPricing();
-        $this->succeeds('demo-data:prices', ['--worker' => 0, '--workers' => 3]);
-        $this->succeeds('demo-data:prices', ['--worker' => 2, '--workers' => 3]);
-        $this->succeeds('demo-data:prices', ['--worker' => 1, '--workers' => 3]);
-        $this->succeeds('demo-data:promotions');
-
-        self::assertSame($whole, $this->pricingChecksums());
     }
 
     public function testAnotherAnchorMovesTheTimes(): void
@@ -274,8 +261,10 @@ final class PricingStepsTest extends KernelTestCase
         $this->pricingSteps();
         $first = $this->text($this->connection()->fetchOne('SELECT max(changed_at) FROM pricing_price_history'));
 
+        $this->emptyCatalog();
         $this->emptyPricing();
-        $this->succeeds('demo-data:prices', ['--anchor' => '2026-12-17T00:00:00Z']);
+        $this->succeeds('demo-data:categories', ['--anchor' => '2026-12-17T00:00:00Z']);
+        $this->succeeds('demo-data:products', ['--anchor' => '2026-12-17T00:00:00Z']);
         $this->succeeds('demo-data:promotions', ['--anchor' => '2026-12-17T00:00:00Z']);
 
         self::assertNotSame($first, $this->text($this->connection()->fetchOne('SELECT max(changed_at) FROM pricing_price_history')));
@@ -300,19 +289,9 @@ final class PricingStepsTest extends KernelTestCase
         return $sums;
     }
 
-    public function testThePricesNeedTheProducts(): void
-    {
-        $tester = $this->step('demo-data:prices');
-
-        self::assertSame(Command::FAILURE, $tester->getStatusCode());
-        self::assertStringContainsString('demo-data:products', $tester->getDisplay());
-        self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM pricing_variant_price')));
-    }
-
     public function testThePartsAreListedAndAnUnknownProfileIsRefused(): void
     {
-        self::assertSame("4\n", $this->succeeds('demo-data:prices', ['--list-parts' => true])->getDisplay());
-        self::assertSame(Command::FAILURE, $this->step('demo-data:prices', ['--demo-profile' => 'huge'])->getStatusCode());
+        self::assertSame("4\n", $this->succeeds('demo-data:products', ['--list-parts' => true])->getDisplay());
         self::assertSame(Command::FAILURE, $this->step('demo-data:promotions', ['--demo-profile' => 'huge'])->getStatusCode());
     }
 }
