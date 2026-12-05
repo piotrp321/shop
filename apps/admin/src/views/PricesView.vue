@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canChangePrices as mayChangePrices } from "@/auth/permissions";
 import { History, Pencil, TriangleAlert } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
@@ -35,7 +36,7 @@ onMounted(async () => {
 
 // Only hides the action: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangePrices = computed(() => auth.staff?.roles.includes("admin") ?? false);
+const canChangePrices = computed(() => mayChangePrices(auth.staff));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);

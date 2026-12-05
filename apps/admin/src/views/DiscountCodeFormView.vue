@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { statusLabel, statusVariant } from "@/discount-codes/format";
-import { canManageDiscountCodes } from "@/discount-codes/permissions";
+import { canManageDiscountCodes } from "@/auth/permissions";
 import { useDiscountCodeForm } from "@/discount-codes/useDiscountCodeForm";
 import { useAuthStore } from "@/stores/auth";
 

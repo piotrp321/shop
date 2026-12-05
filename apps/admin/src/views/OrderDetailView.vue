@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { focusAfterAction } from "@/lib/focus";
-import { canViewCustomers } from "@/customers/permissions";
+import { canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
 import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";

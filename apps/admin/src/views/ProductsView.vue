@@ -20,7 +20,7 @@ import { ariaSortOf } from "@/composables/listSort";
 import { useCategoryTree } from "@/composables/useCategoryTree";
 import { readUrl } from "@/config";
 import { formatDateTime } from "@/prices/format";
-import { canManageProducts } from "@/products/permissions";
+import { canManageProducts } from "@/auth/permissions";
 import { thumbnailSources } from "@/products/thumbnail";
 import { useIndexingConfirmation } from "@/products/useIndexingConfirmation";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type ProductListItem, type ProductStatus, useProductList } from "@/products/useProductList";

@@ -1,13 +1,7 @@
 import { Activity, LayoutDashboard, Package, Percent, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
-import { canViewSystem } from "@/dashboard/permissions";
-import { canManageDelivery } from "@/delivery/permissions";
-import { canViewCustomers } from "@/customers/permissions";
-import { canManageDiscountCodes } from "@/discount-codes/permissions";
-import { canCompleteRefunds, canViewOrders } from "@/orders/permissions";
-import { canManageProducts } from "@/products/permissions";
-import { canManagePromotions } from "@/promotions/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import type { StaffMe } from "@/stores/auth";
 
 type Staff = StaffMe | null;

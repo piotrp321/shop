@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canChangeStock as mayChangeStock } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
@@ -34,7 +35,7 @@ const levelHint = computed(() => (list.level.value === null ? null : LEVEL_EXCLU
 
 // Only hides the actions: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangeStock = computed(() => auth.staff?.roles.some((role) => role === "admin" || role === "warehouse") ?? false);
+const canChangeStock = computed(() => mayChangeStock(auth.staff));
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const toolbar = ref<InstanceType<typeof ListToolbar> | null>(null);
