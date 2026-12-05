@@ -87,6 +87,21 @@ Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej �
 - p95 i p99 API po stronie serwera: `histogram_quantile(0.95, sum by (le, method) (rate(caddy_http_request_duration_seconds_bucket[5m])))`.
   Kubełki są tylko dla zewnętrznego handlera `srv0`, GET i POST z kodem 2xx; błędy i inne metody mają tylko sumę i liczbę.
   Kubełki Caddy kończą się na 10 s, więc percentyl powyżej tej granicy to tylko „ponad 10 s”.
+- Każdy przebieg obciążeniowy (pętla PERF, `load`, `measure`) zapisuje obok wyniku k6 metryki serwera z tego samego
+  okna, a raport je podaje; bez nich wynik k6 nie mówi, która warstwa kosztuje:
+  - **p95/p99 API po stronie serwera** wobec p95/p99 k6: duża różnica to kolejka przed API (Varnish, ingress, sieć
+    generatora), nie PHP. Lokalnie nie ma Prometheusa: zrzut `curl` z portu 9180 API przed i po przebiegu, percentyl
+    z różnicy kubełków (liczniki).
+  - **Pętla zdarzeń, GC i sterta Node sklepu** (`nodejs_eventloop_*`, `nodejs_gc_duration_seconds_total`,
+    `nodejs_heap_used_bytes`): wykorzystanie bliskie 1 albo opóźnienie p99 rzędu dziesiątek ms przy wolnym API to
+    sklep nasycony CPU; rosnąca sterta w biegu długim (W14) to wyciek. Okno opóźnienia i wykorzystania to czas od
+    poprzedniego odczytu: lokalnie `curl` portu 9464 każdej repliki tuż przed i tuż po przebiegu daje wartość całego
+    przebiegu; w klastrze odczytuje Alloy co minutę, więc nie czytaj portu ręcznie.
+  - **Varnish:** współczynnik trafień `hits / (hits + misses)` i `lru_nuked` z różnicy liczników; lokalnie
+    `docker compose exec varnish varnishstat -1` przed i po. Spadek trafień albo wyrzucenia pod obciążeniem zmieniają
+    ścieżkę z ciepłej na zimną i unieważniają porównanie z linią bazową.
+  - Na serwerze te same serie w Grafana Cloud (`job` `shop/api`, `shop/store`, `shop/varnish`) dla przedziału przebiegu;
+    zapytanie o p95 zakresem `rate` nie dłuższym niż przebieg.
 - Komenda albo worker w SPX: `docker compose exec -e SPX_ENABLED=1 -e SPX_REPORT=full api php bin/console <komenda>`;
   raport jest w interfejsie SPX tego samego kontenera (`/?SPX_KEY=dev&SPX_UI_URI=/`), `SPX_REPORT=flat` drukuje profil płaski
   na stderr. Worker profiluje się ograniczonym `messenger:consume <transport> --limit=<n> --time-limit=<s>` w kontenerze
