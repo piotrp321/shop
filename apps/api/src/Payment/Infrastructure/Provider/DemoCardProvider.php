@@ -16,12 +16,11 @@ use App\Payment\Domain\ProviderPaymentId;
 use App\PaymentSimulator\Provider;
 use App\PaymentSimulator\Sessions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * "Karta płatnicza (demo)": demo-card of the simulator, called in the process (spec: "Port PaymentProvider
  * i adaptery"). A session is opened by PaymentSimulator\Sessions (the customer comes back to the same address after
- * paying or not) and expired by its CancelTransaction (SimulatorSessions).
+ * paying or not) and expired by it (SimulatorSessions).
  * Its webhooks carry `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` (one or more `v1`), valid
  * within 300 s of now either way, and `{id, type, data: {sessionId, reference, amount, currency, completedAt (Unix,
  * with checkout.completed)}}`; a type other than checkout.completed and checkout.failed is ignored. An empty webhook
@@ -34,8 +33,6 @@ final readonly class DemoCardProvider implements PaymentProvider
 
     public function __construct(
         private Sessions $simulator,
-        #[Autowire(service: 'command.bus')]
-        private MessageBusInterface $commandBus,
         #[\SensitiveParameter, Autowire(env: 'PAYMENT_DEMO_CARD_WEBHOOK_SECRET')]
         private string $webhookSecret,
     ) {
@@ -48,14 +45,14 @@ final readonly class DemoCardProvider implements PaymentProvider
 
     public function createSession(PaymentId $paymentId, Amount $amount, string $orderNumber, string $returnUrl, \DateTimeImmutable $expiresAt): ProviderSession
     {
-        [$id, $url] = $this->simulator->openCard($orderNumber, $amount->minorUnits(), $amount->currency()->value, $returnUrl, $returnUrl, $expiresAt);
+        [$id, $url] = $this->simulator->open(Provider::DemoCard, $orderNumber, $amount->minorUnits(), $amount->currency()->value, $returnUrl, $expiresAt);
 
         return new ProviderSession(ProviderPaymentId::fromString($id), $url);
     }
 
     public function cancelSession(ProviderPaymentId $providerPaymentId): SessionCancellation
     {
-        return SimulatorSessions::cancel($this->commandBus, $providerPaymentId, Provider::DemoCard);
+        return SimulatorSessions::cancel($this->simulator, $providerPaymentId, Provider::DemoCard);
     }
 
     public function parseWebhook(array $headers, string $rawBody, \DateTimeImmutable $now): ?ProviderEvent

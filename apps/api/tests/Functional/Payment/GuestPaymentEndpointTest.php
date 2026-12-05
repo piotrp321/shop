@@ -53,9 +53,8 @@ final class GuestPaymentEndpointTest extends WebTestCase
         self::assertResponseStatusCodeSame(201);
         $transaction = $this->transaction($this->assertStarted($payment, 'demo-card'));
         self::assertSame(self::GROSS, $transaction['amount'], '"123.00" in the API of demo-card');
-        self::assertSame($transaction['success_url'], $transaction['cancel_url']);
-        self::assertIsString($transaction['success_url']);
-        self::assertStringEndsWith('/checkout/confirmation', $transaction['success_url']);
+        self::assertIsString($transaction['return_url']);
+        self::assertStringEndsWith('/checkout/confirmation', $transaction['return_url']);
     }
 
     public function testAnotherNotationOfTheOrderIdStartsThePaymentOfTheSameOrder(): void

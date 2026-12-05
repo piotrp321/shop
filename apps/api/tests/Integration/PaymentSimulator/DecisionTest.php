@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\PaymentSimulator;
 
-use App\PaymentSimulator\CancelOutcome;
 use App\PaymentSimulator\CancelResult;
-use App\PaymentSimulator\CancelTransaction;
 use App\PaymentSimulator\DecideTransaction;
 use App\PaymentSimulator\DecisionOutcome;
 use App\PaymentSimulator\DeliverSimulatedWebhook;
 use App\PaymentSimulator\Provider;
+use App\PaymentSimulator\Sessions;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use App\Tests\Support\SimulatorTransactions;
 use Doctrine\ORM\EntityManagerInterface;
@@ -52,7 +51,7 @@ final class DecisionTest extends MessagingKernelTestCase
 
         $outcome = $this->decide($transaction->id, Provider::DemoCard, false);
 
-        self::assertEquals(new DecisionOutcome(true, true, 'https://shop.test/checkout/confirmation?result=cancel'), $outcome);
+        self::assertEquals(new DecisionOutcome(true, true, 'https://shop.test/checkout/confirmation'), $outcome);
         self::assertSame(['rejected', true], $this->state($transaction->id));
         self::assertEquals([new DeliverSimulatedWebhook($transaction->id)], $this->queuedDeliveries());
     }
@@ -115,16 +114,16 @@ final class DecisionTest extends MessagingKernelTestCase
         self::assertFalse($otherProvider->found);
         self::assertSame(['open', false], $this->state($transaction->id));
         self::assertSame(0, $this->rows('payment_simulator'));
-        self::assertFalse($this->cancel($transaction->id, Provider::DemoCard)->found);
-        self::assertFalse($this->cancel('7d0e2a5e-0000-4000-8000-000000000000', Provider::DemoTransfer)->found);
+        self::assertNull($this->cancel($transaction->id, Provider::DemoCard));
+        self::assertNull($this->cancel('7d0e2a5e-0000-4000-8000-000000000000', Provider::DemoTransfer));
     }
 
     public function testACancelledTransactionStaysCancelledAndCancelsAgain(): void
     {
         $transaction = SimulatorTransactions::card($this->entityManager);
 
-        self::assertEquals(new CancelOutcome(true, CancelResult::Cancelled), $this->cancel($transaction->id, Provider::DemoCard));
-        self::assertEquals(new CancelOutcome(true, CancelResult::Cancelled), $this->cancel($transaction->id, Provider::DemoCard));
+        self::assertSame(CancelResult::Cancelled, $this->cancel($transaction->id, Provider::DemoCard));
+        self::assertSame(CancelResult::Cancelled, $this->cancel($transaction->id, Provider::DemoCard));
 
         self::assertSame(['cancelled', false], $this->state($transaction->id));
         self::assertSame(0, $this->rows('payment_simulator'));
@@ -137,8 +136,8 @@ final class DecisionTest extends MessagingKernelTestCase
         $this->decide($paid->id, Provider::DemoTransfer, true);
         $this->decide($rejected->id, Provider::DemoTransfer, false);
 
-        self::assertEquals(new CancelOutcome(true, CancelResult::Paid), $this->cancel($paid->id, Provider::DemoTransfer));
-        self::assertEquals(new CancelOutcome(true, CancelResult::Rejected), $this->cancel($rejected->id, Provider::DemoTransfer));
+        self::assertSame(CancelResult::Paid, $this->cancel($paid->id, Provider::DemoTransfer));
+        self::assertSame(CancelResult::Rejected, $this->cancel($rejected->id, Provider::DemoTransfer));
 
         self::assertSame(['paid', true], $this->state($paid->id));
         self::assertSame(['rejected', true], $this->state($rejected->id));
@@ -152,12 +151,13 @@ final class DecisionTest extends MessagingKernelTestCase
         return $outcome;
     }
 
-    private function cancel(string $id, Provider $provider): CancelOutcome
+    /** Sessions::cancel() in a transaction, as the commands of Payment call it. */
+    private function cancel(string $id, Provider $provider): ?CancelResult
     {
-        $outcome = $this->dispatch(new CancelTransaction($id, $provider));
-        self::assertInstanceOf(CancelOutcome::class, $outcome);
+        $sessions = self::getContainer()->get(Sessions::class);
+        self::assertInstanceOf(Sessions::class, $sessions);
 
-        return $outcome;
+        return $this->entityManager->wrapInTransaction(static fn (): ?CancelResult => $sessions->cancel($id, $provider));
     }
 
     private function dispatch(object $command): mixed

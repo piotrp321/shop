@@ -50,7 +50,7 @@ final class PaymentPageTest extends WebTestCase
         self::assertCount(0, $crawler->filterXPath('//script'), 'no JavaScript');
     }
 
-    public function testAnOpenCardPageNamesTheProviderAndGoesBackToTheCancelUrl(): void
+    public function testAnOpenCardPageNamesTheProviderAndGoesBackToTheReturnUrl(): void
     {
         $transaction = $this->card();
 
@@ -58,7 +58,7 @@ final class PaymentPageTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(200);
         self::assertStringContainsString('Karta płatnicza (demo)', $crawler->filterXPath('//main')->text());
-        self::assertSame('https://shop.test/checkout/confirmation?result=cancel', $crawler->selectLink('Wróć do sklepu')->attr('href'));
+        self::assertSame('https://shop.test/checkout/confirmation', $crawler->selectLink('Wróć do sklepu')->attr('href'));
         self::assertSame($this->csrfToken($transaction->id, Provider::DemoCard), $crawler->filterXPath('//form//input[@name="_token"]')->attr('value'));
     }
 
@@ -164,15 +164,15 @@ final class PaymentPageTest extends WebTestCase
         self::assertEquals([new DeliverSimulatedWebhook($transaction->id)], $this->sentDeliveries());
     }
 
-    public function testACardPaymentGoesBackToTheSuccessUrlAndARejectionToTheCancelUrl(): void
+    public function testACardPaymentAndARejectionGoBackToTheReturnUrl(): void
     {
         $paid = $this->card();
         $rejected = $this->card();
 
         $this->post($paid, 'pay');
-        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation?result=success');
+        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
         $this->post($rejected, 'reject');
-        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation?result=cancel');
+        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
 
         self::assertSame(['paid', true], $this->state($paid->id));
         self::assertSame(['rejected', true], $this->state($rejected->id));
@@ -239,7 +239,7 @@ final class PaymentPageTest extends WebTestCase
 
         $this->post($cancelled, 'pay');
         self::assertResponseStatusCodeSame(303);
-        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation?result=cancel');
+        self::assertResponseHeaderSame('Location', 'https://shop.test/checkout/confirmation');
         $this->post($expired, 'pay');
         self::assertResponseStatusCodeSame(303);
 

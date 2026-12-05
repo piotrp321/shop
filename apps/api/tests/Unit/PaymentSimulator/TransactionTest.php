@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\PaymentSimulator;
 
 use App\PaymentSimulator\CancelResult;
+use App\PaymentSimulator\Provider;
 use App\PaymentSimulator\Transaction;
 use App\PaymentSimulator\TransactionStatus;
 use PHPUnit\Framework\TestCase;
@@ -105,35 +106,14 @@ final class TransactionTest extends TestCase
         self::assertTrue($cancelled->isClosed(self::at(self::NOW)));
     }
 
-    public function testTheReturnUrlOfTransferIsOneAndOfCardDependsOnTheOutcome(): void
-    {
-        $transfer = self::transfer();
-        self::assertSame('https://shop.test/return', $transfer->returnUrl());
-        $transfer->decide(true, self::at(self::NOW));
-        self::assertSame('https://shop.test/return', $transfer->returnUrl());
-
-        $open = self::card();
-        $paid = self::card();
-        $paid->decide(true, self::at(self::NOW));
-        $rejected = self::card();
-        $rejected->decide(false, self::at(self::NOW));
-        $cancelled = self::card();
-        $cancelled->cancel();
-
-        self::assertSame('https://shop.test/cancel', $open->returnUrl(), 'without a decision the customer goes back');
-        self::assertSame('https://shop.test/success', $paid->returnUrl());
-        self::assertSame('https://shop.test/cancel', $rejected->returnUrl());
-        self::assertSame('https://shop.test/cancel', $cancelled->returnUrl());
-    }
-
     private static function transfer(string $expiresAt = '2026-11-06 12:30:00 UTC'): Transaction
     {
-        return Transaction::openTransfer('0f8b6c1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f', 'R-100001', 12_345, 'PLN', 'https://shop.test/return', self::at($expiresAt), self::at('2026-11-06 11:59:00 UTC'));
+        return Transaction::open('0f8b6c1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f', Provider::DemoTransfer, 'R-100001', 12_345, 'PLN', 'https://shop.test/return', self::at($expiresAt), self::at('2026-11-06 11:59:00 UTC'));
     }
 
     private static function card(): Transaction
     {
-        return Transaction::openCard('0f8b6c1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f', 'R-100001', 12_345, 'PLN', 'https://shop.test/success', 'https://shop.test/cancel', self::at('2026-11-06 12:30:00 UTC'), self::at('2026-11-06 11:59:00 UTC'));
+        return Transaction::open('0f8b6c1e-2d3a-4b5c-8d9e-0a1b2c3d4e5f', Provider::DemoCard, 'R-100001', 12_345, 'PLN', 'https://shop.test/return', self::at('2026-11-06 12:30:00 UTC'), self::at('2026-11-06 11:59:00 UTC'));
     }
 
     private static function at(string $time): \DateTimeImmutable

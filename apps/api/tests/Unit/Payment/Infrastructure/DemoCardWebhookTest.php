@@ -14,7 +14,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Messenger\MessageBus;
 
 /**
  * The webhooks of demo-card: `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">`, verified
@@ -198,7 +197,7 @@ final class DemoCardWebhookTest extends TestCase
      */
     private function parse(array $headers, string $body, int $now = Vector::CARD_TIMESTAMP, string $secret = Vector::CARD_SECRET): ?ProviderEvent
     {
-        $adapter = new DemoCardProvider($this->simulator(), new MessageBus(), $secret);
+        $adapter = new DemoCardProvider($this->simulator(), $secret);
 
         return $adapter->parseWebhook($headers, $body, new \DateTimeImmutable('@'.$now));
     }

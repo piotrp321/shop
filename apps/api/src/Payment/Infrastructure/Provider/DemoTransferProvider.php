@@ -16,11 +16,10 @@ use App\Payment\Domain\ProviderPaymentId;
 use App\PaymentSimulator\Provider;
 use App\PaymentSimulator\Sessions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
  * "Szybki przelew (demo)": demo-transfer of the simulator, called in the process (spec: "Port PaymentProvider
- * i adaptery"). A transaction is opened by PaymentSimulator\Sessions and cancelled by its CancelTransaction
+ * i adaptery"). A transaction is opened by PaymentSimulator\Sessions and cancelled by it
  * (SimulatorSessions).
  * Its webhooks carry `X-Signature`, the hex HMAC-SHA256 of the raw body with the webhook secret, and `{eventId,
  * transactionId, merchantRef, status: PAID | REJECTED, amount, currency, paidAt (RFC 3339, with PAID)}`. An empty webhook
@@ -32,8 +31,6 @@ final readonly class DemoTransferProvider implements PaymentProvider
 
     public function __construct(
         private Sessions $simulator,
-        #[Autowire(service: 'command.bus')]
-        private MessageBusInterface $commandBus,
         #[\SensitiveParameter, Autowire(env: 'PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET')]
         private string $webhookSecret,
     ) {
@@ -46,14 +43,14 @@ final readonly class DemoTransferProvider implements PaymentProvider
 
     public function createSession(PaymentId $paymentId, Amount $amount, string $orderNumber, string $returnUrl, \DateTimeImmutable $expiresAt): ProviderSession
     {
-        [$id, $url] = $this->simulator->openTransfer($orderNumber, $amount->minorUnits(), $amount->currency()->value, $returnUrl, $expiresAt);
+        [$id, $url] = $this->simulator->open(Provider::DemoTransfer, $orderNumber, $amount->minorUnits(), $amount->currency()->value, $returnUrl, $expiresAt);
 
         return new ProviderSession(ProviderPaymentId::fromString($id), $url);
     }
 
     public function cancelSession(ProviderPaymentId $providerPaymentId): SessionCancellation
     {
-        return SimulatorSessions::cancel($this->commandBus, $providerPaymentId, Provider::DemoTransfer);
+        return SimulatorSessions::cancel($this->simulator, $providerPaymentId, Provider::DemoTransfer);
     }
 
     public function parseWebhook(array $headers, string $rawBody, \DateTimeImmutable $now): ProviderEvent

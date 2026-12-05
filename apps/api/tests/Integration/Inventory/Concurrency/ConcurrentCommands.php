@@ -12,7 +12,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 
 /**
- * Dispatches commands on command.bus at the same moment, each in a process of its own: a pcntl_fork child that boots
+ * Dispatches commands on command.bus at the same moment (or calls a closure with the container of the participant in
+ * place of a command), each in a process of its own: a pcntl_fork child that boots
  * its own kernel and opens its own database connection after the fork, so the participants are separate
  * transactions on separate connections, as concurrent requests are.
  *
@@ -32,7 +33,7 @@ final class ConcurrentCommands
     private const float TIMEOUT_SECONDS = 60.0;
 
     /**
-     * @param list<object> $commands
+     * @param list<object> $commands    a command, or a \Closure(ContainerInterface): mixed
      * @param string       $environment the kernel environment of the participants: `test_messaging` for the ones that
      *                                  must write to the real Doctrine transports instead of the in-memory ones
      *
@@ -139,7 +140,7 @@ final class ConcurrentCommands
             $connection->executeStatement('SELECT pg_advisory_lock_shared(CAST(? AS int), CAST(? AS int))', [self::BARRIER_NAMESPACE, $barrier]);
 
             try {
-                $result = $bus->dispatch($command)->last(HandledStamp::class)?->getResult();
+                $result = $command instanceof \Closure ? $command($container) : $bus->dispatch($command)->last(HandledStamp::class)?->getResult();
                 $outcome = Outcome::success($result);
             } catch (\Throwable $failure) {
                 $outcome = Outcome::failure($failure);

@@ -10,9 +10,9 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Opens the transactions of the two providers for the shop, which calls it in the process (the demo adapters of
- * Payment), in the open transaction of the caller: a rollback of the start of a payment also drops its transaction
- * here. Cancelling one is the command CancelTransaction (the lock of its row against the decision of the customer).
+ * Opens and cancels the transactions of the two providers for the shop, which calls it in the process (the demo
+ * adapters of Payment), in the open transaction of the caller: a rollback of the start or the closing of a payment
+ * also undoes what it did here.
  */
 final readonly class Sessions
 {
@@ -27,32 +27,32 @@ final readonly class Sessions
     /**
      * @return array{string, string} the id of the transaction and the address of its payment page
      */
-    public function openTransfer(string $reference, int $amount, string $currency, string $returnUrl, \DateTimeImmutable $expiresAt): array
+    public function open(Provider $provider, string $reference, int $amount, string $currency, string $returnUrl, \DateTimeImmutable $expiresAt): array
     {
-        return $this->open(Transaction::openTransfer(Uuid::v4()->toRfc4122(), $reference, $amount, $currency, $returnUrl, $expiresAt, $this->now()));
-    }
-
-    /**
-     * @return array{string, string} the id of the session and the address of its payment page
-     */
-    public function openCard(string $reference, int $amount, string $currency, string $successUrl, string $cancelUrl, \DateTimeImmutable $expiresAt): array
-    {
-        return $this->open(Transaction::openCard(Uuid::v4()->toRfc4122(), $reference, $amount, $currency, $successUrl, $cancelUrl, $expiresAt, $this->now()));
-    }
-
-    /**
-     * @return array{string, string}
-     */
-    private function open(Transaction $transaction): array
-    {
+        $now = \DateTimeImmutable::createFromInterface($this->clock->now());
+        $transaction = Transaction::open(Uuid::v4()->toRfc4122(), $provider, $reference, $amount, $currency, $returnUrl, $expiresAt, $now);
         $this->entityManager->persist($transaction);
         $this->entityManager->flush();
 
-        return [$transaction->id, rtrim($this->publicUrl, '/').'/payment-simulator/'.$transaction->provider->value.'/pay/'.$transaction->id];
+        return [$transaction->id, rtrim($this->publicUrl, '/').'/payment-simulator/'.$provider->value.'/pay/'.$transaction->id];
     }
 
-    private function now(): \DateTimeImmutable
+    /**
+     * Cancels a transaction under the lock of its row (see {@see DecideTransactionHandler}), so the decision of the
+     * customer and the cancellation run one after the other: an open transaction is cancelled and can no longer be
+     * paid, a decided one stays as it is.
+     *
+     * @return CancelResult|null null: the provider has no such transaction
+     */
+    public function cancel(string $id, Provider $provider): ?CancelResult
     {
-        return \DateTimeImmutable::createFromInterface($this->clock->now());
+        $transaction = Transactions::lock($this->entityManager, $id, $provider);
+        if (null === $transaction) {
+            return null;
+        }
+        $result = $transaction->cancel();
+        $this->entityManager->flush();
+
+        return $result;
     }
 }
