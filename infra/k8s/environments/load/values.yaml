@@ -36,6 +36,12 @@ postgres:
 store:
   replicas: 4
 
+# Two replicas of store-checkout: on the server one replica answered the BFF of the pages, the cart and the checkout at 0.45-0.63 of a
+# core and, with the node saturated, stopped answering its readiness probe for 100 s at a time, so the Service had no endpoint for
+# half of the run (docs/reports/perf-shop-worf-2026-12-05.md). Its rate limit of the login and its cache are in Redis.
+storeCheckout:
+  replicas: 2
+
 workers:
   notifications:
     replicas: 4
@@ -76,10 +82,11 @@ resources:
   # two replicas; with four, about 0.42 each at the required load and 220-310 MiB of working set at 1.5 of it (local, 2026-12-04, no
   # cache in its memory: cacheMaxMemorySize 0). store-checkout also
   # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
-  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6. Its request is the most the deployment wave of the
-  # budget leaves, taken from Keycloak and imgproxy (both below 0.05 of a core).
+  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
+  # let the node starve it out of its Service. Each of its two replicas weighs 500m: the purchase path wins over the catalog and the
+  # search when the node is saturated (W12).
   store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
-  storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
+  storeCheckout: { requests: { cpu: 500m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
