@@ -114,7 +114,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Jedno wejście to jedno żądanie na endpoint: `generateMetadata` i strona czytają dane przez loadery owinięte
   w `React.cache`. Loadery, klucze cache i test liczby żądań: skill `store-caching`.
 - HTML katalogu nie zależy od sesji. To, co zależy od zalogowania, ładuje Client Component w przeglądarce: nagłówek
-  jednym żądaniem `/api/cart/summary` (liczba sztuk i sesja konta), kasa przez `/auth/session`. Nowa rzecz nagłówka
+  jednym żądaniem `/api/cart/summary` (liczba sztuk i sesja konta; po jego błędzie innym niż 401 konto osobno
+  z `/auth/session`, żeby awaria koszyka nie zabierała logowania), kasa przez `/auth/session`. Nowa rzecz nagłówka
   zależna od sesji dochodzi do tej odpowiedzi, nie do osobnego żądania na każdej stronie.
 
 ## Listing `/`, `/c/[...path]` i `/szukaj`

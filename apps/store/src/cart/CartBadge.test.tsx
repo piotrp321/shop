@@ -1,15 +1,17 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { type AccountSessionResult, loadCartSummary } from "@/api/client";
+import { type AccountSessionResult, loadAccountSession, loadCartSummary } from "@/api/client";
 import { useHeaderAccount } from "@/account/header-account";
 import { CartBadge } from "./CartBadge";
 import { announceCartChange } from "./events";
 
-vi.mock("@/api/client", () => ({ loadCartSummary: vi.fn() }));
+vi.mock("@/api/client", () => ({ loadCartSummary: vi.fn(), loadAccountSession: vi.fn() }));
 
 beforeEach(() => {
   vi.mocked(loadCartSummary).mockReset();
+  vi.mocked(loadAccountSession).mockReset();
+  vi.mocked(loadAccountSession).mockResolvedValue({ status: "unavailable" });
 });
 afterEach(cleanup);
 
@@ -134,7 +136,6 @@ describe("CartBadge", () => {
       ["the session of the summary", { status: "ok", data: { itemCount: 1, notice: null, session: JAN } }, { status: "ok", session: JAN }],
       ["nobody for a guest", { status: "ok", data: { itemCount: 0, notice: null, session: null } }, { status: "ok", session: null }],
       ["nobody after a 401, which ended the session", { status: "unauthorized" }, { status: "ok", session: null }],
-      ["an unchecked session after any other failure", { status: "failed" }, { status: "unavailable" }],
     ])("gives its children %s, from the one request of the header", async (_name, summary, account) => {
       vi.mocked(loadCartSummary).mockResolvedValue(summary);
       render(
@@ -146,6 +147,27 @@ describe("CartBadge", () => {
       await vi.waitFor(() => expect(seen.at(-1)).toEqual(account));
       expect(seen[0]).toBeNull();
       expect(loadCartSummary).toHaveBeenCalledTimes(1);
+      expect(loadAccountSession).not.toHaveBeenCalled();
+    });
+
+    // A failure of the cart (its API down, the network) must not take the login link or the logout away: the account is
+    // then read on its own, as before the summary carried it.
+    it.each<[string, AccountSessionResult]>([
+      ["a guest", { status: "ok", session: null }],
+      ["a customer", { status: "ok", session: JAN }],
+      ["a session that cannot be checked either", { status: "unavailable" }],
+    ])("reads the account of %s from /auth/session when the summary failed", async (_name, account) => {
+      vi.mocked(loadCartSummary).mockResolvedValue({ status: "failed" });
+      vi.mocked(loadAccountSession).mockResolvedValue(account);
+      render(
+        <CartBadge>
+          <Probe />
+        </CartBadge>,
+      );
+
+      await vi.waitFor(() => expect(seen.at(-1)).toEqual(account));
+      expect(loadAccountSession).toHaveBeenCalledTimes(1);
+      expect(count()).toBeNull();
     });
   });
 });

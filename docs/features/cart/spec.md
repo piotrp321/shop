@@ -476,8 +476,9 @@ zwracana.
   - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null, session}`; komunikat zwracany raz,
     ciasteczko `store_cart_notice` usuwane; `session` to konto sesji jak w `GET /auth/session` (`null` dla gościa), żeby
     nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, konto, którego nie da się
-    teraz odczytać, 503; po 503 albo błędzie sieci nagłówek nie pokazuje ani licznika, ani pola konta (także linku
-    „Zaloguj się”) do następnego wejścia na stronę, a po 401 pokazuje link „Zaloguj się”;
+    teraz odczytać, 503; po 401 nagłówek pokazuje link „Zaloguj się”, a po każdym innym błędzie (API koszyka, sieć)
+    nie pokazuje licznika i czyta konto osobno z `GET /auth/session`, więc awaria koszyka nie zabiera logowania ani
+    wylogowania;
   - `POST /api/cart/items` `{variantId, quantity}`;
   - `PATCH /api/cart/items/[variantId]` `{quantity}`;
   - `DELETE /api/cart/items/[variantId]`.
