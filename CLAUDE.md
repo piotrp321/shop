@@ -15,8 +15,9 @@ Monorepo e-commerce. Przed planowaniem jakiejkolwiek funkcji przeczytaj `docs/vi
 - `infra` – Docker Compose i konfiguracja usług (Postgres, Redis, Elasticsearch, RabbitMQ, Keycloak, Garage, imgproxy,
   Varnish, Mailpit); `infra/k8s` – chart Helm całego stosu, Argo CD, zaszyfrowane sekrety, skrypty serwera i runbook.
 - `e2e` – testy end-to-end (Playwright) i pomiar Lighthouse na pełnym stosie; `load` – skrypty k6 (`load/README.md`).
-- `docs` – wizja, ADR-y (`docs/adr/`), specyfikacje i plany funkcji (`docs/features/`); raporty pomiarów i przeglądów,
-  przypięte do rewizji i niezmienne po zapisaniu, w `docs/reports/`.
+- `docs` – wizja, mapa stosu i narzędzi profilowania (`docs/stack.md`), ADR-y (`docs/adr/`), specyfikacje i plany
+  funkcji (`docs/features/`); raporty pomiarów i przeglądów, przypięte do rewizji i niezmienne po zapisaniu,
+  w `docs/reports/`.
 
 Każda aplikacja, a także `infra/k8s` i `e2e`, ma własny `CLAUDE.md` z zasadami tylko dla niej. Przeczytaj go przed
 pracą w tym katalogu. Przy generowaniu szkieletu aplikacji (`symfony new`, `create-next-app`, `npm create vite`)

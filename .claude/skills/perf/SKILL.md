@@ -68,7 +68,7 @@ Wybierz najniższy, który rozstrzyga założenie.
 
 ## Diagnostyka
 
-Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Cele klastra potrzebują
+Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw i braki: `docs/stack.md`. Cele klastra potrzebują
 `KUBE_DIR` (`make -C infra/k8s kubeconfig`), opis przy celach.
 
 | Pytanie | Lokalnie | worf.pl |
