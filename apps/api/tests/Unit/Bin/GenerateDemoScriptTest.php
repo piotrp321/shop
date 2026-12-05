@@ -80,7 +80,7 @@ final class GenerateDemoScriptTest extends TestCase
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
-            ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
+            ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait --no-debug', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
             \array_slice($calls, 9),
             'The script does not verify the data.',
         );
