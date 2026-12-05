@@ -120,10 +120,12 @@ elasticsearch:
   refreshInterval: 5s
 
 # The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2): shared_buffers 1 GB (the variant
-# measured in the report, 8) in a limit of 5 GiB, and effective_cache_size 4 GB, the buffers and the cache of the files that the limit leaves.
+# measured in the report, 8) in a limit of 10 GiB, and effective_cache_size 8 GB, the buffers and the cache of the files that the limit leaves.
+# The limit is above the request for the cache of the files: in 5 GiB the cache stayed at the limit while the generator read the indexes
+# of the stock movements and the orders from the disk (the metrics of the node, 2026-12-04); the cache is reclaimable, the request stays.
 postgres:
   sharedBuffers: 1GB
-  effectiveCacheSize: 4GB
+  effectiveCacheSize: 8GB
 
 # The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel. replicas is the number
 # when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, what the budget of the
@@ -155,7 +157,7 @@ store:
 # docs/reports/perf-control-run-worf-2026-12-03.md: Elasticsearch 2.4-2.8 cores, api 1.0-1.1, store 0.75-0.9 a replica, Postgres
 # 0.3-0.6, imgproxy and Keycloak below 0.05), not the peak.
 resources:
-  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 5Gi } }
+  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 10Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.

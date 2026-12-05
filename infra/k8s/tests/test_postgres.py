@@ -36,8 +36,8 @@ SETTINGS = {
 # The settings that stay the defaults or come from the environment: not in the file.
 NOT_IN_THE_FILE = ("jit", "work_mem", "random_page_cost", "shared_buffers", "effective_cache_size",
                    "log_min_duration_statement", "log_parameter_max_length_on_error")
-# The values per environment: prod and load for the 3.75 GiB pod of the starting configuration, ci and compose for a pod without a limit.
-MEMORY = {"prod": ("1GB", "4GB"), "load": ("1GB", "4GB"), "ci": ("128MB", "512MB")}
+# The values per environment: prod and load for their 10 GiB pod, ci and compose for a pod without a limit.
+MEMORY = {"prod": ("1GB", "8GB"), "load": ("1GB", "8GB"), "ci": ("128MB", "512MB")}
 
 
 def parse(text):
