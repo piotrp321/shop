@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # usage is defined by the script that sources this file
-# Sourced by generate.sh, open.sh, close.sh, reindex.sh, measure.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what
+# Sourced by generate.sh, open.sh, close.sh, reindex.sh, accounts.sh, measure.sh, restore.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what
 # they read before the cluster, the cluster through kubectl (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace, the rule of a closed
 # shop and the probe of the public addresses. The caller defines usage <message> (exit 2).
 #
@@ -8,8 +8,8 @@
 #                               (300), GENERATE_POLL (30), GENERATE_PROBE_POLL (5)
 #   read_probe_environment      GENERATE_PROBE_URL and GENERATE_PROBE_HOST (open.sh and close.sh; generate.sh never touches the shop)
 #   kc <arguments>              kubectl in the namespace
-#   active_jobs                 the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces; a Job owned by
-#                               one of the CronJobs of the short checks (check_cronjobs: rate-limit-check, queue-check and
+#   active_jobs [all]           the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces; without all, a
+#                               Job owned by one of the CronJobs of the short checks (check_cronjobs: rate-limit-check, queue-check and
 #                               order-expiry, every 5 minutes for at most 60, 120 and 600 s, and sitemap-generate, every hour) is not counted. The owner decides, not
 #                               the name: a Job made by hand counts. They may run while the data is replaced: rate-limit-check
 #                               writes only a control key of Redis, queue-check only reads the queues, order-expiry changes only
@@ -70,10 +70,10 @@ check_cronjobs="rate-limit-check queue-check order-expiry sitemap-generate"
 active_jobs() {
   kc get jobs -o json | py -c '
 import json, sys
-checks = set(sys.argv[1].split())
+checks = set() if sys.argv[2] == "all" else set(sys.argv[1].split())
 print(" ".join(j["metadata"]["name"] for j in json.load(sys.stdin)["items"]
     if not {c.get("type") for c in (j.get("status", {}).get("conditions") or []) if c.get("status") == "True"} & {"Complete", "Failed"}
-    and not any(o.get("kind") == "CronJob" and o.get("name") in checks for o in j["metadata"].get("ownerReferences") or [])))' "$check_cronjobs"
+    and not any(o.get("kind") == "CronJob" and o.get("name") in checks for o in j["metadata"].get("ownerReferences") or [])))' "$check_cronjobs" "${1:-}"
 }
 
 probe_round() {
