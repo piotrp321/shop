@@ -4,7 +4,7 @@ The pod reaches the services by their names and the ingresses through Traefik wi
 the host is involved. Usage: python - <command> [argument]
 
   basic         the checks of a new installation (search analysis, API, store, limits of the request body, switches, menu of the prerendered pages,
-                panel and its security headers, no source maps served by the store and the panel, realms, store login,
+                panel and its security headers, compression of the store, no source maps served by the store and the panel, realms, store login,
                 image, order e-mail)
   snapshot      prints a JSON snapshot of what an upgrade must not change (products, realms)
   compare       compares the snapshot given as the argument with the current state
@@ -330,6 +330,15 @@ def check_store_and_api_security_headers():
     for path in ("/health", "/does-not-exist"):
         _, headers, _ = through_ingress(path, "api")
         expect(headers.get("X-Content-Type-Options") == "nosniff", f"the API sends X-Content-Type-Options: nosniff on {path}")
+
+
+def check_store_compression():
+    """The image of the store does not compress (compress in apps/store/next.config.ts): Traefik does, on a page of the
+    deployment store and on one of store-checkout."""
+    for path in ("/", "/cart"):
+        status, headers, _ = through_ingress(path, headers={"Accept-Encoding": "gzip"})
+        expect(status == 200 and headers.get("Content-Encoding") == "gzip",
+               f"the ingress compresses {path} of the store (got {status}, Content-Encoding {headers.get('Content-Encoding')})")
 
 
 def check_realms():
@@ -754,6 +763,7 @@ def main():
         check_admin_config()
         check_admin_security_headers()
         check_store_and_api_security_headers()
+        check_store_compression()
         check_no_source_maps()
         check_realms()
         check_store_login()

@@ -27,6 +27,9 @@ i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmian
   wymusza renderowanie dynamiczne, co wyłączyłoby ISR stron produktów. Nie dodawaj dyrektywy skryptów ani nonce.
   Nagłówki nie zmieniają `Cache-Control` ani tagów cache. HSTS ustawia ingress (middleware Traefika przy `ingress.tls`),
   nie sklep. Test: `tests/security-headers.test.ts`.
+- Obraz produkcyjny nie kompresuje odpowiedzi (`compress` w `next.config.ts`): robi to middleware `compress` Traefika na
+  każdym Ingressie sklepu. Nowa ścieżka do `store` albo `store-checkout` w chartcie dostaje go razem z resztą middleware
+  hosta (test `test_traefik_compresses_exactly_the_ingresses_of_the_store`). `next start` i `next dev` w compose kompresują.
 
 ## Komendy
 

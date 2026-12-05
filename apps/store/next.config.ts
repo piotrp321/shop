@@ -18,6 +18,10 @@ const nextConfig: NextConfig = {
   // Only the production image build (STORE_STANDALONE=1 in the Dockerfile) emits the self-contained server that the
   // image runs with `node server.js`. `next start` (STORE_MODE=production in Compose) and `next dev` are unchanged.
   output: process.env.STORE_STANDALONE === "1" ? "standalone" : undefined,
+  // The image runs only behind the ingress, whose middleware `compress` compresses the responses of the store
+  // (infra/k8s/charts/shop/templates/middlewares.yaml), so its Node spends no CPU on gzip. Compose has nothing in front
+  // of `next start` and `next dev`, so they keep compressing.
+  compress: process.env.STORE_STANDALONE !== "1",
   // Stops `next dev` from generating AGENTS.md. Its guidance lives in CLAUDE.md.
   agentRules: false,
   // The incremental cache (pages, 404 pages included, and the fetch cache) is shared by the replicas in the cache Redis
