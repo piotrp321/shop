@@ -29,14 +29,14 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), `CLAUDE.md`, `docs/adr
   przy awarii serwera (N3).
 - N6. W oknie nocnym zgodę właściciela na operację na serwerze (`CLAUDE.md`, `infra/k8s/CLAUDE.md`, „Cele Makefile”,
   kroki runbooka „zgoda użytkownika”) zastępuje potrzeba pracy sesji albo wdrożenia: sesja sama uruchamia na worf.pl
-  `reindex`, `indexing-scale`, `open`, `close`, okno pomiarowe (`measure`, `load` z `LOAD_DATA=seed`, cele diagnostyki
-  PERF, `search-cache-clear`), `failed-retry`, `failed-remove` (nigdy webhooka płatności) i inne cele za zgodą, a skryptom,
+  `reindex`, `indexing-scale`, `open`, `close`, okno pomiarowe (`measure`, cele diagnostyki PERF, `search-cache-clear`), `failed-retry`, `failed-remove` (nigdy webhooka płatności) i inne cele za zgodą, a skryptom,
   które pytają o `tak`, podaje je sama. Wyjątki w „Czego sesja w oknie nocnym nie robi”.
 
 ## Przebieg
 
 1. **Warunki.** Jest okno nocne, a sesja potrzebuje do dalszej pracy zmiany na serwerze albo operacji na nim. Krok,
-   który by wyszedł poza 10:00 (promocja, wdrożenie, przebudowa indeksu, okno pomiarowe), się nie zaczyna.
+   który by wyszedł poza 10:00 (promocja, wdrożenie, przebudowa indeksu, okno pomiarowe), się nie zaczyna; wdrożenie
+   liczy się razem z operacjami, których wymaga przed i po sobie.
 2. **Plan nocy.** Przed pierwszym krokiem sesja zbiera wszystko, czego noc wymaga: zakres `deploy..main` i tego, co
    doniesie promocja (opisy PR-ów i zmienione specyfikacje: kroki wdrożenia, kolejność, przebudowa indeksu, zmiana
    kształtu wiadomości, operacje na danych), swoje operacje na serwerze i ich kolejność. Krok z wyjątków N6 trafia do
@@ -79,15 +79,14 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
 - Nie używa bypassu rulesetów (`--admin`, API, przeglądarka) i nie merguje niczego bez wymaganych zielonych checków.
 - Nie merguje cudzych PR-ów do `develop` ani hotfixów do `main`.
 - Bez zgody właściciela w rozmowie nie uruchamia celów, które usuwają albo zastępują dane demo, zakładają konta albo
-  zmieniają sam serwer: `reinitialize`, `restore`, `generate`, `load` z `LOAD_DATA` innym niż `seed`, `create-admin`,
-  `otp-remove`, `bootstrap`. Dane profilu `server` (10 mln produktów) generują się ok. doby, a `load` z profilem czyta
-  plik z danymi dostępu właściciela. Kroków runbooka „użytkownik” nie wykonuje nigdy.
+  zmieniają sam serwer: `reinitialize`, `restore`, `generate`, `create-admin`, `otp-remove`, `bootstrap`. Dane profilu
+  `server` (10 mln produktów) generują się ok. doby. Kroków runbooka „użytkownik” nie wykonuje nigdy.
 - Nie zmienia ustawień GitHuba (środowiska, rulesety, sekrety) ani rozmiaru i konfiguracji VPS-a.
 - Nie czyta treści z GitHuba z pominięciem bramki pochodzenia.
 
 ## Raport
 
-Jedna strona na sesję i noc (artefakt Claude, prywatny), aktualizowana po każdym kroku pod tym samym adresem,
+Jedna strona na sesję i noc (artefakt Claude, prywatny), aktualizowana po każdym kroku pod tym samym adresem (zapisanym w kopii roboczej),
 i powiadomienie na telefon z linkiem i jednym zdaniem stanu, gdy sesja kończy nocną pracę (najpóźniej o 10:00).
 Treść: co sesja zrobiła w nocy i z jakim wynikiem, zmergowane PR-y, kandydat i wynik CI, rewizja worf.pl przed i po,
 linki do przebiegów `deploy.yml`, wyniki kontroli po wdrożeniu, każda operacja na serwerze (cel, czas, wynik), wyniki

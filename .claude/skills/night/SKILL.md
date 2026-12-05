@@ -18,22 +18,23 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
 ## Wolno i nie wolno (N6)
 
 - Wolno bez zgody, gdy potrzebuje tego praca sesji albo wdrożenie: każdy cel `infra/k8s/Makefile` za zgodą spoza
-  wyjątków, m.in. `reindex`, `indexing-scale`, `open`, `close`, `measure`, `load LOAD_DATA=seed`, cele diagnostyki PERF
+  wyjątków, m.in. `reindex`, `indexing-scale`, `open`, `close`, `measure`, cele diagnostyki PERF
   (`profiler`, `profiler-forward`, `node-inspect`, `search-slowlog`, `pg-top RESET=1`), `search-cache-clear`,
   `failed-retry`, `failed-remove` (nigdy webhooka płatności), i kroki runbooka „zgoda użytkownika” spoza wyjątków.
   Skryptom, które pytają o `tak`, podajesz je sam. Zasady samych celów zostają (`infra/k8s/CLAUDE.md`, „Cele
   Makefile”: `KUBE_DIR` na jedną operację, `reindex` nie w trakcie wdrożenia, gotowa replika `worker-indexing`, pełna
   weryfikacja W13 przed pierwszym i po ostatnim pomiarze okna, wyłączenie diagnostyki na końcu okna). Pomiar: skill
   `perf` (sprawdzenie obciążenia hosta, przebieg spod obciążenia jest porównawczy).
-- Nie wolno bez zgody w rozmowie: `reinitialize`, `restore`, `generate`, `load` z `LOAD_DATA` innym niż `seed`,
-  `create-admin`, `otp-remove`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
+- Nie wolno bez zgody w rozmowie: `reinitialize`, `restore`, `generate`, `create-admin`, `otp-remove`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
   rulesetów (`--admin`, API, przeglądarka), merge bez wymaganych zielonych checków, merge cudzych PR-ów i hotfixów.
   Przed krokiem, który usuwa albo zastępuje dane demo, raport mówi jednym zdaniem, co zniknie i ile trwa odtworzenie.
 
 ## 0. Warunki i plan nocy
 
 - `TZ=Europe/Warsaw date`: tylko od 23:00 do 10:00. Przed promocją, wdrożeniem, `reindex` i oknem pomiarowym sprawdź,
-  czy zdążysz przed 10:00; jeśli nie, zostaw krok na dzień i zapisz go w raporcie.
+  czy zdążysz przed 10:00; jeśli nie, zostaw krok na dzień i zapisz go w raporcie. Wdrożenie liczysz razem ze wszystkimi
+  operacjami przed i po nim z planu nocy (np. `reindex` 10 mln produktów trwa godziny): gdy całość nie zmieści się przed
+  10:00, wdrożenie się nie zaczyna.
 - `HOST` i `SSH_OPTS` serwera zna sesja z pracy na serwerze (adresu nie ma w repozytorium). Bez nich kroki 3–6 się
   nie odbywają.
 - Właściciel to `gh api user --jq .login`. PR-y czytasz tylko przez bramkę `tools/agent-security/github_trust.py prs`
@@ -122,7 +123,9 @@ serwera usunięty.
 ## 7. Raport poranny (N5)
 
 Jedna strona na sesję i noc. Wczytaj skill `artifact-design` i opublikuj stronę narzędziem Artifact po pierwszym kroku
-(tytuł „Noc <data>: <sesja>”, ikona `moon`), potem aktualizuj ją po każdym kroku tą samą ścieżką pliku (ten sam adres).
+(tytuł „Noc <data>: <sesja>”, ikona `moon`) i od razu zapisz jej adres w kopii w `~/.shop-night/`. Potem aktualizuj ją
+po każdym kroku pod tym adresem (publikacja z `url`, po kompaktowaniu albo restarcie sesji najpierw `read`), żeby noc
+miała jedną stronę.
 Gdy kończysz nocną pracę, najpóźniej o 10:00: ostatnia aktualizacja i powiadomienie na telefon z jednym zdaniem stanu
 i linkiem. Wcześniej powiadamiasz tylko o awarii serwera (krok 5). Gdy publikacja albo powiadomienie się nie uda, podaj
 ścieżkę kopii w `~/.shop-night/`. Sekcje:
