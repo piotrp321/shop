@@ -47,13 +47,15 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate`) profil danych.
   `open` i `close` (otwierają i zamykają sklep, nie ruszając danych) uruchamia po zwykłym poleceniu użytkownika
   w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
-  diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co
+  diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). W trybie nocnym (23:00–10:00, skill
+  `night`) zgodę na cele za zgodą, okno pomiarowe i kroki runbooka „zgoda użytkownika” zastępuje potrzeba pracy sesji;
+  bez zgody w rozmowie zostają `reinitialize`, `restore`, `generate`, `accounts`, `create-admin`, `otp-remove` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
-  która potrzebuje swojej zmiany na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
-  zasada, nie GitHub. Sesja, która ma okno pomiarowe albo inną operację na serwerze, zakłada na jego czas plik
-  `~/.shop-server-window` (kto, co, do której godziny) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża. Kroki runbooka
-  `infra/k8s/README.md` oznaczone „zgoda użytkownika” wykonuje po zgodzie w rozmowie, oznaczone „użytkownik” nigdy.
+  która potrzebuje swojej zmiany albo operacji na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
+  zasada, nie GitHub. Sesja, która ma okno pomiarowe albo inną operację na serwerze, zajmuje na jego czas plik
+  `~/.shop-server-window` (kto, co, do której godziny) atomowo (`set -C`) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża ani nie uruchamia operacji na serwerze. Kroki runbooka
+  `infra/k8s/README.md` oznaczone „zgoda użytkownika” wykonuje po zgodzie w rozmowie (albo w trybie nocnym), oznaczone „użytkownik” nigdy.
 - Gałęzie `deploy` i `deploy-images` przesuwa wyłącznie workflow `.github/workflows/deploy.yml`; nikt ich nie edytuje
   ręcznie. Obrazów, do których odwołują się snapshoty `deploy-images`, nie wolno usuwać z GHCR.
 - Sekret Actions inny niż `GITHUB_TOKEN` jest tylko sekretem środowiska GitHub z polityką gałęzi „tylko `main`”, nigdy
@@ -130,8 +132,8 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   - Sklep: `store-caching` (ISR, tagi, rewalidacja, liczba żądań), `store-bff` (koszyk, kasa, logowanie, konto),
     `store-sentry`. Panel: `admin-patterns` (listy, formularze, okna i ich testy), `admin-runtime` (konfiguracja,
     obraz produkcyjny, Sentry).
-  - Tryb nocny: `night` (w oknie 23:00–10:00 sesja, która potrzebuje swojej zmiany na serwerze, sama merguje swój
-    PR, promuje, wdraża i wysyła raport).
+  - Tryb nocny: `night` (w oknie 23:00–10:00 sesja, która potrzebuje swojej zmiany albo operacji na serwerze, sama
+    merguje swój PR, promuje, wdraża, uruchamia cele serwera, np. `reindex`, i rano wysyła raport).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
   zepsute. Zakres jest proporcjonalny do ryzyka: przypadek ma jeden test, wspólny mechanizm testuje się raz, a test
   redundantny albo szczegółu implementacji wolno usunąć (skill `testing`). Konfigurację i infrastrukturę weryfikują
