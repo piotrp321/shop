@@ -44,10 +44,8 @@ final readonly class StockRecordSync
      * Every product of Catalog, drafts too, in batches in the order of the directory (by name, then id), so the
      * catalog is never held in memory. A product renamed during the sync may be passed over or visited twice: its
      * ProductChanged syncs it anyway.
-     *
-     * @param (\Closure(StockRecordsSynced): void)|null $progress called with the running total after every batch
      */
-    public function ofCatalog(?\Closure $progress = null): StockRecordsSynced
+    public function ofCatalog(): StockRecordsSynced
     {
         $total = new StockRecordsSynced(0, 0, 0);
         $after = null;
@@ -55,9 +53,6 @@ final readonly class StockRecordSync
             $page = $this->directory->page(null, null, $after, self::BATCH_SIZE);
             if ([] !== $page->items) {
                 $total = $total->plus($this->ofProducts(array_map(static fn ($product): ProductId => $product->id, $page->items)));
-                if (null !== $progress) {
-                    $progress($total);
-                }
             }
             $after = $page->next;
         } while (null !== $after);
