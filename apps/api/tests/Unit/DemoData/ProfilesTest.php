@@ -22,7 +22,7 @@ final class ProfilesTest extends TestCase
         $expected = [
             'small' => [20, 1_000, 2_000, 5_000],
             'medium' => [50, 100_000, 1_000_000, 1_000_000],
-            'server' => [500, 1_000_000, 10_000_000, 5_000_000],
+            'server' => [500, 1_000_000, 10_000_000, 10_000_000],
             'full' => [500, 1_000_000, 10_000_000, 50_000_000],
         ];
         self::assertSame(array_keys($expected), $profiles->names());
@@ -43,7 +43,7 @@ final class ProfilesTest extends TestCase
         // (1.78 GB, 17.85 GB, 17.85 GB), rounded up to a whole GB (docs/features/demo-data/spec.md, "Rozmiar i czas pól
         // treści produktów").
         self::assertSame(23, $profiles->get('medium')->diskPeakGb);
-        self::assertSame(114, $profiles->get('server')->diskPeakGb);
+        self::assertSame(131, $profiles->get('server')->diskPeakGb);
         self::assertSame(268, $profiles->get('full')->diskPeakGb);
         self::assertGreaterThan(0, $profiles->get('small')->diskPeakGb);
     }

@@ -392,7 +392,7 @@ Decyzje etapu, które wpływają na planowane 10 mln produktów (`docs/features/
    zapisuje ten rachunek składnik po składniku w `docs/features/demo-data/spec.md`, oznacza wartości `medium`,
    `server` i `full` jako szacunek niezweryfikowany przebiegiem i podnosi `diskPeakGb` w `profiles.yaml`. Od
    `diskPeakGb` zależy strażnik wolnego miejsca (wolne ≥ `1,25 × diskPeakGb`): po etapie `diskPeakGb` to 23 GB (`medium`),
-   114 GB (`server`) i 268 GB (`full`), więc próg dla `server` to 142,5 GB wobec 163,9 GiB (176 GB) wolnych po `medium`.
+   131 GB (`server`) i 268 GB (`full`), więc próg dla `server` to 163,75 GB wobec 163,9 GiB (176 GB) wolnych po `medium`.
    Przyrost szczytu `server` (17,85 GB: około 10 GB tabel i indeksów i około 8 GB drugiej kopii wierszy) i pomiary, z
    których wynika, są w `docs/features/demo-data/spec.md` („Rozmiar i czas pól treści produktów”); wszystkie trzy wartości
    to szacunek niezweryfikowany przebiegiem. Szczyt `server` potwierdzi dopiero raport z jego przebiegu (DEMO-SCALE).

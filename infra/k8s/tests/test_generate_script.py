@@ -518,7 +518,7 @@ class Refusals(Case):
 
 class DiskRule(Case):
     """available = the free space of the node + what the reset frees (the tables it truncates and the index behind the alias products); needed =
-    1.1 x diskPeakGb of the profile (medium 23 GB: 25.3 GB; server 114 GB: 125.4 GB); the seed has no requirement. Besides the rule, a
+    1.1 x diskPeakGb of the profile (medium 23 GB: 25.3 GB; server 131 GB: 144.1 GB); the seed has no requirement. Besides the rule, a
     profile is refused when the plain free space of a node is below the minFreeGb of the CronJob (the Job would refuse to start); the cases
     of the rule use a floor of 1 GB, so that the floor does not decide them."""
 
@@ -537,8 +537,8 @@ class DiskRule(Case):
     def test_the_room_is_the_free_space_plus_what_the_reset_frees(self):
         for profile, free, freed, refused in (("medium", self.MEDIUM, 0, False), ("medium", self.MEDIUM - 1, 0, True),
                                               ("medium", 20 * GB, 5_300_000_000, False), ("medium", 20 * GB, 5_300_000_000 - 1, True),
-                                              ("medium", GB, self.MEDIUM - GB, False), ("server", 125 * GB, 0, True),
-                                              ("server", 125_400_000_000, 0, False), ("server", 100 * GB, 25_400_000_000, False)):
+                                              ("medium", GB, self.MEDIUM - GB, False), ("server", 144 * GB, 0, True),
+                                              ("server", 144_100_000_000, 0, False), ("server", 100 * GB, 44_100_000_000, False)):
             with self.subTest(profile=profile, free=free, freed=freed):
                 cluster, result = self.run_asking(profile, free=free, freed=freed)
                 self.assert_unchanged(cluster, result)
