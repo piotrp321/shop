@@ -401,7 +401,7 @@ Elasticsearch jest wyłącznie modelem odczytu, odtwarzanym z Postgresa.
   przez jego alias z filtrem `<alias>-published` (`docs/features/search/spec.md`, M9). Alias wskazuje
   dokładnie jeden fizyczny indeks `<alias>_<UTC rrrrmmddggmmssmmm>_<6 znaków hex>`, więc kolejne przebudowy nie
   kolidują nazwami.
-- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie; `SEARCH_SHARDS` inne niż 1 jest odrzucane;
+- `ProductIndexDefinition` w kodzie definiuje ustawienia i mapping. Indeks ma jeden shard (stała w kodzie;
   `docs/features/search/spec.md`, M3 i „Infrastruktura”), repliki z parametru (0), `refresh_interval`
   ze zmiennej `SEARCH_REFRESH_INTERVAL` (bez niej `1s`; liczba z jednostką `ms` albo `s`). Indeks jest posortowany po
   polu `sort_path` (rosnąco), więc produkty jednej kategorii leżą obok siebie. W `_meta.definition_hash` indeksu
