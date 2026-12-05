@@ -50,8 +50,8 @@ Liczby dla ośmiu replik `worker-indexing` (najwięcej, ile skaluje się przebud
 
 Główne requesty pamięci: Elasticsearch 4 GiB (sterta 2 GiB i pamięć poza nią), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
 3 × 128 MB i procesy), Keycloak 1,75 GiB, osiem replik `worker-indexing` 1,5 GiB (po 192 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
-Limity: Elasticsearch 8 GiB, Postgres 5 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
-dają razem 25,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
+Limity: Elasticsearch 8 GiB, Postgres 10 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
+dają razem 30,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
 sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
 pozostałe 0,02–0,1.
 
@@ -63,7 +63,7 @@ Przy nasyceniu mieszanki odczytu k6 (ok. 35 iteracji/s) zapas był w każdej us�
 | Usługa | Szczyt pod ruchem | Request i limit |
 |---|---|---|
 | Elasticsearch | working set 5,9 GiB; sterta do 66% z 2 GiB, tylko młode GC, 0 zadziałań wyłączników | 4 GiB, 8 GiB |
-| Postgres | working set 1,2 GiB; 12 ze 100 połączeń, bez plików tymczasowych | 2,75 GiB, 5 GiB |
+| Postgres | working set 1,2 GiB; 12 ze 100 połączeń, bez plików tymczasowych | 2,75 GiB, 10 GiB |
 | Węzeł | dostępne co najmniej 13,7 GiB, PSI pamięci ≤ 0,07%, 0 OOM i restartów, CPU do 60% | – |
 
 p95 mieszanki odczytu rośnie od 30 iteracji/s bez błędów i bez wyczerpania pamięci ani CPU węzła; przyczyna nie należy
@@ -92,7 +92,7 @@ Każde ma jedną przyczynę; pozostałe ustawienia zostają domyślne. „Spec�
 | Postgres `log_lock_waits`, `log_error_verbosity`, `log_min_error_statement` | on, `terse`, `panic` | blokady widoczne w logu, a wartości kluczy, wiersze `COPY` i tekst zapytań poza logiem | spec, „Dane w logach i metrykach” |
 | Postgres `wal_compression`, `max_wal_size`, `checkpoint_timeout` | `lz4`, 8 GB, 15 min | 81 z 89 checkpointów wymuszonych na `medium`, ok. 2 815 w 10 h na `server` | raport §1.5, §2.3, §5.3 |
 | Postgres `maintenance_work_mem`, `autovacuum_work_mem` | 256 MB, 128 MB | indeksy i VACUUM tabel 10 mln wierszy; 4 procesy generatora wchodzą w request (z konfiguracji, bez pomiaru budowy indeksu) | raport §5.3 |
-| Postgres `shared_buffers`, `effective_cache_size`, limit | 1 GB, 4 GB, 5 GiB | −82% odczytów bloków i weryfikator 2,8–5 razy krótszy na `medium` (D2) | raport §3.1, §8 |
+| Postgres `shared_buffers`, `effective_cache_size`, limit | 1 GB, 8 GB, 10 GiB | −82% odczytów bloków i weryfikator 2,8–5 razy krótszy na `medium` (D2) | raport §3.1, §8 |
 | autovacuum `catalog_product` | 1% wierszy (vacuum, insert, analyze) zamiast 20% | po generatorze próg 20% nie przyszedł, mapa widoczności 75%, ścieżki index-only 85–118 s zamiast 1,3 s po VACUUM | raport §10.4 (PERF-7) |
 | Elasticsearch sterta, limit | 2 GiB, 8 GiB | cache plików 2,3 zamiast 1,4 GiB usunął błędy burstu W8 lokalnie, sterta 3 GiB nic nie zmieniła; przy 4 GiB OOM pod samym ruchem sklepu W1 (PERF-7) (D3) | raport §10.1 |
 | Postgres `/dev/shm` | 1 GiB | zapytania równoległe używają `posix`; domyślne 64 MB kończy je błędem | spec, „Postgres” |

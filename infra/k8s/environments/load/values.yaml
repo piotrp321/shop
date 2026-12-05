@@ -27,7 +27,7 @@ keycloak:
 # The memory settings of Postgres of prod (the pod has the limit of prod).
 postgres:
   sharedBuffers: 1GB
-  effectiveCacheSize: 4GB
+  effectiveCacheSize: 8GB
 
 # Four replicas of store (the catalog): a replica renders on one event loop, so two saturate at 1.25 of the required load while the
 # node still has cores (the local 8 vCPU measurement of 2026-12-04: p95 1.7 s with two, 54 ms with four, the same CPU in total); one that
@@ -42,7 +42,7 @@ workers:
 
 # The resources of prod (requests and limits), copied: a profile cannot include another one (tests/test_load_profile.py compares them).
 resources:
-  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 5Gi } }
+  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 10Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
