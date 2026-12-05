@@ -122,7 +122,7 @@ Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
 - **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (jeden wariant): ruch przychodzący do
   każdego poda tylko z podów tej przestrzeni, z Alloy z przestrzeni `monitoring` wyłącznie na TCP portów jego celów (5432
-  i 9200 eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ i 9180 metryk FrankenPHP API, bo pomiar programu
+  i 9200 eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ, 9180 metryk FrankenPHP API i 9464 metryk procesu sklepu i Varnisha, bo pomiar programu
   PERF działa przy zamkniętym sklepie) i z Traefika (`kube-system`) wyłącznie na TCP 8080. Sklep (`worf.pl`) i API
   (`api.`) odpowiadają wtedy 502, a `admin.`, `auth.` i `img.` działają (logowanie do panelu, token zapisów pomiaru,
   obrazy). Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada albo zastępuje `close`, usuwa

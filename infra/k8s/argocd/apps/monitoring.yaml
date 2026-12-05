@@ -488,9 +488,13 @@ spec:
               }
 
               // FrankenPHP of the API (apps/api/docker/frankenphp/Caddyfile, port 9180 of the Service api): busy threads, the queue of the
-              // requests waiting for a thread, the requests in flight and their count and time by code (the sum and the count, no buckets).
+              // requests waiting for a thread, the requests in flight and their count and time by code (the sum and the count).
               // In the worker mode (docs/features/api-runtime/spec.md, R7) the requests wait in the queue of the worker, not in
               // frankenphp_queue_depth (the classic threads only), and a thread that dies counts in frankenphp_worker_crashes.
+              // The buckets of the time (p95 and p99 on the server: histogram_quantile over sum by (le, method)) only of the successful
+              // GET and POST of the site (server srv0) as the outermost handler times them (vars, the root directive, which wraps the
+              // whole request; subroute is inside it and the same requests again): kept by name, never merged, so the series stay
+              // those of Caddy. The buckets are the defaults of Caddy (5 ms to 10 s). Errors are in the count by code.
               prometheus.scrape "shop_api" {
                 targets         = [{"__address__" = "api.shop.svc.cluster.local:9180"}]
                 job_name        = "shop/api"
@@ -502,11 +506,121 @@ spec:
               prometheus.relabel "shop_api" {
                 rule {
                   source_labels = ["__name__"]
-                  regex         = "up|caddy_http_request_duration_seconds_count|caddy_http_request_duration_seconds_sum|caddy_http_requests_in_flight|frankenphp_busy_threads|frankenphp_queue_depth|frankenphp_total_threads|frankenphp_busy_workers|frankenphp_worker_queue_depth|frankenphp_worker_crashes"
+                  regex         = "up|caddy_http_request_duration_seconds_bucket|caddy_http_request_duration_seconds_count|caddy_http_request_duration_seconds_sum|caddy_http_requests_in_flight|frankenphp_busy_threads|frankenphp_queue_depth|frankenphp_total_threads|frankenphp_busy_workers|frankenphp_worker_queue_depth|frankenphp_worker_crashes"
                   action        = "keep"
                 }
                 rule {
-                  regex  = "__name__|job|instance|server|handler|code|method|worker"
+                  source_labels = ["__name__", "server", "handler", "method", "code"]
+                  separator     = "@"
+                  regex         = "caddy_http_request_duration_seconds_bucket@srv0@vars@(?:GET|POST)@2[0-9][0-9]"
+                  target_label  = "__keepme"
+                  replacement   = "1"
+                }
+                rule {
+                  source_labels = ["__name__", "__keepme"]
+                  separator     = "@"
+                  regex         = "caddy_http_request_duration_seconds_bucket@"
+                  action        = "drop"
+                }
+                rule {
+                  regex  = "__name__|job|instance|server|handler|code|method|worker|le"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
+
+              // The pods of the shop with a container port named metrics (the store, store-checkout and the sidecar of Varnish), read
+              // one by one: the Service would give the metrics of a random replica. The name of the pod tells the replicas apart; a pod
+              // made again is a new series and the old one stops (a rollout, not a steady churn).
+              discovery.kubernetes "shop_metrics_pods" {
+                role = "pod"
+                namespaces {
+                  names = ["shop"]
+                }
+                selectors {
+                  role  = "pod"
+                  label = "app.kubernetes.io/name in (store,store-checkout,varnish)"
+                }
+              }
+
+              discovery.relabel "shop_metrics_pods" {
+                targets = discovery.kubernetes.shop_metrics_pods.targets
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_container_port_name", "__meta_kubernetes_pod_phase"]
+                  separator     = "@"
+                  regex         = "metrics@Running"
+                  action        = "keep"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_name"]
+                  target_label  = "pod"
+                }
+                rule {
+                  source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+                  target_label  = "__app"
+                }
+              }
+
+              discovery.relabel "shop_store" {
+                targets = discovery.relabel.shop_metrics_pods.output
+                rule {
+                  source_labels = ["__app"]
+                  regex         = "store|store-checkout"
+                  action        = "keep"
+                }
+              }
+
+              // The process of Node.js of each replica of the store (apps/store/src/observability/process-metrics.ts, port 9464): the delay
+              // of the event loop and its use since the previous scrape, the time of the garbage collection by kind, the heap and the memory.
+              prometheus.scrape "shop_store" {
+                targets         = discovery.relabel.shop_store.output
+                job_name        = "shop/store"
+                scrape_interval = "15s"
+                scrape_timeout  = "10s"
+                forward_to      = [prometheus.relabel.shop_store.receiver]
+              }
+
+              prometheus.relabel "shop_store" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "up|nodejs_eventloop_delay_p99_seconds|nodejs_eventloop_delay_max_seconds|nodejs_eventloop_utilization_ratio|nodejs_gc_duration_seconds_total|nodejs_heap_used_bytes|nodejs_heap_total_bytes|nodejs_heap_limit_bytes|nodejs_external_memory_bytes|process_resident_memory_bytes"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|job|pod|kind"
+                  action = "labelkeep"
+                }
+                forward_to = [prometheus.remote_write.grafana_metrics.receiver]
+              }
+
+              discovery.relabel "shop_varnish" {
+                targets = discovery.relabel.shop_metrics_pods.output
+                rule {
+                  source_labels = ["__app"]
+                  regex         = "varnish"
+                  action        = "keep"
+                }
+              }
+
+              // Varnish (charts/shop/templates/varnish.yaml: varnish-otel of the image of Varnish beside varnishd, port 9464): the hits,
+              // the misses, the passes, the evictions (lru_nuked) and the expiries for the hit ratio, the requests, the objects, the
+              // storage, the queue of sessions and the failures of the backend. The counters of varnishstat come as gauges (rate works).
+              prometheus.scrape "shop_varnish" {
+                targets         = discovery.relabel.shop_varnish.output
+                job_name        = "shop/varnish"
+                scrape_interval = "15s"
+                scrape_timeout  = "10s"
+                forward_to      = [prometheus.relabel.shop_varnish.receiver]
+              }
+
+              prometheus.relabel "shop_varnish" {
+                rule {
+                  source_labels = ["__name__"]
+                  regex         = "up|varnish_main_cache_hits|varnish_main_cache_misses|varnish_main_cache_hitpasses|varnish_main_cache_hitmisses|varnish_main_pass|varnish_main_lru_nuked|varnish_main_expired|varnish_main_client_requests|varnish_main_object_count|varnish_main_backend_failed|varnish_main_session_dropped|varnish_main_thread_queue_length|varnish_sma_s0_g_bytes|varnish_sma_s0_g_space"
+                  action        = "keep"
+                }
+                rule {
+                  regex  = "__name__|job|pod"
                   action = "labelkeep"
                 }
                 forward_to = [prometheus.remote_write.grafana_metrics.receiver]

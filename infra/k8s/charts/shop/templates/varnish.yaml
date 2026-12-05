@@ -15,6 +15,9 @@ volumeMounts:
     mountPath: /etc/varnish/default.vcl
     subPath: default.vcl
     readOnly: true
+  # The working directory of varnishd (its shared memory of counters), read by the metrics sidecar.
+  - name: workdir
+    mountPath: /var/lib/varnish/varnishd
 readinessProbe:
   exec:
     # The child process runs and has loaded the VCL.
@@ -24,14 +27,48 @@ readinessProbe:
   failureThreshold: 10
 {{- end }}
 
+{{- /*
+The counters of Varnish (hits, misses, evictions) for Alloy (docs/stack.md, "Varnish"): varnish-otel of the same image reads
+the shared memory of varnishd in the common working directory and serves them on :9464/metrics in the Prometheus format;
+nothing is pushed. A native sidecar (an init container with restartPolicy Always): it waits for varnishd by itself and runs
+next to it. Only the counters: the loggers (varnishlog-json, a read of every request) are off, and no traces or logs are exported.
+Only in the cluster, like the rest of the monitoring; compose has no Alloy.
+*/ -}}
+{{- define "shop.varnish.metrics" -}}
+- name: metrics
+  image: {{ .Values.images.varnish }}
+  restartPolicy: Always
+  command: ["varnish-otel"]
+  env:
+    - name: OTEL_VARNISH_DISABLE_LOGGERS
+      value: "true"
+    - name: OTEL_METRICS_EXPORTER
+      value: prometheus
+    - name: OTEL_TRACES_EXPORTER
+      value: none
+    - name: OTEL_LOGS_EXPORTER
+      value: none
+  ports:
+    - name: metrics
+      containerPort: 9464
+  volumeMounts:
+    - name: workdir
+      mountPath: /var/lib/varnish/varnishd
+  resources:
+    {{- include "shop.resources" (dict "root" . "resources" "varnishMetrics") | nindent 4 }}
+{{- end }}
+
 {{- define "shop.varnish.volumes" -}}
 - name: vcl
   configMap:
     name: varnish-vcl
+- name: workdir
+  emptyDir: {}
 {{- end }}
 {{ include "shop.service" (dict "root" . "name" "varnish" "ports" (list (dict "name" "http" "port" 80))) }}
 ---
 {{ include "shop.deployment" (dict "root" . "name" "varnish" "wave" "1" "image" .Values.images.varnish
   "podAnnotations" (dict "checksum/vcl" (.Files.Get "files/default.vcl" | sha256sum))
+  "initContainers" (include "shop.varnish.metrics" .)
   "container" (include "shop.varnish.container" .)
   "volumes" (include "shop.varnish.volumes" .)) }}
