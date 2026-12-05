@@ -503,9 +503,9 @@ services:
     environment:
       <<: *api-environment
       APP_CACHE_DIR: /tmp/cache-indexing
-    command: ["bin/console", "messenger:consume", "indexing_finalize", "indexing", "--time-limit=86400", "--memory-limit=192M"]
+    command: ["bin/console", "messenger:consume", "indexing_finalize", "indexing", "--time-limit=86400", "--memory-limit=96M"]
     healthcheck:
-      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume indexing_finalize indexing --time-limit=86400 --memory-limit=192M'"]
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume indexing_finalize indexing --time-limit=86400 --memory-limit=96M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s

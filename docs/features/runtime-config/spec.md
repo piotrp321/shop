@@ -152,9 +152,9 @@ zapisuje w nim initdb obrazu i co różni się od wartości domyślnych Postgres
 `default_text_search_config`, `timezone`, `log_timezone` i `lc_*`.
 
 **Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 32 (trwałe połączenie na
-wątek przez całe życie poda, w trakcie wdrożenia 2 × 32; `docs/features/api-runtime/spec.md`, R5), workery 7 (relay 1, events 1, notifications 4, commands 1), `worker-indexing` × repliki z chartu (do 8 w `prod`), joby cykliczne 3, reindeks albo generator 4, kopia
+wątek przez całe życie poda, w trakcie wdrożenia 2 × 32; `docs/features/api-runtime/spec.md`, R5), workery 7 (relay 1, events 1, notifications 4, commands 1), `worker-indexing` × repliki z chartu (do 16 w `prod`), joby cykliczne 3, reindeks albo generator 4, kopia
 zapasowa 1, eksporter Alloy 1, Keycloak `KC_DB_POOL_MAX_SIZE` (kandydat 20; zmierzony szczyt w generatorze kont
-i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem 79 ze 150 przy 8 replikach `worker-indexing`, 111 podczas wdrożenia API.
+i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem 87 ze 150 przy 16 replikach `worker-indexing`, 119 podczas wdrożenia API.
 
 ### Limity czasu w bazie
 

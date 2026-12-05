@@ -254,7 +254,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 ### W2. Limity czasu i pamięci
 
 - Oba workery (compose i chart) mają `--time-limit=86400 --memory-limit=192M`. 192 MB to 75% `memory_limit` PHP
-  (256M), poniżej limitu kontenera każdego profilu. Worker sprawdza limity po każdej wiadomości i kończy się kodem 0
+  (256M), poniżej limitu kontenera każdego profilu. Wyjątek: `worker-indexing` ma `--memory-limit=96M` (maks. 59 MiB zmierzone
+  w przebudowie 10 mln na serwerze), żeby 16 replik mieściło się w budżecie węzła. Worker sprawdza limity po każdej wiadomości i kończy się kodem 0
   (E3); compose (`restart: unless-stopped`) i Kubernetes uruchamiają go od nowa.
 - Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, a hypercare
   `/oncall` (`docs/features/oncall/spec.md`, K2) rekomenduje rollback przy 3 restartach nowej wersji w workloadzie w oknie

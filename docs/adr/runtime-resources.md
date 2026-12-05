@@ -49,7 +49,7 @@ Liczby dla ośmiu replik `worker-indexing` (najwięcej, ile skaluje się przebud
 | `deployment wave -1`, `0`, `1`, `2`, `3` (z przebudową) | 17,96; 18,68; 19,61; 18,18; 18,43 | 6,05; 6,30; 7,90; 6,10; 6,20 |
 
 Główne requesty pamięci: Elasticsearch 4 GiB (sterta 2 GiB i pamięć poza nią), Postgres 2,75 GiB (`shared_buffers` 1 GB, 4 × 256 MB,
-3 × 128 MB i procesy), Keycloak 1,75 GiB, osiem replik `worker-indexing` 1,5 GiB (po 192 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
+3 × 128 MB i procesy), Keycloak 1,75 GiB, szesnaście replik `worker-indexing` 1,5 GiB (po 96 MiB), API, sklep, RabbitMQ i Redis po 0,5 GiB.
 Limity: Elasticsearch 8 GiB, Postgres 5 GiB, API 2 GiB, Redis 1152 MiB (2 × `maxmemory` + narzut); limity podów stałych
 dają razem 25,5 GiB. Requesty CPU: Elasticsearch 1,5 (szczyt 2,2 rdzenia pod obciążeniem PERF-2B), Postgres 1, API 0,75,
 sklep 0,5, Keycloak, imgproxy i generator po 0,25, `worker-indexing` po 0,05 (szczyt 0,12 przy przebudowie, poza nią bezczynne),
@@ -71,8 +71,8 @@ do zasobów tego ADR i przechodzi do programu PERF (`docs/features/performance-p
 
 ### Budżet połączeń Postgresa
 
-79 ze 150, 111 podczas wdrożenia API (`max_connections` 150): API 32 (trwałe, jedno na wątek przez całe życie poda; 2 × 32 przy wdrożeniu), workery 7, `worker-indexing` według
-liczby replik, CronJoby 3, reindeks albo generator 4, kopia 1, eksporter Alloy 1, Keycloak 20 (`KC_DB_POOL_MAX_SIZE`),
+87 ze 150, 119 podczas wdrożenia API (`max_connections` 150): API 32 (trwałe, jedno na wątek przez całe życie poda; 2 × 32 przy wdrożeniu), workery 7, `worker-indexing` według
+liczby replik (do 16 w `prod`), CronJoby 3, reindeks albo generator 4, kopia 1, eksporter Alloy 1, Keycloak 20 (`KC_DB_POOL_MAX_SIZE`),
 rezerwa superużytkownika 3. Zmierzone szczyty: `shop` 6, `keycloak` 6 przy imporcie kont (raport §5.4).
 
 ### Budżet dysku

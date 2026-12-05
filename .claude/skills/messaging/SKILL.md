@@ -50,7 +50,7 @@ na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`
   w tym samym workerze (`docs/features/async-reliability/spec.md`, W1), a `worker-indexing`
   `indexing_finalize indexing` (pełna przebudowa indeksu, skalowana replikami; zdarzenia sklepu na nią nie czekają).
 - Granice promocji mają osobną kolejkę `promotions`, bo `ordering:seed-demo` czyści całe `scheduled`.
-- Workery mają `--time-limit=86400 --memory-limit=192M` i kończą się po bieżącej wiadomości; compose i Kubernetes
+- Workery mają `--time-limit=86400 --memory-limit=192M` (`worker-indexing` 96M) i kończą się po bieżącej wiadomości; compose i Kubernetes
   uruchamiają je od nowa (`docs/features/async-reliability/spec.md`, W2).
 - `redeliver_timeout` każdej kolejki Doctrine jest też wpisem `app.messaging.redeliver_timeouts`
   (`config/services.yaml`), z którego liczy pulpit; test porównuje go z DSN, a lista kolejek adaptera pulpitu

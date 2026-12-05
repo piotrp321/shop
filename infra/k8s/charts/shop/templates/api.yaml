@@ -147,11 +147,12 @@ readinessProbe:
 
 {{/*
 The container of a worker: the same command line as the compose file (the transports of one worker, then the limits). A
-worker ends by itself after a day or at 192 MB (75% of the memory_limit of PHP), after the message it is handling, with
-exit code 0, and the Deployment starts it again. Parameters: root, transports (the list of the transports).
+worker ends by itself after a day or at 192 MB (75% of the memory_limit of PHP; memoryLimit sets another), after the message it is
+handling, with exit code 0, and the Deployment starts it again. Parameters: root, transports (the list of the transports), memoryLimit
+(optional, the value of --memory-limit).
 */}}
 {{- define "shop.worker.container" -}}
-{{- $command := concat (list "php" "bin/console" "messenger:consume") .transports (list "--time-limit=86400" "--memory-limit=192M") -}}
+{{- $command := concat (list "php" "bin/console" "messenger:consume") .transports (list "--time-limit=86400" (printf "--memory-limit=%s" (.memoryLimit | default "192M"))) -}}
 imagePullPolicy: {{ .root.Values.image.pullPolicy }}
 command: {{ toJson $command }}
 env:
@@ -209,4 +210,4 @@ shop/max-replicas, workers.indexing.maxReplicas. Needs the broker. */}}
 {{ include "shop.deployment" (dict "root" . "name" "worker-indexing" "resources" "workerIndexing" "replicas" .Values.workers.indexing.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "annotations" (dict "shop/max-replicas" (toString .Values.workers.indexing.maxReplicas))
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
-  "container" (include "shop.worker.container" (dict "root" . "transports" (list "indexing_finalize" "indexing")))) }}
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "indexing_finalize" "indexing") "memoryLimit" "96M"))) }}

@@ -135,7 +135,7 @@ workers:
     replicas: 4
   indexing:
     replicas: 4
-    maxReplicas: 8
+    maxReplicas: 16
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g
@@ -178,9 +178,10 @@ resources:
   workerNotifications: { requests: { cpu: 25m, memory: 48Mi }, limits: { memory: 384Mi } }
   workerCommands: { requests: { cpu: 100m, memory: 48Mi }, limits: { memory: 384Mi } }
   # One replica of the batches of the search rebuild: 0.12 vCPU and 59 MiB at most in the rebuild of 10 million products on the server
-  # (2026-11-29, four replicas); the request is the 192 MB at which the PHP process ends after a message, the limit that of
-  # worker-commands. The CPU is a weight: the replicas are idle outside a rebuild, and in one they yield to the shop.
-  workerIndexing: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
+  # (2026-11-29, four replicas; 2026-12-05, eight); the request is the 96 MB at which its PHP process ends after a message (--memory-limit
+  # of worker-indexing), the limit that of worker-commands. The CPU is a weight: the replicas are idle outside a rebuild, and in one they
+  # yield to the shop. Sixteen replicas (maxReplicas) request what eight of 50m and 192Mi did.
+  workerIndexing: { requests: { cpu: 25m, memory: 96Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
   # over the limit the pod is evicted (small-fixes spec, D4).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
