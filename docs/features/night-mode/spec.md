@@ -4,8 +4,8 @@ Codziennie od 23:00 do 10:00 czasu polskiego (okno nocne) sesja Claude Code prac
 jego zgodę (skill `night`): sama merguje swój PR do `develop`, promuje `develop` do `main`, wdraża `main`, uruchamia na
 serwerze demo cele `infra/k8s/Makefile`, których potrzebuje jej praca albo wdrożenie (przebudowa indeksu, okno
 pomiarowe, diagnostyka, otwarcie i zamknięcie sklepu), i rano zostawia właścicielowi jeden raport. Celem jest jak
-najwięcej skończonej pracy do rana: krok, którego sesja nie może wykonać, zapisuje do raportu i robi dalej to, co od
-niego nie zależy. Poza oknem nocnym merge, wdrożenie i operacje na serwerze zostają na polecenie właściciela
+najwięcej skończonej pracy do rana, nie realizacja procedur: sesja sama decyduje i rozwiązuje problemy, a krok, którego
+nie może wykonać, zapisuje do raportu i robi dalej to, co od niego nie zależy. Poza oknem nocnym merge, wdrożenie i operacje na serwerze zostają na polecenie właściciela
 (`CLAUDE.md`, „Merge”, „Serwer, GitHub i bezpieczeństwo agentów”). Przebiegu bez żądania sesji (zadania cyklicznego)
 nie ma.
 
@@ -34,13 +34,14 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), `CLAUDE.md`, `docs/adr
 
 ## Przebieg
 
-1. **Warunki.** Jest okno nocne, a sesja potrzebuje do dalszej pracy zmiany na serwerze albo operacji na nim. Krok,
-   który by wyszedł poza 10:00 (promocja, wdrożenie, przebudowa indeksu, okno pomiarowe), się nie zaczyna; wdrożenie
-   liczy się razem z operacjami, których wymaga przed i po sobie.
+1. **Warunki.** Jest okno nocne, a sesja potrzebuje do dalszej pracy zmiany na serwerze albo operacji na nim. Nowy krok
+   (promocja, wdrożenie, przebudowa indeksu, okno pomiarowe) zaczyna się przed 10:00. 10:00 nie przerywa kroku
+   rozpoczętego: sesja kończy go z operacjami, których wymaga, przywraca poprawny stan serwera i aktualizuje raport.
 2. **Plan nocy.** Przed pierwszym krokiem sesja zbiera wszystko, czego noc wymaga: zakres `deploy..main` i tego, co
    doniesie promocja (opisy PR-ów i zmienione specyfikacje: kroki wdrożenia, kolejność, przebudowa indeksu, zmiana
-   kształtu wiadomości, operacje na danych), swoje operacje na serwerze i ich kolejność. Krok z wyjątków N6 trafia do
-   raportu od razu, a reszta nocy idzie bez niego.
+   kształtu wiadomości, operacje na danych), swoje operacje na serwerze, ich kolejność i szacowany czas. Krok z wyjątków N6 trafia do
+   raportu od razu, a reszta nocy idzie bez niego. Po promocji sesja powtarza plan dla rzeczywistego zakresu
+   `deploy..main` i poprawia operacje i czas.
 3. **Własny PR do `develop`:** baza `develop`, nie szkic, autor to właściciel repozytorium, zielone `quick` na głowie,
    przegląd całości (`/code-review`, jak przed każdym PR) bez potwierdzonego znaleziska;
    `gh pr merge <nr> --squash --delete-branch`.
@@ -49,8 +50,9 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), `CLAUDE.md`, `docs/adr
    zmiany innych sesji, które już są w `develop`. Czerwone CI z powodu zmiany sesji: naprawa u przyczyny i nowy
    kandydat; z innego powodu: kandydat zostaje, raport go opisuje, bez wdrożenia. Otwarty kandydat innej sesji: sesja
    czeka na jego koniec zamiast tworzyć drugiego.
-5. **Okno serwera.** Na czas wdrożenia i operacji sesja zakłada plik `~/.shop-server-window` (kto, co, do której
-   godziny) i usuwa go na końcu.
+5. **Okno serwera.** Na czas wdrożenia i operacji sesja zajmuje plik `~/.shop-server-window` (kto, co, do której
+   godziny) atomowo (`set -C`, tworzenie tylko, gdy pliku nie ma) i usuwa go na końcu. Przeterminowany plik sesji, która
+   nie pracuje, przenosi `mv` (udaje się jednej sesji) i zajmuje okno od nowa.
 6. **Wdrożenie**, gdy drzewo `main` różni się od drzewa gałęzi `deploy` i żaden warunek wstrzymania nie zachodzi:
    operacje przed wdrożeniem z opisów PR-ów, `gh workflow run deploy.yml --ref main`, czekanie na wynik przebiegu,
    operacje po wdrożeniu (np. `reindex` po zmianie definicji indeksu albo formatu dokumentu) w kolejności z opisów.
@@ -71,7 +73,8 @@ Wdrożenie nie startuje, a raport podaje powód, gdy:
 - zakres `deploy..main` wymaga operacji z wyjątków N6 (sesja czyta opisy wszystkich PR-ów z zakresu, numery
   z komunikatów commitów, także hotfixy, i zmienione specyfikacje); operacje spoza wyjątków (`reindex`,
   `indexing-scale`, `open`, `close` i inne) sesja wykonuje sama;
-- `make -C infra/k8s status` przed wdrożeniem pokazuje niezdrowy klaster;
+- `make -C infra/k8s status` przed wdrożeniem pokazuje niezdrowy klaster, chyba że to skutek wcześniejszego wdrożenia,
+  a `main` niesie naprawę (wdrożenie naprawcze idzie);
 - przebieg `deploy.yml` na `main` już trwa albo czeka.
 
 ## Czego sesja w oknie nocnym nie robi

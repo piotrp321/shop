@@ -10,7 +10,9 @@ Specyfikacja i decyzje właściciela (N1–N6): `docs/features/night-mode/spec.m
 sesja merguje, wdraża i uruchamia cele `infra/k8s` za zgodą bez polecenia w rozmowie. Godziny w raporcie są w czasie
 polskim.
 
-Cel: jak najwięcej skończonej pracy do rana. Nie pytaj właściciela i nie czekaj na zgodę. Krok z wyjątków (niżej) pomiń,
+Cel: jak najwięcej skończonej pracy do rana, nie wykonanie procedury. Decydujesz sam, problemy rozwiązujesz sam (naprawa
+u przyczyny, obejście w granicach zasad, zmiana kolejności pracy), nie pytasz właściciela i nie czekasz bezczynnie na
+zgodę. Krok z wyjątków (niżej) pomiń,
 zapisz w raporcie z rekomendacją i rób dalej wszystko, co od niego nie zależy; czekanie na inną sesję albo CI wypełniaj
 inną pracą. Zapisuj przebieg na bieżąco do `~/.shop-night/<data>-<sesja>.html` (poza repozytorium i scratchpadem, który
 bywa czyszczony), żeby przerwana praca też go zostawiła.
@@ -31,10 +33,10 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
 
 ## 0. Warunki i plan nocy
 
-- `TZ=Europe/Warsaw date`: tylko od 23:00 do 10:00. Przed promocją, wdrożeniem, `reindex` i oknem pomiarowym sprawdź,
-  czy zdążysz przed 10:00; jeśli nie, zostaw krok na dzień i zapisz go w raporcie. Wdrożenie liczysz razem ze wszystkimi
-  operacjami przed i po nim z planu nocy (np. `reindex` 10 mln produktów trwa godziny): gdy całość nie zmieści się przed
-  10:00, wdrożenie się nie zaczyna.
+- `TZ=Europe/Warsaw date`: nowy krok (promocja, wdrożenie, `reindex`, okno pomiarowe) zaczynasz od 23:00 do 10:00.
+  10:00 nie przerywa kroku już rozpoczętego: dokończ go razem z operacjami, których wymaga (np. `reindex` po wdrożeniu),
+  przywróć poprawny stan serwera (kontrola z kroku 5, diagnostyka wyłączona, sklep w zastanym stanie) i zaktualizuj
+  raport. Szacowany czas kroku (np. `reindex` 10 mln produktów trwa godziny) trafia do planu nocy i raportu.
 - `HOST` i `SSH_OPTS` serwera zna sesja z pracy na serwerze (adresu nie ma w repozytorium). Bez nich kroki 3–6 się
   nie odbywają.
 - Właściciel to `gh api user --jq .login`. PR-y czytasz tylko przez bramkę `tools/agent-security/github_trust.py prs`
@@ -45,7 +47,8 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
   bazę `epic/*`) i zmienione specyfikacje. Wypisz operacje przed i po wdrożeniu (kroki wdrożenia, kolejność, `reindex`,
   `indexing-scale`, `open`, `close`, zmiana kształtu wiadomości, operacje na danych) i swoje operacje na serwerze.
   Numer, którego nie ma w wyniku bramki, albo operacja z wyjątków wstrzymuje wdrożenie: zapisz to od razu w raporcie
-  i rób pracę, która wdrożenia nie wymaga.
+  i rób pracę, która wdrożenia nie wymaga. Po promocji (krok 2) zakres jest już pewny: powtórz plan dla
+  `origin/deploy..origin/main` i popraw w raporcie operacje i szacowany czas.
 
 ## 1. Własny PR do `develop` (N2)
 
@@ -77,16 +80,21 @@ commit synchronizacji jest tylko na `develop`):
 
 ## 3. Okno serwera i warunki wdrożenia
 
-Przed pierwszą operacją na serwerze (wdrożenie albo cel `infra/k8s`) sprawdź `~/.shop-server-window`. Plik innej sesji:
-zacytuj go, napisz do tej sesji albo czekaj na jego usunięcie i w tym czasie rób inną pracę. Bez cudzego pliku załóż
-własny (sesja, co, do której godziny) i usuń go po ostatniej operacji.
+Przed pierwszą operacją na serwerze (wdrożenie albo cel `infra/k8s`) zajmij okno serwera atomowo, bez osobnego
+sprawdzenia: `(set -C; printf '%s\n' "<sesja>, <co>, do <godzina>" > ~/.shop-server-window)` (`noclobber` tworzy plik
+tylko, gdy go nie ma). Błąd znaczy, że okno ma inna sesja: zacytuj plik, napisz do niej albo ponów później i w tym czasie
+rób inną pracę. Plik, którego godzina minęła, a jego sesja nie pracuje: przenieś go `mv ~/.shop-server-window
+~/.shop-night/stale-window-<czas>` (udaje się tylko jednej sesji) i zajmij okno jak wyżej. Usuń plik po ostatniej
+operacji.
 
 `git fetch origin`. Wdrażasz, gdy drzewo `origin/main` różni się od drzewa `origin/deploy`
 (`git diff --quiet origin/deploy origin/main` kończy się kodem 1). Wstrzymaj (powód do raportu), gdy:
 
 - plan nocy (krok 0, dla zakresu `origin/deploy..origin/main`) zawiera operację z wyjątków albo numer PR-a spoza wyniku
   bramki;
-- `make -C infra/k8s status HOST=… SSH_OPTS=…` pokazuje niezdrowy klaster albo niezsynchronizowane aplikacje Argo CD;
+- `make -C infra/k8s status HOST=… SSH_OPTS=…` pokazuje niezdrowy klaster albo niezsynchronizowane aplikacje Argo CD,
+  chyba że to skutek wcześniejszego wdrożenia, a `main` niesie naprawę: wtedy wdrożenie naprawcze idzie i opisuje to
+  raport;
 - `gh run list --workflow deploy.yml --branch main --status in_progress` albo `--status waiting` nie jest puste.
 
 ## 4. Wdrożenie

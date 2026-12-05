@@ -53,8 +53,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
   która potrzebuje swojej zmiany albo operacji na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
-  zasada, nie GitHub. Sesja, która ma okno pomiarowe albo inną operację na serwerze, zakłada na jego czas plik
-  `~/.shop-server-window` (kto, co, do której godziny) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża ani nie uruchamia operacji na serwerze. Kroki runbooka
+  zasada, nie GitHub. Sesja, która ma okno pomiarowe albo inną operację na serwerze, zajmuje na jego czas plik
+  `~/.shop-server-window` (kto, co, do której godziny) atomowo (`set -C`) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża ani nie uruchamia operacji na serwerze. Kroki runbooka
   `infra/k8s/README.md` oznaczone „zgoda użytkownika” wykonuje po zgodzie w rozmowie (albo w trybie nocnym), oznaczone „użytkownik” nigdy.
 - Gałęzie `deploy` i `deploy-images` przesuwa wyłącznie workflow `.github/workflows/deploy.yml`; nikt ich nie edytuje
   ręcznie. Obrazów, do których odwołują się snapshoty `deploy-images`, nie wolno usuwać z GHCR.
