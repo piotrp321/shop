@@ -259,6 +259,17 @@ class RunTest(Script):
         self.assertEqual(["seed-demo "], self.started())
         self.assertIn("bin/seed-demo ended with 0", self.reason(0, out))
 
+    def test_accounts_runs_the_command_of_the_accounts_only_and_keeps_the_floor_of_the_profile(self):
+        code, out, _ = self.run_script(DEMO_DATA_CONFIRM="accounts")
+        self.assertEqual(0, code, out)
+        self.assertEqual([], self.started())
+        self.assertEqual(["console demo-data:accounts --demo-profile=medium"], [call for call in self.calls() if call.startswith("console")])
+        self.assertIn("bin/console demo-data:accounts --demo-profile=medium ended with 0", self.reason(0, out))
+        (self.base / "df.log").write_text("")
+        code, out, _ = self.run_script(DEMO_DATA_CONFIRM="accounts", STUB_DF=LOW)
+        self.assertEqual(74, code, out)
+        self.assertIn("32 GB", self.reason(74, out))
+
     def test_the_code_of_the_generator_is_the_code_of_the_script(self):
         for exit_code in ("1", "2", "3"):
             with self.subTest(exit_code=exit_code):
