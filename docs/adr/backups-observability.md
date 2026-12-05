@@ -222,7 +222,7 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
 - Klaster nie ma stałej NetworkPolicy, więc każdy pod sięga po sieci do każdej usługi każdej przestrzeni. Jedyna reguła to
   tymczasowa `shop-closed` w przestrzeni `shop`, którą zakłada `make -C infra/k8s close`, a usuwa `make -C infra/k8s open`, żeby
   zamknąć sklep (ruch przychodzący do podów tylko z podów przestrzeni i z Alloy z `monitoring` na
-  portach jego celów: 5432, 9200, 6379, 15692 i 9180; poza chartem, bez
+  portach jego celów: 5432, 9200, 6379, 15692, 9180 i 9464; poza chartem, bez
   śledzenia Argo CD; `docs/features/demo-scale/spec.md`); istnieje tylko przy zamkniętym sklepie i nie jest
   zabezpieczeniem sieci. Redis działa bez
   hasła i trzyma sesje sklepu z tokenami OIDC klientów, a Elasticsearch działa bez security (`xpack.security.enabled: false`).
