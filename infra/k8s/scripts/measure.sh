@@ -33,7 +33,8 @@
 #   and 99 (a threshold failed: the result says which) are a measurement.
 #   After the Job of the stage shop (also one that failed: its writes may have run; a Job that failed or timed out is deleted
 #   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
-#   the CronJob queue-check, with its own resources (not in a pod that serves the shop). Its two commands write nothing to the
+#   the CronJob queue-check, with its own resources (not in a pod that serves the shop) and the label perf-measure-w13, a client of
+#   the services of data in templates/network-policies.yaml (the other Jobs of the script reach only the store, the API and Keycloak). Its two commands write nothing to the
 #   data of the shop (a temporary table of the session and the record of the verification aside): bin/console demo-data:verify
 #   --only-orders --no-accounts --wait-load-orders (the stock against the reservations and the movements, the totals
 #   against the lines, a paid order with its reservation and a succeeded payment of its total, the line prices of every order past
@@ -625,13 +626,13 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: $job-w13
-  labels: {app.kubernetes.io/name: perf-measure}
+  labels: {app.kubernetes.io/name: perf-measure-w13}
 spec:
   backoffLimit: 0
   activeDeadlineSeconds: $((w13_deadline + 600))
   template:
     metadata:
-      labels: {app.kubernetes.io/name: perf-measure}
+      labels: {app.kubernetes.io/name: perf-measure-w13}
     spec:
       restartPolicy: Never
       enableServiceLinks: false
