@@ -391,8 +391,8 @@ publicznej, wejścia albo limitów.
 
 - Varnish (`infra/varnish/default.vcl`) stoi tylko przed publicznymi odczytami `GET` katalogu z listy ścieżek w VCL.
   Czyta przez niego wyłącznie serwer sklepu (`API_CATALOG_URL`). TTL bierze tylko z `Cache-Control` odpowiedzi; bez
-  nagłówka, z `private` albo `no-store` nic nie trzyma. Endpointy z autoryzacją, koszyk i checkout zawsze
-  `private, no-store`.
+  nagłówka, z `private` albo `no-store` nic nie trzyma. Każda odpowiedź pod `/api/v1` bez dyrektywy `public` dostaje
+  `private, no-store` (`PrivateResponseCacheSubscriber`); kontroler ustawia nagłówek tylko dla publicznego odczytu.
 - Tagi cache (xkey) bez FOSHttpCacheBundle. Nazwy buduje wyłącznie `CacheTags` (`Shared\Infrastructure\Http\Cache`),
   a nagłówek `xkey` ustawia w kontrolerze `CacheTagger::tag()`. Słownik tagów i nagłówki odpowiedzi katalogu:
   `docs/features/product-page/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/seo/spec.md`.

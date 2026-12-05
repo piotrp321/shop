@@ -29,10 +29,6 @@ final class ProductViewResponder
         /** @var ProductEditView $view */
         $view = $this->handle(new GetProductEditView($productId));
 
-        $response = new JsonResponse(ProductEditViewResponse::of($view), $status);
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ProductEditViewResponse::of($view), $status);
     }
 }

@@ -77,10 +77,6 @@ final class ProductSearchStatusController
             throw new ServiceUnavailableHttpException(self::RETRY_AFTER_SECONDS, previous: $cause);
         }
 
-        $response = new JsonResponse(ProductSearchStatusResponse::of($status));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ProductSearchStatusResponse::of($status));
     }
 }

@@ -61,6 +61,6 @@ final readonly class DeletePromotionController
 
         $this->commandBus->dispatch(new DeletePromotion($id, (int) $version));
 
-        return PromotionResponder::private(new JsonResponse(null, Response::HTTP_NO_CONTENT));
+        return new JsonResponse(null, Response::HTTP_NO_CONTENT);
     }
 }

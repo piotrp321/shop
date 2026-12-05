@@ -95,11 +95,7 @@ final class ReceiveStockController
         $result = $this->handle(ReceiveStock::byStaff($variantId, $receipt->quantity, $key, $receipt->note, $staffMember->id(), $staffMember->username()));
         \assert($result instanceof ReceiveStockResult);
 
-        $response = new JsonResponse(StockStateResponse::of($result->stock), $result->repeated ? Response::HTTP_OK : Response::HTTP_CREATED);
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(StockStateResponse::of($result->stock), $result->repeated ? Response::HTTP_OK : Response::HTTP_CREATED);
     }
 
     /**

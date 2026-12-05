@@ -65,10 +65,6 @@ final class BackofficeCategoryTreeController
         /** @var list<BackofficeCategoryNode> $tree */
         $tree = $this->handle(new GetBackofficeCategoryTree(null !== $withCounts));
 
-        $response = new JsonResponse(array_map(BackofficeCategoryNodeResponse::of(...), $tree));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(array_map(BackofficeCategoryNodeResponse::of(...), $tree));
     }
 }

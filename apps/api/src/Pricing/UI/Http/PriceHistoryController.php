@@ -70,10 +70,6 @@ final class PriceHistoryController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(PriceHistoryQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        $response = new JsonResponse(PriceHistoryResponse::of($page));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(PriceHistoryResponse::of($page));
     }
 }

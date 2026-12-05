@@ -360,7 +360,7 @@ jest w `docs/features/variants/spec.md`.
 
 Sklep (`apps/api/openapi.json`). Błędy w formacie RFC 9457, `detail` z wyjątku domeny. Wszystkie odpowiedzi pod
 `/api/v1/guest-carts` i `/api/v1/me/cart` (także błędy, 401 zapory i 404 ścieżki z id niebędącym UUID) mają
-`Cache-Control: private, no-store` (`CartResponseCacheSubscriber`).
+`Cache-Control: private, no-store` (`PrivateResponseCacheSubscriber`).
 
 `security.yaml`: `^/api/v1/guest-carts(/|$)` → `PUBLIC_ACCESS` dla wszystkich metod (przed regułą `ROLE_CUSTOMER`);
 `/api/v1/me/cart…` objęte istniejącą regułą `ROLE_CUSTOMER`.

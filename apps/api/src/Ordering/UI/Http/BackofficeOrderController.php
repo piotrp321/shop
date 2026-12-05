@@ -17,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * An order in the panel. Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * An order in the panel. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class BackofficeOrderController
 {

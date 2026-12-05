@@ -76,11 +76,7 @@ final class DashboardController
             throw new ServiceUnavailableHttpException(previous: $cause);
         }
 
-        $response = new JsonResponse(DashboardResponse::of($dashboard));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(DashboardResponse::of($dashboard));
     }
 
     private function queueAccess(): QueueAccess

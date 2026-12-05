@@ -52,10 +52,6 @@ final class ListTaxClassesController
         /** @var list<TaxClassView> $classes */
         $classes = $this->handle(new ListTaxClasses());
 
-        $response = new JsonResponse(array_map(TaxClassResponse::of(...), $classes));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(array_map(TaxClassResponse::of(...), $classes));
     }
 }
