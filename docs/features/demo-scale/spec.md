@@ -30,7 +30,7 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
 - Generator sam przerywa pracę, zanim skończy się miejsce na dysku serwera, a `generate` odmawia przed startem, gdy
   miejsce nie wystarcza na szczyt dysku profilu.
 - Weryfikacja danych (`demo-data:verify`) jest osobnym krokiem, a jej wynik jest raportem: nic nie blokuje i niczego
-  nie cofa. Na klastrze to `make -C infra/k8s measure MEASURE_STAGES=w13`.
+  nie cofa. Sprawdza kompletność danych i spójność między tabelami, nie konta w Keycloaku. Na klastrze to `make -C infra/k8s measure MEASURE_STAGES=w13`.
 - Generator działa także na otwartym sklepie: zamówienie złożone w trakcie go nie przerywa. Dane są w trakcie
   generowania niepełne, co jest przyjęte.
 - Logi generatora, czasy kroków, rozmiary i odczyty zasobów zostają poza kontenerem (Grafana Cloud), niezależnie od

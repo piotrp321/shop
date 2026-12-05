@@ -19,7 +19,7 @@ DIR ?=
 # the target, says so and undoes nothing (the data stays as generated). The anchor is taken once, when make starts (the
 # generator takes hours, and every generated time is computed from the anchor, so the verification needs the same one). It resets the data of
 # every module first, like `make seed`; run `make seed` afterwards to get back the data the E2E tests work on. It leaves
-# Keycloak untouched, so the verification skips the accounts (--no-accounts): `make seed-accounts` reconciles them.
+# Keycloak untouched (the verification does not check it either): `make seed-accounts` reconciles the accounts.
 # A profile other than `small` takes its photos from the private bucket of the photo pool: the four read variables
 # (DEMO_PHOTOS_ENDPOINT, DEMO_PHOTOS_BUCKET, DEMO_PHOTOS_ACCESS_KEY_ID, DEMO_PHOTOS_SECRET_ACCESS_KEY) are read from
 # DEMO_PHOTOS_ENV_FILE as data (no value is evaluated) and passed to the container by name (`-e NAME`: the value comes from
@@ -48,7 +48,7 @@ seed-scale:
 		done < "$(DEMO_PHOTOS_ENV_FILE)"; \
 		$(RUN) -e DEMO_PHOTOS_ENDPOINT -e DEMO_PHOTOS_BUCKET -e DEMO_PHOTOS_ACCESS_KEY_ID -e DEMO_PHOTOS_SECRET_ACCESS_KEY api bin/generate-demo --profile=$(PROFILE) --anchor=$(SEED_ANCHOR) $(if $(PROCESSES),--processes=$(PROCESSES)); \
 	fi; \
-	if ! $(RUN) api bin/console demo-data:verify --demo-profile=$(PROFILE) --anchor=$(SEED_ANCHOR) --no-accounts; then \
+	if ! $(RUN) api bin/console demo-data:verify --demo-profile=$(PROFILE) --anchor=$(SEED_ANCHOR); then \
 		echo "The data is generated, but demo-data:verify reported violations or could not run (see above). Nothing was undone." >&2; \
 		exit 1; \
 	fi
@@ -57,7 +57,7 @@ seed-scale:
 # `seed-scale` does not run it): run it when the account set changes (another profile, seed or version of the generator, a new or
 # restored Keycloak). It logs in to the Keycloak of the stack as its administrator (the api container has KC_BOOTSTRAP_ADMIN_PASSWORD
 # from .env.local) and changes only the accounts of the group demo-data-generated in the realms shop and backoffice (`make seed`
-# leaves them). `demo-data:verify` without --no-accounts reports a mismatch.
+# leaves them).
 seed-accounts:
 	$(RUN) api bin/console demo-data:accounts --demo-profile=$(PROFILE)
 

@@ -235,7 +235,7 @@ zmianą migracji, indeksu albo zapytania listy.
 - Determinizm `DemoData`: liczby pseudolosowe tylko ze strumieni `Prng` z ziarna (nigdy `mt_rand` ani zegar),
   identyfikatory z `DemoUuid`, czasy od `--anchor`. Tokeny dostępu i klucze idempotencji są losowe, nigdy z ziarna.
   Zmiana losowania osoby albo konta podbija `GENERATOR_VERSION`. Nowy krok generatora dopisuje swoje tabele do sum
-  kontrolnych testów i kontroli `demo-data:verify`.
+  kontrolnych testów, a gdy dodaje zależność między tabelami, także kontroli `demo-data:verify`.
 - Opcja profilu komend `demo-data:*` to `--demo-profile`, nie `--profile`: tę opcję rezerwuje konsola Symfony.
 - Pula zdjęć demo ma własnego klienta HTTP (`app.demo_photos_http_client`, bez limitu całego żądania), bo wspólny
   `http_client` ma 5 s na całe żądanie, co przerwałoby pobranie archiwum. Ani klient HTTP, ani klient S3 puli nie ma
