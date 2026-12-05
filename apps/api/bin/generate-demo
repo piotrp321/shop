@@ -19,17 +19,16 @@
 # run never gets a number of the generator), bin/seed-demo --generator (the reset and the seeds of the modules, without its
 # own tail: the index, the sitemap files and the caches are done by the end of this script, the data of the backfill by
 # the stock, the read models and ANALYZE below, and the
-# originals in the bucket stay), the staff and customer accounts in Keycloak (the administrator of the stack from the
-# environment; they read no data, so they run in the background until the end of the script) and the files of the photos into
-# the bucket of the originals (also in the background, awaited before ANALYZE: the products already carry the keys of the
+# originals in the bucket stay) and the files of the photos into
+# the bucket of the originals (in the background, awaited before ANALYZE: the products already carry the keys of the
 # files, which they take from fixtures/images or the manifest of the photo pool, so the upload reads and writes no table; it
 # starts after the seed; a bucket that holds every file of the manifest already needs no archive), the categories of the tail,
 # the parts of the products with their photos (one process per part group, run in parallel, each awaited), the parts of the prices
 # (like the products), the promotions and discount codes, the parts of the orders (like the prices), then two chains side by
 # side: the read models of the orders (ordering:read-models:rebuild, which reads only the orders) in the background, and the
 # stock after the orders, the wait for the photos, ANALYZE of the filled tables and the search index (rebuilt on the queue by
-# worker-indexing: catalog:reindex --async --wait); then the sitemap files and the caches of the store, and the wait
-# for the accounts. The script does not verify the data: demo-data:verify is a separate command (`make seed-scale` runs it
+# worker-indexing: catalog:reindex --async --wait); then the sitemap files and the caches of the store. The script leaves
+# Keycloak untouched: the generated accounts are reconciled by demo-data:accounts, a separate command. The script does not verify the data: demo-data:verify is a separate command (`make seed-scale` runs it
 # after this script and reports its result). The first failing step stops the script with its exit code, so the later steps
 # do not run; a failing part stops the other parts first, a failing background step is noticed between the steps (and at the
 # latest where the script waits for it) and stops the script, killing the one still running.
@@ -266,12 +265,6 @@ fi
 
 "$seed_demo" --generator
 
-# The accounts in Keycloak, with its administrator from the environment (DEMO_DATA_KEYCLOAK_URL, KC_BOOTSTRAP_ADMIN_PASSWORD):
-# they read no data of the shop and the orders refer to them by ids computed from the seed, so they run beside the other
-# steps until the end of the script.
-# shellcheck disable=SC2086
-start_background accounts "$console" demo-data:accounts $common
-
 # The files of the photos go into the bucket of the originals beside the products: the products carry the keys of the files
 # already (computed from fixtures/images or the manifest), so the upload touches no table and no step waits for it. It starts
 # after the seed and is awaited before ANALYZE and the reindex; files already in the bucket are kept (the reset leaves the
@@ -317,5 +310,3 @@ check_background || exit "$?"
 await_background rebuild || exit "$?"
 "$console" catalog:sitemap:generate
 "$console" storefront:cache:purge-all
-
-await_background accounts || exit "$?"

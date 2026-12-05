@@ -90,9 +90,10 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
   promocji przez wiadomość granicy (`docs/features/promotions/spec.md`), a generator wiadomości nie planuje. W danych
   są zamówienia opłacone i dalej oraz anulowane, promocje zakończone; aktywne promocje i kody z seeda działają jak dziś.
 - **Zgłoszenie sekretu.** Rozdzielenie sekretu administratora Keycloaka od sekretu aplikacji: #485.
-- **P9. Konta w Keycloak zostają w tym epiku.** Recenzja architektury proponowała rezygnację, bo w tym epiku kont nic
-  nie czyta (API bierze tożsamość z tokenu, zamówienia mają kopię danych klienta, k6 się nie loguje); konta zostają,
-  bo skala Keycloaka (1 mln klientów, 500 pracowników) jest częścią demo (U1), a W1 wymaga ich spójności z danymi.
+- **P9. Konta w Keycloak są osobną operacją.** Kont nic nie czyta (API bierze tożsamość z tokenu, zamówienia mają kopię
+  danych klienta, k6 się nie loguje), więc generowanie danych sklepu nie dotyka Keycloaka; konta uzgadnia osobne
+  polecenie (`demo-data:accounts`), bo skala Keycloaka (1 mln klientów, 500 pracowników) jest częścią demo (U1), a W1
+  wymaga ich spójności z danymi.
 - **P10. Prywatny magazyn zdjęć.** Pula nie jest publikowana jako ogólnodostępne archiwum (bez wydania GitHub), żeby
   nie redystrybuować kolekcji zdjęć z Commons. Archiwum leży w prywatnym buckecie Cloudflare R2 (konto użytkownika, jak
   kopie zapasowe), w niezmiennych wersjach, z weryfikacją SHA-256 (sekcja „Zdjęcia”). W repo zostaje manifest.
@@ -104,9 +105,12 @@ Przyjęte przez użytkownika 2026-11-13 (rekomendacje z przygotowania epiku):
 
 Wymagania dodatkowe użytkownika (2026-11-13):
 
-- **W1. Konta przy ponownym generowaniu.** Ponowne generowanie z innym ziarnem, profilem albo wersją słowników nie
-  zostawia niespójnych danych ani starych kont: generator aktualizuje albo usuwa w kontrolowany sposób wyłącznie
-  konta, które sam utworzył; prawdziwych kont nie zmienia ani nie usuwa. Własność konta jest oznaczona trwale
+- **W1. Konta przy zmianie zbioru kont.** Generowanie danych sklepu nie zmienia Keycloaka. Konta uzgadnia osobna
+  operacja (`demo-data:accounts`; `make seed-accounts`, na klastrze `make -C infra/k8s accounts`), którą uruchamia się,
+  gdy zmienia się zbiór kont: inna liczba kont profilu, inne ziarno, wersja generatora zmieniająca losowanie osób,
+  nowy albo odtworzony Keycloak. `demo-data:verify` (bez `--no-accounts`) zgłasza rozbieżność. Operacja nie zostawia
+  niespójnych danych ani starych kont: aktualizuje albo usuwa w kontrolowany sposób wyłącznie konta, które sama
+  utworzyła; prawdziwych kont nie zmienia ani nie usuwa. Własność konta jest oznaczona trwale
   i niezależnie od ziarna, także po częściowo nieudanym imporcie; generator nie usuwa konta, którego własności nie
   potwierdzi (sekcja „Konta w Keycloak”).
 - **W2. Zapas miejsca (część 2).** Przed generowaniem w profilach `medium`, `server` i `full` na k3d cel wymaga wolnego miejsca
@@ -228,7 +232,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
      typu, `PhotoAssigner`, własny strumień na część), bez późniejszej aktualizacji wiersza;
   2. zdjęcia: tylko pliki puli do Garage (`demo-data:photos` nie czyta ani nie zmienia bazy; klucze zna już krok 1);
   3. ceny z historią, zakończone promocje i historyczne kody rabatowe;
-  4. konta w Keycloak;
+  4. konta w Keycloak: osobna operacja `demo-data:accounts`, której skrypt generatora nie woła (sekcja „Konta w Keycloak”);
   5. zamówienia z liniami, historią statusów, płatnościami i użyciami kodów;
   6. stany, rezerwacje i ruchy stanów: jedno przejście SQL po zamówieniach generatora (sekcja „Stany po zamówieniach”);
   7. sekwencja numerów zamówień (`setval` za cały zakres numerów generatora, czyli za pierwszym numerem plus liczbą
@@ -242,15 +246,15 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
 - Kolejność wykonania (nagłówek `apps/api/bin/generate-demo` jest źródłem; tu stan z chwili pisania): opcje, krok 7
   przed resetem (reset zostawia sekwencję tam, gdzie jest, więc zamówienie złożone w sklepie w trakcie generowania,
   także na otwartym sklepie, dostaje numer za zakresem generatora i nie koliduje z numerem generatora), reset
-  (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu), konta
-  w tle do końca skryptu (nie czytają danych) i wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
+  (`bin/seed-demo --generator`; reset zostawia pliki oryginałów w buckecie, a ogon seeda robi koniec skryptu),
+  wysyłka plików zdjęć do Garage w tle (nie czyta bazy, więc nic na nią
   nie czeka; gdy bucket ma już każdy plik manifestu, archiwum nie jest pobierane), kategorie ogona, części produktów
   (z kluczami zdjęć), części cen, promocje i kody, części zamówień, potem dwa łańcuchy obok siebie:
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
-  sklepu oraz czekanie na konta. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
-- Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze osobnym poleceniem
-  i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
+  sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
+- Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify --no-accounts` po generatorze
+  osobnym poleceniem (skrypt nie zmienia Keycloaka) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
 - Kroki 1, 3 i 5 dzielą dane na części o stałym rozmiarze z `profiles.yaml` (niezależnym od liczby procesów);
   skrypt uruchamia części równolegle (liczba procesów z opcji, domyślnie 4), czeka na każdy proces osobno, a błąd
@@ -401,18 +405,26 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
 
 ### Konta w Keycloak
 
-- Krok kont tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora
+- Konta uzgadnia osobne polecenie `demo-data:accounts` (lokalnie `make seed-accounts [PROFILE=…]`, na klastrze `make -C
+  infra/k8s accounts PROFILE=<profil CronJoba>` po zgodzie użytkownika: Job `demo-data-run` z `DEMO_DATA_CONFIRM=accounts`,
+  ten sam próg wolnego miejsca co generator, bez zmian w danych sklepu). Skrypt `bin/generate-demo` ani `make seed-scale`
+  go nie uruchamiają. Uruchamia się je, gdy zmienia się zbiór kont: inna liczba kont profilu, inne ziarno, wersja
+  generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
+  nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
+  więc po zmianie ziarna albo profilu generowanie sklepu i uzgodnienie kont wykonuje się z tymi samymi opcjami.
+  `demo-data:verify` bez `--no-accounts` wykrywa rozbieżność.
+- Polecenie tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora
   Keycloaka (`partialImport`, `ifResourceExists=SKIP`, paczki po 2000, 4 strumienie), z identyfikatorem wyliczonym.
   Eksperyment na Keycloak 26.6.0 z Postgresem: identyfikator z importu zostaje, około 770 kont/s na komputerze
   użytkownika (1 mln w około 22 min).
-- Żądania kroku do Keycloaka idą własnym klientem HTTP (nie domyślnym klientem aplikacji z limitem 5 s na żądanie):
+- Żądania polecenia do Keycloaka idą własnym klientem HTTP (nie domyślnym klientem aplikacji z limitem 5 s na żądanie):
   `partialImport` paczki to jedna transakcja Keycloaka i nie odpowiada, dopóki się nie skończy, a na klastrze przy
   4 strumieniach trwa dłużej niż 5 s. Limit bezczynności żądania to 120 s, limit całego żądania 300 s (parametry
   `app.demo_data.keycloak_idle_timeout` i `app.demo_data.keycloak_max_duration` w `config/services.yaml`), więc
-  zawieszony Keycloak nadal kończy krok błędem.
+  zawieszony Keycloak nadal kończy polecenie błędem.
 - Konta wyłączone i bez poświadczeń (P5). Adres Keycloaka, login i hasło administratora z opcji albo zmiennych
   (`DEMO_DATA_KEYCLOAK_URL`, domyślnie `http://keycloak:8080`; login domyślnie `admin` jak w compose i Jobie
-  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami kroku
+  `keycloak-config`; hasło z `KC_BOOTSTRAP_ADMIN_PASSWORD` sekretu stosu). Nazwy realmów są opcjami polecenia
   (domyślnie `shop` i `backoffice`).
 - **Własność (W1).** W każdym realmie generator zakłada (jeśli jej nie ma) grupę `demo-data-generated` z atrybutem
   opisu „konta generatora danych demo; nie dodawaj do niej innych kont”. Każde konto generatora należy do tej grupy od
@@ -425,20 +437,20 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   albo `staff:<odcisk>:<n>`, gdzie odcisk to skrót słowników osób i reguły ról. Rola pracownika jest funkcją samego
   `n` (stały cykl 10 `admin` / 200 `support` / 200 `warehouse` / 90 `marketing` na każde 500 numerów), nie liczby kont.
   Ten sam identyfikator oznacza więc zawsze te same dane, a zamówienia liczą `customer_id` tą samą funkcją.
-- **Reconciliacja (W1).** Każde uruchomienie kroku robi to samo, niezależnie od poprzedniego przebiegu (inna
+- **Reconciliacja (W1).** Każde uruchomienie polecenia robi to samo, niezależnie od poprzedniego przebiegu (inna
   przestrzeń nazw, liczba kont albo odcisk, przerwany krok, paczka odrzucona w połowie importu):
   1. zapewnia grupę;
-  2. zbiera pełną listę członków grupy (stronami, bez zmian w trakcie) i wybiera spoza zbioru docelowego;
+  2. zbiera pełną listę członków grupy (stronami, bez zmian w trakcie, skróconą reprezentacją konta: po 20 000 kont) i wybiera spoza zbioru docelowego;
   3. usuwa wybranych po kolei, każde konto dopiero po odczycie jego grup i potwierdzeniu członkostwa (konto spoza
      grupy pomija i zgłasza, 404 pomija); bez grupy w realmie nic nie jest usuwane;
   4. importuje brakujące konta (`ifResourceExists=SKIP`) i sprawdza każdy wynik `SKIPPED`: konto pominięte, które nie
      należy do grupy albo ma inny identyfikator niż wyliczony, to konflikt.
-  Po kroku realm ma dokładnie zbiór docelowy jako członków grupy, a konta spoza grupy są bez zmian.
+  Po poleceniu realm ma dokładnie zbiór docelowy jako członków grupy, a konta spoza grupy są bez zmian.
 - **Konflikt.** Nazwa użytkownika albo e-mail konta generatora zajęte przez konto spoza grupy (wynik `SKIPPED`)
-  albo kolizja identyfikatora (paczka odrzucona, 409) kończy krok błędem z listą konfliktów; cudzego konta generator
+  albo kolizja identyfikatora (paczka odrzucona, 409) kończy polecenie błędem z listą konfliktów; cudzego konta generator
   nie zmienia.
-- Reset seedów kont nie usuwa (jak dziś); spójność kont z zamówieniami zapewnia to, że oba powstają z tej samej
-  przestrzeni nazw, klucza i słowników w jednym przebiegu skryptu.
+- Reset seedów kont nie usuwa; spójność kont z zamówieniami zapewnia to, że oba powstają z tej samej przestrzeni nazw,
+  klucza i słowników (te same opcje profilu i ziarna).
 
 ### Zdjęcia (P6, P10)
 
@@ -505,25 +517,28 @@ Opis szczegółowy: `docs/features/search/spec.md`.
   pełne biegną na żądanie w `.github/workflows/demo-data.yml`, a standardowe CI uruchamia tylko grupę `demo-data-smoke`, po jednym teście na rodzinę kroków, w części `checks part api functional`; testy funkcjonalne w części `checks part api functional`) uruchamiają kroki `demo-data:*` z profilem `small`
   osobno, na bazie `shop_test`, bez `bin/seed-demo` i bez czyszczenia cache sklepu (worker i Varnish nie obsługują
   `shop_test`): w procesie testu, w transakcji testu, a test determinizmu przy innej liczbie procesów w osobnej grupie
-  z czyszczeniem tabel po sobie. Krok kont w testach pracuje na tymczasowych realmach zakładanych i usuwanych przez
+  z czyszczeniem tabel po sobie. Polecenie kont w testach pracuje na tymczasowych realmach zakładanych i usuwanych przez
   test, nigdy na realmach stosu deweloperskiego, z przestrzenią nazw unikalną dla przebiegu testu (identyfikatory
   użytkowników są globalne w Keycloaku). Skrypt `bin/generate-demo` testuje się jak `bin/seed-demo`
   (`tests/Unit/Bin`, podstawiona konsola). Cały skrypt na prawdziwych usługach uruchamia `make seed-scale
   PROFILE=small` na stosie, w części 2 test dymny k3d.
 - Stos E2E nie uruchamia generatora.
 - Cel `make seed-scale [PROFILE=small]` (fragment `make/demo-data.mk`) uruchamia `bin/generate-demo` w kontenerze
-  `api`, z danymi administratora Keycloaka stosu i (dla profili innych niż `small`) zmiennymi `DEMO_PHOTOS_*` z pliku
-  użytkownika przekazanymi do procesu, a po nim `demo-data:verify` jako osobny krok (naruszenia albo błąd weryfikacji
-  kończą cel błędem i niczego nie cofają). Po nim `make seed` przywraca dane, na których działają testy E2E.
+  `api`, z (dla profili innych niż `small`) zmiennymi `DEMO_PHOTOS_*` z pliku użytkownika przekazanymi do procesu,
+  a po nim `demo-data:verify --no-accounts` jako osobny krok (Keycloaka cel nie rusza; naruszenia albo błąd weryfikacji
+  kończą cel błędem i niczego nie cofają). Po nim `make seed` przywraca dane, na których działają testy E2E. Cel
+  `make seed-accounts [PROFILE=small]` uruchamia osobno `demo-data:accounts` z danymi administratora Keycloaka stosu
+  (kontener `api` ma `KC_BOOTSTRAP_ADMIN_PASSWORD` z `.env.local`); konta trafiają do realmów `shop` i `backoffice`
+  stosu, a `make seed` ich nie rusza.
 
 ### k3d (chart w profilach `ci` i `load`; część 2)
 
 - Zawieszony CronJob `demo-data` (wzorzec CronJoba `restore`) tylko gdy `demoData.enabled` (profile `ci`, `load` i
-  `prod`; na serwerze Job powstaje wyłącznie z celu `make -C infra/k8s generate`, który nie zmienia stanu sklepu (zamyka go
+  `prod`; na serwerze Job powstaje wyłącznie z celów `make -C infra/k8s generate` i `accounts`, które nie zmieniają stanu sklepu (zamyka go
   `close`, otwiera `open`): `docs/features/demo-scale/spec.md`): obraz api, skrypt chartu `files/scripts/demo-data.sh`, który
-  uruchamia `bin/generate-demo` z profilem i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) i odmawia
-  (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej profilowi albo `seed` (ustawiają ją tylko `generate`, `load`
-  i test dymny, więc Job utworzony ręcznie niczego nie kasuje), z strażnikiem wolnego miejsca (`demoData.minFreeGb`:
+  uruchamia `bin/generate-demo` z profilem i chwilą odniesienia z wartości (dla `seed` `bin/seed-demo`) (dla `DEMO_DATA_CONFIRM=accounts` samo `demo-data:accounts`) i odmawia
+  (kod 64) bez zmiennej `DEMO_DATA_CONFIRM` równej profilowi, `seed` albo `accounts` (ustawiają ją tylko `generate`,
+  `accounts`, `load` i test dymny, więc Job utworzony ręcznie niczego nie kasuje), z strażnikiem wolnego miejsca (`demoData.minFreeGb`:
   kod 74 przed startem, 75 po zatrzymaniu generatora; `seed` bez progu), sekret stosu,
   login administratora Keycloaka jak w Jobie `keycloak-config`, zasoby `resources.demoData`, limit czasu z wartości
   per profil (`small` 30 min, `medium` 1 h, `server` 9 h, `full` 20 h: około dwukrotność czasu generatora, w górę do
@@ -599,10 +614,10 @@ klienci i konta ×10 (oba profile), zamówienia ×5 (`server`) albo ×50 (`full`
 
 Do tej sumy dochodzi przyrost od pól treści produktów i indeksu SKU (szacunek, niżej), z którego wychodzi `diskPeakGb`.
 
-Czas generatora: kroki produktowe (produkty, zdjęcia, ceny, stany: 303 s) ×10, konta (162 s) ×10, przebudowa indeksu
-(447 s) ×10, zamówienia i sprzedaż (173 s) ×5 albo ×50, a `demo-data:verify` (596 s, przy założeniu, że połowa
-przypada na produkty, a połowa na zamówienia) ×7,5 albo ×30. Wychodzi około 14 500 s (4 h) dla `server` i około
-35 700 s (10 h) dla `full`; limity Joba (9 h i 20 h) dają około dwukrotny zapas. Założenia nie sprawdzono:
+Czas generatora: kroki produktowe (produkty, zdjęcia, ceny, stany: 303 s) ×10, przebudowa indeksu (447 s) ×10,
+zamówienia i sprzedaż (173 s) ×5 albo ×50, a `demo-data:verify` (596 s, przy założeniu, że połowa przypada na
+produkty, a połowa na zamówienia) ×7,5 albo ×30. Wychodzi około 12 800 s (3,6 h) dla `server` i około 34 000 s
+(9,5 h) dla `full`; konta (162 s dla 100 tys. kont, osobna operacja) nie wchodzą do tej sumy; limity Joba (9 h i 20 h) dają około dwukrotny zapas. Założenia nie sprawdzono:
 indeksy B-drzewa, scalanie segmentów Elasticsearcha i weryfikacja mogą rosnąć szybciej niż liniowo.
 
 Założenia rachunku dysku: część ruchów magazynowych (rezerwacja, zatwierdzenie, zwolnienie) skaluje się
@@ -786,9 +801,9 @@ powtórzy DEMO-SCALE).
    i role pracowników według numeru konta, są wyłączeni i bez poświadczeń; ponowne uruchomienie z tymi samymi opcjami
    nic nie zmienia. Test integracyjny na Keycloaku, na tymczasowych realmach i z unikalną przestrzenią nazw (W1): po
    każdym przebiegu (inna przestrzeń nazw, mniejsza i większa liczba kont, inny odcisk, przerwany krok, paczka
-   odrzucona w połowie importu, liczba kont większa niż strona listy członków) członkami grupy są dokładnie konta
+   odrzucona w połowie importu, liczba kont większa niż strona listy członków; osobne polecenie, które skrypt generatora nie woła) członkami grupy są dokładnie konta
    zbioru docelowego z bieżącymi danymi, a konta spoza grupy (z kryterium modelu zagrożeń) są bez zmian; nazwa albo
-   e-mail zajęte przez konto spoza grupy kończą krok błędem z listą.
+   e-mail zajęte przez konto spoza grupy kończą polecenie błędem z listą.
 8. Przebudowa indeksu ponawia przejściowe błędy (pozycje partii i całe żądanie) i kończy się sukcesem po kilku
    nieudanych próbach; trwały błąd i wyczerpane próby kończą przebudowę błędem (nowy indeks usunięty, alias bez zmian).
 9. (część 2) Chart: CronJob `demo-data` zawieszony, tylko z `demoData.enabled`, z zasobami i limitem czasu z wartości; profil
@@ -839,7 +854,7 @@ Hipotezy z analizy kodu do sprawdzenia pomiarem (P2), z miejscami w kodzie:
   pomiar; `server` zmierzy dopiero przebieg na serwerze demo (DEMO-SCALE, jako pomiar tego serwera), a `full` nie ma
   pomiaru (odłożony, W3).
 - Usuwanie kont generatora po zmianie przestrzeni nazw albo słowników to do miliona pojedynczych wywołań REST
-  Keycloaka, a każdy przebieg kroku kont przegląda pełną listę członków grupy. Dla 100 tys. kont krok kont trwał
+  Keycloaka, a każdy przebieg polecenia kont przegląda pełną listę członków grupy. Dla 100 tys. kont polecenie trwało
   162 s; czasu dla miliona kont nie zmierzono.
 
 ## Wymagane przed startem

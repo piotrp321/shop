@@ -179,7 +179,7 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   (wycofane złożenie zostawia lukę). Schemat Doctrine dostaje sekwencję od listenera `OrderNumberSequenceSchema`, więc
   diff migracji jej nie usuwa.
 - `DemoData` zapisuje tabele przez `COPY FROM STDIN` i SQL (`CopyWriter`, w transakcji wywołującego, do tabel
-  z indeksami z migracji, bez zmiany schematu), a konta w Keycloak (wyłączone i bez poświadczeń) przez REST administratora (`partialImport`), nie przez
+  z indeksami z migracji, bez zmiany schematu), a konta w Keycloak (wyłączone i bez poświadczeń; osobne polecenie `demo-data:accounts`, poza `bin/generate-demo`) przez REST administratora (`partialImport`), nie przez
   realmy z repo ani Job `keycloak-config`, i zmienia tylko konta grupy `demo-data-generated`. Nie publikuje zdarzeń
   ani nie planuje wiadomości, więc nie obowiązuje go zasada „zdarzenie w tej samej transakcji co agregat”; indeks
   i cache sklepu odświeża koniec `bin/generate-demo`. Dotyczy tylko danych demo (`docs/features/demo-data/spec.md`).

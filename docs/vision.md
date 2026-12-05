@@ -251,7 +251,7 @@ Wymagania obowiązują cały projekt. Wdrażamy je razem z funkcjami, których d
   został tylko `medium` (1 mln produktów, 1 mln zamówień; 2026-11-19, rewizja `aceeab48`) i opisuje wyłącznie `medium`.
   Rozmiary i czasy `server` i `full` (10 mln produktów, 5 i 50 mln zamówień) to ekstrapolacja z `medium`,
   niezweryfikowana pomiarem.
-- Dane w skali trafiają też na serwer demo (worf.pl): ręcznie, celem `make -C infra/k8s generate`, najpierw `medium`,
+- Dane w skali trafiają też na serwer demo (worf.pl): ręcznie, celem `make -C infra/k8s generate` (konta w Keycloaku osobnym `accounts`), najpierw `medium`,
   po analizie jego wyników i osobnej zgodzie `server`, przy zamkniętym sklepie do udanego sprawdzenia danych
   (`docs/features/demo-scale/spec.md`). Wynik opisuje ten serwer i ten profil. Pomiar `full` na k3d jest odłożony,
   więc pełna skala (10 mln produktów, 50 mln zamówień) nie jest zweryfikowana.
@@ -328,7 +328,7 @@ sklep ma wyglądać jak prawdziwy.
 Dane w skali docelowej daje generator (`make seed-scale [PROFILE=…]`, skrypt `apps/api/bin/generate-demo`, moduł
 `DemoData`; specyfikacja `docs/features/demo-data/spec.md`). Na seedzie dokłada długi ogon katalogu ze słowników po
 polsku (produkty, warianty, zdjęcia z puli, ceny z historią, zakończone promocje i historyczne kody rabatowe),
-wyłączone konta klientów i pracowników w Keycloak oraz zamówienia z 3 lat przed chwilą odniesienia (rosnący ruch,
+oraz zamówienia z 3 lat przed chwilą odniesienia (rosnący ruch,
 sezonowość działów, klienci i goście, statusy według wieku z historią działań, płatności, zwroty i anulowania, użycia
 kodów), a po nich stany, rezerwacje i ruchy stanów z ostatnich 90 dni. Ładuje hurtowo (`COPY`), bez API, agregatów
 i zdarzeń; te same ziarno, profil i chwila odniesienia dają te same dane (poza losowymi tokenami gości i kluczami
@@ -343,6 +343,7 @@ idempotencji), a `demo-data:verify` sprawdza spójność na końcu. Profile (`ap
 
 Profile inne niż `small` biorą zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo). `make seed`
 po generatorze przywraca dane E2E (konta generatora w Keycloak zostają).
+Wyłączone konta klientów i pracowników w Keycloak tworzy osobne polecenie (`make seed-accounts`, na serwerze `make -C infra/k8s accounts`); generator ich nie dotyka.
 
 Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po zgodzie użytkownika (zawieszony CronJob
 `demo-data`, strażnik wolnego miejsca; sklep zamyka i otwiera osobno `make -C infra/k8s close` i `open`; runbook `infra/k8s/README.md`, sekcja 11). Dane w skali na serwerze nie są resetowane co noc: zastępuje je tylko
