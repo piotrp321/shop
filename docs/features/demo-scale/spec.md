@@ -2,8 +2,9 @@
 
 Ręcznie uruchamiane generowanie danych demo (generator z `docs/features/demo-data/spec.md`) na serwerze worf.pl:
 najpierw profil `medium`, po analizie wyników i zgodzie użytkownika profil `server`. Generowanie zastępuje dane i nie
-zmienia stanu sklepu: sklep zamyka i otwiera się osobnymi poleceniami. Całość to trzy polecenia:
-`make -C infra/k8s generate`, `make -C infra/k8s close` i `make -C infra/k8s open`.
+zmienia stanu sklepu: sklep zamyka i otwiera się osobnymi poleceniami. Generowanie nie dotyka Keycloaka; konta generatora
+uzgadnia osobne `make -C infra/k8s accounts`. Całość to cztery polecenia: `make -C infra/k8s generate`, `accounts`,
+`close` i `open`.
 
 Etap 1 (#786) jest wydzielony z #484, które obejmuje resztę (pomiar k6 na serwerze, kopie przy dużej bazie,
 konfiguracja usług). Opiera się na PR #756 (CronJob `demo-data`, `LOAD_DATA`, kalibracja `medium`). Specyfikacja opisuje
@@ -16,6 +17,13 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
 
 - Generator danych demo działa na serwerze jako Job `demo-data-run` z zawieszonego CronJoba `demo-data`, uruchamiany
   wyłącznie celem `make -C infra/k8s generate` po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil.
+- Konta generatora w Keycloaku uzgadnia osobny cel `make -C infra/k8s accounts PROFILE=<profil CronJoba> KUBE_DIR=<katalog>`
+  (po zgodzie użytkownika, która nazywa operację, host i profil; słowo `tak`). Ten sam Job `demo-data-run` z zawieszonego
+  CronJoba, ze zmienną `DEMO_DATA_CONFIRM=accounts` (skrypt chartu uruchamia wtedy `bin/console demo-data:accounts
+  --demo-profile=<profil>` z tym samym progiem wolnego miejsca co generator), więc nazwa Joba chroni też przed
+  równoczesnym generatorem. Nie zmienia danych sklepu ani reguły `shop-closed` i nie sprawdza dysku ani puli zdjęć;
+  odmawia, gdy CronJob nie jest zawieszony, profil nie jest profilem CronJoba albo działa jakiś Job. Uruchamia się go,
+  gdy zmienia się zbiór kont (`docs/features/demo-data/spec.md`, W1); przebieg powtórzony po błędzie robi to samo.
 - `generate` nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`: sklep zostaje taki, jaki był. Zamyka go
   `close`, otwiera `open`; oba zmieniają tylko regułę i sprawdzają ją sondą, bez warunków wstępnych.
 - Nieudane generowanie niczego nie zamyka: komunikat mówi, który krok się nie udał i czy dane są nietknięte.
@@ -80,8 +88,7 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
   otwarte przed regułą kończą się razem z nimi) i czeka, aż sonda poda „zamknięty” od każdego adresu.
 - **Z3. `df -Pk /` w kontenerze** podaje wolne miejsce systemu plików węzła (ten sam, na którym leżą wolumeny
   `local-path`). Na serwerze wolumeny i warstwy kontenerów są na jednym systemie plików `/`.
-- **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, krok kont
-  woła Keycloaka, a `storefront:cache:purge-all` kończy się błędem, gdy Varnish albo sklep nie odpowiada
+- **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, a `storefront:cache:purge-all` kończy się błędem, gdy Varnish albo sklep nie odpowiada
   (`PurgeAllStorefrontCacheCommand`). Krok indeksowania generatora (`catalog:reindex --async --wait`,
   `docs/features/async-indexing/spec.md`) zapisuje paczki przez `worker-indexing`: bez jego gotowej repliki `--wait` kończy się
   błędem po braku postępu, a krok i Job razem z nim. Dlatego wzorzec `restore` (skalowanie `api`, `worker`,
@@ -288,10 +295,10 @@ każde nieopłacone.
 
 - **Do seeda:** `generate PROFILE=seed`: ten sam przebieg i ten sam Job (`bin/seed-demo`), minuty, bez pliku puli
   zdjęć i bez wymogu miejsca. `TRUNCATE` seedów zwalnia miejsce tabel od razu, przebudowa indeksu usuwa stary indeks.
-  Konta generatora w Keycloaku zostają (wyłączone, bez poświadczeń; reset seedów ich nie usuwa) do następnego
-  generowania, które je uzgadnia.
-- **Do `medium` z `server`:** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Krok kont
-  usuwa wtedy do 900 tys. kont pojedynczymi wywołaniami; czas jest niezmierzony.
+  Konta generatora w Keycloaku zostają (wyłączone, bez poświadczeń; reset seedów ich nie rusza) do następnego
+  `accounts`, które je uzgadnia.
+- **Do `medium` z `server`:** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. `make -C
+  infra/k8s accounts PROFILE=medium` usuwa wtedy do 900 tys. kont pojedynczymi wywołaniami; czas jest niezmierzony.
 
 ### Logi i metryki
 
@@ -502,7 +509,7 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   nieudanym, więc awaria Cloudflare zatrzymuje cel, a nie otwiera ani nie zamyka sklepu. Wyzwanie Cloudflare (403)
   jest dla niej kodem poniżej 500, czyli „otwarte”: skutki w „Sonda”; ochroną jest sprawdzenie adresów przed
   uruchomieniem (runbook).
-- Konta generatora zostają w Keycloaku po powrocie do seeda; przejście z `server` do `medium` usuwa je pojedynczo.
+- Konta generatora zostają w Keycloaku po powrocie do seeda; przejście z `server` do `medium` i `accounts` usuwa je pojedynczo.
 - Retencja Grafana Cloud (14 dni) ogranicza czas na eksport pełnego logu i odczyt szczytów do raportu; po restarcie
   serwera w trakcie przebiegu to jedyna kopia logu. Kompletność logu `medium` nie dowodzi kompletności przy wielkości
   logu `server`.

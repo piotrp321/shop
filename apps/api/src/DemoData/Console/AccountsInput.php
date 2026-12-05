@@ -39,7 +39,7 @@ final class AccountsInput
     public ?int $customers = null;
 
     #[Option(description: 'Members read per request')]
-    public int $pageSize = 1000;
+    public int $pageSize = 20000;
 
     /**
      * The realm of the staff and the realm of the customers, each with its directory and its target set.

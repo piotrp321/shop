@@ -120,10 +120,12 @@ elasticsearch:
   refreshInterval: 5s
 
 # The settings of Postgres that depend on the memory of the pod (docs/features/runtime-config/spec.md, D2): shared_buffers 1 GB (the variant
-# measured in the report, 8) in a limit of 5 GiB, and effective_cache_size 4 GB, the buffers and the cache of the files that the limit leaves.
+# measured in the report, 8) in a limit of 10 GiB, and effective_cache_size 8 GB, the buffers and the cache of the files that the limit leaves.
+# The limit is above the request for the cache of the files: in 5 GiB the cache stayed at the limit while the generator read the indexes
+# of the stock movements and the orders from the disk (the metrics of the node, 2026-12-04); the cache is reclaimable, the request stays.
 postgres:
   sharedBuffers: 1GB
-  effectiveCacheSize: 4GB
+  effectiveCacheSize: 8GB
 
 # The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel. replicas is the number
 # when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, what the budget of the
@@ -149,18 +151,26 @@ keycloak:
 store:
   replicas: 4
 
+# Two replicas of store-checkout: on the server one replica answered the BFF of the pages, the cart and the checkout at 0.45-0.63 of a
+# core and, with the node saturated, stopped answering its readiness probe for 100 s at a time, so the Service had no endpoint for
+# half of the run (docs/reports/perf-shop-worf-2026-12-05.md). Its rate limit of the login and its cache are in Redis.
+storeCheckout:
+  replicas: 2
+
 # Requests and limits: the rule is in the header; the sources of the numbers are the report, 5.1, 5.4, 9 and 10. The requests of the CPU
 # are a weight, so that the steady pods, the CronJobs and the surge pods of a deployment are all scheduled on the 8 vCPU; when the node
 # is saturated the kernel splits the CPU by them. They follow the use under the mixed load of the shop (the control run of 2026-12-03,
 # docs/reports/perf-control-run-worf-2026-12-03.md: Elasticsearch 2.4-2.8 cores, api 1.0-1.1, store 0.75-0.9 a replica, Postgres
 # 0.3-0.6, imgproxy and Keycloak below 0.05), not the peak.
 resources:
-  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 5Gi } }
+  postgres: { requests: { cpu: 500m, memory: 2816Mi }, limits: { memory: 10Gi } }
   # The request is maxmemory (512 MB: a full Redis cannot be reclaimed), the limit holds the copy of the pages while the RDB is written.
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
   redisCache: { requests: { cpu: 50m, memory: 320Mi }, limits: { memory: 384Mi } }
-  elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }
+  # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
+  # more than the search when the node is saturated (W12).
+  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
@@ -189,8 +199,9 @@ resources:
   # two replicas; with four, about 0.42 each at the required load and 220-310 MiB of working set at 1.5 of it (local, 2026-12-04, no
   # cache in its memory: cacheMaxMemorySize 0). store-checkout also
   # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
-  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6. Its request is the most the deployment wave of the
-  # budget leaves, taken from Keycloak and imgproxy (both below 0.05 of a core).
+  # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
+  # let the node starve it out of its Service. Two replicas of 200m each: two event loops and twice the weight, the most the deployment
+  # wave of the budget leaves (with Elasticsearch at 1300m).
   store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
   storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }

@@ -230,7 +230,8 @@ płatności demo.
 
 ### R6. Osobny Deployment BFF sklepu (D14)
 
-- Drugi Deployment tego samego obrazu sklepu (`store-checkout`), jedna replika, bez zmiany kodu, i ta sama usługa
+- Drugi Deployment tego samego obrazu sklepu (`store-checkout`), w `prod` dwie repliki (`storeCheckout.replicas`), bez
+  zmiany kodu, i ta sama usługa
   w compose, żeby K2 i K5 mierzyły go lokalnie (`load/lib/config.js` dostaje osobny adres dla tras koszyka i kasy).
 - Do `store-checkout` idą:
   - `/cart`, `/checkout` (z potwierdzeniem), `/api/cart`, `/api/checkout` (z płatnością) i `/auth`;
@@ -259,8 +260,11 @@ płatności demo.
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
-  mieszanym), `store-checkout` 200m: oddaje kasę, statyczne paczki i trzy żądania każdej strony (`/api/site`,
-  `/auth/session`, `/api/cart/summary`), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Requesty CPU są wagami
+  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i trzy żądania każdej strony
+  (`/api/site`, `/auth/session`, `/api/cart/summary`), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Na worf.pl jedna replika
+  z wagą 200m przy nasyconym węźle przestawała odpowiadać sondzie gotowości na 100 s i wypadała z Service na połowę
+  przebiegu (`docs/reports/perf-shop-worf-2026-12-05.md`); pętla zdarzeń jednej repliki nie obsłuży ruchu BFF całego
+  sklepu na wolniejszych rdzeniach serwera, a dwie repliki podwajają jej wagę; Elasticsearch ma 1300m, poniżej zużycia, żeby fala wdrożenia mieściła się w budżecie węzła. Requesty CPU są wagami
   przy nasyceniu węzła; test budżetu (każdy Deployment fali z podem `maxSurge` i Job przebudowy indeksu) pilnuje, że
   mieszczą się w 8 vCPU. K2 sprawdza oba procesy pod ruchem.
 - **Rewalidacja.** API woła `POST /api/revalidate` na usługę `store` (jedna z replik). Cache ISR obu Deploymentów jest

@@ -119,10 +119,13 @@ Brakujący scenariusz dopisz do istniejącego narzędzia.
 
 ## Serwer
 
-Pomiar albo operacja na serwerze demo wyłącznie celami `infra/k8s/Makefile`, po zgodzie właściciela w rozmowie,
-która nazywa operację, host i profil danych. Jedna zgoda na okno pomiarowe obejmuje wszystkie przebiegi i cele
-diagnostyczne tego okna, które nazywa. Wdrożenie wymaga osobnego polecenia. Na czas okna na serwerze załóż plik
-`~/.shop-server-window` (kto, co, do której godziny) i usuń go na końcu: tryb nocny innej sesji wtedy nie wdraża. Najpierw lokalnie.
+Pomiar albo operacja na serwerze demo wyłącznie celami `infra/k8s/Makefile`. Za dnia po zgodzie właściciela
+w rozmowie, która nazywa operację, host i profil danych; jedna zgoda na okno pomiarowe obejmuje wszystkie przebiegi
+i cele diagnostyczne tego okna, które nazywa, a wdrożenie wymaga osobnego polecenia. W oknie nocnym (23:00–10:00)
+pomiar, diagnostyka i wdrożenie nie wymagają zgody: skill `night` (wyjątki N6). Na czas okna na serwerze zajmij okno
+serwera `~/.shop-server-window` według skilla `night`, krok 3 (zajęcie atomowe, własne okno wykorzystujesz dalej,
+przeterminowane cudze tylko pod blokadą sprzątania) i zwolnij je na końcu: tryb nocny innej sesji wtedy nie wdraża ani
+nie uruchamia operacji na serwerze. Najpierw lokalnie.
 
 ## Koniec pracy
 
