@@ -1,4 +1,4 @@
-import { createServer, type Server } from "node:http";
+import { createServer, get, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { gunzipSync } from "node:zlib";
 import * as Sentry from "@sentry/nextjs";
@@ -92,7 +92,9 @@ describe("the server without a sample rate", () => {
       Sentry.captureException(new Error(`failed ${request.url}`));
       response.writeHead(500).end();
     });
-    await Promise.all(["/a", "/b"].map((path) => fetch(`${store}${path}`)));
+    await Promise.all(
+      ["/a", "/b"].map((path) => new Promise((resolve, reject) => get(`${store}${path}`, (response) => resolve(response.resume())).on("error", reject))),
+    );
     await Sentry.flush(2000);
 
     const crumbs = Object.fromEntries(
