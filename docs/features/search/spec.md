@@ -569,8 +569,10 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   i PERF-6). Zmiana wartości działa po wdrożeniu (`setup` w Jobie `migrate`), bez przebudowy. Dozwolony format to
   liczba z jednostką `ms` albo `s`; inną wartość odrzuca kontener (i schemat chartu).
 - Request cache: ustawienia domyślne Elasticsearcha (włączony dla `size: 0`, rozmiar 1% sterty). Pomiar akceptacyjny
-  podaje trafienia i wyrugowania (`_nodes/stats/indices/request_cache`); rozmiar zmienia się tylko po wykazanych
-  wyrugowaniach.
+  podaje trafienia i wyrugowania (`_nodes/stats/indices/request_cache`; na serwerze w Grafana Cloud trafienia
+  `elasticsearch_indices_request_cache_count`, chybienia `elasticsearch_indices_request_miss_count`, wyrugowania
+  `elasticsearch_indices_request_cache_evictions`, a query cache `elasticsearch_indices_query_cache_count`
+  i `elasticsearch_indices_query_miss_count`); rozmiar zmienia się tylko po wykazanych wyrugowaniach.
 - Pamięć: etap B nie zmienia sterty ani limitów. Gorące dane modelu R przy 10 mln to ok. 4,5 GB (etap A, górna
   granica), a `prod` ma limit 4 GiB przy stercie 2 GiB, czyli 1–1,5 GiB na cache plików; docelowe wartości ustala
   PERF-1 (D2, D3: według szacunku ok. 8 GiB limitu przy stercie 2 GiB). Pomiar akceptacyjny etapu B biegnie przy
