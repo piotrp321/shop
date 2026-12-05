@@ -209,11 +209,9 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   i odstępstwa; bez pełnych logów.
 - Chart `infra/k8s/charts/shop` odzwierciedla compose. Zmiana usług, obrazów i ich wersji, zmiennych środowiska,
   transportów workera, sekretów w compose (`infra/scripts/init-env.sh`) i zmiana realmów Keycloaka
-  (`infra/keycloak/realms`: nowy klient, rola, adres) wymaga tej samej zmiany w chartcie w tym samym PR. Zmiana
-  `infra/docker-compose.yml` uruchamia `make -C infra/k8s check` w CI kandydata, więc obraz zmieniony tylko w compose nie przechodzi
-  `checks` (PR do `develop` ma tylko `quick`) ani lokalnego `make check`; zmianę realmów, która nie dotyka `infra/k8s/**` ani workflowów, wyłapuje dopiero lokalny `make check` albo
-  kontrola przed wdrożeniem. Szczegóły (co tego pilnuje, sekrety, digesty, kopie zapasowe, logi, realmy w klastrze,
-  PR-y Dependabota): `infra/k8s/CLAUDE.md`, „Chart a compose”.
+  (`infra/keycloak/realms`: nowy klient, rola, adres) wymaga tej samej zmiany w chartcie w tym samym PR. Co tego
+  pilnuje i kiedy (CI, lokalny `make check`, kontrola przed wdrożeniem), sekrety, digesty, kopie zapasowe, logi, realmy
+  w klastrze i PR-y Dependabota: `infra/k8s/CLAUDE.md`, „Chart a compose”.
 - Nie dodawaj nowych zależności bez pytania. Po `composer require` z Fleksem przejrzyj zmiany wprowadzone przez
   przepisy i usuń zbędne: sekrety w `.env`, `AGENTS.md`, pliki konfiguracji, których zadanie nie potrzebuje.
 - Jeśli zasada z tego pliku koliduje z tym, czego wymaga zadanie, zatrzymaj się i zapytaj, zamiast ją obchodzić.
