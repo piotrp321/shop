@@ -45,20 +45,6 @@ spec:
     stsSeconds: 31536000
 {{- end }}
 ---
-# Compression of the responses of the store (pages, RSC, the BFF and the JS chunks): the image of the store does not compress
-# (compress in apps/store/next.config.ts), so its Node spends no CPU on it. Traefik flushes the streamed pages as they come and
-# leaves alone a response that is already encoded or shorter than 1 KiB.
-apiVersion: traefik.io/v1alpha1
-kind: Middleware
-metadata:
-  name: compress
-  labels:
-    {{- include "shop.labels" (dict "root" . "name" "compress") | nindent 4 }}
-  annotations:
-    {{- include "shop.wave" "-2" | nindent 4 }}
-spec:
-  compress: {}
----
 # Body limit of the routes that answer JSON (spec: docs/features/abuse-limits/spec.md, L8 and D10): the body is read to the
 # end before the backend gets it (a slow body does not hold a thread of the API) and over 1 MiB it is refused with 413.
 # The response is buffered too, so the ingresses of pages and RSC never carry it (templates/ingress.yaml).

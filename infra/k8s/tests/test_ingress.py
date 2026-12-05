@@ -174,16 +174,6 @@ class IngressTest(unittest.TestCase):
                 self.assertIn("http", rule, name(ingress))
             self.assertEqual([{"hosts": [ingress["spec"]["rules"][0]["host"]], "secretName": "shop-origin-tls"}], ingress["spec"]["tls"])
 
-    def test_traefik_compresses_exactly_the_ingresses_of_the_store(self):
-        # The image of the store does not compress (compress in apps/store/next.config.ts): every path that reaches it
-        # needs the middleware, and nothing else gets it (the API, Varnish and imgproxy decide their own encoding).
-        for case in ("prod", "ci"):
-            for ingress in of_kind(case, "Ingress"):
-                services = {service for _, _, service, _ in paths_of(ingress)}
-                self.assertTrue(services, f"{case} {name(ingress)} has no paths")
-                compressed = "shop-compress@kubernetescrd" in middlewares_of(ingress)
-                self.assertEqual(services <= {"store", "store-checkout"}, compressed, f"{case} {name(ingress)} {services}")
-
     def test_every_middleware_of_an_ingress_exists(self):
         for case in ("prod", "ci"):
             existing = {f"shop-{name(m)}@kubernetescrd" for m in of_kind(case, "Middleware")}

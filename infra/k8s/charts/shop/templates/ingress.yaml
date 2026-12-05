@@ -9,8 +9,7 @@ the host `api` (1 MiB) and `/api/` of the store (the routes of the BFF, 1 MiB), 
 responses of the store, which are streamed. The cart, the checkout, the login and the JS chunks go to `store-checkout`
 (docs/features/overload-protection/spec.md, R6): Traefik takes the longest matching path, so they win over `/` and `/api/`. The photo upload has its own ingress with the larger limit: the path is
 `Exact`, so a longer path, another case and a different prefix get the limit of the host. The sitemap (`/sitemap.xml`, `/sitemaps/`) goes to Varnish, which serves the files from Garage without the store. Every ingress has the middlewares
-of the policy of every host (allow list, HSTS, noindex): a path with its own ingress is not a way around them. Every ingress of
-the store (the services store and store-checkout) compresses with the middleware `compress`, since the image of the store does not.
+of the policy of every host (allow list, HSTS, noindex): a path with its own ingress is not a way around them.
 */ -}}
 {{- $middlewares := list }}
 {{- if .Values.ipAllowList.enabled }}{{- $middlewares = append $middlewares (printf "%s-ipallowlist@kubernetescrd" .Release.Namespace) }}{{- end }}
@@ -31,7 +30,6 @@ the store (the services store and store-checkout) compresses with the middleware
 {{- range $index, $host := $hosts }}
 {{- $hostMiddlewares := $middlewares }}
 {{- if $host.buffering }}{{- $hostMiddlewares = append $hostMiddlewares (printf "%s-%s@kubernetescrd" $.Release.Namespace $host.buffering) }}{{- end }}
-{{- if has $host.service (list "store" "store-checkout") }}{{- $hostMiddlewares = append $hostMiddlewares (printf "%s-compress@kubernetescrd" $.Release.Namespace) }}{{- end }}
 {{- if $index }}
 ---
 {{- end }}
