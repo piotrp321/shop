@@ -416,7 +416,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   `worker-commands` z `php -d memory_limit=128M`, żeby drugi proces PHP nie przekroczył limitu kontenera obok workera.
   Wypisuje raport komendy; ID wiadomości zachowanej po nieudanej próbie jest nowe.
 - `make -C infra/k8s failed-remove HOST=… ID=…`: usunięcie jednej wiadomości; wypisuje ją i działa dopiero po słowie `tak`
-  (jak `reinitialize`).
+  (jak `restore`).
 - `failed-retry` i `failed-remove` to w runbooku kroki „zgoda użytkownika”. Cele kończą się błędem bez `HOST`, bez `ID`
   (`failed-remove`) i przy błędzie `ssh` albo `kubectl`, bez zmian. Testy na atrapach `ssh` i `docker` jak `status`.
 - Runbook `infra/k8s/README.md`, „Eksploatacja”: reakcja na `MessagingUnhealthy` (przegląd, przyczyna, ponowienie albo

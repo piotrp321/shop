@@ -35,6 +35,6 @@ if [ "$products" -gt 0 ] && [ "$prices" -gt 0 ] && [ "$stocks" -gt 0 ]; then
 fi
 
 echo "initialize: the database is in a mixed state ($state): it is neither empty nor loaded." >&2
-echo "initialize: nothing was changed. An interrupted initialization is repaired by 'make -C infra/k8s reinitialize'" >&2
+echo "initialize: nothing was changed. An interrupted initialization is repaired by 'make -C infra/k8s generate PROFILE=seed'" >&2
 echo "initialize: (it wipes the data and needs the owner's consent); orders or prices without a catalog need a look first." >&2
 exit 1

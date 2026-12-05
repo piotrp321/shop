@@ -832,7 +832,7 @@ liczbę replik `worker` ustala pomiar.
   - Wiadomości odtworzone z bazą (transporty Doctrine) czytają aktualny stan i biorą wersje z tej samej sekwencji.
   - Test: odtworzenie kopii z niższą wartością sekwencji, potem zmiana produktu. Zmiana jest w indeksie.
 - **Cofnięcie wersji przez tę zmianę** to zmiana niezgodna. Obowiązuje procedura „Cofnięcie wersji” z runbooka:
-  starszy snapshot `deploy-images` i odtworzenie kopii z czasu tej wersji (`restore` z przebudową) albo `reinitialize`.
+  starszy snapshot `deploy-images` i odtworzenie kopii z czasu tej wersji (`restore` z przebudową) albo `generate PROFILE=seed`.
   - Samo cofnięcie kodu jest niedozwolone. Stary kod pisze wersje z zegara PHP, niższe od wartości sekwencji przez
     około godzinę, więc jego zapisy przegrywają. Ponowne wdrożenie sekwencji (migracja już wykonana) dałoby wersje
     niższe od zapisanych zegarem i zgubiło zmiany.
@@ -1065,7 +1065,7 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 - Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. W czasie tego
   wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy kod nie piszą naraz.
 - Cofnięcie wersji przez PERF-6 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem kopii albo
-  `reinitialize` (D10).
+  `generate PROFILE=seed` (D10).
 - Nie zapewniamy zgodności ze starą wersją wiadomości.
 
 ### Poza zakresem PERF-6
