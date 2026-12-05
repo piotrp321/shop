@@ -120,7 +120,7 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 - **W1. Konta przy zmianie zbioru kont.** Generowanie danych sklepu nie zmienia Keycloaka. Konta uzgadnia osobna
   operacja (`demo-data:accounts`; `make seed-accounts`, na klastrze `make -C infra/k8s accounts`), którą uruchamia się,
   gdy zmienia się zbiór kont: inna liczba kont profilu, inne ziarno, wersja generatora zmieniająca losowanie osób,
-  nowy albo odtworzony Keycloak. `demo-data:verify` (bez `--no-accounts`) zgłasza rozbieżność. Operacja nie zostawia
+  nowy albo odtworzony Keycloak. Operacja nie zostawia
   niespójnych danych ani starych kont: aktualizuje albo usuwa w kontrolowany sposób wyłącznie konta, które sama
   utworzyła; prawdziwych kont nie zmienia ani nie usuwa. Własność konta jest oznaczona trwale
   i niezależnie od ziarna, także po częściowo nieudanym imporcie; generator nie usuwa konta, którego własności nie
@@ -267,8 +267,8 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   modele odczytu zamówień w tle (czytają tylko zamówienia) i stany po zamówieniach, czekanie na zdjęcia, `ANALYZE`
   oraz indeks wyszukiwarki (`catalog:reindex --async --wait` na kolejce), na końcu cięcie mapy strony i cache
   sklepu. Błąd kroku, także w tle, przerywa skrypt z jego kodem.
-- Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify --no-accounts` po generatorze
-  osobnym poleceniem (skrypt nie zmienia Keycloaka) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
+- Weryfikacja nie jest krokiem skryptu: `make seed-scale` uruchamia `demo-data:verify` po generatorze
+  osobnym poleceniem (skrypt nie zmienia Keycloaka, a weryfikacja go nie sprawdza) i podaje jego wynik (nieudana weryfikacja niczego nie cofa), a na klastrze robi to W13 pomiaru (`make -C infra/k8s
   measure MEASURE_STAGES=w13`; nic nie blokuje).
 - Kroki 1 i 5 dzielą dane na części o stałym rozmiarze z `profiles.yaml` (niezależnym od liczby procesów);
   skrypt uruchamia części równolegle (liczba procesów z opcji, domyślnie 4), czeka na każdy proces osobno, a błąd
@@ -371,8 +371,19 @@ z trwającej generacji ma rezerwację ze sklepu i zostaje nietknięte):
 
 ### Spójność (sprawdzenie po załadowaniu)
 
-`demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) kończy się kodem 1 i listą naruszeń, gdy:
-- opublikowany produkt nie ma wariantu albo wariant nie ma ceny lub rekordu stanu;
+`demo-data:verify` (osobne polecenie; skrypt generatora go nie woła) sprawdza kompletność danych i spójność między
+tabelami; nie powtarza tego, co dowodzą testy generatora i ograniczenia PostgreSQL (treść produktów i kody wariantów,
+unikalność sluga, drzewo kategorii, rozbicie ceny na netto i VAT, plan promocji i kodów rabatowych, historia zamówienia,
+sumy zamówienia z ograniczeń `CHECK`), ani nie pyta Keycloaka (konta uzgadnia i sprawdza `demo-data:accounts`). Kończy się
+kodem 1 i listą naruszeń, gdy:
+- liczba wygenerowanych produktów różni się od profilu (produkty z `catalog.yaml` nie są liczone), opublikowany produkt
+  nie ma wariantu albo wariant nie ma ceny, wpisu historii cen lub rekordu stanu, albo cena należy do nieistniejącego
+  wariantu;
+- bieżąca cena wariantu nie jest ostatnim wpisem jego historii;
+- brakuje zamówienia generatora (zamówienia generatora to te, których indeks numeru, czyli numer minus pierwszy numer,
+  jest od 0 do liczby zamówień profilu; nie ma dokładnej liczby wszystkich zamówień, bo zamówienie spoza tego zakresu,
+  złożone w sklepie, przez scenariusz obciążenia albo test, nie jest naruszeniem z powodu pochodzenia i przechodzi te
+  same sprawdzenia spójności: sum, płatności, stanów i cen linii);
 - `reserved` wariantu różni się od sumy aktywnych linii rezerwacji, ostatni ruch wariantu nie zgadza się ze stanem
   albo zamówienie `paid` nie ma aktywnej rezerwacji;
 - suma linii zamówienia minus rabat plus koszt dostawy (`delivery_gross`) różni się od sumy zamówienia, sumy netto,
@@ -381,33 +392,11 @@ z trwającej generacji ma rezerwację ze sklepu i zostaje nietknięte):
   metody dostawy, ich dostawa to 0);
 - cena jednostkowa linii różni się od ceny skutecznej wariantu w chwili złożenia albo linia w okresie promocji nie ma
   jej kopii;
-- brakuje zamówienia generatora (zamówienia generatora to te, których indeks numeru, czyli numer minus pierwszy numer,
-  jest od 0 do liczby zamówień profilu; nie ma dokładnej liczby wszystkich zamówień, bo zamówienie spoza tego zakresu,
-  złożone w sklepie, przez scenariusz obciążenia albo test, nie jest naruszeniem z powodu pochodzenia i przechodzi te
-  same sprawdzenia spójności: sum, płatności, stanów i cen linii);
 - zamówienie klienta z zakresu generatora wskazuje klienta spoza wygenerowanych kont (zamówienie spoza zakresu może
-  być dowolnego klienta);
-- historia zamówienia nie kończy się jego statusem;
-- bieżąca cena wariantu nie jest ostatnim wpisem jego historii, a netto, VAT i stawka ceny różnią się od reguły Pricing;
-- wygenerowana promocja nie jest zakończona przed chwilą odniesienia, ma ponad 1000 wariantów, nakłada się na inną
-  promocję na wariancie albo jej wariant nie miał ceny w chwili startu lub zmienił cenę w jej trakcie; liczba promocji
-  albo kodów różni się od planu, albo kod nie jest zakończony;
-- liczby w tabelach różnią się od profilu, kategorie ogona są niekompletne, slug produktu z ogona nie jest unikalny
-  (albo slug z `catalog.yaml` należy do innego produktu);
-- wygenerowany produkt nie ma marki, opisu albo parametrów (naruszenia „A generated product has no brand”, „… no
-  description”, „… no parameters”) albo ma parametr bez nazwy lub wartości („… has a parameter without a name or a
-  value”) albo wygenerowany wariant nie ma SKU albo EAN („A generated variant has no SKU”, „… no EAN”); każde z nich
-  wymienia pierwsze slugi produktów. Brak wartości to `NULL`, pusty tekst albo tekst bez znaku widocznego według T3
-  reguły tekstu (`BlankText`: PostgreSQL nie ma klas Unicode, więc wzorzec wylicza niewidoczne punkty kodowe, a test
-  porównuje go z `Text` dla każdego z nich), nie tylko `NULL`: odbiorca API nie odróżnia ich od siebie. Produkty
-  z `catalog.yaml` i ich warianty są pominięte (seed pisze własną treść i kody). Każde z dwóch sprawdzeń to jedno
-  przejście po tabeli (liczniki), a produkty nazywa dopiero drugie zapytanie, gdy licznik jest dodatni;
-- w którymś realmie nie ma grupy `demo-data-generated` albo jej członkowie to nie dokładnie zbiór docelowy z bieżącymi
-  danymi (opcja `--no-accounts` pomija sprawdzenia kont).
+  być dowolnego klienta).
 W `small` sprawdzenie ceny linii obejmuje wszystkie zamówienia, w większych profilach deterministyczną próbkę
 (jedno zamówienie na `zamówienia / 100000`, według indeksu); zgodność bieżącej ceny z historią obejmuje wszystkie
-warianty w `small`, w większych jeden na `produkty / 300000`, a rozbicie netto i VAT próbkę 2000 cen; pozostałe
-sprawdzenia są pełne.
+warianty w `small`, w większych jeden na `produkty / 300000`; pozostałe sprawdzenia są pełne.
 Ograniczenia `CHECK` w tabelach odrzucają wiersz już przy `COPY`.
 
 Sprawdzenie zamówień i stanów (opcja `--only-orders`, po przebiegu pomiaru; `--wait-load-orders=<s>` czeka najpierw,
@@ -422,7 +411,7 @@ zmienioną historią, płatnością lub rezerwacją oraz warianty z ruchem, zmie
 linię ich cen, a obecność wszystkich zamówień generatora zawsze. Bez zapisu kończy się kodem 1 i niczego nie sprawdza. Pełna weryfikacja
 bez naruszeń ustawia zapis, z naruszeniem go usuwa; usuwa go też każdy reset danych, które sprawdzenie czyta (resety katalogu, cen, płatności, zamówień i stanów, więc
 `bin/seed-demo` i `make seed`) oraz `demo-data:categories` (generator), bo wygenerowane dane mają daty sprzed zapisu.
-Zawężone sprawdzenie nie obejmuje katalogu, cen ani kont (nigdy nie pyta Keycloaka). Zmiany bez znacznika czasu i brak stanu
+Zawężone sprawdzenie nie obejmuje katalogu ani cen. Zmiany bez znacznika czasu i brak stanu
 wariantu (`variantsWithoutStock`) wykrywa tylko pełna weryfikacja. Zmiany znajduje po czasach wierszy (historia zamówień,
 płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają indeksów po czasie, więc czyta je sekwencyjnie: na profilu
 `server` ok. 10 GB, 3 s w EXPLAIN z tabelami w pamięci podręcznej systemu; nowego indeksu na tych tabelach nie dodano.
@@ -436,7 +425,6 @@ płatności, rezerwacje, rekordy i ruchy stanów), których tabele nie mają ind
   generatora zmieniająca losowanie osób albo nowy lub odtworzony Keycloak; przy niezmienionym zbiorze przebieg niczego
   nie zmienia, ale czyta całą listę członków. Zamówienia wskazują konta po identyfikatorach wyliczonych z ziarna,
   więc po zmianie ziarna albo profilu generowanie sklepu i uzgodnienie kont wykonuje się z tymi samymi opcjami.
-  `demo-data:verify` bez `--no-accounts` wykrywa rozbieżność.
 - Polecenie tworzy pracowników (realm `backoffice`, z rolą) i klientów (realm `shop`) przez REST administratora
   Keycloaka (`partialImport`, `ifResourceExists=SKIP`, paczki po 2000, 4 strumienie), z identyfikatorem wyliczonym.
   Eksperyment na Keycloak 26.6.0 z Postgresem: identyfikator z importu zostaje, około 770 kont/s na komputerze
@@ -549,7 +537,7 @@ Opis szczegółowy: `docs/features/search/spec.md`.
 - Stos E2E nie uruchamia generatora.
 - Cel `make seed-scale [PROFILE=small]` (fragment `make/demo-data.mk`) uruchamia `bin/generate-demo` w kontenerze
   `api`, z (dla profili innych niż `small`) zmiennymi `DEMO_PHOTOS_*` z pliku użytkownika przekazanymi do procesu,
-  a po nim `demo-data:verify --no-accounts` jako osobny krok (Keycloaka cel nie rusza; naruszenia albo błąd weryfikacji
+  a po nim `demo-data:verify` jako osobny krok (Keycloaka cel nie rusza; naruszenia albo błąd weryfikacji
   kończą cel błędem i niczego nie cofają). Po nim `make seed` przywraca dane, na których działają testy E2E. Cel
   `make seed-accounts [PROFILE=small]` uruchamia osobno `demo-data:accounts` z danymi administratora Keycloaka stosu
   (kontener `api` ma `KC_BOOTSTRAP_ADMIN_PASSWORD` z `.env.local`); konta trafiają do realmów `shop` i `backoffice`
@@ -752,14 +740,6 @@ wpisu może rosnąć szybciej niż liniowo; kolejność SKU (numer produktu na p
 trafiają do sąsiednich stron. Odniesienie: limit Joba `server` to 24 h (`docs/features/demo-scale/spec.md`) przy prognozie 11 h
 (`docs/reports/demo-scale-medium-worf-2026-11-20.md`), więc przyrost rzędu kilku minut to około 0,5% prognozy;
 nawet kilkukrotnie większy nie zbliża Joba do limitu.
-
-**Czas sprawdzeń treści `demo-data:verify`** (dwa zapytania liczące: produkty bez marki, opisu, parametrów i z parametrem
-bez nazwy lub wartości w jednym przejściu, warianty bez SKU i EAN w drugim; brak to `NULL`, pusty tekst albo tekst bez
-znaku widocznego): na `small` (2191 produktów, 7081 wariantów, `EXPLAIN ANALYZE` po `ANALYZE`, dwa pomiary) 6,7–6,9 ms
-i 2,3 ms, z czego sprawdzenie wpisów parametrów to około 5,2 ms (bez niego produkty 1,5 ms); same sprawdzenia
-`NULL` kosztowały 0,8–0,9 ms i 0,6 ms. Na `medium` nie mierzono po tej zmianie (wymaga puli zdjęć; przed zmianą 155 ms
-i 127 ms): proporcja `small` daje około 1,2 s i 0,5 s, a dla `server` i `full` ×10 około 12 s i 5 s (szacunek);
-wobec zmierzonych 596 s całego `demo-data:verify` na `medium` to poniżej 1% czasu przebiegu `medium`.
 
 Kroki cen, promocji i zamówień przechodzą generator produktów bez opisu i parametrów (`withContent: false`: te dwa pola
 mają własny strumień liczb, więc pominięcie ich nie zmienia żadnej innej wartości; test `ProductGeneratorTest`). Opis

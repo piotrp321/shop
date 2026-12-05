@@ -175,17 +175,6 @@ final class ScopedVerifyTest extends KernelTestCase
         self::assertFalse($this->connection()->fetchOne('SELECT 1 FROM demo_data_verification'));
     }
 
-    public function testItNeverChecksTheAccountsInKeycloak(): void
-    {
-        $this->allSteps();
-        $this->fullVerification();
-
-        // Without --no-accounts: a full verification would ask Keycloak (not running in the tests) and fail.
-        $tester = $this->step('demo-data:verify', ['--scoped' => true]);
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
-    }
-
     public function testTheMigratedSchemaKnowsTheTableOfTheRecord(): void
     {
         $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');

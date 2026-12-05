@@ -13,7 +13,7 @@ use App\DemoData\Profile\RunContext;
 use Symfony\Component\Console\Attribute\Option;
 
 /**
- * The options of the accounts in Keycloak, shared by demo-data:accounts and the account checks of demo-data:verify.
+ * The options of the accounts in Keycloak, of demo-data:accounts.
  */
 final class AccountsInput
 {
