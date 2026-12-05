@@ -53,7 +53,9 @@ resources:
   redis: { requests: { cpu: 50m, memory: 512Mi }, limits: { memory: 1152Mi } }
   # The request holds maxmemory (256 MB of the ISR cache, full after a while) and 64 MiB of the clients and the fragmentation; no RDB, no fork.
   redisCache: { requests: { cpu: 50m, memory: 320Mi }, limits: { memory: 384Mi } }
-  elasticsearch: { requests: { cpu: 1500m, memory: 4Gi }, limits: { memory: 8Gi } }
+  # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
+  # more than the search when the node is saturated (W12).
+  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.
@@ -83,10 +85,10 @@ resources:
   # cache in its memory: cacheMaxMemorySize 0). store-checkout also
   # answers the three requests of every page (/api/site, /auth/session, /api/cart/summary): 0.42-0.65 of a core under the mixed load
   # (2026-12-03), where its weight of 100m queued even /api/site past the 60 s of k6, and 200m on the server (2026-12-05) still
-  # let the node starve it out of its Service. Each of its two replicas weighs 500m: the purchase path wins over the catalog and the
-  # search when the node is saturated (W12).
+  # let the node starve it out of its Service. Two replicas of 200m each: two event loops and twice the weight, the most the deployment
+  # wave of the budget leaves (with Elasticsearch at 1300m).
   store: { requests: { cpu: 300m, memory: 512Mi, ephemeral-storage: 256Mi }, limits: { memory: 1Gi, ephemeral-storage: 2Gi } }
-  storeCheckout: { requests: { cpu: 500m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
+  storeCheckout: { requests: { cpu: 200m, memory: 256Mi, ephemeral-storage: 256Mi }, limits: { memory: 512Mi, ephemeral-storage: 2Gi } }
   admin: { requests: { cpu: 50m, memory: 16Mi }, limits: { memory: 128Mi } }
   # 248 MiB at 16 cold processings with the 16 workers of the default; the 4 of IMGPROXY_WORKERS hold 4 of them at once.
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
