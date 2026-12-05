@@ -51,8 +51,9 @@ Zakres: skill `.claude/skills/night/SKILL.md` (przebieg), `CLAUDE.md`, `docs/adr
    kandydat; z innego powodu: kandydat zostaje, raport go opisuje, bez wdrożenia. Otwarty kandydat innej sesji: sesja
    czeka na jego koniec zamiast tworzyć drugiego.
 5. **Okno serwera.** Na czas wdrożenia i operacji sesja zajmuje plik `~/.shop-server-window` (kto, co, do której
-   godziny) atomowo (`set -C`, tworzenie tylko, gdy pliku nie ma) i usuwa go na końcu. Przeterminowany plik sesji, która
-   nie pracuje, przenosi `mv` (udaje się jednej sesji) i zajmuje okno od nowa.
+   godziny) atomowo (`set -C`, tworzenie tylko, gdy pliku nie ma) i usuwa go na końcu; okno, które już ma, wykorzystuje dalej.
+   Przeterminowany plik sesji, która nie pracuje, usuwa tylko pod blokadą sprzątania i po sprawdzeniu, że to dalej ten
+   sam plik, więc aktywnego okna nie usunie (skill `night`, krok 3).
 6. **Wdrożenie**, gdy drzewo `main` różni się od drzewa gałęzi `deploy` i żaden warunek wstrzymania nie zachodzi:
    operacje przed wdrożeniem z opisów PR-ów, `gh workflow run deploy.yml --ref main`, czekanie na wynik przebiegu,
    operacje po wdrożeniu (np. `reindex` po zmianie definicji indeksu albo formatu dokumentu) w kolejności z opisów.
