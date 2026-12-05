@@ -60,7 +60,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
     public function groupMembers(string $groupId, int $first, int $max): array
     {
         $members = [];
-        foreach ($this->json('GET', '/groups/'.rawurlencode($groupId).'/members', ['query' => ['first' => $first, 'max' => $max, 'briefRepresentation' => 'false']]) as $user) {
+        foreach ($this->json('GET', '/groups/'.rawurlencode($groupId).'/members', ['query' => ['first' => $first, 'max' => $max, 'briefRepresentation' => 'true']]) as $user) {
             $members[] = self::account($user);
         }
 
