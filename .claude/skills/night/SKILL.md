@@ -80,12 +80,22 @@ commit synchronizacji jest tylko na `develop`):
 
 ## 3. Okno serwera i warunki wdrożenia
 
-Przed pierwszą operacją na serwerze (wdrożenie albo cel `infra/k8s`) zajmij okno serwera atomowo, bez osobnego
-sprawdzenia: `(set -C; printf '%s\n' "<sesja>, <co>, do <godzina>" > ~/.shop-server-window)` (`noclobber` tworzy plik
-tylko, gdy go nie ma). Błąd znaczy, że okno ma inna sesja: zacytuj plik, napisz do niej albo ponów później i w tym czasie
-rób inną pracę. Plik, którego godzina minęła, a jego sesja nie pracuje: przenieś go `mv ~/.shop-server-window
-~/.shop-night/stale-window-<czas>` (udaje się tylko jednej sesji) i zajmij okno jak wyżej. Usuń plik po ostatniej
-operacji.
+Okno serwera to plik `~/.shop-server-window` z jedną linią `<sesja>, <co>, do <godzina>`, gdzie `<sesja>` to unikalna
+nazwa sesji (nazwa worktree). Te same zasady stosuje skill `perf`.
+
+- **Zajęcie** przed pierwszą operacją na serwerze (wdrożenie albo cel `infra/k8s`), atomowo, bez osobnego sprawdzenia:
+  `(set -C; printf '%s\n' "<sesja>, <co>, do <godzina>" > ~/.shop-server-window)` (`noclobber` tworzy plik tylko, gdy
+  go nie ma).
+- **Własne okno:** gdy zajęcie się nie uda, a plik zaczyna się od `<sesja>, `, okno już masz: pracuj dalej, a nową
+  godzinę albo zakres wpisz zwykłym `printf … > ~/.shop-server-window` (nadpisujesz tylko swój plik).
+- **Cudze okno:** zacytuj plik, napisz do tej sesji albo ponów później i w tym czasie rób inną pracę.
+- **Przeterminowane cudze okno** (godzina minęła, a jego sesja nie pracuje): usuwasz je tylko pod blokadą sprzątania
+  i tylko, gdy plik jest dalej tym samym, przeterminowanym, jednym poleceniem:
+  `(set -C; : > ~/.shop-server-window.cleanup) && { [ "$(cat ~/.shop-server-window)" = "<przeczytana treść>" ] && mv
+  ~/.shop-server-window ~/.shop-night/stale-window-$(date +%s); rm -f ~/.shop-server-window.cleanup; }`, potem zajęcie
+  jak wyżej. Aktywnego okna to nie usunie: nowego pliku nikt nie założy, dopóki stary istnieje, a sprawdzenie treści
+  i przeniesienie robi tylko posiadacz blokady sprzątania.
+- **Zwolnienie:** usuń plik po ostatniej operacji (tylko własny).
 
 `git fetch origin`. Wdrażasz, gdy drzewo `origin/main` różni się od drzewa `origin/deploy`
 (`git diff --quiet origin/deploy origin/main` kończy się kodem 1). Wstrzymaj (powód do raportu), gdy:
