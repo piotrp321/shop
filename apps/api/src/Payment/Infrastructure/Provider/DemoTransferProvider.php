@@ -19,8 +19,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * "Szybki przelew (demo)": demo-transfer of the simulator, called in the process (spec: "Port PaymentProvider
- * i adaptery"). A transaction is opened by PaymentSimulator\Sessions and cancelled by it
- * (SimulatorSessions).
+ * i adaptery"). A transaction is opened by PaymentSimulator\Sessions and cancelled by
+ * Sessions::cancel() (SimulatorSessions).
  * Its webhooks carry `X-Signature`, the hex HMAC-SHA256 of the raw body with the webhook secret, and `{eventId,
  * transactionId, merchantRef, status: PAID | REJECTED, amount, currency, paidAt (RFC 3339, with PAID)}`. An empty webhook
  * secret refuses every webhook before the signature is read.

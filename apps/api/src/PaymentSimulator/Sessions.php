@@ -40,7 +40,8 @@ final readonly class Sessions
     /**
      * Cancels a transaction under the lock of its row (see {@see DecideTransactionHandler}), so the decision of the
      * customer and the cancellation run one after the other: an open transaction is cancelled and can no longer be
-     * paid, a decided one stays as it is.
+     * paid, a decided one stays as it is. Needs the open transaction of the caller (a handler of command.bus): the lock
+     * holds until it commits.
      *
      * @return CancelResult|null null: the provider has no such transaction
      */
