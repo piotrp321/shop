@@ -30,8 +30,9 @@ transport w compose i chartcie („Infrastruktura”), zgodność kształtu wiad
 3. `events` (AMQP, JSON przez `messenger.transport.symfony_serializer`) czeka na potwierdzenie brokera
    (`confirm_timeout`), a `RoutedAmqpTransport` sprawdza, że wiadomość trafiła do kolejki (publikacja `mandatory`).
 4. Subskrybent to `#[AsMessageHandler(bus: 'event.bus')]` z `fromTransport: 'events'`. Wyjątek to subskrybenci
-   e-maili: bez `fromTransport`, obsługują kopię z `notifications` i z `events`, a jeden e-mail daje
-   `NotificationSender::sendOnce` (`EventSubscriberTransportTest`).
+   e-maili: `fromTransport: 'notifications'`, a kopii w `events` nie obsługuje nikt (`allow_no_handlers`).
+   Powtórne doręczenie nie daje drugiego e-maila dzięki `NotificationSender::sendOnce`
+   (`EventSubscriberTransportTest`).
 
 Wiadomość, która nie jest `DomainEvent`, nie przechodzi przez outbox: trasuje ją `routing` w `messenger.yaml` wprost
 na swój transport (np. paczki przebudowy indeksu `IndexDocuments` na `indexing`).

@@ -261,15 +261,16 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `payment_webhook_event`: warunkowy `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING` daje atomowe zajęcie bez
   naruszenia unikalności, które zamknęłoby `EntityManager`, i nie dotyka wersji zamówienia). Rekord Doctrine tylko
   definiuje schemat.
-- Handler (`event.bus`, bez transakcji, każdy krok zatwierdzany od razu):
+- Handler (`event.bus`, `fromTransport: 'notifications'`, bez transakcji, każdy krok zatwierdzany od razu) wysyła
+  przez `NotificationSender::sendOnce`. Najpierw odczyt zamówienia (nieznane: błąd trwały, bez zajęcia), potem:
   1. `claim(orderId, kind, now)` zajmuje wysyłkę do `now + 5 min` (lease), gdy `sent_at IS NULL` i nikt jej nie
      trzyma (`claimed_until IS NULL OR claimed_until <= now`). Wynik: `claimed`, `alreadySent`, `inProgress(until)`.
   2. `alreadySent`: nic. `inProgress`: `RecoverableMessageHandlingException` z opóźnieniem ponowienia do `until`
      + 1 s (ponawiane zawsze, bez limitu prób transportu), więc wiadomość wraca, gdy zajmujący skończy albo jego
      lease wygaśnie.
-  3. `claimed`: odczyt zamówienia, wysyłka, `markSent(orderId, kind, now)` (`sent_at`, `claimed_until` null).
-     Błąd wysyłki: `release(orderId, kind)` (`claimed_until` null) i wyjątek dalej, transport ponawia (bez zmian
-     w polityce `events`).
+  3. `claimed`: wysyłka, `markSent(orderId, kind, now)` (`sent_at`, `claimed_until` null). Błąd wysyłki:
+     `release(orderId, kind)` (`claimed_until` null) i wyjątek dalej, transport `notifications` ponawia swoją
+     strategią.
 - Skutek: dwie równoległe dostawy tego samego zdarzenia wysyłają jeden e-mail. Awaria procesu między wysyłką a
   `markSent` daje drugi e-mail po wygaśnięciu lease (co najmniej raz); limit czasu SMTP jest krótszy niż
   lease (`MAILER_DSN` z opcją `timeout` Symfony Mailer).
@@ -281,7 +282,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
     wysyłki (zwolnienie i wyjątek; ponowienie wysyła raz), wygasły lease (wysyłka), zamówienie nieznane (błąd trwały, wiadomość trafia do `failed`);
   - integracyjne adaptera na prawdziwej bazie: równoległe `claim` z kilku połączeń → dokładnie jedno `claimed`;
     `claim` po `markSent` → `alreadySent`; po `release` i po wygaśnięciu lease → `claimed`;
-  - integracyjny ponowień Messengera (`test_messaging`, transport z polityką `events`): zajęta wysyłka wraca
+  - integracyjny ponowień Messengera (`test_messaging`, transport z polityką `notifications`): zajęta wysyłka wraca
     z opóźnieniem do końca lease i po zwolnieniu kończy się jednym e-mailem; błąd SMTP ponawia i kończy się jednym
     e-mailem.
 

@@ -16,11 +16,9 @@ use Symfony\Component\Yaml\Yaml;
 /**
  * Every domain event goes to `events`, and the events with an email go to `notifications` too
  * (docs/features/async-indexing/spec.md, D14). A subscriber of the catalog, the stock or the prices names `events`,
- * so it never runs a second time for the copy in `notifications`. An email subscriber names no transport: the copy in
- * `notifications` sends the email at once whatever waits in `events`, and the copy in `events` sends it when no copy
- * reached `notifications` (an event written before the split, a retry delayed in `events`, a retry from `failed`);
- * NotificationSender::sendOnce keeps it to one email. An email subscriber whose event is not routed to
- * `notifications` would wait behind `events`.
+ * so it never runs for the copy in `notifications`; an email subscriber names `notifications`, so it never runs for the
+ * copy in `events` and an email never waits behind `events`. An email subscriber whose event is not routed to
+ * `notifications` would never run.
  */
 final class EventSubscriberTransportTest extends TestCase
 {
@@ -32,13 +30,13 @@ final class EventSubscriberTransportTest extends TestCase
         SendReturnReceived::class,
     ];
 
-    public function testTheEmailSubscribersTakeBothCopiesAndTheOthersOnlyEvents(): void
+    public function testTheEmailSubscribersTakeOnlyNotificationsAndTheOthersOnlyEvents(): void
     {
         $subscribers = self::subscribers();
 
         self::assertNotEmpty($subscribers);
         foreach ($subscribers as $class => $transport) {
-            $expected = \in_array($class, self::NOTIFICATIONS, true) ? null : 'events';
+            $expected = \in_array($class, self::NOTIFICATIONS, true) ? 'notifications' : 'events';
             self::assertSame($expected, $transport, $class);
         }
         foreach (self::NOTIFICATIONS as $class) {

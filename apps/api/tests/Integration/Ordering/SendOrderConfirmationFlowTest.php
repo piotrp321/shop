@@ -85,10 +85,10 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         self::assertSame(1, $this->eventsInQueue(), 'the copy for the catalog and stock subscribers still waits');
     }
 
-    public function testAnEventThatReachesOnlyEventsStillSendsItsEmail(): void
+    public function testTheCopyInEventsSendsNoEmail(): void
     {
-        // An event written before the split (one row of the outbox, target `events`), in a retry delay queue of
-        // `events` or retried from `failed` with `events` as its receiver reaches no `notifications` queue.
+        // The email subscribers take only the copy in `notifications`: the copy in `events` is handled by nobody,
+        // acknowledged and never failed.
         $order = $this->place();
         $this->drain('notifications');
         $this->connection()->executeStatement("DELETE FROM messenger_messages WHERE queue_name = 'outbox'");
@@ -99,21 +99,9 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
 
         $this->consume('events');
 
-        self::assertCount(1, $this->inbox->awaitMessages(1));
-        self::assertNotNull($this->confirmationSentAt($order->orderId));
-    }
-
-    public function testBothCopiesOfAnEventGiveOneEmail(): void
-    {
-        $order = $this->place();
-        $this->consumeOutboxAndNotifications();
-
-        // The copy in `events` comes later (behind a backlog) and finds the email sent.
-        $this->consume('events');
-
+        // A rejected copy would come back through the retry delay instead of being acknowledged.
         usleep(300_000);
-        self::assertCount(1, $this->inbox->awaitMessages(1));
-        self::assertNotNull($this->confirmationSentAt($order->orderId));
+        self::assertNull($this->confirmationSentAt($order->orderId));
         self::assertSame(0, $this->eventsInQueue());
         self::assertSame(0, $this->rows('failed'));
     }
