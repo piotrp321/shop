@@ -4,15 +4,22 @@ declare(strict_types=1);
 
 namespace App\DemoData\Orders;
 
+use App\Catalog\Domain\Product\VariantValues;
 use App\DemoData\Accounts\AccountGenerator;
 use App\DemoData\Accounts\GeneratedAccount;
 use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Catalog\ProductGenerator;
+use App\DemoData\Catalog\ProductSpec;
+use App\DemoData\Catalog\VariantSpec;
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Identity\StaffRoles;
 use App\DemoData\Pricing\DiscountCodePlan;
 use App\DemoData\Pricing\DiscountCodeSpec;
+use App\DemoData\Pricing\PriceGenerator;
+use App\DemoData\Pricing\PriceTimeline;
+use App\DemoData\Pricing\PromotionPlanner;
+use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\RunContext;
 use App\DemoData\Random\Prng;
 use App\Ordering\Domain\AccessToken;
@@ -56,6 +63,11 @@ use Symfony\Component\Uid\Uuid;
  *
  * The guest access token and the idempotency keys of the order and the payment are random (random_bytes), never from
  * the seed, which is public: an order cannot be read or placed again from a value computed from the seed.
+ *
+ * The catalog the lines take is computed, not read: a product is ProductGenerator::product of its index, the timeline of
+ * a variant PriceGenerator::forProduct over the promotions of the plan (PromotionPlanner), the same functions the products
+ * step writes its rows from, so the lines hold exactly what the tables hold, and the step needs no table of the catalog.
+ * A part keeps the products and the timelines it computed, until the part is done.
  */
 final class OrderGenerator
 {
@@ -105,7 +117,14 @@ final class OrderGenerator
     private array $partLimits = [];
     private float $codeChance;
     private int $anchor;
+    /** @var array<int, ProductSpec> the products the part took, by index */
+    private array $specs = [];
+    /** @var array<string, PriceTimeline> their timelines, by the id of the variant */
+    private array $timelines = [];
 
+    /**
+     * @param array<string, list<PromotionSpec>> $promotions the promotions of the plan by the id of the variant
+     */
     public function __construct(
         private readonly string $namespace,
         \DateTimeImmutable $anchor,
@@ -114,6 +133,8 @@ final class OrderGenerator
         int $staff,
         private readonly int $partSize,
         private readonly ProductGenerator $products,
+        private readonly PriceGenerator $prices,
+        private readonly array $promotions,
         PersonDictionaries $people,
         DiscountCodePlan $codes,
     ) {
@@ -161,6 +182,8 @@ final class OrderGenerator
             $context->profile->staff,
             $context->partSize,
             new ProductGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize, withContent: false),
+            new PriceGenerator($dictionaries, $context->namespace, $context->anchor, $context->profile->staff, $people),
+            PromotionPlanner::byVariant(PromotionPlanner::forRun($dictionaries, $context)->plan()),
             $people,
             new DiscountCodePlan($context->namespace, $context->anchor),
         );
@@ -176,9 +199,9 @@ final class OrderGenerator
      *
      * @return list<OrderSpec>
      *
-     * @throws \RuntimeException when the catalog lacks the products or the prices of the orders (the earlier steps did not run)
+     * @throws \RuntimeException when an order finds no product it may take
      */
-    public function part(int $part, OrderCatalog $catalog): array
+    public function part(int $part): array
     {
         $first = $part * $this->partSize;
         $last = min($first + $this->partSize, $this->orders);
@@ -186,36 +209,21 @@ final class OrderGenerator
             return [];
         }
         $prng = Prng::forPart($this->namespace, self::STREAM, $part);
-        $drafts = [];
-        $indexes = range(0, self::FALLBACK_PRODUCTS - 1);
-        for ($index = $first; $index < $last; ++$index) {
-            $draft = $this->draft($index, $prng);
-            foreach ($draft->lines as $line) {
-                array_push($indexes, ...$line->candidates);
-            }
-            $drafts[] = $draft;
-        }
-
-        $products = $catalog->products(array_values(array_unique($indexes)));
-        $chosen = [];
-        $variantIds = [];
-        foreach ($drafts as $draft) {
-            $lines = $this->chooseLines($draft, $products);
-            if ([] === $lines) {
-                throw new \RuntimeException(\sprintf('The order %d has no orderable product: run demo-data:products and demo-data:prices first.', $draft->index));
-            }
-            foreach ($lines as [, $variant]) {
-                $variantIds[$variant->id] = true;
-            }
-            $chosen[] = $lines;
-        }
-        $timelines = $catalog->timelines(array_keys($variantIds));
+        $this->specs = [];
+        $this->timelines = [];
 
         $uses = [];
         $orders = [];
-        foreach ($drafts as $position => $draft) {
-            $orders[] = $this->order($draft, $chosen[$position], $timelines, $uses);
+        for ($index = $first; $index < $last; ++$index) {
+            $draft = $this->draft($index, $prng);
+            $lines = $this->chooseLines($draft);
+            if ([] === $lines) {
+                throw new \RuntimeException(\sprintf('The order %d has no orderable product.', $draft->index));
+            }
+            $orders[] = $this->order($draft, $lines, $uses);
         }
+        $this->specs = [];
+        $this->timelines = [];
 
         return $orders;
     }
@@ -299,34 +307,22 @@ final class OrderGenerator
     }
 
     /**
-     * @param array<int, CatalogProduct> $products
-     *
-     * @return list<array{CatalogProduct, CatalogVariant, LineDraft}>
+     * @return list<array{ProductSpec, VariantSpec, LineDraft}>
      */
-    private function chooseLines(OrderDraft $draft, array $products): array
+    private function chooseLines(OrderDraft $draft): array
     {
         $lines = [];
         $taken = [];
         foreach ($draft->lines as $line) {
-            $orderable = array_values(array_filter(
-                array_map(static fn (int $index): ?CatalogProduct => $products[$index] ?? null, $line->candidates),
-                fn (?CatalogProduct $product): bool => null !== $product && $this->isOrderable($product, $draft->placedAt),
-            ));
+            $orderable = $this->orderable($line->candidates, $draft->placedAt);
             if ([] === $orderable) {
-                $orderable = array_values(array_filter(
-                    array_map(static fn (int $index): ?CatalogProduct => $products[$index] ?? null, range(0, self::FALLBACK_PRODUCTS - 1)),
-                    fn (?CatalogProduct $product): bool => null !== $product && $this->isOrderable($product, $draft->placedAt),
-                ));
-                $orderable = \array_slice($orderable, 0, 1);
+                $orderable = \array_slice($this->orderable(array_keys(array_fill(0, min(self::FALLBACK_PRODUCTS, $this->products->count()), true)), $draft->placedAt), 0, 1);
             }
             if ([] === $orderable) {
                 continue;
             }
-            $weights = array_map(static fn (CatalogProduct $product): float => OrderTraffic::departmentWeight($product->department, $draft->placedAt), $orderable);
-            $product = $orderable[self::choose($weights, $line->seasonDraw)];
-            if ([] === $product->variants) {
-                continue;
-            }
+            $weights = array_map(static fn (array $candidate): float => OrderTraffic::departmentWeight($candidate[1], $draft->placedAt), $orderable);
+            $product = $this->product($orderable[self::choose($weights, $line->seasonDraw)][0]);
             $variant = $product->variants[min(\count($product->variants) - 1, (int) floor($line->variantDraw * \count($product->variants)))];
             if (isset($taken[$variant->id])) {
                 continue;
@@ -338,9 +334,41 @@ final class OrderGenerator
         return $lines;
     }
 
-    private function isOrderable(?CatalogProduct $product, \DateTimeImmutable $at): bool
+    /**
+     * The candidates that are published before the moment, with their departments, decided by the first draws of
+     * each product only (ProductGenerator::publication).
+     *
+     * @param list<int> $indexes
+     *
+     * @return list<array{int, string}> the index and the department of each
+     */
+    private function orderable(array $indexes, \DateTimeImmutable $at): array
     {
-        return null !== $product && $product->published && null !== $product->firstPublishedAt && $product->firstPublishedAt < $at;
+        $orderable = [];
+        foreach ($indexes as $index) {
+            $publication = $this->products->publication($index);
+            if (null !== $publication['firstPublishedAt'] && $publication['firstPublishedAt'] < $at) {
+                $orderable[] = [$index, $publication['type']->department()];
+            }
+        }
+
+        return $orderable;
+    }
+
+    /**
+     * A product taken by the part, with the timelines of its variants (computed once per part).
+     */
+    private function product(int $index): ProductSpec
+    {
+        if (isset($this->specs[$index])) {
+            return $this->specs[$index];
+        }
+        $spec = $this->products->product($index);
+        foreach ($this->prices->forProduct($spec, $this->promotions) as $position => $timeline) {
+            $this->timelines[$spec->variants[$position]->id] = $timeline;
+        }
+
+        return $this->specs[$index] = $spec;
     }
 
     /**
@@ -360,18 +388,17 @@ final class OrderGenerator
     }
 
     /**
-     * @param list<array{CatalogProduct, CatalogVariant, LineDraft}> $lines
-     * @param array<string, \App\DemoData\Pricing\PriceTimeline>     $timelines
-     * @param array<string, int>                                     $uses      the usages of the codes with a limit made by the part so far
+     * @param list<array{ProductSpec, VariantSpec, LineDraft}> $lines
+     * @param array<string, int>                               $uses  the usages of the codes with a limit made by the part so far
      */
-    private function order(OrderDraft $draft, array $lines, array $timelines, array &$uses): OrderSpec
+    private function order(OrderDraft $draft, array $lines, array &$uses): OrderSpec
     {
         $at = $draft->placedAt;
         $prices = [];
         $values = [];
         foreach ($lines as [$product, $variant, $line]) {
-            $price = ($timelines[$variant->id] ?? null)?->effectiveAt($at)
-                ?? throw new \RuntimeException(\sprintf('The variant %s has no price at %s: run demo-data:prices first.', $variant->id, $at->format(\DATE_ATOM)));
+            $price = $this->timelines[$variant->id]->effectiveAt($at)
+                ?? throw new \RuntimeException(\sprintf('The variant %s has no price at %s.', $variant->id, $at->format(\DATE_ATOM)));
             $prices[] = $price;
             $values[] = $price->effective->amount() * $line->quantity;
         }
@@ -390,7 +417,7 @@ final class OrderGenerator
             $amounts = LineAmounts::of($shares[$position], $breakdown->net()->amount(), $breakdown->vat()->amount(), $breakdown->gross()->amount(), Currency::PLN);
             $promotion = null === $price->promotion ? null : PromotionCopy::of($price->promotion->id, $price->promotion->name, $price->promotion->percentOff->value(), $price->regular->amount());
             $lineSpecs[] = new OrderLineSpec(
-                $line->id, $position, $variant->id, $product->id, $product->name, $variant->label, $line->quantity,
+                $line->id, $position, $variant->id, $product->id, $product->name, VariantValues::fromList($variant->values)->label(), $line->quantity,
                 $unit->net()->amount(), $unit->vat()->amount(), $unit->gross()->amount(), $price->rate->basisPoints(), $product->taxClass,
                 $amounts->net()->amount(), $amounts->vat()->amount(), $amounts->gross()->amount(), $amounts->discount()->amount(),
                 $promotion?->promotionId(), $promotion?->name(), $promotion?->percentOff(), $promotion?->regularUnitGross()->amount(),

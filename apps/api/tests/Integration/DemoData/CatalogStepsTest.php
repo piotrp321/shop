@@ -105,17 +105,17 @@ final class CatalogStepsTest extends KernelTestCase
         self::assertSame(40, $this->int($connection->fetchOne("SELECT count(*) FROM catalog_product WHERE images = '[]'::jsonb")));
     }
 
-    public function testTheProductsGetTheSamePhotosAsWhenTheyWereAssignedByAStepAfterThem(): void
+    public function testThePhotosOfTheProductsAreTheOnesOfTheirOwnStreams(): void
     {
-        // The digest of id and images of the 2000 products of the small profile, taken from the code in which demo-data:photos
-        // assigned the photos (a second pass over the products with the same stream per part) before the assignment moved into
-        // the products step: every product keeps the same keys and alt texts, in the same order. No photos step runs here.
+        // The digest of id and images of the 2000 products of the small profile: every product draws its photos from a stream of
+        // its own (`photos`, its index), so the keys and alt texts do not depend on the part or on the processes. Update it only
+        // when the change of the values is intended. No photos step runs here.
         $this->succeeds('demo-data:categories');
         $this->succeeds('demo-data:products');
 
         $digest = $this->text($this->connection()->fetchOne("SELECT md5(string_agg(id::text || '|' || images::text, E'\\n' ORDER BY id)) FROM catalog_product"));
 
-        self::assertSame('a62ed9ab9148aa2fda833b48abe99dfe', $digest);
+        self::assertSame('1c7dbcb23b21e0bae389c6a4b0756e1c', $digest);
     }
 
     public function testThePhotosAreStoredOnceInGarageUnderTheKeysTheProductsPointAt(): void

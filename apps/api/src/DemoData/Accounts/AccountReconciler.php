@@ -110,8 +110,7 @@ final readonly class AccountReconciler
     }
 
     /**
-     * What differs between the realm and the target set, read without changing anything (the account checks of
-     * demo-data:verify): a missing group, members outside the target set, accounts of the target missing or not current.
+     * What differs between the realm and the target set, read without changing anything: a missing group, members outside the target set, accounts of the target missing or not current.
      *
      * @return list<string>
      *

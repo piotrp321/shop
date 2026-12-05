@@ -35,7 +35,7 @@
 #   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
 #   the CronJob queue-check, with its own resources (not in a pod that serves the shop). Its two commands write nothing to the
 #   data of the shop (a temporary table of the session and the record of the verification aside): bin/console demo-data:verify
-#   --only-orders --no-accounts --wait-load-orders (the stock against the reservations and the movements, the totals
+#   --only-orders --wait-load-orders (the stock against the reservations and the movements, the totals
 #   against the lines, a paid order with its reservation and a succeeded payment of its total, the line prices of every order past
 #   the range of the generator, that every order of the generator exists, after no order of the scenario is new; an order past the
 #   range of the generator, of the scenario or of a customer of the open shop, is no violation by its origin and goes through
@@ -640,7 +640,7 @@ spec:
       containers:
         - name: w13
           image: "$w13_image"
-          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --wait-load-orders=$w13_wait$w13_flag; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
+          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --wait-load-orders=$w13_wait$w13_flag; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
           env: ${w13_env:-[]}
           envFrom: ${w13_env_from:-[]}
           resources:

@@ -13,7 +13,8 @@ use Doctrine\DBAL\Connection;
 /**
  * Step 5 of the generator: the orders with their lines, their history, the payments of the paid ones and the usages of
  * the historical codes, written with COPY part by part (no aggregates, no events, no scheduled messages, no e-mails:
- * nothing is in progress, P8). The catalog and the prices are read from the tables of steps 1 and 3.
+ * nothing is in progress, P8). The products, variants and prices the lines hold are computed by the generators of the products
+ * step (OrderGenerator), so the step reads no table of the catalog; the discount codes (FK of the usages) come from the promotions step.
  *
  * Tables written: ordering_order, ordering_order_line, ordering_order_status_change, payment_payment,
  * pricing_discount_code_usage.
@@ -48,15 +49,14 @@ final readonly class OrdersLoader
      *
      * @return array{parts: int, orders: int, lines: int}
      *
-     * @throws \RuntimeException when the catalog or the prices of the orders are not in the tables
+     * @throws \RuntimeException when an order finds no product it may take
      */
     public function load(RunContext $context, int $worker, int $workers, ?\Closure $progress = null): array
     {
         $generator = OrderGenerator::forRun($this->dictionaries, $this->people, $context);
-        $catalog = new DbalOrderCatalog($this->connection, $context->namespace);
         $totals = ['parts' => 0, 'orders' => 0, 'lines' => 0];
         for ($part = $worker; $part < $generator->parts(); $part += $workers) {
-            [$orders, $lines] = $this->connection->transactional(fn (): array => $this->loadPart($generator->part($part, $catalog)));
+            [$orders, $lines] = $this->connection->transactional(fn (): array => $this->loadPart($generator->part($part)));
             ++$totals['parts'];
             $totals['orders'] += $orders;
             $totals['lines'] += $lines;
