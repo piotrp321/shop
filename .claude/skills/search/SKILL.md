@@ -55,7 +55,8 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 ## Zapytania i fasety
 
 - Listing to jedno `_msearch`: wyniki strony i grupy faset, każda grupa `size: 0` z własnym zestawem warunków
-  w `query`; `post_filter` ma tylko listing z frazą, żeby tekst był dopasowany raz. Fraza pasuje najpierw dokładnie;
+  w `query`; listing z frazą ma zamiast grup jedno wyszukiwanie faset `size: 0` z samą frazą w `query` i grupami jako
+  agregacjami `filter`, bo strona z agregacjami ocenia każde trafienie frazy. Fraza pasuje najpierw dokładnie;
   drugie `_msearch` z literówkami idzie tylko, gdy fraza nie pasuje dokładnie do żadnego produktu w kategorii (bez
   warunków wariantu, żeby liczby faset zgadzały się z `total` po wyborze; spec, „Zapytanie”). Błąd którejkolwiek części to błąd całej odpowiedzi (503 albo 500), nigdy
   częściowe fasety.
@@ -66,8 +67,8 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 - Liczba przy wartości to liczba produktów (`reverse_nested` w agregacjach `nested`), nigdy wariantów. Limity
   10 osi i 30 wartości stosuje API przy budowie odpowiedzi.
 - Okno wyników to 10 000 (`index.max_result_window`): strona za oknem jest pusta z prawdziwym `total`.
-- Każde wyszukiwanie listingu (strona, fasety, zakres cen: `request_cache: true` w nagłówku `_msearch`,
-  `ElasticsearchProductSearch::multiSearch()`) korzysta z natywnego request cache Elasticsearcha, ważnego do odświeżenia indeksu;
+- Każde wyszukiwanie listingu poza stroną (fasety, zakres cen: `request_cache: true` w nagłówku `_msearch`,
+  `ElasticsearchProductSearch::multiSearch()`; strona ma `false`, spec M6) korzysta z natywnego request cache Elasticsearcha, ważnego do odświeżenia indeksu;
   aplikacyjnego cache wyników ani materializowanych liczników nie ma. Odpowiedź listy trzyma Varnish najwyżej 60 s,
   więc przynależność do filtrów ceny i dostępności jest ewentualnie spójna (reindeksacja + TTL).
 
