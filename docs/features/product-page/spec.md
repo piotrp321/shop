@@ -335,8 +335,8 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   sesji i limiterów (`REDIS_URL`) zostaje `noeviction` i nigdy nie dostaje wpisów cache: bez `REDIS_CACHE_URL` sklep
   loguje błąd i działa bez cache, nie przechodzi na `REDIS_URL`. Redis cache wymaga własnego hasła
   `REDIS_CACHE_PASSWORD` (nie hasła Redisa sesji); bez niego sklep tak samo loguje błąd i działa bez cache.
-- Rozmiar wpisu w Redisie (JSON z HTML i RSC): strona produktu ok. 160 KB, strona 404 ok. 80 KB przy danych
-  `make seed` (`MEMORY USAGE`), więc 256 MB mieszczą ok. 1600 stron produktu albo ok. 3200 stron 404. Menu w HTML
+- Rozmiar wpisu w Redisie (JSON z HTML i RSC): strona produktu ok. 130 KB, strona 404 ok. 50 KB przy danych
+  `make seed` (`MEMORY USAGE`, Next 16.5.0), więc 256 MB mieszczą ok. 2000 stron produktu albo ok. 5000 stron 404. Menu w HTML
   i RSC strony to tylko działy (poziomy 2 i 3 wczytuje przeglądarka), więc wpis nie rośnie z drzewem kategorii.
 - **Awaria Redisa cache.** Sklep nie czeka na Redis cache przy starcie i nie kolejkuje poleceń, gdy połączenie leży
   (`disableOfflineQueue`); każde wywołanie handlera (odczyt, zapis, rewalidacja) i nawiązanie połączenia ma limit 200 ms

@@ -9,9 +9,9 @@ w `docs/vision.md` i specyfikacjach funkcji.
 
 1. Wydajność i skala (10 mln produktów, 1 mln klientów, 5 mln zamówień) są wymaganiem projektu od początku.
 2. Najpierw pomiar, potem poprawka. Poprawka ma wynik przed i po z tego samego scenariusza.
-3. Środowiskiem pomiaru jest worf.pl z pełnym profilem `server`, przy zamkniętym sklepie. Lokalny stos służy do
-   weryfikacji implementacji, sprawdzenia scenariusza i eksperymentów potwierdzających przyczynę; jego czasy nie są
-   wynikiem.
+3. Pełne wymagania W1–W20 weryfikuje się lokalnie na komputerze deweloperskim (Apple M4 Max), na stosie `perf-server`
+   z pełnym profilem `server`. Czasy są wynikiem tylko z przebiegu bez obciążenia hosta innymi stosami (sprawdzenie
+   `docker ps`, okno uzgodnione z sesjami); przebieg spod obciążenia jest porównawczy. worf.pl: zasada 7.
 4. Funkcji nie ograniczamy po to, żeby poprawić wynik pomiaru. Odpowiedź zdegradowana, odrzucona albo błędna nie jest
    sukcesem.
 5. Rzeczywista optymalizacja architektury i zapytań ma pierwszeństwo; natywne mechanizmy technologii są pożądane,
@@ -19,7 +19,10 @@ w `docs/vision.md` i specyfikacjach funkcji.
 6. Do pomiaru i diagnozy używamy natywnych mechanizmów istniejącego stosu (k6, Prometheus, Grafana, Loki, Alloy,
    Sentry, `pg_stat_statements`, Elasticsearch, RabbitMQ, Symfony Profiler, SPX, profilery Node.js). Własny scheduler,
    generator ruchu, sampler albo narzędzie dla jednego raportu nie powstaje.
-7. Obecny serwer zostaje (8 vCPU, 22,9 GiB, 193 GB). Decyzje o zasobach zapadają po pomiarach.
+7. worf.pl jest środowiskiem demonstracyjnym z budżetem najwyżej 150 zł brutto miesięcznie (dziś 8 współdzielonych
+   vCPU, 22,9 GiB, 193 GB). Jego CPU nie wystarcza do pełnych wymagań
+   (`docs/reports/perf-cpu-benchmark-2026-12-05.md`), więc nie weryfikuje się na nim W1–W20. Optymalizacje i testy PERF
+   są wstrzymane; stos i architektura zostają bez zmian.
 8. Wymagań nie obniżamy bez uzasadnienia pomiarem i zgody właściciela.
 9. Wdrożenie i każde okno pomiarowe na worf.pl wymagają zgody właściciela w rozmowie; jedna zgoda na okno (host,
    czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. W oknie nocnym (23:00–10:00) sesja wdraża i otwiera
@@ -29,7 +32,7 @@ w `docs/vision.md` i specyfikacjach funkcji.
 
 ## Proces
 
-1. Wspólny przebieg na worf.pl (`make -C infra/k8s measure`, profil obciążenia z „Scenariusz”).
+1. Wspólny przebieg na lokalnym stosie `perf-server` (`load/`, profil obciążenia z „Scenariusz”; zasada 3).
 2. Obserwacja wszystkich komponentów naraz w Grafanie z tagiem przebiegu (`testid`), plus `pg_stat_statements`
    przebiegu, slowlog Elasticsearcha w Loki i trace'y Sentry wolnych żądań.
 3. Problemy i wąskie gardła trafiają do backlogu z dowodem i wpływem.
@@ -38,7 +41,7 @@ w `docs/vision.md` i specyfikacjach funkcji.
    którego czasy są wynikiem.
 5. Poprawki: kilka niezależnych problemów o potwierdzonych przyczynach może wejść w jedną iterację, jeśli wynik
    każdej da się ocenić (osobna metryka albo ścieżka) i regresję da się przypisać.
-6. Ten sam przebieg po wdrożeniu; backlog dostaje wynik.
+6. Ten sam przebieg po zmianie; backlog dostaje wynik.
 7. Powtarzamy do spełnienia wszystkich wymagań. Ostatnia iteracja to pełny zestaw W1–W20: trzy przebiegi każdego
    profilu na jednej rewizji, wynik w `docs/vision.md` i specyfikacjach.
 
@@ -106,9 +109,9 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 
 ### Metodologia
 
-- **Środowisko obowiązujące:** worf.pl, profil `server`, w pomiarze akceptacyjnym PERF-9 (zasada 3). Pomiary lokalne
-  na pełnym profilu `server` (ta sama rewizja i dane) służą do porównań przed i po w epikach oraz do eksperymentów;
-  ich czasy nie są wynikiem serwera.
+- **Środowisko obowiązujące:** lokalny stos `perf-server` na M4 Max, profil `server`, host bez innych stosów w czasie
+  przebiegu (zasada 3). Przebiegi na obciążonym hoście służą do porównań przed i po w epikach oraz do eksperymentów.
+  Pomiary na worf.pl opisują środowisko demo, nie wymagania.
 - **Wersja indeksu:** pomiar, który czyta wyszukiwarkę, biegnie na wspólnym indeksie w wersji kodu mierzonej rewizji:
   `catalog:search-index:setup` nie zgłasza indeksu nieaktualnego, a `_meta.definition_hash` i `_meta.document_version`
   indeksu aliasu `products` są równe wartościom kodu (`ProductIndexDefinition`). Inaczej najpierw przebudowa
@@ -229,7 +232,7 @@ Kolejność według wpływu na wymagania; aktualizowana po każdym przebiegu. Do
 | B19 | panel: dashboard ok. 1 s | Symfony Profiler, 2026-12-02; składniki na `perf-server` | nie odtwarza się: SQL każde < 6 ms, liczniki ES 0–7 ms, sondy zdrowia równoległe 1–9 ms; bez zmian |
 | B20 | listing API: osobny odczyt kategorii po id obok drzewa | `pg_stat_statements`, Symfony Profiler | zrobione (#1058): istnienie kategorii z drzewa, jedno zapytanie mniej; odczyt drzewa (180 kategorii, 0,4 ms) zostaje |
 | B21 | W13 po etapie `shop` pomiaru | `infra/k8s/scripts/measure.sh` | zrobione (#1057): Job `demo-data:verify --only-orders --wait-load-orders` (zamówienia spoza zakresu generatora, np. ze scenariusza, nie są naruszeniem z powodu pochodzenia; przechodzą sprawdzenia spójności) i `failed: 0`; nie sprawdza zgodności indeksu z bazą ani podwójnych płatności |
-| B22 | `nominal` sklepu: węzeł ok. 85% CPU, oba pody `store` nasycone, strony p50 ok. 9 s; odczyty osobno do 60 it/s i checkout osobno w normie | `perf-control-run-worf-2026-12-03.md` | koszt listingu ok. 100 ms CPU (sklep ok. 40, ES ok. 50, API ok. 8); W10 na 8 vCPU wymaga ok. 50 ms; decyzja właściciela (2026-12-03): cache HTML listingów we wspólnym cache ISR w Redisie (natywnie w Next.js, W16, poprawność filtrów, izolacja danych klientów, zimne listingi bez zmian; zmierzyć trafienia i CPU) oraz niższy koszt zapytań i agregacji ES (natywnie, bez ograniczania faset i ich dokładności bez zgody); bez zwiększania zasobów VPS i bez obniżania W1–W20; podział CPU requests w ramach 8 vCPU według zużycia |
+| B22 | `nominal` sklepu: węzeł ok. 85% CPU, oba pody `store` nasycone, strony p50 ok. 9 s; odczyty osobno do 60 it/s i checkout osobno w normie | `perf-control-run-worf-2026-12-03.md` | koszt listingu ok. 100 ms CPU (sklep ok. 40, ES ok. 50, API ok. 8); W10 na 8 vCPU wymaga ok. 50 ms; decyzja właściciela (2026-12-03): cache HTML listingów we wspólnym cache ISR w Redisie (natywnie w Next.js, W16, poprawność filtrów, izolacja danych klientów, zimne listingi bez zmian; zmierzyć trafienia i CPU) oraz niższy koszt zapytań i agregacji ES (natywnie, bez ograniczania faset i ich dokładności bez zgody); bez obniżania W1–W20; podział CPU requests w ramach 8 vCPU według zużycia |
 | B23 | W13 na `server` trwa ok. 2 h i czyta ok. 365 GB z dysku (zapytanie ostatniego ruchu wariantu) | jw. | decyzja właściciela (2026-12-03): po przebiegu kontrola danych zmienionych w pomiarze przy wcześniej zweryfikowanym stanie początkowym, pełna weryfikacja na końcu; zamówienia spoza zakresu generatora (numer za zakresem profilu) przechodzą te same sprawdzenia spójności, a ich pochodzenie nie jest naruszeniem |
 
 Iteracja 1 (2026-12-02): poprawki B13–B21 i B8 w jednej iteracji, osobne PR-y do `develop`. Zgody właściciela w rozmowie:

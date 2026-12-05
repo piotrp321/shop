@@ -124,13 +124,20 @@ async function renderCheckout(
   vi.mocked(loadCart).mockResolvedValue({ status: "ok", data: view });
   vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session });
   render(<CheckoutPage {...props} />);
-  await screen.findByRole("heading", { level: 1, name: "Kasa" });
-  await act(async () => {});
+  await readFinished();
   const first = view.delivery?.options[0];
   if (chooseDelivery && first !== undefined && view.lines.length > 0 && !view.hasExcludedLines) {
     fireEvent.click(deliveryRadio(first.name));
   }
 }
+
+/**
+ * Lets the read of the page finish inside `act`, so that it renders with its effects before the test goes on. The mocked
+ * answers settle in microtasks, all before a timer. Not `findBy` of the heading „Kasa”: the page shows it while it loads
+ * too, and a read that settles during `findBy` (outside `act`) renders in a task of the React scheduler, which may come
+ * after the test reads the page.
+ */
+const readFinished = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)));
 
 const deliveryGroup = () => screen.getByRole("group", { name: "Sposób dostawy" });
 /** The radio of a delivery method; its label starts with the name of the method. */
@@ -395,8 +402,7 @@ describe("CheckoutPage content", () => {
     vi.mocked(loadCart).mockResolvedValue({ status: "ok", data: cart() });
     vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session: null });
     const { rerender } = render(<CheckoutPage providers={PROVIDERS} pendingOrderNumber={null} />);
-    await screen.findByRole("heading", { level: 1, name: "Kasa" });
-    await act(async () => {});
+    await readFinished();
     expect(field("E-mail")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
 

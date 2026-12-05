@@ -18,6 +18,8 @@ OTHERS = {
     "mailpit": {"keycloak", "smoke-tools"},
 }
 SMOKE = {"smoke-tools", "smoke-backup-tools"}
+# The pod of the image of the api that scripts/measure.sh creates (W13): a client of every service, as the pods of the chart.
+SCRIPT_API = {"perf-measure-w13"}
 CASES = ("prod", "prod-backup", "ci", "load")
 
 
@@ -59,7 +61,8 @@ class NetworkPoliciesTest(unittest.TestCase):
         # ci renders every pod of the api image: the other clients are exactly those of the table.
         api = api_pods("ci")
         for service in SERVICES:
-            self.assertEqual(OTHERS[service], clients(policies("ci")[f"{service}-clients"]) - api, service)
+            self.assertEqual(OTHERS[service], clients(policies("ci")[f"{service}-clients"]) - api - SCRIPT_API, service)
+            self.assertLessEqual(SCRIPT_API, clients(policies("ci")[f"{service}-clients"]), service)
 
     def test_the_cache_redis_takes_connections_only_from_the_store(self):
         # The ISR cache of the store (templates/redis-cache.yaml) has no client of the api image.
@@ -89,7 +92,7 @@ class NetworkPoliciesTest(unittest.TestCase):
         # A name with a typo would leave its pods without the service.
         names = set(by_logical("ci", *WORKLOADS))
         for service in SERVICES:
-            self.assertEqual(set(), clients(policies("ci")[f"{service}-clients"]) - names - SMOKE, service)
+            self.assertEqual(set(), clients(policies("ci")[f"{service}-clients"]) - names - SMOKE - SCRIPT_API, service)
 
     def test_varnish_reaches_only_the_web_endpoint_of_garage(self):
         """Varnish reads the sitemap from the web endpoint of Garage (3902) and is not a client of the S3 port or of any other service."""

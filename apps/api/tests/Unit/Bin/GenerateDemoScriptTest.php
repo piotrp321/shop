@@ -88,7 +88,9 @@ final class GenerateDemoScriptTest extends TestCase
         $photos = array_search('demo-data:photos '.$common, $all, true);
         self::assertIsInt($photos);
         self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $photos, 'The upload starts after the reset and the seed, like the other steps that need the seed.');
-        self::assertLessThan(array_search('demo-data:promotions '.$common, $all, true), $photos, 'The upload runs beside the products and needs none of them.');
+        // The upload starts in the background before the promotions, but its call can be logged after any later step: only the
+        // wait before ANALYZE bounds it (that it runs beside the other steps is the next test).
+        self::assertLessThan(array_search('demo-data:analyze', $all, true), $photos, 'The upload is awaited before ANALYZE.');
         $rebuild = array_search('ordering:read-models:rebuild --no-debug', $all, true);
         self::assertIsInt($rebuild);
         self::assertGreaterThan(array_search('demo-data:orders '.$common.' --worker=1 --workers=2', $all, true), $rebuild);

@@ -136,20 +136,13 @@ final class ListingRequestTest extends TestCase
         self::assertSame(\count($headers) - 1, $this->requestCacheHits() - $hits);
     }
 
-    public function testAPhraseListingIsOneSearchWithAnExactTotalWithoutTheRequestCache(): void
-    {
-        $http = $this->recording();
-
-        $this->search($http)->search(new ProductSearchCriteria(1, 4, phrase: EdgeCaseCatalog::PHRASE));
-
-        [$searches] = $http->multiSearches();
-        [$headers] = $http->multiSearchHeaders();
-        self::assertCount(1, $searches);
-        self::assertTrue($searches[0]['track_total_hits']);
-        self::assertFalse($headers[0]['request_cache']);
-    }
-
-    public function testAListingWithAPhraseMatchesTheTextOnce(): void
+    /**
+     * Counting the matches of a phrase on the page makes Elasticsearch score every one of them; a search of size 0
+     * only filters (spec search, "Zapytanie"). So the page of a phrase neither counts nor aggregates, and the facets,
+     * the price range and both counts (the phrase alone, the phrase with the variant conditions) are one search of
+     * size 0.
+     */
+    public function testAPhraseListingIsThePageWithoutCountingAndOneFacetSearchOfSizeZero(): void
     {
         $http = $this->recording();
 
@@ -157,9 +150,31 @@ final class ListingRequestTest extends TestCase
 
         self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
         [$searches] = $http->multiSearches();
-        self::assertCount(1, $searches);
-        self::assertSame(4, $searches[0]['size']);
-        self::assertArrayHasKey('aggs', $searches[0]);
+        [$headers] = $http->multiSearchHeaders();
+        self::assertCount(2, $searches);
+        [$page, $facets] = $searches;
+        self::assertSame([4, false], [$page['size'], $page['track_total_hits']]);
+        self::assertArrayNotHasKey('aggs', $page);
+        self::assertArrayNotHasKey('post_filter', $page);
+        self::assertSame([0, true], [$facets['size'], $facets['track_total_hits']]);
+        self::assertArrayHasKey('aggs', $facets);
+        self::assertArrayNotHasKey('post_filter', $facets);
+        self::assertSame([false, true], [$headers[0]['request_cache'], $headers[1]['request_cache']]);
+    }
+
+    /**
+     * The facets of a phrase do not depend on the page or the sort, so another page or sort of the phrase takes them
+     * from the request cache.
+     */
+    public function testAnotherPageOrSortOfAPhraseTakesTheFacetsFromTheRequestCache(): void
+    {
+        $options = [EdgeCaseCatalog::KOLOR => ['czarny']];
+        $this->search($this->recording())->search(new ProductSearchCriteria(1, 4, phrase: EdgeCaseCatalog::PHRASE, options: $options));
+        $hits = $this->requestCacheHits();
+
+        $this->search($this->recording())->search(new ProductSearchCriteria(2, 4, phrase: EdgeCaseCatalog::PHRASE, options: $options, sort: ProductSort::PriceDesc));
+
+        self::assertSame(1, $this->requestCacheHits() - $hits);
     }
 
     public function testAPhraseWithExactMatchesIsNotSearchedWithTypos(): void

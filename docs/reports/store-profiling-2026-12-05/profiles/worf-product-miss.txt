@@ -1,0 +1,158 @@
+# worf.pl product MISS (pass B, 10 req)
+CPU (non-idle) 446.2 ms, idle 5513.2 ms, samples 18065
+
+## By category (self time)
+ 40.7%    181.6 ms  Node.js core (http, streams, zlib, timers)
+ 22.8%    101.5 ms  Next.js + React runtime (RSC, SSR) [app-page runtime]
+  9.5%     42.4 ms  bundled: next (in app chunk)
+  7.3%     32.5 ms  Sentry / OpenTelemetry instrumentation
+  5.4%     24.1 ms  ISR cache handler + Redis client
+  4.5%     20.1 ms  Next.js server (router, proxy, response, cache)
+  2.9%     13.0 ms  (garbage collector)
+  2.7%     12.1 ms  (program)
+  1.8%      7.9 ms  our code (src/, app/)
+  1.0%      4.5 ms  app chunks (unmapped)
+  0.9%      3.9 ms  bundled: lucide-react (icons)
+  0.4%      1.9 ms  measurement client
+  0.2%      0.7 ms  (root)
+
+## By owner (Node core and native time charged to the nearest calling category)
+ 29.5%    131.4 ms  Next.js + React runtime (RSC, SSR) [app-page runtime]
+ 14.5%     64.8 ms  Node.js core (no app caller: sockets, timers, event loop)
+ 14.0%     62.3 ms  bundled: next (in app chunk)
+  9.5%     42.3 ms  ISR cache handler + Redis client
+  9.0%     40.2 ms  Sentry / OpenTelemetry instrumentation
+  8.6%     38.2 ms  Next.js server (router, proxy, response, cache)
+  3.4%     15.0 ms  measurement client
+  3.4%     15.0 ms  our code (src/, app/)
+  2.9%     13.0 ms  (garbage collector)
+  2.7%     12.1 ms  (program)
+  1.5%      6.7 ms  app chunks (unmapped)
+  0.9%      3.9 ms  bundled: lucide-react (icons)
+  0.3%      1.2 ms  Next.js route handler runtime
+
+## Node core self time by module
+  6.5%     29.2 ms  node:internal/deps/undici/undici
+  5.4%     23.9 ms  node:internal/stream_base_commons
+  2.9%     13.1 ms  node:internal/streams/readable
+  2.9%     12.7 ms  node:internal/process/task_queues
+  2.1%      9.3 ms  node:buffer
+  1.7%      7.4 ms  node:internal/encoding
+  1.5%      6.8 ms  node:internal/buffer
+  1.4%      6.2 ms  node:events
+  1.3%      5.9 ms  node:internal/worker/js_transferable
+  1.2%      5.1 ms  node:internal/url
+  1.1%      5.1 ms  node:internal/per_context/domexception
+  1.1%      4.8 ms  node:zlib
+  0.8%      3.5 ms  node:internal/webstreams/readablestream
+  0.8%      3.5 ms  node:internal/abort_controller
+  0.7%      3.1 ms  node:net
+
+## Top 40 self
+  4.5%     20.0 ms  set cache-handler.mjs:188
+  2.9%     13.0 ms  (garbage collector)
+  2.7%     12.1 ms  (program)
+  2.1%      9.3 ms  e next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  1.9%      8.3 ms  (anonymous) (native)  <Node.js core (http, streams, zlib, timers)>
+  1.7%      7.6 ms  writeUtf8String (native)  <Node.js core (http, streams, zlib, timers)>
+  1.7%      7.4 ms  (anonymous) next/src/server/route-modules/app-page/vendored/rsc/react-server-dom-turbopack-static.ts:3
+  1.7%      7.4 ms  ez next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  1.5%      6.9 ms  ex next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  1.5%      6.5 ms  runMicrotasks (native)  <Node.js core (http, streams, zlib, timers)>
+  1.4%      6.3 ms  parseJSONFromBytes node:internal/deps/undici/undici:4446
+  1.4%      6.2 ms  (anonymous) next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  1.4%      6.1 ms  eZ next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  1.4%      6.1 ms  writeGeneric node:internal/stream_base_commons:93
+  1.1%      5.1 ms  DOMException node:internal/per_context/domexception:72
+  1.1%      5.1 ms  e next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  1.0%      4.3 ms  nextTick node:internal/process/task_queues:113
+  1.0%      4.3 ms  structuredClone node:internal/worker/js_transferable:113
+  0.9%      4.2 ms  V next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:11
+  0.8%      3.8 ms  L next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  0.8%      3.6 ms  writeLatin1String (native)  <Node.js core (http, streams, zlib, timers)>
+  0.8%      3.6 ms  with node_modules/.pnpm/@apm-js-collab+code-transformer@0.19.0/node_modules/@apm-js-collab/code-transformer/lib/transforms.js:346
+  0.8%      3.6 ms  (anonymous) shared/src/utils/toLucideIconData.ts:13
+  0.8%      3.5 ms  ac next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  0.8%      3.4 ms  a next/dist/esm/lib/metadata/metadata-resolution-primitives.js:206
+  0.8%      3.4 ms  onStreamRead node:internal/stream_base_commons:171
+  0.7%      3.2 ms  ay next/dist/esm/lib/metadata/metadata-resolution-primitives.js:206
+  0.7%      3.0 ms  utf8Write node:internal/buffer:988
+  0.7%      2.9 ms  e @sentry/conventions/src/attributes.ts:28846
+  0.7%      2.9 ms  n.uuid4 @sentry/node/src/proxy/index.ts:147
+  0.6%      2.9 ms  (anonymous) turbopack:///[turbopack]/shared/module-cache.ts:70
+  0.6%      2.9 ms  (anonymous) node:internal/deps/undici/undici:7100
+  0.6%      2.6 ms  (anonymous) next/dist/esm/server/app-render/prospective-render-utils.js:38
+  0.6%      2.6 ms  eL next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  0.6%      2.5 ms  al next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  0.6%      2.5 ms  (anonymous) next/dist/esm/lib/metadata/metadata-resolution-primitives.js:206
+  0.6%      2.5 ms  write (native)  <Node.js core (http, streams, zlib, timers)>
+  0.5%      2.4 ms  parse (native)  <Node.js core (http, streams, zlib, timers)>
+  0.5%      2.4 ms  decodeUTF8 (native)  <Node.js core (http, streams, zlib, timers)>
+  0.5%      2.2 ms  writev (native)  <Node.js core (http, streams, zlib, timers)>
+
+## Top 60 total (inclusive), our code and named frames
+ 51.3%    228.7 ms  processTicksAndRejections node:internal/process/task_queues:72
+ 41.0%    183.0 ms  runMicrotasks (native)
+ 16.0%     71.3 ms  runInAsyncScope node:async_hooks:220
+ 14.6%     65.3 ms  runMicrotask node:internal/process/task_queues:147
+ 12.7%     56.8 ms  processImmediate node:internal/timers:525
+ 11.7%     52.1 ms  emit node:events:489
+ 11.0%     49.3 ms  run node:internal/async_local_storage/async_context_frame:58
+  9.8%     43.5 ms  aj next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  9.1%     40.7 ms  e4 next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  8.2%     36.4 ms  e2 next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  7.8%     34.8 ms  eZ next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  7.5%     33.5 ms  ah next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  7.4%     33.1 ms  ac next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  6.9%     30.6 ms  e next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  6.8%     30.3 ms  af next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  6.7%     29.7 ms  with node_modules/.pnpm/@apm-js-collab+code-transformer@0.19.0/node_modules/@apm-js-collab/code-transformer/lib/transforms.js:346
+  6.2%     27.8 ms  requestQuerySerializer ../../../../src/api/client.ts:40
+  6.2%     27.7 ms  aS next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  6.1%     27.4 ms  ap next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  5.8%     25.8 ms  au next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  5.6%     25.2 ms  trace next/dist/server/lib/trace/tracer.js:190
+  5.3%     23.5 ms  set @fortedigital/nextjs-cache-handler/dist/handlers/cache-handler.js:650
+  5.1%     22.9 ms  bounded cache-handler.mjs:39
+  5.1%     22.9 ms  set @fortedigital/nextjs-cache-handler/dist/handlers/cache-handler.js:520
+  5.1%     22.9 ms  set cache-handler.mjs:107
+  5.0%     22.2 ms  set cache-handler.mjs:188
+  4.9%     21.6 ms  ez next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:15
+  4.7%     20.9 ms  Socket._writeGeneric node:net:1293
+  4.4%     19.8 ms  trace next/src/server/route-modules/app-page/vendored/rsc/react-server-dom-turbopack-static.ts:3
+  4.4%     19.7 ms  emitReadable_ node:internal/streams/readable:851
+  4.4%     19.6 ms  AppRenderSpan next/src/server/lib/trace/constants.ts:91
+  4.4%     19.6 ms  with @sentry/conventions/src/attributes.ts:28846
+  4.3%     19.1 ms  onHttpSocketReadable node:internal/deps/undici/undici:7881
+  4.3%     19.1 ms  readMore node:internal/deps/undici/undici:7396
+  4.3%     19.1 ms  execute node:internal/deps/undici/undici:7408
+  4.3%     19.0 ms  with @opentelemetry/api/dist/api/context.cjs:45
+  4.1%     18.3 ms  al next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  4.1%     18.3 ms  Socket._write node:net:1335
+  4.1%     18.1 ms  wasm-function[20] wasm://wasm/00034eea:1
+  4.1%     18.1 ms  wasm-to-js (eval)
+  4.0%     18.0 ms  writeGeneric node:internal/stream_base_commons:93
+  4.0%     17.7 ms  t next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  4.0%     17.7 ms  e_ next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  3.9%     17.6 ms  #write @redis/client/dist/lib/client/index.js:1224
+  3.9%     17.6 ms  write @redis/client/dist/lib/client/socket.js:356
+  3.9%     17.5 ms  Writable.uncork node:internal/streams/writable:522
+  3.9%     17.2 ms  clearBuffer node:internal/streams/writable:746
+  3.9%     17.2 ms  doWrite node:internal/streams/writable:589
+  3.8%     16.8 ms  instrumentModuleGetter next/src/server/app-render/module-loading/instrument-module-getter.ts:7
+  3.7%     16.4 ms  ek next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  3.6%     16.1 ms  ReactServerDOMTurbopackStatic next/src/server/route-modules/app-page/vendored/rsc/react-server-dom-turbopack-static.ts:3
+  3.4%     15.3 ms  publish node:diagnostics_channel:169
+  3.2%     14.5 ms  R next/dist/esm/server/lib/trace/tracer.js:247
+  3.2%     14.2 ms  Readable.push node:internal/streams/readable:395
+  3.2%     14.1 ms  wasm-function[10] wasm://wasm/00034eea:1
+  3.2%     14.1 ms  onHeadersComplete node:internal/deps/undici/undici:7609
+  3.1%     13.9 ms  ex next/dist/compiled/next-server/app-page-turbo.runtime.prod.js:2
+  3.0%     13.4 ms  onHeaders node:internal/deps/undici/undici:3095
+  3.0%     13.2 ms  b next/dist/esm/lib/metadata/metadata-resolution-primitives.js:206
+  2.9%     12.9 ms  ax next/dist/esm/lib/metadata/metadata-resolution-primitives.js:206
+
+## Our code (src/, app/) total
+  1.4%      6.3 ms  Error src/catalog/VariantChoice.tsx" }:6
+  0.8%      3.4 ms  Error src/styles/outfitlatinext_606699fe.module.css:4
+  0.6%      2.9 ms  (anonymous) src/catalog/VariantChoice.tsx" }:6

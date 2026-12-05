@@ -55,7 +55,7 @@ resources:
   redisCache: { requests: { cpu: 50m, memory: 320Mi }, limits: { memory: 384Mi } }
   # 1300m, below its use: with store-checkout at 2 x 200m the deployment wave of the budget leaves no more, and the purchase path weighs
   # more than the search when the node is saturated (W12).
-  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 12Gi } }
+  elasticsearch: { requests: { cpu: 1300m, memory: 4Gi }, limits: { memory: 8Gi } }
   rabbitmq: { requests: { cpu: 100m, memory: 512Mi }, limits: { memory: 768Mi } }
   garage: { requests: { cpu: 100m, memory: 64Mi }, limits: { memory: 512Mi } }
   # 1355 MiB at its peak on the server after the import of a million accounts, 1 GiB of heap; the limit is the request.

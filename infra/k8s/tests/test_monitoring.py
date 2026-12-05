@@ -635,7 +635,9 @@ def relabel_rules(text, label):
 # keycloak and postgres; the template databases are dropped), the groups of sessions (a row of pg_stat_activity_count is a group of the
 # role, the application, the state and the wait; four roles, a few applications and states and the waits that show: an estimate, 40),
 # the nodes of Elasticsearch (one), the collectors of the garbage of the JVM, the areas of its memory, the pools and the breakers.
-# The test compares the names with the allow lists of the manifest, so a new metric is a new line here with its count.
+# The test compares the names with the allow lists of the manifest, so a new metric is a new line here with its count. The exporter of
+# Elasticsearch names the hits and the misses of a cache differently (elasticsearch_indices_query_cache_count{cache="hit"} and
+# elasticsearch_indices_query_miss_count{cache="miss"}, the same for the request cache): one series each.
 DATABASES, SESSION_GROUPS, NODES, GC_COLLECTORS, JVM_AREAS, POOLS, BREAKERS, COLORS = 3, 40, 1, 3, 2, 3, 6, 3
 POSTGRES_SERIES = {
     "up": 1, "pg_up": 1, "pg_database_size_bytes": DATABASES, "pg_long_running_transactions": 1,
@@ -654,9 +656,11 @@ ELASTICSEARCH_SERIES = {
     "elasticsearch_cluster_health_relocating_shards": 1, "elasticsearch_cluster_health_status": COLORS,
     "elasticsearch_cluster_health_unassigned_shards": 1, "elasticsearch_filesystem_data_available_bytes": NODES,
     "elasticsearch_filesystem_data_size_bytes": NODES, "elasticsearch_indices_indexing_index_time_seconds_total": NODES,
-    "elasticsearch_indices_indexing_index_total": NODES, "elasticsearch_indices_query_cache_count": 2 * NODES,
+    "elasticsearch_indices_indexing_index_total": NODES, "elasticsearch_indices_query_cache_count": NODES,
     "elasticsearch_indices_query_cache_evictions": NODES, "elasticsearch_indices_query_cache_memory_size_bytes": NODES,
+    "elasticsearch_indices_query_miss_count": NODES, "elasticsearch_indices_request_cache_count": NODES,
     "elasticsearch_indices_request_cache_evictions": NODES, "elasticsearch_indices_request_cache_memory_size_bytes": NODES,
+    "elasticsearch_indices_request_miss_count": NODES,
     "elasticsearch_indices_search_query_time_seconds": NODES, "elasticsearch_indices_search_query_total": NODES,
     "elasticsearch_indices_segments_memory_bytes": NODES, "elasticsearch_indices_store_size_bytes": NODES,
     "elasticsearch_jvm_gc_collection_seconds_count": GC_COLLECTORS * NODES, "elasticsearch_jvm_gc_collection_seconds_sum": GC_COLLECTORS * NODES,
@@ -667,7 +671,11 @@ ELASTICSEARCH_SERIES = {
 # The program of performance (docs/features/performance-program/plan.md): the two queues of RabbitMQ (events, indexing), Redis with its
 # one database, the API (one pod behind the Service; the requests by code and method: an estimate, 8 codes and 4 methods for 2 handlers)
 # and k6, whose series exist only during a run (an estimate of one run: 40 names of requests, 3 statuses, the trends as 5 stats).
+# The histogram of the API keeps only the outer handler of the server srv0, GET and POST and the codes 2xx (an estimate: 200, 201 and 204)
+# with the 12 buckets of Caddy (0.005 s to 10 s and +Inf). The store: the replicas of store and store-checkout of prod (4 + 2), each with
+# its own series (the label pod, new on each rollout), the time of the GC by its four kinds. Varnish: one pod.
 QUEUES, REDIS_DBS, CODES_METHODS_HANDLERS, K6_RUN = 2, 1, 8 * 4 * 2, 40 * 3 * 5
+API_BUCKETS, STORE_PODS, GC_KINDS = 2 * 3 * 12, 4 + 2, 4
 RABBITMQ_SERIES = {"up": 1, **{f"rabbitmq_detailed_queue_{n}": QUEUES for n in (
     "consumers", "messages_acked_total", "messages_delivered_total", "messages_ready", "messages_redelivered_total", "messages_unacked")}}
 REDIS_SERIES = {"up": 1, "redis_up": 1, "redis_blocked_clients": 1, "redis_commands_processed_total": 1, "redis_connected_clients": 1,
@@ -677,10 +685,19 @@ API_SERIES = {"up": 1, "caddy_http_request_duration_seconds_count": CODES_METHOD
               "caddy_http_request_duration_seconds_sum": CODES_METHODS_HANDLERS, "caddy_http_requests_in_flight": 2,
               "frankenphp_busy_threads": 1, "frankenphp_queue_depth": 1, "frankenphp_total_threads": 1,
               # the worker mode: one worker script (public/index.php)
-              "frankenphp_busy_workers": 1, "frankenphp_worker_queue_depth": 1, "frankenphp_worker_crashes": 1}
+              "frankenphp_busy_workers": 1, "frankenphp_worker_queue_depth": 1, "frankenphp_worker_crashes": 1,
+              "caddy_http_request_duration_seconds_bucket": API_BUCKETS}
+STORE_SERIES = {"up": STORE_PODS, "nodejs_gc_duration_seconds_total": GC_KINDS * STORE_PODS, **{n: STORE_PODS for n in (
+    "nodejs_eventloop_delay_p99_seconds", "nodejs_eventloop_delay_max_seconds", "nodejs_eventloop_utilization_ratio", "nodejs_heap_used_bytes",
+    "nodejs_heap_total_bytes", "nodejs_heap_limit_bytes", "nodejs_external_memory_bytes", "process_resident_memory_bytes")}}
+VARNISH_SERIES = {"up": 1, **{f"varnish_main_{n}": 1 for n in (
+    "cache_hits", "cache_misses", "cache_hitpasses", "cache_hitmisses", "pass", "lru_nuked", "expired", "client_requests", "object_count",
+    "backend_failed", "session_dropped", "thread_queue_length")}, "varnish_sma_s0_g_bytes": 1, "varnish_sma_s0_g_space": 1}
 RABBITMQ_LABELS = {"__name__", "job", "instance", "vhost", "queue"}
 REDIS_LABELS = {"__name__", "job", "instance", "db"}
-API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method", "worker"}
+API_LABELS = {"__name__", "job", "instance", "server", "handler", "code", "method", "worker", "le"}
+STORE_LABELS = {"__name__", "job", "pod", "kind"}
+VARNISH_LABELS = {"__name__", "job", "pod"}
 # flow, kind, step and action are the tags of load/shop.js (a fixed list of names, the step of the profile, the refused write).
 K6_LABELS = {"__name__", "testid", "scenario", "name", "method", "status", "expected_response", "reason", "profile", "flow", "kind", "step", "action"}
 # The names of the labels that the series may have, and the ones that must never be among them: the text of a query, the address of a
@@ -701,9 +718,10 @@ class ExporterConfig(unittest.TestCase):
     """The exporters of Postgres and Elasticsearch in the configuration of Alloy (docs/features/runtime-config/spec.md, D7)."""
 
     TABLES = (("shop_postgres", POSTGRES_SERIES), ("shop_elasticsearch", ELASTICSEARCH_SERIES), ("shop_rabbitmq", RABBITMQ_SERIES),
-              ("shop_redis", REDIS_SERIES), ("shop_api", API_SERIES))
+              ("shop_redis", REDIS_SERIES), ("shop_api", API_SERIES), ("shop_store", STORE_SERIES), ("shop_varnish", VARNISH_SERIES))
     LABELS = (("shop_postgres", POSTGRES_LABELS), ("shop_elasticsearch", ELASTICSEARCH_LABELS), ("shop_rabbitmq", RABBITMQ_LABELS),
-              ("shop_redis", REDIS_LABELS), ("shop_api", API_LABELS), ("k6", K6_LABELS))
+              ("shop_redis", REDIS_LABELS), ("shop_api", API_LABELS), ("shop_store", STORE_LABELS), ("shop_varnish", VARNISH_LABELS),
+              ("k6", K6_LABELS))
 
     def test_the_series_of_the_allow_lists_are_counted_and_few(self):
         for label, counted in self.TABLES:
@@ -726,6 +744,39 @@ class ExporterConfig(unittest.TestCase):
         for name, dropped in (("https://api.worf.pl/api/v1/products/kurtka-1", True), ("http://store:3000/p/x?a=1", True),
                               ("product page", False), ("GET /api/v1/products/{slug}", False), ("setup", False)):
             self.assertEqual(dropped, re.fullmatch(regex, name) is not None, name)
+
+    def test_the_histogram_of_the_api_keeps_whole_series_of_one_handler_never_merged(self):
+        """p95 and p99 of the API come from sum by (le, method) of the buckets (docs/stack.md): the buckets of one series are kept or
+        dropped together, by the server, the handler, the method and the code, and no rule takes a label of them away before the list."""
+        rules = relabel_rules(extra_config(), "shop_api")
+        mark = next(r for r in rules if r[1] == ["__name__", "server", "handler", "method", "code"])
+        drop = next(r for r in rules if r[0] == "drop" and r[1] == ["__name__", "__keepme"])
+
+        def kept(name, server, handler, method, code):
+            marked = re.fullmatch(mark[2], "@".join((name, server, handler, method, code))) is not None
+            return re.fullmatch(drop[2], "@".join((name, "1" if marked else ""))) is None
+
+        bucket = "caddy_http_request_duration_seconds_bucket"
+        for labels, wanted in (((bucket, "srv0", "vars", "GET", "200"), True), ((bucket, "srv0", "vars", "POST", "201"), True),
+                               ((bucket, "srv0", "vars", "GET", "404"), False), ((bucket, "srv0", "vars", "GET", "500"), False),
+                               ((bucket, "srv0", "php", "GET", "200"), False), ((bucket, "srv1", "vars", "GET", "200"), False),
+                               ((bucket, "srv0", "vars", "PATCH", "200"), False),
+                               (("caddy_http_request_duration_seconds_count", "srv0", "php", "PATCH", "500"), True)):
+            self.assertEqual(wanted, kept(*labels), labels)
+        # Only labelkeep (the last rule) removes labels, and it keeps le and every label the filter reads.
+        self.assertFalse([r for r in rules[:-1] if r[0] in ("labeldrop", "labelkeep", "labelmap")])
+        self.assertLessEqual({"le", "server", "handler", "method", "code"}, API_LABELS)
+
+    def test_the_store_and_varnish_are_scraped_per_pod_on_the_port_named_metrics(self):
+        text = code_of(extra_config())
+        pods = block(text, "discovery.kubernetes", "shop_metrics_pods")
+        self.assertIn('role = "pod"', pods)
+        self.assertIn('names = ["shop"]', pods)
+        self.assertIn('"app.kubernetes.io/name in (store,store-checkout,varnish)"', pods)
+        for label, job in (("shop_store", "shop/store"), ("shop_varnish", "shop/varnish")):
+            scrape = block(text, "prometheus.scrape", label)
+            self.assertIn(f'job_name        = "{job}"', scrape)
+            self.assertIn(f"forward_to      = [prometheus.relabel.{label}.receiver]", scrape)
 
     def test_only_the_named_labels_leave_and_none_is_the_text_of_a_query(self):
         for label, allowed in self.LABELS:

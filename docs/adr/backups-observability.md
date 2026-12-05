@@ -178,6 +178,15 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   i usuwane z obrazu: etapy `prod` nie zawierają żadnego pliku `.map`, więc mapy nie są publiczne. Bez sekretu wysyłka jest
   pomijana (wpis w podsumowaniu runu), a wysyłka, która się nie uda, kończy budowanie obrazu błędem. Telemetria wtyczek budowania
   jest wyłączona.
+- **Bez ciągłego profilowania eBPF (Pyroscope przez Alloy `pyroscope.ebpf`).** Eksperyment na lokalnym stosie
+  (`docs/reports/pyroscope-ebpf-experiment-2026-12-05.md`) pokazał, że nie daje nazw funkcji tam, gdzie leży koszt:
+  PHP w FrankenPHP to build ZTS, którego profiler nie obsługuje (`executor_globals not found`), Go jest nowsze niż
+  obsługiwane, a Node daje tylko część nazw ze zminifikowanego bundla. Wymaga też `hostPID`, montowania `hostPath`
+  i capabilities spoza profilu baseline, czyli wyjątku od `monitoring-no-host-access` dla obcego obrazu z dostępem do
+  pamięci każdego procesu węzła. Wolumen zmieściłby się w darmowym planie, więc koszt nie jest powodem. Profiluje się
+  na żądanie w oknie pomiarowym (SPX i Symfony Profiler w `api-profiler`, inspektor Node, lokalnie SPX w CLI), a na
+  serwerze patrzy się na metryki (p95/p99 API z kubełków Caddy, pętla zdarzeń i GC Node, Varnish) i trace'y Sentry
+  włączane na czas diagnozy.
 
 ## Konsekwencje
 
@@ -208,6 +217,9 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   poza parametrami Doctrine) mogą przejść maskowanie; ograniczają to korpus testowy, przegląd próbki po wdrożeniu i zasada
   wyłączania źródła do czasu poprawki. Przekroczenie darmowego planu Grafana Cloud odrzuca nadmiar; lista dozwolonych metryk
   i pomiar po wdrożeniu. Metryki baz nie niosą wartości z tabel ani tekstu zapytań (lista kolektorów i etykiet).
+- Bez ciągłego profilowania problem, który pojawia się na serwerze tylko czasem, widać w metrykach i logach, ale nie
+  w funkcjach: trzeba go odtworzyć w oknie pomiarowym albo lokalnie pod profilerem. Powrót do profilowania eBPF to nowa
+  decyzja, gdy profiler obsłuży PHP ZTS i bieżące Go, a wymaganie dostępu do hosta zostanie ocenione od nowa.
 - Interfejs chartu `k8s-monitoring` zmienia się między głównymi wersjami (operator od 3.x, `destinations` w 4.x), a obraz
   Alloy zależy od wersji chartu: aktualizacja to osobna zmiana (wersje i digesty archiwów chartów są w
   `infra/k8s/scripts/monitoring-render.sh`, obraz Alloy w `infra/k8s/scripts/tools.sh`).
@@ -222,7 +234,7 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
 - Klaster nie ma stałej NetworkPolicy, więc każdy pod sięga po sieci do każdej usługi każdej przestrzeni. Jedyna reguła to
   tymczasowa `shop-closed` w przestrzeni `shop`, którą zakłada `make -C infra/k8s close`, a usuwa `make -C infra/k8s open`, żeby
   zamknąć sklep (ruch przychodzący do podów tylko z podów przestrzeni i z Alloy z `monitoring` na
-  portach jego celów: 5432, 9200, 6379, 15692 i 9180; poza chartem, bez
+  portach jego celów: 5432, 9200, 6379, 15692, 9180 i 9464; poza chartem, bez
   śledzenia Argo CD; `docs/features/demo-scale/spec.md`); istnieje tylko przy zamkniętym sklepie i nie jest
   zabezpieczeniem sieci. Redis działa bez
   hasła i trzyma sesje sklepu z tokenami OIDC klientów, a Elasticsearch działa bez security (`xpack.security.enabled: false`).

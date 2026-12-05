@@ -30,6 +30,9 @@ env:
     value: {{ .Values.customerAccounts | quote }}
   # The checkout copies this header of the browser's request to the API (docs/features/hardening/spec.md, D2).
   {{- include "shop.clientIpHeaderEnv" . | nindent 2 }}
+  # The metrics of the Node.js process (event loop, GC, heap, memory) for Alloy (src/observability/process-metrics.ts).
+  - name: STORE_METRICS_PORT
+    value: "9464"
   {{- /* Sentry of the server of the store, only with a DSN (docs/features/sentry/spec.md, D3). */}}
   {{- with include "shop.sentryEnv" (dict "root" . "app" "store") }}
   {{- . | trim | nindent 2 }}
@@ -38,6 +41,8 @@ env:
 ports:
   - name: http
     containerPort: 3000
+  - name: metrics
+    containerPort: 9464
 readinessProbe:
   httpGet:
     # A static route: `/` renders the catalog from the API.

@@ -451,7 +451,7 @@ class Results(unittest.TestCase):
         self.assertIsNotNone(job)
         # The image, the environment and the wait for Postgres of the CronJob queue-check, its own resources (not a live pod).
         for line in ('image: "ghcr.io/example/api:abc"', 'env: [{"name":"APP_ENV","value":"prod"}]', 'envFrom: [{"secretRef":{"name":"shop-env"}}]',
-                     'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure",
+                     'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure-w13",
                      "bin/console demo-data:verify --demo-profile=medium --only-orders --wait-load-orders=2400 --scoped; "
                      "echo \"##VERIFY exit=$?\"; bin/console app:messaging:check; echo \"##MESSAGES exit=$?\""):
             self.assertIn(line, job)

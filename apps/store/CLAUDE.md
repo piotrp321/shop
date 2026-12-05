@@ -15,7 +15,7 @@ w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomion
 tej opcji.
 Poprawki zależności leżą w `patches/` (patch-package, `postinstall` w `npm ci`; npm nie ma własnego mechanizmu). Łatka
 jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej usunięcia, gdy poprawka weszła upstream.
-`next+16.4.6.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
+`next+16.5.0.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
 i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Nagłówki bezpieczeństwa
@@ -63,6 +63,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   `node` i startuje `node server.js` (`HOSTNAME=0.0.0.0`, `PORT=3000`). Konfigurację (`API_CATALOG_URL`,
   `API_INTERNAL_URL`, `STORE_URL`, `REDIS_URL`, `KEYCLOAK_*`, sekrety) czyta ze zmiennych środowiska przy starcie, nic
   nie jest wbudowane w obraz.
+- Sklep nie kompresuje odpowiedzi (`compress: false`): robi to Cloudflare (`docs/adr/k3s-argo-cd.md`). Bez Cloudflare
+  przed sklepem kompresję trzeba włączyć z powrotem po stronie serwera.
 - Build nie woła API. Strony prerenderowane w buildzie bez menu i komunikat o drzewie kategorii w logu buildu: skill
   `store-caching`.
 
@@ -110,7 +112,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Domyślnie Server Components. Client Component tylko tam, gdzie potrzebna jest interakcja.
 - Jedno wejście to jedno żądanie na endpoint: `generateMetadata` i strona czytają dane przez loadery owinięte
   w `React.cache`. Loadery, klucze cache i test liczby żądań: skill `store-caching`.
-- HTML katalogu nie zależy od sesji. To, co zależy od zalogowania, ładuje Client Component przez `/auth/session`.
+- HTML katalogu nie zależy od sesji. To, co zależy od zalogowania, ładuje Client Component w przeglądarce: nagłówek
+  jednym żądaniem `/api/cart/summary` (liczba sztuk i sesja konta; po jego błędzie innym niż 401 albo
+  odpowiedzi bez `session` konto osobno z `/auth/session`, żeby awaria koszyka albo odczytu konta nie zabierała
+  logowania ani licznika), kasa przez `/auth/session`. Nowa rzecz nagłówka
+  zależna od sesji dochodzi do tej odpowiedzi, nie do osobnego żądania na każdej stronie.
 
 ## Listing `/`, `/c/[...path]` i `/szukaj`
 

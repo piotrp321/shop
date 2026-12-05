@@ -50,7 +50,7 @@ Szczegóły i ograniczenia są w raporcie eksperymentów.
 
 | Założenie | Stan |
 |---|---|
-| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Next 16.4.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2`; obraz API ma teraz FrankenPHP 1.14.1, którego informacje o wydaniu nie zmieniają `max_wait_time` ani wątków |
+| zachowanie Varnisha, FrankenPHP, Next i Elasticsearcha z eksperymentów 1–8 | ważne: wersje (Varnish 9.1.0, FrankenPHP 1.13.6, Elasticsearch 9.4.0) i VCL bez zmian od `7fd4d9d2`; obraz API ma teraz FrankenPHP 1.14.1, którego informacje o wydaniu nie zmieniają `max_wait_time` ani wątków; sklep ma Next 16.5.0, na którym eksperyment 5 powtórzono (2026-12-05: wyjątek renderu strony produktu 500, nieznany slug 404) |
 | `statement_timeout` 5 s | nieaktualne: 3 s dla `http` i 90 s dla `http_long` (PERF-1) |
 | 22–33% zimnych listingów to 503 (linia bazowa 2026-11-26) | nieaktualne po modelu R z PERF-2B (lokalnie 40/s bez błędów); 503 przy przeciążeniu pochodzi z bezpiecznika pamięci (E1) |
 | przeciążenie Elasticsearcha wyczerpuje wątki PHP | nieaktualne dla przeciążenia (szybkie 429); prawdziwe dla zawieszonej wyszukiwarki (E2) |
@@ -79,7 +79,7 @@ Eksperymenty w kontenerach obrazów z repo, 2026-11-28; wersje bez zmian.
    - Ogranicza tylko czekanie na wątek. Po przekroczeniu odpowiada 503 `text/plain`, bez wpisu w logu.
    - `handle_errors` Caddy go nie przechwytuje.
    - Dotyczy każdej trasy.
-5. **Next.js 16.4.6, status strony.** Strona ustawia tylko 404, 403 i 401 (oraz przekierowanie). Wyjątek renderu daje
+5. **Next.js 16.4.6 i 16.5.0, status strony.** Strona ustawia tylko 404, 403 i 401 (oraz przekierowanie). Wyjątek renderu daje
    500.
 6. **FrankenPHP, rozłączony klient.**
    - Klient rozłączony w trakcie wykonania nie przerywa PHP.
@@ -260,8 +260,8 @@ płatności demo.
     `store` do 2 Gi, a R6 dodaje 512 Mi.
   - PR 3 dopisuje `store-checkout` do profilu `prod` i do tego testu. K2 potwierdza zużycie na k3d.
 - **CPU.** `store` ma w `prod` dwie repliki po 500m (renderowanie katalogu, ok. 0,75–0,9 rdzenia na replikę pod ruchem
-  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i trzy żądania każdej strony
-  (`/api/site`, `/auth/session`, `/api/cart/summary`), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Na worf.pl jedna replika
+  mieszanym), `store-checkout` dwie repliki po 200m: oddaje kasę, statyczne paczki i żądania każdej strony
+  (`/api/site`, który przeglądarka trzyma 5 minut, i `/api/cart/summary` z sesją konta), ok. 0,4–0,65 rdzenia pod ruchem mieszanym. Na worf.pl jedna replika
   z wagą 200m przy nasyconym węźle przestawała odpowiadać sondzie gotowości na 100 s i wypadała z Service na połowę
   przebiegu (`docs/reports/perf-shop-worf-2026-12-05.md`); pętla zdarzeń jednej repliki nie obsłuży ruchu BFF całego
   sklepu na wolniejszych rdzeniach serwera, a dwie repliki podwajają jej wagę; Elasticsearch ma 1300m, poniżej zużycia, żeby fala wdrożenia mieściła się w budżecie węzła. Requesty CPU są wagami

@@ -53,11 +53,12 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   `/p/<slug>` 35%, wyszukiwarka `/szukaj?q=…` 25% (połowa z jednym filtrem: opcja z facetów, przedział ceny, dostępne,
   sortowanie albo druga strona), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
   dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/c/…`,
-  `/p/…`, `/szukaj`) iteracja wykonuje trzy żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
-  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`), `/auth/session` (`AccountMenu`) i `/api/cart/summary` (`CartBadge`).
-  Mają tag `kind=page` i `flow=page_site|page_session|page_cart_summary`, więc `kind=read` i przepływy stron zostają
+  `/p/…`, `/szukaj`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
+  bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`CartBadge`). Iteracja to
+  nowa przeglądarka z jedną stroną, więc wysyła też `/api/site`, który przeglądarka trzyma 5 minut dla kolejnych stron.
+  Mają tag `kind=page` i `flow=page_site|page_cart_summary`, więc `kind=read` i przepływy stron zostają
   takie, jak były, a te żądania da się oddzielić w wynikach. Menu `/api/menu` sklep czyta dopiero po otwarciu działu, więc go
-  tu nie ma. Trzy żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
+  tu nie ma. Oba żądania idą równolegle jednym `http.batch()`. Mają te same tagi `step` i `scenario` co strona, więc wchodzą do
   kryterium nasycenia (progi kroków w `saturate.js`) i do raportów kroków i scenariuszy; odróżnia je tylko `kind=page`
   i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
   to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
@@ -335,5 +336,5 @@ make load-panel PANEL_MODE=p4 SHOP_URLS_FILE=<plik>   # P4: 3 przebiegi bez pane
   z jedną dostępną jednostką, której publiczne API nie podaje, więc `setup()` czyta jednostki z listy zapasów administratora (`/api/v1/admin/stock?productId=`) i zmienia ilość tylko dla wariantów
   z co najmniej 2 jednostkami.
 - **Ograniczenia:** czasy zależą od trybu API (pomiar na `APP_ENV=prod`, w trybie `dev` dochodzi ok. 0,4 s na żądanie), od pamięci
-  Postgresa i od obciążenia maszyny; lokalny pomiar jest porównaniem przed i po, nie wynikiem serwera. Pomiar na worf.pl wymaga
+  Postgresa i od obciążenia maszyny; pomiar na obciążonym hoście jest porównaniem przed i po (wymagania: `docs/features/performance-program/plan.md`, zasada 3). Pomiar na worf.pl wymaga
   zgody właściciela i tylko żądań GET (mieszanka panelu jest tylko do odczytu; sklep w P4 zakłada koszyki, więc to zapisy).

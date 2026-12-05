@@ -29,10 +29,11 @@ Wybierz najniższy, który rozstrzyga założenie.
    (np. `generate_series`) są uzasadnione, gdy generator nie ma potrzebnego rozmiaru albo rozkładu wartości: napisz
    wtedy, czego mu brakuje, odwzoruj szerokość wiersza i rozkłady, a wynik potwierdź na danych generatora w
    największym dostępnym profilu.
-3. **Pomiar całej ścieżki** na worf.pl (profil `server`) pętlą programu PERF: `docs/features/performance-program/plan.md`,
-   „Proces” i „Scenariusz”. Potrzebny, gdy wynik zależy od współdziałania warstw (cache, Varnish, pule, kolejki) albo
-   gdy trzeba potwierdzić budżet. Klaster k3d (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty,
-   ale nie jest wynikiem serwera.
+3. **Pomiar całej ścieżki** na lokalnym stosie `perf-server` (M4 Max, profil `server`, host bez innych stosów) pętlą
+   programu PERF: `docs/features/performance-program/plan.md`, „Zasady” 3 i 7, „Proces” i „Scenariusz”. Potrzebny,
+   gdy wynik zależy od współdziałania warstw (cache, Varnish, pule, kolejki) albo gdy trzeba potwierdzić budżet.
+   worf.pl to środowisko demo o słabszym CPU: pomiar na nim nie weryfikuje W1–W20. Klaster k3d
+   (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty.
 
 ## Dane w skali
 
@@ -68,7 +69,7 @@ Wybierz najniższy, który rozstrzyga założenie.
 
 ## Diagnostyka
 
-Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Cele klastra potrzebują
+Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej ścieżki. Pokrycie warstw i braki: `docs/stack.md`. Cele klastra potrzebują
 `KUBE_DIR` (`make -C infra/k8s kubeconfig`), opis przy celach.
 
 | Pytanie | Lokalnie | worf.pl |
@@ -76,11 +77,37 @@ Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej �
 | Które zapytania SQL kosztują najwięcej | `make pg-top` (`RESET=1` przed przebiegiem) | `make -C infra/k8s pg-top` |
 | Gdzie czas jednego żądania PHP (SQL, zdarzenia, serializer, cache) | `?_profile=1` i `/_profiler` w `APP_ENV=dev` | `make -C infra/k8s profiler ON=1`, `profiler-forward`, `ON=0` |
 | Gdzie CPU w PHP (funkcje, flame graph) | SPX w obrazie `dev` | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
+| Gdzie czas i CPU komendy konsoli albo workera Messengera | SPX w CLI obrazu `dev` (niżej) | brak celu; tylko lokalnie |
 | Gdzie CPU i pamięć w Node sklepu | `node --cpu-prof` / `--heap-prof` w kontenerze sklepu | `make -C infra/k8s node-inspect APP=store` i chrome://inspect |
 | Wolne zapytania Elasticsearcha | Profile API (`"profile": true`) | `make -C infra/k8s search-slowlog ON=1`, wpisy w Loki, `ON=0` na koniec okna |
-| Wątki API, kolejka żądań, kolejki RabbitMQ, Redis, PG, ES, k6 | `curl` na porcie 9180 API i 15692 RabbitMQ w sieci stosu | Grafana Cloud (metryki Alloy, `argocd/apps/monitoring.yaml`) |
+| Wątki API, kolejka żądań, p95/p99 API, kolejki RabbitMQ, Redis, PG, ES, k6 | `curl` na porcie 9180 API i 15692 RabbitMQ w sieci stosu | Grafana Cloud (metryki Alloy, `argocd/apps/monitoring.yaml`) |
+| Pętla zdarzeń, GC i pamięć Node sklepu; trafienia, chybienia i wyrzucenia Varnisha | `curl` na porcie 9464 kontenera `store` (Varnish: tylko w klastrze) | Grafana Cloud (`job` `shop/store`, `shop/varnish`) |
 | Błędy i ślady rozproszone | lokalny Sentry nie istnieje: logi | Sentry (bez płatnego Profiling) |
 
+- p95 i p99 API po stronie serwera: `histogram_quantile(0.95, sum by (le, method) (rate(caddy_http_request_duration_seconds_bucket[5m])))`.
+  Kubełki są tylko dla zewnętrznego handlera `srv0`, GET i POST z kodem 2xx; błędy i inne metody mają tylko sumę i liczbę.
+  Kubełki Caddy kończą się na 10 s, więc percentyl powyżej tej granicy to tylko „ponad 10 s”.
+- Każdy przebieg obciążeniowy (pętla PERF, `load`, `measure`) zapisuje obok wyniku k6 metryki serwera z tego samego
+  okna, a raport je podaje; bez nich wynik k6 nie mówi, która warstwa kosztuje:
+  - **p95/p99 API po stronie serwera** wobec p95/p99 k6: duża różnica to kolejka przed API (Varnish, ingress, sieć
+    generatora), nie PHP. Lokalnie nie ma Prometheusa: zrzut `curl` z portu 9180 API przed i po przebiegu, percentyl
+    z różnicy kubełków (liczniki).
+  - **Pętla zdarzeń, GC i sterta Node sklepu** (`nodejs_eventloop_*`, `nodejs_gc_duration_seconds_total`,
+    `nodejs_heap_used_bytes`): wykorzystanie bliskie 1 albo opóźnienie p99 rzędu dziesiątek ms przy wolnym API to
+    sklep nasycony CPU; rosnąca sterta w biegu długim (W14) to wyciek. Okno opóźnienia i wykorzystania to czas od
+    poprzedniego odczytu: lokalnie `curl` portu 9464 każdej repliki tuż przed i tuż po przebiegu daje wartość całego
+    przebiegu; w klastrze odczytuje Alloy co minutę, więc nie czytaj portu ręcznie.
+  - **Varnish:** współczynnik trafień `hits / (hits + misses)` i `lru_nuked` z różnicy liczników; lokalnie
+    `docker compose exec varnish varnishstat -1` przed i po. Spadek trafień albo wyrzucenia pod obciążeniem zmieniają
+    ścieżkę z ciepłej na zimną i unieważniają porównanie z linią bazową.
+  - Na serwerze te same serie w Grafana Cloud (`job` `shop/api`, `shop/store`, `shop/varnish`) dla przedziału przebiegu;
+    zapytanie o p95 zakresem `rate` nie dłuższym niż przebieg.
+- Komenda albo worker w SPX: `docker compose exec -e SPX_ENABLED=1 -e SPX_REPORT=full api php bin/console <komenda>`;
+  raport jest w interfejsie SPX tego samego kontenera (`/?SPX_KEY=dev&SPX_UI_URI=/`), `SPX_REPORT=flat` drukuje profil płaski
+  na stderr. Worker profiluje się ograniczonym `messenger:consume <transport> --limit=<n> --time-limit=<s>` w kontenerze
+  `api`; najpierw zatrzymaj kontener workera tego transportu, inaczej wiadomości trafią do niego. SPX profiluje cały
+  proces, więc start kernela wchodzi do wyniku (w `dev` kilka sekund ładowania klas): porównuj funkcje handlera, nie czas
+  całości. `bin/console --profile -vvv <komenda>` podaje tylko czas i pamięć całej komendy.
 - Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` nie dostaje
   ruchu sklepu, ale pisze do tych samych baz; odpowiada tylko z poda (port-forward, poza `/health`), a `measure`
   odmawia, gdy ma replikę. Profile zawierają tokeny i dane osobowe z odpowiedzi (środowisko procesu z sekretami jest

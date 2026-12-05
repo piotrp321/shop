@@ -2,12 +2,11 @@
 import { cleanup, render, screen } from "@testing-library/react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadAccountSession, loadSiteSwitches } from "@/api/client";
+import { loadSiteSwitches } from "@/api/client";
 import RootLayout from "./layout";
 
 vi.mock("@/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/api/client")>()),
-  loadAccountSession: vi.fn(),
   loadSiteSwitches: vi.fn(),
 }));
 vi.mock("next/navigation", () => ({
@@ -27,10 +26,13 @@ class SilentResizeObserver {
   disconnect = vi.fn();
 }
 
+// The summary of the cart, with the session of the account: the one request of the header.
+const browserFetch = vi.fn<(url: string) => Promise<Response>>();
+
 beforeEach(() => {
   vi.stubGlobal("ResizeObserver", SilentResizeObserver);
-  vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session: null });
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ count: 0, itemCount: 0, notice: null })));
+  browserFetch.mockImplementation(async () => Response.json({ itemCount: 0, notice: null, session: null }));
+  vi.stubGlobal("fetch", browserFetch);
 });
 
 afterEach(() => {
@@ -51,7 +53,7 @@ describe("the root layout and the site switches", () => {
     expect(bar.className).toContain("bottom-0");
     // Under the dialogs of the store (`z-50`).
     expect(bar.className).toContain("z-40");
-    await vi.waitFor(() => expect(loadAccountSession).toHaveBeenCalled());
+    await vi.waitFor(() => expect(browserFetch).toHaveBeenCalled());
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
     expect(loadSiteSwitches).toHaveBeenCalledTimes(1);
@@ -63,6 +65,8 @@ describe("the root layout and the site switches", () => {
 
     expect(await screen.findByRole("link", { name: "Zaloguj się" })).toBeTruthy();
     expect(screen.queryByText(NOTICE)).toBeNull();
+    // The account box and the counter of the cart share one request of the page.
+    expect(browserFetch.mock.calls.map(([url]) => url)).toEqual(["/api/cart/summary"]);
   });
 
   it("does not read the switches on the server: the HTML is the same whatever the variables are", async () => {

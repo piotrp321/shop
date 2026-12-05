@@ -455,9 +455,6 @@ zmiana decyzji to edycja, porzucenie to usunięcie. Do opisania:
 - Transactional outbox dla zdarzeń domenowych.
 - Elasticsearch wyłącznie jako model odczytu, z polską analizą tekstu przez wtyczkę `analysis-stempel` (własny obraz
   zamiast gotowego z rejestru).
-- ISR z rewalidacją na żądanie dla stron produktów zamiast SSR przy każdym żądaniu; lista `/`
-  i wyszukiwarka mają HTML w cache ISR najwyżej 6 s bez tagów produktów, nad odczytami przez Varnisha (adres kategorii
-  i filtry w URL).
 - Varnish z tagami (xkey) tylko przed publicznymi odczytami API; trzy warstwy cache i ich unieważnianie.
 - Model mieszany: optimistic locking i klucze idempotencji dla edycji z widoku i operacji powtarzanych przez klienta,
   krótka blokada wiersza (`SELECT … FOR UPDATE`) z decyzją w agregacie dla atomowych operacji na stanie magazynowym,

@@ -12,8 +12,9 @@ use App\Catalog\Domain\Product\ProductStatus;
  * The searches of a listing in Elasticsearch (spec search, M1, M2, "Zapytanie", "Fasety"): the page of results with
  * every condition in its query, and the facets grouped by their conditions on a variant, each group one search of size
  * 0 with the conditions in its query ({@see FacetGroup}); a listing without options takes its price range from two
- * searches of one product. A listing with a phrase is one search, so the text is matched once: the conditions of the
- * results in `post_filter`, every group a `filter` aggregation.
+ * searches of one product. A listing with a phrase has one search of the facets, of size 0: its query is the phrase
+ * alone, and every group, the price range and the total with the conditions of the page are its `filter`
+ * aggregations, so the text is matched by two searches and only the page scores the matches.
  *
  * The conditions on a variant are queries on the fields of the product (M1): a variant has at most two options and no
  * two variants of a product have the same ones, so "a variant with these options" is a token of the product, and only
@@ -31,10 +32,11 @@ final readonly class ProductSearchQuery
     public const int MAX_AXES = 10;
     public const int MAX_VALUES_PER_AXIS = 30;
     /**
-     * The aggregation of a listing with a phrase and variant conditions that counts the products the phrase matches
-     * without them (in the category); without variant conditions that is the total.
+     * The aggregation of the search of the facets of a listing with a phrase and variant conditions that counts the
+     * products with the conditions of the page: the total. The hits of that search count the products the phrase
+     * matches without them (in the category), which is the total without variant conditions.
      */
-    public const string MATCHED = 'matched';
+    public const string TOTAL = 'total';
     /** The size of a terms aggregation over the tokens: on one shard every bucket when there are at most this many. */
     public const int TERMS_SIZE = 10_000;
 
@@ -65,9 +67,10 @@ final readonly class ProductSearchQuery
     }
 
     /**
-     * Whether the listing is one search (with a phrase): the groups are aggregations of it, named by {@see groupName()}.
+     * Whether the facets are one search after the page (with a phrase): the groups are aggregations of it, named by
+     * {@see groupName()}.
      */
-    public function isOneSearch(): bool
+    public function facetsInOneSearch(): bool
     {
         return null !== $this->criteria->phrase;
     }
@@ -79,7 +82,8 @@ final readonly class ProductSearchQuery
 
     /**
      * The searches of the first multi search: the page, then a search per group, then (without options) the lowest and
-     * the highest price; with a phrase one search with all of them as aggregations ("prices" for the price range).
+     * the highest price; with a phrase the page and one search with all of them as aggregations ("prices" for the
+     * price range).
      *
      * @return list<array<string, mixed>>
      */
@@ -98,12 +102,12 @@ final readonly class ProductSearchQuery
     {
         $options = self::options($this->criteria);
         $all = $this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced());
-        // Without a phrase the page does not count: the exact total makes Elasticsearch visit and sort every match,
-        // while the group with the conditions of the page counts them at no cost in its search of size 0. With a
-        // phrase the aggregations of the one search visit every match anyway.
+        // The page does not count: the exact total makes Elasticsearch visit, score and sort every match, while a
+        // search of size 0 counts them without scoring (the group with the conditions of the page, or the search of
+        // the facets of a phrase).
         $page = [
             'sort' => self::sort($this->criteria->sort()),
-            'track_total_hits' => $this->isOneSearch(),
+            'track_total_hits' => false,
             'from' => $from,
             'size' => $size,
         ];
@@ -112,7 +116,8 @@ final readonly class ProductSearchQuery
         // push out the facets, which every page and sort of the listing shares.
         $pageHeader = ['request_cache' => false];
 
-        if ($this->isOneSearch()) {
+        $searches = [[$pageHeader, ['query' => $this->query($all), ...$page]]];
+        if ($this->facetsInOneSearch()) {
             $aggregations = [];
             foreach ($this->groups as $index => $group) {
                 $aggregations[self::groupName($index)] = ['filter' => self::filterOf($this->groupFilters($group)), ...self::aggs($this->firstAggregations($group))];
@@ -124,19 +129,13 @@ final readonly class ProductSearchQuery
                 ];
             }
             if ([] !== $all) {
-                // The total counts after the post filter; the products of the phrase (and the category) before it.
-                $aggregations[self::MATCHED] = ['filter' => ['match_all' => (object) []]];
+                $aggregations[self::TOTAL] = ['filter' => self::filterOf($all)];
             }
-            // No "aggs" without any: three axes or more leave no group and no price range to count.
-            $search = ['query' => $this->query([]), ...$page, ...self::aggs($aggregations)];
-            if ([] !== $all) {
-                $search['post_filter'] = ['bool' => ['filter' => $all]];
-            }
+            $searches[] = [[], ['query' => $this->query([]), 'size' => 0, 'track_total_hits' => true, ...self::aggs($aggregations)]];
 
-            return [[$pageHeader, $search]];
+            return $searches;
         }
 
-        $searches = [[$pageHeader, ['query' => $this->query($all), ...$page]]];
         foreach ($this->groups as $group) {
             $searches[] = [[], $this->groupSearch($group, $this->firstAggregations($group))];
         }
@@ -162,7 +161,7 @@ final readonly class ProductSearchQuery
      *
      * @param list<int> $groups the positions in {@see $groups}
      *
-     * @return list<array<string, mixed>> a search per group, or one search with a phrase
+     * @return list<array<string, mixed>> a search per group, or one search of the facets with a phrase
      */
     public function axesSearches(array $groups): array
     {
@@ -174,7 +173,7 @@ final readonly class ProductSearchQuery
      *
      * @param array<int, list<string>> $axes the axes of each group, by its position in {@see $groups}
      *
-     * @return list<array<string, mixed>> a search per group, or one search with a phrase
+     * @return list<array<string, mixed>> a search per group, or one search of the facets with a phrase
      */
     public function valuesSearches(array $axes): array
     {
@@ -427,7 +426,7 @@ final readonly class ProductSearchQuery
      */
     private function overflowSearches(array $parts): array
     {
-        if ($this->isOneSearch()) {
+        if ($this->facetsInOneSearch()) {
             $aggregations = [];
             foreach ($parts as [$index, $groupAggregations]) {
                 $aggregations[self::groupName($index)] = ['filter' => self::filterOf($this->groupFilters($this->groups[$index])), 'aggs' => $groupAggregations];
