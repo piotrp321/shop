@@ -36,10 +36,10 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | Czas jednego żądania rozbity na SQL, zdarzenia, serializer, cache, bezpieczeństwo | Symfony Profiler (`?_profile=1`, `/_profiler`): lokalnie `APP_ENV=dev`, na serwerze `api-profiler` (`profiler ON=1`, `profiler-forward`) | ✅ |
 | CPU i pamięć na poziomie funkcji, flame graph | SPX: obraz `dev` lokalnie, `api-profiler` na serwerze | ✅ |
 | Przepustowość i kolejka FrankenPHP (zajęte wątki, kolejka workera, żądania w toku, crashe) | metryki Caddy/FrankenPHP z portu 9180 w Grafana Cloud | ✅ |
-| Rozkład czasów odpowiedzi API po stronie serwera (p95, p99) | metryki Caddy mają tylko sumę i liczbę, bez kubełków histogramu; percentyle daje dziś tylko k6 po stronie klienta | ⚠️ |
+| Rozkład czasów odpowiedzi API po stronie serwera (p95, p99) | kubełki histogramu Caddy w Grafana Cloud dla odpowiedzi 2xx na GET i POST (zapytanie: skill `perf`, „Diagnostyka”); błędy i inne metody tylko suma i liczba | ✅ |
 | Czas żądań w produkcji, próbkowany, z podziałem na spany (SQL, HTTP, ES) | Sentry Performance: wyłączone (`tracesSampleRate: 0`), włączane na diagnozę | ⚠️ |
-| Ciągłe profilowanie CPU w produkcji (bez ręcznego włączania) | np. Sentry Profiling (płatne), Grafana Pyroscope, Blackfire, Tideways | ❌ |
-| Komendy konsoli i workery Messengera | SPX działa też w CLI obrazu `dev` (zmienna `SPX_ENABLED=1`), `bin/console --profile` zapisuje profil komendy w Symfony Profilerze; żadne nie jest opisane ani użyte w procesie | ⚠️ |
+| Ciągłe profilowanie CPU w produkcji (bez ręcznego włączania) | brak; Alloy `pyroscope.ebpf` sprawdzony lokalnie i odrzucony: bez nazw PHP (FrankenPHP to PHP ZTS) i Go, wymaga `hostPID` i capabilities w przestrzeni `monitoring` (`docs/reports/pyroscope-ebpf-experiment-2026-12-05.md`) | ❌ |
+| Komendy konsoli i workery Messengera | SPX w CLI obrazu `dev` (`SPX_ENABLED=1`, worker przez ograniczone `messenger:consume`), `bin/console --profile -vvv` dla czasu i pamięci całej komendy; tylko lokalnie (skill `perf`, „Diagnostyka”) | ✅ |
 | Czas obsługi wiadomości przez handler, przepustowość workera | brak metryk per handler; widać tylko długość kolejek RabbitMQ i transportu Doctrine | ❌ |
 
 ### Baza (PostgreSQL)
@@ -83,9 +83,10 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 | CPU i sterta procesu Node | `node --cpu-prof` / `--heap-prof` lokalnie, `make -C infra/k8s node-inspect APP=store` i chrome://inspect na serwerze | ✅ |
 | Trafienia cache ISR i Varnisha w pomiarze | nagłówki cache w raporcie `baseline.py` (wiersze `cache=hit|miss`) | ✅ |
 | Wydajność stron w laboratorium (LCP, TBT, CLS) | Lighthouse CI w `e2e/lighthouse` | ✅ |
-| Metryki procesu Node w produkcji (pętla zdarzeń, sterta, GC) i czasy renderu tras | brak scrape'u sklepu w Alloy; tylko pamięć i CPU kontenera z cAdvisora | ❌ |
+| Metryki procesu Node w produkcji (opóźnienie i wykorzystanie pętli zdarzeń, czas GC, sterta, pamięć) | wbudowane API Node (`src/observability/process-metrics.ts`) na porcie 9464 każdej repliki `store` i `store-checkout`, Alloy w Grafana Cloud (`job` `shop/store`) | ✅ |
+| Czasy renderu tras | brak metryki na trasę; tylko trace'y Sentry na żądanie | ❌ |
 | Trace'y renderu i żądań do API | Sentry (`@sentry/nextjs`), wyłączone jak w API | ⚠️ |
-| Web Vitals od prawdziwych użytkowników (RUM) | `useReportWebVitals` albo Sentry Browser: nie zbieramy | ❌ |
+| Web Vitals od prawdziwych użytkowników (RUM) | nie zbieramy; zgłoszenie [#1191](https://github.com/piotrp321/shop/issues/1191) | ❌ |
 | Rozmiar bundla JS na trasę | analizator bundla Next (wbudowany albo `@next/bundle-analyzer`): nieużywany | ❌ |
 | Render komponentów React | React DevTools Profiler: narzędzie przeglądarki, bez konfiguracji w repo | ⚠️ |
 
@@ -102,7 +103,7 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 
 | Co | Narzędzie | Stan |
 |---|---|---|
-| Varnish: trafienia, chybienia, wyrzucenia, obiekty | `varnishstat` i `varnishlog` natywnie w kontenerze; brak metryk w Grafana Cloud | ⚠️ |
+| Varnish: trafienia, chybienia, wyrzucenia, obiekty, pamięć cache | `varnish-otel` z obrazu Varnisha jako sidecar w klastrze (liczniki `varnishstat`, bez logów żądań), Alloy w Grafana Cloud (`job` `shop/varnish`); lokalnie `varnishstat` w kontenerze | ✅ |
 | imgproxy: czas przetwarzania, kolejka | imgproxy ma wbudowane metryki Prometheus; niewłączone i niezbierane | ❌ |
 | Keycloak: czasy logowania, sesje | Keycloak ma metryki (`KC_METRICS_ENABLED`); niewłączone i niezbierane | ❌ |
 | Garage: opóźnienia S3 | Garage ma endpoint metryk administracyjnych; niezbierany | ❌ |
@@ -123,18 +124,15 @@ Oznaczenia: ✅ jest i działa, ⚠️ częściowo (tylko na żądanie, bez rozb
 Kolejność według tego, ile pytań pomiaru PERF zostaje dziś bez odpowiedzi; każdy punkt to osobna decyzja (nowa zależność
 albo nowe serie w limicie darmowego planu Grafana Cloud wymagają zgody właściciela).
 
-1. **Histogram czasów API po stronie serwera.** Bez kubełków nie ma p95 i p99 z serwera, tylko z k6; włączenie
-   kubełków Caddy kosztuje serie w Grafana Cloud.
-2. **Metryki procesu Node sklepu** (pętla zdarzeń, sterta, GC). Dziś problem sklepu widać tylko jako CPU kontenera,
-   a profil wymaga ręcznego `node-inspect`.
-3. **Metryki Varnisha** (hit ratio). Skuteczność cache przed API mierzymy tylko z nagłówków w pomiarze, nie stale.
-4. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
+1. **Czas obsługi i wiek wiadomości Messengera.** Opóźnienie indeksowania i powiadomień widać dziś tylko jako
    długość kolejki.
-5. **Ciągłe profilowanie albo próbkowane trace'y w produkcji.** SPX i Symfony Profiler odpowiadają tylko na żądanie
-   w oknie pomiarowym; stały niski sampling Sentry albo Pyroscope pokazałby gorące ścieżki bez okna.
-6. **Opis profilowania workerów i komend** (SPX w CLI, `bin/console --profile`): narzędzia są, brakuje instrukcji.
-7. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`) jako zamiennik
+2. **Ciągłe profilowanie albo próbkowane trace'y w produkcji.** SPX i Symfony Profiler odpowiadają tylko na żądanie
+   w oknie pomiarowym. Profilowanie eBPF (Pyroscope przez Alloy) nie daje dziś nazw PHP ani Go i wymaga dostępu do
+   hosta (raport z 2026-12-05); wrócić do niego, gdy profiler obsłuży PHP ZTS i bieżące Go. Do tego czasu zostaje
+   stały niski sampling trace'ów Sentry.
+3. **`auto_explain` z progiem i bez parametrów** (`auto_explain.log_parameter_max_length = 0`) jako zamiennik
    wyłączonego `log_min_duration_statement`.
-8. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu.** Mniej pilne: Lighthouse pokrywa laboratorium, a ruch
-   demo jest mały.
-9. **Metryki imgproxy, Keycloaka i Garage.** Na końcu: nie leżą na gorącej ścieżce katalogu, a każda dodaje serie.
+4. **Czasy renderu tras sklepu.** Metryki procesu Node pokazują pętlę zdarzeń i GC, ale nie to, która trasa kosztuje.
+5. **Analiza bundli sklepu i panelu oraz Web Vitals z ruchu** ([#1191](https://github.com/piotrp321/shop/issues/1191)).
+   Mniej pilne: Lighthouse pokrywa laboratorium, a ruch demo jest mały.
+6. **Metryki imgproxy, Keycloaka i Garage.** Na końcu: nie leżą na gorącej ścieżce katalogu, a każda dodaje serie.

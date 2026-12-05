@@ -77,11 +77,22 @@ Pytanie wybiera narzędzie; zaczynaj od metryk, profiler dopiero dla wskazanej �
 | Które zapytania SQL kosztują najwięcej | `make pg-top` (`RESET=1` przed przebiegiem) | `make -C infra/k8s pg-top` |
 | Gdzie czas jednego żądania PHP (SQL, zdarzenia, serializer, cache) | `?_profile=1` i `/_profiler` w `APP_ENV=dev` | `make -C infra/k8s profiler ON=1`, `profiler-forward`, `ON=0` |
 | Gdzie CPU w PHP (funkcje, flame graph) | SPX w obrazie `dev` | SPX w `api-profiler` (`/?SPX_KEY=profiler&SPX_UI_URI=/`) |
+| Gdzie czas i CPU komendy konsoli albo workera Messengera | SPX w CLI obrazu `dev` (niżej) | brak celu; tylko lokalnie |
 | Gdzie CPU i pamięć w Node sklepu | `node --cpu-prof` / `--heap-prof` w kontenerze sklepu | `make -C infra/k8s node-inspect APP=store` i chrome://inspect |
 | Wolne zapytania Elasticsearcha | Profile API (`"profile": true`) | `make -C infra/k8s search-slowlog ON=1`, wpisy w Loki, `ON=0` na koniec okna |
-| Wątki API, kolejka żądań, kolejki RabbitMQ, Redis, PG, ES, k6 | `curl` na porcie 9180 API i 15692 RabbitMQ w sieci stosu | Grafana Cloud (metryki Alloy, `argocd/apps/monitoring.yaml`) |
+| Wątki API, kolejka żądań, p95/p99 API, kolejki RabbitMQ, Redis, PG, ES, k6 | `curl` na porcie 9180 API i 15692 RabbitMQ w sieci stosu | Grafana Cloud (metryki Alloy, `argocd/apps/monitoring.yaml`) |
+| Pętla zdarzeń, GC i pamięć Node sklepu; trafienia, chybienia i wyrzucenia Varnisha | `curl` na porcie 9464 kontenera `store` (Varnish: tylko w klastrze) | Grafana Cloud (`job` `shop/store`, `shop/varnish`) |
 | Błędy i ślady rozproszone | lokalny Sentry nie istnieje: logi | Sentry (bez płatnego Profiling) |
 
+- p95 i p99 API po stronie serwera: `histogram_quantile(0.95, sum by (le, method) (rate(caddy_http_request_duration_seconds_bucket[5m])))`.
+  Kubełki są tylko dla zewnętrznego handlera `srv0`, GET i POST z kodem 2xx; błędy i inne metody mają tylko sumę i liczbę.
+  Kubełki Caddy kończą się na 10 s, więc percentyl powyżej tej granicy to tylko „ponad 10 s”.
+- Komenda albo worker w SPX: `docker compose exec -e SPX_ENABLED=1 -e SPX_REPORT=full api php bin/console <komenda>`;
+  raport jest w interfejsie SPX tego samego kontenera (`/?SPX_KEY=dev&SPX_UI_URI=/`), `SPX_REPORT=flat` drukuje profil płaski
+  na stderr. Worker profiluje się ograniczonym `messenger:consume <transport> --limit=<n> --time-limit=<s>` w kontenerze
+  `api`; najpierw zatrzymaj kontener workera tego transportu, inaczej wiadomości trafią do niego. SPX profiluje cały
+  proces, więc start kernela wchodzi do wyniku (w `dev` kilka sekund ładowania klas): porównuj funkcje handlera, nie czas
+  całości. `bin/console --profile -vvv <komenda>` podaje tylko czas i pamięć całej komendy.
 - Profiler, SPX, inspektor Node i slowlog mają narzut: nigdy w przebiegu akceptacyjnym. `api-profiler` nie dostaje
   ruchu sklepu, ale pisze do tych samych baz; odpowiada tylko z poda (port-forward, poza `/health`), a `measure`
   odmawia, gdy ma replikę. Profile zawierają tokeny i dane osobowe z odpowiedzi (środowisko procesu z sekretami jest
