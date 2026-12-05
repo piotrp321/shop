@@ -323,6 +323,12 @@ redisCache:
 store:
   replicas: 1
 
+# The replicas of the Deployment store-checkout (the BFF: cart, checkout, login, the three requests of every page and the JS chunks). A replica
+# answers on one event loop, so the replicas, not the CPU request, set how much of the BFF traffic it can take; the rate limit of the
+# login and the cache are in Redis, so the replicas share them.
+storeCheckout:
+  replicas: 1
+
 # imgproxy takes 2 workers per CPU it sees by default (16 on the server, more on a machine with more cores), each with an image of up to 50 MP in memory.
 imgproxy:
   workers: 4
