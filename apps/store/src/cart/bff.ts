@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { type AccountRead, readAccount } from "@/auth/account-session";
 import { readSignedValue, SESSION_COOKIE, signValue } from "@/auth/cookies";
 import { clearSessionCookie, json, logFailure, noStore } from "@/auth/responses";
 import type { CartSummaryBody } from "@/api/client";
@@ -35,7 +36,7 @@ const emptyCart: CartView = {
   discount: null,
   delivery: null,
 };
-const emptySummary: CartSummaryBody = { itemCount: 0, notice: null };
+const emptySummary: CartSummaryBody = { itemCount: 0, notice: null, session: null };
 
 /**
  * CSRF guard of the writes. The cookies are SameSite=Lax, and on top of that a write must come from the store's
@@ -158,7 +159,7 @@ function perform(cart: CartApi, command: CartCommand): Promise<ApiResult<CartVie
 function toOutcome(result: ApiResult<CartView | { itemCount: number }>, command: CartCommand): Outcome {
   if (result.ok) {
     return command.kind === "summary"
-      ? { status: 200, body: { itemCount: (result.data as { itemCount: number }).itemCount, notice: null } satisfies CartSummaryBody }
+      ? { status: 200, body: { itemCount: (result.data as { itemCount: number }).itemCount, notice: null, session: null } satisfies CartSummaryBody }
       : { status: 200, body: result.data };
   }
   if (result.status === 404 || result.status === 409 || result.status === 422) {
@@ -196,6 +197,18 @@ async function runForCustomer(
   if (!accessToken) {
     return endSession();
   }
+  // The summary is what the header reads on every page: it carries the account too, so that no second request asks
+  // `/auth/session`. An ended session or an account that cannot be read stops it before the merge.
+  let account: AccountRead | undefined;
+  if (command.kind === "summary") {
+    account = await readAccount(sessionId, accessToken, deps);
+    if (account.kind === "ended") {
+      return endSession();
+    }
+    if (account.kind === "unavailable") {
+      return { status: 503, body: {} };
+    }
+  }
   const api = deps.api(accessToken);
   // A failed merge keeps `store_cart`: the next request tries again, this one goes on with the customer's cart.
   effects.merge = await mergeGuestCart(cartCookie, deps.config.sessionSecret, api);
@@ -206,7 +219,10 @@ async function runForCustomer(
   if (!result.ok && result.status === 401) {
     return endSession();
   }
-  return toOutcome(result, command);
+  const outcome = toOutcome(result, command);
+  return account?.kind === "ok" && outcome.status === 200
+    ? { status: 200, body: { ...(outcome.body as CartSummaryBody), session: account.session } satisfies CartSummaryBody }
+    : outcome;
 }
 
 async function runForGuest(cookie: string | undefined, deps: CartDeps, command: CartCommand, effects: Effects): Promise<Outcome> {

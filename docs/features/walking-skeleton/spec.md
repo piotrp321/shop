@@ -857,10 +857,11 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
   (`invalid_grant`) usuwa sesję. Jeśli blokada nadal istnieje, a przez 5 s nic się nie zmieni, sesja jest
   traktowana jak wylogowana. Ciasteczko się nie zmienia.
 - Wszystkie odpowiedzi `/auth/*` mają `Cache-Control: private, no-store`, także 503, gdy brakuje konfiguracji.
-- Komponent konta w nagłówku to Client Component, który woła `/auth/session` i pokazuje „Zaloguj się” albo
-  „Zalogowany jako …” z przyciskiem wylogowania. HTML katalogu nie zależy od sesji. Sesję odczytaną później przez
-  stronę (kasa po zmianie kupującego albo po 401: `announceSession` w `apps/store/src/account/session-events.ts`)
-  pokazuje bez własnego żądania, także gdy jego własny odczyt odpowie po niej.
+- Komponent konta w nagłówku to Client Component, który pokazuje „Zaloguj się” albo „Zalogowany jako …” z przyciskiem
+  wylogowania według sesji z odpowiedzi `/api/cart/summary` (pole `session`, takie samo jak `/auth/session`), którą
+  nagłówek czyta raz na stronę (`docs/features/cart/spec.md`). HTML katalogu nie zależy od sesji. Sesję odczytaną
+  później przez stronę (kasa po zmianie kupującego albo po 401: `announceSession` w
+  `apps/store/src/account/session-events.ts`) pokazuje bez własnego żądania, także gdy odczyt nagłówka odpowie po niej.
 
 ## Panel (`apps/admin`)
 

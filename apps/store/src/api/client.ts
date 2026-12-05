@@ -148,8 +148,11 @@ export async function loadMenu(): Promise<MenuCategory[] | null> {
   }
 }
 
-/** Body of the store's own `GET /api/cart/summary` (route handler in app/api/cart/summary). */
-export type CartSummaryBody = { itemCount: number; notice: "merge_truncated" | null };
+/**
+ * Body of the store's own `GET /api/cart/summary` (route handler in app/api/cart/summary): the counter of the header and
+ * the account of the session (as `/auth/session` gives it), so that the header asks one route per page.
+ */
+export type CartSummaryBody = { itemCount: number; notice: "merge_truncated" | null; session: AccountSession };
 
 export type CartView = components["schemas"]["CartView"];
 

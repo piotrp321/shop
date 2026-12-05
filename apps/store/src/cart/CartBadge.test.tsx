@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { loadCartSummary } from "@/api/client";
+import { type AccountSessionResult, loadCartSummary } from "@/api/client";
+import { useHeaderAccount } from "@/account/header-account";
 import { CartBadge } from "./CartBadge";
 import { announceCartChange } from "./events";
 
@@ -16,7 +17,7 @@ const count = () => screen.queryByTestId("cart-count")?.textContent ?? null;
 
 describe("CartBadge", () => {
   it("links to the cart and shows the units from the summary", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 3, notice: null } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 3, notice: null, session: null } });
     render(<CartBadge />);
 
     expect(screen.getByRole("link", { name: /Koszyk/ }).getAttribute("href")).toBe("/cart");
@@ -33,7 +34,7 @@ describe("CartBadge", () => {
   });
 
   it("shows 0 for an empty cart", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 0, notice: null } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 0, notice: null, session: null } });
     render(<CartBadge />);
 
     await screen.findByTestId("cart-count");
@@ -41,7 +42,7 @@ describe("CartBadge", () => {
   });
 
   it("updates to the units announced after a change of the cart", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: null, session: null } });
     render(<CartBadge />);
     await screen.findByText("1");
 
@@ -56,7 +57,7 @@ describe("CartBadge", () => {
     render(<CartBadge />);
 
     act(() => announceCartChange(2));
-    await act(async () => finish({ status: "ok", data: { itemCount: 0, notice: null } }));
+    await act(async () => finish({ status: "ok", data: { itemCount: 0, notice: null, session: null } }));
 
     expect(count()).toBe("2");
   });
@@ -81,7 +82,7 @@ describe("CartBadge", () => {
   });
 
   it("shows the notice of a guest cart that did not fit when the summary carries it", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 99, notice: "merge_truncated" } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 99, notice: "merge_truncated", session: null } });
     render(<CartBadge />);
 
     expect((await screen.findByRole("status")).textContent).toBe("Część produktów z koszyka gościa nie zmieściła się w koszyku");
@@ -89,7 +90,7 @@ describe("CartBadge", () => {
   });
 
   it("shows no notice when the summary has none", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 2, notice: null } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 2, notice: null, session: null } });
     render(<CartBadge />);
 
     await screen.findByText("2");
@@ -97,7 +98,7 @@ describe("CartBadge", () => {
   });
 
   it("puts the notice in the flow of the header grid as a full-width row, not over the page", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: "merge_truncated" } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: "merge_truncated", session: null } });
     render(<CartBadge />);
 
     const notice = await screen.findByRole("status");
@@ -106,7 +107,7 @@ describe("CartBadge", () => {
   });
 
   it("renders the link, then its children, then the notice, as siblings, so the notice is the last element of the header in the document", async () => {
-    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: "merge_truncated" } });
+    vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 1, notice: "merge_truncated", session: null } });
     const { container } = render(
       <CartBadge>
         <a href="/auth/login">Zaloguj się</a>
@@ -116,5 +117,35 @@ describe("CartBadge", () => {
     await screen.findByRole("status");
 
     expect([...container.children].map((element) => element.getAttribute("role") ?? element.getAttribute("href"))).toEqual(["/cart", "/auth/login", "search", "status"]);
+  });
+
+  describe("the account of the header", () => {
+    const JAN = { name: "Jan", email: "jan.kowalski@example.com", buyer: "buyer-tag-of-jan" };
+    let seen: (AccountSessionResult | null)[];
+    function Probe() {
+      seen.push(useHeaderAccount());
+      return null;
+    }
+    beforeEach(() => {
+      seen = [];
+    });
+
+    it.each<[string, Awaited<ReturnType<typeof loadCartSummary>>, AccountSessionResult]>([
+      ["the session of the summary", { status: "ok", data: { itemCount: 1, notice: null, session: JAN } }, { status: "ok", session: JAN }],
+      ["nobody for a guest", { status: "ok", data: { itemCount: 0, notice: null, session: null } }, { status: "ok", session: null }],
+      ["nobody after a 401, which ended the session", { status: "unauthorized" }, { status: "ok", session: null }],
+      ["an unchecked session after any other failure", { status: "failed" }, { status: "unavailable" }],
+    ])("gives its children %s, from the one request of the header", async (_name, summary, account) => {
+      vi.mocked(loadCartSummary).mockResolvedValue(summary);
+      render(
+        <CartBadge>
+          <Probe />
+        </CartBadge>,
+      );
+
+      await vi.waitFor(() => expect(seen.at(-1)).toEqual(account));
+      expect(seen[0]).toBeNull();
+      expect(loadCartSummary).toHaveBeenCalledTimes(1);
+    });
   });
 });

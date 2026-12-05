@@ -473,8 +473,10 @@ zwracana.
   (zależności: sesje, `freshAccessToken`, klient API; przy ich braku 503), na wzór `withAuthDeps`; logika w
   `runCartCommand` (`src/cart/bff.ts`):
   - `GET /api/cart` → `CartView`;
-  - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null}`; komunikat zwracany raz, ciasteczko
-    `store_cart_notice` usuwane;
+  - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null, session}`; komunikat zwracany raz,
+    ciasteczko `store_cart_notice` usuwane; `session` to konto sesji jak w `GET /auth/session` (`null` dla gościa), żeby
+    nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, konto, którego nie da się
+    teraz odczytać, 503;
   - `POST /api/cart/items` `{variantId, quantity}`;
   - `PATCH /api/cart/items/[variantId]` `{quantity}`;
   - `DELETE /api/cart/items/[variantId]`.
@@ -545,7 +547,8 @@ zwracana.
   katalogu nie zależy od sesji.
 - `CartBadge` w nagłówku: link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
-  błędzie licznik jest ukryty, link zostaje.
+  błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `CartBadge` podaje komponentowi konta
+  w nagłówku (`HeaderAccount`); 401 to brak zalogowania, inny błąd ukrywa też komponent konta.
 - Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;

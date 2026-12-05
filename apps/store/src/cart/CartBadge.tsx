@@ -3,14 +3,16 @@
 import Link from "next/link";
 import { ShoppingCartIcon } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
-import { type CartSummaryBody, loadCartSummary } from "@/api/client";
+import { HeaderAccount } from "@/account/header-account";
+import { type AccountSessionResult, type CartResult, type CartSummaryBody, loadCartSummary } from "@/api/client";
 import { subscribeToCartChanges } from "./events";
 import { MERGE_TRUNCATED } from "./messages";
 
 /**
  * "Koszyk" link of the header with the number of units. The number is loaded in the browser from `/api/cart/summary`,
  * so the catalog HTML stays the same for everybody, and follows the cart through the change event. When it cannot be
- * loaded the number is hidden and the link stays. The summary carries the notice of a guest cart that did not fit
+ * loaded the number is hidden and the link stays. The summary carries the account of the session too, which the badge
+ * gives its children (`HeaderAccount`, read by `AccountMenu`): one request of the header per page. The summary carries the notice of a guest cart that did not fit
  * into the customer's at the login once; the badge shows it as a row of the header under the others (full width, in
  * the flow, so it never covers the page).
  *
@@ -21,13 +23,16 @@ import { MERGE_TRUNCATED } from "./messages";
 export function CartBadge({ children }: { children?: ReactNode }) {
   const [itemCount, setItemCount] = useState<number | null>(null);
   const [notice, setNotice] = useState<CartSummaryBody["notice"]>(null);
+  const [account, setAccount] = useState<AccountSessionResult | null>(null);
 
   useEffect(() => {
     let active = true;
     // A change announced while the summary was loading is newer than the summary.
     let changed = false;
     void loadCartSummary().then((result) => {
-      if (!active || result.status !== "ok") return;
+      if (!active) return;
+      setAccount(accountOf(result));
+      if (result.status !== "ok") return;
       setNotice(result.data.notice);
       if (!changed) setItemCount(result.data.itemCount);
     });
@@ -42,7 +47,7 @@ export function CartBadge({ children }: { children?: ReactNode }) {
   }, []);
 
   return (
-    <>
+    <HeaderAccount value={account}>
       <Link
         href="/cart"
         prefetch={false}
@@ -67,6 +72,12 @@ export function CartBadge({ children }: { children?: ReactNode }) {
           {MERGE_TRUNCATED}
         </p>
       ) : null}
-    </>
+    </HeaderAccount>
   );
+}
+
+/** A 401 ended the session (the BFF cleared its cookie): nobody is signed in. Any other failure leaves it unchecked. */
+function accountOf(result: CartResult<CartSummaryBody>): AccountSessionResult {
+  if (result.status === "ok") return { status: "ok", session: result.data.session };
+  return result.status === "unauthorized" ? { status: "ok", session: null } : { status: "unavailable" };
 }

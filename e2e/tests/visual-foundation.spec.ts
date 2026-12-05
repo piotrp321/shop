@@ -473,7 +473,7 @@ test.describe("the notice of a guest cart that did not fit into the customer's",
   for (const viewport of [PHONE, DESKTOP]) {
     test(`at ${viewport.width} px it is in the flow of the header: above the page, not over it, no horizontal scroll`, async ({ page }) => {
       await page.setViewportSize(viewport);
-      await page.route("**/api/cart/summary", (route) => route.fulfill({ json: { itemCount: 3, notice: "merge_truncated" } }));
+      await page.route("**/api/cart/summary", (route) => route.fulfill({ json: { itemCount: 3, notice: "merge_truncated", session: null } }));
       await page.goto("/");
       const notice = page.getByRole("banner").getByRole("status");
       await expect(notice).toHaveText(NOTICE);
