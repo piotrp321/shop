@@ -15,7 +15,7 @@ w zamontowanym katalogu źródeł, więc przeżywa kontener, a serwer uruchomion
 tej opcji.
 Poprawki zależności leżą w `patches/` (patch-package, `postinstall` w `npm ci`; npm nie ma własnego mechanizmu). Łatka
 jest przypięta do wersji pakietu: podbicie Next.js wymaga nowej łatki albo jej usunięcia, gdy poprawka weszła upstream.
-`next+16.4.6.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
+`next+16.5.0.patch` pomija `JSON.stringify` całego wpisu przy każdym zapisie ISR, gdy cache ma własny handler (rozmiar
 i tak nie jest wtedy sprawdzany; ok. 10% CPU sklepu pod obciążeniem). Po zmianie łatki: `npm ci` w kontenerze.
 
 ## Nagłówki bezpieczeństwa
