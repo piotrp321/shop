@@ -66,8 +66,8 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame(0, $code);
         $all = $this->calls();
         $common = '--demo-profile=small --anchor=2026-11-17T00:00:00Z';
-        // The accounts, the photos and the read models run beside the other steps, so their place among the calls is not fixed (below).
-        $calls = array_values(array_filter($all, static fn (string $call): bool => !str_starts_with($call, 'demo-data:accounts') && !str_starts_with($call, 'demo-data:photos') && !str_starts_with($call, 'ordering:read-models:rebuild')));
+        // The photos and the read models run beside the other steps, so their place among the calls is not fixed (below).
+        $calls = array_values(array_filter($all, static fn (string $call): bool => !str_starts_with($call, 'demo-data:photos') && !str_starts_with($call, 'ordering:read-models:rebuild')));
         self::assertSame('demo-data:products '.$common.' --list-parts', $calls[0], 'The options are checked before anything is deleted.');
         self::assertSame('demo-data:order-numbers '.$common, $calls[1], 'The sequence of the order numbers moves before the reset, so no order of the open shop gets a number of the generator.');
         self::assertSame('seed-demo --generator', $calls[2]);
@@ -88,11 +88,6 @@ final class GenerateDemoScriptTest extends TestCase
             'The script does not verify the data.',
         );
 
-        $accounts = array_search('demo-data:accounts '.$common, $all, true);
-        self::assertIsInt($accounts);
-        self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $accounts);
-        // The accounts and the upload start in the background at the same point, so which of them logs its call first is not fixed.
-        self::assertLessThan(array_search('demo-data:promotions '.$common, $all, true), $accounts, 'The accounts start right after the reset, not after the promotions.');
         $photos = array_search('demo-data:photos '.$common, $all, true);
         self::assertIsInt($photos);
         self::assertGreaterThan(array_search('seed-demo --generator', $all, true), $photos, 'The upload starts after the reset and the seed, like the other steps that need the seed.');
@@ -103,7 +98,7 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertLessThan(array_search('catalog:sitemap:generate', $all, true), $rebuild);
     }
 
-    public function testTheAccountsThePhotosAndTheReadModelsRunBesideTheOtherStepsAndAreAwaited(): void
+    public function testThePhotosAndTheReadModelsRunBesideTheOtherStepsAndAreAwaited(): void
     {
         // Each background step waits for a foreground step that comes later: it can only end when it runs beside them.
         file_put_contents($this->dir.'/bin/console', <<<'SH'
@@ -112,7 +107,6 @@ final class GenerateDemoScriptTest extends TestCase
             echo "$*" >> "$dir/calls.log"
             wait_for() { n=0; while [ ! -e "$dir/$1" ]; do n=$((n + 1)); [ "$n" -gt 100 ] && exit 9; sleep 0.05; done; }
             case "$*" in
-                demo-data:accounts*) wait_for stock.ran; sleep 0.5; touch "$dir/accounts.done" ;;
                 demo-data:photos*) wait_for stock.ran; sleep 0.5; touch "$dir/photos.done" ;;
                 demo-data:stock*) touch "$dir/stock.ran" ;;
                 demo-data:analyze*) [ -e "$dir/photos.done" ] && touch "$dir/analyze.after.photos" ;;
@@ -127,30 +121,8 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame(0, $code, $stderr);
         self::assertFileExists($this->dir.'/bin/analyze.after.photos', 'ANALYZE waits for the photos.');
         self::assertFileExists($this->dir.'/bin/sitemap.after.rebuild', 'The sitemap files wait for the read models.');
-        self::assertFileExists($this->dir.'/bin/accounts.done', 'The script waits for the accounts before it ends.');
-        foreach (['stock.ran', 'photos.done', 'analyze.after.photos', 'reindex.ran', 'rebuild.done', 'accounts.done', 'sitemap.after.rebuild'] as $marker) {
+        foreach (['stock.ran', 'photos.done', 'analyze.after.photos', 'reindex.ran', 'rebuild.done', 'sitemap.after.rebuild'] as $marker) {
             unlink($this->dir.'/bin/'.$marker);
-        }
-    }
-
-    public function testAFailingAccountsStepStopsTheScriptBeforeTheOrders(): void
-    {
-        file_put_contents($this->dir.'/bin/console', <<<'SH'
-            #!/bin/sh
-            echo "$*" >> "$(dirname "$0")/calls.log"
-            case "$*" in
-                demo-data:accounts*) echo "boom in $*" >&2; exit 5 ;;
-            esac
-            SH);
-
-        [$code, $stderr] = $this->runScript(['--processes=1'], ['APP_ENV' => 'dev']);
-
-        self::assertSame(5, $code);
-        self::assertStringContainsString('boom in demo-data:accounts', $stderr);
-        $names = $this->names();
-        // The failure is noticed between the steps, so some steps after the accounts may have run, but never the orders and the rest.
-        foreach (['demo-data:orders', 'demo-data:stock', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $later) {
-            self::assertNotContains($later, $names);
         }
     }
 
@@ -185,17 +157,17 @@ final class GenerateDemoScriptTest extends TestCase
         [$code, $stderr] = $this->runScript(
             ['--processes=1'],
             ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:prices', 'FAKE_FAIL_CODE' => '8'],
-            // The accounts would run for a minute: the script has to stop them.
-            hang: 'demo-data:accounts',
+            // The upload would run for a minute: the script has to stop them.
+            hang: 'demo-data:photos',
         );
 
         self::assertSame(8, $code);
         self::assertStringContainsString('boom in demo-data:prices', $stderr);
-        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the accounts.');
+        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the upload.');
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
-        self::assertCount(1, $hung, 'The accounts had started.');
+        self::assertCount(1, $hung, 'The upload had started.');
         foreach ($hung as $pid) {
-            self::assertFalse(posix_kill((int) $pid, 0), 'The accounts with process id '.$pid.' are still running.');
+            self::assertFalse(posix_kill((int) $pid, 0), 'The upload with process id '.$pid.' are still running.');
         }
     }
 
@@ -279,7 +251,7 @@ final class GenerateDemoScriptTest extends TestCase
      */
     public static function failingSteps(): iterable
     {
-        // The steps of the main line; the accounts, the photos and the read models (background steps) have tests of their own.
+        // The steps of the main line; the photos and the read models (background steps) have tests of their own.
         $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
         foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
@@ -300,7 +272,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame('seed-demo' === $failing ? 4 : 3, $code);
         self::assertStringContainsString('boom in', $stderr);
-        self::assertSame($expected, array_values(array_unique(array_filter($this->names(), static fn (string $name): bool => !\in_array($name, ['demo-data:accounts', 'demo-data:photos', 'ordering:read-models:rebuild'], true)))));
+        self::assertSame($expected, array_values(array_unique(array_filter($this->names(), static fn (string $name): bool => !\in_array($name, ['demo-data:photos', 'ordering:read-models:rebuild'], true)))));
     }
 
     public function testAFailingPartStopsTheOtherPartsAndTheFollowingSteps(): void
