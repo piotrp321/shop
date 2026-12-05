@@ -18,6 +18,10 @@ export function initServerSentry(config: SentryConfig, env: Record<string, strin
     // request even when it samples none of them. Tracing is then off only without SENTRY_TRACES_SAMPLE_RATE, which
     // the SDK reads itself; the chart sets it only above 0 (spec P4).
     tracesSampleRate: config.tracesSampleRate > 0 ? config.tracesSampleRate : undefined,
+    // Without traces Sentry registers no OpenTelemetry tracer provider (on by default in @sentry/nextjs): the spans that
+    // Next.js starts for every request and render then cost nothing, and errors still arrive with their request
+    // (`onRequestError`) and scope (per request through AsyncLocalStorage). Spec P4.
+    enableOpenTelemetrySetup: config.tracesSampleRate > 0,
     tracePropagationTargets: apiPropagationTargets(env),
     // A transaction per request, sent through `beforeSendTransaction` (the filter). The default of this SDK streams
     // single spans, which skip `beforeSendTransaction`.

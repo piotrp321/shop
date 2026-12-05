@@ -473,8 +473,13 @@ zwracana.
   (zależności: sesje, `freshAccessToken`, klient API; przy ich braku 503), na wzór `withAuthDeps`; logika w
   `runCartCommand` (`src/cart/bff.ts`):
   - `GET /api/cart` → `CartView`;
-  - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null}`; komunikat zwracany raz, ciasteczko
-    `store_cart_notice` usuwane;
+  - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null, session}`; komunikat zwracany raz,
+    ciasteczko `store_cart_notice` usuwane; `session` to konto sesji jak w `GET /auth/session` (`null` dla gościa), żeby
+    nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, a konto, którego nie da
+    się teraz odczytać, nie zatrzymuje koszyka: odpowiedź 200 bez pola `session`; po 401 nagłówek pokazuje link
+    „Zaloguj się”, a po każdym innym błędzie (API koszyka, sieć) nie pokazuje licznika; po innym błędzie i po
+    odpowiedzi bez `session` (także od repliki starszego buildu w trakcie wdrożenia) czyta konto osobno z
+    `GET /auth/session`, więc awaria koszyka albo odczytu konta nie zabiera logowania, wylogowania ani licznika;
   - `POST /api/cart/items` `{variantId, quantity}`;
   - `PATCH /api/cart/items/[variantId]` `{quantity}`;
   - `DELETE /api/cart/items/[variantId]`.
@@ -505,7 +510,7 @@ zwracana.
 - `/auth/callback`: po utworzeniu sesji, gdy jest `store_cart`, woła `POST /me/cart/merge` (jak w punkcie 1, tym samym
   `mergeGuestCart` i `applyGuestCartMerge`, tokenem z właśnie uzyskanych tokenów). Błąd scalenia nie psuje logowania;
   scalenie powtórzy pierwsze żądanie koszyka.
-- Kody BFF dla przeglądarki: 200 z `CartView` (`summary`: `{itemCount, notice}`); błędy API 404, 409 i 422 przekazywane
+- Kody BFF dla przeglądarki: 200 z `CartView` (`summary`: `{itemCount, notice, session}`); błędy API 404, 409 i 422 przekazywane
   z `detail`; 429 limitu API (zapis, zakładanie koszyka gościa, podgląd kodu) z `detail` i `Retry-After` API; 401 sesji;
   403 `Origin` lub `Content-Type`; 413 `{ detail }` („Treść żądania jest za duża.”), gdy treść JSON ma ponad 16 KiB
   (sprawdzane po `Content-Length` przed odczytem i w trakcie odczytu, bez wywołania API; to samo w trasach kasy
@@ -545,7 +550,9 @@ zwracana.
   katalogu nie zależy od sesji.
 - `CartBadge` w nagłówku: link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
-  błędzie licznik jest ukryty, link zostaje.
+  błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `CartBadge` podaje komponentowi konta
+  w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
+  pochodzi z `GET /auth/session`.
 - Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;
