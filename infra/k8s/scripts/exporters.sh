@@ -5,7 +5,9 @@
 # the Secret shop-exporter (remote.kubernetes.secret) becomes two files, the DSN and the password of Redis (local.file, is_secret, the
 # same type of value), and
 # the receiver of the metrics grafana_metrics is a receiver of remote write on the Docker network (tests/exporters/sink.py). A third
-# component, the metrics of Alloy itself with its own scrape, stands for "the other metrics".
+# component, the metrics of Alloy itself with its own scrape, stands for "the other metrics". The discovery of the pods
+# (discovery.kubernetes) needs a cluster to be built at all: Alloy gets the environment of a pod with a placeholder token and a cluster
+# address where nothing listens, so the component loads, finds no pods and the config stays that of the manifest.
 #
 # 1. No databases: the DSN and the address of Elasticsearch name hosts that are not on the network.
 #      <outdir>/exporters-sink.jsonl   one object per series and push: {"labels": {...}, "value": ...}
@@ -48,6 +50,10 @@ role_password=planted-role-password-9
 printf 'postgresql://exporter:%s@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable' "$exporter_password" > "$work/dsn.txt"
 # The password of Redis, from the Secret as well: it must not come out of Alloy either.
 printf 'planted-redis-password-10' > "$work/redis-password.txt"
+# The service account of a pod for discovery.kubernetes (the header): a token that opens nothing, a cluster address with no server.
+mkdir -p "$work/serviceaccount"
+printf 'placeholder-token' > "$work/serviceaccount/token"
+printf 'shop' > "$work/serviceaccount/namespace"
 
 cleanup() {
   docker rm -f "$alloy" "$sink" "$alloy_real" "$sink_real" "$postgres" > /dev/null 2>&1 || true
@@ -156,10 +162,13 @@ done
 sleep 2
 psql_super -tA -c "$sessions_query" > "$out/exporters-real-sessions.txt"
 
-docker run -d --name "$alloy" --network "$network" -v "$work:/work:ro" "$ALLOY_IMAGE" \
-  run --storage.path=/tmp/alloy /work/config.alloy > /dev/null
-docker run -d --name "$alloy_real" --network "$network_real" -v "$work:/work:ro" "$ALLOY_IMAGE" \
-  run --storage.path=/tmp/alloy /work/config-real.alloy > /dev/null
+# run_alloy <container> <network> <config file in /work>
+run_alloy() {
+  docker run -d --name "$1" --network "$2" -v "$work:/work:ro" -v "$work/serviceaccount:/var/run/secrets/kubernetes.io/serviceaccount:ro" \
+    -e KUBERNETES_SERVICE_HOST=127.0.0.1 -e KUBERNETES_SERVICE_PORT=1 "$ALLOY_IMAGE" run --storage.path=/tmp/alloy "/work/$3" > /dev/null
+}
+run_alloy "$alloy" "$network" config.alloy
+run_alloy "$alloy_real" "$network_real" config-real.alloy
 
 # Done when the control metric and every target (up) have arrived at the receiver, or after 150 s.
 waited=0
