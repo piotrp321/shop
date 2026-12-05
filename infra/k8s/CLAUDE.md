@@ -96,7 +96,7 @@ serwera” i „Smoke test i check”).
   jest przy celu. Testy i pomiary bez serwera: `check`, `selftest`, `smoke`, `monitoring-smoke` (poza `check` i CI)
   i `load LOAD_OUT=<katalog poza repo>`. `measure` mierzy ścieżkę katalogu wdrożonego sklepu z Joba w klastrze (GET,
   `load/baseline.py`; sklep może zostać zamknięty): agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację
-  i host; niczego nie zmienia w danych, konfiguracji ani limitach poza zapisami etapu `shop` (spoza domyślnych), po którym
+  i host (w trybie nocnym bez zgody, `docs/features/night-mode/spec.md`, N6); niczego nie zmienia w danych, konfiguracji ani limitach poza zapisami etapu `shop` (spoza domyślnych), po którym
   osobny Job z obrazem API sprawdza W13 (`demo-data:verify --scoped`, czyli tylko to, co zmienił przebieg, i
   `app:messaging:check`; naruszenie albo sprawdzenie, które nie przeszło, to kod 1, nie wynik). Job W13 zapisuje wyłącznie
   jeden wiersz `demo_data_verification` (zapis weryfikacji), a czyta tabele historii zamówień, płatności, rezerwacji
