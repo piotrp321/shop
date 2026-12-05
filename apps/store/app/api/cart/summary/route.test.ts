@@ -103,13 +103,14 @@ describe("GET /api/cart/summary", () => {
     expect(isCleared(setCookie(response, SESSION_COOKIE))).toBe(true);
   });
 
-  it("answers 503 and keeps the session when the account cannot be read", async () => {
+  it("returns the units of the cart without the session, and keeps the session, when the account cannot be read", async () => {
     const id = await setup.deps.sessions.create(sessionData());
     setup.answer("GET", "/api/v1/me/cart/summary", () => Response.json({ itemCount: 1 }));
     setup.deps.fetchMe.mockResolvedValue({ kind: "unavailable" });
     const response = await summary(sessionCookie(id));
 
-    expect(response.status).toBe(503);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ itemCount: 1, notice: null });
     expect(setup.sessions.has(id)).toBe(true);
   });
 

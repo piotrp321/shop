@@ -475,10 +475,11 @@ zwracana.
   - `GET /api/cart` → `CartView`;
   - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null, session}`; komunikat zwracany raz,
     ciasteczko `store_cart_notice` usuwane; `session` to konto sesji jak w `GET /auth/session` (`null` dla gościa), żeby
-    nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, konto, którego nie da się
-    teraz odczytać, 503; po 401 nagłówek pokazuje link „Zaloguj się”, a po każdym innym błędzie (API koszyka, sieć)
-    nie pokazuje licznika i czyta konto osobno z `GET /auth/session`, więc awaria koszyka nie zabiera logowania ani
-    wylogowania;
+    nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, a konto, którego nie da
+    się teraz odczytać, nie zatrzymuje koszyka: odpowiedź 200 bez pola `session`; po 401 nagłówek pokazuje link
+    „Zaloguj się”, a po każdym innym błędzie (API koszyka, sieć) nie pokazuje licznika; po innym błędzie i po
+    odpowiedzi bez `session` (także od repliki starszego buildu w trakcie wdrożenia) czyta konto osobno z
+    `GET /auth/session`, więc awaria koszyka albo odczytu konta nie zabiera logowania, wylogowania ani licznika;
   - `POST /api/cart/items` `{variantId, quantity}`;
   - `PATCH /api/cart/items/[variantId]` `{quantity}`;
   - `DELETE /api/cart/items/[variantId]`.
@@ -550,7 +551,8 @@ zwracana.
 - `CartBadge` w nagłówku: link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy
   błędzie licznik jest ukryty, link zostaje. Konto sesji z tej samej odpowiedzi `CartBadge` podaje komponentowi konta
-  w nagłówku (`HeaderAccount`); 401 to brak zalogowania, inny błąd ukrywa też komponent konta.
+  w nagłówku (`HeaderAccount`); 401 to brak zalogowania, a po innym błędzie albo odpowiedzi bez `session` konto
+  pochodzi z `GET /auth/session`.
 - Strona `/cart`: `robots: noindex, nofollow`, treść (`CartPage`) jako Client Component ładujący `/api/cart`. Linie:
   zdjęcie (`ProductPhoto`), nazwa, pod nią etykieta wariantu (pusta dla wariantu domyślnego), cena jednostkowa, ilość
   (pole 1–99 opisane nazwą i etykietą wariantu, zatwierdzane po opuszczeniu pola lub Enterem;

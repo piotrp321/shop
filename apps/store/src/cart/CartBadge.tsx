@@ -85,10 +85,11 @@ export function CartBadge({ children }: { children?: ReactNode }) {
 
 /**
  * A 401 ended the session (the BFF cleared its cookie): nobody is signed in. Any other failure (the cart's API, the
- * network) says nothing of the session: `null`, and the badge reads the account from `/auth/session`, so that a failure
- * of the cart does not take the login link or the logout away.
+ * network) and a summary without `session` (the account could not be read, or an older replica answered) say nothing
+ * of the session: `null`, and the badge reads the account from `/auth/session`, so that a failure of the cart does not
+ * take the login link or the logout away.
  */
 function accountOf(result: CartResult<CartSummaryBody>): AccountSessionResult | null {
-  if (result.status === "ok") return { status: "ok", session: result.data.session };
+  if (result.status === "ok") return result.data.session === undefined ? null : { status: "ok", session: result.data.session };
   return result.status === "unauthorized" ? { status: "ok", session: null } : null;
 }

@@ -169,5 +169,22 @@ describe("CartBadge", () => {
       expect(loadAccountSession).toHaveBeenCalledTimes(1);
       expect(count()).toBeNull();
     });
+
+    // A summary without `session`: the BFF could not read the account (the cart could), or an older replica answered
+    // during a deployment. The count is shown, and the account is read on its own, never passed on as `undefined`.
+    it("shows the count and reads the account from /auth/session when the summary carries no session", async () => {
+      vi.mocked(loadCartSummary).mockResolvedValue({ status: "ok", data: { itemCount: 5, notice: null } });
+      vi.mocked(loadAccountSession).mockResolvedValue({ status: "ok", session: JAN });
+      render(
+        <CartBadge>
+          <Probe />
+        </CartBadge>,
+      );
+
+      await vi.waitFor(() => expect(seen.at(-1)).toEqual({ status: "ok", session: JAN }));
+      expect(seen.some((value) => value?.status === "ok" && value.session === undefined)).toBe(false);
+      expect(loadAccountSession).toHaveBeenCalledTimes(1);
+      expect(count()).toBe("5");
+    });
   });
 });

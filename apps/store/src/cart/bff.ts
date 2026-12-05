@@ -198,15 +198,12 @@ async function runForCustomer(
     return endSession();
   }
   // The summary is what the header reads on every page: it carries the account too, so that no second request asks
-  // `/auth/session`. An ended session or an account that cannot be read stops it before the merge.
+  // `/auth/session`. An ended session stops it before the merge; an account that cannot be read does not stop the cart.
   let account: AccountRead | undefined;
   if (command.kind === "summary") {
     account = await readAccount(sessionId, accessToken, deps);
     if (account.kind === "ended") {
       return endSession();
-    }
-    if (account.kind === "unavailable") {
-      return { status: 503, body: {} };
     }
   }
   const api = deps.api(accessToken);
@@ -220,9 +217,15 @@ async function runForCustomer(
     return endSession();
   }
   const outcome = toOutcome(result, command);
-  return account?.kind === "ok" && outcome.status === 200
-    ? { status: 200, body: { ...(outcome.body as CartSummaryBody), session: account.session } satisfies CartSummaryBody }
-    : outcome;
+  if (account === undefined || outcome.status !== 200) {
+    return outcome;
+  }
+  // An account that could not be read leaves `session` out: the header then reads it from `/auth/session`.
+  const { itemCount, notice } = outcome.body as CartSummaryBody;
+  return {
+    status: 200,
+    body: (account.kind === "ok" ? { itemCount, notice, session: account.session } : { itemCount, notice }) satisfies CartSummaryBody,
+  };
 }
 
 async function runForGuest(cookie: string | undefined, deps: CartDeps, command: CartCommand, effects: Effects): Promise<Outcome> {
