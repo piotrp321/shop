@@ -316,7 +316,7 @@ final class OrderGenerator
         foreach ($draft->lines as $line) {
             $orderable = $this->orderable($line->candidates, $draft->placedAt);
             if ([] === $orderable) {
-                $orderable = \array_slice($this->orderable(range(0, min(self::FALLBACK_PRODUCTS, $this->products->count()) - 1), $draft->placedAt), 0, 1);
+                $orderable = \array_slice($this->orderable(array_keys(array_fill(0, min(self::FALLBACK_PRODUCTS, $this->products->count()), true)), $draft->placedAt), 0, 1);
             }
             if ([] === $orderable) {
                 continue;
