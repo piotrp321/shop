@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "redis";
-import { createCacheHandlers, MAX_ENTRY_AGE_S } from "../cache-handler.mjs";
+import { createCacheHandlers, MAX_ENTRY_AGE_S, RENDER_WINDOW_MS } from "../cache-handler.mjs";
 
 // Two replicas of the store are two processes with their own client of the cache Redis (REDIS_CACHE_URL of the stack).
 // A revalidation through one of them must make the entry stale for the other too (spec: docs/features/product-page/spec.md,
@@ -77,11 +77,20 @@ describe("the shared cache of two replicas", () => {
     expect(await first.get(other, { implicitTags: [] })).not.toBeNull();
   });
 
-  it("serves an entry written after the revalidation of its tag, and makes an implicit tag of Next.js stale too", async () => {
+  it("misses an entry written right after the revalidation of its tag: its render may have started before it", async () => {
+    const key = `${run}-race`;
+    await first.revalidateTags([`race-${run}`]);
+    await tick();
+    await first.set(key, entry([`race-${run}`]), {});
+
+    expect(await second.get(key, { implicitTags: [] })).toBeNull();
+  });
+
+  it("serves an entry written a render window after the revalidation of its tag, and makes an implicit tag of Next.js stale too", async () => {
     const key = `${run}-c`;
     await first.revalidateTags([`late-${run}`]);
-    await tick();
-    await first.set(key, entry([`late-${run}`]), {});
+    // Written later than any render that started before the revalidation could end.
+    await first.set(key, entry([`late-${run}`], now() + RENDER_WINDOW_MS + 1), {});
     expect(await second.get(key, { implicitTags: [`_N_T_/p/${run}`] })).not.toBeNull();
 
     await tick();

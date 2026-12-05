@@ -537,9 +537,12 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
 
 ## Ryzyka i ograniczenia
 
-- Render, który zaczął się przed rewalidacją i zapisał wpis po niej, ma `lastModified` późniejsze niż czas tagu, więc
-  jest serwowany do następnej rewalidacji tagu albo wygaśnięcia wpisu (tak samo w cache Next). Okno to czas jednego
-  renderu (dziesiątki ms).
+- Next.js daje wpisowi `lastModified` z chwili zapisu, nie startu renderu. Żeby render zaczęty przed rewalidacją
+  i zapisany po niej nie został w cache do następnej rewalidacji albo wygaśnięcia (do godziny), odczyt traktuje wpis
+  jako chybienie, gdy któryś jego tag zrewalidowano później niż `lastModified` minus `RENDER_WINDOW_MS` (2 s,
+  `cache-handler.mjs`). Render dłuższy niż 2 s, który zaczął się przed rewalidacją, nadal może zostać. Kosztem jest
+  ponowny render strony zapisanej w ciągu 2 s po rewalidacji jej tagu, a tag rewalidowany częściej niż co 2 s nie
+  zostawia jej w cache.
 - Utrata hasza czasów tagów (LRU przy pełnym `maxmemory` albo restart Redisa) unieważnia wszystkie wpisy buildu naraz:
   następne wejścia renderują strony od nowa. Hasz jest czytany przy każdym odczycie, więc LRU wypiera go rzadko.
 - Rewalidacja, której Redis cache nie potwierdził (zerwane połączenie, zawieszenie, przekroczony limit), daje 503

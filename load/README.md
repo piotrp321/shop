@@ -77,7 +77,13 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
     `STORE_HOST`), a produkty porcji w pliku `/sitemaps/products/<klucz>.xml` (adresy `/p/<slug>`, tylko opublikowane); k6 sam rozpakowuje gzip. Z każdej wybranej porcji losowana jest równa część
     produktów; dla każdego `setup()` czyta `GET /api/v1/products/<slug>` (identyfikator i nazwa) i `product-offers`
     (warianty możliwe do kupienia, używane przez koszyk i checkout);
-  - frazy wyszukiwania: słowa i pary pierwszych słów z nazw wybranych produktów;
+  - frazy wyszukiwania: słowa i pary pierwszych słów z nazw wybranych produktów. Mieszanka (`lib/mix.js`, wspólna dla
+    stron sklepu i `api_listing`): 60% popularne (pierwsze 50 fraz puli, wracają, więc trafiają w cache), 25% rzadkie
+    (reszta puli), 10% z literówką (zamienione sąsiednie litery), 5% bez wyników (same spółgłoski);
+  - kategorie według poziomu drzewa: 20% główne (najwięcej produktów), 30% pośrednie, 50% liście; strona listingu: 70%
+    pierwsza, 20% druga do piątej, 10% głęboka (od 20. do końca okna 10 000 wyników, bez względu na liczbę wyników listingu, więc w małych
+    kategoriach i rzadkich frazach to pusta strona za ostatnią); `api_listing` ma 20% stron po 48;
+    wyszukiwanie z filtrem łączy od jednego do trzech różnych filtrów (opcja, cena, dostępne, sortowanie, strona);
   - filtry wyszukiwarki (opcje i zakresy cen): z facetów listingu `GET /api/v1/products?category=<id>&perPage=1` kilku
     losowych kategorii, które mają produkty (trzy, po najwyżej 20 próbach), nie z listingu całego katalogu.
 - Opcje wyboru danych (zmienne środowiska k6; `make load-smoke` przekazuje te, które są ustawione):
@@ -98,6 +104,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   stanem.
 - Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `2001:db8::/32` (zakres dokumentacyjny RFC 3849; API i sklep liczą adres IPv6 po prefiksie /64, więc adresy różnią się prefiksem; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
   słoik ciasteczek (nowa przeglądarka) i tagi `flow`, `kind`, w przebiegu rosnącym `step`.
+- Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `x-nextjs-cache` (sklep;
+  `HIT` i `STALE` to trafienie) albo `X-Cache` (Varnish); `-`, gdy żadna go nie miała (np. `api_listing` omija Varnisha).
 - Wyniki: 409 (`conflicts_409`) i 429 (`rate_limited_429`) są liczone osobno i nie wchodzą do `http_req_failed`; błędem
   (`server_errors`) jest status 5xx albo błąd sieci; inne 4xx liczy `other_4xx`.
 

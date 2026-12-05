@@ -135,6 +135,15 @@ async function revalidateBounded(tags, call) {
  */
 export const MAX_ENTRY_AGE_S = 2 * 60 * 60;
 
+/**
+ * The longest render of a page, in ms. Next.js stamps an entry with the time of its write, not of the start of its render,
+ * so a render that began before the revalidation of a tag and wrote after it would look fresh until the next revalidation
+ * or its expiry (up to an hour). A tag revalidated less than this before the write makes the entry a miss: the next
+ * request renders it again. A render usually takes well under a second; under overload it can take longer (requests p99
+ * 1.2-2.7 s in docs/reports/perf-6-stability-2026-12-05.md), and such a render may still leave the old page.
+ */
+export const RENDER_WINDOW_MS = 2000;
+
 /** The field of the hash of tag times that says since when the hash holds every revalidation (no expiry). */
 const SINCE_FIELD = "__since__";
 
@@ -146,7 +155,7 @@ const SINCE_FIELD = "__since__";
  * - a revalidation writes the time of each tag into the hash `<prefix>__tag_times__` (HSETEX), each field expiring
  *   after MAX_ENTRY_AGE_S, so the hash holds the tags revalidated in that window, never one field per entry;
  * - a read gets the entry and the times of its tags (and of the implicit tags of Next.js) in one HMGET; a tag
- *   revalidated at or after `lastModified` makes it a miss.
+ *   revalidated after `lastModified` minus RENDER_WINDOW_MS makes it a miss.
  * The hash is read on every read, so the LRU of the cache Redis keeps it; should it still go (an eviction, a flush),
  * its field `__since__` goes with it, and the first read after writes a new one: every entry not younger is a miss,
  * never a stale page.
@@ -172,7 +181,7 @@ export function createTagTimesHandler({ client, keyPrefix }) {
         return null;
       }
       if (entry.lastModified <= Number(since)) return null;
-      if (times.some((time) => time !== null && time !== undefined && Number(time) >= entry.lastModified)) return null;
+      if (times.some((time) => time !== null && time !== undefined && Number(time) >= entry.lastModified - RENDER_WINDOW_MS)) return null;
       toBuffers(entry.value);
       return entry;
     },
