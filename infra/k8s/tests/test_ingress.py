@@ -180,6 +180,7 @@ class IngressTest(unittest.TestCase):
         for case in ("prod", "ci"):
             for ingress in of_kind(case, "Ingress"):
                 services = {service for _, _, service, _ in paths_of(ingress)}
+                self.assertTrue(services, f"{case} {name(ingress)} has no paths")
                 compressed = "shop-compress@kubernetescrd" in middlewares_of(ingress)
                 self.assertEqual(services <= {"store", "store-checkout"}, compressed, f"{case} {name(ingress)} {services}")
 

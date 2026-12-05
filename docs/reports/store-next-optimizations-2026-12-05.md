@@ -27,6 +27,9 @@ są więc wyłącznie porównawcze. Rozmiary nie zależą od obciążenia.
 - **Przygotowanie.** Varnish rozgrzany wcześniej tym samym planem. Redis cache opróżniany przed każdym przebiegiem.
   Kolejność przebiegów: baza, gałąź, baza, gałąź.
 - Skrypty: `store-next-optimizations-2026-12-05/tools/` (`run.sh` uruchamia przebieg, `measure.py` mierzy, `summ.py` podsumowuje), wyniki surowe w `results/`.
+  `run.sh` czyta zmienne kontenera z pliku `prof.env` spoza repo: zmienne usługi `store` z compose (`docker inspect`),
+  w tym `REDIS_CACHE_PASSWORD` i `REDIS_PASSWORD` (bez nich każda odsłona to MISS), oraz `SENTRY_DSN` z fałszywym
+  adresem i `SENTRY_TRACES_SAMPLE_RATE=0`.
 - **Rozmiar wpisu ISR.** Długość wartości (`GET`) i `MEMORY USAGE` w Redisie cache, ta sama strona w obu obrazach.
 
 ## Wyniki

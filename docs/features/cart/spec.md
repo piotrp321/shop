@@ -476,7 +476,8 @@ zwracana.
   - `GET /api/cart/summary` → `{itemCount, notice: "merge_truncated" | null, session}`; komunikat zwracany raz,
     ciasteczko `store_cart_notice` usuwane; `session` to konto sesji jak w `GET /auth/session` (`null` dla gościa), żeby
     nagłówek wysyłał jedno żądanie na stronę; sesja zakończona przy odczycie konta daje 401, konto, którego nie da się
-    teraz odczytać, 503;
+    teraz odczytać, 503; po 503 albo błędzie sieci nagłówek nie pokazuje ani licznika, ani pola konta (także linku
+    „Zaloguj się”) do następnego wejścia na stronę, a po 401 pokazuje link „Zaloguj się”;
   - `POST /api/cart/items` `{variantId, quantity}`;
   - `PATCH /api/cart/items/[variantId]` `{quantity}`;
   - `DELETE /api/cart/items/[variantId]`.
@@ -507,7 +508,7 @@ zwracana.
 - `/auth/callback`: po utworzeniu sesji, gdy jest `store_cart`, woła `POST /me/cart/merge` (jak w punkcie 1, tym samym
   `mergeGuestCart` i `applyGuestCartMerge`, tokenem z właśnie uzyskanych tokenów). Błąd scalenia nie psuje logowania;
   scalenie powtórzy pierwsze żądanie koszyka.
-- Kody BFF dla przeglądarki: 200 z `CartView` (`summary`: `{itemCount, notice}`); błędy API 404, 409 i 422 przekazywane
+- Kody BFF dla przeglądarki: 200 z `CartView` (`summary`: `{itemCount, notice, session}`); błędy API 404, 409 i 422 przekazywane
   z `detail`; 429 limitu API (zapis, zakładanie koszyka gościa, podgląd kodu) z `detail` i `Retry-After` API; 401 sesji;
   403 `Origin` lub `Content-Type`; 413 `{ detail }` („Treść żądania jest za duża.”), gdy treść JSON ma ponad 16 KiB
   (sprawdzane po `Content-Length` przed odczytem i w trakcie odczytu, bez wywołania API; to samo w trasach kasy
