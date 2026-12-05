@@ -63,19 +63,24 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $query = new ProductSearchQuery($criteria, $this->termsSize, $typos);
         $responses = $this->multiSearch($query->multiSearch($from, $size));
 
-        $page = $responses[0];
-        $hits = self::map($page['hits'] ?? null);
-        // Without a phrase the page does not count its matches (sort pruning): the total is counted by the group with
-        // the conditions of the page, a search of size 0.
-        $total = $query->isOneSearch() ? self::map($hits['total'] ?? null)['value'] ?? null : self::totalOfGroups($query, $responses);
-        if (!$query->isOneSearch() && null === $total) {
-            throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
-        }
-        if (!\is_int($total) || !\is_array($hits['hits'] ?? null)) {
+        $hits = self::map($responses[0]['hits'] ?? null);
+        if (!\is_array($hits['hits'] ?? null)) {
             throw new SearchIndexError('Elasticsearch returned a search response without hits.');
         }
-        if (!$typos && null !== $criteria->phrase && 0 === self::phraseMatches($page, $total)) {
-            return null;
+        // The page does not count its matches: the total is counted by a search of size 0, the search of the facets
+        // of a phrase or the group with the conditions of the page.
+        if ($query->facetsInOneSearch()) {
+            $facets = $responses[1];
+            // The products the phrase matches in the category, before the variant conditions of the page.
+            $matched = self::total($facets);
+            $aggregations = self::aggregationsOf($facets);
+            $total = isset($aggregations[ProductSearchQuery::TOTAL]) ? self::int(self::map($aggregations[ProductSearchQuery::TOTAL])['doc_count'] ?? null) : $matched;
+            if (!$typos && 0 === $matched) {
+                return null;
+            }
+        } else {
+            $facets = null;
+            $total = self::totalOfGroups($query, $responses) ?? throw new SearchIndexError('Elasticsearch returned no response of the search counting the total.');
         }
         $items = [];
         foreach ($hits['hits'] as $hit) {
@@ -84,8 +89,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
         $facts = [];
         foreach ($query->groups as $index => $group) {
-            [$aggregations, $count] = $query->isOneSearch()
-                ? self::groupOfOneSearch($page, $index)
+            [$aggregations, $count] = null !== $facets
+                ? self::groupOfOneSearch($facets, $index)
                 // A group that only counts its products has no aggregations.
                 : [isset($responses[1 + $index]['aggregations']) ? self::aggregationsOf($responses[1 + $index]) : [], $group->count ? self::total($responses[1 + $index]) : null];
             $facts[$index] = self::firstFacts($group, $criteria, $aggregations, $count);
@@ -94,8 +99,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
         $prices = null;
         if ($query->priceOfProducts) {
-            $prices = $query->isOneSearch()
-                ? self::priceOfAggregation(self::map(self::aggregationsOf($page)['prices'] ?? null))
+            $prices = null !== $facets
+                ? self::priceOfAggregation(self::map(self::aggregationsOf($facets)['prices'] ?? null))
                 : self::priceOfTopHits($responses[1 + \count($query->groups)], $responses[2 + \count($query->groups)]);
         }
 
@@ -118,7 +123,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $responses = $this->multiSearch(self::withoutHeaders($query->axesSearches($overflowing)));
         $axes = [];
         foreach ($overflowing as $position => $index) {
-            $aggregations = $query->isOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
+            $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
             $facts[$index] = self::axesFacts($query->groups[$index], $criteria, $aggregations, $facts[$index]);
             if ($query->groups[$index]->freeAxes && [] !== $facts[$index]['axes']) {
                 $axes[$index] = array_map(strval(...), array_keys($facts[$index]['axes']));
@@ -131,7 +136,7 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $responses = $this->multiSearch(self::withoutHeaders($query->valuesSearches($axes)));
         $position = 0;
         foreach ($axes as $index => $names) {
-            $aggregations = $query->isOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
+            $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
             $aggregations = FacetGroup::NESTED === $query->groups[$index]->kind ? self::matching($aggregations) : $aggregations;
             $one = $facts[$index];
             foreach ($names as $axisPosition => $axis) {
@@ -376,7 +381,8 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
     }
 
     /**
-     * The aggregations and the count of a group of a listing with a phrase (an aggregation of the one search).
+     * The aggregations and the count of a group of a listing with a phrase (an aggregation of the search of the facets
+     * or of an overflow).
      *
      * @param array<string, mixed> $response
      *
@@ -561,21 +567,6 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         }
 
         return null;
-    }
-
-    /**
-     * The products the phrase matches before the variant conditions of the post filter: the total without them.
-     *
-     * @param array<string, mixed> $response the response of the one search of a listing with a phrase
-     */
-    private static function phraseMatches(array $response, int $total): int
-    {
-        $aggregations = $response['aggregations'] ?? null;
-        if (!\is_array($aggregations) || !isset($aggregations[ProductSearchQuery::MATCHED])) {
-            return $total;
-        }
-
-        return self::int(self::map($aggregations[ProductSearchQuery::MATCHED])['doc_count'] ?? null);
     }
 
     /**
