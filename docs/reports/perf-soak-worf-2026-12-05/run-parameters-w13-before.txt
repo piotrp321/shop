@@ -1,0 +1,18 @@
+started=2026-12-05T19:36:24Z
+job=perf-measure-20261205193618 namespace=shop
+revision=d401c29720353544ed7ec9ad46ecb653420cf16c
+dirty_tools=0 (files of load/ or infra/k8s/scripts changed against the revision)
+sha1 load/baseline.py=2a016ca1deb33537cf8615915606aec9fab56e48
+sha1 load/saturate.js=c6fba46f72501c5ff94ec22a85c441f79577e5e3
+sha1 load/shop.js=7af4a1a55c57498c5749c2a383e24f3d99ef7889
+sha1 load/lib/config.js=19d16479b50079059beba1ffeb3af871c05a8f5c
+sha1 load/lib/data.js=2b3a60f648b977a562055dc139abee42f1b84e2b
+sha1 infra/k8s/scripts/measure.sh=3e8c418594b382c0c207dd4540b213038c81cd3c
+sha1 infra/k8s/scripts/measure-lib.sh=7daf04fd404d38b001f702cd8f6217c3013eab32
+python_image=python:3.13-alpine
+stages=w13 seed=1796499378
+rates=2 5 10 20 40 listing_rates=1 2 4 8 16 step_seconds=60 burst=100 listings=300 products=150 timeout=7200
+k6_runs=read:home:10,category:20,product:35,search:25 product:product:100 k6_steps=8 k6_start=10 k6_rate_step=10 k6_step_seconds=30 k6_max_vus=300
+demo_profile=server w13_wait=0
+w13_mode=full
+w13=failed (demo-data:verify exit 1)
