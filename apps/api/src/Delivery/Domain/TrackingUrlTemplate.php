@@ -73,14 +73,6 @@ final readonly class TrackingUrlTemplate
         return new self($trimmed);
     }
 
-    /**
-     * The tracking address of a shipment: the marker replaced by the number, encoded as a part of a URL.
-     */
-    public function urlFor(string $trackingNumber): string
-    {
-        return str_replace(self::MARKER, rawurlencode($trackingNumber), $this->value);
-    }
-
     public function toString(): string
     {
         return $this->value;

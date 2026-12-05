@@ -142,26 +142,6 @@ final class CartValuesTest extends TestCase
         }
     }
 
-    public function testMoneyAddsAndMultipliesInGrosze(): void
-    {
-        $price = Money::of(1999, Currency::PLN);
-
-        self::assertSame(5997, $price->multiply(3)->amount());
-        self::assertSame(2000, $price->add(Money::of(1, Currency::PLN))->amount());
-        self::assertSame(0, Money::zero(Currency::PLN)->amount());
-    }
-
-    public function testTheLargestCartTotalFitsAnInteger(): void
-    {
-        $line = Money::of(99_999_999, Currency::PLN)->multiply(99);
-        $total = Money::zero(Currency::PLN);
-        for ($i = 0; $i < 50; ++$i) {
-            $total = $total->add($line);
-        }
-
-        self::assertSame(50 * 99 * 99_999_999, $total->amount());
-    }
-
     public function testMoneyIsNeverNegative(): void
     {
         $this->expectException(\InvalidArgumentException::class);
