@@ -9,9 +9,9 @@ w `docs/vision.md` i specyfikacjach funkcji.
 
 1. Wydajność i skala (10 mln produktów, 1 mln klientów, 5 mln zamówień) są wymaganiem projektu od początku.
 2. Najpierw pomiar, potem poprawka. Poprawka ma wynik przed i po z tego samego scenariusza.
-3. Środowiskiem pomiaru jest serwer z pełnym profilem `server`, przy zamkniętym sklepie (sprzęt: zasada 7). Lokalny stos służy do
-   weryfikacji implementacji, sprawdzenia scenariusza i eksperymentów potwierdzających przyczynę; jego czasy nie są
-   wynikiem.
+3. Pełne wymagania W1–W20 weryfikuje się lokalnie na komputerze deweloperskim (Apple M4 Max), na stosie `perf-server`
+   z pełnym profilem `server`. Czasy są wynikiem tylko z przebiegu bez obciążenia hosta innymi stosami (sprawdzenie
+   `docker ps`, okno uzgodnione z sesjami); przebieg spod obciążenia jest porównawczy. worf.pl: zasada 7.
 4. Funkcji nie ograniczamy po to, żeby poprawić wynik pomiaru. Odpowiedź zdegradowana, odrzucona albo błędna nie jest
    sukcesem.
 5. Rzeczywista optymalizacja architektury i zapytań ma pierwszeństwo; natywne mechanizmy technologii są pożądane,
@@ -19,9 +19,10 @@ w `docs/vision.md` i specyfikacjach funkcji.
 6. Do pomiaru i diagnozy używamy natywnych mechanizmów istniejącego stosu (k6, Prometheus, Grafana, Loki, Alloy,
    Sentry, `pg_stat_statements`, Elasticsearch, RabbitMQ, Symfony Profiler, SPX, profilery Node.js). Własny scheduler,
    generator ruchu, sampler albo narzędzie dla jednego raportu nie powstaje.
-7. CPU worf.pl (8 współdzielonych vCPU, 22,9 GiB, 193 GB) ogranicza pomiar wymagań
-   (`docs/reports/perf-cpu-benchmark-2026-12-05.md`). Optymalizacje są wstrzymane: stos i architektura zostają bez zmian,
-   a kolejne pomiary całego sklepu odbywają się na wydajniejszym sprzęcie, który wybiera właściciel.
+7. worf.pl jest środowiskiem demonstracyjnym z budżetem najwyżej 150 zł brutto miesięcznie (dziś 8 współdzielonych
+   vCPU, 22,9 GiB, 193 GB). Jego CPU nie wystarcza do pełnych wymagań
+   (`docs/reports/perf-cpu-benchmark-2026-12-05.md`), więc nie weryfikuje się na nim W1–W20. Optymalizacje i testy PERF
+   są wstrzymane; stos i architektura zostają bez zmian.
 8. Wymagań nie obniżamy bez uzasadnienia pomiarem i zgody właściciela.
 9. Wdrożenie i każde okno pomiarowe na worf.pl wymagają zgody właściciela w rozmowie; jedna zgoda na okno (host,
    czas, profile obciążenia) obejmuje wiele przebiegów w tym oknie. W oknie nocnym (23:00–10:00) sesja wdraża i otwiera
@@ -31,7 +32,7 @@ w `docs/vision.md` i specyfikacjach funkcji.
 
 ## Proces
 
-1. Wspólny przebieg na worf.pl (`make -C infra/k8s measure`, profil obciążenia z „Scenariusz”).
+1. Wspólny przebieg na lokalnym stosie `perf-server` (`load/`, profil obciążenia z „Scenariusz”; zasada 3).
 2. Obserwacja wszystkich komponentów naraz w Grafanie z tagiem przebiegu (`testid`), plus `pg_stat_statements`
    przebiegu, slowlog Elasticsearcha w Loki i trace'y Sentry wolnych żądań.
 3. Problemy i wąskie gardła trafiają do backlogu z dowodem i wpływem.
@@ -40,7 +41,7 @@ w `docs/vision.md` i specyfikacjach funkcji.
    którego czasy są wynikiem.
 5. Poprawki: kilka niezależnych problemów o potwierdzonych przyczynach może wejść w jedną iterację, jeśli wynik
    każdej da się ocenić (osobna metryka albo ścieżka) i regresję da się przypisać.
-6. Ten sam przebieg po wdrożeniu; backlog dostaje wynik.
+6. Ten sam przebieg po zmianie; backlog dostaje wynik.
 7. Powtarzamy do spełnienia wszystkich wymagań. Ostatnia iteracja to pełny zestaw W1–W20: trzy przebiegi każdego
    profilu na jednej rewizji, wynik w `docs/vision.md` i specyfikacjach.
 
@@ -108,9 +109,9 @@ Wartości są celem programu. Zmiana wartości wymaga pomiaru, uzasadnienia i zg
 
 ### Metodologia
 
-- **Środowisko obowiązujące:** worf.pl, profil `server`, w pomiarze akceptacyjnym PERF-9 (zasada 3). Pomiary lokalne
-  na pełnym profilu `server` (ta sama rewizja i dane) służą do porównań przed i po w epikach oraz do eksperymentów;
-  ich czasy nie są wynikiem serwera.
+- **Środowisko obowiązujące:** lokalny stos `perf-server` na M4 Max, profil `server`, host bez innych stosów w czasie
+  przebiegu (zasada 3). Przebiegi na obciążonym hoście służą do porównań przed i po w epikach oraz do eksperymentów.
+  Pomiary na worf.pl opisują środowisko demo, nie wymagania.
 - **Wersja indeksu:** pomiar, który czyta wyszukiwarkę, biegnie na wspólnym indeksie w wersji kodu mierzonej rewizji:
   `catalog:search-index:setup` nie zgłasza indeksu nieaktualnego, a `_meta.definition_hash` i `_meta.document_version`
   indeksu aliasu `products` są równe wartościom kodu (`ProductIndexDefinition`). Inaczej najpierw przebudowa

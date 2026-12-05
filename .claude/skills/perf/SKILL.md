@@ -29,10 +29,11 @@ Wybierz najniższy, który rozstrzyga założenie.
    (np. `generate_series`) są uzasadnione, gdy generator nie ma potrzebnego rozmiaru albo rozkładu wartości: napisz
    wtedy, czego mu brakuje, odwzoruj szerokość wiersza i rozkłady, a wynik potwierdź na danych generatora w
    największym dostępnym profilu.
-3. **Pomiar całej ścieżki** na worf.pl (profil `server`) pętlą programu PERF: `docs/features/performance-program/plan.md`,
-   „Proces” i „Scenariusz”. Potrzebny, gdy wynik zależy od współdziałania warstw (cache, Varnish, pule, kolejki) albo
-   gdy trzeba potwierdzić budżet. Klaster k3d (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty,
-   ale nie jest wynikiem serwera.
+3. **Pomiar całej ścieżki** na lokalnym stosie `perf-server` (M4 Max, profil `server`, host bez innych stosów) pętlą
+   programu PERF: `docs/features/performance-program/plan.md`, „Zasady” 3 i 7, „Proces” i „Scenariusz”. Potrzebny,
+   gdy wynik zależy od współdziałania warstw (cache, Varnish, pule, kolejki) albo gdy trzeba potwierdzić budżet.
+   worf.pl to środowisko demo o słabszym CPU: pomiar na nim nie weryfikuje W1–W20. Klaster k3d
+   (`make -C infra/k8s load`) sprawdza scenariusz i porównuje warianty.
 
 ## Dane w skali
 

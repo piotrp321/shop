@@ -27,7 +27,7 @@ Godziny w czasie polskim.
   niskim trafieniu cache. Implementacja nie ma istotnego błędu: własny kod sklepu to ok. 4% CPU strony, a poprawki
   zapytań dają pojedyncze procenty.
 - Szacunek mocy dla skali 1,0 z zapasem na czasy W1–W7: ok. 12–16 współczesnych rdzeni dedykowanych (niżej, z
-  ograniczeniami). Potwierdzi go dopiero pomiar `capacity` na docelowym sprzęcie.
+  ograniczeniami). Potwierdzi go dopiero pomiar `capacity` na takim sprzęcie albo lokalnie na M4 Max.
 
 ## Benchmark CPU
 
@@ -63,6 +63,34 @@ i wyrażenie regularne; wynik to suma operacji na sekundę. Kolejno 1, 1, 1, 2, 
   sklepu: od kroku 0,25 przepustowość stoi w miejscu, a CPU węzła jest zajęte w 97–98%.
 - **Różnica 3 razy w CPU na stronę** między worf.pl a lokalnym `--cpus=1` z `store-profiling-2026-12-05.md` jest
   więc wyjaśniona procesorem, nie kodem ani konfiguracją.
+
+## Procesor i host worf.pl
+
+Odczyt przez SSH o 16:25 (`lscpu`, `lscpu -e`, `lscpu --caches`, `/proc/cpuinfo`, `/sys/class/dmi/id`, `dmidecode`,
+`/proc/stat`), bez zmian na serwerze:
+
+| | Wartość |
+|---|---|
+| Wirtualizacja | KVM, pełna (`lscpu`, `systemd-detect-virt`); OpenStack Nova 19.3.2, maszyna QEMU `pc-i440fx-9.2`, SeaBIOS |
+| Model CPU widziany przez system | „Intel Core Processor (Haswell, no TSX)”, rodzina 6, model 60, stepping 1, mikrokod `0x1` |
+| Takt | TSC 2399,998 MHz (BogoMIPS 4799,99); `dmidecode` podaje 2000 MHz; gość nie ma sterownika `cpufreq` |
+| Topologia | 8 gniazd × 1 rdzeń × 1 wątek, 1 węzeł NUMA; każdy vCPU ma własne L1/L2/L3 w opisie |
+| Cache w opisie | L1d i L1i 32 KiB, L2 4 MiB, L3 16 MiB na vCPU |
+| Rozszerzenia | do AVX2, BMI2, FMA, AES; bez AVX-512 |
+| Steal od startu (24 dni) | 0,02% czasu CPU; iowait 0,95%; zajętość 10,7% |
+
+- Model „Haswell, no TSX” to nazwany model CPU QEMU (`Haswell-noTSX`), nie fizyczny procesor: hypervisor podaje
+  gościowi stały zestaw rozszerzeń, a mikrokod `0x1` i jednakowe L2/L3 na vCPU są wartościami wirtualnymi.
+  Fizyczny procesor hosta nie jest widoczny. Znany jest tylko producent (`GenuineIntel`, nie jest maskowany) i takt
+  TSC 2,4 GHz.
+- Topologia 8 × 1 × 1 nie mówi, czy vCPU to osobne rdzenie fizyczne, czy wątki SMT współdzielone z innymi maszynami
+  (`lscpu`: „SMT Host state unknown”). Benchmark (8 wątków wolniej niż 4) przy zerowym steal zgadza się z drugą
+  możliwością, ale z wnętrza maszyny nie da się jej potwierdzić: steal liczy tylko czas, w którym vCPU nie działał,
+  a nie spowolnienie przez sąsiada na tym samym rdzeniu.
+- Zestaw rozszerzeń ograniczony do Haswella dotyczy też kodu, który umiałby użyć nowszych instrukcji (np. AVX-512
+  w JVM Elasticsearcha); w benchmarku Node nie ma to znaczenia.
+- Gość ma włączone PTI (flaga `pti`, ochrona przed Meltdown dla zgłoszonego modelu Haswell), które dodaje koszt każdego
+  wywołania systemowego i przełączenia kontekstu. Jego udziału w czasie strony nie mierzono.
 
 ## Przebiegi `capacity` na worf.pl
 
@@ -129,5 +157,6 @@ węźle. Wymagania 60 tys. jednocześnie aktywnych użytkowników z `docs/vision
 
 ## Decyzja właściciela
 
-Optymalizacje programu PERF są zakończone na tym etapie: zostaje obecny stos i architektura, a kolejne pomiary całego
-sklepu odbędą się na wydajniejszym sprzęcie (`docs/features/performance-program/plan.md`, zasada 7).
+Optymalizacje i testy programu PERF są wstrzymane: zostaje obecny stos i architektura. worf.pl jest środowiskiem
+demonstracyjnym z budżetem najwyżej 150 zł brutto miesięcznie, a pełne wymagania wydajnościowe weryfikuje się lokalnie
+na M4 Max (`docs/features/performance-program/plan.md`, zasady 3 i 7).
