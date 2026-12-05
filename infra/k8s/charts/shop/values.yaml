@@ -324,8 +324,8 @@ store:
   replicas: 1
 
 # The replicas of the Deployment store-checkout (the BFF: cart, checkout, login, the three requests of every page and the JS chunks). A replica
-# answers on one event loop, so the replicas, not the CPU request, set how much of the BFF traffic it can take; the rate limit of the
-# login and the cache are in Redis, so the replicas share them.
+# answers on one event loop, so the replicas set how many event loops take the BFF traffic and the CPU request (resources) its share
+# of a saturated node; the rate limit of the login and the cache are in Redis, so the replicas share them.
 storeCheckout:
   replicas: 1
 
