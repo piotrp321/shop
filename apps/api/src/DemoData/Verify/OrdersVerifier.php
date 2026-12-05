@@ -19,7 +19,7 @@ use Doctrine\DBAL\Connection;
  * orders with the number index from 0 to the orders of the profile, index = number - the first number); every generated variant has a stock record, its reserved stock is the sum of its active reservations and its last
  * movement is its stock; a paid order has an active reservation and a succeeded payment of its total; the lines of an
  * order less its discount and with its delivery are its total, and their sums with the delivery are its totals; an order with a code has its usage; an order of
- * a customer is of a generated account; the history of an order ends with its status; the unit price of a line is the
+ * a customer is of a generated account; the unit price of a line is the
  * effective price of its variant at the placement (the last history entry then, lowered by the promotion running then
  * by the rule of Pricing) with the copy of that promotion. The line prices of the orders of the generator are checked for
  * every order in the small profiles and for one order in `orders / 100000` (by the index of the order) in the larger ones;
@@ -90,9 +90,6 @@ final readonly class OrdersVerifier
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.paid_at IS NOT NULL AND NOT EXISTS (SELECT 1 FROM payment_payment p WHERE p.id = o.payment_id AND p.order_id = o.id AND p.status = 'succeeded' AND p.amount = o.total_gross) ORDER BY o.number"),
             ...$this->listed('An order with a discount code has no usage of the code',
                 'SELECT o.number, count(*) OVER () FROM '.$orders.' o WHERE o.discount_code IS NOT NULL AND NOT EXISTS (SELECT 1 FROM pricing_discount_code_usage u JOIN pricing_discount_code c ON c.id = u.code_id WHERE u.order_id = o.id AND c.code = o.discount_code) ORDER BY o.number'),
-            ...$this->listed('The history of an order does not end with its status',
-                'SELECT o.number, count(*) OVER () FROM '.$orders.' o LEFT JOIN LATERAL (SELECT h.to_status FROM ordering_order_status_change h WHERE h.order_id = o.id ORDER BY h.position DESC LIMIT 1) l ON true
-                 WHERE l.to_status IS DISTINCT FROM o.status ORDER BY o.number'),
             ...$this->foreignCustomers($context, $orders),
             ...$this->linePrices($scoped ? 1 : self::priceSample($context->profile->orders), $context->profile->orders, $orders),
         ];

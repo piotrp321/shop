@@ -48,7 +48,7 @@ final class GeneratedPricesOnTheRealPathsTest extends WebTestCase
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM catalog_product')), 'shop_test has catalog rows that are not the ones of this test.');
 
         $this->anchor = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
-        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions'] as $step) {
+        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:promotions'] as $step) {
             $this->succeeds($step, ['--anchor' => $this->anchor->format(\DATE_ATOM)]);
         }
         $this->analyze();

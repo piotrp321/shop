@@ -452,7 +452,7 @@ class Results(unittest.TestCase):
         # The image, the environment and the wait for Postgres of the CronJob queue-check, its own resources (not a live pod).
         for line in ('image: "ghcr.io/example/api:abc"', 'env: [{"name":"APP_ENV","value":"prod"}]', 'envFrom: [{"secretRef":{"name":"shop-env"}}]',
                      'initContainers: [{"name":"wait-postgres"', "limits: {memory: 1Gi}", "app.kubernetes.io/name: perf-measure-w13",
-                     "bin/console demo-data:verify --demo-profile=medium --only-orders --no-accounts --wait-load-orders=2400 --scoped; "
+                     "bin/console demo-data:verify --demo-profile=medium --only-orders --wait-load-orders=2400 --scoped; "
                      "echo \"##VERIFY exit=$?\"; bin/console app:messaging:check; echo \"##MESSAGES exit=$?\""):
             self.assertIn(line, job)
         report = (out / "w13.txt").read_text()
@@ -477,7 +477,7 @@ class Results(unittest.TestCase):
             with self.subTest(wait=wait):
                 result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT=wait)
                 self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-                self.assertIn(f"--demo-profile=server --only-orders --no-accounts --wait-load-orders={wait} --scoped;", self.w13_job(out))
+                self.assertIn(f"--demo-profile=server --only-orders --wait-load-orders={wait} --scoped;", self.w13_job(out))
 
     def test_the_check_after_a_run_is_scoped_and_MEASURE_W13_full_makes_it_the_full_one(self):
         result, out = self.shop(self.SHOP_LOG, MEASURE_DEMO_PROFILE="server", MEASURE_W13="full")
@@ -491,7 +491,7 @@ class Results(unittest.TestCase):
         result, out = self.measure("", "", MEASURE_STAGES="w13", MEASURE_DEMO_PROFILE="server", MEASURE_W13_WAIT="0")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         job = self.w13_job(out)
-        self.assertIn("--only-orders --no-accounts --wait-load-orders=0; echo", job)
+        self.assertIn("--only-orders --wait-load-orders=0; echo", job)
         self.assertNotIn("--scoped", job)
         self.assertIn("w13=passed", (out / "run-parameters.txt").read_text())
         applied = (out.parent / "applied.yaml").read_text()
@@ -661,7 +661,7 @@ class NetworkReady(unittest.TestCase):
         # The routes of the checkout go to store-checkout, as the ingress sends them (load/lib/config.js, CHECKOUT_PATHS).
         self.assertIn('{name: CHECKOUT_URL, value: "http://store-checkout:3000"}', shop)
         # W13 takes the initContainers of the CronJob queue-check (network-ready for postgres in the chart): its two commands read
-        # only Postgres (demo-data:verify --only-orders --no-accounts; app:messaging:check, the Doctrine transports and failed).
+        # only Postgres (demo-data:verify --only-orders; app:messaging:check, the Doctrine transports and failed).
         w13 = jobs[next(name for name in jobs if name.endswith("-w13"))]
         self.assertIn('initContainers: [{"name":"wait-postgres"', w13)
         self.assertIsNone(network_ready(w13))

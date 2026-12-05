@@ -72,19 +72,16 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertSame('demo-data:order-numbers '.$common, $calls[1], 'The sequence of the order numbers moves before the reset, so no order of the open shop gets a number of the generator.');
         self::assertSame('seed-demo --generator', $calls[2]);
         self::assertSame('demo-data:categories '.$common, $calls[3]);
-        $workers = \array_slice($calls, 4, 2);
+        self::assertSame('demo-data:promotions '.$common, $calls[4], 'The promotions need no product in the tables.');
+        $workers = \array_slice($calls, 5, 2);
         sort($workers);
-        self::assertSame(['demo-data:products '.$common.' --worker=0 --workers=2', 'demo-data:products '.$common.' --worker=1 --workers=2'], $workers);
-        $priceWorkers = \array_slice($calls, 6, 2);
-        sort($priceWorkers);
-        self::assertSame(['demo-data:prices '.$common.' --worker=0 --workers=2', 'demo-data:prices '.$common.' --worker=1 --workers=2'], $priceWorkers);
-        self::assertSame('demo-data:promotions '.$common, $calls[8]);
-        $orderWorkers = \array_slice($calls, 9, 2);
+        self::assertSame(['demo-data:products '.$common.' --worker=0 --workers=2', 'demo-data:products '.$common.' --worker=1 --workers=2'], $workers, 'The prices are written by the products step.');
+        $orderWorkers = \array_slice($calls, 7, 2);
         sort($orderWorkers);
         self::assertSame(['demo-data:orders '.$common.' --worker=0 --workers=2', 'demo-data:orders '.$common.' --worker=1 --workers=2'], $orderWorkers);
         self::assertSame(
             ['demo-data:stock '.$common, 'demo-data:analyze', 'catalog:reindex --async --wait', 'catalog:sitemap:generate', 'storefront:cache:purge-all'],
-            \array_slice($calls, 11),
+            \array_slice($calls, 9),
             'The script does not verify the data.',
         );
 
@@ -156,13 +153,13 @@ final class GenerateDemoScriptTest extends TestCase
 
         [$code, $stderr] = $this->runScript(
             ['--processes=1'],
-            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:prices', 'FAKE_FAIL_CODE' => '8'],
+            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => 'demo-data:orders', 'FAKE_FAIL_CODE' => '8'],
             // The upload would run for a minute: the script has to stop them.
             hang: 'demo-data:photos',
         );
 
         self::assertSame(8, $code);
-        self::assertStringContainsString('boom in demo-data:prices', $stderr);
+        self::assertStringContainsString('boom in demo-data:orders', $stderr);
         self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the upload.');
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
         self::assertCount(1, $hung, 'The upload had started.');
@@ -252,8 +249,8 @@ final class GenerateDemoScriptTest extends TestCase
     public static function failingSteps(): iterable
     {
         // The steps of the main line; the photos and the read models (background steps) have tests of their own.
-        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
-        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
+        $steps = ['check', 'demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:products', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'];
+        foreach (['demo-data:order-numbers', 'seed-demo', 'demo-data:categories', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:analyze', 'catalog:reindex', 'catalog:sitemap:generate', 'storefront:cache:purge-all'] as $failing) {
             yield $failing => [$failing, \array_slice($steps, 0, array_search($failing, $steps, true) + 1)];
         }
         // The check of the options, which has no name of its own: it is the products command asked for the parts.
@@ -290,34 +287,8 @@ final class GenerateDemoScriptTest extends TestCase
         self::assertStringContainsString('boom in demo-data:products', $stderr);
         self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the other parts.');
         $names = $this->names();
-        self::assertNotContains('demo-data:prices', $names);
+        self::assertNotContains('demo-data:orders', $names);
         self::assertNotContains('catalog:reindex', $names);
-
-        $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
-        self::assertCount(2, $hung, 'Both other parts had started.');
-        foreach ($hung as $pid) {
-            self::assertFalse(posix_kill((int) $pid, 0), 'The part with process id '.$pid.' is still running.');
-        }
-    }
-
-    public function testAFailingPriceStepPartStopsTheOtherPartsAndTheFollowingSteps(): void
-    {
-        $started = microtime(true);
-        $prices = 'demo-data:prices --demo-profile=small --anchor=2026-11-17T00:00:00Z --worker=';
-
-        [$code, $stderr] = $this->runScript(
-            ['--processes=3', '--anchor=2026-11-17T00:00:00Z'],
-            ['APP_ENV' => 'dev', 'FAKE_FAIL_ON' => $prices.'1', 'FAKE_FAIL_CODE' => '7'],
-            hang: $prices.'0|'.$prices.'2',
-        );
-
-        self::assertSame(7, $code);
-        self::assertStringContainsString('boom in demo-data:prices', $stderr);
-        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the other parts.');
-        $names = $this->names();
-        self::assertContains('demo-data:photos', $names, 'The steps before the prices ran.');
-        self::assertNotContains('demo-data:promotions', $names);
-        self::assertNotContains('demo-data:analyze', $names);
 
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
         self::assertCount(2, $hung, 'Both other parts had started.');

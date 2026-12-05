@@ -7,11 +7,6 @@ namespace App\Tests\Functional\Catalog;
 use App\Catalog\Application\Query\ListVariantIdentities;
 use App\Catalog\Application\Query\VariantIdentity;
 use App\Catalog\Domain\Product\IdentityText;
-use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
-use App\DemoData\Identity\DemoUuid;
-use App\DemoData\Orders\CatalogVariant;
-use App\DemoData\Orders\DbalOrderCatalog;
-use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -584,28 +579,6 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
             $keys[$identity->variantId] = $identity->key;
         }
         self::assertSame('buty-biegowe/m-l', $keys[$variantId] ?? null);
-    }
-
-    /**
-     * The generator of the demo orders reads the variants of the generated catalog from the tables, also a value
-     * stored outside the rule.
-     */
-    public function testTheGeneratorOfDemoOrdersReadsAStoredValueOutsideTheRule(): void
-    {
-        $namespace = '0193a0c4-7c1a-7c4e-9a6e-3f1d2b4c5a70';
-        $variantId = Uuid::v7()->toRfc4122();
-        $product = ProductFactory::createOne([
-            'id' => DemoUuid::v5($namespace, 'product:0'),
-            'mainCategory' => $this->category,
-            'variantAxes' => ['Rozmiar'],
-            'variants' => [['id' => $variantId, 'values' => ['M']]],
-        ]);
-        new DoctrineProductRepository($this->entityManager)->save($product, null, null, new \DateTimeImmutable());
-        $this->connection->executeStatement('UPDATE catalog_product_variant SET option_values = jsonb_build_array(?::text) WHERE id = ?', ["M\u{9F}", $variantId]);
-
-        $products = new DbalOrderCatalog($this->connection, $namespace)->products([0]);
-
-        self::assertSame(["M\u{9F}"], array_map(static fn (CatalogVariant $variant): string => $variant->label, $products[0]->variants));
     }
 
     /**

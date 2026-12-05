@@ -353,10 +353,8 @@ a nie zwiększa jego zużycia.
 - Nowe losowania idą z osobnego strumienia generatora liczb. To samo ziarno, profil i chwila odniesienia dają te same
   co przed etapem identyfikatory, slugi, nazwy, krótkie opisy, warianty i ceny, a nowe pola są deterministyczne
   i niezależne od liczby procesów.
-- `COPY` dostaje nowe kolumny (`CatalogLoader`); `demo-data:verify` sprawdza, że żaden wygenerowany produkt nie ma
-  marki, opisu ani parametrów (brak to `NULL`, pusty tekst albo tekst bez znaku widocznego według T3; parametry, które nie
-  są niepustą tablicą JSON, i parametr, który nie jest obiektem z nazwą i wartością będącymi tekstem JSON ze znakiem
-  widocznym, też są naruszeniem) i żaden wygenerowany wariant nie jest bez SKU albo EAN (ta sama definicja braku).
+- `COPY` dostaje nowe kolumny (`CatalogLoader`); treść produktów i kody wariantów pilnują testy generatora, a nie
+  `demo-data:verify`.
 
 ## Skala i dane na serwerze
 
@@ -392,7 +390,7 @@ Decyzje etapu, które wpływają na planowane 10 mln produktów (`docs/features/
    zapisuje ten rachunek składnik po składniku w `docs/features/demo-data/spec.md`, oznacza wartości `medium`,
    `server` i `full` jako szacunek niezweryfikowany przebiegiem i podnosi `diskPeakGb` w `profiles.yaml`. Od
    `diskPeakGb` zależy strażnik wolnego miejsca (wolne ≥ `1,25 × diskPeakGb`): po etapie `diskPeakGb` to 23 GB (`medium`),
-   114 GB (`server`) i 268 GB (`full`), więc próg dla `server` to 142,5 GB wobec 163,9 GiB (176 GB) wolnych po `medium`.
+   131 GB (`server`) i 268 GB (`full`), więc próg dla `server` to 163,75 GB wobec 163,9 GiB (176 GB) wolnych po `medium`.
    Przyrost szczytu `server` (17,85 GB: około 10 GB tabel i indeksów i około 8 GB drugiej kopii wierszy) i pomiary, z
    których wynika, są w `docs/features/demo-data/spec.md` („Rozmiar i czas pól treści produktów”); wszystkie trzy wartości
    to szacunek niezweryfikowany przebiegiem. Szczyt `server` potwierdzi dopiero raport z jego przebiegu (DEMO-SCALE).
@@ -406,9 +404,7 @@ Decyzje etapu, które wpływają na planowane 10 mln produktów (`docs/features/
    niespełnione wymaganie do decyzji właściciela, a nie powód, żeby czas i indeks oszacować z `small`. Czas dla `server` i `full`
    to szacunek z tego pomiaru (×10), niezweryfikowany: gdy indeks przestaje mieścić się w pamięci bazy (chart nie ustawia
    `shared_buffers`, więc obowiązuje domyślne 128 MB), koszt wpisu może rosnąć szybciej niż liniowo. Odniesienie: krok produktów zajął około
-   2 min z 67 min przebiegu `medium` na serwerze, a limit Joba `server` to 24 h przy prognozie 11 h. Dwa nowe
-   sprawdzenia `demo-data:verify` to po jednym przejściu po tabeli produktów i wariantów; ich czas zadanie mierzy
-   na `small` i zapisuje jako składnik szacunku.
+   2 min z 67 min przebiegu `medium` na serwerze, a limit Joba `server` to 24 h przy prognozie 11 h.
 6. **Wyszukiwarka.** Mapowanie i dokumenty indeksu się nie zmieniają. Źródło wyszukiwarki czyta jednak szersze wiersze
    PostgreSQL (nowe kolumny `catalog_product`), więc wpływu etapu na czas i pamięć reindeksacji 10 mln nie mierzono
    (pomiar shardów, #928, nie zależy od etapu).
@@ -538,23 +534,21 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
     zmianą generatora dopisuje test ze skrótem tych kolumn profilu `small` wyliczonym na kodzie sprzed zmiany, a test
     przechodzi przed zmianą i po niej (ceny powstają z identyfikatorów wariantów we własnym strumieniu, więc zostają
     takie same).
-15. `demo-data:verify` kończy się błędem, gdy wygenerowany produkt nie ma marki, opisu albo parametrów albo wygenerowany
-    wariant nie ma SKU albo EAN (sprawdzone także na ścieżce błędu), i przechodzi na profilu `small`.
-16. Pomiar rozmiaru tabel („Skala i dane na serwerze”, p. 3): rozmiar sterty, TOAST i każdego indeksu
+15. Pomiar rozmiaru tabel („Skala i dane na serwerze”, p. 3): rozmiar sterty, TOAST i każdego indeksu
     `catalog_product` i `catalog_product_variant` (indeks SKU osobno), przed zmianą i po niej z tego samego ziarna,
     po pełnym przebiegu `small` i po krokach katalogu `medium`; komendy i wyniki są w raporcie zadania, a bajty na
     produkt i na wariant w `docs/features/demo-data/spec.md` jako pomiar, z nazwą profilu i zakresem kroków.
-17. Szacunek szczytu dysku (p. 4): `docs/features/demo-data/spec.md` ma rachunek przyrostu szczytu składnik po
+16. Szacunek szczytu dysku (p. 4): `docs/features/demo-data/spec.md` ma rachunek przyrostu szczytu składnik po
     składniku (tabele i indeksy z pomiaru, druga kopia wiersza produktu w kroku zdjęć, WAL), wartości `medium`,
     `server` i `full` oznaczone jako szacunek niezweryfikowany przebiegiem, a `diskPeakGb` w `profiles.yaml` jest
     podniesione zgodnie z rachunkiem. Żadne zdanie nie podaje rozmiaru tabel jako szczytu dysku ani szacunku jako
     pomiaru.
-18. Czas generowania i indeks SKU podczas `COPY` (p. 5): czas kroku `demo-data:products` na `medium` zmierzony przed
-    zmianą i po niej (ta sama maszyna i liczba procesów, indeks unikalny SKU obecny podczas ładowania) oraz czas
-    nowych sprawdzeń `verify` na `small` są w raporcie zadania; `docs/features/demo-data/spec.md` podaje różnicę jako
+17. Czas generowania i indeks SKU podczas `COPY` (p. 5): czas kroku `demo-data:products` na `medium` zmierzony przed
+    zmianą i po niej (ta sama maszyna i liczba procesów, indeks unikalny SKU obecny podczas ładowania) jest
+    w raporcie zadania; `docs/features/demo-data/spec.md` podaje różnicę jako
     pomiar `medium`, a czas `server` i `full` jako szacunek z zastrzeżeniem o wzroście szybszym niż liniowy
     i odniesieniem do limitu Joba.
-19. Dokumenty z sekcji „Dokumentacja do zmiany” opisują stan po etapie.
+18. Dokumenty z sekcji „Dokumentacja do zmiany” opisują stan po etapie.
 
 ## Testy
 
@@ -576,8 +570,7 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
 - Sklep: testy jednostkowe widoku karty i JSON-LD, w tym wariant z `ean` i pustym `gtin` (kryterium 11b).
 - E2E karty: produkt utworzony w panelu z nowymi polami i opublikowany pokazuje je na karcie i w JSON-LD; jeden
   wariant ma EAN spoza puli obiegu ograniczonego (jest `gtin`), drugi EAN z prefiksem „2” (bez `gtin`).
-- Dane demo: `RealDemoCatalogTest` (kryterium 13), testy generatora i determinizmu (kryterium 14), `verify`
-  (kryterium 15). Kryteria 16–18 to pomiary i rachunek w dokumentacji, nie testy automatyczne.
+- Dane demo: `RealDemoCatalogTest` (kryterium 13), testy generatora i determinizmu (kryterium 14). Kryteria 15–17 to pomiary i rachunek w dokumentacji, nie testy automatyczne.
 
 ## Ryzyka i ograniczenia
 

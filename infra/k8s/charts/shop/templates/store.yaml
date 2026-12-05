@@ -57,7 +57,7 @@ The store does not wait for the cache Redis: without it every page renders as a 
 {{- range $name := list "store" "store-checkout" }}
 {{ include "shop.service" (dict "root" $ "name" $name "ports" (list (dict "name" "http" "port" 3000))) }}
 ---
-{{ include "shop.deployment" (dict "root" $ "name" $name "wave" "1" "replicas" (ternary 1 $.Values.store.replicas (eq $name "store-checkout")) "image" (include "shop.appImage" (dict "root" $ "app" "store"))
+{{ include "shop.deployment" (dict "root" $ "name" $name "wave" "1" "replicas" (ternary $.Values.storeCheckout.replicas $.Values.store.replicas (eq $name "store-checkout")) "image" (include "shop.appImage" (dict "root" $ "app" "store"))
   "resources" (ternary "storeCheckout" "store" (eq $name "store-checkout"))
   "initContainers" (include "shop.wait" (dict "root" $ "name" "redis" "check" "nc -z -w 2 redis 6379"))
   "container" (include "shop.store.container" $)) }}
