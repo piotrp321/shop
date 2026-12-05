@@ -112,6 +112,34 @@ final class ProductGeneratorTest extends TestCase
         self::assertEquals($alone, $afterAnother);
     }
 
+    /**
+     * Every product draws from a stream of its own (the index), so it can be computed alone: what a part, a part size or
+     * the other products drew before does not matter.
+     */
+    public function testAProductComputedAloneIsTheOneOfItsPartWhateverThePartSize(): void
+    {
+        $profiles = self::profiles();
+        $inPart = iterator_to_array(self::generator()->part(1), false)[231];
+        self::assertSame(731, $inPart->index);
+
+        self::assertEquals($inPart, self::generator()->product(731));
+        $smallParts = new ProductGenerator(self::dictionaries(), $profiles->namespace, self::anchor(), 2000, 100);
+        self::assertEquals($inPart, $smallParts->product(731));
+        self::assertEquals($inPart, iterator_to_array($smallParts->part(7), false)[31]);
+    }
+
+    public function testThePublicationOfAProductIsWhatTheProductItselfCarries(): void
+    {
+        $generator = self::generator();
+        foreach ([0, 1, 49, 731, 1_999] as $index) {
+            $spec = $generator->product($index);
+            $publication = $generator->publication($index);
+
+            self::assertSame($spec->typeKey, $publication['type']->key);
+            self::assertEquals('published' === $spec->status ? $spec->firstPublishedAt : null, $publication['firstPublishedAt'], 'product '.$index);
+        }
+    }
+
     public function testWithoutContentOnlyTheDescriptionAndTheParametersAreLeftOut(): void
     {
         $profiles = self::profiles();
@@ -209,7 +237,6 @@ final class ProductGeneratorTest extends TestCase
      */
     public function testTheTextsOfTheProductsAreInTheFormOfTheRule(): void
     {
-        $prng = Prng::forPart(self::profiles()->namespace, 'photos', 0);
         foreach (self::small() as $spec) {
             GeneratedText::assertInTheFormOfTheRule($spec->name, 'product name');
             GeneratedText::assertInTheFormOfTheRule($spec->shortDescription, 'short description of '.$spec->name);
@@ -221,10 +248,23 @@ final class ProductGeneratorTest extends TestCase
                     GeneratedText::assertInTheFormOfTheRule($value, 'variant value of '.$spec->name);
                 }
             }
-            foreach (PhotoAssigner::assign($spec, ['a', 'b', 'c'], $prng) as $image) {
+            foreach (PhotoAssigner::assign($spec, ['a', 'b', 'c'], self::profiles()->namespace) as $image) {
                 GeneratedText::assertInTheFormOfTheRule($image['alt'], 'alt text of '.$spec->name);
             }
         }
+    }
+
+    public function testThePhotosOfAProductDependOnlyOnTheSeedAndTheProduct(): void
+    {
+        $namespace = self::profiles()->namespace;
+        $keys = ['a', 'b', 'c', 'd', 'e'];
+        $specs = \array_slice(self::small(), 100, 30);
+
+        $inSequence = array_map(static fn (ProductSpec $spec): array => PhotoAssigner::assign($spec, $keys, $namespace), $specs);
+        $reversed = array_reverse(array_map(static fn (ProductSpec $spec): array => PhotoAssigner::assign($spec, $keys, $namespace), array_reverse($specs)));
+
+        self::assertSame($inSequence, $reversed);
+        self::assertNotSame(PhotoAssigner::assign($specs[0], $keys, $namespace), PhotoAssigner::assign($specs[0], $keys, '0f0f0f0f-0000-4000-8000-000000000001'));
     }
 
     public function testTheSlugsAreUnique(): void

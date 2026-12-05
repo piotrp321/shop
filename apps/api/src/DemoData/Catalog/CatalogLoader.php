@@ -4,26 +4,33 @@ declare(strict_types=1);
 
 namespace App\DemoData\Catalog;
 
+use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Copy\CopyWriter;
 use App\DemoData\Copy\Sql;
 use App\DemoData\Photo\PhotoAssigner;
 use App\DemoData\Photo\PhotoKeys;
+use App\DemoData\Pricing\PriceGenerator;
+use App\DemoData\Pricing\PricingLoader;
+use App\DemoData\Pricing\PromotionPlanner;
+use App\DemoData\Pricing\PromotionSpec;
 use App\DemoData\Profile\RunContext;
-use App\DemoData\Random\Prng;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
 /**
- * Step 1 of the generator: the categories of the tail and the products with their variants and category links, written
- * with COPY (no aggregates, no events, no outbox; the search index and the caches are refreshed by the end of
- * bin/generate-demo).
+ * Step 1 of the generator: the categories of the tail, then the products with their variants, category links, photos and
+ * prices, written with COPY (no aggregates, no events, no outbox; the search index and the caches are refreshed by the end
+ * of bin/generate-demo).
  *
- * The products are written with their final photos: the keys of the originals are known from the files of fixtures/images or
- * the manifest of the pool (PhotoKeys), the files themselves are stored by demo-data:photos, so no later step rewrites the
- * rows of the products.
+ * A part is generated in one pass: for each product the spec (ProductGenerator), its photo keys (PhotoAssigner) and the
+ * price timelines of its variants (PriceGenerator, over the promotions of the plan, which no price change may fall into),
+ * all pure functions of the seed and the index, and the rows of the part are written together in one transaction. The
+ * keys of the originals are known from the files of fixtures/images or the manifest of the pool (PhotoKeys), the files
+ * themselves are stored by demo-data:photos, so no later step rewrites the rows of the products.
  *
- * Tables written: catalog_category, catalog_product, catalog_product_variant, catalog_product_category. The SKUs are
- * unique by construction (VariantCodes), so the unique index of the column stays in place while the rows are loaded.
+ * Tables written: catalog_category, catalog_product, catalog_product_variant, catalog_product_category,
+ * pricing_variant_price, pricing_price_history. The SKUs are unique by construction (VariantCodes), so the unique index of
+ * the column stays in place while the rows are loaded.
  */
 final readonly class CatalogLoader
 {
@@ -32,6 +39,8 @@ final readonly class CatalogLoader
         private CopyWriter $copy,
         private Dictionaries $dictionaries,
         private PhotoKeys $photos,
+        private PersonDictionaries $people,
+        private PricingLoader $pricing,
     ) {
     }
 
@@ -91,10 +100,12 @@ final readonly class CatalogLoader
     {
         $generator = new ProductGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->products, $context->partSize);
         $keysByGroup = $this->photos->byGroup($context);
+        $prices = new PriceGenerator($this->dictionaries, $context->namespace, $context->anchor, $context->profile->staff, $this->people);
+        $promotions = PromotionPlanner::byVariant(PromotionPlanner::forRun($this->dictionaries, $context)->plan());
         $totals = ['parts' => 0, 'products' => 0, 'variants' => 0];
 
         for ($part = $worker; $part < $context->productParts(); $part += $workers) {
-            [$products, $variants] = $this->connection->transactional(fn (): array => $this->loadPart($generator, $context, $keysByGroup, $part));
+            [$products, $variants] = $this->connection->transactional(fn (): array => $this->loadPart($generator, $prices, $promotions, $context, $keysByGroup, $part));
             ++$totals['parts'];
             $totals['products'] += $products;
             $totals['variants'] += $variants;
@@ -107,19 +118,24 @@ final readonly class CatalogLoader
     }
 
     /**
+     * @param array<string, list<PromotionSpec>>    $promotions  the promotions of the plan by the id of the variant
      * @param array<string, non-empty-list<string>> $keysByGroup the keys of the originals of every photo group
      *
      * @return array{int, int} the products and the variants written
      */
-    private function loadPart(ProductGenerator $generator, RunContext $context, array $keysByGroup, int $part): array
+    private function loadPart(ProductGenerator $generator, PriceGenerator $prices, array $promotions, RunContext $context, array $keysByGroup, int $part): array
     {
         $this->copy->relaxDurability();
 
         $specs = iterator_to_array($generator->part($part), false);
-        // One stream of its own per part, drawn in the order of the products of the part: the photos of a product do not depend
-        // on the number of processes.
-        $prng = Prng::forPart($context->namespace, PhotoAssigner::STREAM, $part);
-        $images = array_map(static fn (ProductSpec $spec): array => PhotoAssigner::assign($spec, $keysByGroup[$spec->photoGroup], $prng), $specs);
+        $images = [];
+        $timelines = [];
+        foreach ($specs as $spec) {
+            $images[] = PhotoAssigner::assign($spec, $keysByGroup[$spec->photoGroup], $context->namespace);
+            foreach ($prices->forProduct($spec, $promotions) as $position => $timeline) {
+                $timelines[$spec->variants[$position]->id] = $timeline;
+            }
+        }
         $products = $this->copy->copy(
             'catalog_product',
             ['id', 'slug', 'name', 'short_description', 'brand', 'description', 'parameters', 'primary_category_id', 'tax_class', 'images', 'variant_axes', 'status', 'first_published_at', 'updated_by', 'updated_at', 'version'],
@@ -131,6 +147,7 @@ final readonly class CatalogLoader
             $this->variantRows($specs),
         );
         $this->copy->copy('catalog_product_category', ['product_id', 'category_id'], $this->linkRows($specs));
+        $this->pricing->writePrices($timelines);
 
         return [$products, $variants];
     }

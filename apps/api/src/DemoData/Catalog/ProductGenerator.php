@@ -11,21 +11,24 @@ use App\DemoData\Random\Prng;
 
 /**
  * Generates the products of the tail of the catalog (spec: "Realizm", "Katalog"). A product has a global 0-based
- * index; a part is a contiguous range of `partSize` indexes with its own stream of random numbers (`catalog`, part), so
- * the rows of a part never depend on the other parts or on the number of processes.
+ * index and draws from a stream of its own (`catalog`, index), so any product is a pure function of the seed, the anchor
+ * and its index: it can be computed alone (the orders ask for the few products they take), and its rows depend on neither
+ * the other products nor the size of a part nor the number of processes. A part is only a contiguous range of `partSize`
+ * indexes, the unit that a step writes in one transaction.
  *
- * Everything that is random is drawn in a fixed order from the stream of the part; everything else is a function of the
- * index: the ids (UUID v5 `product:<i>`, `variant:<i>:<k>`), the slug (the Catalog slug of the name and `-<i + 1>`, so
- * it is unique by construction), the SKU and the EAN of a variant (VariantCodes) and whether the product has photos
- * (every 50th has none). Times are counted from the anchor: the products are published over the 1140 days that end 16
- * days before it, in the order of their indexes.
+ * What is random is drawn in a fixed order from the stream of the product: first the few draws that decide whether and
+ * when it is published (the type, the draft, the jitter; `publication()` makes only these), then the brand, the model, the
+ * variants, the additional category and the short description, and for a draft the day of its last change. Everything else
+ * is a function of the index: the ids (UUID v5 `product:<i>`, `variant:<i>:<k>`), the slug (the Catalog slug of the name and
+ * `-<i + 1>`, so it is unique by construction), the SKU and the EAN of a variant (VariantCodes) and whether the product has
+ * photos (every 50th has none). Times are counted from the anchor: the products are published over the 1140 days that end
+ * 16 days before it, in the order of their indexes.
  *
  * The brand, the long description and the parameters (docs/features/product-data/spec.md, "Dane demo") come from a
- * stream of their own (`catalog-content`, the same part): they never move a draw of the stream of the part, so the
- * ids, slugs, names, short descriptions, variants and prices of a profile are the ones the generator gave before they
- * existed. The brand is the one the name already carries. A generator made without content (`withContent: false`, the steps
- * that never read the text: prices, promotions, orders) skips the two content draws and leaves the description empty and
- * the parameters an empty list; nothing else changes, because no other field is drawn from that stream.
+ * stream of their own (`catalog-content`, the index): they never move a draw of the stream of the product. The brand is
+ * the one the name already carries. A generator made without content (`withContent: false`, the steps that never read the
+ * text: the promotions, the orders) skips the two content draws and leaves the description empty and the parameters an
+ * empty list; nothing else changes, because no other field is drawn from that stream.
  */
 final class ProductGenerator
 {
@@ -70,11 +73,86 @@ final class ProductGenerator
     {
         $first = $part * $this->partSize;
         $last = min($first + $this->partSize, $this->total);
-        $prng = Prng::forPart($this->namespace, self::STREAM, $part);
-        $content = Prng::forPart($this->namespace, self::CONTENT_STREAM, $part);
         for ($index = $first; $index < $last; ++$index) {
-            yield $this->product($index, $prng, $content);
+            yield $this->product($index);
         }
+    }
+
+    /**
+     * The number of products of the profile.
+     */
+    public function count(): int
+    {
+        return $this->total;
+    }
+
+    /**
+     * The product of a global index, computed alone.
+     */
+    public function product(int $index): ProductSpec
+    {
+        $prng = Prng::forPart($this->namespace, self::STREAM, $index);
+        [$type, $draft, $jitter] = $this->schedule($prng);
+        $department = $type->department();
+        $brand = $prng->pick($this->dictionaries->brands($department));
+        $name = $type->name.' '.$brand.' '.$this->model($prng);
+
+        [$axes, $variants] = $this->variants($index, $type, $prng);
+
+        $additional = [];
+        if ($prng->chance(self::ADDITIONAL_CATEGORY_SHARE)) {
+            $others = array_values(array_filter($this->leavesByDepartment[$department], static fn (string $path): bool => $path !== $type->leaf));
+            if ([] !== $others) {
+                $additional[] = CategoryTree::leafId($this->namespace, $prng->pick($others));
+            }
+        }
+
+        $shortDescription = $this->shortDescription($name, $type, $department, $prng);
+
+        if ($draft) {
+            $firstPublishedAt = null;
+            $updatedAt = $this->anchor->modify(\sprintf('-%d days', $prng->int(1, 365)))->modify(\sprintf('+%d seconds', $jitter));
+        } else {
+            $firstPublishedAt = $this->publishedAt($index, $jitter);
+            $updatedAt = $firstPublishedAt;
+        }
+
+        $content = $this->withContent ? Prng::forPart($this->namespace, self::CONTENT_STREAM, $index) : null;
+
+        return new ProductSpec(
+            $index,
+            DemoUuid::v5($this->namespace, 'product:'.$index),
+            $name,
+            Slug::slugify($name).'-'.($index + 1),
+            $shortDescription,
+            $brand,
+            null === $content ? '' : $this->description($type, $department, $content),
+            null === $content ? [] : $this->parameters($type, $content),
+            CategoryTree::leafId($this->namespace, $type->leaf),
+            $additional,
+            $type->taxClass->value,
+            $draft ? 'draft' : 'published',
+            $firstPublishedAt,
+            $updatedAt,
+            $axes,
+            $variants,
+            $type->key,
+            $type->photoGroup,
+            0 === ($index + 1) % self::IMAGELESS_EVERY,
+        );
+    }
+
+    /**
+     * Only what decides whether and since when a product is published: its type and the moment it was first published
+     * (null for a draft), the first draws of its stream. For the orders, which look at many candidates and take one.
+     *
+     * @return array{type: ProductType, firstPublishedAt: ?\DateTimeImmutable}
+     */
+    public function publication(int $index): array
+    {
+        [$type, $draft, $jitter] = $this->schedule(Prng::forPart($this->namespace, self::STREAM, $index));
+
+        return ['type' => $type, 'firstPublishedAt' => $draft ? null : $this->publishedAt($index, $jitter)];
     }
 
     /**
@@ -92,57 +170,24 @@ final class ProductGenerator
         return min($this->total, intdiv($seconds * $this->total, self::PUBLICATION_SPAN_DAYS * 86_400));
     }
 
-    private function product(int $index, Prng $prng, Prng $content): ProductSpec
+    /**
+     * The first draws of the stream of a product.
+     *
+     * @return array{ProductType, bool, int} the type, whether it is a draft and the jitter of its publication time in seconds
+     */
+    private function schedule(Prng $prng): array
     {
         $type = $this->types[$prng->weighted($this->typeWeights)];
-        $department = $type->department();
-        $brand = $prng->pick($this->dictionaries->brands($department));
-        $name = $type->name.' '.$brand.' '.$this->model($prng);
         $draft = $prng->chance(self::DRAFT_SHARE);
 
-        [$axes, $variants] = $this->variants($index, $type, $prng);
+        return [$type, $draft, $prng->int(0, 86_399)];
+    }
 
-        $additional = [];
-        if ($prng->chance(self::ADDITIONAL_CATEGORY_SHARE)) {
-            $others = array_values(array_filter($this->leavesByDepartment[$department], static fn (string $path): bool => $path !== $type->leaf));
-            if ([] !== $others) {
-                $additional[] = CategoryTree::leafId($this->namespace, $prng->pick($others));
-            }
-        }
+    private function publishedAt(int $index, int $jitter): \DateTimeImmutable
+    {
+        $seconds = intdiv($index * self::PUBLICATION_SPAN_DAYS * 86_400, max(1, $this->total));
 
-        $shortDescription = $this->shortDescription($name, $type, $department, $prng);
-
-        $jitter = $prng->int(0, 86_399);
-        if ($draft) {
-            $firstPublishedAt = null;
-            $updatedAt = $this->anchor->modify(\sprintf('-%d days', $prng->int(1, 365)))->modify(\sprintf('+%d seconds', $jitter));
-        } else {
-            $seconds = intdiv($index * self::PUBLICATION_SPAN_DAYS * 86_400, max(1, $this->total));
-            $firstPublishedAt = $this->anchor->modify(\sprintf('-%d days', self::PUBLICATION_START_DAYS))->modify(\sprintf('+%d seconds', $seconds + $jitter));
-            $updatedAt = $firstPublishedAt;
-        }
-
-        return new ProductSpec(
-            $index,
-            DemoUuid::v5($this->namespace, 'product:'.$index),
-            $name,
-            Slug::slugify($name).'-'.($index + 1),
-            $shortDescription,
-            $brand,
-            $this->withContent ? $this->description($type, $department, $content) : '',
-            $this->withContent ? $this->parameters($type, $content) : [],
-            CategoryTree::leafId($this->namespace, $type->leaf),
-            $additional,
-            $type->taxClass->value,
-            $draft ? 'draft' : 'published',
-            $firstPublishedAt,
-            $updatedAt,
-            $axes,
-            $variants,
-            $type->key,
-            $type->photoGroup,
-            0 === ($index + 1) % self::IMAGELESS_EVERY,
-        );
+        return $this->anchor->modify(\sprintf('-%d days', self::PUBLICATION_START_DAYS))->modify(\sprintf('+%d seconds', $seconds + $jitter));
     }
 
     private function model(Prng $prng): string

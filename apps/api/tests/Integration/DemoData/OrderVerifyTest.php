@@ -221,15 +221,6 @@ final class OrderVerifyTest extends KernelTestCase
         $this->assertViolation('The lines of an order less its discount and with its delivery are not its total: '.$number);
     }
 
-    public function testItListsAnOrderWhoseHistoryDoesNotEndWithItsStatus(): void
-    {
-        $this->allSteps();
-        $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
-        $this->connection()->executeStatement("DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND to_status = 'delivered'", [$number]);
-
-        $this->assertViolation('The history of an order does not end with its status: '.$number);
-    }
-
     /**
      * More violations of one kind than the line shows: the line says how many there are in all, so one more violation
      * beyond the shown ones changes it (the comparison before and after a run of the load scenario, W13 of docs/features/performance-program/plan.md).
@@ -238,10 +229,10 @@ final class OrderVerifyTest extends KernelTestCase
     {
         $this->allSteps();
         $break = fn (int $count) => $this->connection()->executeStatement(
-            "DELETE FROM ordering_order_status_change WHERE to_status = 'delivered' AND order_id IN (SELECT id FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT ?)", [$count]);
+            "UPDATE payment_payment SET amount = amount + 1 WHERE order_id IN (SELECT id FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT ?)", [$count]);
         $break(11);
 
-        $this->assertViolation('The history of an order does not end with its status: ');
+        $this->assertViolation('A paid order has no succeeded payment of its total: ');
         $this->assertViolation(' and more; 11 in all.');
         $before = $this->verify()->getDisplay();
         $break(12);
@@ -264,9 +255,9 @@ final class OrderVerifyTest extends KernelTestCase
     {
         $this->allSteps();
         $number = $this->text($this->connection()->fetchOne("SELECT number FROM ordering_order WHERE status = 'delivered' ORDER BY number LIMIT 1"));
-        $this->connection()->executeStatement("DELETE FROM ordering_order_status_change WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?) AND to_status = 'delivered'", [$number]);
+        $this->connection()->executeStatement('UPDATE payment_payment SET amount = amount + 1 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
 
-        $this->assertViolation('The history of an order does not end with its status: '.$number.'; 1 in all.');
+        $this->assertViolation('A paid order has no succeeded payment of its total: '.$number.'; 1 in all.');
     }
 
     public function testEveryOrderPastTheRangeHasTheUnitPricesOfItsLinesChecked(): void
@@ -336,7 +327,7 @@ final class OrderVerifyTest extends KernelTestCase
     public function testOnlyOrdersLeavesOutTheCatalogAndPriceChecks(): void
     {
         $this->allSteps();
-        $this->connection()->executeStatement("UPDATE catalog_product SET slug = 'bez-numeru' WHERE id = (SELECT id FROM catalog_product ORDER BY id LIMIT 1)");
+        $this->connection()->executeStatement('DELETE FROM catalog_product WHERE id = (SELECT id FROM catalog_product ORDER BY id LIMIT 1)');
         self::assertSame(Command::FAILURE, $this->verify()->getStatusCode());
 
         $tester = $this->verify(['--only-orders' => true]);
