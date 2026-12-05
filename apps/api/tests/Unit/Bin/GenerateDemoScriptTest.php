@@ -167,7 +167,7 @@ final class GenerateDemoScriptTest extends TestCase
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
         self::assertCount(1, $hung, 'The upload had started.');
         foreach ($hung as $pid) {
-            self::assertFalse(posix_kill((int) $pid, 0), 'The upload with process id '.$pid.' are still running.');
+            self::assertFalse(posix_kill((int) $pid, 0), 'The upload with process id '.$pid.' is still running.');
         }
     }
 
