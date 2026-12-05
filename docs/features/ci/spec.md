@@ -171,7 +171,7 @@ Job `ci-report` zapisuje w podsumowaniu przebiegu czasy jobów i kroków oraz po
 przebiegów `main`. Wynik czasu z pojedynczego przebiegu na wspólnych runnerach nie jest pomiarem wydajności.
 
 Job `ci-report` (`.github/scripts/ci-budget.py`, testy `test_ci_budget.sh`) jest niewymaganym jobem z `needs: [checks, e2e]`
-i `if: always()`; nie wpływa na `checks` ani `e2e` i w trybie raportu nigdy nie kończy się błędem. Dane bierze z GitHub
+i `if: always()`; nie wpływa na `checks` ani `e2e`, a przekroczony budżet jest tylko ostrzeżeniem. Dane bierze z GitHub
 Actions API (czasy jobów bieżącego przebiegu i ostatnich 10 pełnych przebiegów `main`) i z `ci-timings`; budżety są
 w `.github/ci-budget.json`, zmienia je tylko właściciel, a agent ich nie podnosi. Bramki blokującej nie ma.
 
