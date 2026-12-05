@@ -74,6 +74,27 @@ final readonly class DbalVariantSource implements VariantSource
         return ['id' => $row['id'], 'productId' => $row['product_id'], 'taxClass' => $row['tax_class']];
     }
 
+    public function findMany(array $ids): array
+    {
+        if ([] === $ids) {
+            return [];
+        }
+
+        $rows = $this->connection->fetchAllAssociative(
+            'SELECT v.id, v.product_id, p.tax_class
+             FROM catalog_product_variant v
+             JOIN catalog_product p ON p.id = v.product_id
+             WHERE v.id = ANY(CAST(:ids AS uuid[]))',
+            ['ids' => self::uuidArray(array_map(static fn (VariantId $id): string => $id->toString(), $ids))],
+        );
+
+        return array_map(static function (array $row): array {
+            \assert(\is_string($row['id']) && \is_string($row['product_id']) && \is_string($row['tax_class']));
+
+            return ['id' => $row['id'], 'productId' => $row['product_id'], 'taxClass' => $row['tax_class']];
+        }, $rows);
+    }
+
     public function ofProducts(array $ids): array
     {
         if ([] === $ids) {

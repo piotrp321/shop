@@ -30,6 +30,7 @@ export function GET(): Response {
       customerAccounts: flag(process.env.STORE_CUSTOMER_ACCOUNTS, true),
       sentry: browserSentryConfig(process.env),
     },
-    { headers: { "Cache-Control": "no-store" } },
+    // The same for everyone and constant for a deployment: the browser keeps it, so a page asks once in five minutes.
+    { headers: { "Cache-Control": "public, max-age=300" } },
   );
 }

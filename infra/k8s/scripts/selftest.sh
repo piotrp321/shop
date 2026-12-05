@@ -342,7 +342,7 @@ certificate_with_a_key_unsealed() {
     printf 'apiVersion: bitnami.com/v1alpha1\nkind: SealedSecret\nmetadata:\n  name: shop-secrets\n  namespace: shop\nspec:\n  encryptedData:\n'
     awk -v q="'" '/^(secrets|appendable)=/ { inblock = 1; sub(/^[a-z]+=/, "") }
       inblock { line = $0; sub("^" q, "", line); ended = (line ~ (q "$")); sub(q "$", "", line); if (line != "") { split(line, parts, " "); print parts[1] }; if (ended) inblock = 0 }' \
-      "$tree/infra/scripts/init-env.sh" | grep -v '^PAYMENT_DEMO_CARD_API_KEY$' | sed 's/^\(.*\)$/    \1: AgBselftest/'
+      "$tree/infra/scripts/init-env.sh" | grep -v '^PAYMENT_DEMO_CARD_WEBHOOK_SECRET$' | sed 's/^\(.*\)$/    \1: AgBselftest/'
     printf '  template:\n    type: Opaque\n'
   } > "$tree/infra/k8s/environments/prod/secrets/shop-secrets.yaml"
 }
@@ -434,13 +434,10 @@ monitoring_exporter_with_the_statements() { replace infra/k8s/argocd/apps/monito
 monitoring_exporter_with_the_dsn_in_the_config() { replace infra/k8s/argocd/apps/monitoring.yaml '.data["POSTGRES_EXPORTER_DSN"]]' '.data["POSTGRES_EXPORTER_DSN"], "postgresql://exporter:pw@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable"]'; }
 monitoring_exporter_with_the_query_label() { replace infra/k8s/argocd/apps/monitoring.yaml '|wait_event_type|wait_event"' '|wait_event_type|wait_event|query"'; }
 monitoring_postgres_labels_cut_to_the_database_and_the_state() { replace infra/k8s/argocd/apps/monitoring.yaml 'regex  = "__name__|job|instance|datname|state|usename|application_name|backend_type|wait_event_type|wait_event"' 'regex  = "__name__|job|instance|datname|state"'; }
-# The rules shop-closed (scripts/shop-closed.sh): Alloy on every port, and every namespace; Traefik of make closed-rule on every port, and
-# Traefik in the rule of make generate.
-generate_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
-generate_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/shop-closed.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
-closed_rule_for_traefik_on_every_port() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
-# shellcheck disable=SC2016 # the texts are lines of the script
-generate_rule_with_traefik() { replace infra/k8s/scripts/generate.sh '"$generate_rule_manifest" | kc create' '"$closed_rule_manifest" | kc create'; }
+# The rule shop-closed of make close (scripts/shop-closed.sh): Alloy on every port, and every namespace; Traefik on every port.
+close_rule_for_alloy_on_all_ports() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":5432},{"protocol":"TCP","port":9200},{"protocol":"TCP","port":6379},{"protocol":"TCP","port":15692},{"protocol":"TCP","port":9180}]' '"ports":[]'; }
+close_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/shop-closed.sh '"namespaceSelector":{"matchLabels":{"kubernetes.io/metadata.name":"monitoring"}}' '"namespaceSelector":{}'; }
+close_rule_for_traefik_on_every_port() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
 monitoring_without_the_rule_of_the_values_of_postgres() { replace infra/k8s/argocd/apps/monitoring.yaml '(?:ERROR|FATAL|PANIC|WARNING):' '(?:ERRORS|FATALS):'; }
 monitoring_stages_alloy_rejects() { replace infra/k8s/argocd/apps/monitoring.yaml 'drop_counter_reason = "postgres_detail_statement"' 'drop_counter_reason ='; }
 seal_secrets_looks_for_the_backup_in_another_file() { replace infra/k8s/scripts/seal-secrets.sh '  name=shop-backup' '  name=shop-backup-other'; }
@@ -466,16 +463,12 @@ demo_data_script_stops_only_the_generator() {
   replace infra/k8s/charts/shop/files/scripts/demo-data.sh 'kill -TERM "-$gen_pid"' 'kill -TERM "$gen_pid"'
   replace infra/k8s/charts/shop/files/scripts/demo-data.sh 'kill -KILL "-$gen_pid"' 'kill -KILL "$gen_pid"'
 }
-# make generate deletes the Job demo-data-run of the run before right before the new one (here: it keeps it), and make open refuses without a
-# Job demo-data-run that completed (here: it opens after any Job): either way make open could take an earlier success.
+# make generate refuses an active Job demo-data-run (here: it takes any Job for finished), the only protection against two generators,
+# and make open deletes the rule shop-closed (here: it keeps it).
 # shellcheck disable=SC2016 # the texts are lines of the scripts
-generate_keeps_the_previous_run() { replace infra/k8s/scripts/generate.sh 'kc delete job "$job" --cascade' ': kc delete job "$job" --cascade'; }
+generate_with_an_active_run() { replace infra/k8s/scripts/generate.sh '    Complete | Failed) ;;' '    Complete | Failed | *) ;;'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts
-open_without_the_check_of_the_run() { replace infra/k8s/scripts/open.sh '[ "${run_state%% *}" = Complete ] ||' ': ||'; }
-# make open run by hand takes the lock demo-data-lock (here: it takes none), so a make generate started meanwhile cannot replace the Job
-# that make open checked before it deletes the rule shop-closed.
-# shellcheck disable=SC2016 # the texts are lines of the scripts
-open_without_the_lock() { replace infra/k8s/scripts/open.sh 'lock_take open || refuse "$lock_error"' ':'; }
+open_that_keeps_the_rule() { replace infra/k8s/scripts/open.sh 'kc delete networkpolicy shop-closed --ignore-not-found' 'kc get networkpolicy shop-closed --ignore-not-found'; }
 # The CronJob load (docs/features/demo-scale/spec.md): a Job of it checkouts an order in the data, so a CronJob that is not suspended
 # would run on its schedule; the k6 image of the chart is the one of load/k6.sh (a new k6 is changed in both places).
 load_not_suspended() { replace_after infra/k8s/charts/shop/templates/load.yaml 'schedule: "0 0 1 1 *"' 'suspend: true' 'suspend: false'; }
@@ -548,7 +541,7 @@ run_case "Argo CD shop application on another branch than the rest" "test_everyt
 run_case "Argo CD shop application ignoring a missing images file" "test_the_values_are_the_profile_and_the_images_file_in_this_order_and_nothing_else" "tests" argocd_shop_ignores_missing_images_file
 run_case "certificate of Sealed Secrets ignored by git" "is ignored by git" "gitignore" certificate_ignored_by_git
 run_case "certificate in the repository and no sealed secrets" "keys of infra/scripts/init-env.sh without a sealed value" "tests=test_sealed_secrets." certificate_without_sealed_secrets
-run_case "certificate in the repository and one key unsealed" "PAYMENT_DEMO_CARD_API_KEY" "tests=test_sealed_secrets." certificate_with_a_key_unsealed
+run_case "certificate in the repository and one key unsealed" "PAYMENT_DEMO_CARD_WEBHOOK_SECRET" "tests=test_sealed_secrets." certificate_with_a_key_unsealed
 run_case "plain secret committed to environments/prod/secrets" "not a SealedSecret" "tests=test_sealed_secrets." plain_secret_committed
 run_case "bootstrap without the check for root" "FAIL no root" "bootstrap" bootstrap_without_the_root_check
 run_case "bootstrap setting vm.max_map_count on every run" "FAIL sysctl again" "bootstrap" bootstrap_sets_sysctl_every_time
@@ -585,10 +578,9 @@ run_case "exporter of Postgres with the collector of the statements" "the list r
 run_case "exporter of Postgres with the DSN in the configuration" "test_the_dsn_is_a_secret_value_of_a_secret_of_the_cluster_and_nowhere_in_text" "tests" monitoring_exporter_with_the_dsn_in_the_config
 run_case "exporter of Postgres with a label of the text of a query" "test_only_the_named_labels_leave_and_none_is_the_text_of_a_query" "tests" monitoring_exporter_with_the_query_label
 run_case "exporter of Postgres with the labels cut to the database and the state" "test_the_sessions_of_every_group_arrive_and_add_up_to_the_sessions_of_postgres" "tests" monitoring_postgres_labels_cut_to_the_database_and_the_state
-run_case "rule shop-closed that lets Alloy through on every port" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" generate_rule_for_alloy_on_all_ports
-run_case "rule shop-closed that lets Alloy through from every namespace" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" generate_rule_for_alloy_of_every_namespace
-run_case "rule of make closed-rule that lets Traefik through on every port" "test_the_rule_of_a_closed_shop_is_replaced_with_the_current_one_and_the_shop_stays_closed" "tests" closed_rule_for_traefik_on_every_port
-run_case "rule of make generate that lets Traefik through" "test_the_pods_of_the_shop_still_reach_each_other_and_the_public_is_still_shut_out" "tests" generate_rule_with_traefik
+run_case "rule shop-closed that lets Alloy through on every port" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" close_rule_for_alloy_on_all_ports
+run_case "rule shop-closed that lets Alloy through from every namespace" "test_nothing_else_of_monitoring_and_nothing_else_of_alloy_gets_in" "tests" close_rule_for_alloy_of_every_namespace
+run_case "rule of make close that lets Traefik through on every port" "test_traefik_gets_in_on_8080_only_and_the_public_is_still_shut_out" "tests" close_rule_for_traefik_on_every_port
 run_case "monitoring without the rule that masks the values of the errors of Postgres" "came out of Alloy" "tests=test_log_masking." monitoring_without_the_rule_of_the_values_of_postgres
 run_case "monitoring without the policy on the access to the host" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_without_the_host_policy
 run_case "monitoring without the binding of the policy on the tokens" "test_three_policies_each_bound_to_the_namespace_monitoring_that_deny_and_fail_closed" "tests" monitoring_without_the_token_binding
@@ -614,12 +606,9 @@ run_case "demo-data script without the space guard" \
   "test_the_space_falling_below_the_floor_stops_the_whole_group_with_the_command_in_the_foreground" "tests" demo_data_script_without_the_guard
 run_case "demo-data script that stops only the generator and not its process group" "test_term_stops_the_group_with_the_command_in_the_foreground" \
   "tests" demo_data_script_stops_only_the_generator
-run_case "make generate that keeps the Job demo-data-run of the run before" "test_the_previous_run_is_deleted_right_before_the_new_job_after_the_closing_and_the_secret" \
-  "tests" generate_keeps_the_previous_run
-run_case "make open after a Job demo-data-run that did not complete" "test_without_a_job_demo_data_run_that_completed_it_refuses" "tests" \
-  open_without_the_check_of_the_run
-run_case "make open without the lock of make generate and make open" "test_make_open_keeps_the_rule_while_another_make_generate_would_replace_the_job" \
-  "tests" open_without_the_lock
+run_case "make generate that takes an active Job demo-data-run for finished" "test_an_active_generator_job_is_refused_and_not_deleted" \
+  "tests" generate_with_an_active_run
+run_case "make open that keeps the rule shop-closed" "test_it_deletes_the_rule_and_checks_the_probe" "tests" open_that_keeps_the_rule
 run_case "load CronJob that is not suspended" "test_the_load_cronjob_is_suspended_so_that_it_never_runs_by_itself" "tests" load_not_suspended
 run_case "reindex CronJob that is not suspended" "test_the_reindex_cronjob_is_suspended_so_that_it_never_runs_by_itself" "tests" reindex_not_suspended
 run_case "make reindex going on without tak" "test_reindex_without_the_word_tak_creates_no_job" "tests" reindex_without_confirmation

@@ -29,8 +29,8 @@ async function loadProviders(): Promise<{ providers: PaymentProvider[] | null; p
 }
 
 /**
- * The server reads what the page cannot: the payment providers of the API (a public list, read on every request: the
- * page is dynamic because it reads cookies) and the number of the order of the signed `store_order_confirmation`
+ * The server reads what the page cannot: the payment providers of the API (a public list, kept in the process for five
+ * minutes; the page is dynamic because it reads cookies) and the number of the order of the signed `store_order_confirmation`
  * cookie, which an empty cart turns into a link to pay it.
  */
 export default async function Checkout() {

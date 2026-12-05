@@ -55,7 +55,7 @@ Poza zakresem:
 | M3 | Indeks ma zawsze 1 shard: niezmiennik, nie ustawienie (stała `ProductIndexDefinition::SHARDS`, bez wartości chartu i bez zmiennej, a `SEARCH_SHARDS` inne niż 1 w środowisku kontenera API jest odrzucane; uzasadnienie i warunki zmiany w „Ryzyka i ograniczenia”). Indeks jest posortowany po `sort_path` (ścieżka głównej kategorii), więc produkty jednej kategorii leżą obok siebie. |
 | M4 | `refresh_interval` z parametru `SEARCH_REFRESH_INTERVAL` (domyślnie `1s`; w `prod` `5s` warunkowo, do potwierdzenia pomiarem W16 razem z PERF-6). Ustawienie dynamiczne: `catalog:search-index:setup` nadaje je istniejącemu indeksowi, bez przebudowy. Nie wchodzi do skrótu definicji. |
 | M5 | Przebudowa nie gubi zapisów (W19a): na czas przebudowy nowy indeks ma drugi alias `<alias>-rebuild`, a każdy pojedynczy zapis idzie jednym `_bulk` do obu aliasów z wersją `external_gte`. |
-| M6 | Każde wyszukiwanie listingu (strona, fasety, zakres cen) korzysta z natywnego request cache Elasticsearcha (`request_cache: true` w nagłówku każdego wyszukiwania `_msearch`; unieważniany przy odświeżeniu); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
+| M6 | Wyszukiwania faset i zakresu cen listingu korzystają z natywnego request cache Elasticsearcha (`request_cache: true` w nagłówku wyszukiwania `_msearch`; unieważniany przy odświeżeniu); strona z trafieniami ma `request_cache: false` (wpis głębokiej strony ma setki KB i wypycha fasety, a powtórzenie tej samej strony przed odświeżeniem obsługuje Varnish); bez cache aplikacyjnego i bez materializowanych liczników faset (decyzja o licznikach po PERF-0). |
 | M7 | Zmiana definicji indeksu nie blokuje wdrożenia: `catalog:search-index:setup` przy innym `definition_hash`, innej wersji formatu dokumentu (`_meta.document_version`) albo indeksie aliasu z więcej niż jednym shardem wypisuje ostrzeżenie z instrukcją `catalog:reindex` i kończy się powodzeniem. Pozostałe odmowy `setup` bez zmian; przy aktywnym przebiegu przebudowy, którego indeks ma definicję i wersję formatu tego kodu, i aliasie na jednym indeksie `setup` kończy się powodzeniem bez zmian, a przy indeksie przebiegu innej wersji (wdrożenie niezgodne w trakcie przebudowy) odmawia (`docs/features/async-indexing/spec.md`). Na etapie demo przejście na nową definicję to okno serwisowe: wdrożenie, potem przebudowa; do jej końca listing nie działa poprawnie. Bez zgodności starej i nowej wersji i bez mechanizmu migracji. |
 | M8 | Wymagania W8 i W9 bez zmian. Etap B nie buduje materializowanych faset; gdy pomiar na worf.pl pokaże, że model ich nie spełnia, etap kończy się raportem z wariantami i decyzją właściciela. |
 | M9 | Sklep czyta wyłącznie przez alias `<alias>-published` (filtr `term` `status: published`, ten sam indeks co `<alias>`) i tylko wyszukiwaniem (`_msearch`, `_search`, `_count`): Elasticsearch nakłada filtr aliasu na każde wyszukiwanie, a odczyt po identyfikatorze (GET, `mget`) by go ominął. Nowy indeks aliasu ma oba aliasy od początku, `setup` dodaje brakujący alias opublikowany do indeksu aliasu, a przebudowa (synchroniczna i `--async`) przepina oba w jednym żądaniu `_aliases`. Czytelnicy, którzy muszą widzieć szkice (przebudowa poddrzewa kategorii, liczba dokumentów, zapisy), zostają na `<alias>`. Warunek `status: published` w zapytaniu zostaje. Test `ElasticsearchClientUsersTest` wymienia klasy z klientem Elasticsearcha (`docs/features/admin-queries/spec.md`, D13). |
@@ -113,6 +113,7 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `max_gross` | `long` | najwyższa cena wariantów możliwych do kupienia; brak jak wyżej |
 | `sort_path` | `keyword`, nieindeksowane (`index: false`) | identyfikatory ścieżki głównej kategorii od korzenia połączone `/`; klucz sortowania indeksu (M3) |
 | `status` | `keyword` | `published` albo `draft`; każde zapytanie sklepu dopasowuje tylko `published` |
+| `id_hi`, `id_lo` | `long` (`index: false`, doc values, wykluczone z `_source`) | 16 bajtów `id` jako dwie liczby ze znakiem z odwróconym bitem znaku, więc kolejność par jest kolejnością `id`: klucz remisu sortowania listingu (porównanie dwóch liczb zamiast tekstu UUID) |
 | `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, tylko doc values: wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
 Pozostałe pola (`id`, `version`, `slug`, `main_category_id`, `category_ids`, `category_ancestor_ids` z filtrem
@@ -258,12 +259,18 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   (handler deleguje do `ProductIndexing`; „brak produktu” kończy się `failed`: katalog nie ma usuwania, więc to
   niespójność, a nie powód do ponowienia). Produkt utworzony jako szkic ma od `ProductCreated` dokument `draft`, po
   publikacji dokument `published`.
-- `Pricing_Infrastructure`: `ReindexProductOnPriceChange` na `VariantPriceChanged` (transport `events`, niezależny od
-  konsumenta unieważniania z PRODUCT-PAGE) → `productId` z Catalog `GetVariant` → `ProductIndexing::reindex`. Wariant nieznany
-  Catalogowi albo „brak produktu”: wiadomość obsłużona. Błąd przejściowy (ES, oferta) → ponowienie, trwały → `failed`.
-  `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak samo, ale `productId` jest
-  w zdarzeniu, bez `GetVariant`.
-- `Inventory_Infrastructure`: `ReindexProductOnStockLevelChange` na `StockLevelChanged`, tak samo.
+- `Pricing_Infrastructure`: `RefreshProductOnPriceChange` na `VariantPriceChanged` (transport `events`) to handler
+  wsadowy (do 100 zdarzeń, najstarsze czeka najwyżej ok. 1 s od pierwszej wiadomości wsadu, `BoundedWaitBatch`):
+  `productId` z Catalog `GetVariants` (jedno zapytanie na wsad), `ProductIndexing::reindexEach` (jeden `_bulk`
+  produktów bez powtórzeń; przy błędzie trwałym zapis po jednym, żeby wskazać zawodzące produkty), potem jedno
+  unieważnienie produktów wsadu w cache sklepu (PRODUCT-PAGE, `invalidateTags` częściami po 100 tagów). Unieważnienie
+  idzie także po błędzie indeksu (strony nie pochodzą z indeksu), a błąd jest rzucany po nim. Wariant nieznany
+  Catalogowi albo „brak produktu”: zdarzenie obsłużone. Błąd przejściowy (ES, oferta) → ponowienie całego wsadu,
+  trwały → do `failed` tylko zdarzenia zawodzącego produktu. `ReindexProductOnPromotionChange` na `PromotionPricesChanged` (transport `events`) tak
+  samo, ale `productId` jest w zdarzeniu, bez `GetVariant`, a unieważnia osobny konsument.
+- `Inventory_Infrastructure`: `RefreshProductOnStockLevelChange` na `StockLevelChanged`, tak samo wsadowo, ale
+  reindeksuje tylko produkty z wariantem, który przeszedł z albo do `out_of_stock` (unieważnia wszystkie dotknięte): dokument niesie tylko to, czy wariant można kupić, więc przejście
+  `in_stock`↔`low_stock` tylko unieważnia cache. Zdarzenie bez `previousLevel` (poprzednia wersja kodu) reindeksuje.
 - Zdarzenia ze źródła `seed` te handlery potwierdzają bez reindeksacji: `make seed` po seedach katalogu, cen, zamówień
   i stanów uruchamia `catalog:reindex` (synchronicznie), a dopiero potem `storefront:cache:purge-all`. Indeks jest pełny przed końcem
   `make seed`, a ok. 2 tys. zdarzeń seeda nie zajmuje workera.
@@ -326,17 +333,25 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 - Produkt bez wariantu możliwego do kupienia (`from_gross` brak) jest w wynikach bez `priceMin`, `priceMax`
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
 - Sortowanie: `relevance` → `_score`, potem `name.sort`, `id`; `name` → `name.sort`, `id`; `price_asc`/`price_desc` →
-  `from_gross` (brakujące na końcu), potem `name.sort`, `id`.
+  `from_gross` (brakujące na końcu), potem `name.sort`, `id`. Remis rozstrzyga para `id_hi`, `id_lo` (ta sama kolejność
+  co `id`, a porównanie liczb zamiast tekstu jest tańsze; raport
+  `docs/reports/es-listing-stage-2-2026-12-03.md`). Indeks poprzedniej definicji (bez tych pól, do przebudowy po
+  wdrożeniu) sortuje je jako brakujące (`unmapped_type: long`), więc remis rozstrzyga numer dokumentu w shardzie: przy
+  jednym shardzie, bez replik i bez zapisów (stary indeks `strict` odrzuca każdy dokument z nowymi polami) kolejność
+  jest stała między stronami. Kolejność remisów zmienia się raz przy wdrożeniu i raz przy przepięciu aliasu. Klucz `id`
+  za parą tego nie zmienia, a kosztuje: Lucene kopiuje wartość każdego klucza dla każdego kandydata (pomiar w raporcie).
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
-  `total` jest dokładny i uwzględnia warunek wariantu.
+  `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
+  (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
+  `size: 0` bez agregacji), a strona ma `track_total_hits: false`, więc sortowanie pomija segmenty bez lepszych
+  trafień; listing z frazą jest jednym wyszukiwaniem i liczy `total` na stronie.
 
 ### Fasety
 
 Odpowiedź `ProductPage` ma pole `facets`, liczone w tym samym `_msearch` co wyniki (M2). Każda faseta widzi status,
 frazę i kategorię oraz warunek wariantu bez swojego warunku. Faseta z tym samym zestawem warunków należy do jednej
 grupy, czyli jednego wyszukiwania `size: 0` z tymi warunkami w `query`. Wyszukiwania faset nie zależą od strony ani
-sortowania, więc trafiają do natywnego request cache (M6) także między stronami i sortowaniami listingu (strona z
-trafieniami trafia do niego przy tym samym adresie); listing bez frazy liczy fasety bez dopasowania tekstu:
+sortowania, więc trafiają do natywnego request cache (M6) także między stronami i sortowaniami listingu; listing bez frazy liczy fasety bez dopasowania tekstu:
 
 | Warunki faset | Jak liczone |
 |---|---|
@@ -563,10 +578,9 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   ustalonym.
 - Przebudowa indeksu na klastrze: `make -C infra/k8s reindex KUBE_DIR=<katalog>`, tylko po zgodzie użytkownika
   w rozmowie, która nazywa operację i host. Cel odmawia bez zmian, gdy w przestrzeni nazw działa Job (poza Jobami
-  CronJobów `rate-limit-check`, `queue-check` i `order-expiry`), gdy blokadę `demo-data-lock` trzyma `generate` albo
-  `open`, albo gdy nie da się odczytać indeksu aliasu `products`; wypisuje bieżący indeks (z jego shardami) i jeden shard nowego
-  i pyta o słowo `tak`. Po nim bierze blokadę `demo-data-lock` na czas przebiegu (`generate` i `open` wtedy
-  odmawiają), sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
+  CronJobów `rate-limit-check`, `queue-check` i `order-expiry`) albo gdy nie da się odczytać indeksu aliasu `products`;
+  wypisuje bieżący indeks (z jego shardami) i jeden shard nowego i pyta o słowo `tak`. Po nim
+  sprawdza Joby jeszcze raz (Job, który wystartował w czasie oczekiwania na odpowiedź, to odmowa), tworzy
   Job z zawieszonego CronJoba `reindex` (`catalog:reindex --async --wait` z obrazem, środowiskiem i sekretami wdrożonej
   rewizji; paczki obsługuje `worker-indexing`),
   czeka na niego i sprawdza, że alias wskazuje nowy indeks o jednym shardzie. Sklep działa w trakcie
@@ -581,7 +595,12 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   `make -C infra/k8s reindex`. Między wdrożeniem a przepięciem aliasu nowa wersja czyta indeks starej definicji: listing
   nie pokazuje poprawnych wyników ani faset, a zapis dokumentu nowej definicji do starego indeksu (`dynamic: strict`)
   jest trwale odrzucany, więc wiadomości reindeksacji z tego czasu trafiają do `failed`; do nowego indeksu trafiają przez
-  alias przebudowy. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze
+  alias przebudowy. Nawet gdy stary indeks obsługuje zapytania nowej wersji (np. nowe pole tylko z `unmapped_type`),
+  listing pokazuje ceny, dostępność i treść produktów z chwili wdrożenia aż do przepięcia aliasu, więc okno trwa tyle co
+  przebudowa (10 mln: ok. 7,3 h jednym procesem, krócej z `indexing-scale`). Mechanizm nie ma drogi bez tego okna:
+  przebudowa buduje definicję kodu, który ją uruchamia, więc nowej definicji nie da się zbudować przed wdrożeniem,
+  a wdrożenie niezgodne w trakcie przebudowy `setup` odrzuca. Koszyk i kasa liczą z bazy, więc okno nie dotyczy kwot
+  zamówień. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze
   sobą zgodne i nie muszą być. Wycofanie: revert zmiany na `main`, wdrożenie i znów `reindex` (ta sama procedura
   w drugą stronę). Działa, bo `setup` każdej wersji od M7 ostrzega zamiast odmawiać. Kroki są w runbooku.
 
@@ -601,7 +620,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 | Wybrana wartość osi bez wyników | lista pusta, wartość widoczna z liczbą 0, „Wyczyść filtry” |
 | Błąd jednej części `_msearch` (przejściowy albo trwały) | cała odpowiedź 503 albo 500, bez częściowych faset |
 | Więcej różnych tokenów w listingu niż rozmiar `terms` | dalsze wyszukiwania liczą grupę dokładnie, z regułami osi i wartości wybranych; nigdy ucięte fasety ani błąd |
-| Indeks starej definicji po wdrożeniu (M7) | `setup` ostrzega; do przebudowy listing niepoprawny, zapisy reindeksacji w `failed` |
+| Indeks starej definicji po wdrożeniu (M7) | `setup` ostrzega; do przebudowy listing niepoprawny albo ze stanem z chwili wdrożenia, zapisy reindeksacji w `failed` |
 | Produkt łamiący regułę modelu (ponad 2 opcje w wariancie, powtórzona krotka, U+001E/U+001F w osi albo wartości) | `SearchIndexError` z identyfikatorem produktu: przebudowa kończy się błędem, wiadomość reindeksacji w `failed` |
 | Zapis do aliasu przebudowy nieudany | przejściowo: wiadomość ponawiana, po wyczerpaniu prób w `failed`; trwale: wiadomość od razu w `failed` (jak błąd trwały pozycji głównej) |
 
@@ -793,6 +812,12 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   `_msearch`, czyli wolniej. Dane `server` mają ok. 400 tokenów (180 kategorii, 21 osi, 208 wartości).
 - Fasety w request cache są ważne do odświeżenia indeksu; przy ciągłych zapisach żyją tyle co `refresh_interval`
   (M4, warunkowo 5 s).
+- Strona wyników poza request cache (M6) kosztuje CPU tylko przy powtórzeniu tej samej strony, którego nie obsłużył
+  Varnish i przed którym indeks się nie zmienił: Varnish trzyma odpowiedź listy 60 s i każde żądanie po jego chybieniu
+  przychodzi do ES po wygaśnięciu albo po purge, a zmiana produktu purguje Varnish i przez odświeżenie unieważnia cały
+  request cache shardu. Takie trafienie strony zdarza się więc tylko w sklepie bez zapisów, przy najwyżej jednym
+  żądaniu na adres na 60 s. Pomiar powtórek wysłanych prosto do ES (+37% CPU, raport etapu 2) omija Varnish i jest
+  górną granicą, nie kosztem ruchu sklepu.
 - Części jednego `_msearch` (i kolejne `_msearch` przepełnienia) mogą zobaczyć różne odświeżenia indeksu, więc przy
   ciągłych zapisach liczby faset mogą chwilowo różnić się od `total` o produkty zmienione w jednym odświeżeniu (do
   TTL Varnisha); wspólnego punktu w czasie dla wszystkich części nie ma, bo dodałby koszt każdemu listingowi.
@@ -813,7 +838,8 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   (każdy shard oddaje wszystkie kubełki). Dokładność tracą ścieżka przepełnienia, której `terms` o rozmiarze 10 i 30 oddają
   z każdego shardu tylko `shard_size` kubełków (przybliżenie liczb i wyboru osi i wartości), oraz kolejność „Trafność”,
   która zależy od statystyk słów każdego shardu. Do tego shardy na jednym węźle kosztowały w etapie A 1,6–1,75 razy
-  więcej CPU niż jeden. Przejście worf.pl z 4 shardów na 1 może więc zmienić kolejność wyników frazy; liczby trafień
+  więcej CPU niż jeden, a na modelu R (10 mln, 83 listingi) 2 i 4 shardy kosztowały 8–14% i 17–29% więcej CPU bez
+  wyższej przepustowości przy 8 żądaniach naraz (`docs/reports/es-listing-stage-2-2026-12-03.md`). Przejście worf.pl z 4 shardów na 1 może więc zmienić kolejność wyników frazy; liczby trafień
   i fasety się nie zmieniają.
 - Powrót do wielu shardów to nowa decyzja właściciela, nie zmiana wartości. Jej warunki: więcej niż jeden węzeł
   Elasticsearch i zmierzona potrzeba równoległości ponad równoległe przeszukiwanie segmentów jednego shardu; wtedy

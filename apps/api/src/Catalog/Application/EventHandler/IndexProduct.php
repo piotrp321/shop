@@ -19,7 +19,7 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * document. The handler uses only the id of the event; ProductIndexing reads the current state, and the index rejects
  * the write of an older read. A repeated or reordered event therefore ends here without a retry.
  */
-#[AsMessageHandler(bus: 'event.bus')]
+#[AsMessageHandler(bus: 'event.bus', fromTransport: 'events')]
 final readonly class IndexProduct
 {
     public function __construct(private ProductIndexing $indexing)

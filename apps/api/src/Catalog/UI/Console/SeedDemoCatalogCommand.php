@@ -18,7 +18,8 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Resets the catalog and loads the deterministic demo data. Exit codes: 0 the index holds every product,
+ * Resets the catalog and loads the deterministic demo data. Exit codes: 0 the index holds every product (with
+ * --generator: the data is loaded, the index is left to the caller),
  * 1 the guard refused, the definition is invalid or the index did not catch up in time.
  */
 #[AsCommand(name: 'catalog:seed-demo', description: 'Resets the catalog and loads the demo categories and products.')]
@@ -42,6 +43,8 @@ final readonly class SeedDemoCatalogCommand
         float $timeout = 60.0,
         #[Option(description: 'Allow the reset in prod, where it deletes the catalog, its images and the search index')]
         bool $forceReset = false,
+        #[Option(description: 'Run by bin/generate-demo, which uploads the photos and rebuilds the index itself: keep the originals and do not wait for the index')]
+        bool $generator = false,
     ): int {
         if (\in_array($this->environment, ['prod', 'profiler'], true) && !$forceReset) {
             $io->error('The seed deletes the whole catalog, its images and the search index. In prod it needs --force-reset; nothing was changed.');
@@ -57,13 +60,19 @@ final readonly class SeedDemoCatalogCommand
             return Command::FAILURE;
         }
 
-        $this->reset->reset();
+        $this->reset->reset(keepOriginals: $generator);
         $this->loader->load($catalog);
         // The load replaced the products in bulk: the dashboard's estimate of their number is only as good as this.
         $this->statistics->refresh();
 
         $categories = \count($catalog->categories);
         $products = \count($catalog->products);
+        if ($generator) {
+            $io->success(\sprintf('categories: %d, products: %d', $categories, $products));
+
+            return Command::SUCCESS;
+        }
+
         $indexed = $this->waitForIndex($products, $timeout, $failure);
         if ($indexed !== $products) {
             $io->error(\sprintf(

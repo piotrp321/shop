@@ -13,6 +13,7 @@ use App\Backoffice\Application\Port\SalesFigures;
 use App\Backoffice\Application\Port\SalesSummary;
 use App\Backoffice\Application\Port\StockQueues;
 use App\Backoffice\Application\Port\SystemHealth;
+use App\Shared\Domain\BoundedCount;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'query.bus')]
@@ -95,7 +96,7 @@ final readonly class GetDashboardHandler
      * @param list<ServiceStatus>    $services
      * @param list<QueueStatus>|null $queues
      */
-    private function system(CatalogCounts $counts, array $services, ?array $queues, int $outboxPending, MessagingSection $messages): SystemSection
+    private function system(CatalogCounts $counts, array $services, ?array $queues, BoundedCount $outboxPending, MessagingSection $messages): SystemSection
     {
         return new SystemSection(
             $this->orderedServices($services),

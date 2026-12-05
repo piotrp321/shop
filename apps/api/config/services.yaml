@@ -46,7 +46,7 @@ parameters:
     # index at once from the listings of the store and the product list of the panel, without waiting; a lock file per place
     # in SEARCH_SLOTS_DIRECTORY (local to the pod). The count depends on the threads of PHP (FRANKENPHP_NUM_THREADS) and is
     # set by the measurement of PERF-3 and PERF-5.
-    env(SEARCH_SLOTS): '8'
+    env(SEARCH_SLOTS): '16'
     env(SEARCH_SLOTS_DIRECTORY): '/tmp/shop-slots'
     app.search.slots: '%env(int:SEARCH_SLOTS)%'
     app.search.slots_directory: '%env(SEARCH_SLOTS_DIRECTORY)%'
@@ -66,10 +66,10 @@ parameters:
     app.search.request_timeout: 2.0
     # Bulk writes, index creation and refresh.
     app.search.long_request_timeout: 30.0
-    # Sitemap of the products (specs: docs/features/seo/spec.md, docs/features/admin-queries/spec.md): products per chunk,
-    # and the most rows that reading one chunk takes from the database (drafts count).
+    # The sitemap (spec: docs/features/seo/spec.md): products per chunk file (drafts count), and the bucket of Garage that
+    # holds the files and that the web endpoint of Garage serves to Varnish.
     app.sitemap.chunk_size: 10000
-    app.sitemap.row_limit: 50000
+    app.sitemap_bucket: sitemaps
     # Products per batch of the chain that reindexes a category subtree (ReindexCategoryBatchHandler).
     app.catalog.category_reindex_batch_size: 500
     # Sampling of the traces without SENTRY_TRACES_SAMPLE_RATE (config/packages/sentry.yaml).
@@ -106,13 +106,12 @@ parameters:
         worker: { statement: 60, idle_in_transaction: 60, lock: 0 }
         migration: { statement: 0, idle_in_transaction: 0, lock: 5 }
     # The only routes with the `http_long` profile: those whose query costs more with the size of the table (a scan of it,
-    # a fragment without a trigram, the boundaries of the sitemap) and those measured above 1.2 s (1/2.5 of the limit).
+    # a fragment without a trigram) and those measured above 1.2 s (1/2.5 of the limit).
     # The inventory with the reason for each route: the specification, "Limity czasu w bazie". A new route that reads a
     # whole table belongs here; one that is bounded by a limit or an index does not.
     app.database_timeouts.long_routes:
         - ordering_backoffice_orders
         - ordering_backoffice_customers
-        - catalog_sitemap_product_chunks
     # The routes of the tests that have the `http_long` profile as well (the test environment sets them).
     app.database_timeouts.test_long_routes: []
 
@@ -137,6 +136,10 @@ services:
         arguments:
             $web: '%app.database.persistent_connections%'
             $logger: '@monolog.logger.database'
+
+    App\Shared\Infrastructure\Persistence\Timeout\CloseConnectionBetweenRequests:
+        arguments:
+            $web: '%app.database.persistent_connections%'
 
     app.s3_client:
         class: AsyncAws\S3\S3Client
@@ -317,14 +320,6 @@ services:
         arguments:
             $alias: '%app.search.alias%'
 
-    App\Catalog\Application\Query\ListSitemapProductChunksHandler:
-        arguments:
-            $chunkSize: '%app.sitemap.chunk_size%'
-
-    App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource:
-        arguments:
-            $rowLimit: '%app.sitemap.row_limit%'
-
     App\Catalog\Application\Command\ReindexCategoryBatchHandler:
         arguments:
             $batchSize: '%app.catalog.category_reindex_batch_size%'
@@ -334,13 +329,14 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
-    App\Catalog\Application\Query\ListSitemapProductsHandler:
+    App\Catalog\Application\Sitemap\SitemapGenerator:
         arguments:
+            $storeUrl: '%env(STORE_URL)%'
             $chunkSize: '%app.sitemap.chunk_size%'
 
-    App\Catalog\Application\Command\SitemapCutter:
+    App\Catalog\Infrastructure\Sitemap\FlysystemSitemapFiles:
         arguments:
-            $chunkSize: '%app.sitemap.chunk_size%'
+            $filesystem: '@sitemap.storage'
 
     # The logs of a token that cannot be verified (an error each, from the caller's input) go to the `security` channel,
     # which neither the Sentry handler nor the `fingers_crossed` buffer of `prod` takes (config/packages/monolog.yaml;
@@ -412,11 +408,11 @@ services:
             $revalidateSecret: '%env(STORE_REVALIDATE_SECRET)%'
     App\Shared\Infrastructure\Http\Cache\StorefrontCache: '@App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache'
 
-    # The payment simulator: two fake providers inside the API (src/PaymentSimulator), reached over HTTP like real ones.
-    # Its secrets (PAYMENT_DEMO_*, .env.local, written by infra/scripts/init-env.sh) and addresses (compose file) are
-    # injected by #[Autowire(env: …)] where they are used.
-    # The client of every call between the shop and the simulator (the adapters of Payment and the webhook delivery
-    # of the simulator). The tests replace it with a client that forwards the requests to another kernel.
+    # The payment simulator: two fake providers inside the API (src/PaymentSimulator), which the demo adapters of Payment
+    # call in the process. Its webhook secrets (PAYMENT_DEMO_*, .env.local, written by infra/scripts/init-env.sh) and
+    # addresses (compose file) are injected by #[Autowire(env: …)] where they are used.
+    # The client of the webhook delivery of the simulator to the shop. The tests replace it with a client that forwards
+    # the requests to another kernel.
     app.payment_http_client:
         alias: http_client
 
@@ -449,9 +445,8 @@ services:
     App\Catalog\Application\Port\VariantSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalVariantSource'
     App\Catalog\Application\Port\ProductDetailsSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalProductDetailsSource'
     App\Catalog\Application\Port\SitemapProductSource: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapProductSource'
-    App\Catalog\Application\Port\SitemapCuts: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSitemapCuts'
-    App\Catalog\Application\Port\SitemapCutLock: '@App\Catalog\Infrastructure\Persistence\Doctrine\PostgresSitemapCutLock'
-    App\Catalog\Application\Port\SitemapCutRequests: '@App\Catalog\Infrastructure\Messaging\MessengerSitemapCutRequests'
+    App\Catalog\Application\Port\SitemapFiles: '@App\Catalog\Infrastructure\Sitemap\FlysystemSitemapFiles'
+    App\Catalog\Application\Port\SitemapCache: '@App\Catalog\Infrastructure\Sitemap\HttpSitemapCache'
     App\Catalog\Application\Port\CategoryReindexRuns: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalCategoryReindexRuns'
     App\Catalog\Application\Port\SearchRebuildRuns: '@App\Catalog\Infrastructure\Persistence\Doctrine\DbalSearchRebuildRuns'
     App\Catalog\Application\Port\SearchRebuildBatches: '@App\Catalog\Infrastructure\Messaging\MessengerSearchRebuildBatches'
@@ -511,9 +506,9 @@ when@test: &test
         app.rabbitmq.vhost: test
         # The tests of storefront:cache:purge-all do not wait between the attempts.
         app.storefront_cache.retry_delay: 0.0
-        # Small enough for the tests to cut chunks of a few products and to pass the row limit.
+        # Small enough for the tests to make chunks of a few products.
         app.sitemap.chunk_size: 3
-        app.sitemap.row_limit: 10
+        app.sitemap_bucket: sitemaps-test
         # A subtree of a few products takes several batches of the reindexing chain.
         app.catalog.category_reindex_batch_size: 2
         # catalog:reindex --wait of the tests reads the run often and gives up soon.
@@ -693,8 +688,8 @@ when@test: &test
         App\Tests\Support\StatementCounter:
             public: true
             tags: ['doctrine.middleware']
-        # The calls between the shop and the simulator stay in the process (see the class); public, so a test can
-        # replace it with a client of constant responses.
+        # The webhooks of the simulator stay in the process (see the class); public, so a test can replace it with a
+        # client of constant responses.
         app.payment_http_client:
             class: Symfony\Component\HttpClient\MockHttpClient
             factory: ['App\Tests\Support\KernelForwardingHttpClient', 'create']

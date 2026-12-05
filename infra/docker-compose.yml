@@ -314,11 +314,15 @@ services:
       # checked by the API, which also defaults to 500). --batch-size of the command overrides it for one run.
       SEARCH_INDEX_BATCH_SIZE: ${SEARCH_INDEX_BATCH_SIZE:-500}
       # Searches of the store listings and of the panel product list at once in one container of the API (overload protection R1,
-      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 8 too.
-      SEARCH_SLOTS: ${SEARCH_SLOTS:-8}
+      # docs/features/overload-protection/spec.md): one more is refused at once (503). The API defaults to 16 too.
+      SEARCH_SLOTS: ${SEARCH_SLOTS:-16}
       # Queries of the order list and the customer list of the panel with a search phrase at once in one container of the API
       # (overload protection R4): one more is refused at once (503). The API defaults to 2 too.
       PANEL_QUERY_SLOTS: ${PANEL_QUERY_SLOTS:-2}
+      # How PHP runs the API (docs/features/api-runtime/spec.md, R7; apps/api/docker/frankenphp/php-<mode>.caddy): worker-dev, the
+      # worker mode of production that restarts its workers when a file of src, config or translations, an .env file or composer.lock changes, or
+      # classic (a kernel per request), set in .env. Only the server of the api reads it; the workers of Messenger ignore it.
+      API_PHP_MODE: ${API_PHP_MODE:-worker-dev}
       # Keycloak: tokens carry the public URL as issuer, discovery and JWKS are fetched through the internal one.
       KEYCLOAK_PUBLIC_URL: http://localhost:${KEYCLOAK_PORT:-8080}
       KEYCLOAK_INTERNAL_URL: http://keycloak:8080
@@ -337,11 +341,9 @@ services:
       # VARNISH_PURGE_SECRET, then POST /api/revalidate to the store server with STORE_REVALIDATE_SECRET (.env.local).
       VARNISH_URL: http://varnish
       STORE_INTERNAL_URL: http://store:3000
-      # The payment simulator (two fake providers inside the API, see docs/features/payment/spec.md), addresses only;
-      # the API keys and webhook secrets are PAYMENT_DEMO_* in .env.local. The API calls the simulator at
-      # PAYMENT_PROVIDER_BASE_URL (inside the network), the browser opens its payment page at
+      # The payment simulator (two fake providers inside the API, called in the process, see docs/features/payment/spec.md),
+      # addresses only; the webhook secrets are PAYMENT_DEMO_* in .env.local. The browser opens its payment page at
       # PAYMENT_SIMULATOR_PUBLIC_URL, and the worker delivers its webhooks to PAYMENT_WEBHOOK_BASE_URL.
-      PAYMENT_PROVIDER_BASE_URL: http://api
       PAYMENT_SIMULATOR_PUBLIC_URL: http://localhost:${API_PORT:-8000}
       PAYMENT_WEBHOOK_BASE_URL: http://api
     volumes:
@@ -366,8 +368,12 @@ services:
   varnish:
     image: varnish:9.1.0
     depends_on:
-      # The backend host `api` is resolved when the VCL is loaded, so Varnish restarts when the api is recreated.
+      # The backend hosts `api` and `garage` are resolved when the VCL is loaded, so Varnish restarts when either is
+      # recreated.
       api:
+        condition: service_started
+        restart: true
+      garage:
         condition: service_started
         restart: true
     env_file:
@@ -392,11 +398,11 @@ services:
 
   # The workers run the same image and differ in the transports they consume (docs/features/async-reliability/spec.md,
   # W1 and W2). `make up` starts them all last, once the migrations have created the tables, and recreates them every time,
-  # so that they always run the code (and handler wiring) as of that moment. `worker-commands` and `worker-indexing` repeat
-  # `build` and `image` of this definition: the three services use one image, built once (the second build is a cache hit, and CI
-  # preloads the image as `shop-worker`, so it builds nothing).
-  # The events: the relay of the outbox to RabbitMQ and the events of RabbitMQ; the outbox goes first. The only one that
-  # needs the broker.
+  # so that they always run the code (and handler wiring) as of that moment. The other workers repeat `build` and `image` of
+  # this definition: the services use one image, built once (the second build is a cache hit, and CI preloads the image as
+  # `shop-worker`, so it builds nothing).
+  # The events of RabbitMQ (`events`): the refresh of the search index, the purges of the caches, the stock records. A
+  # worker of its own, so a backlog here never delays the relay of the outbox or an email (docs/features/async-indexing/spec.md, D14).
   worker: &worker
     build:
       context: ./apps/api
@@ -419,14 +425,48 @@ services:
       APP_CACHE_DIR: /tmp/cache
     # A worker ends by itself after a day or at 192 MB (75% of the memory_limit of PHP), after the message it is
     # handling, with exit code 0; restart brings it back.
-    command: ["bin/console", "messenger:consume", "outbox", "events", "--time-limit=86400", "--memory-limit=192M"]
+    command: ["bin/console", "messenger:consume", "events", "--time-limit=86400", "--memory-limit=192M"]
     restart: unless-stopped
     volumes:
       - ./apps/api:/app
       - api-vendor:/app/vendor
     healthcheck:
       # Healthy once PID 1 is the consumer itself, not the entrypoint that may still be installing dependencies.
-      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume outbox events --time-limit=86400 --memory-limit=192M'"]
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume events --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The relay of the outbox (Postgres) to RabbitMQ: it only forwards, so an event leaves the outbox in milliseconds
+  # whatever waits in the queues of RabbitMQ.
+  worker-relay:
+    <<: *worker
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-relay
+    command: ["bin/console", "messenger:consume", "outbox", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume outbox --time-limit=86400 --memory-limit=192M'"]
+      interval: 10s
+      start_interval: 1s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+  # The emails of the orders (`notifications`), apart from the events of the catalog: four replicas, as in prod (each holds a connection to
+  # Postgres; the budget of the connections is at `postgres` in infra/k8s/charts/shop/values.yaml).
+  worker-notifications:
+    <<: *worker
+    deploy:
+      replicas: 4
+    environment:
+      <<: *api-environment
+      APP_CACHE_DIR: /tmp/cache-notifications
+    command: ["bin/console", "messenger:consume", "notifications", "--time-limit=86400", "--memory-limit=192M"]
+    healthcheck:
+      test: ["CMD-SHELL", "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console messenger:consume notifications --time-limit=86400 --memory-limit=192M'"]
       interval: 10s
       start_interval: 1s
       timeout: 3s

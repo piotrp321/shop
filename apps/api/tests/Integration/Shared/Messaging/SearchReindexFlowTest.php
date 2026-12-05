@@ -79,7 +79,7 @@ final class SearchReindexFlowTest extends MessagingKernelTestCase
         self::assertSame([['gross' => 7_900, 'purchasable' => true, 'options' => [], 'axes' => []]], $source['variants']);
 
         $this->connection()->executeStatement('UPDATE inventory_stock_item SET physical = 0 WHERE variant_id = ?', [$variantId]);
-        $this->publisher()->publish(new StockLevelChanged($variantId, AvailabilityLevel::OutOfStock, StockChangeSource::Staff, new \DateTimeImmutable()));
+        $this->publisher()->publish(new StockLevelChanged($variantId, AvailabilityLevel::OutOfStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::InStock));
         $this->consumeOutboxAndEvents(2);
 
         $source = $this->stored($productId);
@@ -169,9 +169,9 @@ final class SearchReindexFlowTest extends MessagingKernelTestCase
         $unknown = (string) Uuid::v4();
         $this->publisher()->publish(
             new VariantPriceChanged($variantId, PriceChangeSource::Seed, new \DateTimeImmutable()),
-            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable()),
+            new StockLevelChanged($variantId, AvailabilityLevel::InStock, StockChangeSource::Seed, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
             new VariantPriceChanged($unknown, PriceChangeSource::Staff, new \DateTimeImmutable()),
-            new StockLevelChanged($unknown, AvailabilityLevel::InStock, StockChangeSource::Staff, new \DateTimeImmutable()),
+            new StockLevelChanged($unknown, AvailabilityLevel::InStock, StockChangeSource::Staff, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
         );
 
         $this->consumeOutboxAndEvents(8);

@@ -321,7 +321,50 @@ describe("refreshing the status", () => {
 
     expect(getPaymentStatus).not.toHaveBeenCalled();
   });
+
+  it("does not ask while the tab is hidden, and asks at once when it is shown again", async () => {
+    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: view() });
+    renderPage(ok(view()));
+
+    await showTab(false);
+    await advance(10_000);
+    expect(getPaymentStatus).not.toHaveBeenCalled();
+
+    await advance(1_900);
+    await showTab(true);
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1);
+    await advance(1_999);
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1);
+    await advance(1);
+    expect(getPaymentStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks once when the tab is shown again after the 30 seconds passed while it was hidden", async () => {
+    vi.mocked(getPaymentStatus).mockResolvedValue({ status: "ok", data: paid() });
+    renderPage(ok(view()));
+
+    await showTab(false);
+    await advance(60_000);
+    expect(getPaymentStatus).not.toHaveBeenCalled();
+
+    await showTab(true);
+    expect(screen.getByText(/^Płatność przyjęta/)).toBeTruthy();
+    expect(getPaymentStatus).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not ask when the tab is shown again and nothing is awaited", async () => {
+    renderPage(ok(failedPayment()));
+
+    await showTab(false);
+    await showTab(true);
+    expect(getPaymentStatus).not.toHaveBeenCalled();
+  });
 });
+
+async function showTab(visible: boolean) {
+  vi.spyOn(document, "hidden", "get").mockReturnValue(!visible);
+  await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+}
 
 describe("paying", () => {
   const showRetry = () => renderPage(ok(failedPayment()));

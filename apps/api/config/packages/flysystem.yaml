@@ -5,6 +5,12 @@ flysystem:
             options:
                 client: 'app.s3_client'
                 bucket: '%app.images_bucket%'
+        # The files of the sitemap (docs/features/seo/spec.md), in a bucket of their own that the web endpoint of Garage serves.
+        sitemap.storage:
+            adapter: 'asyncaws'
+            options:
+                client: 'app.s3_client'
+                bucket: '%app.sitemap_bucket%'
         # The photo pool of the demo data in a private R2 bucket (DEMO_PHOTOS_* variables); read by demo-data:photos only.
         demo_photos.storage:
             adapter: 'asyncaws'

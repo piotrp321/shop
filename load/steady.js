@@ -1,8 +1,7 @@
 // The steady run: the read and cart scenarios at a constant rate (STEADY_RATE iterations per second, 70% of the saturation
 // found by saturate.js) with a checkout of constant, limited concurrency running next to them (CHECKOUT_VUS virtual
 // users, each starting the next checkout when the previous one ends). The concurrency is below half of the threads of
-// FrankenPHP in the API (D18): the payment simulator runs in the API container, and the webhook of a payment is delivered
-// to the same server that waits for the checkout. The result of the checkout at this concurrency is not a benchmark of the
+// FrankenPHP in the API (D18): the webhook of a payment is delivered to the same server that serves the checkout. The result of the checkout at this concurrency is not a benchmark of the
 // checkout and not a throughput of the system. Writes /out/steady.json.
 // Exit code (k6): 0 a measurement at the rate; 99 no measurement at the rate: the generator dropped iterations of the read
 // scenario (no free virtual user when one was due; the threshold on dropped_iterations), the summary says how many.

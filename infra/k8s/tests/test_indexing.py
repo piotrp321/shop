@@ -77,7 +77,7 @@ class SearchSlotsTest(unittest.TestCase):
                 for one in spec["containers"] + spec.get("initContainers", []):
                     if "ELASTICSEARCH_URL" in env_of(one):
                         found += 1
-                        self.assertEqual("8", env_of(one).get("SEARCH_SLOTS"), f"{case}: {doc['metadata']['name']}/{one['name']}")
+                        self.assertEqual("16", env_of(one).get("SEARCH_SLOTS"), f"{case}: {doc['metadata']['name']}/{one['name']}")
                         self.assertEqual("2", env_of(one).get("PANEL_QUERY_SLOTS"), f"{case}: {doc['metadata']['name']}/{one['name']}")
             self.assertGreater(found, 5, case)
 
@@ -85,9 +85,9 @@ class SearchSlotsTest(unittest.TestCase):
         compose = (REPO / "infra/docker-compose.yml").read_text()
         match = re.search(r"^      SEARCH_SLOTS: \$\{SEARCH_SLOTS:-(\d+)\}$", compose, re.M)
         self.assertIsNotNone(match, "compose passes SEARCH_SLOTS to every container of the api (*api-environment)")
-        self.assertEqual("8", match.group(1))
+        self.assertEqual("16", match.group(1))
         services = (REPO / "apps/api/config/services.yaml").read_text()
-        self.assertIn("env(SEARCH_SLOTS): '8'", services, "the API has the same default")
+        self.assertIn("env(SEARCH_SLOTS): '16'", services, "the API has the same default")
         panel = re.search(r"^      PANEL_QUERY_SLOTS: \$\{PANEL_QUERY_SLOTS:-(\d+)\}$", compose, re.M)
         self.assertIsNotNone(panel, "compose passes PANEL_QUERY_SLOTS to every container of the api (*api-environment)")
         self.assertEqual("2", panel.group(1))

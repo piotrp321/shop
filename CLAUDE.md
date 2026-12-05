@@ -43,12 +43,16 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `open`, `closed-rule`, `reindex`, `create-admin`, `bootstrap`),
-  uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate` i `open`) profil
-  danych. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
+  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `reindex`, `create-admin`, `bootstrap`),
+  uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate`) profil danych.
+  `open` i `close` (otwierają i zamykają sklep, nie ruszając danych) uruchamia po zwykłym poleceniu użytkownika
+  w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
-  (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie; zatwierdzenia w środowisku `production` nie wykonuje. Kroki runbooka
+  (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
+  która potrzebuje swojej zmiany na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
+  zasada, nie GitHub. Sesja, która ma okno pomiarowe albo inną operację na serwerze, zakłada na jego czas plik
+  `~/.shop-server-window` (kto, co, do której godziny) i usuwa go na końcu; tryb nocny innej sesji wtedy nie wdraża. Kroki runbooka
   `infra/k8s/README.md` oznaczone „zgoda użytkownika” wykonuje po zgodzie w rozmowie, oznaczone „użytkownik” nigdy.
 - Gałęzie `deploy` i `deploy-images` przesuwa wyłącznie workflow `.github/workflows/deploy.yml`; nikt ich nie edytuje
   ręcznie. Obrazów, do których odwołują się snapshoty `deploy-images`, nie wolno usuwać z GHCR.
@@ -126,6 +130,8 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   - Sklep: `store-caching` (ISR, tagi, rewalidacja, liczba żądań), `store-bff` (koszyk, kasa, logowanie, konto),
     `store-sentry`. Panel: `admin-patterns` (listy, formularze, okna i ich testy), `admin-runtime` (konfiguracja,
     obraz produkcyjny, Sentry).
+  - Tryb nocny: `night` (w oknie 23:00–10:00 sesja, która potrzebuje swojej zmiany na serwerze, sama merguje swój
+    PR, promuje, wdraża i wysyła raport).
 - **Testy.** Test przed kodem dla logiki domeny i aplikacji oraz poprawek błędów; test ma padać, gdy zachowanie jest
   zepsute. Zakres jest proporcjonalny do ryzyka: przypadek ma jeden test, wspólny mechanizm testuje się raz, a test
   redundantny albo szczegółu implementacji wolno usunąć (skill `testing`). Konfigurację i infrastrukturę weryfikują
@@ -165,7 +171,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   wchodzi do `develop` squashem (jeden commit na epik). Do `main` trafia wyłącznie zamrożony kandydat `promote/<data>`
   (merge commit, historia epików zostaje) albo hotfix; po każdej zmianie `main` sesja synchronizuje go do `develop`.
   „Zakończony” epik to taki w `develop`, „wydany” to taki po promocji (wtedy zamykają się zgłoszenia). Promocję,
-  czerwonego kandydata i hotfix opisuje `docs/features/ci/spec.md`; promocję zaczyna sesja na polecenie użytkownika.
+  czerwonego kandydata i hotfix opisuje `docs/features/ci/spec.md`; promocję zaczyna sesja na polecenie użytkownika albo w trybie nocnym.
 - **CI.** Trzy poziomy (`docs/features/ci/spec.md`): lokalnie (gałęzie robocze i `epic/*` nie mają CI);
   `quick` dla PR gotowego do `develop` (analiza statyczna, lint, audyty, testy jednostkowe, kontrakt, kontrola typów
   E2E, do 5 min; szkic PR go nie uruchamia, `gh pr ready` tak); `checks` i `e2e` dla kandydata `promote/*` i hotfixu
@@ -175,8 +181,7 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   repo albo `infra/k8s` uruchamia część CI, a `make -C infra/k8s check` biegnie w CI tylko przy zmianie w
   `infra/k8s/**`, `.github/workflows/**`, `.github/actions/**` (ma testy workflowów) albo `infra/docker-compose.yml` (tagi obrazów
   w chartcie) i zawsze przed wdrożeniem z `main`; pełne testy generatora danych demo (`demo-data.yml`) biegną tylko
-  na żądanie (wdrożenie ich nie uruchamia), standardowe CI ma ich smoke, a `make -C infra/k8s generate` wymaga ich
-  zielonego wyniku dla wdrożonej rewizji (lokalny `make seed-scale` nie) (`deploy.yml`). Push na `main`, którego
+  na żądanie (wdrożenie ich nie uruchamia), a standardowe CI ma ich smoke. Push na `main`, którego
   drzewo ma potwierdzenie pełnego CI (`.github/scripts/ci-verified.sh`), nie uruchamia testów drugi raz, a wdrożenie
   wymaga tego potwierdzenia dla wdrażanej rewizji; rewizję bez niego odblokowuje tylko pełny przebieg
   `gh workflow run ci.yml --ref main`. Test, który przeszedł po ponowieniu, nie jest przez to nieszkodliwy: zgłoszenie
@@ -191,6 +196,10 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   synchronizacji `main` → `develop` mergujemy merge commitem (`gh pr merge <nr> --merge --delete-branch`), bo
   squash gubi historię epików i rozjeżdża gałęzie. Merge bez zielonego CI robi wyłącznie użytkownik, na stronie PR
   (bypass roli admina); agent go nie robi i nie proponuje obejścia, tylko naprawia CI albo pyta użytkownika.
+  Jedyny wyjątek od polecenia w rozmowie to tryb nocny (skill `night`, tylko 23:00–10:00): sesja, która potrzebuje
+  swojej zmiany na serwerze, merguje sama, z wymaganymi zielonymi checkami, własny PR do `develop` po przeglądzie,
+  kandydata `promote/*` i synchronizację, według `docs/features/night-mode/spec.md`. Cudzych PR-ów nie merguje, a poza
+  oknem nikt nie naśladuje tych uprawnień.
 - **Komunikacja.** Krótka wiadomość przy zdarzeniu (otwarty PR, wynik przeglądu, blokada, gotowe do merge'a),
   a przed długą operacją przewidywana godzina końca. Powiadomienie na telefon tylko przy gotowości do merge'a,
   potrzebnej decyzji albo istotnej blokadzie. Opis PR podaje zakres, co i czym zweryfikowano, wynik przeglądu

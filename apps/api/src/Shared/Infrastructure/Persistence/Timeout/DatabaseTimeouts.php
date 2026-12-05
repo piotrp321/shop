@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Persistence\Timeout;
 
+use Symfony\Contracts\Service\ResetInterface;
+
 /**
  * The time limits of the database for the process that runs now (spec: docs/features/runtime-config/spec.md,
  * "Limity czasu w bazie"). The one definition of the limits of each kind of process and of the routes that have the
@@ -12,9 +14,11 @@ namespace App\Shared\Infrastructure\Persistence\Timeout;
  * A process has a base profile (the console: none, a Messenger worker: its own, a migration: the lock timeout), and
  * an HTTP request has the profile of its route for as long as it lasts. TimeoutMiddleware sets what `current()` says
  * on the connection before its next statement, so a connection that serves one request after another (the worker
- * mode of FrankenPHP) never keeps the limit of the previous one.
+ * mode of FrankenPHP) never keeps the limit of the previous one. The reset of the services between two requests ends a
+ * request that skipped kernel.terminate (an exception that escaped the kernel), so the next one does not keep its profile
+ * when it stops at the router before it starts its own.
  */
-final class DatabaseTimeouts
+final class DatabaseTimeouts implements ResetInterface
 {
     /** A command of the console (the generator, the reindexing, a backup, tests): no limit. */
     public const string CONSOLE = 'console';
@@ -68,6 +72,11 @@ final class DatabaseTimeouts
     public function endRequest(): void
     {
         $this->request = null;
+    }
+
+    public function reset(): void
+    {
+        $this->endRequest();
     }
 
     public function useBase(string $profile): void

@@ -36,10 +36,38 @@ final class SeedWaitTest extends SeedCommandTestCase
         self::assertSame(1, $this->reset->resets);
     }
 
+    public function testTheGeneratorOptionKeepsTheOriginalsAndDoesNotWaitForTheIndex(): void
+    {
+        $indexer = new FixedCountProductIndexer([0]);
+        $tester = $this->tester($indexer);
+
+        $exitCode = $tester->execute(['--generator' => true]);
+
+        self::assertSame(Command::SUCCESS, $exitCode, $tester->getDisplay());
+        self::assertSame(0, $indexer->polls);
+        self::assertSame(1, $this->reset->resets);
+        self::assertTrue($this->reset->lastKeptOriginals);
+        self::assertStringContainsString('categories: 5, products: 10', $tester->getDisplay());
+    }
+
+    public function testWithoutTheGeneratorOptionTheResetPurgesTheOriginals(): void
+    {
+        $tester = $this->tester(new FixedCountProductIndexer([10]));
+
+        $tester->execute([]);
+
+        self::assertFalse($this->reset->lastKeptOriginals);
+    }
+
     public function testUnavailableIndexIsReportedAsFailureAfterTheTimeout(): void
     {
         $tester = $this->tester(new class implements \App\Catalog\Application\Port\ProductIndexer {
             public function index(\App\Catalog\Application\Search\ProductDocument $document): \App\Catalog\Application\Search\IndexOutcome
+            {
+                throw new \LogicException();
+            }
+
+            public function indexMany(array $documents): array
             {
                 throw new \LogicException();
             }

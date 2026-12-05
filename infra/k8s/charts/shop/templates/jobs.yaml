@@ -99,8 +99,6 @@ spec:
         - |
           bin/console doctrine:migrations:migrate --no-interaction
           bin/console catalog:search-index:setup
-          # The boundaries of the chunks of the sitemap, published before the new API starts (docs/features/admin-queries/spec.md).
-          bin/console catalog:sitemap:cut
       env:
         {{- include "shop.apiEnv" .root | nindent 8 }}
         {{- include "shop.secretEnv" (dict "root" .root "set" "api") | nindent 8 }}
@@ -186,7 +184,9 @@ spec:
     {{- include "shop.waitRollout" (dict "root" .root "name" "varnish") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "store") | nindent 4 }}
     {{- /* The workers have no endpoint either. */}}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres" "elasticsearch" "garage" "varnish" "store")) | nindent 4 }}
@@ -252,7 +252,9 @@ spec:
   serviceAccountName: shop-wait
   initContainers:
     {{- include "shop.waitRollout" (dict "root" .root "name" "api") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-relay") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker") | nindent 4 }}
+    {{- include "shop.waitRollout" (dict "root" .root "name" "worker-notifications") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-commands") | nindent 4 }}
     {{- include "shop.waitRollout" (dict "root" .root "name" "worker-indexing") | nindent 4 }}
     {{- include "shop.networkReady" (dict "root" .root "services" (list "postgres")) | nindent 4 }}

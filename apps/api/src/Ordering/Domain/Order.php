@@ -163,12 +163,20 @@ final class Order
      */
     public function grantsAccess(AccessClaim $claim): bool
     {
+        return self::accessGranted($this->owner, $this->accessToken, $claim);
+    }
+
+    /**
+     * The rule of grantsAccess for the owner and the token of an order read without the aggregate.
+     */
+    public static function accessGranted(OrderOwner $owner, ?AccessToken $accessToken, AccessClaim $claim): bool
+    {
         $token = $claim->token();
         if (null !== $token) {
-            return null !== $this->accessToken && $this->accessToken->matches($token);
+            return null !== $accessToken && $accessToken->matches($token);
         }
 
-        return !$this->owner->isGuest() && $this->owner->customerId() === $claim->customerId();
+        return !$owner->isGuest() && $owner->customerId() === $claim->customerId();
     }
 
     /**
@@ -176,7 +184,15 @@ final class Order
      */
     public function isPayable(\DateTimeImmutable $now): bool
     {
-        return OrderStatus::New === $this->status && $now < $this->paymentDeadline;
+        return self::payableAt($this->status, $this->paymentDeadline, $now);
+    }
+
+    /**
+     * The rule of isPayable for the status and the deadline of an order read without the aggregate.
+     */
+    public static function payableAt(OrderStatus $status, \DateTimeImmutable $paymentDeadline, \DateTimeImmutable $now): bool
+    {
+        return OrderStatus::New === $status && $now < $paymentDeadline;
     }
 
     /**

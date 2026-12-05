@@ -28,44 +28,4 @@ final class AmountsTest extends TestCase
         yield 'the vector amount' => [12_345, '123.45'];
         yield 'beyond a float' => [9_007_199_254_740_993, '90071992547409.93'];
     }
-
-    #[DataProvider('parsable')]
-    public function testParsesTheStrictDecimalFormat(string $text, int $expected): void
-    {
-        self::assertSame($expected, Amounts::parse($text));
-    }
-
-    /**
-     * @return iterable<string, array{string, int}>
-     */
-    public static function parsable(): iterable
-    {
-        yield 'zero' => ['0.00', 0];
-        yield 'one grosz' => ['0.01', 1];
-        yield 'the vector amount' => ['123.45', 12_345];
-        yield 'beyond a float' => ['90071992547409.93', 9_007_199_254_740_993];
-    }
-
-    #[DataProvider('unparsable')]
-    public function testRefusesEverythingElse(string $text): void
-    {
-        self::assertNull(Amounts::parse($text));
-    }
-
-    /**
-     * @return iterable<string, array{string}>
-     */
-    public static function unparsable(): iterable
-    {
-        yield 'one decimal place' => ['1.5'];
-        yield 'no decimal places' => ['12'];
-        yield 'three decimal places' => ['1.234'];
-        yield 'negative' => ['-1.00'];
-        yield 'leading zero' => ['01.00'];
-        yield 'a comma' => ['1,00'];
-        yield 'a space' => [' 1.00'];
-        yield 'empty' => [''];
-        yield 'a trailing newline' => ["1.00\n"];
-        yield 'beyond an int' => ['99999999999999999999.00'];
-    }
 }

@@ -1,7 +1,8 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { urls } from "../support/urls";
 
-// robots.txt and the sitemap of the store, on the demo catalogue after `make seed` (one chunk of products).
+// robots.txt and the sitemap of the store, on the demo catalogue after `make seed`, which also writes the sitemap files
+// (one chunk of products).
 
 type CategoryNode = { path: string; children: CategoryNode[] };
 
@@ -65,7 +66,7 @@ test("a product from the chunk map is a page that opens", async ({ request, page
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
 
-test("a chunk address without .xml or with a key the API refuses is a 404", async ({ request }) => {
+test("a chunk address without .xml or with a key that has no file is a 404", async ({ request }) => {
   expect((await request.get("/sitemaps/products/eyJmIjpudWxsLCJ0IjpudWxsfQ")).status()).toBe(404);
   expect((await request.get("/sitemaps/products/not-a-key.xml")).status()).toBe(404);
 });

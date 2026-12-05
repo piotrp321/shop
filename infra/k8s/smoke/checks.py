@@ -400,7 +400,7 @@ def check_store_switches():
     status, headers, text = through_ingress("/api/site")
     expect(status == 200 and json.loads(text) == {"demoNotice": True, "customerAccounts": False, "sentry": None},
            f"/api/site of the store gives the switches of the profile ci ({status}: {text[:100]})")
-    expect(headers.get("Cache-Control") == "no-store", "/api/site is not cached")
+    expect(headers.get("Cache-Control") == "public, max-age=300", "/api/site is kept by the browser for five minutes")
     for path in ("/", "/cart"):
         status, _, text = through_ingress(path)
         expect(status == 200 and DEMO_NOTICE not in text, f"the HTML of {path} has no demo bar (the browser adds it)")

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\DemoData\Photo;
 
 use App\DemoData\Catalog\Dictionaries;
-use App\DemoData\Profile\RunContext;
 use League\Flysystem\FilesystemException;
 use League\Flysystem\FilesystemOperator;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -14,20 +13,21 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Step 2 of the generator for the profiles other than small: the photos come from the pool, the archive
  * `demo-photos/v<N>/photos.tar` of the private bucket named by fixtures/demo-data/photos.yaml (spec: "Zdjęcia").
  *
+ * A bucket that holds every file of the manifest already (the generator keeps the originals between runs) needs no archive:
+ * the step ends at once.
+ *
  * The order is what keeps a bad pool from changing anything: the variables, the manifest and its photo groups are
  * checked first; the archive is downloaded to a work directory and unpacked there (only the files of the manifest, nothing
  * outside the directory); the complete set of files, the SHA-256 of each and the rules of the upload of Catalog are
  * checked next; only then each file is stored once in the bucket of the originals under `originals/<sha256>.<extension>`
- * (one that is already there is skipped) and the products get the keys of the group of their type. The work directory is
+ * (one that is already there is skipped; a file is stored only under the key that the manifest gives, the one the products already
+ * point at, see PhotoKeys). The products are not touched. The work directory is
  * removed on every ending. The messages never repeat a value of the DEMO_PHOTOS_* variables or the message of the exception
  * of the client.
- *
- * Tables written: catalog_product (images).
  */
 final readonly class PhotoPoolLoader
 {
     public function __construct(
-        private ProductPhotos $products,
         private Dictionaries $dictionaries,
         private PhotoRules $rules,
         private PhotoSourceAccess $access,
@@ -78,13 +78,16 @@ final readonly class PhotoPoolLoader
     }
 
     /**
-     * @return array{files: int, products: int, photos: int}
+     * @return array{files: int}
      *
      * @throws \RuntimeException
      */
-    public function load(RunContext $context): array
+    public function load(): array
     {
         $manifest = $this->preflight();
+        if ($this->everyFileIsStored($manifest)) {
+            return ['files' => \count($manifest->files)];
+        }
 
         $work = $this->createWorkDirectory();
         try {
@@ -94,16 +97,29 @@ final readonly class PhotoPoolLoader
             unlink($work.'/photos.tar');
             new PhotoPoolVerifier($this->rules)->verify($work.'/files', $manifest);
 
-            $keysByFile = $this->store($work.'/files', $manifest);
-            $keysByGroup = [];
-            foreach ($manifest->fileNamesByGroup() as $group => $files) {
-                $keysByGroup[$group] = array_map(static fn (string $file): string => $keysByFile[$file], $files);
-            }
-
-            return ['files' => \count($keysByFile)] + $this->products->assign($context, $this->dictionaries, $keysByGroup);
+            return ['files' => $this->store($work.'/files', $manifest)];
         } finally {
             self::remove($work);
         }
+    }
+
+    /**
+     * Whether every key of the manifest is in the bucket of the originals already (the generator keeps the originals
+     * across runs and the keys are content hashes), so the archive need not be downloaded. Stops at the first missing key.
+     */
+    private function everyFileIsStored(PhotoManifest $manifest): bool
+    {
+        try {
+            foreach ($manifest->files as $entry) {
+                if (!$this->originals->fileExists($entry->key())) {
+                    return false;
+                }
+            }
+        } catch (FilesystemException $e) {
+            throw new \RuntimeException(\sprintf('The bucket of the originals could not be read: %s', $e->getMessage()), 0, $e);
+        }
+
+        return true;
     }
 
     private function download(string $key, string $path): void
@@ -126,20 +142,20 @@ final readonly class PhotoPoolLoader
     }
 
     /**
-     * Every file once, one at a time (the pool is never in memory): the key is that of the upload in Catalog, a file that
-     * is in the bucket already is not written again.
+     * Every file once, one at a time (the pool is never in memory): the key is that of the upload in Catalog and has to be the
+     * one of the manifest, a file that is in the bucket already is not written again.
      *
-     * @return array<string, string> the key of every file, by file name
+     * @return int the files of the pool
      */
-    private function store(string $directory, PhotoManifest $manifest): array
+    private function store(string $directory, PhotoManifest $manifest): int
     {
-        $keys = [];
-        foreach ($manifest->fileNames() as $name) {
+        foreach ($manifest->files as $entry) {
+            $name = $entry->file;
             $contents = file_get_contents($directory.'/'.$name);
             if (false === $contents) {
                 throw new \RuntimeException(\sprintf('The photo "%s" could not be read from the work directory.', $name));
             }
-            $key = ImageKeys::forContents($contents);
+            $key = ImageKeys::verified($name, $contents, $entry->key());
             try {
                 if (!$this->originals->fileExists($key)) {
                     $this->originals->write($key, $contents);
@@ -147,10 +163,9 @@ final readonly class PhotoPoolLoader
             } catch (FilesystemException $e) {
                 throw new \RuntimeException(\sprintf('The photo "%s" could not be stored in the bucket of the originals: %s', $name, $e->getMessage()), 0, $e);
             }
-            $keys[$name] = $key;
         }
 
-        return $keys;
+        return \count($manifest->files);
     }
 
     private function createWorkDirectory(): string

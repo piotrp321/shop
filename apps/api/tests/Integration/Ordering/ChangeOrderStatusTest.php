@@ -57,7 +57,8 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes), 'physical and reserved decrease by the units of the order');
         self::assertSame('committed', $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]));
         self::assertSame(['paid', 'shipped', 'staff', 'kc-staff-1', 'anna', 'Kurier DPD'], $this->lastHistoryEntry($orderId));
-        self::assertSame(1, $this->events(OrderShipped::class, $orderId));
+        // One event of an order with an email is two rows of the outbox: one for `events`, one for `notifications`.
+        self::assertSame(2, $this->events(OrderShipped::class, $orderId));
     }
 
     public function testCancelReleasesTheReservationCreatesTheRefundAndWritesOrderCancelled(): void
@@ -71,7 +72,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes), 'reserved decreases, physical stays');
         self::assertSame('released', $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]));
         self::assertSame(['paid', 'cancelled', 'staff', 'kc-staff-1', 'anna', 'Klient zrezygnował'], $this->lastHistoryEntry($orderId));
-        self::assertSame(1, $this->events(OrderCancelled::class, $orderId));
+        self::assertSame(2, $this->events(OrderCancelled::class, $orderId));
     }
 
     public function testDeliverAndReturnLeaveTheStockAsItIs(): void
@@ -84,7 +85,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
 
         self::assertSame(['returned', 5], [$view->status, $view->version]);
         self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes), 'the returned goods do not go back on the stock by themselves');
-        self::assertSame(1, $this->events(OrderReturned::class, $orderId));
+        self::assertSame(2, $this->events(OrderReturned::class, $orderId));
         self::assertSame(5, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM ordering_order_status_change WHERE order_id = ?', [$orderId]));
     }
 

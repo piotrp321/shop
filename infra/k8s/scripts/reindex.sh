@@ -12,16 +12,13 @@
 # how many). A deployment that changes the index definition or the documents needs a new rebuild after it.
 # Steps:
 #   1. checks without changes: the CronJob reindex is there; the Deployment worker-indexing has a ready replica (without one the
-#      batches would wait in the queue until the Job gives up for lack of progress); nobody holds the lock demo-data-lock
-#      (make generate and make open: scripts/shop-closed.sh); no Job of the namespace is active, except one of the CronJobs
-#      rate-limit-check, queue-check, order-expiry and sitemap-cut (short checks that do not touch the index; active_jobs
+#      batches would wait in the queue until the Job gives up for lack of progress); no Job of the namespace is active, except one of the CronJobs
+#      rate-limit-check, queue-check, order-expiry and sitemap-generate (short checks that do not touch the index; active_jobs
 #      of scripts/shop-closed.sh); the index of the alias products can
 #      be read from Elasticsearch;
 #   2. says which index the alias is on (its shards, which may be several in an index built before the model with one), that the new
 #      one gets one shard, and goes on only after `tak`;
-#   3. takes the lock demo-data-lock and holds it to its end (the trap releases it; a KILL leaves it), so that make generate and make
-#      open refuse without changes while the index is rebuilt, and reads the Jobs again: one that started while the script waited for
-#      the answer is a refusal; then the Job reindex-<UTC time> from the CronJob, waited for until it completes or fails (at most its
+#   3. reads the Jobs again: one that started while the script waited for the answer is a refusal; then the Job reindex-<UTC time> from the CronJob, waited for until it completes or fails (at most its
 #      activeDeadlineSeconds; a run that is already active, in this Job or another process, refuses it with exit code 1);
 #   4. the end of the log of the Job; after a Job that completed the index of the alias is read again: a new index with one
 #      primary shard is the success, anything else a failure.
@@ -40,9 +37,6 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/kube-jobs.sh"
 # shellcheck source=shop-closed.sh
 . "$here/shop-closed.sh"
-# The name of this script in the messages of the lock (scripts/shop-closed.sh).
-# shellcheck disable=SC2034 # read by lock_release
-DEMO_DATA_TOOL=reindex
 
 if [ -z "${KUBE_DIR:-}" ]; then
   echo "reindex: set KUBE_DIR to the directory with the kubeconfig (file 'config') of the cluster" >&2
@@ -84,20 +78,11 @@ alias_index() {
     py_json '"%s %d %d" % (d[0]["index"], int(d[0]["pri"]), int(d[0]["docs.count"])) if len(d) == 1 else sys.exit(1)'
 }
 
-# The lock of this run is released on every exit (lock_release deletes only a lock with the token of this run). A signal after the Job
-# was created: the Job goes on in the cluster, which the message says.
-cleanup() {
-  status=$?
-  trap '' HUP INT TERM
-  trap - EXIT
-  lock_release || echo "reindex: the lock $lock_name could not be released: $(lock_message)" >&2
-  exit "$status"
-}
+# A signal after the Job was created: the Job goes on in the cluster, which the message says.
 on_signal() {
   [ -z "$job" ] || echo "reindex: interrupted; the Job $job goes on in the cluster (kubectl -n $namespace get job $job)" >&2
   exit 130
 }
-trap cleanup EXIT
 trap on_signal HUP INT TERM
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -114,9 +99,6 @@ indexing_ready="$(kubectl -n "$namespace" get deployment worker-indexing -o 'jso
 case "$indexing_ready" in
   '' | 0 | *[!0-9]*) refuse "the Deployment worker-indexing has no ready replica: the batches of the rebuild would wait in the queue (wait for its rollout or scale it up)" ;;
 esac
-
-lock_read || refuse "cannot read the lock $lock_name"
-[ -z "$lock_held_token" ] || refuse "the lock $lock_name is held by $lock_holder: make generate, make open and make reindex run one at a time; $(lock_message)"
 
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (wait for them to finish)"
@@ -149,11 +131,9 @@ echo
 [ "$answer" = tak ] || refuse "not confirmed (no 'tak')"
 
 # ---------------------------------------------------------------------------------------------------------------
-# 3. The lock, the Jobs once more, the Job
+# 3. The Jobs once more, the Job
 # ---------------------------------------------------------------------------------------------------------------
-# The answer may have taken long: the lock keeps make generate and make open out from here on (they refuse without changes), and a Job
-# that started since the checks (a deployment, a CronJob) is a refusal before anything is created.
-lock_take reindex || refuse "$lock_error"
+# The answer may have taken long: a Job that started since the checks (a deployment, a CronJob) is a refusal before anything is created.
 active="$(active_jobs)" || refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (they started after the checks; wait for them to finish)"
 

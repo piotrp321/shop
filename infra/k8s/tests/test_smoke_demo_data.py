@@ -1,15 +1,14 @@
-"""The phase of the smoke test that runs the demo data generator through make generate and make open (scripts/smoke.sh
+"""The phase of the smoke test that runs the demo data generator through make generate, make close and make open (scripts/smoke.sh
 `check_generate`; docs/features/demo-scale/spec.md): scripts/generate.sh PROFILE=small with the word tak on its standard input, without a
-file of the photo pool and without Argo CD, while requests go through the ingress without a pause (smoke/traffic.py): they get 200
-before the closing, none while the shop is closed and 200 again after the opening; then the Jobs demo-data-run and load completed, the
-numbers are those of the seed and of the profile and the rule shop-closed is gone. SMOKE_BREAK=demo-data: generate with a profile the
-generator refuses ends with 1 and leaves the shop closed, make open refuses, generate PROFILE=seed opens the shop on the seed, and the
-test fails on purpose.
+file of the photo pool and without Argo CD, while requests go through the ingress without a pause (smoke/traffic.py): make generate
+neither closes nor opens the shop, so all of them get 200; then the Job demo-data-run completed, the numbers are those of the seed and of
+the profile and there is no rule shop-closed; scripts/close.sh and scripts/open.sh then close and open the shop on their own.
+SMOKE_BREAK=demo-data: the CronJob gets a floor of the free space no node has, so generate ends with 1 and leaves the shop open, close.sh
+closes it, generate PROFILE=seed ends with 0 and leaves it closed, open.sh opens it on the seed, and the test fails on purpose.
 
 The functions of the phase are cut out of smoke.sh (the script itself needs Docker and a cluster) and run against stubs of kubectl,
-docker, scripts/generate.sh and scripts/open.sh, which answer by the command and log every call. smoke/traffic.py runs for real: its
-verdict on the lines of the traffic, and its client against a local HTTP server. Where the phase stands in the script, and that the
-lines it reads are the ones generate.sh and open.sh print, is checked on their text."""
+docker, scripts/generate.sh, scripts/close.sh and scripts/open.sh, which answer by the command and log every call. smoke/traffic.py runs
+for real: its verdict on the lines of the traffic, and its client against a local HTTP server."""
 
 import http.server
 import importlib.util
@@ -41,21 +40,10 @@ def traffic():
     return module
 
 
-# The lines of a run of the traffic that make generate closed and make open opened as they must.
+# The lines of a run of the traffic while make generate runs: every answer is 200.
 GOOD = """0.0 200
 0.3 200
 0.6 200
-1.2 error:ConnectionResetError
-1.5 502
-2.0 mark:closed
-2.4 502
-3.1 error:ConnectionRefusedError
-4.0 502
-5.0 mark:checks
-5.5 502
-6.0 200
-6.2 mark:open
-6.5 200
 7.0 mark:stop
 """
 
@@ -71,55 +59,31 @@ class TrafficVerdict(unittest.TestCase):
         for word in words:
             self.assertIn(word, joined)
 
-    def test_200_before_the_closing_none_while_closed_and_200_after_the_opening_pass(self):
+    def test_only_answers_200_pass(self):
         ok, report = self.verdict(GOOD)
         self.assertTrue(ok, report)
-        joined = "\n".join(report)
-        self.assertIn("3 answers 200 before the closing", joined)
-        self.assertIn("0 answers 200", joined)
-        self.assertIn("502", joined)
-        self.assertIn("ConnectionRefusedError", joined)
-        self.assertIn("after the opening", joined)
+        self.assertIn("3 requests, all answered 200", "\n".join(report))
 
-    def test_an_answer_200_while_the_shop_is_closed_fails(self):
-        """A connection opened before the rule keeps getting 200 unless Traefik is restarted."""
-        self.assert_fails(GOOD.replace("3.1 error:ConnectionRefusedError", "3.1 200"), "200", "closed")
-        self.assert_fails(GOOD.replace("2.4 502", "2.4 200"), "200", "closed")
+    def test_an_answer_other_than_200_fails(self):
+        self.assert_fails(GOOD.replace("0.3 200", "0.3 502"), "1 of 3", "502 x 1")
+        self.assert_fails(GOOD.replace("0.3 200", "0.3 error:ConnectionResetError"), "ConnectionResetError")
 
-    def test_no_200_before_the_closing_fails(self):
-        self.assert_fails(GOOD.replace("0.0 200\n0.3 200\n0.6 200\n", "0.0 502\n"), "before the closing")
-
-    def test_no_200_after_the_opening_fails(self):
-        self.assert_fails(GOOD.replace("6.5 200", "6.5 502"), "after the opening")
-
-    def test_no_request_while_the_shop_is_closed_fails(self):
-        self.assert_fails("0.0 200\n2.0 mark:closed\n5.0 mark:checks\n6.2 mark:open\n6.5 200\n", "no request")
+    def test_no_answer_fails(self):
+        self.assert_fails("", "no request was answered")
+        self.assert_fails("7.0 mark:stop\n", "no request was answered")
 
     def test_the_command_line_reads_the_standard_input_and_exits_1_on_a_failure(self):
-        for text, code in ((GOOD, 0), (GOOD.replace("6.5 200", "6.5 502"), 1)):
+        for text, code in ((GOOD, 0), (GOOD.replace("0.6 200", "0.6 502"), 1)):
             with self.subTest(code=code):
                 result = subprocess.run(["python3", "-I", str(TRAFFIC), "verdict"], input=text, capture_output=True, text=True,
                                         timeout=30)
                 self.assertEqual(code, result.returncode, result.stdout + result.stderr)
                 self.assertIn("traffic", result.stdout + result.stderr)
 
-    def test_a_missing_marker_fails(self):
-        for marker in ("closed", "checks", "open"):
-            with self.subTest(marker):
-                self.assert_fails(re.sub(rf"^[0-9.]+ mark:{marker}\n", "", GOOD, flags=re.M), f"mark:{marker}")
-
-    def test_markers_out_of_order_fail(self):
-        text = GOOD.replace("2.0 mark:closed", "2.0 mark:checkz").replace("5.0 mark:checks", "5.0 mark:closed").replace(
-            "mark:checkz", "mark:checks")
-        self.assert_fails(text, "order")
-
-    def test_a_line_that_is_neither_an_answer_nor_a_marker_fails(self):
-        for line in ("garbage", "1.0", "x 200", "1.0 20", "1.0 mark:"):
+    def test_a_line_that_is_neither_an_answer_nor_the_marker_fails(self):
+        for line in ("garbage", "1.0", "x 200", "1.0 20", "1.0 mark:", "1.0 mark:open"):
             with self.subTest(line):
                 self.assert_fails(GOOD + line + "\n", "line")
-
-    def test_no_lines_fail(self):
-        self.assert_fails("", "mark:closed")
 
 
 class Server:
@@ -170,48 +134,26 @@ class TrafficRun(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def marker(self, name, age=0.0):
-        path = self.dir / f"mark-{name}"
-        path.write_text("")
-        moment = time.time() - age
-        os.utime(path, (moment, moment))
-
-    def run_client(self, address, limit=10.0, grace=5.0):
+    def run_client(self, address, limit=10.0):
         out = io.StringIO()
         started = time.monotonic()
-        traffic().run(address, "api.localhost", "/health", str(self.dir), limit, out=out, grace=grace, pause=0.01)
+        traffic().run(address, "api.localhost", "/health", str(self.dir), limit, out=out, pause=0.01)
         return out.getvalue().splitlines(), time.monotonic() - started
 
-    def test_the_requests_go_one_after_another_over_one_keep_alive_connection(self):
-        server = Server([502, 502, 502, 502, 502, 200])
+    def test_the_requests_go_one_after_another_over_one_keep_alive_connection_until_the_marker_stop(self):
+        server = Server([200])
         self.addCleanup(server.close)
-        self.marker("open", age=2)
-        self.marker("stop", age=1)
-        lines, _ = self.run_client(server.address)
-        answers = [line.split()[1] for line in lines if "mark:" not in line]
-        self.assertEqual(["502"] * 5 + ["200"], answers, lines)
+        threading.Timer(0.5, lambda: (self.dir / "mark-stop").write_text("")).start()
+        lines, took = self.run_client(server.address)
+        self.assertLess(took, 8)
+        self.assertEqual("mark:stop", lines[-1].split()[1], lines)
+        answers = [line.split()[1] for line in lines[:-1]]
+        self.assertGreater(len(answers), 3)
+        self.assertEqual({"200"}, set(answers))
         self.assertEqual(1, server.connections)
         self.assertEqual({("/health", "api.localhost")}, set(server.requests))
         for line in lines:
-            self.assertRegex(line, r"^[0-9]+\.[0-9] (mark:[a-z]+|[0-9]{3}|error:[A-Za-z]+)$")
-
-    def test_after_the_marker_stop_it_ends_with_the_first_200_after_the_opening(self):
-        server = Server([502, 502, 200, 200, 200])
-        self.addCleanup(server.close)
-        self.marker("open", age=2)
-        self.marker("stop", age=1)
-        lines, _ = self.run_client(server.address)
-        self.assertEqual("200", lines[-1].split()[1], lines)
-        self.assertEqual(3, len([line for line in lines if "mark:" not in line]), lines)
-
-    def test_without_a_200_after_the_opening_it_ends_after_the_grace(self):
-        server = Server([502])
-        self.addCleanup(server.close)
-        self.marker("open", age=2)
-        self.marker("stop", age=1)
-        lines, took = self.run_client(server.address, limit=30, grace=0.5)
-        self.assertLess(took, 10)
-        self.assertNotIn("200", [line.split()[1] for line in lines])
+            self.assertRegex(line, r"^[0-9]+\.[0-9] (mark:stop|[0-9]{3}|error:[A-Za-z]+)$")
 
     def test_a_server_that_does_not_answer_gives_error_lines_until_the_limit(self):
         server = Server([200])
@@ -224,16 +166,18 @@ class TrafficRun(unittest.TestCase):
             self.assertRegex(line, r"^[0-9]+\.[0-9] error:[A-Za-z]+$")
 
 
-# One line per call in $STUB_LOG (kubectl and docker). The CronJob demo-data has the command bin/generate-demo --profile=$STUB_PROFILE;
-# the StatefulSet elasticsearch is in a rolling update for the first STUB_ROLLING reads; a Job backfill is active for the first STUB_ACTIVE
-# reads of the Jobs, then complete; the Jobs that generate made are the lines of $STUB_DIR/jobs; the rule shop-closed exists while
-# $STUB_DIR/rule does, the lock demo-data-lock while STUB_LOCK_LEFT is set; the database has the numbers of $STUB_DIR/db-*. Every read of the kind STUB_FAILS (statefulsets, deployments or jobs) fails. STUB_RATE_LIMIT adds a running Job of the CronJob rate-limit-check.
-# The Jobs come as `<name> <conditions>` lines (jsonpath) or as JSON (-o json) with the conditions and the owner.
+# One line per call in $STUB_LOG (kubectl and docker). The CronJob demo-data has the command bin/generate-demo --profile=$STUB_PROFILE
+# (and the arguments of the chart one per line for the floor of the free space); the StatefulSet elasticsearch is in a rolling update for
+# the first STUB_ROLLING reads; a Job backfill is active for the first STUB_ACTIVE reads of the Jobs, then complete; the Jobs that generate
+# made are the lines of $STUB_DIR/jobs; the rule shop-closed exists while $STUB_DIR/rule does; the database has the numbers of
+# $STUB_DIR/db-*. Every read of the kind STUB_FAILS (statefulsets, deployments or jobs) fails. STUB_RATE_LIMIT adds a running Job of the
+# CronJob rate-limit-check. The Jobs come as `<name> <conditions>` lines (jsonpath) or as JSON (-o json) with the conditions and the owner.
 KUBECTL = r"""#!/bin/sh
 printf 'kubectl %s\n' "$*" >> "$STUB_LOG"
 case "$*" in *"get ${STUB_FAILS:-none} "*) echo "The connection to the server was refused" >&2; exit 1 ;; esac
 reads() { n=$(( $(cat "$STUB_DIR/$1-reads" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$STUB_DIR/$1-reads"; echo "$n"; }
 case "$*" in
+  *"get cronjob demo-data"*"{range"*) printf '%s\n' sh /scripts/demo-data.sh "--profile=${STUB_PROFILE:-small}" --anchor=2026-11-19T00:00:00Z --min-free-gb=2 ;;
   *"get cronjob demo-data"*command*) printf 'bin/generate-demo --profile=%s --force-reset' "${STUB_PROFILE:-small}" ;;
   *"patch cronjob demo-data"*) touch "$STUB_DIR/patched" ;;
   *"get statefulsets"*)
@@ -262,7 +206,6 @@ case "$*" in
       *) cat "$STUB_DIR/job-lines" ;;
     esac ;;
   *"get networkpolicy shop-closed"*) [ ! -e "$STUB_DIR/rule" ] || echo "networkpolicy.networking.k8s.io/shop-closed" ;;
-  *"get configmap demo-data-lock"*) [ -z "${STUB_LOCK_LEFT:-}" ] || echo "configmap/demo-data-lock" ;;
   *"get service traefik"*) printf '30080' ;;
   *"FROM catalog_product"*) cat "$STUB_DIR/db-products" ;;
   *"FROM ordering_order"*) cat "$STUB_DIR/db-orders" ;;
@@ -284,7 +227,7 @@ esac
 exit 0
 """
 
-# The environment that both stubs below write to $STUB_DIR/<name>-<n>.env, with the answer on the standard input.
+# The environment that the stubs below write to $STUB_DIR/<name>-<n>.env, with the answer on the standard input.
 SAVE_ENV = r"""
 answer=""
 IFS= read -r answer || true
@@ -299,54 +242,55 @@ echo "$n" > "$STUB_DIR/runs"
 jobs_without() { sed "/^$1/d" "$STUB_DIR/jobs" > "$STUB_DIR/jobs.new" 2>/dev/null || true; mv "$STUB_DIR/jobs.new" "$STUB_DIR/jobs"; }
 """
 
-# scripts/generate.sh: the lines generate.sh and open.sh print, and what they leave, as STUB_GENERATE_<n> says for the n-th run of a
-# script of the phase: ok (the Jobs demo-data-run and load-<n> as STUB_RUN and STUB_LOAD say, the numbers, the rule gone unless
-# STUB_RULE_STAYS, the ingress STUB_OPEN_INGRESS) or failed (demo-data-run as STUB_FAILED_RUN says, the rule there unless STUB_NO_RULE,
-# the ingress STUB_FAILED_INGRESS, exit 1).
+# scripts/generate.sh: what it prints and leaves, as STUB_GENERATE_<n> says for the n-th run of a script of the phase (numbered over
+# generate.sh, close.sh and open.sh together): ok (the Job demo-data-run as STUB_RUN says, the numbers; it never touches the rule or the
+# ingress, except that STUB_RULE_APPEARS makes the rule and the ingress 502 and STUB_OPENS removes the rule) or failed (demo-data-run as STUB_FAILED_RUN says, exit 1).
 GENERATE = "#!/bin/sh\nNAME=generate\n" + SAVE_ENV + r"""
 printf 'generate %s\n' "$PROFILE" >> "$STUB_LOG"
 outcome="$(printenv "STUB_GENERATE_$n" || echo ok)"
-echo "  - the free space: k3d-node 52.35 GB (needed: 2 GB (demoData.minFreeGb))"
-[ -n "${STUB_NO_RULE:-}" ] || touch "$STUB_DIR/rule"
-echo "generate: the shop is closed: http://node:30080/ (Host api.localhost): closed (502)"
+echo "  - the free space: k3d-node 52.35 GB (needed: 5.50 GB (1.1 x diskPeakGb 5 GB of small))"
 jobs_without demo-data-run
 echo "generate: the Job demo-data-run runs (its log and the metrics go to Grafana Cloud); this target only waits"
 case "$outcome" in
   ok)
     echo "demo-data-run ${STUB_RUN:-Complete}" >> "$STUB_DIR/jobs"
     echo "generate: the Job demo-data-run completed"
-    echo "load-$n ${STUB_LOAD:-Complete}" >> "$STUB_DIR/jobs"
-    echo "open: ok: the Job load-$n of the CronJob load passed"
-    if [ "$PROFILE" = seed ]; then products="${STUB_SEED_PRODUCTS:-40}" orders="${STUB_SEED_ORDERS:-1}"
-    else products="${STUB_PRODUCTS:-2040}" orders="${STUB_ORDERS:-5001}"; fi
+    if [ "$PROFILE" = seed ]; then products="${STUB_SEED_PRODUCTS:-40}" orders="${STUB_SEED_ORDERS:-0}"
+    else products="${STUB_PRODUCTS:-2040}" orders="${STUB_ORDERS:-5000}"; fi
     echo "$products" > "$STUB_DIR/db-products"
     echo "$orders" > "$STUB_DIR/db-orders"
-    echo "open: $products products and $orders orders; the sizes:"
-    echo "== postgres"
-    [ -n "${STUB_RULE_STAYS:-}" ] || rm -f "$STUB_DIR/rule"
-    echo "${STUB_OPEN_INGRESS:-200}" > "$STUB_DIR/ingress"
-    echo "open: the shop is open: http://node:30080/ (Host api.localhost): open (200)"
+    if [ -n "${STUB_RULE_APPEARS:-}" ]; then touch "$STUB_DIR/rule"; echo 502 > "$STUB_DIR/ingress"; fi
+    if [ -n "${STUB_OPENS:-}" ]; then rm -f "$STUB_DIR/rule"; echo 200 > "$STUB_DIR/ingress"; fi
     exit 0 ;;
   failed)
     echo "demo-data-run ${STUB_FAILED_RUN:-Failed}" >> "$STUB_DIR/jobs"
-    echo "generate: FAILED: the Job demo-data-run did not complete: exit 1: bin/generate-demo --profile=$PROFILE ended with 1" >&2
-    echo "${STUB_FAILED_INGRESS:-502}" > "$STUB_DIR/ingress"
+    echo "generate: FAILED: the Job demo-data-run did not complete: exit 74: the free space is below the floor" >&2
+    echo "generate: the rule shop-closed was not touched: the shop is as it was (make status)" >&2
+    if [ -n "${STUB_FAILED_CLOSES:-}" ]; then touch "$STUB_DIR/rule"; echo 502 > "$STUB_DIR/ingress"; fi
     exit 1 ;;
 esac
 """
 
-# scripts/open.sh: refuses (exit 1, nothing changed) unless STUB_OPEN=opens, which deletes the rule, opens the ingress and ends with 0.
+# scripts/close.sh: makes the rule and the ingress 502, unless STUB_CLOSE=fails (exit 1, nothing changed), STUB_CLOSE_NO_RULE (the
+# ingress only) or STUB_CLOSE_INGRESS (that code instead of 502).
+CLOSE = "#!/bin/sh\nNAME=close\n" + SAVE_ENV + r"""
+printf 'close\n' >> "$STUB_LOG"
+if [ "${STUB_CLOSE:-}" = fails ]; then echo "close: FAILED: stub" >&2; exit 1; fi
+[ -n "${STUB_CLOSE_NO_RULE:-}" ] || touch "$STUB_DIR/rule"
+echo "${STUB_CLOSE_INGRESS:-502}" > "$STUB_DIR/ingress"
+echo "close: the shop is closed: http://node:30080/ (Host api.localhost): closed (502)"
+exit 0
+"""
+
+# scripts/open.sh: deletes the rule (unless STUB_OPEN_RULE_STAYS) and opens the ingress (unless STUB_OPEN_INGRESS says another code),
+# or exits 1 with nothing changed when STUB_OPEN=fails.
 OPEN = "#!/bin/sh\nNAME=open\n" + SAVE_ENV + r"""
 printf 'open\n' >> "$STUB_LOG"
-if [ "${STUB_OPEN:-}" = opens ]; then
-  rm -f "$STUB_DIR/rule"
-  echo 200 > "$STUB_DIR/ingress"
-  echo "open: the shop is open: http://node:30080/ (Host api.localhost): open (200)"
-  exit 0
-fi
-echo "open: the Job demo-data-run is Failed, not Complete (make status): make -C infra/k8s generate PROFILE=<profile> again, or PROFILE=seed" >&2
-echo "open: nothing was changed" >&2
-exit 1
+if [ "${STUB_OPEN:-}" = fails ]; then echo "open: FAILED: stub" >&2; exit 1; fi
+[ -n "${STUB_OPEN_RULE_STAYS:-}" ] || rm -f "$STUB_DIR/rule"
+echo "${STUB_OPEN_INGRESS:-200}" > "$STUB_DIR/ingress"
+echo "open: the shop is open: http://node:30080/ (Host api.localhost): open (200)"
+exit 0
 """
 
 
@@ -369,7 +313,7 @@ class Phase(unittest.TestCase):
         for directory in ("bin", "scripts", "work", "kube"):
             (self.base / directory).mkdir()
         for name, text in (("bin/kubectl", KUBECTL), ("bin/docker", DOCKER), ("scripts/generate.sh", GENERATE),
-                           ("scripts/open.sh", OPEN)):
+                           ("scripts/close.sh", CLOSE), ("scripts/open.sh", OPEN)):
             path = self.base / name
             path.write_text(text)
             path.chmod(0o755)
@@ -414,7 +358,7 @@ class Phase(unittest.TestCase):
             'tools_run() { docker run "$@"; }',
             'py() { python3 -I "$@"; }',
             "yq() { case \"$*\" in *small.products*) echo 2000 ;; *small.orders*) echo 5000 ;; *) echo \"yq: $*\" >&2; return 1 ;; esac; }",
-            # smoke.sh sources it (active_jobs, as make generate counts the active Jobs).
+            # smoke.sh sources it (active_jobs, which not_settled calls).
             f". {K8S / 'scripts/shop-closed.sh'}",
         ]
         script = "\n".join(prelude + [cut_out(n, text) for n in FUNCTIONS] + ["check_generate"])
@@ -433,8 +377,8 @@ class Phase(unittest.TestCase):
         return self.log.read_text().splitlines()
 
     def runs(self):
-        """The runs of generate.sh and open.sh, in order: `generate <PROFILE>` and `open`."""
-        return [call for call in self.calls() if call.startswith("generate ") or call == "open"]
+        """The runs of generate.sh, close.sh and open.sh, in order: `generate <PROFILE>`, `close` and `open`."""
+        return [call for call in self.calls() if call.startswith("generate ") or call in ("open", "close")]
 
     def env(self, name, n):
         path = self.base / f"{name}-{n}.env"
@@ -442,30 +386,30 @@ class Phase(unittest.TestCase):
 
     # --- the run without a break -------------------------------------------------------------------------------------
 
-    def test_generate_runs_once_with_the_profile_small_and_the_phase_passes(self):
+    def test_generate_runs_once_with_the_profile_small_then_close_and_open_on_their_own(self):
         result = self.run_phase()
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["generate small"], self.runs(), self.calls())
-        # The output of generate.sh (and of open.sh, which it runs) is in the log of the test.
-        self.assertIn("open: the shop is open:", result.stdout)
+        self.assertEqual(["generate small", "close", "open"], self.runs(), self.calls())
         self.assertIn("ok: make generate PROFILE=small", result.stdout)
+        self.assertIn("ok: make close closed the shop", result.stdout)
 
-    def test_generate_gets_tak_on_its_standard_input_and_the_variables_of_the_cluster(self):
-        """smoke.sh runs scripts/generate.sh itself (the guard of AO is a step of the target, not of the script), so it gives the
-        word tak, the kubeconfig of the test cluster and the addresses of the ingress (the node port of Traefik, with the hosts)."""
+    def test_the_scripts_get_tak_on_their_standard_input_and_the_variables_of_the_cluster(self):
+        """smoke.sh runs the scripts itself (the guard of AO is a step of the target, not of the script), so it gives the word tak,
+        the kubeconfig of the test cluster and the addresses of the ingress (the node port of Traefik, with the hosts)."""
         self.run_phase()
-        env = self.env("generate", 1)
-        self.assertEqual("tak", env["answer"])
-        self.assertEqual("small", env["PROFILE"])
-        self.assertEqual(str(self.base / "kube"), env["KUBE_DIR"])
-        self.assertEqual("k3d-sm-test", env["KUBE_NETWORK"])
-        self.assertEqual("shop", env["KUBE_NAMESPACE"])
-        urls = env["GENERATE_PROBE_URL"].split()
-        hosts = env["GENERATE_PROBE_HOST"].split()
-        self.assertEqual(len(urls), len(hosts))
-        self.assertEqual({"api.localhost", "localhost"}, set(hosts))
-        for url in urls:
-            self.assertTrue(url.startswith("http://k3d-sm-test-server-0:30080/"), url)
+        for name, n in (("generate", 1), ("close", 2), ("open", 3)):
+            env = self.env(name, n)
+            self.assertEqual("tak", env["answer"])
+            self.assertEqual("small" if name == "generate" else "", env["PROFILE"])
+            self.assertEqual(str(self.base / "kube"), env["KUBE_DIR"])
+            self.assertEqual("k3d-sm-test", env["KUBE_NETWORK"])
+            self.assertEqual("shop", env["KUBE_NAMESPACE"])
+            urls = env["GENERATE_PROBE_URL"].split()
+            hosts = env["GENERATE_PROBE_HOST"].split()
+            self.assertEqual(len(urls), len(hosts))
+            self.assertEqual({"api.localhost", "localhost"}, set(hosts))
+            for url in urls:
+                self.assertTrue(url.startswith("http://k3d-sm-test-server-0:30080/"), url)
 
     def test_generate_never_reads_a_file_of_the_photo_pool(self):
         """As in CI and deploy.yml: no file of the photo pool; DEMO_PHOTOS_ENV_FILE names a file that is not there, never the one
@@ -487,25 +431,15 @@ class Phase(unittest.TestCase):
         self.assertIn("k3d-sm-test-server-0:30080 api.localhost /health", client)
         # A container of that name left by a killed run would stop the client from starting.
         self.assertLess(calls.index("docker rm -f sm-test-traffic"), start)
-        self.assertIn("3 answers 200 before the closing", result.stdout)
+        self.assertIn("3 requests, all answered 200", result.stdout)
+        # The client is stopped (the marker stop) before close.sh closes the shop: the closed shop answers 502 on purpose.
+        self.assertTrue((self.base / "work/generate/traffic/mark-stop").exists())
 
-    def test_the_lines_of_generate_and_open_become_the_markers_of_the_traffic(self):
-        self.run_phase()
-        traffic_dir = self.base / "work/generate/traffic"
-        for marker in ("closed", "checks", "open", "stop"):
-            self.assertTrue((traffic_dir / f"mark-{marker}").exists(), marker)
-
-    def test_an_answer_200_while_the_shop_is_closed_fails_the_phase(self):
-        (self.base / "traffic").write_text(GOOD.replace("3.1 error:ConnectionRefusedError", "3.1 200"))
+    def test_an_answer_other_than_200_during_generate_fails_the_phase(self):
+        (self.base / "traffic").write_text(GOOD.replace("0.3 200", "0.3 502"))
         result = self.run_phase()
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("while the shop was closed", result.stderr)
-
-    def test_no_200_after_the_opening_fails_the_phase(self):
-        (self.base / "traffic").write_text(GOOD.replace("6.5 200", "6.5 502"))
-        result = self.run_phase()
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("after the opening", result.stderr)
+        self.assertIn("were not answered 200", result.stderr)
 
     def test_generate_that_fails_fails_the_phase(self):
         result = self.run_phase(STUB_GENERATE_1="failed")
@@ -513,40 +447,48 @@ class Phase(unittest.TestCase):
         self.assertIn("make generate PROFILE=small ended with 1, not 0", result.stderr)
         self.assertEqual(["generate small"], self.runs(), "no second run without the break")
 
-    def test_a_job_of_the_generator_or_of_load_that_did_not_complete_fails_the_phase(self):
-        for variables, job in (({"STUB_RUN": "Failed"}, "demo-data-run"), ({"STUB_LOAD": "Failed"}, "load")):
-            with self.subTest(variables):
-                self.fresh()
-                result = self.run_phase(**variables)
-                self.assertNotEqual(0, result.returncode)
-                self.assertIn(job, result.stderr)
-                self.assertIn("Complete", result.stderr)
+    def test_a_job_of_the_generator_that_did_not_complete_fails_the_phase(self):
+        result = self.run_phase(STUB_RUN="Failed")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("demo-data-run", result.stderr)
+        self.assertIn("Complete", result.stderr)
 
     def test_numbers_other_than_those_of_the_seed_and_the_profile_fail_the_phase(self):
-        """small: the 40 products of the seed and 2000, 5000 orders and the one of the checkout of the Job load."""
-        for variables in ({"STUB_PRODUCTS": "2000"}, {"STUB_PRODUCTS": "2041"}, {"STUB_ORDERS": "5000"}, {"STUB_ORDERS": "5002"},
+        """small: the 40 products of the seed and 2000, 5000 orders."""
+        for variables in ({"STUB_PRODUCTS": "2000"}, {"STUB_PRODUCTS": "2041"}, {"STUB_ORDERS": "4999"}, {"STUB_ORDERS": "5001"},
                           {"STUB_PRODUCTS": " "}, {"STUB_ORDERS": "error"}):
             with self.subTest(variables):
                 self.fresh()
                 result = self.run_phase(**variables)
                 self.assertNotEqual(0, result.returncode)
-                self.assertIn("not 2040 and 5001", result.stderr)
+                self.assertIn("not 2040 and 5000", result.stderr)
 
-    def test_the_rule_that_stays_after_generate_fails_the_phase(self):
-        result = self.run_phase(STUB_RULE_STAYS="1")
+    def test_generate_that_closes_the_shop_fails_the_phase(self):
+        """make generate does not touch the rule: a rule after it is a failure."""
+        result = self.run_phase(STUB_RULE_APPEARS="1")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("shop-closed is still there", result.stderr)
+        self.assertEqual(["generate small"], self.runs())
 
-    def test_the_lock_that_stays_after_generate_fails_the_phase_and_the_break(self):
-        """make generate and make open release the lock demo-data-lock on every exit they catch: after the phase, and after each run
-        of the break, there is none."""
-        result = self.run_phase(STUB_LOCK_LEFT="1")
-        self.assertNotEqual(0, result.returncode)
-        self.assertIn("the ConfigMap demo-data-lock is still there", result.stderr)
-        self.fresh()
-        result = self.run_break(STUB_LOCK_LEFT="1")
-        self.assertIn("the ConfigMap demo-data-lock is still there", result.stderr)
-        self.assertEqual(["generate smoke-unknown"], self.runs(), self.calls())
+    def test_close_that_does_not_close_the_shop_fails_the_phase(self):
+        for variables, words in (({"STUB_CLOSE": "fails"}, "make close ended with 1, not 0"), ({"STUB_CLOSE_INGRESS": "200"}, "not 502"),
+                                 ({"STUB_CLOSE_INGRESS": "000"}, "not 502"), ({"STUB_CLOSE_NO_RULE": "1"}, "no NetworkPolicy shop-closed")):
+            with self.subTest(variables):
+                self.fresh()
+                result = self.run_phase(**variables)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(words, result.stderr)
+                self.assertEqual(["generate small", "close"], self.runs())
+
+    def test_open_that_does_not_open_the_shop_fails_the_phase(self):
+        for variables, words in (({"STUB_OPEN": "fails"}, "make open ended with 1, not 0"), ({"STUB_OPEN_INGRESS": "502"}, "not 200"),
+                                 ({"STUB_OPEN_RULE_STAYS": "1"}, "shop-closed is still there")):
+            with self.subTest(variables):
+                self.fresh()
+                result = self.run_phase(**variables)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn(words, result.stderr)
+                self.assertEqual(["generate small", "close", "open"], self.runs())
 
     def test_no_generate_for_another_profile_of_the_cronjob_than_small(self):
         result = self.run_phase(STUB_PROFILE="medium")
@@ -556,7 +498,7 @@ class Phase(unittest.TestCase):
 
     def test_generate_starts_only_after_the_statefulsets_jobs_and_deployments_settled(self):
         """The upgrade r4 before the phase ends with the failed initialize while Elasticsearch is still replacing its pod and other
-        Jobs of the revision may run: make generate refuses an active Job and a workload that is not ready."""
+        Jobs of the revision may run: the phase waits for a calm cluster before it replaces the data."""
         result = self.run_phase(STUB_ROLLING="2", STUB_ACTIVE="3")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
         calls = self.calls()
@@ -575,11 +517,11 @@ class Phase(unittest.TestCase):
                 self.assertEqual([], self.runs())
 
     def test_a_job_of_the_cronjob_rate_limit_check_does_not_hold_the_phase(self):
-        """The phase counts the active Jobs as make generate does (active_jobs of scripts/shop-closed.sh): the Job of rate-limit-check
-        (every five minutes, at most a minute) does not keep it waiting."""
+        """The phase counts the active Jobs with active_jobs of scripts/shop-closed.sh: the Job of rate-limit-check (every five
+        minutes, at most a minute) does not keep it waiting."""
         result = self.run_phase(STUB_RATE_LIMIT="1", SMOKE_TIMEOUT="0")
         self.assertEqual(0, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["generate small"], self.runs())
+        self.assertEqual("generate small", self.runs()[0])
 
     def test_workloads_or_jobs_that_cannot_be_read_are_never_taken_for_settled(self):
         """A failed read is never a settled cluster: make generate does not run and the phase fails."""
@@ -597,50 +539,52 @@ class Phase(unittest.TestCase):
     def run_break(self, **env):
         return self.run_phase(SMOKE_BREAK="demo-data", STUB_GENERATE_1="failed", **env)
 
-    def test_the_break_fails_generate_open_refuses_the_seed_opens_and_the_test_fails_on_purpose(self):
+    def test_the_break_fails_generate_close_works_the_seed_leaves_the_shop_closed_open_opens_and_the_test_fails_on_purpose(self):
         result = self.run_break()
         self.assertEqual(1, result.returncode, result.stdout + result.stderr)
-        self.assertEqual(["generate smoke-unknown", "open", "generate seed"], self.runs(), self.calls())
+        self.assertEqual(["generate small", "close", "generate seed", "open"], self.runs(), self.calls())
+        self.assertEqual("seed", self.env("generate", 3)["PROFILE"])
         self.assertIn("on purpose", result.stderr.splitlines()[-1])
-        self.assertIn("502", result.stdout)
-        self.assertIn("demo-data-run failed", result.stdout)
-        self.assertIn("make open refused", result.stdout)
+        self.assertIn("the shop is as it was", result.stdout)
+        self.assertIn("make open opened it", result.stdout)
         self.assertIn("40 products of the seed", result.stdout)
         self.assertRegex(result.stdout, r"the generator phase took [0-9]+ s")
-        for name, n in (("generate", 1), ("open", 2), ("generate", 3)):
-            if name == "generate":
-                self.assertEqual("tak", self.env(name, n)["answer"], n)
+        for name, n in (("generate", 1), ("close", 2), ("generate", 3), ("open", 4)):
+            self.assertEqual("tak", self.env(name, n)["answer"], n)
             self.assertEqual("k3d-sm-test", self.env(name, n)["KUBE_NETWORK"])
-            self.assertEqual(self.env("generate", 1)["GENERATE_PROBE_URL"], self.env(name, n)["GENERATE_PROBE_URL"])
+
+    def test_the_break_patches_the_floor_of_the_free_space_of_the_cronjob_and_nothing_else(self):
+        self.run_break()
+        patches = [call for call in self.calls() if "patch cronjob demo-data" in call]
+        self.assertEqual(1, len(patches), patches)
+        self.assertIn("containers/0/command/4", patches[0])
+        self.assertIn("--min-free-gb=1000000", patches[0])
+        self.assertNotIn("--profile", patches[0])
 
     def test_the_break_with_generate_that_ends_with_0_fails_without_the_next_steps(self):
         result = self.run_phase(SMOKE_BREAK="demo-data")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("ended with 0, not 1", result.stderr)
-        self.assertEqual(["generate smoke-unknown"], self.runs())
+        self.assertEqual(["generate small"], self.runs())
 
-    def test_the_break_that_leaves_the_shop_open_fails_without_the_next_steps(self):
-        for variables, words in (({"STUB_FAILED_INGRESS": "503"}, "not 502"), ({"STUB_FAILED_INGRESS": "200"}, "not 502"),
-                                 ({"STUB_FAILED_INGRESS": "000"}, "not 502"), ({"STUB_NO_RULE": "1"}, "no NetworkPolicy shop-closed")):
-            with self.subTest(variables):
-                self.fresh()
-                result = self.run_break(**variables)
-                self.assertNotEqual(0, result.returncode)
-                self.assertIn(words, result.stderr)
-                self.assertEqual(["generate smoke-unknown"], self.runs())
-
-    def test_the_break_with_make_open_that_opens_the_shop_fails_without_the_seed(self):
-        result = self.run_break(STUB_OPEN="opens")
+    def test_the_break_that_changes_the_shop_by_generate_fails_without_the_next_steps(self):
+        result = self.run_break(STUB_FAILED_CLOSES="1")
         self.assertNotEqual(0, result.returncode)
-        self.assertIn("make open", result.stderr)
-        self.assertEqual(["generate smoke-unknown", "open"], self.runs())
-        self.assertNotIn("on purpose", result.stderr)
+        self.assertIn("still there", result.stderr)
+        self.assertEqual(["generate small"], self.runs())
 
     def test_the_break_with_a_job_of_the_generator_that_did_not_fail_fails(self):
         result = self.run_break(STUB_FAILED_RUN="Complete")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("demo-data-run", result.stderr)
-        self.assertEqual(["generate smoke-unknown"], self.runs())
+        self.assertEqual(["generate small"], self.runs())
+
+    def test_the_break_with_make_close_that_does_not_close_fails_without_the_seed(self):
+        result = self.run_break(STUB_CLOSE="fails")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("make close", result.stderr)
+        self.assertEqual(["generate small", "close"], self.runs())
+        self.assertNotIn("on purpose", result.stderr)
 
     def test_the_break_with_a_failed_seed_fails(self):
         result = self.run_break(STUB_GENERATE_3="failed")
@@ -648,18 +592,27 @@ class Phase(unittest.TestCase):
         self.assertIn("make generate PROFILE=seed ended with 1, not 0", result.stderr)
         self.assertNotIn("on purpose", result.stderr)
 
-    def test_the_break_with_a_shop_that_does_not_answer_after_the_seed_fails(self):
-        result = self.run_break(STUB_OPEN_INGRESS="502")
+    def test_the_break_with_a_seed_that_opens_the_shop_fails(self):
+        result = self.run_break(STUB_OPENS="1")
         self.assertNotEqual(0, result.returncode)
+        self.assertIn("no NetworkPolicy shop-closed", result.stderr)
         self.assertNotIn("on purpose", result.stderr)
 
-    def test_the_break_with_data_other_than_the_seed_after_the_seed_fails(self):
-        for variables in ({"STUB_SEED_PRODUCTS": "2040"}, {"STUB_SEED_ORDERS": "5001"}, {"STUB_SEED_ORDERS": "0"}):
+    def test_the_break_with_a_make_open_that_does_not_open_fails(self):
+        for variables in ({"STUB_OPEN": "fails"}, {"STUB_OPEN_INGRESS": "502"}, {"STUB_OPEN_RULE_STAYS": "1"}):
             with self.subTest(variables):
                 self.fresh()
                 result = self.run_break(**variables)
                 self.assertNotEqual(0, result.returncode)
-                self.assertIn("not 40 and 1", result.stderr)
+                self.assertNotIn("on purpose", result.stderr)
+
+    def test_the_break_with_data_other_than_the_seed_after_the_seed_fails(self):
+        for variables in ({"STUB_SEED_PRODUCTS": "2040"}, {"STUB_SEED_ORDERS": "5000"}, {"STUB_SEED_ORDERS": "1"}):
+            with self.subTest(variables):
+                self.fresh()
+                result = self.run_break(**variables)
+                self.assertNotEqual(0, result.returncode)
+                self.assertIn("not 40 and 0", result.stderr)
                 self.assertNotIn("on purpose", result.stderr)
 
 
@@ -677,30 +630,21 @@ class Script(unittest.TestCase):
         self.assertEqual(["check_generate", 'log "peaks"', "report_peaks"], following[:3])
 
     def test_the_smoke_test_never_creates_a_job_of_the_generator_itself(self):
-        """Only make generate creates it (with DEMO_DATA_CONFIRM): the phase goes through scripts/generate.sh and open.sh."""
+        """Only make generate creates it (with DEMO_DATA_CONFIRM): the phase goes through scripts/generate.sh, close.sh and open.sh."""
         self.assertNotIn("DEMO_DATA_CONFIRM", self.text)
         self.assertNotIn("run_cronjob_job demo-data", self.text)
         self.assertNotIn("kube-jobs.sh", self.text)
-        # The tests of the phase source it as well: active_jobs, which not_settled calls, is that of make generate.
+        # The tests of the phase source it as well: active_jobs, which not_settled calls.
         self.assertIn('. "$here/shop-closed.sh"', self.text)
         self.assertIn('sh "$here/$2"', cut_out("run_demo", self.text))
 
     def test_the_client_of_the_traffic_is_stopped_on_every_exit(self):
         self.assertIn("traffic", cut_out("cleanup", self.text))
 
-    def test_the_lines_the_phase_reads_are_the_ones_generate_and_open_print(self):
-        """The markers of the traffic come from these lines: a changed message would leave the traffic without its markers."""
-        run_demo = cut_out("run_demo", self.text)
-        self.assertIn("  - the free space: $free_text (needed: $need_text)", (K8S / "scripts/generate.sh").read_text())
-        for script, line, pattern in (
-            ("generate.sh", 'echo "generate: the shop is closed: $probe_report"', '"generate: the shop is closed: "*) mark closed ;;'),
-            ("open.sh", 'echo "open: ${counts%%|*} products and ${counts#*|} orders; the sizes:"',
-             '"open: "*" products and "*" orders; the sizes:") mark checks ;;'),
-            ("open.sh", 'echo "open: the shop is open: $probe_report"', '"open: the shop is open: "*) mark open ;;'),
-        ):
-            with self.subTest(line):
-                self.assertIn(line, (K8S / "scripts" / script).read_text())
-                self.assertIn(pattern, run_demo)
+    def test_the_phase_uses_none_of_the_removed_mechanisms(self):
+        for word in ("demo-data-lock", "GENERATE_VERIFY", "closed-rule", "mark closed", "mark checks", "mark open"):
+            self.assertNotIn(word, self.text)
+
 
 if __name__ == "__main__":
     unittest.main()

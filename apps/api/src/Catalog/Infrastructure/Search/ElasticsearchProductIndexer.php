@@ -25,6 +25,11 @@ use Elastic\Elasticsearch\Client;
  * incompatible deployment never runs beside a rebuild (catalog:search-index:setup in the Job migrate refuses it), and a
  * batch or the finalization ends a run on an index of another version; spec "Wersja formatu dokumentu".
  *
+ * Many documents (a batch of the category reindex) are one _bulk with these two items for every document, in that
+ * order, and an outcome for each. Every document is written or rejected on its own; the batch fails after the whole
+ * bulk, with the first permanent failure of a document or else the first transient one (a retry of the batch repeats
+ * the written ones harmlessly, by the version).
+ *
  * The item of the alias has the outcome. The item of the rebuild alias is skipped when that alias does not exist (404
  * index_not_found_exception: no rebuild runs) or the new index holds a newer version (409); any other failure of it
  * fails the write like a failure of the item of the alias: a transient one is retried (repeating both items is
@@ -42,20 +47,57 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
 
     public function index(ProductDocument $document): IndexOutcome
     {
-        $rebuildAlias = ElasticsearchSearchIndexMaintenance::rebuildAliasOf($this->alias);
-        $item = ['_id' => $document->id, 'version' => $document->version, 'version_type' => 'external_gte', 'require_alias' => true];
-        $source = ProductIndexDefinition::source($document);
-        $items = ElasticsearchErrorClassifier::request('index document', fn () => $this->client->bulk(['body' => [
-            ['index' => ['_index' => $rebuildAlias, ...$item]],
-            $source,
-            ['index' => ['_index' => $this->alias, ...$item]],
-            $source,
-        ]]))->asArray()['items'] ?? null;
-        if (!\is_array($items) || 2 !== \count($items)) {
-            throw new SearchIndexError('The bulk response of a single write does not have two items.');
-        }
-        [$rebuild, $main] = array_values($items);
+        return $this->indexMany([$document])[0];
+    }
 
+    public function indexMany(array $documents): array
+    {
+        if ([] === $documents) {
+            return [];
+        }
+        $rebuildAlias = ElasticsearchSearchIndexMaintenance::rebuildAliasOf($this->alias);
+        $body = [];
+        foreach ($documents as $document) {
+            $item = ['_id' => $document->id, 'version' => $document->version, 'version_type' => 'external_gte', 'require_alias' => true];
+            $source = ProductIndexDefinition::source($document);
+            array_push($body, ['index' => ['_index' => $rebuildAlias, ...$item]], $source, ['index' => ['_index' => $this->alias, ...$item]], $source);
+        }
+        $items = ElasticsearchErrorClassifier::request('index documents', fn () => $this->client->bulk(['body' => $body]))->asArray()['items'] ?? null;
+        if (!\is_array($items) || 2 * \count($documents) !== \count($items)) {
+            throw new SearchIndexError('The bulk response does not have two items for every document.');
+        }
+
+        $outcomes = [];
+        $failures = [];
+        foreach (array_chunk(array_values($items), 2) as [$rebuild, $main]) {
+            try {
+                $outcomes[] = $this->outcome($rebuild, $main);
+            } catch (SearchUnavailable|SearchIndexError $failure) {
+                $failures[] = $failure;
+            }
+        }
+        foreach ($failures as $failure) {
+            if ($failure instanceof SearchIndexError) {
+                throw $failure;
+            }
+        }
+
+        return [] === $failures ? $outcomes : throw $failures[0];
+    }
+
+    public function countDocuments(): int
+    {
+        $count = ElasticsearchErrorClassifier::request('count documents', fn () => $this->client->count(['index' => $this->alias]))->asArray()['count'] ?? null;
+
+        return \is_int($count) ? $count : throw new SearchIndexError('Elasticsearch returned no document count.');
+    }
+
+    /**
+     * @throws SearchUnavailable
+     * @throws SearchIndexError
+     */
+    private function outcome(mixed $rebuild, mixed $main): IndexOutcome
+    {
         [$status, $error] = self::result($rebuild);
         if (!($status < 300 || self::VERSION_CONFLICT === $status || self::isIndexNotFound($status, $error))) {
             throw self::failure('index document through the rebuild alias', $status, $error);
@@ -74,13 +116,6 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
         };
     }
 
-    public function countDocuments(): int
-    {
-        $count = ElasticsearchErrorClassifier::request('count documents', fn () => $this->client->count(['index' => $this->alias]))->asArray()['count'] ?? null;
-
-        return \is_int($count) ? $count : throw new SearchIndexError('Elasticsearch returned no document count.');
-    }
-
     /**
      * @return array{int, mixed} the status and the error of a bulk item
      */
@@ -89,7 +124,7 @@ final readonly class ElasticsearchProductIndexer implements ProductIndexer
         $result = \is_array($item) ? ($item['index'] ?? null) : null;
         $status = \is_array($result) ? ($result['status'] ?? null) : null;
         if (!\is_int($status)) {
-            throw new SearchIndexError('The bulk response of a single write has an item without a status.');
+            throw new SearchIndexError('The bulk response has an item without a status.');
         }
 
         return [$status, $result['error'] ?? null];

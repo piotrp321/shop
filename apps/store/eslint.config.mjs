@@ -44,6 +44,15 @@ export default defineConfig([
           message: "Use the generated API client from src/api/client.ts instead of fetch.",
         })),
       ],
+      "no-restricted-imports": [
+        "error",
+        {
+          name: "next/cache",
+          importNames: ["revalidateTag", "revalidatePath", "updateTag"],
+          message:
+            "Next.js keeps every tag revalidated in its process until a restart, and the product tags carry ids: revalidate through revalidateSharedCache (cache-handler.mjs) instead.",
+        },
+      ],
       "no-restricted-syntax": [
         "error",
         { selector: `Literal[value=/${ARBITRARY_COLOR}/]`, message: arbitraryColorMessage },

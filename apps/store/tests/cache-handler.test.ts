@@ -87,7 +87,7 @@ describe("createCacheHandlers", () => {
       REDIS_CACHE_PASSWORD: "cache-password",
     };
     const handlers = createCacheHandlers({ env, phase: "phase-production-server", createClient });
-    expect(handlers.map((handler) => handler.name)).toEqual(["redis-strings"]);
+    expect(handlers.map((handler) => handler.name)).toEqual(["redis-tag-times"]);
     expect(client.options).toMatchObject({
       url: "redis://redis-cache:6379",
       // Its own password, apart from the address (never the password of the Redis of the sessions).
@@ -175,16 +175,17 @@ describe("revalidateSharedCache", () => {
   // 503 and the API retries it (spec: docs/features/product-page/spec.md, "Cache ISR").
   type Handler = Parameters<typeof revalidateSharedCache>[1] extends (infer H)[] | undefined ? H : never;
 
-  function handler(revalidateTag: (tag: string) => Promise<void>): Handler {
-    return { name: "fake", get: vi.fn(), set: vi.fn(), revalidateTag: vi.fn(revalidateTag), delete: vi.fn() } as unknown as Handler;
+  function handler(revalidateTags: (tags: string[]) => Promise<void>): Handler {
+    return { name: "fake", get: vi.fn(), set: vi.fn(), revalidateTags: vi.fn(revalidateTags), delete: vi.fn() } as unknown as Handler;
   }
 
-  it("resolves only after every handler confirmed every tag", async () => {
+  it("resolves only after every handler confirmed the tags, sent to each of them in one call", async () => {
     const pending: (() => void)[] = [];
     const first = handler(() => new Promise<void>((resolve) => pending.push(resolve)));
+    const second = handler(() => new Promise<void>((resolve) => pending.push(resolve)));
     let done = false;
 
-    const revalidation = revalidateSharedCache(["catalog", "product-bucket-72c4"], [first]).then(() => (done = true));
+    const revalidation = revalidateSharedCache(["catalog", "product-slug-x"], [first, second]).then(() => (done = true));
     await vi.waitFor(() => expect(pending).toHaveLength(1));
     pending[0]();
     await vi.waitFor(() => expect(pending).toHaveLength(2));
@@ -192,16 +193,18 @@ describe("revalidateSharedCache", () => {
     pending[1]();
     await revalidation;
 
-    expect(vi.mocked(first.revalidateTag).mock.calls).toEqual([["catalog"], ["product-bucket-72c4"]]);
+    expect(vi.mocked(first.revalidateTags).mock.calls).toEqual([[["catalog", "product-slug-x"]]]);
+    expect(vi.mocked(second.revalidateTags).mock.calls).toEqual([[["catalog", "product-slug-x"]]]);
   });
 
   it("rejects with the failure of a handler and leaves the rest to the retry", async () => {
     const failing = handler(async () => {
-      throw new CacheTimeoutError("the cache Redis did not answer within 200 ms (revalidateTag)");
+      throw new CacheTimeoutError("the cache Redis did not answer within 200 ms (revalidateTags)");
     });
+    const next = handler(async () => {});
 
-    await expect(revalidateSharedCache(["catalog", "product-bucket-72c4"], [failing])).rejects.toBeInstanceOf(CacheTimeoutError);
-    expect(vi.mocked(failing.revalidateTag).mock.calls).toEqual([["catalog"]]);
+    await expect(revalidateSharedCache(["catalog"], [failing, next])).rejects.toBeInstanceOf(CacheTimeoutError);
+    expect(vi.mocked(next.revalidateTags)).not.toHaveBeenCalled();
   });
 
   it("has nothing to revalidate without a shared cache (the build, `next dev`, no REDIS_CACHE_URL)", async () => {
@@ -325,22 +328,14 @@ describe("the handler while the cache Redis hangs", () => {
       // The first one creates the handlers; their client is not connected yet, so it fails and is retried.
       await expect(revalidateSharedCache(["catalog"])).rejects.toThrow();
       await vi.waitFor(() => expect(console.info).toHaveBeenCalledWith("The cache Redis is connected."));
-      // This fake Redis answers OK to every command, which is no answer to a scan: only the keys matter here.
-      await revalidateSharedCache(["catalog"]).catch(() => {});
+      await revalidateSharedCache(["catalog"]);
 
-      expect(received).toContain("store:build-7:");
+      expect(received).toContain("store:build-7:__tag_times__");
     } finally {
       delete (globalThis as Record<symbol, unknown>)[registry];
       vi.unstubAllEnvs();
       await rm(dir, { recursive: true, force: true });
     }
-  });
-
-  it("bounds the cleanup at the start of the handler too", async () => {
-    const handler = await connected();
-    const started = performance.now();
-    await expect(handler.prepare?.()).rejects.toThrow(/did not answer within/);
-    expect(performance.now() - started).toBeLessThan(HUNG_CALL_BOUND_MS);
   });
 
   it("says a revalidation that ran out of time may still reach the cache, not that it was lost", async () => {

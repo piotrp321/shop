@@ -10,5 +10,9 @@ namespace App\Catalog\Application\Port;
  */
 interface CatalogReset
 {
-    public function reset(): void;
+    /**
+     * @param bool $keepOriginals leaves the stored originals in place (the generator of demo data uploads the files of
+     *                            its photo pool once and keeps them: the keys are content hashes)
+     */
+    public function reset(bool $keepOriginals = false): void;
 }

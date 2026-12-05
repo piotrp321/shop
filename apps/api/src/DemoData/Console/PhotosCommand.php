@@ -13,14 +13,16 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Step 2 of the generator: the photos of the products. The profile small stores the files of fixtures/images once in
- * the bucket of the originals and gives each product the keys of the photo group of its type; the other profiles take
- * the photo pool from the private bucket (DEMO_PHOTOS_* variables, fixtures/demo-data/photos.yaml; PhotoPoolLoader). With
- * --preflight nothing is changed: it only checks what the step needs (the variables, the manifest, the archive in the
- * bucket), which bin/generate-demo does before it deletes any data. Needs demo-data:products first.
+ * Step 2 of the generator: the files of the photos are put into the bucket of the originals, nothing else. The products
+ * already hold the keys (demo-data:products computes them from the files of fixtures/images or from the manifest), so the
+ * step needs neither the products nor the database, and may run beside the products step after the reset (which empties
+ * the bucket). The profile small stores the files of fixtures/images; the other profiles take the photo pool from the private
+ * bucket (DEMO_PHOTOS_* variables, fixtures/demo-data/photos.yaml; PhotoPoolLoader). With --preflight nothing is changed: it
+ * only checks what the step needs (the variables, the manifest, the archive in the bucket), which bin/generate-demo does
+ * before it deletes any data.
  * Exit codes: 0 done, 1 refused (bad option, missing variables or manifest, a pool that does not match its manifest) or failed.
  */
-#[AsCommand(name: 'demo-data:photos', description: 'Stores the photos in the bucket and assigns them to the generated products (step 2).')]
+#[AsCommand(name: 'demo-data:photos', description: 'Stores the photos in the bucket of the originals (step 2).')]
 final readonly class PhotosCommand
 {
     public function __construct(
@@ -63,13 +65,13 @@ final readonly class PhotosCommand
 
                 return Command::SUCCESS;
             }
-            $report = $small ? $this->loader->load($context) : $this->pool->load($context);
+            $report = $small ? $this->loader->load() : $this->pool->load();
         } catch (\RuntimeException $e) {
             $io->error($e->getMessage());
 
             return Command::FAILURE;
         }
-        $io->success(\sprintf('photos: %d files in the bucket, %d products, %d photos assigned', $report['files'], $report['products'], $report['photos']));
+        $io->success(\sprintf('photos: %d files in the bucket', $report['files']));
 
         return Command::SUCCESS;
     }

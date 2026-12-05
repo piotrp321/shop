@@ -42,8 +42,8 @@ class ShardsOfTheIndexTest(unittest.TestCase):
         for case in CASES:
             found = api_containers(case)
             names = {name for name, _ in found}
-            # The API, both workers and the CronJob of the rebuild at least; the Jobs of the version carry a hash in their name.
-            self.assertLessEqual({"api", "worker", "worker-commands", "worker-indexing", "reindex"}, names, case)
+            # The API, the workers and the CronJob of the rebuild at least; the Jobs of the version carry a hash in their name.
+            self.assertLessEqual({"api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing", "reindex"}, names, case)
             for name, one in found:
                 self.assertNotIn("SEARCH_SHARDS", env_of(one), f"{case}: {name}/{one['name']}")
 

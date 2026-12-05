@@ -7,7 +7,7 @@ import { applyGuestCartMerge, mergeGuestCart } from "@/cart/merge";
 
 /**
  * Finishes the login: takes the transaction (once), checks state, exchanges the code and validates the id_token,
- * then starts a new session under a new id, merges the guest cart of `store_cart` into the customer's and returns to
+ * then starts a new session under a new id (with the name and e-mail of the id_token), merges the guest cart of `store_cart` into the customer's and returns to
  * `returnTo`. Any failure of the login lands on `/` without a session; a failed merge does not stop the login.
  */
 export const GET = withAuthDeps(async (request, { config, oidc, sessions, transactions, api }) => {

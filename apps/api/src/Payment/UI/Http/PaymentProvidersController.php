@@ -14,7 +14,8 @@ use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Routing\Attribute\Route;
 
 /**
- * The providers the checkout offers, without a token. `private, no-store` (PaymentResponseCacheSubscriber).
+ * The providers the checkout offers, without a token. The list comes from the code, so the answer is public and may be
+ * kept for five minutes.
  */
 final readonly class PaymentProvidersController
 {
@@ -37,10 +38,14 @@ final readonly class PaymentProvidersController
         $providers = $this->queryBus->dispatch(new ListPaymentProviders())->last(HandledStamp::class)?->getResult();
         \assert(\is_array($providers));
 
-        return new JsonResponse(array_map(static function (mixed $provider): array {
+        $response = new JsonResponse(array_map(static function (mixed $provider): array {
             \assert($provider instanceof PaymentProviderView);
 
             return ['code' => $provider->code, 'name' => $provider->name];
         }, $providers));
+        $response->setPublic();
+        $response->setMaxAge(300);
+
+        return $response;
     }
 }

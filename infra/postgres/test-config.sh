@@ -78,7 +78,7 @@ for pair in $expected $memory_settings; do
   if [ "$have" = "$want" ]; then ok "SHOW $setting = $want"; else fail "SHOW $setting is '$have', the file says '$want'"; fi
 done
 # What the file leaves to the defaults of Postgres stays the default.
-for pair in 'jit=on' 'work_mem=4MB' 'random_page_cost=4' 'max_connections=100' 'log_min_duration_statement=-1' 'log_parameter_max_length_on_error=0'; do
+for pair in 'jit=on' 'work_mem=4MB' 'random_page_cost=4' 'log_min_duration_statement=-1' 'log_parameter_max_length_on_error=0'; do
   setting="${pair%%=*}" want="${pair#*=}"
   have="$(psql_in postgres -c "SHOW $setting" 2>&1)"
   if [ "$have" = "$want" ]; then ok "SHOW $setting = $want (the default)"; else fail "SHOW $setting is '$have', the default is '$want'"; fi

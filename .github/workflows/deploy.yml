@@ -1,5 +1,6 @@
-# Deployment (docs/features/deploy/spec.md, "Wdrożenie nowej wersji" and D4). A version reaches the server only when the
-# user asks for it: `gh workflow run deploy.yml --ref main`. Nothing deploys on a push.
+# Deployment (docs/features/deploy/spec.md, "Wdrożenie nowej wersji" and D4). A version reaches the server only on a
+# request of the user or of the night mode (docs/features/night-mode/spec.md): `gh workflow run deploy.yml --ref main`.
+# Nothing deploys on a push.
 #
 #   workflow_dispatch   on main (refs/heads/main): images -> smoke -> deploy, with k8s-check next to images and smoke.
 #     on main           Builds the four production images and pushes them to GitHub Container Registry tagged with the
@@ -31,8 +32,8 @@
 # env.DEPLOY ("true" for a dispatch on main) is the one switch of everything above; the jobs `images` and `deploy` repeat
 # the same expression because the env context is not available in a job's `if`.
 #
-# The job `deploy` waits in the environment `production` until the user approves it (GitHub: the run page, the notification
-# or the mobile app). A secret of Actions other than GITHUB_TOKEN is used only in a job whose environment admits main only:
+# The job `deploy` runs in the environment `production`, which admits main only and needs no approval (the night mode
+# deploys without the user; docs/adr/agent-security.md). A secret of Actions other than GITHUB_TOKEN is used only in a job whose environment admits main only:
 # `production` in `deploy` (DEPLOY_KEY) and `sentry` in `images` (SENTRY_AUTH_TOKEN; no approval); tests/test_deploy_workflow.py.
 #
 # Runs for main are never cancelled: one runs, at most one waits, and a waiting one is replaced by the newer request, which
@@ -471,9 +472,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # The user approves the deployment here (Settings > Environments > production: required reviewer, branch policy main
-    # only), and DEPLOY_KEY is a secret of this environment: a workflow on another branch gets neither the approval
-    # nor the key (infra/k8s/README.md, "Environment production").
+    # The environment production admits main only (Settings > Environments > production: branch policy main, no required
+    # reviewer), and DEPLOY_KEY is a secret of this environment: a workflow on another branch does not get the key (infra/k8s/README.md, "Environment production").
     environment: production
     permissions:
       contents: read

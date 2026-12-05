@@ -1,0 +1,4 @@
+# The classic mode (API_PHP_MODE=classic): every request boots the kernel of Symfony in one of 32 threads, the database connections
+# stay persistent (TimeoutDriver). The switch back from the worker mode, and the mode of the diagnostic image api-profiler,
+# whose SPX profiles one request of a thread.
+num_threads 32

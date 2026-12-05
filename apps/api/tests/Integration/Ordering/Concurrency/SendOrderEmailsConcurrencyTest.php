@@ -116,8 +116,8 @@ final class SendOrderEmailsConcurrencyTest extends KernelTestCase
 
             return static function () use ($bus, $event, $flags, $index): string {
                 try {
-                    // As the worker hands over a message received from `events`.
-                    $bus->dispatch(new Envelope($event, [new ReceivedStamp('events')]));
+                    // As the worker hands over a message received from `notifications`.
+                    $bus->dispatch(new Envelope($event, [new ReceivedStamp('notifications')]));
 
                     return 'handled';
                 } catch (HandlerFailedException $failure) {

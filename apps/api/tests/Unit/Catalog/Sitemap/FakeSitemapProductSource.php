@@ -4,36 +4,26 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Catalog\Sitemap;
 
-use App\Catalog\Application\Port\SitemapBoundaries;
-use App\Catalog\Application\Port\SitemapChunkRead;
 use App\Catalog\Application\Port\SitemapProductSource;
-use App\Catalog\Application\Query\SitemapChunkKey;
 
+/**
+ * Products held in memory, returned as the database does it: in the order of `id`, drafts included.
+ */
 final class FakeSitemapProductSource implements SitemapProductSource
 {
-    /** @var list<int> the chunk sizes the cut was asked for */
-    public array $cuts = [];
-    /** Runs when the cut is read, before it answers (it may move a clock or fail the way a database does). */
-    public ?\Closure $whileCutting = null;
+    /** @var array<string, array{slug: string, published: bool, updatedAt: \DateTimeImmutable}> */
+    private array $products = [];
 
-    public function __construct(
-        public SitemapBoundaries $boundaries = new SitemapBoundaries([], 0),
-        public SitemapChunkRead $range = new SitemapChunkRead([], false),
-    ) {
+    public function add(string $id, string $slug, bool $published = true, string $updatedAt = '2026-11-01T10:00:00+00:00'): void
+    {
+        $this->products[$id] = ['slug' => $slug, 'published' => $published, 'updatedAt' => new \DateTimeImmutable($updatedAt)];
+        ksort($this->products, \SORT_STRING);
     }
 
-    public function boundaries(int $chunkSize): SitemapBoundaries
+    public function products(): iterable
     {
-        $this->cuts[] = $chunkSize;
-        if (null !== $this->whileCutting) {
-            ($this->whileCutting)();
+        foreach ($this->products as $id => $product) {
+            yield ['id' => (string) $id] + $product;
         }
-
-        return $this->boundaries;
-    }
-
-    public function publishedInRange(SitemapChunkKey $chunk): SitemapChunkRead
-    {
-        return $this->range;
     }
 }

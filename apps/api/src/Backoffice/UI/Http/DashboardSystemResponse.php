@@ -42,7 +42,7 @@ final readonly class DashboardSystemResponse
     {
         return new self(
             array_map(DashboardServiceResponse::of(...), $system->services),
-            new DashboardOutboxResponse($system->outboxPending),
+            new DashboardOutboxResponse($system->outboxPending->value, $system->outboxPending->capped),
             null === $system->queues ? null : array_map(DashboardQueueResponse::of(...), $system->queues),
             DashboardSearchIndexResponse::of($system->searchIndex),
             DashboardMessagesResponse::of($system->messages),

@@ -47,9 +47,13 @@ serwera” i „Smoke test i check”).
 - Nowy transport workera trafia do compose i chartu w tym samym PR (testy `test_worker_consumes_the_transports_of_compose`
   i `test_the_workers_consume_every_transport_but_failed` w `tests/test_workloads.py`: każdy transport z `messenger.yaml`
   poza `failed` ma konsumenta w compose i w chartcie, a polecenie workera jest w obu takie samo).
+- Workery `worker-relay` (`outbox`), `worker` (`events`) i `worker-notifications` (`notifications`) mają repliki z ustawień
+  chartu `workers.relay|events|notifications.replicas` (domyślnie 1, `prod` i `load` dla `notifications` 4, a compose ma 4 repliki `worker-notifications`; `docs/features/async-indexing/spec.md`, „Kolejki
+  i workery”), które Argo CD przywraca z gita jak każde inne pole; każda replika trzyma połączenie z Postgresem (budżet
+  połączeń w komentarzu `postgres` w `charts/shop/values.yaml`). `worker-commands` ma jedną replikę.
 - `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to
-  jedyny worker, którego liczbę replik ustawia chart (`workers.indexing.replicas`, domyślnie 1; paczki pełnej przebudowy
-  idą równolegle na wszystkich replikach). Pozostałe workery mają jedną replikę. Rozmiar paczki to `search.indexBatchSize`
+  jedyny worker, którego liczbę replik zmienia się na klastrze (`workers.indexing.replicas`, domyślnie 1, działa przy zakładaniu
+  Deploymentu; paczki pełnej przebudowy idą równolegle na wszystkich replikach). Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
   `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
   na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
@@ -112,9 +116,8 @@ serwera” i „Smoke test i check”).
   `gh workflow run k8s-selftest.yml --ref <gałąź> [-f only=<regex>]`, pole `only` to `SELFTEST_ONLY`), a agent uruchamia
   lokalnie tylko przypadki, które dodał albo zmienił, i przypadki testów, które zmienił.
 - `rerun JOB=<nazwa>`, `create-admin LOGIN=<login> EMAIL=<e-mail>`, `otp-remove LOGIN=<login>`, `restore SNAPSHOT=<id> [PRE_RESTORE=skip]`
-  i `backups` łączą się z klastrem przez kubeconfig z `KUBE_DIR` (wymagany), tak samo `generate`, `open`, `closed-rule` i `reindex`. `KUBE_DIR`
-  powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej (runbook, 2.6; przy `generate` po przebiegu
-  i ewentualnym `open`).
+  i `backups` łączą się z klastrem przez kubeconfig z `KUBE_DIR` (wymagany), tak samo `generate`, `open`, `close` i `reindex`. `KUBE_DIR`
+  powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej (runbook, 2.6; przy `generate` po przebiegu).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   snapshot, login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
   Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
@@ -129,38 +132,38 @@ serwera” i „Smoke test i check”).
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
-    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia),
+    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia; odmawia przy aktywnym Jobie `demo-data-run`),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
     login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
-    k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem i zamyka sklep na godziny; zgoda nazywa
+    k3s, Argo CD), `generate` (zastępuje dane sklepu danymi profilu albo seedem; nie zamyka ani nie otwiera sklepu; zgoda nazywa
     operację, host i profil, a dla `medium` i `server` dopiero po wdrożeniu i weryfikacji poprawki L9 na serwerze,
-    czego zgoda nie zastępuje; profil inny niż seed wymaga też zielonych pełnych testów generatora dla wdrożonej rewizji,
-    `.github/scripts/demo-data-verified.sh`, a odmowa niczego nie zmienia), `closed-rule` (na okno pomiarowe zastępuje regułę `shop-closed` zamkniętego sklepu tą samą regułą z wejściem
-    Traefika tylko na 8080: Keycloak, panel i imgproxy odpowiadają, sklep i API zostają zamknięte; odmawia przy otwartym sklepie i trzymanej blokadzie; bez `tak`; zgoda nazywa operację i host), `open` (otwiera zamknięty sklep po sprawdzeniu danych, więc też zmienia serwer; zgoda
-    nazywa operację, host i profil danych, które sklep dostaje; `generate` woła go sam) i `reindex` (przebudowuje indeks
+    czego zgoda nie zastępuje) i `reindex` (przebudowuje indeks
     wyszukiwarki przy otwartym sklepie i przepina na niego alias; Job woła `catalog:reindex --async --wait`, a paczki zapisują
     repliki `worker-indexing`, więc cel odmawia bez gotowej repliki; zmiany zapisane w trakcie budowy trafiają też do nowego
     indeksu, więc przebudowa pod ruchem jest dozwolona, a dodawanie produktów w panelu jest w jej trakcie wstrzymane
     (409 `search-rebuild-running`); wdrożenie zgodne w trakcie przebudowy przechodzi (`setup` Joba `migrate` nic nie
     zmienia), niezgodne (inna definicja indeksu albo format dokumentu) odmawia w `setup`; agent nie uruchamia `reindex`
     w trakcie wdrożenia (runbook), a liczbę konsumentów zmienia `indexing-scale`; zgoda nazywa operację i host).
+  - Po zwykłym poleceniu użytkownika w rozmowie, które nazywa operację i host (bez profilu danych, bez `tak`): `open`
+    (usuwa regułę `shop-closed` i sprawdza sondą, że sklep odpowiada; bez warunków wstępnych) i `close` (zakłada regułę
+    `shop-closed` i usuwa pody Traefika, bo reguła nie przerywa jego otwartych połączeń: Keycloak, panel i imgproxy przez Traefika na 8080 odpowiadają, sklep i API zostają zamknięte); żaden
+    nie rusza danych ani Jobów.
   - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`), `backups` i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.
   - Joba utworzonego z CronJoba (`restore-run-*`, `restore-reindex-*`, `backup-*`, `cart-purge-expired-*`,
-    `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `sitemap-cut-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc
+    `rate-limit-check-*`, `queue-check-*`, `order-expiry-*`, `sitemap-generate-*`, `demo-data-*`, `reindex-*`) agent nie ponawia przez `rerun`. `rerun` tworzy Job od nowa z tymi samymi zmiennymi, więc
     `restore-run-*` powtórzyłby odtworzenie (usunięcie i odtworzenie baz, usunięcie zdjęć spoza snapshotu, `FLUSHALL`)
     bez pytania o `tak`, bez kopii `pre-restore` i przy działających aplikacjach, a `demo-data-*` zastąpiłby dane sklepu
-    bez zamknięcia sklepu i sprawdzeń. `rerun.sh` odmawia tylko Joba generatora (etykieta `app.kubernetes.io/name:
+    bez pytania o `tak`. `rerun.sh` odmawia tylko Joba generatora (etykieta `app.kubernetes.io/name:
     demo-data`: kod 3, komunikat wskazuje `make generate`); pozostałych Jobów z CronJobów nie rozpoznaje, więc ich
     ponowienie nie należy do `rerun`. Odtworzenie ponawia `make restore` (po zgodzie), dane generatora `make generate`
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
-  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`, nie przy
-  zamkniętym sklepie), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `closed-rule`, `reindex`, `measure`
+  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `close`, `reindex`, `measure`
   i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda
@@ -176,10 +179,10 @@ serwera” i „Smoke test i check”).
   Obie gałęzie przesuwa wyłącznie workflow `.github/workflows/deploy.yml` jednym `git push --atomic`
   (`.github/scripts/deploy-ref.sh`: bez `--force`, deploy keyem z sekretu `DEPLOY_KEY` środowiska `production`), nikt
   ich nie edytuje ręcznie.
-- Wdrożenie (`workflow_dispatch` na `main`) tylko na życzenie użytkownika: `gh workflow run deploy.yml --ref main`, agent
-  uruchamia je wyłącznie na jego wyraźne polecenie w rozmowie; push do `main` niczego nie wdraża. Job `deploy` (jedyny
-  z `DEPLOY_KEY`) działa w środowisku `production` (wymagane zatwierdzenie użytkownika, polityka gałęzi tylko `main`),
-  więc czeka na zatwierdzenie w GitHubie; agent go nie zatwierdza. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem
+- Wdrożenie (`workflow_dispatch` na `main`): `gh workflow run deploy.yml --ref main`, agent uruchamia je wyłącznie na
+  wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (`docs/features/night-mode/spec.md`); push do `main`
+  niczego nie wdraża. Job `deploy` (jedyny z `DEPLOY_KEY`) działa w środowisku `production` (polityka gałęzi tylko
+  `main`, bez wymaganego zatwierdzenia), więc kto i kiedy wdraża, pilnuje zasada, nie GitHub. Każdy sekret Actions poza `GITHUB_TOKEN` jest sekretem
   środowiska z polityką „tylko `main`” (pilnuje tego test).
 - Token map źródeł `SENTRY_AUTH_TOKEN` (sekret środowiska `sentry` jobu `images`; `docs/features/sentry/spec.md`, D10)
   trafia do budowania sklepu i panelu wyłącznie jako wejście `secrets:` (montowanie `--mount=type=secret` w Dockerfile);

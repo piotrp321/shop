@@ -1,0 +1,18 @@
+# The worker mode of the local stack and CI (API_PHP_MODE=worker-dev in compose): as php-worker.caddy, and the workers restart when
+# the code they loaded changes (the source mounted from the host). Only the code, the configuration and the .env files are watched, not var/,
+# where the kernel writes its cache.
+# With APP_DEBUG the error handler of Symfony Runtime sets display_errors = 1 once, when the worker starts, so it would
+# hold for the warnings PHP raises while it reads the next request (a body above post_max_size): printed into the
+# response, they send the status 200 and the headers before the 422 of the upload and end the worker script. Without
+# that handler display_errors stays Off from app.ini, as in the classic mode; the kernel registers its own handler.
+worker {
+	file /app/public/index.php
+	num 32
+	env APP_RUNTIME_OPTIONS `{"error_handler":false}`
+	watch /app/src/**/*.php
+	watch /app/config/**/*.{php,yaml}
+	watch /app/translations/**/*.yaml
+	watch /app/.env*
+	watch /app/composer.lock
+}
+num_threads 1

@@ -1,9 +1,9 @@
 # DEMO-SCALE etap 1: dane w skali na serwerze demo
 
 Ręcznie uruchamiane generowanie danych demo (generator z `docs/features/demo-data/spec.md`) na serwerze worf.pl:
-najpierw profil `medium`, po analizie wyników i zgodzie użytkownika profil `server`. Sklep jest na czas generowania
-zamknięty i wraca do publicznej dostępności dopiero po sprawdzeniu danych, wyszukiwarki, listingu i checkoutu. Całość to
-dwa polecenia: `make -C infra/k8s generate` i `make -C infra/k8s open`.
+najpierw profil `medium`, po analizie wyników i zgodzie użytkownika profil `server`. Generowanie zastępuje dane i nie
+zmienia stanu sklepu: sklep zamyka i otwiera się osobnymi poleceniami. Całość to trzy polecenia:
+`make -C infra/k8s generate`, `make -C infra/k8s close` i `make -C infra/k8s open`.
 
 Etap 1 (#786) jest wydzielony z #484, które obejmuje resztę (pomiar k6 na serwerze, kopie przy dużej bazie,
 konfiguracja usług). Opiera się na PR #756 (CronJob `demo-data`, `LOAD_DATA`, kalibracja `medium`). Specyfikacja opisuje
@@ -16,14 +16,18 @@ Zakres: `infra/k8s`, `load`, `docs/features/demo-scale`, `docs/features/demo-dat
 
 - Generator danych demo działa na serwerze jako Job `demo-data-run` z zawieszonego CronJoba `demo-data`, uruchamiany
   wyłącznie celem `make -C infra/k8s generate` po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil.
-- Sklep jest zamknięty od startu generowania do udanego sprawdzenia po nim (`make open`). Nieudane albo przerwane
-  generowanie zostawia sklep zamknięty.
-- Generator sam przerywa pracę, zanim skończy się miejsce na dysku serwera.
-- Po generowaniu `make open` sprawdza indeksy, wyszukiwarkę, listing, stronę produktu, koszyk i checkout gościa.
+- `generate` nie zamyka ani nie otwiera sklepu i nie rusza reguły `shop-closed`: sklep zostaje taki, jaki był. Zamyka go
+  `close`, otwiera `open`; oba zmieniają tylko regułę i sprawdzają ją sondą, bez warunków wstępnych.
+- Nieudane generowanie niczego nie zamyka: komunikat mówi, który krok się nie udał i czy dane są nietknięte.
+- Generator sam przerywa pracę, zanim skończy się miejsce na dysku serwera, a `generate` odmawia przed startem, gdy
+  miejsce nie wystarcza na szczyt dysku profilu.
+- Weryfikacja danych (`demo-data:verify`) jest osobnym krokiem, a jej wynik jest raportem: nic nie blokuje i niczego
+  nie cofa. Na klastrze to `make -C infra/k8s measure MEASURE_STAGES=w13`.
+- Generator działa także na otwartym sklepie: zamówienie złożone w trakcie go nie przerywa. Dane są w trakcie
+  generowania niepełne, co jest przyjęte.
 - Logi generatora, czasy kroków, rozmiary i odczyty zasobów zostają poza kontenerem (Grafana Cloud), niezależnie od
   rotacji jego logów.
-- Z każdego stanu (także po błędzie) da się wrócić do danych `seed` albo ponowić generowanie; odzyskiwanie po awarii
-  jest ręczne.
+- Odzyskiwanie po awarii jest ręczne.
 - Kolejne zwykłe wdrożenia zachowują wygenerowane dane; czas Joba `initialize` i zachowanie danych są sprawdzane po
   pierwszym wdrożeniu na danych `medium` i na danych `server`.
 - Wynik przebiegu na serwerze (czasy, rozmiary, zasoby) trafia do raportu w `docs/reports/` jako pomiar tego serwera.
@@ -39,14 +43,14 @@ Z 2026-11-19:
 - **U3. Kopie.** Kopie restic w klastrze zostają wyłączone (`backup.enabled: false`). Nie zakładamy, że automatyczna
   kopia OVH jest aktywna, dopóki użytkownik tego nie potwierdzi; żadne zabezpieczenie z tej specyfikacji się na niej
   nie opiera.
-- **U4. Niedostępność.** Sklep może być w całości niedostępny na czas generowania, o dowolnej porze.
+- **U4. Niedostępność.** Sklep może być w całości niedostępny na czas generowania, o dowolnej porze; zamyka go wtedy
+  użytkownik poleceniem `close`.
 - **U5. Sekret puli zdjęć** jest tymczasowy: tworzony na czas przebiegu z pliku użytkownika i usuwany po nim.
 - **U6. Limit czasu** pierwszego przebiegu `server`: 24 h.
 - **U7. Priorytet.** Etap 1 idzie przed pozostałymi epikami z tablicy.
-- **U8. Wariant minimalny.** Dwa polecenia, `generate` i `open`, w zupełności wystarczą. Użytkownik akceptuje ręczne
-  odzyskiwanie po awarii, ponowne generowanie od początku i dłuższą niedostępność sklepu. Wymagania: `make open` nie
-  może wykorzystać sukcesu poprzedniego Joba po przerwaniu nowego generowania, a tymczasowy sekret jest usuwany.
-  Rozwiązanie nie jest rozbudowywane ponad te wymagania.
+- **U8. Wariant minimalny.** Trzy polecenia, `generate`, `close` i `open`, w zupełności wystarczą. Użytkownik akceptuje
+  ręczne odzyskiwanie po awarii, ponowne generowanie od początku i dłuższą niedostępność sklepu. Wymaganie: tymczasowy
+  sekret jest usuwany. Rozwiązanie nie jest rozbudowywane ponad to.
 
 ## Stan serwera (odczyt 2026-11-19)
 
@@ -71,10 +75,9 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 - **Z1. Zamknięcie regułą sieciową.** NetworkPolicy w przestrzeni `shop`, która dopuszcza ruch przychodzący tylko
   z podów tej przestrzeni, odcina Traefika (odpowiedź 502), a sondy kubeleta i ruch między podami działają dalej (pody
   zostały `Ready`, 0 restartów). Usunięcie reguły przywraca ruch w kilkanaście sekund. Nowy pod przez ok. 0,1 s po
-  starcie dostaje `connection refused`, więc Job `load` czeka na API (init container `api-reachable`).
 - **Z2. Otwarte połączenia przeżywają regułę.** Przy backendzie z keep-alive żądania przez Traefika dostawały 200 jeszcze
-  40 s po założeniu reguły (do końca próby). Dopiero usunięcie poda Traefika zamknęło ruch. Zamknięcie to zawsze
-  reguła, a po niej restart poda Traefika.
+  40 s po założeniu reguły (do końca próby). Dlatego `close` po założeniu reguły usuwa pody Traefika (połączenia
+  otwarte przed regułą kończą się razem z nimi) i czeka, aż sonda poda „zamknięty” od każdego adresu.
 - **Z3. `df -Pk /` w kontenerze** podaje wolne miejsce systemu plików węzła (ten sam, na którym leżą wolumeny
   `local-path`). Na serwerze wolumeny i warstwy kontenerów są na jednym systemie plików `/`.
 - **Z4. Generator potrzebuje działającego stosu.** `bin/seed-demo` czeka na indeksowanie przez `worker`, krok kont
@@ -106,125 +109,98 @@ Przyjęte przez sesję; każde sprawdzone w kodzie albo eksperymentem na jednora
 
 ## Rozwiązanie
 
-### Stan sklepu i blokada
+### Stan sklepu
 
 Stan nie jest zapisywany w osobnym obiekcie; wynika z obiektów klastra:
 
-- **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (ruch przychodzący do każdego poda
-  tylko z podów tej przestrzeni, a z Alloy z przestrzeni `monitoring` wyłącznie na TCP portów jego celów: 5432 i 9200
-  eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ i 9180 metryk FrankenPHP API, bo pomiar programu PERF
-  działa przy zamkniętym sklepie). Wszystkie hosty (`worf.pl`, `api.`, `admin.`, `auth.`, `img.`) odpowiadają 502.
-  Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada `generate`, usuwa wyłącznie `open`. Na okno pomiarowe `closed-rule` (tylko przy zamkniętym
-  sklepie i wolnej blokadzie) zastępuje ją tą samą regułą z wyjątkiem dla Traefika (`kube-system`) wyłącznie na TCP 8080:
-  odpowiadają wtedy `admin.`, `auth.` i `img.` (logowanie do panelu i token zapisów pomiaru), a sklep i API dalej 502;
-  kolejne `generate` przywraca regułę bez wyjątku. Reguła nie
-  jest częścią chartu i nie ma etykiet ani adnotacji śledzenia Argo CD, więc wdrożenie ani synchronizacja jej nie
-  usuną (Z7). Cel `status` pokazuje, czy reguła istnieje.
-- **Blokada `demo-data-lock`.** `generate` i `open` działają pojedynczo; tę samą blokadę bierze na czas przebudowy indeksu
-  `make -C infra/k8s reindex` (`docs/features/search/spec.md`, „Infrastruktura”). Blokadą jest ConfigMap `demo-data-lock`
-  w przestrzeni `shop` z dwoma polami: `holder` (polecenie, profil, host operatora, pid i czas UTC startu) i `token`
-  (losowy). Nie ma etykiet ani adnotacji śledzenia Argo CD (jak reguła). Zakłada ją `kubectl create`, który przy
-  istniejącej blokadzie kończy się błędem `AlreadyExists`, więc dostaje ją tylko jeden przebieg. `generate` sprawdza ją
-  przed pytaniem, zakłada zaraz po `tak`, przed pierwszą zmianą, i trzyma do końca, razem z czekaniem na Job i z `open`,
-  które sam woła. `open` uruchomiony ręcznie zakłada ją na starcie, przed pierwszą zmianą (także przed usunięciem
-  pozostawionego sekretu), i trzyma do końca. `open` wołany przez `generate` własnej nie zakłada: dostaje token
-  `generate` w zmiennej `DEMO_DATA_LOCK_TOKEN` i odmawia bez zmian, gdy blokady nie ma albo ma inny token (ręcznie
-  ustawiona zmienna jej nie omija). Odmowa z powodu blokady podaje jej posiadacza. Każdy cel zwalnia blokadę przy każdym
-  wyjściu, które przechwytuje (koniec, błąd, odmowa, HUP, INT, TERM), i tylko wtedy, gdy token w niej jest jego. Po
-  zabiciu sygnałem KILL albo utracie połączenia przy zwalnianiu blokada zostaje: oba cele odmawiają, a usuwa ją ręcznie
-  użytkownik, gdy żaden `generate` ani `open` nie działa (runbook). Decyzje `open` (stan Joba, sprawdzenia) i usunięcie
-  reguły zapadają pod blokadą, więc w tym czasie żaden `generate` nie usunie Joba ani nie zmieni danych.
-- **Śladem przebiegu jest Job `demo-data-run`** (stała nazwa, tworzony z CronJoba `demo-data` przez
-  `kubectl create job --from`, poza chartem, bez śledzenia Argo CD). Dane zmienia wyłącznie nowy Job, a ten nie powstanie,
-  dopóki istnieje stary o tej samej nazwie. `generate` usuwa Job poprzedniego przebiegu (razem z podem) tuż przed
-  utworzeniem nowego: do tej chwili dane są nietknięte i stary Job je opisuje, a od niej do sukcesu nowego Joba nie ma
-  żadnego `Complete`, więc `open` po przerwaniu nowego generowania odmawia: sukces poprzedniego przebiegu nie może
-  zostać wzięty za sukces bieżącego. `open` otwiera sklep tylko po Jobie `demo-data-run`,
-  który jest `Complete`. Przebieg trwa, dopóki Job jest aktywny; `generate` i `open` odmawiają przy aktywnym Jobie
-  przestrzeni poza Jobami CronJobów krótkich sprawdzeń `rate-limit-check`, `queue-check` i `order-expiry` (co 5 minut,
-  najwyżej 60, 120 i 600 s; ABUSE-LIMITS, L12, i ASYNC-RELIABILITY, W9). Jobem sprawdzenia jest Job, którego właścicielem
-  jest taki CronJob, nie Job o podobnej nazwie: Job utworzony ręcznie, Job innego CronJoba i Job, którego właścicielem nie
-  jest CronJob, blokują. Ten wyjątek obowiązuje w każdym odczycie aktywnych Jobów: przed `tak`, tuż przed nowym Jobem
-  `demo-data-run` i w `open`.
-- **Zakres zamknięcia.** Reguła obejmuje każdy pod przestrzeni, więc zamyka wszystkie publiczne wejścia naraz:
-  sklep, API, panel (`admin.`), logowanie (`auth.`) i obrazy (`img.`); innych wejść nie ma (Z8). Połączenia otwarte
-  przed regułą zrywa restart poda Traefika (Z2); tam też kończą się połączenia Cloudflare z serwerem.
+- **Zamknięty** znaczy: w przestrzeni `shop` istnieje NetworkPolicy `shop-closed` (jeden wariant): ruch przychodzący do
+  każdego poda tylko z podów tej przestrzeni, z Alloy z przestrzeni `monitoring` wyłącznie na TCP portów jego celów (5432
+  i 9200 eksporterów baz, 6379 eksportera Redisa, 15692 metryk RabbitMQ i 9180 metryk FrankenPHP API, bo pomiar programu
+  PERF działa przy zamkniętym sklepie) i z Traefika (`kube-system`) wyłącznie na TCP 8080. Sklep (`worf.pl`) i API
+  (`api.`) odpowiadają wtedy 502, a `admin.`, `auth.` i `img.` działają (logowanie do panelu, token zapisów pomiaru,
+  obrazy). Pody działają, więc alert `WorkloadNotReady` się nie odzywa. Regułę zakłada albo zastępuje `close`, usuwa
+  wyłącznie `open`; `generate` jej nie rusza. Reguła nie jest częścią chartu i nie ma etykiet ani adnotacji śledzenia
+  Argo CD, więc wdrożenie ani synchronizacja jej nie usuną (Z7). Cel `status` pokazuje, czy reguła istnieje.
+- **Śladem przebiegu generatora jest Job `demo-data-run`** (stała nazwa, tworzony z CronJoba `demo-data` przez
+  `kubectl create job --from`, poza chartem, bez śledzenia Argo CD). Stała nazwa to jedyna ochrona przed dwoma
+  generatorami naraz: `generate` odmawia, gdy Job jest aktywny, a Job zakończony (`Complete` albo `Failed`) usuwa razem
+  z podem tuż przed utworzeniem nowego. Nic innego nie blokuje `generate`: ani inne Joby przestrzeni, ani gotowość
+  workloadów, ani stan sklepu.
 - **Cloudflare i cache.** Cloudflare ma jedną regułę cache: cały host `img.` (runbook, sekcja 4); stron HTML ani
   odpowiedzi API domyślnie nie przechowuje. W trakcie zamknięcia brzeg może dalej podawać obrazy `img.` i pliki
   statyczne buildów sklepu i panelu: to treść niezależna od danych (adres obrazu wynika z sumy pliku, pliki builda są
   z obrazu aplikacji). Ustawień Cloudflare nie widać z repo, więc zamknięcie potwierdza sonda dwóch adresów przez
   Cloudflare: API i strony głównej sklepu. Cache Varnisha i sklepu czyści generator (`storefront:cache:purge-all`).
-  Granice porcji mapy strony to opublikowana wersja w bazie (`catalog_sitemap_cut`), którą generator tnie na końcu
-  (`catalog:sitemap:cut`, po reindeksie), więc `load/smoke.js` czyta produkty nowego katalogu bez czyszczenia czegokolwiek.
-- `make -C infra/k8s status` pokazuje, czy sklep jest zamknięty, blokadę i jej posiadacza, Job `demo-data-run` i jego
-  stan, aktywne Joby i to, czy sekret puli zdjęć został.
+  Mapę strony generator zapisuje na końcu od nowa (`catalog:sitemap:generate`, po reindeksie, z unieważnieniem jej
+  w Varnishu), więc `load/smoke.js` czyta produkty nowego katalogu bez czyszczenia czegokolwiek.
+- `make -C infra/k8s status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby i to, czy
+  sekret puli zdjęć został.
+
+### Sonda
+
+`close` i `open` pytają z komputera operatora o publiczne adresy przez ingress (`GENERATE_PROBE_URL`, na serwerze
+`https://api.worf.pl/` i `https://worf.pl/`): 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500 „otwarty”, każdy inny
+kod i brak odpowiedzi to odczyt nieudany (ponawiany do limitu czasu, nigdy nie liczony jako „zamknięty” ani „otwarty”).
+Sklep jest zamknięty albo otwarty dopiero wtedy, gdy mówi to każdy adres z listy. `GENERATE_PROBE_HOST` ustawia
+nagłówki `Host` (klaster testowy, gdzie adresem jest węzeł); na serwerze nie pomaga, bo `ipAllowList` Traefika odpowiada
+403 każdemu adresowi spoza Cloudflare, więc sonda zawsze przechodzi przez Cloudflare.
+
+**Wyzwanie Cloudflare.** Sonda liczy każdy kod poniżej 500 jako „otwarty”, a nie odróżnia odpowiedzi sklepu od wyzwania
+Cloudflare (Bot Fight Mode, reguła WAF). Gdy Cloudflare odpowiada curlowi operatora 403 z wyzwaniem, zamknięcia `close`
+nie potwierdzi nigdy: kończy się kodem 1, ale reguła jest już założona, a sklep zamknięty. Adresy sondy muszą więc
+dostawać z Cloudflare odpowiedź sklepu (bez nagłówka `cf-mitigated`); jeśli ją dostają, to ustawienie Cloudflare
+(wyjątek od wyzwania dla adresu operatora albo dla tych dwóch adresów) i należy do użytkownika. Runbook ma sprawdzenie
+przed uruchomieniem.
 
 ### Cel `make -C infra/k8s generate`
 
-`make -C infra/k8s generate PROFILE=<seed|medium|server> GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>`. Łączy się
-z klastrem przez kubeconfig z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`). Zastępuje
-dane sklepu, więc agent uruchamia go tylko po zgodzie użytkownika w rozmowie, która nazywa operację, host i profil;
-skrypt pyta o słowo `tak`.
-
-`GENERATE_PROBE_URL` to lista publicznych adresów przez ingress (na serwerze `https://api.worf.pl/` i
-`https://worf.pl/`), o które skrypt pyta z komputera operatora: 502, 503 i 504 znaczą „zamknięty”, kod poniżej 500
-„otwarty”, każdy inny kod i brak odpowiedzi to odczyt nieudany (ponawiany do limitu czasu, nigdy nie liczony jako
-„zamknięty” ani „otwarty”). Sklep jest zamknięty albo otwarty dopiero wtedy, gdy mówi to każdy adres z listy.
-`GENERATE_PROBE_HOST` ustawia nagłówki `Host` (klaster testowy, gdzie adresem jest węzeł); na serwerze nie pomaga, bo
-`ipAllowList` Traefika odpowiada 403 każdemu adresowi spoza Cloudflare, więc sonda zawsze przechodzi przez Cloudflare.
-**Wyzwanie Cloudflare.** Sonda liczy każdy kod poniżej 500 jako „otwarty”, a nie odróżnia odpowiedzi sklepu od
-wyzwania Cloudflare (Bot Fight Mode, reguła WAF). Gdy Cloudflare odpowiada curlowi operatora 403 z wyzwaniem, zamknięcia
-w kroku 3 sonda nie potwierdzi nigdy: cel kończy się kodem 1, dane są bez zmian, ale sklep zostaje zamknięty (reguła
-jest już założona; `make open` otworzy go na Jobie poprzedniego przebiegu, jeśli ten jest `Complete`). Adresy sondy muszą więc dostawać z Cloudflare odpowiedź sklepu (bez nagłówka `cf-mitigated`);
-jeśli ją dostają, to ustawienie Cloudflare (wyjątek od wyzwania dla adresu operatora albo dla tych dwóch adresów)
-i należy do użytkownika. Runbook ma sprawdzenie przed uruchomieniem.
+`make -C infra/k8s generate PROFILE=<seed|medium|server> KUBE_DIR=<katalog>`. Łączy się z klastrem przez kubeconfig
+z `KUBE_DIR` jak `restore` (`scripts/kube-jobs.sh`). Zastępuje dane sklepu, więc agent uruchamia go tylko po zgodzie
+użytkownika w rozmowie, która nazywa operację, host i profil; skrypt pyta o słowo `tak`. Nie zamyka ani nie otwiera
+sklepu, nie rusza reguły `shop-closed` i nie potrzebuje adresów sondy.
 
 Przebieg:
 
 1. **Sprawdzenia bez zmian** (odmowa kodem 1 albo 2, nic nie jest zmienione):
-   - blokady `demo-data-lock` nie ma (odmowa podaje jej posiadacza);
    - `PROFILE` to `seed` albo profil wpisany w CronJobie `demo-data` wdrożonej rewizji (`demoData.profile`); inny
      profil wymaga zmiany wartości i wdrożenia;
-   - CronJob `demo-data` istnieje i jest zawieszony; żaden Job przestrzeni nie jest aktywny, poza Jobami CronJobów
-     krótkich sprawdzeń („Stan sklepu i blokada”); każdy Deployment i StatefulSet przestrzeni jest gotowy (generator
-     kończy się błędem, gdy Elasticsearch, Postgres, Keycloak, `worker`, `worker-indexing`, Varnish albo sklep nie odpowiada);
+   - CronJob `demo-data` istnieje i jest zawieszony; Job `demo-data-run` nie jest aktywny ani nie działa żaden inny Job
+     (`active_jobs` z `scripts/shop-closed.sh`: przebudowa indeksu, odtworzenie, migracja albo Job ręczny nie może biec
+     pod generatorem; Joby krótkich kontroli się nie liczą);
    - gdy profil nie jest `seed`, a CronJob ma sekret puli zdjęć (`photosSecretName`): plik puli zdjęć
      (`DEMO_PHOTOS_ENV_FILE`, domyślnie `~/.config/shop/demo-photos.env`) ma cztery zmienne odczytu (brak: kod 2);
-   - wolne miejsce każdego węzła (kubelet, `/api/v1/nodes/<węzeł>/proxy/stats/summary`) da się odczytać jako liczbę
-     (odczyt nieudany albo nieliczbowy to odmowa) i dla profilu innego niż `seed` to co najmniej `demoData.minFreeGb`,
-     a dla `medium` i `server` także co najmniej 1,25 × `diskPeakGb` profilu (obowiązuje większa z dwóch liczb;
-     GB to 10^9 bajtów, jak w `load`). **`seed` nie ma progu wolnego miejsca**: po zatrzymaniu przez strażnika wolne
-     miejsce jest poniżej `minFreeGb`, a powrót do seeda (zaczyna od `TRUNCATE`) to jedyna droga naprawy.
-2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, wolne miejsce
-   węzłów, że sklep będzie niedostępny do udanego `make open`, i czeka na `tak` (bez `tak` odmowa, nic bez zmian).
-   Po `tak` zakłada blokadę; gdy w międzyczasie założył ją inny przebieg, odmawia kodem 1 bez zmian.
-3. **Zamknięcie.** Zakłada regułę `shop-closed`, a regułę pozostawioną przez wcześniejszy przebieg zastępuje bieżącą
-   (wdrożenie jej nie aktualizuje, więc reguła starszej wersji skryptu zostałaby do otwarcia), usuwa pody Traefika (`kube-system`) i czeka, aż
-   sonda poda „zamknięty” (`GENERATE_CLOSE_WAIT` sekund, 120). Bez potwierdzenia: kod 1, dane bez zmian, sklep
-   zamknięty, Job poprzedniego przebiegu bez zmian (`make open` otwiera sklep na nim, jeśli jest `Complete`).
-4. **Generowanie.** Dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych odczytu (przez
-   stdin, bez wartości w linii poleceń i wyjściu). Czyta aktywne Joby jeszcze raz (działający Job innej kopii celu:
-   odmowa, nic nie usunięte), usuwa Job `demo-data-run` poprzedniego przebiegu razem z podem
-   (`--cascade=foreground --wait`) i tworzy nowy Job `demo-data-run` z CronJoba ze zmienną
-   `DEMO_DATA_CONFIRM=<PROFILE>` (także dla `seed`: ten sam Job uruchamia wtedy `bin/seed-demo`) i czeka na jego
-   koniec (`GENERATE_POLL` sekund, 30; do `activeDeadlineSeconds` Joba). Skrypt tylko czeka: niczego, co ma zostać po
-   przebiegu, nie zbiera (zapis logów i metryk nie zależy od komputera operatora, „Logi i metryki”).
-5. **Po Jobie.** Job `Complete`: uruchamia `open.sh` (niżej) pod swoją blokadą (`DEMO_DATA_LOCK_TOKEN`). Job nieudany
-   albo po czasie: kod 1, sklep zamknięty, komunikat z powodem z logu zakończenia poda (`/dev/termination-log`; bez poda:
-   log w Grafana Cloud).
+   - **dysk.** Wolne miejsce każdego węzła (kubelet, `/api/v1/nodes/<węzeł>/proxy/stats/summary`) da się odczytać jako
+     liczbę (odczyt nieudany albo nieliczbowy to odmowa), a razem z miejscem, które zwalnia reset, jest co najmniej
+     1,1 × `diskPeakGb` profilu (GB to 10^9 bajtów, jak w `load`). Reset zwalnia tabele Postgresa, które obcina
+     (z indeksami i TOAST), i indeks (indeksy) wskazywany przez alias `products` wyszukiwarki, bo tylko ten reset usuwa
+     (`ProductSearchIndexRebuilder::reset`); indeks osierocony albo poprzedni, którego usunięcie się nie udało, zostaje
+     i się nie liczy, a bez aliasu wyszukiwarka zwalnia 0; nic innego się nie liczy. `seed` nie ma wymogu miejsca.
+     Poza tym profil jest odrzucany, gdy samo wolne miejsce węzła (bez tego, co zwalnia reset) jest poniżej
+     `--min-free-gb` (`demoData.minFreeGb`) z poleceniem CronJoba: Job odmówiłby startu (kod 74), a odmowa tutaj
+     następuje przed usunięciem poprzedniego Joba. Dolny próg miejsca w czasie przebiegu ma sam Job (niżej).
+2. **Pytanie.** Skrypt wypisuje host klastra, liczby produktów i zamówień w bazie teraz, profil docelowy, miejsce, które
+   zwalnia reset, wolne miejsce węzłów (z progiem `minFreeGb` Joba), że sklep zostaje taki, jaki jest, i czeka na `tak` (bez `tak` odmowa, nic bez
+   zmian).
+3. **Generowanie.** Czyta aktywne Joby jeszcze raz (`active_jobs`; Job uruchomiony od sprawdzeń, także `demo-data-run`:
+   odmowa, nic nie zmienione), potem dla profilu z sekretem puli zdjęć tworzy sekret `demo-photos` z czterech zmiennych
+   odczytu (przez stdin, bez wartości w linii poleceń i wyjściu), usuwa Job poprzedniego przebiegu razem z podem (`--cascade=foreground --wait`) i tworzy nowy Job
+   `demo-data-run` z CronJoba ze zmienną `DEMO_DATA_CONFIRM=<PROFILE>` (także dla `seed`: ten sam Job uruchamia wtedy
+   `bin/seed-demo`) i czeka na jego koniec (`GENERATE_POLL` sekund, 30; do `activeDeadlineSeconds` Joba). Skrypt tylko
+   czeka: niczego, co ma zostać po przebiegu, nie zbiera (zapis logów i metryk nie zależy od komputera operatora,
+   „Logi i metryki”).
+4. **Wynik.** Job `Complete`: kod 0. Job nieudany albo po czasie: kod 1 i komunikat z powodem z logu zakończenia poda
+   (`/dev/termination-log`; bez poda: log w Grafana Cloud), z informacją, że reguła `shop-closed` nie została ruszona
+   i czy dane są nietknięte (błąd przed utworzeniem Joba albo Job, który odmówił przed startem: kod 64 lub 74 w logu
+   zakończenia, „nothing was started”) czy mogą być zastąpione w części. Krok, który ma własny cel
+   (np. `reindex`), uruchamia się osobno.
 
-Sekret `demo-photos` i blokada są usuwane przy każdym wyjściu celu (także po błędzie, HUP, INT i TERM). Po zabiciu
-skryptu sygnałem KILL sekret usuwa `open` (bez aktywnego Joba), a blokadę użytkownik; `status` pokazuje oba. Każdy
-błąd po zamknięciu zostawia sklep zamknięty; komunikat mówi, czy dane są jeszcze nietknięte (wtedy także `make open`),
-i podaje dwie drogi: ponowić `generate PROFILE=<profil>` albo wrócić do seeda (`PROFILE=seed`).
+Sekret `demo-photos` jest usuwany przy każdym wyjściu celu (także po błędzie, HUP, INT i TERM). Po zabiciu skryptu
+sygnałem KILL zostaje; następny `generate` go zastępuje, a `status` go pokazuje.
 
-Kody wyjścia: 0 dane wygenerowane, sprawdzone, sklep otwarty; 1 odmowa, brak `tak` albo błąd (komunikat mówi, czy sklep
-jest zamknięty); 2 złe argumenty albo środowisko.
+Kody wyjścia: 0 Job zakończony; 1 odmowa, brak `tak` albo błąd; 2 złe argumenty albo środowisko.
 
-Przerwany skrypt (sygnał, utrata połączenia, uśpiony komputer) niczego nie sprząta poza sekretem i blokadą: jeśli Job
-działa dalej, `make status` pokazuje go jako aktywny, a po jego końcu (`Complete`) sklep otwiera ręcznie `make open`;
-po `Failed` albo gdy Jobu nie ma, wraca się do `generate`. Przerwanie przed usunięciem Joba poprzedniego przebiegu zostawia dane
-nietknięte i ten Job (`open` otwiera sklep na nim); po usunięciu `open` odmawia do sukcesu nowego Joba.
+Przerwany skrypt (sygnał, utrata połączenia, uśpiony komputer) niczego nie sprząta poza sekretem: Job działa dalej,
+a `make status` pokazuje go jako aktywny; do jego końca kolejny `generate` odmawia.
 
 CronJob `cart-purge-expired` działa w trakcie bez zmian: usuwa tylko wygasłe koszyki, których generator nie pisze.
 CronJoby `rate-limit-check`, `queue-check` i `order-expiry` też: pierwszy zapisuje tylko klucz kontrolny w Redisie,
@@ -232,30 +208,21 @@ drugi tylko czyta kolejki wiadomości, a trzeci zmienia tylko zamówienia `new` 
 i płatności `pending` (`payment:close-abandoned`), a generator nie zapisuje ani jednych, ani drugich (zamówienia
 anulowane albo opłacone i dalej, płatności `succeeded`; `docs/features/demo-data/spec.md`, P8).
 
-### Cel `make -C infra/k8s open`
+### Cele `make -C infra/k8s open` i `close`
 
-`make -C infra/k8s open GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>` (te same zmienne sondy co w `generate`,
-`GENERATE_OPEN_WAIT` sekund, 300, na „otwarty”). `generate` woła go po udanym Jobie; ręcznie uruchamia się go po
-przebiegu przerwanym przed otwarciem. Zmienia serwer (otwiera sklep), więc agent uruchamia go po zgodzie, która nazywa
-operację, host i profil, tak jak `generate`. Jest idempotentny. Przebieg:
+`make -C infra/k8s open GENERATE_PROBE_URL=<adresy> KUBE_DIR=<katalog>` i `make -C infra/k8s close` z tymi samymi
+zmiennymi (zmienne sondy jak wyżej; `GENERATE_OPEN_WAIT` sekund, 300, na „otwarty”, `GENERATE_CLOSE_WAIT`, 120, na
+„zamknięty”). Zmieniają serwer, więc agent uruchamia je po zwykłym poleceniu użytkownika w rozmowie, które nazywa
+operację i host (bez profilu danych). Żaden nie ma warunków wstępnych: nie czytają Jobów, indeksów ani danych i nie
+zakładają zamówienia próbnego. Oba są idempotentne.
 
-1. **Blokada, potem odmowa przy aktywnym Jobie** przestrzeni, bez zmian. Uruchomiony ręcznie zakłada blokadę
-   `demo-data-lock` (zajęta: odmowa bez zmian z jej posiadaczem) i trzyma ją do końca; wołany przez `generate`
-   sprawdza, że blokada istnieje z tokenem `DEMO_DATA_LOCK_TOKEN`.
-2. **Sekret puli zdjęć** pozostawiony (zabity `generate`) jest usuwany, gdy żaden Job nie działa.
-3. **Odmowy bez dalszych zmian:** brak Joba `demo-data-run` albo Job inny niż `Complete` (np. po nowym `generate`,
-   który przerwano po usunięciu Joba poprzedniego przebiegu).
-4. **Sprawdzenia** (każde nieudane: kod 1, sklep zamknięty). Żaden indeks bazy `shop` nie jest nieważny (`pg_index.indisvalid`, `indisready`);
-   alias katalogu wskazuje dokładnie jeden indeks, który ma dokumenty, stan klastra Elasticsearcha nie jest `red`, nie
-   ma indeksów bez aliasu po przebudowie; Job z zawieszonego CronJoba `load` (niżej) wykonuje `load/smoke.js` na
-   usługach klastra. Dane sprawdza już generator: `demo-data:verify` jest ostatnim krokiem `bin/generate-demo`, a Job
-   z kodem 0 go przeszedł (dla `seed` kod 0 `bin/seed-demo`).
-5. **Podsumowanie.** Liczby produktów i zamówień (obejmują zamówienie Joba `load`) i rozmiary tabel, indeksów
-   i Elasticsearcha.
-6. **Otwarcie.** Usuwa regułę `shop-closed`; sonda podaje „otwarty”. Gdy w limicie sonda tego nie poda (np. awaria
-   Cloudflare), reguła już nie istnieje, kod 1, a ponowne `make open` kończy otwarcie.
-
-Kody wyjścia: 0 sprawdzone, sklep otwarty; 1 odmowa, nieudane sprawdzenie albo sonda bez „otwarty”; 2 złe argumenty.
+- **`open`** usuwa regułę `shop-closed` (jeśli jest) i czeka, aż sonda poda „otwarty” od każdego adresu. Kod 0 otwarty;
+  1 reguły nie dało się usunąć albo sonda nie poda „otwarty” w limicie (reguły już nie ma, ponowne `open` kończy
+  sprawdzenie); 2 złe argumenty.
+- **`close`** zakłada regułę `shop-closed` (zastępuje istniejącą; jedyny wariant, „Stan sklepu”), usuwa pody Traefika
+  w `kube-system` (reguła nie przerywa połączeń, które Traefik już trzyma do API i sklepu, Z2), nie rusząc danych ani
+  Jobów, i czeka, aż sonda poda „zamknięty” od każdego adresu. Kod 0 zamknięty; 1 reguły nie dało się założyć, podów
+  Traefika nie dało się usunąć albo sonda nie poda „zamknięty” w limicie (reguła zostaje, „Sonda”); 2 złe argumenty.
 
 ### Job generatora na serwerze (chart)
 
@@ -286,21 +253,25 @@ Kody wyjścia: 0 sprawdzone, sklep otwarty; 1 odmowa, nieudane sprawdzenie albo 
   5. to samo zatrzymanie wykonuje po sygnale TERM (limit czasu Joba, usunięcie poda);
   6. na końcu każdej ścieżki zapisuje jedną linię powodu (`exit <kod>: <powód>`) do `/dev/termination-log`, którą
      `generate` pokazuje w komunikacie błędu.
+- **Generator na otwartym sklepie.** Kolejność kroków opisuje nagłówek `apps/api/bin/generate-demo`. Zamówienie
+  złożone w trakcie nie przerywa generatora: sekwencja numerów zamówień jest przesunięta za zakres generatora zaraz po
+  resecie, więc numer klienta nie koliduje z numerem generatora. Dane są w trakcie niepełne (przyjęte); weryfikacja
+  traktuje zamówienia spoza zakresu generatora jako cudze, ale sprawdza ich spójność (`docs/features/demo-data/spec.md`,
+  W13).
 - **Zapas po zatrzymaniu.** Strażnik zatrzymuje zapis przy 32 GB wolnego (29,8 GiB): tuż powyżej progu alertu
   `NodeDiskFull` (15% z 192,9 GiB, czyli 28,9 GiB) i powyżej progów, przy których Elasticsearch przestaje
   przydzielać shardy (10% wolnego, 19,3 GiB) i blokuje zapis (5%), oraz progu eksmisji kubeleta. Między dwoma
   odczytami (30 s) generator dopisuje co najwyżej kilka GB (tempo `medium`: około 10 GB danych w pół godziny), a WAL
   Postgresa do 1 GB, więc zostaje ponad 20 GiB. Działania naprawcze potrzebują mniej niż 2 GiB i same zwalniają
-  miejsce: powrót do seeda zaczyna od `TRUNCATE` (pliki tabel znikają od razu), a przebudowa indeksu najpierw usuwa
-  indeksy bez aliasu (Z5). Ponowne generowanie tego samego profilu po zatrzymaniu przez strażnika skończyłoby się
-  tak samo, więc decyzję (inny profil, zwolnienie miejsca) podejmuje użytkownik.
-- **Seed bez progu miejsca.** Po zatrzymaniu przez strażnika wolne miejsce jest poniżej `minFreeGb`, a seed to jedyna
-  droga naprawy, więc ani `generate`, ani Job nie stosują do `PROFILE=seed` progu `minFreeGb` (wymagany jest tylko
-  liczbowy odczyt miejsca) i strażnik w Jobie seeda nie zatrzymuje go z powodu progu (zatrzymują go nieudane
-  i nieliczbowe odczyty oraz TERM). Seed potrzebuje mniej niż 2 GiB. Ryzyko: poniżej górnej granicy (high watermark)
-  Elasticsearcha (zajęte 90%, na serwerze około 20,7 GB wolnego) nowy indeks seeda może nie dostać shardu, dopóki
-  Elasticsearch nie odświeży informacji o dysku (`cluster.info.update.interval`, 30 s): taka próba kończy się
-  błędem, a ponowienie przechodzi.
+  miejsce: seed zaczyna od `TRUNCATE` (pliki tabel znikają od razu), a przebudowa indeksu najpierw usuwa indeksy bez
+  aliasu (Z5). `generate` liczy wolne miejsce razem z tym, co zwalnia reset, więc ponowny przebieg tego samego
+  profilu rusza tylko wtedy, gdy się zmieści; decyzję (inny profil, zwolnienie miejsca) podejmuje użytkownik.
+- **Seed bez progu miejsca.** Seed zaczyna od `TRUNCATE` i potrzebuje mniej niż 2 GiB, więc ani `generate`, ani Job nie
+  stosują do `PROFILE=seed` progu miejsca (`minFreeGb`, `diskPeakGb`; wymagany jest tylko liczbowy odczyt miejsca),
+  a strażnik w Jobie seeda nie zatrzymuje go z powodu progu (zatrzymują go nieudane i nieliczbowe odczyty oraz TERM).
+  Ryzyko: poniżej górnej granicy (high watermark) Elasticsearcha (zajęte 90%, na serwerze około 20,7 GB wolnego) nowy
+  indeks seeda może nie dostać shardu, dopóki Elasticsearch nie odświeży informacji o dysku
+  (`cluster.info.update.interval`, 30 s): taka próba kończy się błędem, a ponowienie przechodzi.
 - Wdrożony profil to deklaracja w repo: zmiana profilu to PR z wartościami i zwykłe wdrożenie. Sama zmiana nie rusza
   danych: zastępuje je dopiero `generate` po zgodzie.
 
@@ -313,17 +284,14 @@ wyszukiwarkę z filtrem i bez, koszyk i checkout gościa jednej sztuki z rozpocz
 oczekiwana kończy Job błędem. Checkout zostawia w danych jedno zamówienie `load-<n>@example.com`, które wygasa jak
 każde nieopłacone.
 
-### Powrót do `seed` albo `medium`
+### Seed i zmiana profilu
 
-- **Do seeda:** `generate PROFILE=seed`: ten sam przebieg i ten sam Job (zamknięcie, `bin/seed-demo`, `open`), minuty,
-  bez pliku puli zdjęć. `TRUNCATE` seedów zwalnia miejsce tabel od razu, przebudowa indeksu usuwa stary indeks.
+- **Do seeda:** `generate PROFILE=seed`: ten sam przebieg i ten sam Job (`bin/seed-demo`), minuty, bez pliku puli
+  zdjęć i bez wymogu miejsca. `TRUNCATE` seedów zwalnia miejsce tabel od razu, przebudowa indeksu usuwa stary indeks.
   Konta generatora w Keycloaku zostają (wyłączone, bez poświadczeń; reset seedów ich nie usuwa) do następnego
   generowania, które je uzgadnia.
 - **Do `medium` z `server`:** PR z `demoData.profile: medium`, wdrożenie, potem `generate PROFILE=medium`. Krok kont
   usuwa wtedy do 900 tys. kont pojedynczymi wywołaniami; czas jest niezmierzony.
-- `make -C infra/k8s reinitialize` odmawia kodem 1 przed pytaniem, dopóki istnieje reguła `shop-closed` (dane są
-  w trakcie zastępowania albo przebieg się nie udał): wraca się wtedy przez `generate PROFILE=seed`, który sprawdza
-  i otwiera sklep.
 
 ### Logi i metryki
 
@@ -338,13 +306,13 @@ Zapis powstaje w klastrze i poza serwerem, bez udziału komputera operatora i be
 
 Raport z przebiegu powstaje z Grafana Cloud po przebiegu, w dowolnej chwili w czasie retencji: sesja prowadząca
 eksportuje pełny log i szczyty metryk i zapisuje raport w `docs/reports/` (czasy kroków z linii `[OK]` generatora,
-rozmiary z podsumowania `open`, szczyt dysku, szczyty pamięci i CPU, restarty kontenerów, wynik sprawdzenia; liczby
+rozmiary tabel, indeksów i Elasticsearcha odczytane po przebiegu, szczyt dysku, szczyty pamięci i CPU, restarty kontenerów, wynik weryfikacji; liczby
 opisują ten serwer i ten profil). Przebieg `medium` na serwerze sprawdza przed przebiegiem `server`, że log Joba
 w Grafana Cloud jest kompletny (od pierwszej linii do końcowej linii `exit <kod>: <powód>`, z liniami `[OK]` wszystkich
 kroków; Alloy pomija linie `DETAIL:` i `STATEMENT:`). To nie dowodzi kompletności przy wielkości logu `server`.
 
-Funkcje odczytu pliku puli zdjęć, tworzenia sekretu i rozmiarów są we wspólnym pliku `scripts/demo-data-lib.sh`,
-używanym przez `load.sh`, `generate.sh` i `open.sh`.
+Funkcje odczytu pliku puli zdjęć, tworzenia sekretu, rozmiarów i miejsca, które zwalnia reset, są we wspólnym pliku
+`scripts/demo-data-lib.sh`, używanym przez `load.sh` i `generate.sh`.
 
 ### Ochrona przed przypadkowym uruchomieniem
 
@@ -353,22 +321,22 @@ używanym przez `load.sh`, `generate.sh` i `open.sh`.
 - Cel `generate` wymaga zgody użytkownika w rozmowie i słowa `tak`; profil musi być tym z wdrożonych wartości.
 - `make -C infra/k8s rerun` odmawia Joba z etykietą generatora `app.kubernetes.io/name: demo-data` kodem 3 i wskazuje
   `make generate` (`rerun` odtworzyłby Job razem z `DEMO_DATA_CONFIRM`).
-- `generate`, `open` i `reindex` działają pojedynczo (blokada `demo-data-lock`, „Stan sklepu i blokada”).
+- Jedyną ochroną przed dwoma generatorami naraz jest stała nazwa Joba `demo-data-run` („Stan sklepu”).
 
 ### Kolejne wdrożenia
 
 - Dane zostają w wolumenach `local-path`; `initialize` ich nie rusza (Z6), `migrate`, `purge-caches` i `backfill`
   działają jak dziś.
 - Wdrożenie nie powinno zaczynać się w trakcie generowania: restartuje pody, których generator potrzebuje (Z4).
-  Wdrożenie przy zamkniętym sklepie po nieudanym przebiegu jest możliwe (reguła zostaje), ale Job `initialize` może
-  wtedy skończyć się błędem stanu mieszanego bez zmian (Z6) i zatrzymać synchronizację przed `purge-caches`
-  i `backfill`; po udanym generowaniu albo powrocie do seeda domyka ją kolejne wdrożenie albo ręczna synchronizacja
-  aplikacji `shop` w Argo CD (krok użytkownika). Po błędzie wymagającym poprawki kodu kolejność to: powrót do seeda,
-  wdrożenie poprawki, ponowne generowanie.
+  Wdrożenie przy zamkniętym sklepie jest możliwe (reguła zostaje), ale po nieudanym przebiegu dane są niepełne
+  i Job `initialize` może skończyć się błędem stanu mieszanego bez zmian (Z6) i zatrzymać synchronizację przed
+  `purge-caches` i `backfill`; po udanym generowaniu albo seedzie domyka ją kolejne wdrożenie albo ręczna
+  synchronizacja aplikacji `shop` w Argo CD (krok użytkownika). Po błędzie wymagającym poprawki kodu kolejność to:
+  seed, wdrożenie poprawki, ponowne generowanie.
 - `make -C infra/k8s status` pokazuje dodatkowo ostatnią linię logu najnowszego Joba `initialize` (liczby wierszy).
 - Sprawdzenie pierwszego wdrożenia po generowaniu (po `medium` i po `server`): aplikacje `Synced` i `Healthy`,
-  Joby wersji `Complete`, czas `initialize` z kolumny `DURATION`, liczby z jego logu równe liczbom z podsumowania
-  `open` (plus zamówienia złożone od tamtej pory), sklep otwarty. Wynik trafia do raportu. `initialize` dłuższe niż
+  Joby wersji `Complete`, czas `initialize` z kolumny `DURATION`, liczby z jego logu zgodne z danymi profilu (plus
+  zamówienia złożone od tamtej pory). Wynik trafia do raportu. `initialize` dłuższe niż
   5 minut na danych `server` to zgłoszenie do backlogu (limit Joba to 30 minut).
 - Rozmiarów `storage.*` w `prod` nie zmieniamy: `volumeClaimTemplates` StatefulSetu są niezmienne, a `local-path`
   i tak ich nie egzekwuje.
@@ -377,23 +345,20 @@ używanym przez `load.sh`, `generate.sh` i `open.sh`.
 
 ## Scenariusze awarii
 
-Odzyskiwanie jest ręczne (U8): `make status`, potem ponowny `generate`, powrót do seeda albo `open`.
+Odzyskiwanie jest ręczne (U8): `make status`, potem decyzja użytkownika. `generate` nie zmienia stanu sklepu, więc
+żaden wiersz poniżej nie zostawia sklepu zamkniętego ani otwartego z powodu generowania.
 
 | Zdarzenie | Co się dzieje | Dalsze kroki |
 |---|---|---|
-| Przerwany skrypt, utrata połączenia albo uśpienie komputera operatora | Job działa dalej, strażnik i zbieranie logów działają w klastrze; sklep zamknięty | Po końcu Joba `Complete`: `make open`; `Failed`: ponowny `generate` albo seed |
-| Drugi `generate` albo `open` w trakcie przebiegu | Odmowa bez zmian z posiadaczem blokady | Poczekać na koniec przebiegu (`make status`) |
-| `generate`, `open` albo `reindex` zabity sygnałem KILL albo bez połączenia przy zwalnianiu blokady | Blokada `demo-data-lock` zostaje; `generate`, `open` i `reindex` odmawiają z jej posiadaczem | Gdy żaden `generate`, `open` ani `reindex` nie działa, użytkownik usuwa blokadę (runbook), potem jak w pozostałych wierszach |
-| `generate` przerwany po `tak`, przed usunięciem Joba poprzedniego przebiegu | Dane nietknięte, Job poprzedniego przebiegu zostaje, sklep może być zamknięty | `make open` (jeśli ten Job jest `Complete`) albo ponowny `generate` |
-| `generate` przerwany po usunięciu Joba poprzedniego przebiegu, przed końcem nowego | Joba `Complete` nie ma | `open` odmawia (brak Joba albo Job niezakończony); ponowny `generate` |
-| Usunięty albo zabity pod Joba (brak pamięci, eksmisja, limit czasu) | Job kończy się błędem i nie startuje ponownie (Z9); przy TERM skrypt zatrzymuje generator; sesje bazy generatora kończą się same także po zabiciu bez sygnału (Z11) | Dane niepełne, sklep zamknięty; ponowny `generate` albo seed; log z Grafana Cloud |
+| Przerwany skrypt, utrata połączenia albo uśpienie komputera operatora | Job działa dalej, strażnik i zbieranie logów działają w klastrze | `make status`; do końca Joba kolejny `generate` odmawia |
+| Drugi `generate` w trakcie przebiegu | Odmowa bez zmian (Job `demo-data-run` aktywny) | Poczekać na koniec przebiegu (`make status`) |
+| `generate` przerwany po `tak`, przed usunięciem Joba poprzedniego przebiegu | Dane nietknięte, Job poprzedniego przebiegu zostaje | Decyzja użytkownika |
+| `generate` przerwany po usunięciu Joba poprzedniego przebiegu | Dane mogą być zastąpione w części | `make status`, log z Grafana Cloud, decyzja użytkownika |
+| Usunięty albo zabity pod Joba (brak pamięci, eksmisja, limit czasu) | Job kończy się błędem i nie startuje ponownie (Z9); przy TERM skrypt zatrzymuje generator; sesje bazy generatora kończą się same także po zabiciu bez sygnału (Z11) | Dane niepełne; log z Grafana Cloud; decyzja użytkownika |
 | Restart Postgresa, Elasticsearcha albo Keycloaka w trakcie | Krok generatora kończy się błędem (przebudowa indeksu ponawia tylko błędy przejściowe), Job kończy się błędem | Jak wyżej |
-| Restart Traefika | Reguła działa dla nowych połączeń | Sklep nadal zamknięty |
-| `worker-indexing` stoi albo nie ma gotowej repliki w kroku indeksowania | `catalog:reindex --async --wait` kończy się po braku postępu kodem 1, alias zostaje na starym indeksie, krok i Job kończą się błędem | Przywrócić `worker-indexing` (`make status`), potem ponowny `generate` albo seed |
-| Restart serwera w trakcie Joba | Job kończy się błędem, jego pod i log kontenera znikają (Z10); reguła i sekret puli zdjęć zostają | Sklep zamknięty; ponowny `generate` albo seed; sekret puli usuwa `generate` przy wyjściu, a po jego zabiciu `open`; log z Grafana Cloud |
-| Restart serwera po udanym Jobie, przed otwarciem | Job `Complete`, reguła istnieje | `make open` |
-| Nieudane sprawdzenie w `open` | Sklep zamknięty, Job `Complete` | Ponowny `generate` albo seed (`open` powtarza te same sprawdzenia, więc po usunięciu przyczyny bez nowego generowania może przejść) |
-| Awaria Cloudflare albo sieci operatora w trakcie sondy | Odczyt nieudany, ponawiany do limitu | Przy zamykaniu: kod 1, dane bez zmian, sklep zamknięty, ponowny `generate`; przy otwieraniu: kod 1, reguła usunięta, ponowny `make open` |
+| `worker-indexing` stoi albo nie ma gotowej repliki w kroku indeksowania | `catalog:reindex --async --wait` kończy się po braku postępu kodem 1, alias zostaje na starym indeksie, krok i Job kończą się błędem | Przywrócić `worker-indexing` (`make status`); przebudowę indeksu można wykonać osobno (`make reindex`) |
+| Restart serwera w trakcie Joba | Job kończy się błędem, jego pod i log kontenera znikają (Z10); sekret puli zdjęć zostaje | Log z Grafana Cloud; sekret zastępuje następny `generate`; decyzja użytkownika |
+| Awaria Cloudflare albo sieci operatora w trakcie sondy `close` albo `open` | Odczyt nieudany, ponawiany do limitu, potem kod 1 | `close`: reguła jest założona, ponowne `close` kończy sprawdzenie; `open`: reguła jest usunięta, ponowne `open` kończy sprawdzenie |
 
 Automatyczne aktualizacje serwera nie restartują go same (`unattended-upgrades` bez automatycznego restartu).
 
@@ -403,7 +368,8 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 
 1. Wdrożenie `main` (polecenie i zatwierdzenie użytkownika); `status`.
 2. Użytkownik podaje stan automatycznej kopii OVH; trafia do raportu jako fakt (U3).
-3. `generate PROFILE=medium` (zgoda), po wdrożeniu i weryfikacji L9 z „Wymagane przed startem”. Eksport logu
+3. `generate PROFILE=medium` (zgoda), po wdrożeniu i weryfikacji L9 z „Wymagane przed startem”. Weryfikacja danych
+   osobnym krokiem (`make measure MEASURE_STAGES=w13`, zgoda na okno pomiarowe). Eksport logu
    i metryk z Grafana Cloud, sprawdzenie kompletności logu, raport `medium` na serwerze. Przegląd sklepu i panelu.
 4. Analiza przed `server`: czas `medium` na serwerze × 10 wobec limitu 24 h, rozmiary `medium` × 10 (produkty)
    i × 5 (zamówienia) wobec wolnego miejsca, szczyty pamięci Postgresa i Elasticsearcha wobec limitów, restarty
@@ -420,17 +386,15 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 - **Drogi w zakresie i sprawdzenia:**
   - przypadkowe albo powtórne generowanie: „Ochrona przed przypadkowym uruchomieniem”; testy: render (`suspend`),
     Job bez `DEMO_DATA_CONFIRM` (kod 64, dane bez zmian), `generate` bez `tak`, `rerun` Joba generatora;
-  - sklep otwarty na niepełnych danych: reguła poza chartem, restart Traefika, sonda przed zastąpieniem danych,
-    otwarcie tylko przez `open` po Jobie `Complete` i udanych sprawdzeniach, a Job poprzedniego przebiegu usuwany
-    tuż przed nowym, `generate` i `open` pojedynczo pod blokadą; test dymny z ciągłym ruchem przez ingress w trakcie
-    zamykania, testy nieudanego Joba, przerwanego generowania (`open` odmawia), nieudanego sprawdzenia (sklep
-    zamknięty) i `generate` w trakcie `open` (odmawia przy blokadzie), brak śledzenia Argo CD na obiektach celu;
+  - sklep zamknięty albo otwarty wbrew woli użytkownika: `generate` nie rusza reguły; zamyka i otwiera wyłącznie
+    użytkownik poleceniami `close` i `open` (zwykłe polecenie, bez warunków wstępnych), a reguła jest poza chartem i bez
+    śledzenia Argo CD; testy: `generate` nie tworzy ani nie usuwa reguły (także po błędzie Joba), `open` i `close` bez
+    warunków wstępnych, test dymny z ciągłym ruchem przez ingress w trakcie generowania;
   - zapełnienie dysku: strażnik w podzie niezależny od komputera operatora, zatrzymanie całej grupy procesów,
     sesje bazy kończone przez serwer po zniknięciu klienta; testy skryptu z podstawionym `df` (próg, odczyt nieudany,
     odczyt nieliczbowy), z poleceniem generatora na pierwszym planie i z sygnałem TERM;
   - wyciek danych dostępu do puli zdjęć: tylko cztery zmienne odczytu, sekret na czas przebiegu, usuwany przy każdym
-    wyjściu `generate` (także INT i TERM) i przez `open` po zabiciu; testy jak w `load` (brak wartości w wyjściu
-    i linii poleceń);
+    wyjściu `generate` (także INT i TERM); testy jak w `load` (brak wartości w wyjściu i linii poleceń);
   - Job k6 bez sekretów i tokenu; ruch tylko do usług przestrzeni.
 - **Stan obecny bez zmian.** Hasło administratora Keycloaka we wspólnym sekrecie stosu (#485).
 - **Poza zakresem.** Utrata serwera albo dysku: kopie restic są wyłączone (U3), a dane generatora odtwarza ponowne
@@ -464,52 +428,44 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    ścieżek. Kontener CronJoba ma `PGOPTIONS` z `client_connection_check_interval`; na działającym stosie sesja procesu
    PHP z tą zmienną kończy się po zabiciu klienta sygnałem KILL w trakcie długiego zapytania (Z11).
 3. `generate` odmawia bez zmian (testy skryptu na atrapach `kubectl`): brak albo zły `PROFILE`, profil inny niż
-   w CronJobie, brak `tak`, aktywny Job (poza Jobami CronJobów `rate-limit-check`, `queue-check` i `order-expiry`,
-   także tuż przed nowym Jobem `demo-data-run`; Job o podobnej nazwie bez takiego właściciela blokuje), niegotowy
-   Deployment albo StatefulSet, brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest `seed`), za mało
-   wolnego miejsca (próg `minFreeGb` dla każdego profilu poza `seed`, próg `diskPeakGb` tylko dla `medium` i `server`;
-   `seed` odmawia tylko przy nieczytelnym odczycie), nieczytelny odczyt miejsca, brak `KUBE_DIR`, blokada innego
-   przebiegu (przed `tak` i przy zakładaniu po `tak`).
-4. `generate` na ścieżce poprawnej (profil i `seed`): po `tak` zakłada regułę, usuwa pody Traefika, czeka na
-   „zamknięty” od każdego adresu sondy, tworzy sekret (gdy wymagany), usuwa poprzedni Job `demo-data-run` i tworzy Job
-   z `DEMO_DATA_CONFIRM`, czeka na niego, woła `open` i usuwa sekret przy wyjściu; kod 0. Sonda bez „zamknięty”
-   (adres z kodem poniżej 500 albo nieczytelny), Job nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1,
-   reguła zostaje, sekret usunięty, komunikat z powodem i dwiema drogami wyjścia; przy sondzie zamknięcia Job nie
-   powstaje, a Job poprzedniego przebiegu zostaje. Sekret jest usunięty także po HUP, INT i TERM; Job z poprzedniego
-   przebiegu nigdy nie przechodzi do `open` jako sukces tego przebiegu (po jego usunięciu `open` odmawia do sukcesu
-   nowego Joba).
-5. `open` odmawia bez zmian przy aktywnym Jobie (z tym samym wyjątkiem co `generate`), bez Joba `demo-data-run`
-   i z Jobem innym niż `Complete`; usuwa pozostawiony sekret puli zdjęć; po nieudanym sprawdzeniu (nieważny indeks, alias na zero albo wiele indeksów, stan
-   `red`, indeks bez aliasu, nieudany Job `load`) kończy się kodem 1 z regułą na miejscu; po udanych sprawdzeniach
-   uruchamia Job `load`, usuwa regułę i kończy kodem 0 po „otwarty”
-   od każdego adresu sondy; sonda bez „otwarty” to kod 1, a ponowne `open` kończy otwarcie. `open` odmawia bez zmian
-   także przy blokadzie innego przebiegu i, wołany z `DEMO_DATA_LOCK_TOKEN`, bez blokady z tym tokenem.
-   Blokada: `generate` zakłada ją po `tak` przed pierwszą zmianą i trzyma razem z `open`, który woła, a `open` ręczny
-   na starcie; oba zwalniają ją przy każdym przechwyconym wyjściu (sukces, błąd, odmowa, HUP, INT, TERM) i nigdy nie
-   usuwają blokady innego przebiegu; po KILL zostaje, a oba cele odmawiają do jej ręcznego usunięcia. `generate`
-   uruchomiony w trakcie `open` odmawia przy blokadzie, więc `open` nie usuwa reguły na Jobie innym niż sprawdzony.
+   w CronJobie, brak `tak`, aktywny Job `demo-data-run` (Job zakończony jest zastępowany; aktywny tuż przed nowym Jobem
+   nie jest usuwany), brak pliku puli zdjęć albo zmiennej odczytu (tylko gdy CronJob ma sekret puli i profil nie jest
+   `seed`), za mało miejsca (wolne miejsce węzła plus to, co zwalnia reset, poniżej 1,1 × `diskPeakGb`, albo samo wolne
+   miejsce poniżej `minFreeGb` CronJoba; `seed` bez wymogu; nieczytelny `--min-free-gb`), nieczytelny odczyt miejsca węzła, nieczytelny odczyt tego, co zwalnia reset (profil inny niż `seed`), brak
+   `KUBE_DIR`. Inne Joby przestrzeni, niegotowy workload i istnienie reguły `shop-closed` nie są powodem odmowy.
+4. `generate` na ścieżce poprawnej (profil i `seed`): po `tak` tworzy sekret (gdy wymagany), usuwa zakończony Job
+   `demo-data-run` i tworzy nowy z `DEMO_DATA_CONFIRM`, czeka na niego i usuwa sekret przy wyjściu; kod 0. Nie tworzy,
+   nie zastępuje ani nie usuwa reguły `shop-closed`, nie restartuje Traefika i nie woła `open` ani `close`. Job
+   nieudany (także bez poda) albo po czasie, kod 75 Joba: kod 1, sekret usunięty, komunikat z powodem, że reguła nie
+   została ruszona, i czy dane są nietknięte. Sekret jest usunięty także po HUP, INT i TERM.
+5. `open` usuwa regułę `shop-closed`, gdy jest, bez czytania Jobów, indeksów ani danych, i kończy kodem 0 po „otwarty”
+   od każdego adresu sondy; bez reguły też kończy kodem 0; sonda bez „otwarty” albo reguła, której nie da się usunąć,
+   to kod 1. `close` zakłada regułę (zastępuje istniejącą; jeden wariant), usuwa pody Traefika (testy: kolejność i błąd
+   kroku) i kończy kodem 0 po „zamknięty” od każdego adresu sondy; sonda bez „zamknięty” to kod 1 z regułą na miejscu. Brak adresów sondy albo `KUBE_DIR`: kod 2.
 6. Wartości `DEMO_PHOTOS_*` nie pojawiają się w wyjściu (także z `sh -x`) ani linii poleceń; token zapisu nie trafia
-   do klastra (testy jak dla `load`). Reguła `shop-closed`, blokada `demo-data-lock`, Job `demo-data-run` i sekret nie
-   mają etykiet ani adnotacji śledzenia Argo CD.
+   do klastra (testy jak dla `load`). Reguła `shop-closed`, Job `demo-data-run` i sekret nie mają etykiet ani adnotacji
+   śledzenia Argo CD.
 7. Test dymny k3d (`make -C infra/k8s smoke`, także w `deploy.yml`, bez pliku puli zdjęć) w ostatniej fazie uruchamia
-   `generate PROFILE=small` i `open` zamiast samego Joba, z ruchem przez ingress bez przerwy: żądania przestają dostawać
-   200 po zamknięciu (Z2), a po przebiegu sklep odpowiada. `SMOKE_BREAK=demo-data` (nieudany generator): `generate`
-   kończy się kodem 1, sklep jest zamknięty, `open` odmawia, a `generate PROFILE=seed` kończy się kodem 0 i otwiera
-   sklep. Po każdym z tych przebiegów nie ma blokady `demo-data-lock`. Raport zawiera wynik obu ścieżek.
-8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`); `reinitialize` odmawia przy regule
-   `shop-closed`; oba bez zmian w klastrze (testy).
-9. `status` pokazuje, czy sklep jest zamknięty, blokadę `demo-data-lock` i jej posiadacza, Job `demo-data-run` i jego
-   stan, aktywne Joby, pozostawiony sekret puli zdjęć i linię `initialize`.
+   `generate PROFILE=small` z ruchem przez ingress bez przerwy: wszystkie żądania dostają 200 (`generate` nie zamyka
+   sklepu), Job `demo-data-run` jest `Complete`, liczby to liczby seeda i profilu, a reguły `shop-closed` nie ma; potem
+   `close` i `open` zamykają i otwierają sklep. `SMOKE_BREAK=demo-data` (nieudany generator): `generate` kończy się
+   kodem 1 i zostawia sklep otwarty, `close` go zamyka, `generate PROFILE=seed` kończy się kodem 0 i zostawia go
+   zamkniętym, a `open` otwiera sklep na seedzie. Raport zawiera wynik obu ścieżek.
+8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`); `reinitialize` nie sprawdza stanu
+   sklepu i nie odmawia przy regule `shop-closed`, ale przed pytaniem odmawia (kod 1, „nothing was changed”), gdy Job
+   `demo-data-run` jest aktywny (generator i seed zapisywałyby te same dane) albo nie da się go odczytać (testy).
+9. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
+   zdjęć i linię `initialize`.
 10. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
     przechodzą bez zmiany asercji poza utworzeniem Joba z `DEMO_DATA_CONFIRM`).
 11. `make -C infra/k8s check` przechodzi; nowe przypadki selftestu kończą `check` błędem (wynik obu uruchomień
     w raporcie zadania).
 12. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
-    `generate` i `open` wymagają zgody użytkownika w rozmowie, która nazywa operację, host i profil, a `rerun` nie
-    ponawia Joba generatora; runbook podaje pełne polecenia celów `generate` i `open` i sprawdzenie wdrożenia po
-    generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako zweryfikowanej ani
-    automatycznej kopii OVH jako aktywnej, a liczby `server` i `full` są opisane jako ekstrapolacja.
-
+    `generate` (a także `reinitialize` i `restore`) wymaga zgody użytkownika w rozmowie, która nazywa operację, host
+    i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, a `rerun` nie
+    ponawia Joba generatora; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
+    wdrożenia po generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako
+    zweryfikowanej ani automatycznej kopii OVH jako aktywnej, a liczby `server` i `full` są opisane jako ekstrapolacja.
 Kroki z „Przebieg na serwerze” nie są kryteriami epiku: wykonuje je sesja po merge'u, za zgodą.
 
 ## Dokumentacja
@@ -520,37 +476,32 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   także w `prod`), opis CronJoba (skrypt, `DEMO_DATA_CONFIRM`, strażnik miejsca).
 - `docs/vision.md`: „Skala docelowa” (dane w skali na serwerze demo, pomiar `full` odłożony, brak weryfikacji pełnej
   skali) i „Dane demo”.
-- `infra/k8s/README.md`: sekcja 11 (CronJoby, `generate` i `open` na serwerze: przygotowanie, polecenia, błędy
-  i kody wyjścia, powrót do seeda i `medium`, scenariusze awarii, wdrożenie po generowaniu, logi w Grafana Cloud,
-  adresy sondy przez Cloudflare).
-- `infra/k8s/CLAUDE.md` i główny `CLAUDE.md`: `generate` i `open` na liście celów wymagających zgody; `rerun` nie
-  ponawia Joba generatora.
+- `infra/k8s/README.md`: sekcja 11 (CronJoby, `generate`, `open` i `close` na serwerze: przygotowanie, polecenia, błędy
+  i kody wyjścia, seed i zmiana profilu, scenariusze awarii, wdrożenie po generowaniu, logi w Grafana Cloud, adresy
+  sondy przez Cloudflare).
+- `infra/k8s/CLAUDE.md` i główny `CLAUDE.md`: `generate` na liście celów wymagających zgody z nazwą operacji, hosta
+  i profilu, `open` i `close` po zwykłym poleceniu z nazwą operacji i hosta; `rerun` nie ponawia Joba generatora.
 - `docs/features/deploy/spec.md` i `docs/features/deploy-ops/spec.md`: CronJoby `demo-data` i `load` w chartcie,
   zamknięcie sklepu a alerty, test dymny.
 - `docs/adr/backups-observability.md`: klaster ma jedną, tymczasową NetworkPolicy (zamknięcie sklepu).
-- Komentarze celów w `infra/k8s/Makefile` i nagłówki skryptów (`generate.sh`, `open.sh`, `demo-data.sh`, `rerun.sh`).
+- Komentarze celów w `infra/k8s/Makefile` i nagłówki skryptów (`generate.sh`, `open.sh`, `close.sh`, `demo-data.sh`, `rerun.sh`).
 
 ## Ryzyka
 
 - Czas `server` na tym serwerze jest nieznany. Postgres ma limit 2 GiB i ustawienia domyślne, a indeksy na losowych
   UUID przy 10 mln produktów nie mieszczą się w pamięci, więc czas może rosnąć szybciej niż liniowo. Odpowiedź:
-  przebieg `medium` na serwerze, projekcja przed `server`, limit 24 h, sklep zamknięty do skutku.
-- Zachowanie sklepu przy 10 mln produktów jest niezmierzone (H1–H4 w specyfikacji DEMO-DATA). Sprawdzenie po
-  generowaniu potwierdza poprawność odpowiedzi, nie ich szybkość; `smoke.js` ma limit czasu scenariusza 30 s.
-  Zbyt wolny sklep kończy się nieudanym sprawdzeniem i zamkniętym sklepem, a decyzję (powrót do `medium`, poprawki)
-  podejmuje użytkownik.
-- Usunięcie podów Traefika zrywa na kilkanaście sekund cały ruch przychodzący klastra (na serwerze tylko sklep).
-- Przerwany generator zostawia dane niepełne do ponowienia albo powrotu do seeda; nic ich nie przywraca samo, a każdy
-  błąd po zamknięciu zostawia sklep zamknięty do ręcznego `generate` (U8: dłuższa niedostępność jest przyjęta).
-- Po zamknięciu niepotwierdzonym przez sondę (np. wyzwanie Cloudflare) sklep zostaje zamknięty z danymi bez zmian;
-  `make open` otwiera go na Jobie poprzedniego przebiegu, jeśli ten jest `Complete`, a ponowny `generate` wymaga
-  poprawy adresów sondy.
+  przebieg `medium` na serwerze, projekcja przed `server`, limit 24 h.
+- Zachowanie sklepu przy 10 mln produktów jest niezmierzone (H1–H4 w specyfikacji DEMO-DATA). Weryfikacja po
+  generowaniu potwierdza poprawność odpowiedzi, nie ich szybkość; `smoke.js` ma limit czasu scenariusza 30 s. Decyzję
+  (powrót do `medium`, poprawki) podejmuje użytkownik.
+- Przerwany generator zostawia dane niepełne; nic ich nie przywraca samo, a sklep zostaje taki, jaki był (U8: dłuższa
+  niedostępność, gdy użytkownik zamknął sklep na czas generowania, jest przyjęta).
+- Zamknięcie niepotwierdzone przez sondę (np. wyzwanie Cloudflare) zostawia sklep zamknięty: `close` kończy się kodem 1,
+  reguła zostaje, a `open` ją usuwa.
 - Sonda z komputera operatora przechodzi przez Cloudflare; jej kody spoza 502–504 i poniżej 500 są odczytem
   nieudanym, więc awaria Cloudflare zatrzymuje cel, a nie otwiera ani nie zamyka sklepu. Wyzwanie Cloudflare (403)
-  jest dla niej kodem poniżej 500, czyli „otwarte”: skutki w „Cel `make -C infra/k8s generate`”; ochroną jest
-  sprawdzenie adresów przed uruchomieniem (runbook).
-- Blokadę pozostawioną po zabitym `generate` albo `open` usuwa ręcznie użytkownik; jej usunięcie w trakcie działającego
-  przebiegu znosi ochronę przed drugim `generate` albo `open`, więc przed usunięciem sprawdza, że żaden nie działa.
+  jest dla niej kodem poniżej 500, czyli „otwarte”: skutki w „Sonda”; ochroną jest sprawdzenie adresów przed
+  uruchomieniem (runbook).
 - Konta generatora zostają w Keycloaku po powrocie do seeda; przejście z `server` do `medium` usuwa je pojedynczo.
 - Retencja Grafana Cloud (14 dni) ogranicza czas na eksport pełnego logu i odczyt szczytów do raportu; po restarcie
   serwera w trakcie przebiegu to jedyna kopia logu. Kompletność logu `medium` nie dowodzi kompletności przy wielkości
@@ -562,10 +513,8 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
   (`docs/features/product-page/spec.md`, „Cache ISR”, poprawka L9 z PR #800), nie zapisuje na dysk, a pamięć sklepu pod takim
   ruchem stabilizuje się poniżej limitu kontenera. Dlatego dane w skali trafiają na serwer dopiero po wdrożeniu tej
   poprawki i jej weryfikacji (warunek w „Wymagane przed startem”). Poza limitem cache zostaje lista rewalidowanych
-  tagów (ok. 180 B na tag, do restartu poda); sklep rewaliduje kubełki zamiast tagów z identyfikatorem i slugiem
-  produktu, więc lista ma najwyżej 65 537 wpisów przy każdej liczbie produktów (`docs/features/isr-tag-limit/spec.md`,
-  product-page spec, „Cache ISR”). `server` czeka na weryfikację tej zmiany na serwerze (warunek w „Wymagane przed
-  startem”).
+  tagów Next (ok. 180 B na tag, do restartu poda); sklep nie woła `revalidateTag` z `next/cache` (blokada ESLint),
+  więc ta lista się nie zapełnia przy żadnej liczbie produktów (product-page spec, „Cache ISR”).
 - `count(*)` w `initialize` przy 10 mln produktów: obserwowane w krokach na serwerze, poprawka poza tym etapem.
 
 ## Wymagane przed startem
@@ -587,6 +536,3 @@ Utrzymywana razem z kodem. Dokumenty, które opisują tę funkcję albo jej zasa
     400 MB wpisów 404); pamięć kontenera `store` (`container_memory_working_set_bytes`) przestaje rosnąć i zostaje
     poniżej 1 GiB przy limicie 1536 MiB; liczba restartów poda sklepu (`kube_pod_container_status_restarts_total`)
     się nie zmienia.
-- Przed `generate` z profilem `server` na serwerze dodatkowo: wdrożone ograniczenie listy rewalidowanych tagów cache ISR
-  sklepu (`docs/features/isr-tag-limit/spec.md`) i jego weryfikacja na serwerze według tej specyfikacji („Weryfikacja na
-  serwerze (D4)”, wynik w komentarzu w #781).

@@ -13,7 +13,7 @@ Zakres: `apps/api/src/Shared/Infrastructure/Http`, `apps/api/src/Cart/Domain`, `
 
 **Zależności.** HARDENING (#267): `ClientIp`, `RateLimitSubscriber`, limitery w Redisie, przekazywanie
 `CF-Connecting-IP` przez sklep i Cloudflare przed originem (`ipAllowList`). CHECKOUT, PAYMENT, DISCOUNT-CODES,
-PRODUCT-PAGE, SENTRY: przepływy, które ograniczamy. Obraz API ma FrankenPHP 1.13.6, którego wymaga limit czasu treści
+PRODUCT-PAGE, SENTRY: przepływy, które ograniczamy. Obraz API ma FrankenPHP 1.14.1, którego wymaga limit czasu treści
 (L8).
 
 ## Cel i skutek
@@ -88,7 +88,7 @@ do hosta `api.` (zawsze przez Cloudflare: `CF-Connecting-IP` ustawia Cloudflare)
 | Przekraczanie limitów ruchem równoległym | L1 | integracyjny na Redisie z procesami |
 | Trzymanie wątków rywalizacją o blokadę limitera | L1 (czekanie ≤ 300 ms, potem 429) | integracyjny |
 | Zakładanie koszyków i zapisy linii bez limitu | L2 | funkcjonalny |
-| Samoblokada API równoległymi rozpoczęciami płatności | L7 | integracyjny z procesami |
+| Trzymanie wątków API równoległymi rozpoczęciami płatności jednego zamówienia | L7 | integracyjny z procesami |
 | Duża treść JSON (pamięć PHP, proces sklepu) | L8, L4 | E2E na stosie, Vitest, test dymny |
 | Wolna treść trzymająca wątki API | L8 (Traefik buforuje przed API; Caddy zamyka po 60 s) | test dymny przez ingress, E2E na compose |
 | Limitery wyłączone bez sygnału (Redis nieużywalny dla API) | L12 | integracyjny komendy, `promtool`, test dymny |
@@ -403,7 +403,7 @@ w całości (audyt: JSON 150 MB wyczerpuje `memory_limit`, 40 wolnych treści bl
 wątek PHP po nagłówkach, więc wolna treść trzyma wątek. Ingress (`infra/k8s/charts/shop/templates/ingress.yaml`,
 `middlewares.yaml`) bez `buffering`.
 
-**Wymagane.** D10 dla API (Caddy) i ingressu (część BFF: L4). Obraz API ma FrankenPHP 1.13.6, w którym limit czasu
+**Wymagane.** D10 dla API (Caddy) i ingressu (część BFF: L4). Obraz API ma FrankenPHP 1.14.1, w którym limit czasu
 treści działa (GHSA-j45x-h238-h4xx; E2). Osobna reguła ingressu dla ścieżki uploadu na hoście `api.` i dla `/api/`
 hosta sklepu; każda nowa reguła ma te same middleware co jej host, w tym `ipallowlist`.
 
@@ -612,7 +612,7 @@ przeczy nowemu zachowaniu:
   (L6).
 - `docs/features/cart/spec.md`: decyzja 5 i rate limiting koszyków poza zakresem (L2); kody BFF dla przeglądarki (L4).
 - `docs/features/checkout/spec.md`: tabela 409 złożenia (L5, L6).
-- `docs/features/payment/spec.md`: równoległe rozpoczęcia i ryzyko samoblokady (L7).
+- `docs/features/payment/spec.md`: równoległe rozpoczęcia (L7).
 
 ## Ryzyka i ograniczenia
 

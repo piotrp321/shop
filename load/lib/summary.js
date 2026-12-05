@@ -18,6 +18,10 @@ function values(data, metric, selector) {
 
 const round = (value, digits) => (value === undefined || value === null ? null : Number(value.toFixed(digits)));
 
+function cacheHitRate(rate) {
+  return (rate.passes || 0) + (rate.fails || 0) === 0 ? null : round(rate.rate, 3);
+}
+
 // The numbers of one selector: requests, the latency percentiles (ms), the share of 5xx and network errors, the 409 and 429.
 export function figures(data, selector, seconds) {
   const duration = values(data, 'http_req_duration', selector);
@@ -34,6 +38,8 @@ export function figures(data, selector, seconds) {
     conflicts_409: values(data, 'conflicts_409', selector).count || 0,
     rate_limited_429: values(data, 'rate_limited_429', selector).count || 0,
     other_4xx: values(data, 'other_4xx', selector).count || 0,
+    // The share of the answers with a cache header that a cache gave (lib/metrics.js); null when none had one.
+    cache_hit_rate: cacheHitRate(values(data, 'cache_hits', selector)),
   };
 }
 
@@ -46,10 +52,10 @@ const pad = (value, width) => String(value).padEnd(width);
 
 // A plain table for the terminal: a line per selector.
 export function table(title, rows) {
-  const lines = [`\n${title}`, `${pad('', 22)}${pad('requests', 10)}${pad('req/s', 9)}${pad('p50 ms', 9)}${pad('p95 ms', 9)}${pad('p99 ms', 9)}${pad('5xx/net', 9)}${pad('409', 7)}429`];
+  const lines = [`\n${title}`, `${pad('', 22)}${pad('requests', 10)}${pad('req/s', 9)}${pad('p50 ms', 9)}${pad('p95 ms', 9)}${pad('p99 ms', 9)}${pad('5xx/net', 9)}${pad('409', 7)}${pad('429', 7)}cache hit`];
   for (const [label, f] of rows) {
     lines.push(
-      `${pad(label, 22)}${pad(f.requests, 10)}${pad(f.requests_per_second, 9)}${pad(f.p50_ms, 9)}${pad(f.p95_ms, 9)}${pad(f.p99_ms, 9)}${pad(`${round(f.server_error_rate * 100, 2)}%`, 9)}${pad(f.conflicts_409, 7)}${f.rate_limited_429}`,
+      `${pad(label, 22)}${pad(f.requests, 10)}${pad(f.requests_per_second, 9)}${pad(f.p50_ms, 9)}${pad(f.p95_ms, 9)}${pad(f.p99_ms, 9)}${pad(`${round(f.server_error_rate * 100, 2)}%`, 9)}${pad(f.conflicts_409, 7)}${pad(f.rate_limited_429, 7)}${f.cache_hit_rate === null || f.cache_hit_rate === undefined ? '-' : `${round(f.cache_hit_rate * 100, 1)}%`}`,
     );
   }
   return `${lines.join('\n')}\n`;

@@ -144,17 +144,17 @@ wartość po wskazanym pomiarze; podana wartość to kandydat, punkt startu pomi
 | `autovacuum_work_mem` | -1 (`maintenance_work_mem`) | 128 MB | `autovacuum_max_workers` (3) × 128 MB zamiast × 256 MB; VACUUM tabel 10 mln wierszy mieści listę martwych krotek | teraz (wchodzi w request) |
 | `jit` | on | decyzja z `pg_stat_statements.jit_*_time` | wyłączamy, jeśli czas kompilacji JIT jest istotną częścią zapytań API; inaczej domyślne | [PERF-0] |
 | `random_page_cost` | 4 | bez zmiany | zmienia plany; zmieniamy tylko po planie `EXPLAIN` pokazującym zły wybór (PERF-7, PERF-8) | – |
-| `max_connections` | 100 | bez zmiany | budżet niżej mieści się z zapasem | – |
+| `max_connections` | 100 | 150 | API 32 na pod (2 × 32 przy wdrożeniu) z workerami i Keycloakiem to 111 połączeń; procesy połączeń to ok. 384 MB w requeście Postgresa (2,5 MB × 150) | teraz (wchodzi w request) |
 | `/dev/shm` | 64 MB | `emptyDir` `Memory` 1 GiB (chart), `shm_size` (compose) | zapytania równoległe używają `dynamic_shared_memory_type=posix`; za mały segment kończy zapytanie błędem; zajętość jest `shmem` poda i wchodzi w request | teraz |
 
 Plik `infra/postgres/postgresql.conf` zastępuje plik katalogu danych (`config_file`), więc powtarza też to, co
 zapisuje w nim initdb obrazu i co różni się od wartości domyślnych Postgresa: `listen_addresses`,
 `default_text_search_config`, `timezone`, `log_timezone` i `lc_*`.
 
-**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 16 (trwałe połączenie na
-wątek przez całe życie poda, w trakcie wdrożenia 2 × 16; `docs/features/api-runtime/spec.md`, R5), workery 2, `worker-indexing` × repliki z chartu, joby cykliczne 3, reindeks albo generator 4, kopia
+**Budżet połączeń** (zapisany w ADR i w komentarzu `values.yaml`): API 32 (trwałe połączenie na
+wątek przez całe życie poda, w trakcie wdrożenia 2 × 32; `docs/features/api-runtime/spec.md`, R5), workery 7 (relay 1, events 1, notifications 4, commands 1), `worker-indexing` × repliki z chartu (do 8 w `prod`), joby cykliczne 3, reindeks albo generator 4, kopia
 zapasowa 1, eksporter Alloy 1, Keycloak `KC_DB_POOL_MAX_SIZE` (kandydat 20; zmierzony szczyt w generatorze kont
-i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem ok. 50 z 100 przy jednej replice `worker-indexing`.
+i przy logowaniach lokalnie), rezerwa superużytkownika 3. Razem 79 ze 150 przy 8 replikach `worker-indexing`, 111 podczas wdrożenia API.
 
 ### Limity czasu w bazie
 
@@ -211,10 +211,9 @@ Trasa ograniczona stałym limitem albo indeksem wyjątku nie dostaje. Źródło:
 | `catalog_backoffice_products` (`GET /api/v1/admin/products`), `inventory_backoffice_stock` (`GET /api/v1/admin/stock`), `pricing_backoffice_prices` (`GET /api/v1/admin/prices`) | nie | K: strona i licznik idą z indeksu wyszukiwania (`filter`, `search_after`, `track_total_hits` 10001), reszta zapytań po id strony (`summaries`, klasy VAT, warianty, ceny i stany wariantów strony) albo po indeksie częściowym (tryb `level` stanów: `inventory_stock_item_*_stock_idx`, strona i licznik z limitem). Ścieżka awaryjna do bazy (indeks niedostępny, wolny albo starszej definicji) ma najwyżej 2 jednoczesne zapytania na całe API i limit 3 s żądania; przerwane dają 503 z `Retry-After` (`docs/features/admin-queries/spec.md`, D14) |
 | `ordering_backoffice_orders` (`GET /api/v1/admin/orders`) | tak | PM: fragment bez liter i cyfr (`#!#`, `---`) bierze kandydatów z indeksu bigramów, a pozostałe fragmenty z indeksu trygramów; koszt rośnie z liczbą trafień i długością list pozycji (fragment gęsty, np. `a.b` licznik ZM 258 ms), nie z tabelą. Wyjątek zostaje do pomiaru PERF-7-7 na `server` (przed zmianą skan dla `#!#`: SZ 1,2–1,5 s) |
 | `ordering_backoffice_customers` (`GET /api/v1/admin/customers`) | tak | PM: fragment bez liter i cyfr bierze kandydatów z indeksów bigramów, pozostałe z indeksów trygramów; koszt rośnie z liczbą trafień, nie z tabelą (przed zmianą skan `ordering_customer`: ZM 25 ms, SZ 0,22 s). Wyjątek zostaje do pomiaru PERF-7-7 na `server` |
-| `catalog_sitemap_product_chunks` (`GET /api/v1/sitemap/product-chunks`) | tak | PM: granice porcji to okno po całej tabeli produktów (M0: ZM 0,23 s, SZ ok. 2,3 s); wynik jest w cache 1 h, ale zimne wyliczenie jest skanem |
 | `backoffice_dashboard` | nie | K: liczniki z limitem (do 1000), sprzedaż z `ordering_sales_hour` (stała liczba wierszy), liczba produktów z `pg_class`; limit dotyczy każdej instrukcji osobno. Nie mierzone przez PERF-7 |
 | `catalog_backoffice_category_tree`, `catalog_category_tree`, `catalog_category_redirect`, `catalog_backoffice_tax_classes` | nie | K: tabele kategorii i klas VAT (rozmiar nie rośnie z produktami); liczniki produktów kategorii z limitem (`DbalCategoryProductCounts`, PM: ZM 10 ms) |
-| `catalog_product_list`, `cart_product_offers`, `catalog_sitemap_products` | nie | K: wyszukiwanie w Elasticsearchu albo klucz główny z `LIMIT` (porcja mapy do `app.sitemap.row_limit`) |
+| `catalog_product_list`, `cart_product_offers` | nie | K: wyszukiwanie w Elasticsearchu |
 | `catalog_product_details`, `catalog_backoffice_product`, edycja, tworzenie, publikacja, wycofanie, zdjęcia produktu, kategorie (tworzenie, edycja, przeniesienie, usunięcie) | nie | K: jedna encja po kluczu albo indeksie unikalnym; przeindeksowanie poddrzewa kategorii idzie asynchronicznie partiami po 500 (`ReindexCategoryBatchHandler`, id produktów z Elasticsearcha) |
 | `pricing_promotion*`, `pricing_discount_code*`, `pricing_price_history`, `pricing_change_price` | nie | K: listy stronicowane z `LIMIT` i licznikiem z limitem; licznik wariantów promocji i użyć kodu po indeksie (PM: kody ZM 3 ms, SZ 16 ms); promocja ma najwyżej 1000 wariantów (`Promotion::MAX_VARIANTS`) |
 | `inventory_stock_history`, `inventory_correct_stock`, `inventory_receive_stock` | nie | K: jeden wariant, stronicowanie kursorem |
@@ -251,9 +250,11 @@ lokalnego nie jest spełnieniem kryterium na `server`. Strony głębokie i frazy
 
 ### API (FrankenPHP)
 
-- `num_threads` jawnie 16 (Z5); zmiana liczby to PERF-3 albo PERF-4.
-- Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2), limit 2 GiB
-  poniżej 16 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
+- 32 wątki żądań jawnie w każdym trybie (`num` workera albo `num_threads`, pliki `docker/frankenphp/php-*.caddy`,
+  `docs/features/api-runtime/spec.md`, R7) (Z5); zmiana liczby to PERF-3 albo PERF-4.
+- Pamięć: request 512 MiB (szczyt 511 MiB przy 16 równoległych najcięższych żądaniach, raport, sekcja 10.2; przy 32 wątkach
+  szacunek ok. 1 GiB, niezmierzony, a budżet węzła nie mieści większego requestu podczas wdrożenia), limit 2 GiB poniżej
+  32 × `memory_limit` 256M; `memory_limit` 256M zostaje jako limit pojedynczego żądania. Eksportów panelu
   i długiego obciążenia osobno nie mierzymy: należą do W14 w PERF-9.
 
 ### Redis
@@ -332,7 +333,7 @@ Każdy klucz ma TTL, ale żaden nie jest cache: usunięcie dowolnego łamie gwar
   oczekiwanie: bez nich wiersze grup się zlewają i liczba sesji, z której liczy się budżet połączeń według ról, jest za niska);
   lista dozwolonych serii i ich etykiet jest w teście, który liczy też serie (ok. 140 przy trzech bazach, jednym węźle i 40
   grupach sesji). Reguła `shop-closed` (zamknięty sklep) przepuszcza Alloy z `monitoring` na porty jego celów (5432, 9200,
-  6379, 15692 i 9180; regułę na serwerze odświeża `make -C infra/k8s closed-rule`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
+  6379, 15692 i 9180; regułę na serwerze odświeża `make -C infra/k8s close`), żeby okno generatora, reindeksu i pomiaru było widoczne w metrykach.
 
 ## Budżet węzła
 
@@ -354,7 +355,7 @@ vCPU, najwyżej 7,90 z 8 vCPU w fali 1 wdrożenia w trakcie przebudowy. Limity p
 | dane osobowe w logach | DETAIL, CONTEXT i STATEMENT Postgresa, wartość w głównym komunikacie błędu danych | `terse`, `log_min_error_statement = panic`, maskowanie Alloy |
 | blokady | zabity proces w transakcji zamówienia trzyma `FOR UPDATE` | `idle_in_transaction_session_timeout`; `log_lock_waits` |
 | przeciążenie bazy | wolne zapytanie panelu trzyma wątek API i backend | `statement_timeout` dla API; 503 zamiast 500 |
-| `too many clients` | pula Keycloaka do 100 przy `max_connections` 100 | `KC_DB_POOL_MAX_SIZE`, budżet połączeń |
+| `too many clients` | pula Keycloaka do 100 przy `max_connections` 150 | `KC_DB_POOL_MAX_SIZE`, budżet połączeń |
 | dysk | WAL ponad `max_wal_size` przy ciężkim zapisie, indeks × 2 przy reindeksie | budżet ze zmierzonego szczytu, alert `NodeDiskFull`, strażnik generatora |
 | restart Postgresa przy wdrożeniu | `shared_preload_libraries` i `/dev/shm` wymagają restartu | dopuszczalne na etapie demo; wdrożenie za zgodą |
 

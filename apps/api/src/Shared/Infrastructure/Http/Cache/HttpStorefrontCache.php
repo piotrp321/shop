@@ -15,6 +15,9 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class HttpStorefrontCache implements StorefrontCache
 {
+    /** The most tags the store takes in one revalidation (MAX_TAGS of apps/store/app/api/revalidate/route.ts). */
+    private const int MAX_TAGS_PER_REQUEST = 100;
+
     public function __construct(
         private HttpClientInterface $httpClient,
         private string $varnishUrl,
@@ -42,8 +45,10 @@ final readonly class HttpStorefrontCache implements StorefrontCache
             }
         }
 
-        $this->purge($tags);
-        $this->revalidate($tags);
+        foreach (array_chunk(array_values(array_unique($tags)), self::MAX_TAGS_PER_REQUEST) as $part) {
+            $this->purge($part);
+            $this->revalidate($part);
+        }
     }
 
     public function purgeAll(): void
@@ -54,6 +59,11 @@ final readonly class HttpStorefrontCache implements StorefrontCache
     public function revalidateAll(): void
     {
         $this->revalidate([CacheTags::CATALOG]);
+    }
+
+    public function purgeSitemap(): void
+    {
+        $this->purge([CacheTags::SITEMAP]);
     }
 
     /**

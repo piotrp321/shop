@@ -13,14 +13,15 @@ use App\Payment\Domain\Amount;
 use App\Payment\Domain\PaymentId;
 use App\Payment\Domain\ProviderCode;
 use App\Payment\Domain\ProviderPaymentId;
+use App\PaymentSimulator\Provider;
+use App\PaymentSimulator\Sessions;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
-use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * "Karta płatnicza (demo)": the API of demo-card (spec: "Port PaymentProvider i adaptery"). HTTP Basic with the user
- * `merchant` and the key, amounts as "123.45" (CardAmount), the expiry in Unix seconds. A session is created with 200
- * `{id, url}` (the customer comes back to the same address after paying or not); its expiry answers 200 `{status:
- * expired}` or, once decided, 409 `{status: complete | failed}`.
+ * "Karta płatnicza (demo)": demo-card of the simulator, called in the process (spec: "Port PaymentProvider
+ * i adaptery"). A session is opened by PaymentSimulator\Sessions (the customer comes back to the same address after
+ * paying or not) and expired by its CancelTransaction (SimulatorSessions).
  * Its webhooks carry `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256 of "<t>.<raw body>">` (one or more `v1`), valid
  * within 300 s of now either way, and `{id, type, data: {sessionId, reference, amount, currency, completedAt (Unix,
  * with checkout.completed)}}`; a type other than checkout.completed and checkout.failed is ignored. An empty webhook
@@ -28,18 +29,13 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  */
 final readonly class DemoCardProvider implements PaymentProvider
 {
-    private const string PATH = '/payment-simulator/demo-card/v1/checkout-sessions';
-    private const string USER = 'merchant';
     private const string SIGNATURE_HEADER = 'card-signature';
     private const int TOLERANCE_SECONDS = 300;
 
     public function __construct(
-        #[Autowire(service: 'app.payment_http_client')]
-        private HttpClientInterface $client,
-        #[Autowire(env: 'PAYMENT_PROVIDER_BASE_URL')]
-        private string $baseUrl,
-        #[\SensitiveParameter, Autowire(env: 'PAYMENT_DEMO_CARD_API_KEY')]
-        private string $apiKey,
+        private Sessions $simulator,
+        #[Autowire(service: 'command.bus')]
+        private MessageBusInterface $commandBus,
         #[\SensitiveParameter, Autowire(env: 'PAYMENT_DEMO_CARD_WEBHOOK_SECRET')]
         private string $webhookSecret,
     ) {
@@ -52,39 +48,14 @@ final readonly class DemoCardProvider implements PaymentProvider
 
     public function createSession(PaymentId $paymentId, Amount $amount, string $orderNumber, string $returnUrl, \DateTimeImmutable $expiresAt): ProviderSession
     {
-        [$status, $data] = ProviderHttp::post($this->client, $this->code()->value, $this->url(self::PATH), [
-            'auth_basic' => [self::USER, $this->apiKey],
-            'json' => [
-                'reference' => $orderNumber,
-                'amount' => CardAmount::format($amount->minorUnits()),
-                'currency' => $amount->currency()->value,
-                'successUrl' => $returnUrl,
-                'cancelUrl' => $returnUrl,
-                'expiresAt' => $expiresAt->getTimestamp(),
-            ],
-        ]);
-        if (200 !== $status) {
-            throw ProviderHttp::unexpected($this->code()->value, $status);
-        }
+        [$id, $url] = $this->simulator->openCard($orderNumber, $amount->minorUnits(), $amount->currency()->value, $returnUrl, $returnUrl, $expiresAt);
 
-        return new ProviderSession(
-            ProviderHttp::sessionId($data, 'id', $this->code()->value, $status),
-            ProviderHttp::pageUrl($data, 'url', $this->code()->value, $status),
-        );
+        return new ProviderSession(ProviderPaymentId::fromString($id), $url);
     }
 
     public function cancelSession(ProviderPaymentId $providerPaymentId): SessionCancellation
     {
-        [$status, $data] = ProviderHttp::post($this->client, $this->code()->value, $this->url(self::PATH.'/'.rawurlencode($providerPaymentId->toString()).'/expire'), [
-            'auth_basic' => [self::USER, $this->apiKey],
-        ]);
-
-        return match ([$status, $data['status'] ?? null]) {
-            [200, 'expired'] => SessionCancellation::Cancelled,
-            [409, 'complete'] => SessionCancellation::AlreadyPaid,
-            [409, 'failed'] => SessionCancellation::AlreadyRejected,
-            default => throw ProviderHttp::unexpected($this->code()->value, $status),
-        };
+        return SimulatorSessions::cancel($this->commandBus, $providerPaymentId, Provider::DemoCard);
     }
 
     public function parseWebhook(array $headers, string $rawBody, \DateTimeImmutable $now): ?ProviderEvent
@@ -143,10 +114,5 @@ final readonly class DemoCardProvider implements PaymentProvider
         }
 
         throw InvalidWebhook::signature('no v1 of Card-Signature matches the body');
-    }
-
-    private function url(string $path): string
-    {
-        return rtrim($this->baseUrl, '/').$path;
     }
 }

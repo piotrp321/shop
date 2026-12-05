@@ -42,9 +42,7 @@ secrets:
     STORE_SESSION_SECRET: smoke-store-session-secret-0123456789abcdef
     VARNISH_PURGE_SECRET: smoke-varnish-purge-secret
     STORE_REVALIDATE_SECRET: smoke-store-revalidate-secret
-    PAYMENT_DEMO_TRANSFER_API_KEY: smoke-transfer-api-key
     PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET: smoke-transfer-webhook-secret
-    PAYMENT_DEMO_CARD_API_KEY: smoke-card-api-key
     PAYMENT_DEMO_CARD_WEBHOOK_SECRET: smoke-card-webhook-secret
     EXPORTER_DB_PASSWORD: smoke-exporter-db-password
     REDIS_PASSWORD: smoke-redis-password
@@ -104,7 +102,9 @@ resources:
   keycloak: { requests: { cpu: 100m, memory: 512Mi } }
   mailpit: { requests: { cpu: 10m, memory: 16Mi } }
   api: { requests: { cpu: 50m, memory: 128Mi } }
+  workerRelay: { requests: { cpu: 20m, memory: 64Mi } }
   worker: { requests: { cpu: 50m, memory: 128Mi } }
+  workerNotifications: { requests: { cpu: 20m, memory: 64Mi } }
   workerCommands: { requests: { cpu: 20m, memory: 64Mi } }
   workerIndexing: { requests: { cpu: 50m, memory: 128Mi } }
   store: { requests: { cpu: 50m, memory: 128Mi } }

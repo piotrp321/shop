@@ -8,10 +8,10 @@ ARG PHPREDIS_VERSION=6.4.0RC1
 # build (production dependencies and a warmed `prod` cache) -> prod (runtime + the built application). `dev` is the last
 # stage, so the Compose build (`target: dev`, and CI) is unchanged; production images are built with `--target prod`.
 
-# Pinned: FrankenPHP 1.13.6 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
-# (`docker buildx imagetools inspect dunglas/frankenphp:1.13.6-php8.5.13-trixie`, line "Digest"); change the tag and
+# Pinned: FrankenPHP 1.14.1 on PHP 8.5.13 (ZTS build, Debian trixie), by the digest of the multi-arch index of the tag
+# (`docker buildx imagetools inspect dunglas/frankenphp:1.14.1-php8.5.13-trixie`, line "Digest"); change the tag and
 # the digest together.
-FROM dunglas/frankenphp:1.13.6-php8.5.13-trixie@sha256:16459935c294791b28d6895cc4b155b99c0bdbb61c7cacc63ac96785db12ca57 AS php
+FROM dunglas/frankenphp:1.14.1-php8.5.13-trixie@sha256:5d79780df5aabf790f6812481b2515a209a5a9a16d6a9515b7e727f3a1dc30f7 AS php
 
 # gmp: web-token converts every RSA JWK to PEM with brick/math before openssl signs or verifies; without gmp the
 # conversion runs in pure PHP (about 0.2 s per access token verification, 0.6 s per signature).
@@ -53,7 +53,7 @@ RUN mv /tmp/redis.so "$(php-config --extension-dir)/redis.so" \
     && test "$(php -r 'echo phpversion("redis");')" = "$PHPREDIS_VERSION"
 
 COPY docker/php/conf.d/app.ini $PHP_INI_DIR/conf.d/zz-app.ini
-COPY docker/frankenphp/Caddyfile /etc/frankenphp/Caddyfile
+COPY docker/frankenphp/Caddyfile docker/frankenphp/php-worker.caddy docker/frankenphp/php-worker-dev.caddy docker/frankenphp/php-classic.caddy /etc/frankenphp/
 
 WORKDIR /app
 CMD ["frankenphp", "run", "--config", "/etc/frankenphp/Caddyfile"]

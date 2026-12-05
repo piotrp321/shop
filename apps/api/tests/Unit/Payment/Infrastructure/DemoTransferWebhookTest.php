@@ -8,9 +8,13 @@ use App\Payment\Application\InvalidWebhook;
 use App\Payment\Application\ProviderEvent;
 use App\Payment\Application\WebhookOutcome;
 use App\Payment\Infrastructure\Provider\DemoTransferProvider;
+use App\PaymentSimulator\Sessions;
 use App\Tests\Support\WebhookSignatureVector as Vector;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\Messenger\MessageBus;
 
 /**
  * The webhooks of demo-transfer: `X-Signature` is the hex HMAC-SHA256 of the raw body with the webhook secret,
@@ -163,7 +167,7 @@ final class DemoTransferWebhookTest extends TestCase
      */
     private function parse(array $headers, string $body, string $secret = Vector::TRANSFER_SECRET): ProviderEvent
     {
-        $adapter = new DemoTransferProvider(new ProviderCalls()->client, 'http://api', 'transfer-api-key', $secret);
+        $adapter = new DemoTransferProvider($this->simulator(), new MessageBus(), $secret);
 
         return $adapter->parseWebhook($headers, $body, new \DateTimeImmutable(self::NOW));
     }
@@ -190,5 +194,13 @@ final class DemoTransferWebhookTest extends TestCase
         }
 
         return json_encode($fields, \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
+    }
+
+    /**
+     * The adapter parses a webhook without the simulator: it only opens and cancels sessions.
+     */
+    private function simulator(): Sessions
+    {
+        return new Sessions($this->createStub(EntityManagerInterface::class), new MockClock(), 'http://localhost');
     }
 }

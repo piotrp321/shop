@@ -74,7 +74,7 @@ final class ScopedVerifyTest extends KernelTestCase
         $number = $this->loadOrder();
         $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = ?', [$number]);
 
-        $tester = $this->scoped(['--load-orders' => true]);
+        $tester = $this->scoped();
 
         self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringContainsString('The lines of an order less its discount and with its delivery are not its total: '.$number, $this->display($tester));
@@ -141,11 +141,11 @@ final class ScopedVerifyTest extends KernelTestCase
         $number = $this->loadOrder();
         $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross + 1, total_net = total_net + 1 WHERE number = ?', [$number]);
 
-        self::assertSame(Command::FAILURE, $this->scoped(['--load-orders' => true])->getStatusCode());
+        self::assertSame(Command::FAILURE, $this->scoped()->getStatusCode());
         self::assertSame($before, $this->record());
 
         $this->connection()->executeStatement('UPDATE ordering_order SET total_gross = total_gross - 1, total_net = total_net - 1 WHERE number = ?', [$number]);
-        self::assertSame(Command::SUCCESS, $this->scoped(['--load-orders' => true])->getStatusCode());
+        self::assertSame(Command::SUCCESS, $this->scoped()->getStatusCode());
         $after = $this->record();
         self::assertSame($before['full'], $after['full']);
         self::assertGreaterThan($before['through'], $after['through']);
@@ -159,41 +159,9 @@ final class ScopedVerifyTest extends KernelTestCase
         $number = $this->loadOrder(remainder: 3);
         $this->connection()->executeStatement('UPDATE ordering_order_line SET unit_gross = unit_gross + 100 WHERE order_id = (SELECT id FROM ordering_order WHERE number = ?)', [$number]);
 
-        $tester = $this->scoped(['--orders' => 1_000_000, '--load-orders' => true]);
+        $tester = $this->scoped(['--orders' => 1_000_000]);
 
         self::assertStringContainsString('is not the effective price of its variant at the placement: '.$number, $this->display($tester));
-    }
-
-    public function testAnOrderThatIsNeitherOfTheGeneratorNorOfTheLoadScenarioIsNamedWithoutPersonalData(): void
-    {
-        $this->allSteps();
-        $test = $this->loadOrder(email: 'smoke.tester@example.com');
-        $real = $this->loadOrder(email: 'jan.kowalski@gmail.com');
-        $this->loadOrder();
-
-        $tester = $this->verify(['--only-orders' => true, '--load-orders' => true]);
-
-        self::assertSame(Command::FAILURE, $tester->getStatusCode(), $tester->getDisplay());
-        $display = $this->display($tester);
-        self::assertStringContainsString('has 5000 orders of the generator, the table has 5002', $display);
-        // The number, the status, the owner type, the minute of the placement and the domain only of a test one.
-        self::assertMatchesRegularExpression('/'.preg_quote($test, '/').' \(cancelled, guest, placed \d{4}-\d\d-\d\dT\d\d:\d\dZ, example\.com\)/', $display);
-        self::assertMatchesRegularExpression('/'.preg_quote($real, '/').' \(cancelled, guest, placed \d{4}-\d\d-\d\dT\d\d:\d\dZ, other\)/', $display);
-        self::assertStringContainsString('2 in all', $display);
-        foreach (['smoke', 'tester', 'jan', 'kowalski', 'gmail', '@'] as $personal) {
-            self::assertStringNotContainsString($personal, $display);
-        }
-    }
-
-    public function testTheNumberOfTheOrdersOfTheLoadScenarioIsNotListed(): void
-    {
-        $this->allSteps();
-        $this->loadOrder();
-
-        $display = $this->display($this->verify(['--only-orders' => true]));
-
-        self::assertStringContainsString('An order is not of the generator: R-', $display);
-        self::assertSame(Command::SUCCESS, $this->verify(['--only-orders' => true, '--load-orders' => true])->getStatusCode());
     }
 
     public function testGeneratingTheCategoriesAgainForgetsTheRecord(): void

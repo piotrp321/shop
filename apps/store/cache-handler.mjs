@@ -5,7 +5,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { CacheHandler } from "@fortedigital/nextjs-cache-handler";
-import createRedisHandler from "@fortedigital/nextjs-cache-handler/redis-strings";
 import { PHASE_PRODUCTION_BUILD } from "next/constants.js";
 import { createClient as createRedisClient } from "redis";
 
@@ -100,31 +99,128 @@ export function createCacheHandlers({ env, phase, buildId, createClient = create
     console.info("The cache Redis is connected.");
   });
   client.connect().catch(() => {});
-  const redis = createRedisHandler({ client, keyPrefix: buildId ? `store:${buildId}:` : "store:", timeoutMs: CACHE_TIMEOUT_MS });
+  const redis = createTagTimesHandler({ client, keyPrefix: buildId ? `store:${buildId}:` : "store:" });
   return [
     {
       ...redis,
       get: (key, ctx) => bounded("get", () => redis.get(key, ctx)),
       set: (key, value, ctx) => bounded("set", () => redis.set(key, value, ctx)),
       delete: (key) => bounded("delete", () => redis.delete(key)),
-      // The cleanup of expired tags (a scan of the hash) that the library awaits before the first read of the handler.
-      prepare: () => bounded("prepare", () => redis.prepare()),
+      revalidateTag: (tag) => revalidateBounded([tag], () => redis.revalidateTags([tag])),
       // Called by revalidateSharedCache, which rejects with the failure (the library itself would swallow it). A
-      // revalidation that ran out of time goes on (its commands are written) and may still reach the cache.
-      async revalidateTag(tag) {
-        try {
-          await bounded("revalidateTag", () => redis.revalidateTag(tag));
-        } catch (error) {
-          const reason = error instanceof Error ? error.message : "unknown error";
-          const outcome = error instanceof CacheTimeoutError
-            ? `did not finish within ${CACHE_TIMEOUT_MS} ms; its commands may still reach the shared cache`
-            : "did not reach the shared cache";
-          console.error(`The revalidation of the tag "${tag}" ${outcome} (${reason}).`);
-          throw error;
-        }
-      },
+      // revalidation that ran out of time goes on (its command is written) and may still reach the cache.
+      revalidateTags: (tags) => revalidateBounded(tags, () => redis.revalidateTags(tags)),
     },
   ];
+}
+
+async function revalidateBounded(tags, call) {
+  try {
+    await bounded("revalidateTag", call);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "unknown error";
+    const outcome = error instanceof CacheTimeoutError
+      ? `did not finish within ${CACHE_TIMEOUT_MS} ms; its command may still reach the shared cache`
+      : "did not reach the shared cache";
+    const named = tags.length === 1 ? `the tag "${tags[0]}"` : `${tags.length} tags ("${tags[0]}", ...)`;
+    console.error(`The revalidation of ${named} ${outcome} (${reason}).`);
+    throw error;
+  }
+}
+
+/**
+ * The longest life of an entry, in seconds from its write, and so of the time of a revalidated tag. A product page
+ * (`revalidate` 3600) lives 1.5 × 3600 s; an entry without `revalidate` (the library would keep it a year) is cut to
+ * this. A tag time older than this can only be later than entries that are gone, so it expires with its field.
+ */
+export const MAX_ENTRY_AGE_S = 2 * 60 * 60;
+
+/**
+ * The longest render of a page, in ms. Next.js stamps an entry with the time of its write, not of the start of its render,
+ * so a render that began before the revalidation of a tag and wrote after it would look fresh until the next revalidation
+ * or its expiry (up to an hour). A tag revalidated less than this before the write makes the entry a miss: the next
+ * request renders it again. A render usually takes well under a second; under overload it can take longer (requests p99
+ * 1.2-2.7 s in docs/reports/perf-6-stability-2026-12-05.md), and such a render may still leave the old page.
+ */
+export const RENDER_WINDOW_MS = 2000;
+
+/** The field of the hash of tag times that says since when the hash holds every revalidation (no expiry). */
+const SINCE_FIELD = "__since__";
+
+/**
+ * The handler of the cache Redis, invalidating by tag the way Next.js does in its own cache (a time per tag checked on
+ * the read), so a revalidation is one command whatever the size of the cache, and nothing maps tags to entries:
+ * - an entry is one string key (`<prefix><key>`) with its tags and `lastModified`, expiring at its `expireAt`, at most
+ *   MAX_ENTRY_AGE_S after `lastModified`;
+ * - a revalidation writes the time of each tag into the hash `<prefix>__tag_times__` (HSETEX), each field expiring
+ *   after MAX_ENTRY_AGE_S, so the hash holds the tags revalidated in that window, never one field per entry;
+ * - a read gets the entry and the times of its tags (and of the implicit tags of Next.js) in one HMGET; a tag
+ *   revalidated after `lastModified` minus RENDER_WINDOW_MS makes it a miss.
+ * The hash is read on every read, so the LRU of the cache Redis keeps it; should it still go (an eviction, a flush),
+ * its field `__since__` goes with it, and the first read after writes a new one: every entry not younger is a miss,
+ * never a stale page.
+ *
+ * @param {{ client: ReturnType<typeof createRedisClient>, keyPrefix: string }} options
+ */
+export function createTagTimesHandler({ client, keyPrefix }) {
+  const timesKey = `${keyPrefix}__tag_times__`;
+  const assertReady = () => {
+    if (!client.isReady) throw new Error("the cache Redis is not connected");
+  };
+  return {
+    name: "redis-tag-times",
+    async get(key, { implicitTags = [] } = {}) {
+      assertReady();
+      const stored = await client.get(keyPrefix + key);
+      if (!stored) return null;
+      const entry = JSON.parse(stored);
+      const tags = [...new Set([...(entry.tags ?? []), ...implicitTags])];
+      const [since, ...times] = await client.hmGet(timesKey, [SINCE_FIELD, ...tags]);
+      if (since === null || since === undefined) {
+        await client.hSetNX(timesKey, SINCE_FIELD, String(Date.now()));
+        return null;
+      }
+      if (entry.lastModified <= Number(since)) return null;
+      if (times.some((time) => time !== null && time !== undefined && Number(time) >= entry.lastModified - RENDER_WINDOW_MS)) return null;
+      toBuffers(entry.value);
+      return entry;
+    },
+    async set(key, entry) {
+      assertReady();
+      const value = entry.value ? { ...entry.value } : null;
+      toStrings(value);
+      const latest = Math.floor(entry.lastModified / 1000) + MAX_ENTRY_AGE_S;
+      const expireAt = Math.min(entry.lifespan?.expireAt ?? latest, latest);
+      await client.set(keyPrefix + key, JSON.stringify({ ...entry, value }), { EXAT: expireAt });
+    },
+    async revalidateTags(tags) {
+      assertReady();
+      if (tags.length === 0) return;
+      const now = String(Date.now());
+      await client.sendCommand(["HSETEX", timesKey, "EX", String(MAX_ENTRY_AGE_S), "FIELDS", String(tags.length), ...tags.flatMap((tag) => [tag, now])]);
+    },
+    async delete(key) {
+      assertReady();
+      await client.unlink(keyPrefix + key);
+    },
+  };
+}
+
+/** The binary parts of a page or a route kept as base64 in the JSON of the entry, as the library of the handler does. */
+function toStrings(value) {
+  if (value?.kind === "APP_ROUTE" && value.body) value.body = value.body.toString("base64");
+  if (value?.kind === "APP_PAGE") {
+    if (value.rscData) value.rscData = value.rscData.toString("base64");
+    if (value.segmentData) value.segmentData = Object.fromEntries([...value.segmentData].map(([name, data]) => [name, data.toString("base64")]));
+  }
+}
+
+function toBuffers(value) {
+  if (value?.kind === "APP_ROUTE" && value.body) value.body = Buffer.from(value.body, "base64");
+  if (value?.kind === "APP_PAGE") {
+    if (value.rscData) value.rscData = Buffer.from(value.rscData, "base64");
+    if (value.segmentData) value.segmentData = new Map(Object.entries(value.segmentData).map(([name, data]) => [name, Buffer.from(data, "base64")]));
+  }
 }
 
 // Next.js may create the handler more than once in a process, and `/api/revalidate` may need it first; the connection is
@@ -159,7 +255,7 @@ async function handlersForRevalidation() {
 }
 
 /**
- * Revalidates the tags in the shared cache and resolves only when every handler confirmed every tag, one after another;
+ * Revalidates the tags in the shared cache (one command for all of them) and resolves only when every handler confirmed them;
  * rejects with the first failure or timeout (logged by the handler), leaving the rest to the caller's retry. Next.js
  * would revalidate after the response of the route and the library would swallow a failure, so `/api/revalidate` calls
  * this instead of `revalidateTag` of `next/cache`. Without a shared cache (the build, `next dev`, no REDIS_CACHE_URL)
@@ -171,9 +267,7 @@ async function handlersForRevalidation() {
  */
 export async function revalidateSharedCache(tags, handlers) {
   handlers ??= await handlersForRevalidation();
-  for (const tag of tags) {
-    for (const handler of handlers) await handler.revalidateTag(tag);
-  }
+  for (const handler of handlers) await handler.revalidateTags(tags);
 }
 
 CacheHandler.onCreation(({ buildId }) => handlersOfProcess(buildId));

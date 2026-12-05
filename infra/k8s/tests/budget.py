@@ -19,9 +19,8 @@ each named in the message of an error with its components:
               minute with the largest requests of memory counts for the memory, the minute with the largest requests of CPU for the CPU (a
               CronJob without a deadline runs all the time);
   reindex     ordinary and the Job of the suspended CronJob reindex (`make reindex`: the shop is open);
-  generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The shop is
-              closed then (the NetworkPolicy shop-closed), but its pods run on. It does not run together with the reindex: both take the
-              lock of scripts/shop-closed.sh;
+  generator   ordinary and the generator of the demo data (the Job that `make generate` makes of the suspended CronJob demo-data). The pods of
+              the shop run on, open or closed (the NetworkPolicy shop-closed). make reindex refuses while it runs, so the two are no scenario;
   deployment  ordinary, the Job of make reindex (a deployment may run during a rebuild), the Jobs of a version of one sync wave (migrate, ...
               run in parallel) and the extra pod of every Deployment of that wave (rollingUpdate maxSurge), one scenario for every wave that has
               any.
@@ -46,10 +45,10 @@ CPU_ALLOCATABLE = 8
 
 # Postgres: the memory of a pod that does not depend on the cache of the files (docs/features/runtime-config/spec.md, "Ustawienia"): the
 # four processes of the generator build indexes with maintenance_work_mem, the three workers of the autovacuum have their own
-# autovacuum_work_mem, and the processes of the connections take about 250 MB.
+# autovacuum_work_mem, and the processes of the connections take about 384 MB (2.5 MB each at max_connections 150).
 GENERATOR_PROCESSES = 4
 AUTOVACUUM_WORKERS = 3
-POSTGRES_PROCESSES = 250 * MIB
+POSTGRES_PROCESSES = 384 * MIB
 # Redis writes its RDB in a forked process whose pages are copied when they change: up to the size of the data, so the limit is twice the
 # maxmemory, and what a client buffer and the fragmentation add on top is the overhead.
 REDIS_OVERHEAD = 64 * MIB
@@ -248,7 +247,7 @@ class Plan:
             result.append(("reindex", "ordinary and the Job of make reindex (the shop is open)", ordinary + [self.component("reindex", self.manual["reindex"])], base))
         if "demo-data" in self.manual:
             generator = self.component("demo-data", self.manual["demo-data"])
-            result.append(("generator", "ordinary and the generator of the demo data (the shop is closed, its pods run on)",
+            result.append(("generator", "ordinary and the generator of the demo data (the pods of the shop run on)",
                            ordinary + [generator], base + [generator]))
         surging = {}
         for s in self.steady:

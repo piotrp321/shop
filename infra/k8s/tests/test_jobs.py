@@ -53,27 +53,24 @@ class JobNamesTest(unittest.TestCase):
 
 
 class JobCommandsTest(unittest.TestCase):
-    def test_migrate_migrates_then_sets_up_the_index_then_cuts_the_sitemap(self):
-        """The cut of the sitemap chunks (docs/features/admin-queries/spec.md, "Granice mapy strony") is published before the new
-        version of the API starts, so the endpoint of the chunks has a version to read from its first request; it needs the table
-        the migrations make. The Job is `sh -ec`: a failing cut fails the Job."""
+    def test_migrate_migrates_then_sets_up_the_index_and_does_not_touch_the_sitemap(self):
+        """The files of the sitemap are written by the CronJob sitemap-generate only, not by the deployment."""
         line = command_line(by_logical("prod", "Job")["migrate"])
         self.assertIn("doctrine:migrations:migrate --no-interaction", line)
         self.assertIn("catalog:search-index:setup", line)
-        self.assertIn("bin/console catalog:sitemap:cut", line)
+        self.assertNotIn("sitemap", line)
         self.assertLess(line.index("doctrine:migrations:migrate"), line.index("catalog:search-index:setup"))
-        self.assertLess(line.index("catalog:search-index:setup"), line.index("catalog:sitemap:cut"))
         self.assertIn("-ec", containers(by_logical("prod", "Job")["migrate"])[0]["command"])
 
     def test_backfill_runs_the_steps_after_the_rollout_with_a_deadline_of_its_own(self):
-        """Migrations change the schema only; app:backfill fills the data once api and the three workers run the new version."""
+        """Migrations change the schema only; app:backfill fills the data once api and the workers run the new version."""
         for case in ("prod", "ci"):
             jobs = by_logical(case, "Job")
             job = jobs["backfill"]
             self.assertEqual(["bin/console", "app:backfill"], containers(job)[0]["command"], case)
             self.assertNotIn("--force", command_line(job), case)
             self.assertEqual("prod", env_of(containers(job)[0])["APP_ENV"], case)
-            for worker in ("worker", "worker-commands", "worker-indexing"):
+            for worker in ("worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing"):
                 self.assertGreater(wave(job), wave(by_logical(case, "Deployment")[worker]), f"{case} {worker}")
             self.assertEqual(21600, job["spec"]["activeDeadlineSeconds"], case)
             self.assertEqual(1800, jobs["purge-caches"]["spec"]["activeDeadlineSeconds"], case)
@@ -110,14 +107,13 @@ class RateLimitCheckTest(unittest.TestCase):
             self.assertIn(self.cron(case)["spec"].get("suspend", False), (False,), case)
 
 
-class SitemapCutCronJobTest(unittest.TestCase):
-    """docs/features/admin-queries/spec.md, "Granice mapy strony": the CronJob that cuts the sitemap chunks every hour, so a version is
-    at most an hour old while it runs (the Job of the deployment cuts first, the worker when a chunk overflows)."""
+class SitemapGenerateCronJobTest(unittest.TestCase):
+    """The CronJob that writes the files of the sitemap to Garage and purges Varnish every hour, so the sitemap is at most an hour old."""
 
     CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
 
     def cron(self, case):
-        return by_logical(case, "CronJob")["sitemap-cut"]
+        return by_logical(case, "CronJob")["sitemap-generate"]
 
     def test_it_is_in_every_profile_hourly_with_the_schedule_of_the_values_and_never_suspended(self):
         for case in self.CASES:
@@ -126,7 +122,7 @@ class SitemapCutCronJobTest(unittest.TestCase):
             self.assertEqual("Europe/Warsaw", cron["spec"]["timeZone"], case)
             self.assertEqual(1, wave(cron), case)
             self.assertFalse(cron["spec"].get("suspend", False), case)
-            self.assertEqual(["bin/console", "catalog:sitemap:cut"], containers(cron)[0]["command"], case)
+            self.assertEqual(["bin/console", "catalog:sitemap:generate"], containers(cron)[0]["command"], case)
 
     def test_runs_do_not_overlap_and_a_run_that_is_far_behind_is_ended(self):
         for case in self.CASES:
@@ -134,8 +130,7 @@ class SitemapCutCronJobTest(unittest.TestCase):
             self.assertEqual("Forbid", spec["concurrencyPolicy"], case)
             self.assertEqual(1, spec["successfulJobsHistoryLimit"], case)
             self.assertEqual(3, spec["failedJobsHistoryLimit"], case)
-            # The next run is an hour away and the command only reads and writes one row: no retry of the Job, the deadline is long
-            # (10 s at 10 million products, minutes under load) but ends a run that hangs.
+            # The next run is an hour away: no retry of the Job, the deadline is long but ends a run that hangs.
             self.assertEqual(0, spec["jobTemplate"]["spec"]["backoffLimit"], case)
             self.assertEqual(1800, spec["jobTemplate"]["spec"]["activeDeadlineSeconds"], case)
             self.assertEqual("Never", pod_spec(self.cron(case))["restartPolicy"], case)

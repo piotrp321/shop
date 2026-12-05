@@ -53,7 +53,7 @@ są przypięte w pliku compose, a wersja Elasticsearch w `infra/elasticsearch/Do
 | `imgproxy` | imgproxy 3, źródło S3 → Garage | przetwarzanie obrazów na żądanie | `imgproxy health` |
 | `mailpit` | Mailpit | SMTP dla realmu `shop` (weryfikacja e-mail, reset hasła) | `/readyz` |
 | `api` | własny obraz FrankenPHP, PHP 8.5, target `dev` (z SPX) | HTTP API | `GET /health` |
-| `worker` | obraz z tego samego Dockerfile i targetu co `api`, własny katalog cache (`APP_CACHE_DIR=/tmp/cache`) | `messenger:consume outbox events --time-limit=86400 --memory-limit=192M`: relay outboxa i zdarzenia RabbitMQ | proces konsumenta działa |
+| `worker` | obraz z tego samego Dockerfile i targetu co `api`, własny katalog cache (`APP_CACHE_DIR=/tmp/cache`) | `messenger:consume events --time-limit=86400 --memory-limit=192M`: zdarzenia RabbitMQ (relay outboxa: `worker-relay`, e-maile: `worker-notifications`) | proces konsumenta działa |
 | `worker-commands` | ten sam obraz co `worker` i `api`, własny katalog cache, zależy tylko od `api` (nie czeka na RabbitMQ) | `messenger:consume payment_simulator scheduled promotions jobs --time-limit=86400 --memory-limit=192M`: komendy czekające w Postgresie | proces konsumenta działa |
 | `store` | Node 24, `next dev` | sklep | `GET /` |
 | `admin` | Node 24, `vite dev` | panel | `GET /` |
@@ -343,7 +343,7 @@ Przepływ:
 1. Handler komendy zapisuje agregat i publikuje jego zdarzenia na `event.bus`. Każdy `DomainEvent` jest
    kierowany na transport `outbox`, więc wiersz w outboxie powstaje w tej samej transakcji co agregat.
    Wycofanie transakcji usuwa oba.
-2. `worker` konsumuje `outbox`. Jedyny handler z `from_transport: outbox` to przekaźnik, który wysyła to samo
+2. `worker-relay` konsumuje `outbox`. Jedyny handler z `from_transport: outbox` to przekaźnik, który wysyła to samo
    zdarzenie dalej z `TransportNamesStamp(['events'])`. Transport `events` czeka na potwierdzenie publikacji
    przez brokera (publisher confirms) i publikuje z flagą `mandatory`, więc wiersz outboxa dostaje ack dopiero,
    gdy RabbitMQ skierował wiadomość do kolejki. Sam confirm tego nie mówi: wiadomość bez trasy (brak kolejki albo
@@ -354,9 +354,10 @@ Przepływ:
    na stary kanał. Nieudana publikacja to wyjątek przekaźnika i ponowienie wiersza outboxa.
    Kolejkę i binding transport deklaruje raz na proces. Gdy znikną, przekaźnik ponawia wiersze, a worker przy
    pobieraniu z `events` kończy się błędem 404; po restarcie (`restart: unless-stopped`) deklaruje je od nowa.
-3. `worker` konsumuje `events`. Handlery odbiorców mają `from_transport: events`, dla indeksu wyszukiwarki są to
-   `IndexProduct` (`ProductCreated`), `ReindexProductOnPriceChange` (`VariantPriceChanged`) i
-   `ReindexProductOnStockLevelChange` (`StockLevelChanged`).
+3. `worker` konsumuje `events` (e-maile zamówień: `worker-notifications` z `notifications`). Handlery odbiorców mają
+   `from_transport: events`, dla indeksu wyszukiwarki są to
+   `IndexProduct` (`ProductCreated`), `RefreshProductOnPriceChange` (`VariantPriceChanged`) i
+   `RefreshProductOnStockLevelChange` (`StockLevelChanged`).
 4. Każdy handler zdarzenia ma jawny `from_transport`. Przekaźnik nigdy nie działa przy konsumpcji z `events`,
    a odbiorcy nigdy przy konsumpcji z `outbox`, więc nie ma pętli ani podwójnej obsługi.
 5. Ponowienia (z domyślnym jitterem ±10 %), potem transport `failed`, gdzie zdarzenie czeka na
@@ -382,13 +383,14 @@ Błąd przejściowy (`SearchUnavailable`, `OfferFactsUnavailable`) ponawia Messe
 trwały (`SearchIndexError`) i produkt, którego nie da się odczytać (wynik „brak produktu”; katalog nie ma usuwania,
 więc to niespójność), kończą się `UnrecoverableMessageHandlingException`: wiadomość od razu trafia do `failed`.
 
-Zmiana ceny i poziomu stanu reindeksuje produkt: `ReindexProductOnPriceChange` (`Pricing_Infrastructure`,
-`VariantPriceChanged`) i `ReindexProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) biorą
-produkt z Catalog `GetVariant` (`query.bus`) i wołają `ProductIndexing::reindex`. Są niezależne od konsumentów
-unieważniania cache sklepu na tych samych zdarzeniach. Wariant nieznany Catalogowi, wynik „brak produktu” i wynik
-„przestarzały” to wiadomość obsłużona bez zapisu. Zdarzenie ze źródła `seed` jest obsłużone bez reindeksacji, bo
+Zmiana ceny i poziomu stanu reindeksuje produkt: `RefreshProductOnPriceChange` (`Pricing_Infrastructure`,
+`VariantPriceChanged`) i `RefreshProductOnStockLevelChange` (`Inventory_Infrastructure`, `StockLevelChanged`) to
+handlery wsadowe (do 100 zdarzeń). Biorą produkty z Catalog `GetVariants` (`query.bus`, jedno zapytanie), wołają
+`ProductIndexing::reindexEach` i potem unieważniają produkty wsadu w cache sklepu (jedno `invalidateTags`). Wariant
+nieznany Catalogowi, wynik „brak produktu” i wynik „przestarzały” to zdarzenie obsłużone bez zapisu. Zdarzenie ze źródła `seed` jest obsłużone bez reindeksacji, bo
 `make seed` przebudowuje indeks po wszystkich seedach. Błędy jak w `IndexProduct`: przejściowy (`SearchUnavailable`,
-`OfferFactsUnavailable`) ponawia Messenger, trwały (`SearchIndexError`) idzie od razu do `failed`.
+`OfferFactsUnavailable`) ponawia Messenger, trwały (`SearchIndexError`) idzie od razu do `failed`: przejściowy odrzuca cały wsad, trwały tylko zdarzenia
+zawodzącego produktu.
 
 ### Indeks Elasticsearch
 
@@ -647,7 +649,7 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
               "outOfStockVariants": null, "lowStockVariants": null, "productsWithoutImages": { "value": 8, "capped": false } },
   "system": {
     "services": [{ "name": "postgres", "status": "up", "latencyMs": 3 }],
-    "outbox": { "pending": 0 },
+    "outbox": { "pending": 0, "capped": false },
     "queues": [{ "name": "events", "messages": 0, "consumers": 0 }],
     "searchIndex": { "indexedProducts": 412, "catalogProducts": 412, "inSync": true }
   }
@@ -665,7 +667,8 @@ i `path`: slugi od korzenia do węzła połączone `/`, liczone w `GetCategoryTr
   około jednego limitu (najwyżej 1 s), a nie sumę limitów. Sekcja `system` jest zbierana przed odczytem katalogu
   (liczenie dokumentów w Elasticsearchu ma własny limit 2 s), więc wolne liczenie nie psuje wyników sond. Niedostępna
   usługa ma `status: "down"` i `latencyMs: null`; endpoint nadal zwraca 200.
-- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`.
+- `queues` pochodzi z Management API RabbitMQ (vhost transportu `events`), `outbox.pending` z tabeli transportu `outbox`,
+  liczone do 1000 (`capped: true`, gdy jest ich więcej).
   `consumers` to liczba subskrybentów AMQP (`basic.consume`) raportowana przez RabbitMQ. Worker Messengera odbiera
   wiadomości przez `basic.get` (odpytywanie), więc kolejka `events` ma `consumers: 0` także wtedy, gdy worker działa.
   Stanu workera nie wolno z tego wnioskować.
@@ -831,8 +834,8 @@ Tokeny nigdy nie trafiają do przeglądarki. Serwer sklepu jest klientem confide
 | Route handler | Działanie |
 |---|---|
 | `GET /auth/login?returnTo=…` | generuje `state`, `nonce` i weryfikator PKCE; zapisuje je w Redisie pod jednorazowym kluczem (TTL 10 min), którego id trafia do krótkiego ciasteczka; przekierowuje do Keycloak (adres publiczny) |
-| `GET /auth/callback` | sprawdza `state`; wymienia kod na tokeny przez `http://keycloak:8080`; waliduje `id_token`; tworzy sesję i przekierowuje na `returnTo` |
-| `GET /auth/session` | zwraca `{ "name": "…", "email": "…" }` albo `null`; dane z `GET /api/v1/me` wołanego z tokenem z sesji; 401 z API usuwa sesję, a inny błąd API, Redisa albo Keycloak daje 503 bez usuwania sesji |
+| `GET /auth/callback` | sprawdza `state`; wymienia kod na tokeny przez `http://keycloak:8080`; waliduje `id_token`; tworzy sesję z imieniem i adresem e-mail ze zweryfikowanego `id_token` (roszczenia `name` i `email`; bez `name` imieniem jest e-mail) i przekierowuje na `returnTo` |
+| `GET /auth/session` | zwraca `{ "name": "…", "email": "…" }` albo `null`; `name` i `email` z sesji (z `id_token` logowania albo ostatniego odświeżenia tokenu), bez wywołania API: sesję sprawdza odświeżenie tokenu, a token waliduje API przy każdym żądaniu w imieniu klienta. Tylko sesja bez tych danych (`id_token` bez `email`) pyta `GET /api/v1/me` tokenem z sesji: 401 z API usuwa sesję. Brak tokenu do użycia usuwa sesję; błąd API, Redisa albo Keycloak daje 503 bez usuwania sesji |
 | `POST /auth/logout` | tylko POST (`GET` dostaje 405 z `Allow: POST`); żądanie bez nagłówka `Origin` równego `STORE_URL` dostaje 403 (ta sama ochrona co zapisy BFF: `refuseForeignWrite`); usuwa sesję i jej ciasteczko oraz ciasteczko `store_order_confirmation` (zawiera e-mail ostatniego zamówienia; checkout); przekierowuje do `end_session` Keycloak z `id_token_hint` i `post_logout_redirect_uri` |
 
 - `returnTo` jest akceptowany tylko jako ścieżka w obrębie sklepu: zaczyna się od pojedynczego `/`, nie od `//`,

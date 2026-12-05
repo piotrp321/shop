@@ -35,15 +35,15 @@
 #   first, its pod gone) W13 of the plan is checked by a Job $job-w13 in the image, the environment and the wait for Postgres of
 #   the CronJob queue-check, with its own resources (not in a pod that serves the shop). Its two commands write nothing to the
 #   data of the shop (a temporary table of the session and the record of the verification aside): bin/console demo-data:verify
-#   --only-orders --no-accounts --load-orders --wait-load-orders (the stock against the reservations and the movements, the totals
-#   against the lines, a paid order with its reservation and a succeeded payment of its total, the line prices, the count of the
-#   orders of the profile without the orders of the scenario, after none of those is new; an order that is neither of the generator
-#   nor of the scenario is named) and bin/console app:messaging:check (its line "failed: 0"; a queue that stands is no violation of
+#   --only-orders --no-accounts --wait-load-orders (the stock against the reservations and the movements, the totals
+#   against the lines, a paid order with its reservation and a succeeded payment of its total, the line prices of every order past
+#   the range of the generator, that every order of the generator exists, after no order of the scenario is new; an order past the
+#   range of the generator, of the scenario or of a customer of the open shop, is no violation by its origin and goes through
+#   the same checks) and bin/console app:messaging:check (its line "failed: 0"; a queue that stands is no violation of
 #   W13). The log of the Job is w13.txt, the verdict w13=passed|failed in run-parameters.txt; a violation or a check that could
 #   not run is a measurement without W13 (exit 1). Not checked: the index of the search against the database and duplicate
 #   payments (two succeeded payments of one order); failed is read once, after demo-data:verify, so a message still in a queue
-#   then (RabbitMQ, a retry) is not awaited; an order placed by anyone but the generator and the scenario (an open shop) is
-#   counted as a violation.
+#   then (RabbitMQ, a retry) is not awaited.
 #   After a run the check is SCOPED (demo-data:verify --scoped, MEASURE_W13=scoped): only the orders, payments, variants and
 #   reservations that changed since the moment up to which the data is verified, which the database records (a full verification
 #   at its start, every scoped one after it at its own start). It relies on that record and refuses (exit 1: "no full verification
@@ -71,7 +71,7 @@
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
 #   MEASURE_TIMEOUT=7200      seconds to wait for the Job
 #
-# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-cut is active in the
+# Refuses, without any change, while a Job other than the CronJobs rate-limit-check, queue-check, order-expiry and sitemap-generate is active in the
 # namespace (the generator, a reindex), while the diagnostic api-profiler has a replica, or when the Services cannot be read. The word tak is asked for first.
 # Writes run-parameters.txt (revision, hashes of the tools, images, every variable and the seed) and, per stage, <stage>.urls.json
 # (the list of addresses). The results are taken from the whole log of the Job, which the Job keeps in a file of its pod until
@@ -640,7 +640,7 @@ spec:
       containers:
         - name: w13
           image: "$w13_image"
-          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --load-orders --wait-load-orders=$w13_wait$w13_flag; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
+          command: [sh, -c, 'bin/console demo-data:verify --demo-profile=$demo_profile --only-orders --no-accounts --wait-load-orders=$w13_wait$w13_flag; echo "##VERIFY exit=\$?"; bin/console app:messaging:check; echo "##MESSAGES exit=\$?"']
           env: ${w13_env:-[]}
           envFrom: ${w13_env_from:-[]}
           resources:

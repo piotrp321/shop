@@ -83,6 +83,13 @@ describe("SystemView", () => {
     expect(wrapper.get("[data-testid=outbox-pending]").text()).toBe("3");
   });
 
+  it("shows „1000+” when the API stopped counting the waiting events at its limit", async () => {
+    serve(dashboard({ system: system({ outbox: { pending: 1000, capped: true } }) }));
+    wrapper = await mountSystem();
+
+    expect(wrapper.get("[data-testid=outbox-pending]").text()).toBe("1000+");
+  });
+
   it("shows the queues in a named, focusable region that scrolls", async () => {
     serve(dashboard({ system: system({ queues: [{ name: "events", messages: 7, consumers: 1 }, { name: "failed", messages: 0, consumers: 0 }] }) }));
     wrapper = await mountSystem();
@@ -312,7 +319,7 @@ describe("SystemView", () => {
 
 describeFreshness("SystemView", {
   mount: () => mountSystem(),
-  withNumber: (value) => dashboard({ system: system({ outbox: { pending: value } }) }),
+  withNumber: (value) => dashboard({ system: system({ outbox: { pending: value, capped: false } }) }),
   readNumber: (view) => view.get("[data-testid=outbox-pending]").text(),
   shown: "Zdarzenia czekające na wysłanie",
 });

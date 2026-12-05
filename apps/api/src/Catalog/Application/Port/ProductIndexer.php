@@ -23,6 +23,19 @@ interface ProductIndexer
     public function index(ProductDocument $document): IndexOutcome;
 
     /**
+     * Writes the documents in one request, each like index(); the failure of any document fails the call after all
+     * were sent, permanently (SearchIndexError) when any failure is permanent.
+     *
+     * @param list<ProductDocument> $documents
+     *
+     * @return list<IndexOutcome> in the order of the documents
+     *
+     * @throws SearchUnavailable
+     * @throws SearchIndexError
+     */
+    public function indexMany(array $documents): array;
+
+    /**
      * @throws SearchUnavailable
      * @throws SearchIndexError
      */

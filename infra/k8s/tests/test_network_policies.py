@@ -74,7 +74,7 @@ class NetworkPoliciesTest(unittest.TestCase):
     def test_only_alloy_reads_the_metrics_port_and_nothing_else(self):
         for case in CASES:
             for service in SERVICES:
-                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if "ports" in r]
+                rules = [r for r in policies(case)[f"{service}-clients"]["spec"]["ingress"] if "ports" in r and "namespaceSelector" in r["from"][0]]
                 if service not in METRICS:
                     self.assertEqual([], rules, f"{case} {service}")
                     continue
@@ -90,6 +90,17 @@ class NetworkPoliciesTest(unittest.TestCase):
         names = set(by_logical("ci", *WORKLOADS))
         for service in SERVICES:
             self.assertEqual(set(), clients(policies("ci")[f"{service}-clients"]) - names - SMOKE, service)
+
+    def test_varnish_reaches_only_the_web_endpoint_of_garage(self):
+        """Varnish reads the sitemap from the web endpoint of Garage (3902) and is not a client of the S3 port or of any other service."""
+        rules = [r for r in policies("ci")["garage-clients"]["spec"]["ingress"] if "ports" in r and "podSelector" in r["from"][0] and "namespaceSelector" not in r["from"][0]]
+        (rule,) = rules
+        self.assertEqual([{"protocol": "TCP", "port": 3902}], rule["ports"])
+        (expression,) = rule["from"][0]["podSelector"]["matchExpressions"]
+        self.assertEqual(["varnish"], expression["values"])
+        for case in CASES:
+            for service in SERVICES:
+                self.assertNotIn("varnish", clients(policies(case)[f"{service}-clients"]), f"{case} {service}")
 
     def test_the_panel_varnish_and_mailpit_are_clients_of_nothing(self):
         for service in SERVICES:

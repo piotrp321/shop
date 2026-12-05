@@ -35,6 +35,7 @@ final readonly class FacetGroup
      * @param bool                                              $count        the products of the group are counted (the availability facet)
      * @param bool                                              $price        the price range of the variants is counted here
      * @param bool                                              $availability the products with a variant that can be bought are counted from the tokens
+     * @param bool                                              $total        the products of the group are the total of the listing (its conditions are those of the page)
      */
     public function __construct(
         public string $kind,
@@ -48,6 +49,7 @@ final readonly class FacetGroup
         public bool $count = false,
         public bool $price = false,
         public bool $availability = false,
+        public bool $total = false,
     ) {
     }
 
@@ -68,6 +70,7 @@ final readonly class FacetGroup
             $this->count || $other->count,
             $this->price || $other->price,
             $this->availability || $other->availability,
+            $this->total || $other->total,
         );
     }
 

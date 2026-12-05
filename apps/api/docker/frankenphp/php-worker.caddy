@@ -1,0 +1,9 @@
+# The worker mode (imported by the Caddyfile when API_PHP_MODE is worker or unset). 32 threads of the worker run every request of
+# the API (public/index.php, the runner of Symfony Runtime), each with its persistent connection to Postgres. FrankenPHP adds the
+# threads of a worker to num_threads, which counts the threads of the requests no worker takes: there are none (every PHP request
+# of the API is public/index.php), one is written down instead of the default that depends on the CPUs.
+worker {
+	file /app/public/index.php
+	num 32
+}
+num_threads 1

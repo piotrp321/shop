@@ -87,6 +87,34 @@ describe("OIDC client", () => {
     await expect(client().exchangeCode(new URLSearchParams("code=abc&state=state-1"), checks)).rejects.toThrow();
   });
 
+  it.each([
+    ["the name and the e-mail", { name: "Jan Kowalski", email: "jan@example.com" }, { name: "Jan Kowalski", email: "jan@example.com" }],
+    ["the e-mail for a missing name", { email: "jan@example.com" }, { name: "jan@example.com", email: "jan@example.com" }],
+    ["the e-mail for an empty name", { name: "", email: "jan@example.com" }, { name: "jan@example.com", email: "jan@example.com" }],
+    ["nothing without an e-mail", { name: "Jan Kowalski" }, undefined],
+    ["nothing for an e-mail that is not a text", { name: "Jan", email: ["jan@example.com"] }, undefined],
+  ])("reads %s from the id_token of the code exchange", async (_name, claims, profile) => {
+    reply = () =>
+      json({ access_token: "a", refresh_token: "r", id_token: idToken({ nonce: "nonce-1", ...claims }), token_type: "Bearer", expires_in: 300 });
+
+    const { tokens } = await client().exchangeCode(new URLSearchParams("code=abc&state=state-1"), checks);
+
+    expect(tokens.profile).toEqual(profile);
+  });
+
+  it("reads the name and the e-mail from the id_token of a refresh", async () => {
+    reply = () =>
+      json({
+        access_token: "access-2",
+        refresh_token: "refresh-2",
+        id_token: idToken({ name: "Jan Nowak", email: "jan.nowak@example.com" }),
+        token_type: "Bearer",
+        expires_in: 300,
+      });
+
+    expect((await client().refresh("refresh-1")).profile).toEqual({ name: "Jan Nowak", email: "jan.nowak@example.com" });
+  });
+
   it("refreshes tokens", async () => {
     reply = () =>
       json({ access_token: "access-2", refresh_token: "refresh-2", token_type: "Bearer", expires_in: 300, refresh_expires_in: 1700 });

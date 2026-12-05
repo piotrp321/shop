@@ -12,6 +12,11 @@ export type SessionData = {
   accessTokenExpiresAt: number;
   /** Epoch milliseconds; also when the Redis key expires. */
   refreshTokenExpiresAt: number;
+  /**
+   * Name and e-mail of the customer from the verified id_token of the login or of the last token refresh that brought
+   * one, shown by `/auth/session`. Missing when no id_token of the session carried an e-mail.
+   */
+  profile?: { name: string; email: string };
 };
 
 export interface SessionStore {

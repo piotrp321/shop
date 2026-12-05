@@ -72,8 +72,8 @@ final class ExpireOverdueOrdersCommandTest extends MessagingKernelTestCase
         self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes), 'the reservation is released');
         self::assertSame('released', $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]));
         self::assertTrue($this->db->fetchOne('SELECT released_at IS NOT NULL FROM pricing_discount_code_usage WHERE order_id = ?', [$orderId]), 'the usage of the code is released');
-        self::assertSame(1, $this->cancelledEvents($orderId));
-        self::assertSame($outboxBefore + 1, $this->rows('outbox'), 'only OrderCancelled');
+        self::assertSame(2, $this->cancelledEvents($orderId), 'one OrderCancelled, a row for `events` and one for `notifications`');
+        self::assertSame($outboxBefore + 2, $this->rows('outbox'), 'only OrderCancelled');
         self::assertSame(0, $this->rows('scheduled'));
         self::assertSame(1, $this->rows('failed'), 'the message in `failed` stays (its alert goes on)');
         self::assertSame(0, $this->db->fetchOne("SELECT COUNT(*) FROM messenger_messages WHERE position('ExpireOverdueOrder' IN body) > 0"));
@@ -114,7 +114,7 @@ final class ExpireOverdueOrdersCommandTest extends MessagingKernelTestCase
 
         self::assertStringContainsString('No overdue orders.', $tester->getDisplay());
         self::assertSame($after, [$this->orders([$orderId]), OrderingFixture::stock($this->db, $shoes), $this->rows('outbox'), $this->rows('scheduled')]);
-        self::assertSame(1, $this->cancelledEvents($orderId));
+        self::assertSame(2, $this->cancelledEvents($orderId), 'still one OrderCancelled (a row per transport)');
     }
 
     public function testNoCandidatesIsASuccess(): void
