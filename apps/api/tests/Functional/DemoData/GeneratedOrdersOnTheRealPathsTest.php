@@ -29,7 +29,7 @@ final class GeneratedOrdersOnTheRealPathsTest extends WebTestCase
         self::assertSame(0, $this->int($this->connection()->fetchOne('SELECT count(*) FROM ordering_order')), 'shop_test has orders that are not the ones of this test.');
 
         $anchor = new \DateTimeImmutable('today', new \DateTimeZone('UTC'));
-        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:prices', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers'] as $step) {
+        foreach (['demo-data:categories', 'demo-data:products', 'demo-data:promotions', 'demo-data:orders', 'demo-data:stock', 'demo-data:order-numbers'] as $step) {
             $this->succeeds($step, ['--anchor' => $anchor->format(\DATE_ATOM)]);
         }
         $this->analyze();

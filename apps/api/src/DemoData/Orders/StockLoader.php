@@ -60,7 +60,7 @@ final readonly class StockLoader
 
         return $this->connection->transactional(function () use ($parameters): array {
             $this->copy->relaxDurability();
-            $this->connection->executeStatement('DROP TABLE IF EXISTS demo_stock_event, demo_stock_variant');
+            $this->connection->executeStatement('DROP TABLE IF EXISTS demo_stock_line, demo_stock_event, demo_stock_variant');
 
             $reservations = (int) $this->connection->executeStatement(
                 "INSERT INTO inventory_reservation (reservation_key, status, created_at, updated_at)
@@ -69,27 +69,34 @@ final readonly class StockLoader
                  FROM ordering_order o WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED,
                 $parameters,
             );
+            // The lines of the orders of the window, read once for the reservation lines and the movements.
             $this->connection->executeStatement(
-                'INSERT INTO inventory_reservation_line (reservation_key, variant_id, quantity)
-                 SELECT o.id::text, l.variant_id, l.quantity FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id
+                'CREATE TEMP TABLE demo_stock_line AS
+                 SELECT o.id::text AS reference, l.variant_id, l.quantity, o.placed_at, o.shipped_at, o.cancelled_at
+                 FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id
                  WHERE o.placed_at > CAST(:start AS timestamptz) AND '.self::GENERATED,
                 $parameters,
             );
+            $this->connection->executeStatement(
+                'INSERT INTO inventory_reservation_line (reservation_key, variant_id, quantity) SELECT reference, variant_id, quantity FROM demo_stock_line',
+            );
 
-            // The movements of the reservations, with their ids, then the running sums by variant.
+            // The movements of the reservations, with their ids and the running sums by variant (computed once).
             $this->connection->executeStatement(
                 'CREATE TEMP TABLE demo_stock_event AS
-                 SELECT e.*, '.self::uuidV7('e.occurred_at', "md5(:seed || ':' || e.type || ':' || e.reference || ':' || e.variant_id::text)")." AS id
+                 SELECT x.*, sum(x.physical_delta) OVER w AS physical_running, sum(x.reserved_delta) OVER w AS reserved_running
                  FROM (
-                     SELECT l.variant_id, o.placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, l.quantity AS reserved_delta, o.id::text AS reference
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED."
-                     UNION ALL
-                     SELECT l.variant_id, o.shipped_at, 'commit', -l.quantity, -l.quantity, o.id::text
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED." AND o.shipped_at IS NOT NULL
-                     UNION ALL
-                     SELECT l.variant_id, o.cancelled_at, 'release', 0, -l.quantity, o.id::text
-                     FROM ordering_order o JOIN ordering_order_line l ON l.order_id = o.id WHERE o.placed_at > CAST(:start AS timestamptz) AND ".self::GENERATED.' AND o.cancelled_at IS NOT NULL
-                 ) e',
+                     SELECT e.*, '.self::uuidV7('e.occurred_at', 'k.h')." AS id
+                     FROM (
+                         SELECT variant_id, placed_at AS occurred_at, 'reservation' AS type, 0 AS physical_delta, quantity AS reserved_delta, reference FROM demo_stock_line
+                         UNION ALL
+                         SELECT variant_id, shipped_at, 'commit', -quantity, -quantity, reference FROM demo_stock_line WHERE shipped_at IS NOT NULL
+                         UNION ALL
+                         SELECT variant_id, cancelled_at, 'release', 0, -quantity, reference FROM demo_stock_line WHERE cancelled_at IS NOT NULL
+                     ) e
+                     CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':' || e.type || ':' || e.reference || ':' || e.variant_id::text) AS h) k
+                 ) x
+                 WINDOW w AS (PARTITION BY x.variant_id ORDER BY x.occurred_at, x.id ROWS UNBOUNDED PRECEDING)",
                 $parameters,
             );
             $this->connection->executeStatement(
@@ -102,8 +109,7 @@ final readonly class StockLoader
                  CROSS JOIN LATERAL (SELECT CAST(CAST(\'x\' || substr(md5(:seed || \':stock:\' || v.id::text), 1, 7) AS bit(28)) AS int) AS hash) h
                  LEFT JOIN (
                      SELECT variant_id, max(reserved_running) AS peak, -sum(physical_delta) AS committed, sum(reserved_delta) AS reserved, count(*) AS movements, max(occurred_at) AS last_at
-                     FROM (SELECT variant_id, occurred_at, physical_delta, reserved_delta, sum(reserved_delta) OVER (PARTITION BY variant_id ORDER BY occurred_at, id ROWS UNBOUNDED PRECEDING) AS reserved_running FROM demo_stock_event) r
-                     GROUP BY variant_id
+                     FROM demo_stock_event GROUP BY variant_id
                  ) t ON t.variant_id = v.id
                  WHERE NOT EXISTS (SELECT 1 FROM inventory_stock_item s WHERE s.variant_id = v.id)',
                 $parameters,
@@ -112,18 +118,19 @@ final readonly class StockLoader
             // The opening receipt: the stock at the end and what the window committed.
             $openings = (int) $this->connection->executeStatement(
                 'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
-                 SELECT '.self::uuidV7('CAST(:start AS timestamptz)', "md5(:seed || ':receipt:opening:' || variant_id::text)").", variant_id, 'receipt',
+                 SELECT '.self::uuidV7('CAST(:start AS timestamptz)', 'k.h').", variant_id, 'receipt',
                         greatest(peak, drawn) + committed, 0, greatest(peak, drawn) + committed, 0, NULL, NULL, 'opening:' || variant_id::text, 'seed', NULL, NULL, CAST(:start AS timestamptz)
-                 FROM demo_stock_variant WHERE movements > 0 OR drawn > 0",
+                 FROM demo_stock_variant
+                 CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':receipt:opening:' || variant_id::text) AS h) k
+                 WHERE movements > 0 OR drawn > 0",
                 $parameters,
             );
             $movements = (int) $this->connection->executeStatement(
                 "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
                  SELECT e.id, e.variant_id, e.type, e.physical_delta, e.reserved_delta,
-                        greatest(v.peak, v.drawn) + v.committed + sum(e.physical_delta) OVER w, sum(e.reserved_delta) OVER w,
+                        greatest(v.peak, v.drawn) + v.committed + e.physical_running, e.reserved_running,
                         NULL, NULL, e.reference, 'system', NULL, NULL, e.occurred_at
-                 FROM demo_stock_event e JOIN demo_stock_variant v ON v.variant_id = e.variant_id
-                 WINDOW w AS (PARTITION BY e.variant_id ORDER BY e.occurred_at, e.id ROWS UNBOUNDED PRECEDING)",
+                 FROM demo_stock_event e JOIN demo_stock_variant v ON v.variant_id = e.variant_id",
                 $parameters,
             );
             $items = (int) $this->connection->executeStatement(
@@ -133,7 +140,7 @@ final readonly class StockLoader
                  FROM demo_stock_variant',
                 $parameters,
             );
-            $this->connection->executeStatement('DROP TABLE demo_stock_event, demo_stock_variant');
+            $this->connection->executeStatement('DROP TABLE demo_stock_line, demo_stock_event, demo_stock_variant');
 
             return ['reservations' => $reservations, 'movements' => $openings + $movements, 'items' => $items];
         });

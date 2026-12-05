@@ -37,7 +37,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The orders of the profile small as a pure function of the seed, the anchor and the index, over the catalog the earlier
- * steps generate (GeneratedOrderCatalog): numbers and times, lines priced by the rules of Pricing, statuses by age with
+ * products step generates (the oracle GeneratedOrderCatalog holds all of it): numbers and times, lines priced by the rules of Pricing, statuses by age with
  * a history in order, payments, codes and the distributions of the specification.
  */
 final class OrderGeneratorTest extends TestCase
@@ -92,7 +92,7 @@ final class OrderGeneratorTest extends TestCase
             $generator = self::generator();
             $orders = [];
             for ($part = 0; $part < $generator->parts(); ++$part) {
-                array_push($orders, ...$generator->part($part, self::catalog()));
+                array_push($orders, ...$generator->part($part));
             }
             self::$orders = $orders;
         }
@@ -132,8 +132,8 @@ final class OrderGeneratorTest extends TestCase
 
     public function testAPartIsAPureFunctionOfTheSeedExceptTheTokensAndTheKeys(): void
     {
-        $first = self::generator()->part(3, self::catalog());
-        $second = self::generator()->part(3, self::catalog());
+        $first = self::generator()->part(3);
+        $second = self::generator()->part(3);
 
         self::assertSame(array_map(self::seeded(...), $first), array_map(self::seeded(...), $second));
         foreach ($first as $position => $order) {
@@ -180,7 +180,7 @@ final class OrderGeneratorTest extends TestCase
                 self::assertGreaterThanOrEqual(1, $line->quantity);
                 self::assertLessThanOrEqual(3, $line->quantity);
                 $product = $catalog->productById($line->productId);
-                self::assertTrue($product->published);
+                self::assertSame('published', $product->status);
                 self::assertLessThan($order->placedAt, $product->firstPublishedAt);
                 $variants[] = $line->variantId;
 

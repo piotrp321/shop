@@ -249,7 +249,7 @@ Wymagania obowiązują cały projekt. Wdrażamy je razem z funkcjami, których d
   tę maszynę i dane, na których go wykonano, nie skalę docelową. Raport pomiaru jest w `docs/reports/`. `make load-smoke` uruchamia skrypty z jednym użytkownikiem w CI, żeby nie przestały działać.
 - Pomiar na danych w skali (`LOAD_DATA=medium|server|full`, generator `docs/features/demo-data/spec.md`): wykonany
   został tylko `medium` (1 mln produktów, 1 mln zamówień; 2026-11-19, rewizja `aceeab48`) i opisuje wyłącznie `medium`.
-  Rozmiary i czasy `server` i `full` (10 mln produktów, 5 i 50 mln zamówień) to ekstrapolacja z `medium`,
+  Rozmiary i czasy `server` i `full` (10 mln produktów, 10 i 50 mln zamówień) to ekstrapolacja z `medium`,
   niezweryfikowana pomiarem.
 - Dane w skali trafiają też na serwer demo (worf.pl): ręcznie, celem `make -C infra/k8s generate` (konta w Keycloaku osobnym `accounts`), najpierw `medium`,
   po analizie jego wyników i osobnej zgodzie `server`, przy zamkniętym sklepie do udanego sprawdzenia danych
@@ -338,7 +338,7 @@ idempotencji), a `demo-data:verify` sprawdza spójność na końcu. Profile (`ap
 |---|---|---|---|---|---|
 | `small` | 20 | 1 000 | 2 000 | 5 000 | testy API, lokalnie |
 | `medium` | 50 | 100 000 | 1 000 000 | 1 000 000 | k3d, lokalnie, serwer demo |
-| `server` | 500 | 1 000 000 | 10 000 000 | 5 000 000 | serwer demo, k3d |
+| `server` | 500 | 1 000 000 | 10 000 000 | 10 000 000 | serwer demo, k3d |
 | `full` | 500 | 1 000 000 | 10 000 000 | 50 000 000 | k3d |
 
 Profile inne niż `small` biorą zdjęcia z prywatnej puli w R2 (dane dostępu w pliku użytkownika poza repo). `make seed`

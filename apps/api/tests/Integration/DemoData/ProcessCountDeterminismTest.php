@@ -100,11 +100,6 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         }
         $this->await($running, $processes, 'products');
 
-        $running = [];
-        for ($worker = 0; $worker < $processes; ++$worker) {
-            $running[$worker] = $this->start(['demo-data:prices', '--worker='.$worker, '--workers='.$processes]);
-        }
-        $this->await($running, $processes, 'prices');
         $this->runConsole(['demo-data:promotions']);
 
         $running = [];
