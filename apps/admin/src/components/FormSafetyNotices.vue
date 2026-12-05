@@ -8,13 +8,14 @@ import { READ_FAILED_MESSAGE, RESTORE_LABEL } from "@/composables/formRequests";
 import type { FormSafetyState } from "@/composables/useFormSafety";
 
 /**
- * What a form says about its requests (docs/features/admin-ux-fixes/spec.md, „B3” and „B4”), from the state of its
- * `useFormSafety`: the status region („Odświeżamy…”, „Stan na serwerze odpowiada formularzowi.”), the message of a save
- * with an unknown result with its buttons („Sprawdź stan”, „Odblokuj formularz”, a link to the list of a new object), the
- * message of a read that failed or ran out of time with „Spróbuj ponownie”, and „Odrzuć moje zmiany i pokaż stan z
- * serwera” (inside the message of a version that differs, else alone, under the message of the 409 of the form).
- * The focus goes to a message when it appears. Put it in the form, above the cards. `restored` is emitted after the
- * button of the server state replaced the draft: the button is gone, so the form puts the focus where its standard says.
+ * What a form says about its requests (docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”), from the state
+ * of its `useFormSafety`: the status region („Odświeżamy…”, „Stan na serwerze odpowiada formularzowi.”), the message of
+ * a save with an unknown result with its buttons („Sprawdź stan”, „Odblokuj formularz”, a link to the list of a new
+ * object), the message of a read that failed or ran out of time with „Spróbuj ponownie”, and „Odrzuć moje zmiany i
+ * pokaż stan z serwera” (inside the message of a version that differs, else alone, under the message of the 409 of the
+ * form). The focus goes to a message when it appears. Put it in the form, above the cards. `restored` is emitted after
+ * the button of the server state replaced the draft: the button is gone, so the form puts the focus where its standard
+ * says.
  */
 const props = defineProps<{
   safety: FormSafetyState;

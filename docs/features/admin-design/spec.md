@@ -414,6 +414,73 @@ do adresu trafia dopiero zastosowana fraza.
 - Daty i godziny w polach zostają natywnymi `datetime-local` w `Europe/Warsaw` (`src/promotions/time.ts`), bez
   zmian zachowania.
 
+### Bezpieczeństwo formularza
+
+Dotyczy formularzy produktu, kodu rabatowego, promocji i metody dostawy (w produkcie także publikacji i wycofania).
+Limit, klasyfikacja wyniku i spóźniona informacja to jeden kod w `apps/admin/src/composables` (`formRequests.ts`),
+komunikaty pokazuje `FormSafetyNotices`; formularze nie mają kopii.
+
+- **Szkic zmienia tylko pracownik.** Szkic to wartości pól, stan bazowy to wersja i wartości, z którymi formularz
+  porównuje `dirty`. Żaden odczyt, 409 ani spóźniona odpowiedź nie zastępuje szkicu, stanu bazowego ani wersji poza
+  potwierdzonym sukcesem zapisu, zgodnością przy „Sprawdź stan” i udanym odczytem po „Odrzuć moje zmiany i pokaż stan
+  z serwera”. Zapis wysyła wyłącznie akcja pracownika („Zapisz” albo akcja statusu).
+- **Blokada.** W trakcie żądania, którego odpowiedź może zastąpić formularz, pola i kontrolki są wyłączone
+  (`disabled`, `fieldset`; w promocji kontrolki karty „Warianty” po jednej, bo regiony przewijania tabel zostają
+  fokusowalne), a akcje zapisu i statusu nieaktywne. „Zapisz” paska zapisu jest wtedy nieaktywny przez `aria-disabled`:
+  zachowuje fokus, a kolejne naciśnięcie niczego nie wysyła. W produkcie wysyłka zdjęcia jest własnym żądaniem
+  formularza (`hasOwnRequest`): w jej trakcie odczyty, które mogą zastąpić szkic, i „Odrzuć” nie startują, a sama
+  wysyłka nie startuje w trakcie blokady (pliki wybrane wtedy są pomijane). Karta „Ceny i stany” produktu nie jest
+  blokowana.
+- **Limit 10 s** (jedna stała) ma każdy odczyt, który blokuje formularz, i komunikat o zapisie w toku. Klient API panelu
+  nie ma limitu czasu ani przerywania żądań; limit liczą formularze.
+- **Nieaktualne odpowiedzi.** Odpowiedź żądania wysłanego dla innego obiektu albo przed opuszczeniem formularza jest
+  pomijana: nie zmienia formularza, nie daje toastu ani komunikatu, nie nawiguje i nie zdejmuje blokady nowszego
+  żądania.
+- **Opuszczenie w trakcie zapisu** (także Wstecz przeglądarki) pyta o niezapisane zmiany: „Zostań” zostawia blokadę
+  i zwykły wynik zapisu, „Opuść bez zapisu” pomija odpowiedź (bez toastu i nawigacji).
+- **Odczyt zastępujący formularz** („Odśwież” promocji, „Sprawdź stan”, „Odrzuć moje zmiany i pokaż stan z serwera”):
+  w trakcie region `role="status"` mówi „Odświeżamy…”. Po 10 s bez odpowiedzi, błędzie sieci albo odpowiedzi innej niż
+  200 blokada znika, formularz zostaje jak przed odczytem, a `role="alert"` „Nie udało się odczytać stanu. Spróbuj
+  ponownie.” ma przycisk ponowienia; spóźniona odpowiedź jest pomijana. Szkic zastępuje dopiero odpowiedź 200.
+- **Wynik zapisu.** 2xx z danymi: formularz pokazuje obiekt z odpowiedzi. 4xx to odmowa: 422 przy polach, 403 i 404
+  komunikat, 409 bez automatycznego odczytu (komunikat z `detail`, dla wersji „Twoje zmiany zostają w formularzu.”;
+  szkic, stan bazowy i wersja zostają), a 409, który mówi, że obiekt na serwerze jest inny (wersja,
+  `promotion-not-editable`), ma przycisk „Odrzuć moje zmiany i pokaż stan z serwera”. Brak odpowiedzi przez 10 s, błąd
+  sieci i każda odpowiedź 5xx to nieznany wynik.
+- **Nieznany wynik zapisu.** `role="alert"` z fokusem: „Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają
+  w formularzu.”. Gdy żądanie trwa (minął limit), pola zostają zablokowane, żądanie nie jest przerywane, a jego
+  odpowiedź działa jak zwykły wynik; komunikat ma „Sprawdź stan” (edycja) albo „Odblokuj formularz” (nowy obiekt). Gdy
+  skończyło się błędem sieci albo 5xx, pola są odblokowane ze szkicem.
+- **„Sprawdź stan”** czyta obiekt (odczyt jak wyżej) i porównuje żądanie zapisu zbudowane ze szkicu z chwili odpowiedzi
+  odczytu z żądaniem zbudowanym tą samą funkcją z odpowiedzi, bez `version`: ściśle, pole po polu, daty jako momenty,
+  listy w kolejności szkicu, wiersz wariantu bez identyfikatora po wartościach i tylko z wierszem utworzonym na
+  serwerze. Zgodności nie ma, gdy ze szkicu nie da się zbudować żądania, gdy szkic zawiera wartość nadawaną przez serwer
+  (początek „Od teraz”, pusty slug) albo gdy publikacja lub wycofanie nie ma w odpowiedzi statusu docelowego; przycięte
+  spacje to brak zgodności (wyjątek: nowe teksty produktu, `docs/features/catalog-admin/spec.md`, „Panel
+  (`apps/admin`)”). Zgodne: formularz przyjmuje obiekt z odpowiedzi, a region statusu mówi „Stan na serwerze odpowiada
+  formularzowi.” do pierwszej zmiany szkicu. Niezgodne przy wersji stanu bazowego: „Zapisu nie widać na serwerze. Może
+  jeszcze dotrzeć.”; przy innej wersji: „Na serwerze jest inna wersja niż ta, którą edytujesz.” z przyciskiem „Odrzuć
+  moje zmiany i pokaż stan z serwera”. W obu szkic i wersja zostają, a pola są odblokowane; nieudany odczyt zostawia
+  nieznany wynik.
+- **Nowy obiekt.** „Odblokuj formularz” (albo koniec żądania błędem sieci lub 5xx) zostawia szkic z komunikatem „Nie
+  wiemy, czy <obiekt> został utworzony. Wcześniejszy zapis może się jeszcze wykonać. Sprawdź listę przed ponownym
+  zapisem.” i linkiem do listy (nowa karta). Kolejny zapis z 409 pola unikalnego, `promotion-overlap`, `sku-taken` albo
+  422 zajętego SKU dostaje dopisek „Możliwe, że utworzył go Twój wcześniejszy zapis.”.
+- **„Odrzuć” paska zapisu** przywraca stan bazowy, a wiedza o serwerze zostaje: nieznany wynik bez zdania o zmianach
+  („Nie wiemy, czy zapis się powiódł.”), wynik „Sprawdź stan”, a po 409 jego kontekst (dla wersji „Na serwerze jest inna
+  wersja niż ta, którą edytujesz.”, inaczej `detail`) z przyciskiem „Odrzuć moje zmiany i pokaż stan z serwera”
+  o stałej etykiecie i z fokusem na komunikacie.
+- **Nowszy zapis** nie kasuje nieznanego wyniku ani kontekstu 409, bo jego odmowa 4xx nic nie mówi o serwerze: w jego
+  trakcie ich przyciski są nieaktywne, a po odmowie są widoczne obok jego błędów w słowach o wcześniejszym zapisie („Nie
+  wiemy, czy wcześniejszy zapis się powiódł.”, „Wcześniejszego zapisu nie widać na serwerze. Może jeszcze dotrzeć.”);
+  fokus stawia formularz (pierwszy błąd albo komunikat formularza). Kończą je potwierdzony sukces, zgodność, udane
+  „Odrzuć moje zmiany i pokaż stan z serwera” i zmiana obiektu; nieznany wynik nowszego zapisu zastępuje poprzedni.
+- **Spóźniona odpowiedź wcześniejszego zapisu** nie zmienia pól, wersji, stanu bazowego ani `dirty`, nie czyści
+  komunikatów i blokady nowszego żądania i nie nawiguje. Sukces daje toast „Wcześniejszy zapis został wykonany.”, gdy
+  formularz pokazuje ten sam obiekt; odmowa i błąd są pomijane.
+- Panel nie rozstrzyga losu żądania bez odpowiedzi i nie ponawia go sam. Utworzenie nie ma klucza idempotencji, więc po
+  nieznanym wyniku zapis ze zmienionym polem unikalnym może dać dwa obiekty (ostrzega o tym komunikat).
+
 ## Pulpit i Stan systemu
 
 Pulpit (`/`, H1 „Pulpit”) korzysta z `GET /api/v1/admin/dashboard` (sekcje `catalog` i `queues`) i, dla ról z dostępem do zamówień,
@@ -490,6 +557,8 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   `useCategoryTree` w kolejności drzewa, każda z wcięciem według poziomu i pełną ścieżką w nazwie dostępnej
   („Turystyka › Biwak › Namioty”); wpisywanie filtruje po nazwie i ścieżce. Tryb wielokrotny (kategorie dodatkowe
   w formularzu) pokazuje wybrane jako etykiety z przyciskiem „Usuń: Namioty”. Brak nienazwanych przycisków (#250 F13).
+  Po wyborze opcji myszą fokus jest w polu comboboxu (w oknie „Przenieś do…” zostaje w oknie). Pole ma
+  `aria-activedescendant` tylko przy otwartej liście z podświetloną opcją, nigdy z identyfikatorem elementu spoza DOM.
   Filtr listy (`deselectable`, tryb pojedynczy) nie ma przycisku czyszczenia: wybraną kategorię zdejmuje ponowny wybór
   tej samej albo „Wyczyść filtry”.
 - **Formularz** (`/products/new`, `/products/:id`): H1 „Nowy produkt” albo nazwa produktu (także na ekranie błędu

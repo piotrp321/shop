@@ -13,7 +13,7 @@ use Symfony\Component\Console\Tester\ApplicationTester;
 
 /**
  * A console command that stops on an error hands it on to the console as an uncaught exception, so the console
- * listener of Sentry reports it (spec: docs/features/small-fixes/spec.md, "Komendy konsoli"): exactly one event with
+ * listener of Sentry reports it (spec: docs/features/sentry/spec.md, "Decyzje", console): exactly one event with
  * the original exception as its cause, the exit code of the command's documentation and the message for the operator
  * in the output. The error is a trigger of the database that fails the write the command makes (rolled back with the
  * test).

@@ -762,9 +762,10 @@ test.describe("categories screen", () => {
   }
 });
 
-// ADMIN-UX-FIXES stage 2 (B2, B3): the form of a product does not lose what the staff member types while a request runs.
-// The answers of the save and of the reads are given by the test (`page.route`), so no product is written; a request the
-// test holds is always answered or aborted at the end, so that it never reaches the API after the test.
+// docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”: the form of a product does not lose what the staff
+// member types while a request runs. The answers of the save and of the reads are given by the test (`page.route`), so
+// no product is written; a request the test holds is always answered or aborted at the end, so that it never reaches
+// the API after the test.
 test.describe("the requests of the product form (stage 2)", () => {
   let productId = "";
   const PRODUCT_URL = () => `**/api/v1/admin/products/${productId}`;

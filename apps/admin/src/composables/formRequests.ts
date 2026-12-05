@@ -1,7 +1,7 @@
 /**
- * What every form of the panel shares about its requests (docs/features/admin-ux-fixes/spec.md, „Etap 2”): the one limit
- * of 10 s, the verdict on the answer of a write, the comparison of two requests and the texts of the messages. The state
- * that goes with them is in `useFormSafety`.
+ * What every form of the panel shares about its requests (docs/features/admin-design/spec.md, „Bezpieczeństwo
+ * formularza”): the one limit of 10 s, the verdict on the answer of a write, the comparison of two requests and the
+ * texts of the messages. The state that goes with them is in `useFormSafety`.
  */
 
 /** A read that locks a form and the message of a save in progress give up after this long. */

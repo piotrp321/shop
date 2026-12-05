@@ -208,13 +208,14 @@ export const CREATED_MESSAGE = "Produkt zapisany. Ustaw cenę, inaczej produkt b
  * Every action is off while a request or an image upload runs, and publishing or withdrawing is off while there are
  * unsaved changes (the API acts on the saved product). Without the permission to manage products the form is read-only.
  *
- * The draft is only changed by the staff member (docs/features/admin-ux-fixes/spec.md, „Etap 2”). A save, a publication and a
- * withdrawal are run by `safety` (`useFormSafety`): from the request to its answer, and while a read replaces the form
- * („Odśwież”, „Odrzuć moje zmiany i pokaż stan z serwera”), the fields and the editors are locked (`locked`; the editors below
- * change nothing) and the actions are off. A 409 of the version shows its message, keeps the draft, the base and the
- * version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself. No answer in
- * 10 s, an error before the answer and a 5xx are an unknown result (`safety.unknown`), never a message that the request
- * failed. The answer of a request for a product the form no longer shows is ignored.
+ * The draft is only changed by the staff member (docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”). A
+ * save, a publication and a withdrawal are run by `safety` (`useFormSafety`): from the request to its answer, and while
+ * a read replaces the form („Odśwież”, „Odrzuć moje zmiany i pokaż stan z serwera”), the fields and the editors are
+ * locked (`locked`; the editors below change nothing) and the actions are off. A 409 of the version shows its message,
+ * keeps the draft, the base and the version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and
+ * reads nothing by itself. No answer in 10 s, an error before the answer and a 5xx are an unknown result
+ * (`safety.unknown`), never a message that the request failed. The answer of a request for a product the form no longer
+ * shows is ignored.
  */
 export function useProductForm(options: ProductFormOptions) {
   const form = ref<ProductFormData>(emptyForm());

@@ -122,7 +122,11 @@ wiadomościami Messengera (D6), limity Sentry w runbooku (P8), rozwiązanie pros
     `ProblemDetailsSubscriber` (jedna funkcja `ExceptionStatus::of` w `Shared\Infrastructure\Http`), bez drugiej listy
     wyjątków w konfiguracji Sentry. Handler błędów PHP SDK (`register_error_handler`) jest wyłączony.
   - Konsola: listener konsoli bundla (nieobsłużony wyjątek komendy); `services.yaml` definiuje go jako zgłaszający, bo
-    przy wyłączonym listenerze błędów bundla sam by nie zgłaszał.
+    przy wyłączonym listenerze błędów bundla sam by nie zgłaszał. Komendy, które łapią błąd (`cart:purge-expired`,
+    `ordering:read-models:rebuild`, `pricing:reconcile-tax`, `app:backfill`), po komunikacie dla operatora rzucają go
+    dalej jako nieobsłużony, z pierwotnym wyjątkiem w `previous` i kodem wyjścia z dokumentacji komendy w `getCode()`:
+    jedno zdarzenie ze śladem stosu i jeden wpis kanału `console` (`ErrorListener`, co najmniej `error`); komenda nie
+    loguje wyjątku sama.
   - Messenger: listener Messengera bundla z `capture_soft_fails: false` (tylko ostatnia próba przed `failed`).
   - Jawne logi aplikacji (P6): handler Monologa Sentry od `error`, z wykluczonymi kanałami `request`, `console`,
     `messenger`, `php`, `deprecation` i `cache` (te kanały powielają wyjątki zgłoszone wyżej albo nie są błędami

@@ -286,7 +286,7 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 
 | Parametr | Walidacja (400 z `violations`) | Znaczenie |
 |---|---|---|
-| `category` | UUID; nieznana kategoria: 404 | kategoria z podkategoriami |
+| `category` | UUID w dowolnej wielkości liter (handler używa postaci kanonicznej, małymi literami, do sprawdzenia, faset i zapytania); nieznana kategoria: 404 | kategoria z podkategoriami |
 | `q` | reguła tekstów (`docs/features/api-input-contract/spec.md`, T1–T4): 2–100 znaków po przycięciu białych znaków i znaków niewidocznych z końców; znak sterujący albo separator linii to „Szukana fraza zawiera niedozwolone znaki.” | fraza (S8), szukana po przycięciu |
 | `option` | powtarzany `<oś>:<wartość>` (podział na pierwszym `:`), do 50 wpisów, do 5 różnych osi; oś 1–30, wartość 1–40 znaków; forma `option[]` jest odrzucana | wartości osi (S2) |
 | `priceMin`, `priceMax` | napis z samych cyfr (do 12), grosze, `priceMin ≤ priceMax` | zakres ceny brutto (S2) |
@@ -346,6 +346,10 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   jest stała między stronami. Kolejność remisów zmienia się raz przy wdrożeniu i raz przy przepięciu aliasu. Klucz `id`
   za parą tego nie zmienia, a kosztuje: Lucene kopiuje wartość każdego klucza dla każdego kandydata (pomiar w raporcie).
 - Okno wyników to 10 000 (`index.max_result_window`): strona zaczynająca się za oknem jest pusta z prawdziwym `total`.
+  `ProductPage` ma `pageCount`, liczbę stron osiągalnych w oknie (`ceil(min(total, okno) / perPage)`, 0 bez wyników);
+  okno zna tylko adapter wyszukiwarki (`maxResultWindow`). Sklep nie liczy stron z `total`: pokazuje „Strona X
+  z `pageCount`”, „Następna” tylko przed stroną `pageCount`, „Poprzednia” ze strony za końcem prowadzi do `pageCount`,
+  a licznik produktów pokazuje `total`. Odpowiedź bez liczbowego `pageCount` daje listing bez paginacji.
   `total` jest dokładny i uwzględnia warunek wariantu. Listing bez frazy liczy go w grupie faset z warunkami strony
   (wyszukiwanie `size: 0`, `track_total_hits: true`; gdy żadna faseta nie ma tych warunków, osobne wyszukiwanie
   `size: 0` bez agregacji), a strona ma `track_total_hits: false`, więc sortowanie pomija segmenty bez lepszych

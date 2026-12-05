@@ -1,7 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// The bar of a demo store (SMALL-FIXES-3, B8): the browser reads `/api/site` after the page is shown, so the bar must
-// not push the header and the content down, and it must not hide the end of the page or the focused element.
+// The bar of a demo store (docs/features/deploy/spec.md, „Sklep: przełączniki”): the browser reads `/api/site` after
+// the page is shown, so the bar must not push the header and the content down, and it must not hide the end of the page
+// or the focused element.
 
 const SIZES = [
   { name: "desktop", viewport: { width: 1440, height: 900 } },

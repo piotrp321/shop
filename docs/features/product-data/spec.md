@@ -180,7 +180,8 @@ wartości. Znak U+000D w opisie jest znakiem niedozwolonym (jak w krótkim opisi
   udanym zapisie daje więc 409 `product-modified`, a nie naruszenie przy SKU.
 - Powtórzenie `POST` po udanym utworzeniu, na które nie przyszła odpowiedź, dostaje naruszenie zajętego SKU (422 przy
   polu albo 409 `sku-taken`), bo kod należy już do produktu z pierwszego żądania; utworzenie nie ma klucza idempotencji
-  (ograniczenie B4 ADMIN-UX-FIXES). Panel mówi o tym przy komunikacie („Panel”, „Nieznany wynik zapisu”).
+  (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”). Panel mówi o tym przy komunikacie („Panel”,
+  „Nieznany wynik zapisu”).
 
 ## Model i persystencja
 
@@ -262,10 +263,10 @@ Nowy wiersz ma puste kody.
 
 ### Nieznany wynik zapisu
 
-Obowiązuje B4 ADMIN-UX-FIXES (`docs/features/admin-ux-fixes/spec.md`): „Sprawdź stan” porównuje ściśle żądanie
-zbudowane ze szkicu z żądaniem zbudowanym z odczytu. API normalizuje nowe pola, więc bez zmiany udany zapis, na który
-nie przyszła odpowiedź, wyglądałby po „Sprawdź stan” jak cudza zmiana („Na serwerze jest inna wersja niż ta, którą
-edytujesz.”). Dlatego:
+Obowiązuje nieznany wynik zapisu panelu (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”): „Sprawdź
+stan” porównuje ściśle żądanie zbudowane ze szkicu z żądaniem zbudowanym z odczytu. API normalizuje nowe pola, więc bez
+zmiany udany zapis, na który nie przyszła odpowiedź, wyglądałby po „Sprawdź stan” jak cudza zmiana („Na serwerze jest
+inna wersja niż ta, którą edytujesz.”). Dlatego:
 
 **Wysyłka bez przycinania.** Żądanie zapisu niesie nowe pola dokładnie tak, jak są w szkicu: panel nie przycina
 brzegów i nie usuwa znaków. Regułę stosuje API w swojej kolejności: T1 na wartości, jak przyszła, dopiero potem
@@ -454,9 +455,9 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
   karty.
 - `docs/features/variants/spec.md`: „Poza zakresem” (SKU i EAN), zdania o marce tylko w nazwie.
 - `docs/features/api-input-contract/spec.md`: tabela pól treści JSON i „Pola tekstowe poza regułą” (`sku`, `ean`).
-- `docs/features/admin-ux-fixes/spec.md`, B4: zdanie o przyciętych spacjach jako braku zgodności (nowe pola produktu
-  są porównywane po normalizacji API) i zdanie o 409 pola unikalnego po nieznanym wyniku utworzenia (dochodzi zajęty
-  SKU, także jako 422 przy polu).
+- `docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza” („Sprawdź stan”, „Nowy obiekt”): zdanie o
+  przyciętych spacjach jako braku zgodności (nowe pola produktu są porównywane po normalizacji API) i zdanie o 409 pola
+  unikalnego po nieznanym wyniku utworzenia (dochodzi zajęty SKU, także jako 422 przy polu).
 - `docs/features/demo-data/spec.md`: pola generatora, rozmiary i `diskPeakGb`.
 - `docs/vision.md`, „Dane demo”: zdanie o zawartości seeda.
 

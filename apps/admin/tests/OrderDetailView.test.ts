@@ -1090,7 +1090,8 @@ describe("OrderDetailView", () => {
     });
   });
 
-  // K3 (docs/features/admin-ux-fixes/spec.md): while a change is sent, the window it was sent from stays open and takes no input.
+  // docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie zapisu”: while a change is sent, the window it was
+  // sent from stays open and takes no input.
   describe("a save in flight", () => {
     interface SaveWindow {
       name: string;
