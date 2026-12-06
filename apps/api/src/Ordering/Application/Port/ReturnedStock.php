@@ -19,8 +19,8 @@ interface ReturnedStock
      * Receives every line or none into the chosen warehouse: a receipt of the staff member per variant, keyed by the
      * order and the variant, with a note naming the order. Any failure of Inventory is thrown as it is.
      *
-     * @param string                           $warehouseId the warehouse of Inventory the goods come back into
-     * @param non-empty-list<ReturnedQuantity> $lines       each variant once, each with a quantity above 0
+     * @param string                 $warehouseId the warehouse of Inventory the goods come back into
+     * @param list<ReturnedQuantity> $lines       each variant once, each with a quantity above 0; empty checks only the warehouse
      *
      * @throws ReturnedWarehouseMissing the warehouse does not exist; nothing is received
      * @throws ReturnedVariantMissing   a variant is no longer in the catalogue; nothing is received

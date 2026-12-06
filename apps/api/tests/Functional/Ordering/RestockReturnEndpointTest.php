@@ -234,6 +234,7 @@ final class RestockReturnEndpointTest extends WebTestCase
         yield 'a warehouse id that is no UUID' => [['warehouseId' => 'GLOWNY', 'lines' => []] + $body, 'warehouseId'];
         yield 'a warehouse id that is no text' => [['warehouseId' => 1, 'lines' => []] + $body, 'warehouseId'];
         yield 'an unknown warehouse' => [['warehouseId' => self::UNKNOWN_WAREHOUSE, 'lines' => [['variantId' => '{variant}', 'quantity' => 1]]] + $body, 'warehouseId'];
+        yield 'an unknown warehouse with nothing to restock' => [['warehouseId' => self::UNKNOWN_WAREHOUSE, 'lines' => []] + $body, 'warehouseId'];
     }
 
     /**

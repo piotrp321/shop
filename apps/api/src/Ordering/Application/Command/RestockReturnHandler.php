@@ -62,19 +62,18 @@ final readonly class RestockReturnHandler
         foreach ($restock->quantities() as $variantId => $quantity) {
             $taken[] = new ReturnedQuantity(VariantId::fromString($variantId), $quantity);
         }
-        if ([] !== $taken) {
-            try {
-                $this->stock->receive($order->id(), $order->number(), $command->warehouseId, $taken, $staff);
-            } catch (ReturnedVariantMissing $missing) {
-                // Nothing was received; the refusal names the lines for the staff member to set to 0.
-                $names = [];
-                foreach ($order->lines() as $line) {
-                    if (\in_array($line->variantId()->toString(), $missing->variantIds, true)) {
-                        $names[] = '' === $line->variantLabel() ? $line->productName() : \sprintf('%s (%s)', $line->productName(), $line->variantLabel());
-                    }
+        // Also with nothing to take, so an unknown warehouse is refused like with lines to receive (Z1).
+        try {
+            $this->stock->receive($order->id(), $order->number(), $command->warehouseId, $taken, $staff);
+        } catch (ReturnedVariantMissing $missing) {
+            // Nothing was received; the refusal names the lines for the staff member to set to 0.
+            $names = [];
+            foreach ($order->lines() as $line) {
+                if (\in_array($line->variantId()->toString(), $missing->variantIds, true)) {
+                    $names[] = '' === $line->variantLabel() ? $line->productName() : \sprintf('%s (%s)', $line->productName(), $line->variantLabel());
                 }
-                throw new ReturnedVariantMissing($missing->variantIds, $names);
             }
+            throw new ReturnedVariantMissing($missing->variantIds, $names);
         }
         $this->orders->save($order);
 
