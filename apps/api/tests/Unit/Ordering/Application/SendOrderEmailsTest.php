@@ -222,7 +222,7 @@ final class SendOrderEmailsTest extends TestCase
     }
 
     /**
-     * An order whose personal data the retention removed (docs/features/privacy/spec.md, P5) has no address to write to:
+     * An order whose personal data the retention removed (docs/features/privacy/spec.md, P4) has no address to write to:
      * a later event of it (e.g. staff ship it after 30 days) sends nothing and claims nothing, and the message ends.
      */
     #[DataProvider('kinds')]

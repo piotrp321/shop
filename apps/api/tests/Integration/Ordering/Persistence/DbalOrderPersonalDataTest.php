@@ -14,7 +14,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * The batch of the retention of personal data (docs/features/privacy/spec.md, P1–P4) on shop_test, rolled back after
- * each test: only real orders placed before the boundary lose their contact and address, with the copy of the customer
+ * each test: only real orders placed before the boundary lose their contact, their address and the fingerprint of the request
+ * (a hash of both), with the copy of the customer
  * of the panel whose newest order they are; the rest of the order stays and its version goes up. The plan, on a
  * temporary table of 100 000 old demo orders, reads the partial index and never the whole table.
  */
@@ -47,9 +48,10 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertSame(['', '', '', '', '', ''], $this->personal($old));
         $after = $this->connection->fetchAssociative('SELECT * FROM ordering_order WHERE id = ?', [$old]);
         self::assertIsArray($after);
-        $kept = static fn (array $row): array => array_diff_key($row, array_flip(['email', 'full_name', 'phone', 'street', 'postal_code', 'city', 'version']));
+        $kept = static fn (array $row): array => array_diff_key($row, array_flip(['email', 'full_name', 'phone', 'street', 'postal_code', 'city', 'request_fingerprint', 'version']));
         self::assertSame($kept($before), $kept($after), 'the number, the status, the amounts, the delivery and the moments stay');
         self::assertSame((int) $before['version'] + 1, (int) $after['version']);
+        self::assertSame(str_repeat('0', 64), $after['request_fingerprint'], 'the hash of the contact and the address goes too');
         self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT count(*) FROM ordering_order_line WHERE order_id = ?', [$old]), 'the lines stay');
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa'], $this->personal($demo), 'a demo order keeps them');
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa'], $this->personal($atTheBoundary), 'placed at the boundary: not older');

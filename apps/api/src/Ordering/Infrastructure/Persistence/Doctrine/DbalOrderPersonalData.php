@@ -13,10 +13,11 @@ use Doctrine\DBAL\ParameterType;
  * Anonymizes a batch of real orders in one statement (an explicit exception from the persistence through records,
  * apps/api/CLAUDE.md, like the purge of carts): the candidates come from the partial index ordering_order_retention_idx
  * (the real orders that still have personal data), oldest first, locked FOR UPDATE SKIP LOCKED, so an order a staff
- * command holds waits for the next run instead of blocking it. Each order gets ANONYMIZED in every personal field and
- * its version raised, so a command that read it before (OrderRecord with #[ORM\Version]) ends in a version conflict
- * instead of writing the data back. The condition repeats the predicate of the index as a literal (Contact::ANONYMIZED
- * is the empty text): the planner uses a partial index only when it can prove the query implies its predicate.
+ * command holds waits for the next run instead of blocking it. Each order gets ANONYMIZED in every personal field,
+ * ANONYMIZED_FINGERPRINT as the fingerprint of its request and its version raised, so a command that read it before
+ * (OrderRecord with #[ORM\Version]) ends in a version conflict instead of writing the data back. The condition repeats
+ * the predicate of the index as a literal (Contact::ANONYMIZED is the empty text): the planner uses a partial index only
+ * when it can prove the query implies its predicate.
  *
  * The customer of the panel holds a copy of the contact of its newest order (DbalCustomerSummaries): its copy goes
  * with that order only. The condition on last_order_id is checked again on the newest version of the row, so a newer
@@ -24,6 +25,13 @@ use Doctrine\DBAL\ParameterType;
  */
 final readonly class DbalOrderPersonalData implements OrderPersonalData
 {
+    /**
+     * The fingerprint of the request of an anonymized order: the real one is a SHA-256 of the contact and the address
+     * (RequestFingerprint), which would let anyone who knows them confirm the order. A repeat of the placement with
+     * its key gets the conflict of a key with other content, without the order.
+     */
+    public const string ANONYMIZED_FINGERPRINT = '0000000000000000000000000000000000000000000000000000000000000000';
+
     public function __construct(private Connection $connection)
     {
     }
@@ -44,7 +52,7 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
                 ), orders AS (
                     UPDATE ordering_order o
                     SET email = :anonymized, full_name = :anonymized, phone = :anonymized, street = :anonymized,
-                        postal_code = :anonymized, city = :anonymized, version = o.version + 1
+                        postal_code = :anonymized, city = :anonymized, request_fingerprint = :fingerprint, version = o.version + 1
                     FROM batch WHERE o.id = batch.id
                     RETURNING o.id, o.customer_id
                 ), customers AS (
@@ -57,6 +65,7 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
                 SQL,
             [
                 'anonymized' => Contact::ANONYMIZED,
+                'fingerprint' => self::ANONYMIZED_FINGERPRINT,
                 'placedBefore' => $placedBefore->format('Y-m-d H:i:s.uP'),
                 'limit' => $limit,
             ],
