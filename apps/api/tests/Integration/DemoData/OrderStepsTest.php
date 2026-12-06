@@ -8,6 +8,7 @@ use App\DemoData\Accounts\PersonDictionaries;
 use App\DemoData\Catalog\Dictionaries;
 use App\DemoData\Identity\DemoUuid;
 use App\DemoData\Orders\OrderGenerator;
+use App\DemoData\Orders\StockLoader;
 use App\DemoData\Profile\DemoProfile;
 use App\DemoData\Profile\RunContext;
 use App\Inventory\Domain\Reservation\ReservationKey;
@@ -112,7 +113,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());
@@ -282,6 +283,18 @@ final class OrderStepsTest extends KernelTestCase
             "SELECT count(*) FROM inventory_stock_item s JOIN inventory_stock_movement o ON o.variant_id = s.variant_id AND o.type = 'receipt'
              WHERE o.physical_delta <> s.physical + coalesce((SELECT -sum(m.physical_delta) FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'commit'), 0)",
         )));
+        // All the stock is in the main warehouse (docs/features/warehouses/spec.md, S1): its row holds the physical
+        // stock of a variant with units, receipts and commits name it, reservations and releases name no warehouse.
+        self::assertSame(0, $this->int($connection->fetchOne(
+            'SELECT count(*) FROM inventory_stock_item s WHERE s.physical <> coalesce((SELECT sum(w.physical) FROM inventory_warehouse_stock w WHERE w.variant_id = s.variant_id), 0)',
+        )));
+        self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_warehouse_stock WHERE warehouse_id <> ? OR physical = 0', [StockLoader::MAIN_WAREHOUSE])));
+        self::assertGreaterThan(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_warehouse_stock')));
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM inventory_stock_movement WHERE warehouse_id IS DISTINCT FROM CASE WHEN type IN ('receipt', 'commit') THEN CAST(? AS uuid) END",
+            [StockLoader::MAIN_WAREHOUSE],
+        )));
+        self::assertSame(StockLoader::MAIN_WAREHOUSE, $this->text($connection->fetchOne("SELECT id FROM inventory_warehouse WHERE code = 'GLOWNY'")), 'the constant of DemoData is the main warehouse of Inventory');
     }
 
     public function testAnOrderPlacedAtTheStartOfTheWindowLeavesNoMovementBeforeTheOpeningBalance(): void
