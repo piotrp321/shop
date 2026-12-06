@@ -9,7 +9,7 @@ use App\Cart\Domain\GuestCartMerged;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Command\ReservationNotFound;
-use App\Inventory\Application\Command\ReservationStateConflict;
+use App\Inventory\Domain\Reservation\ReservationStateConflict;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Port\CartLineToOrder;
 use App\Ordering\Application\Port\CatalogVariant;
