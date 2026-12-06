@@ -124,29 +124,29 @@ final class ReconcileWarehouseStockStepTest extends KernelTestCase
     }
 
     /**
-     * @return list<array{string, int}>
+     * @return list<list<mixed>> the warehouse id and the units, by priority and code
      */
     private function warehouses(string $variantId): array
     {
         return array_map(
-            static fn (array $row): array => [(string) $row['warehouse_id'], (int) $row['physical']],
+            static fn (array $row): array => [$row['warehouse_id'], $row['physical']],
             $this->connection->fetchAllAssociative('SELECT s.warehouse_id, s.physical FROM inventory_warehouse_stock s JOIN inventory_warehouse w ON w.id = s.warehouse_id WHERE s.variant_id = ? ORDER BY w.priority, w.code', [$variantId]),
         );
     }
 
     /**
-     * @return array{int, int, int}
+     * @return list<mixed> physical, reserved and version
      */
     private function sums(string $variantId): array
     {
         $row = $this->connection->fetchAssociative('SELECT physical, reserved, version FROM inventory_stock_item WHERE variant_id = ?', [$variantId]);
         self::assertIsArray($row);
 
-        return [(int) $row['physical'], (int) $row['reserved'], (int) $row['version']];
+        return [$row['physical'], $row['reserved'], $row['version']];
     }
 
-    private function reconcileMovements(string $variantId): int
+    private function reconcileMovements(string $variantId): mixed
     {
-        return (int) $this->connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE variant_id = ? AND reason = 'migration_reconcile'", [$variantId]);
+        return $this->connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE variant_id = ? AND reason = 'migration_reconcile'", [$variantId]);
     }
 }
