@@ -245,7 +245,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   (`:67,255,309,317`; `worker-commands` zapisuje w bazie, więc odtworzenie musi go zatrzymać), listy podów w teście dymnym
   (`smoke.sh:773,783`) i faza nieudanej migracji (`smoke.sh:953-963`: stary pod obu workerów obsługuje, nowy nie jest
   gotowy), DSN Sentry api (`tests/test_sentry.py`), rejestr workloadów `WorkloadNotReady` (z `shop.deployment`, bez zmian
-  w regule), lista workloadów wdrażanych hypercare (`docs/features/oncall/spec.md`, K1–K3).
+  w regule), lista workloadów wdrażanych planowanego hypercare (`docs/features/oncall/spec.md`, K1–K3).
 - Kolejność w `worker-commands` daje pierwszeństwo webhookom symulatora (D2). `worker` relayuje outbox przed `events`.
 - Obie listy razem obsługują te same transporty co dziś, więc wymiana wersji jest bezpieczna: przez chwilę stary
   `worker` (wszystkie transporty) i nowy `worker-commands` biorą wiadomości z tych samych tabel; transport Doctrine
@@ -256,8 +256,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Oba workery (compose i chart) mają `--time-limit=86400 --memory-limit=192M`. 192 MB to 75% `memory_limit` PHP
   (256M), poniżej limitu kontenera każdego profilu. Worker sprawdza limity po każdej wiadomości i kończy się kodem 0
   (E3); compose (`restart: unless-stopped`) i Kubernetes uruchamiają go od nowa.
-- Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, a hypercare
-  `/oncall` (`docs/features/oncall/spec.md`, K2) rekomenduje rollback przy 3 restartach nowej wersji w workloadzie w oknie
+- Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, a planowany
+  hypercare `/oncall` (`docs/features/oncall/spec.md`, K2) ma rekomendować rollback przy 3 restartach nowej wersji w workloadzie w oknie
   do 24 h. Doba daje najwyżej jeden planowy restart w tym oknie.
 - Sygnał zakończenia (SIGTERM przy wymianie poda) kończy worker po bieżącej wiadomości, jak dziś.
 
@@ -530,7 +530,7 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
 - `docs/vision.md` („Alerty”), `docs/adr/backups-observability.md` (lista reguł; lista skalowanych do zera przy
   odtworzeniu), `docs/features/deploy-ops/spec.md` (alerty, Deploymenty odtworzenia), `docs/features/deploy/spec.md`
   (worker, fale, oczekiwanie na rollout, nieudana migracja), `docs/features/admin-features/spec.md` (transport `jobs`
-  w workerze, `backfill` po rolloucie), `docs/features/oncall/spec.md` (workloady wdrażane) (W1, W9).
+  w workerze, `backfill` po rolloucie), `docs/features/oncall/spec.md` (workloady wdrażane, planowany) (W1, W9).
 - `docs/features/payment/spec.md` („Ryzyka i ograniczenia”: kolejność transportów, `ExpireUnpaidOrder` w `failed`,
   porzucone `pending`) (W1, W5, W6), `docs/features/demo-data/spec.md` („`new` wygasa tylko przez wiadomość”) (W5),
   `docs/features/product-page/spec.md` (ponowienia `events`) i `docs/features/pricing/spec.md` (konsumenci zdarzenia ceny
@@ -619,8 +619,8 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
   przerwanej próbie, a runbook odtworzenia każe sprawdzić `suspend`.
 - **Zawieszony worker** (pętla w handlerze, zawieszone połączenie) widać dopiero po 10 minutach wieku kolejki i nikt go
   nie restartuje automatycznie (liveness: OPS-GUARDS).
-- **Restarty z `--memory-limit`** liczą się w K2 `/oncall`; wyciek, który restartuje worker częściej niż co kilka godzin,
-  da rekomendację rollbacku, co przy wycieku jest właściwym sygnałem.
+- **Restarty z `--memory-limit`** będą się liczyć w K2 planowanego `/oncall`; wyciek, który restartuje worker częściej
+  niż co kilka godzin, da wtedy rekomendację rollbacku, co przy wycieku jest właściwym sygnałem.
 - **Czas testu dymnego** rośnie o fazę awarii (zatrzymanie i powrót RabbitMQ, Joby z CronJobów, kilka minut);
   `worker` po powrocie brokera może czekać na backoff restartów, więc faza usuwa jego pod.
 - **Wydajność transportów Doctrine przy docelowej skali** dalej niepotwierdzona testami obciążeniowymi (bez zmian).
