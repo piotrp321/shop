@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Ordering\Mail;
 
 use App\Ordering\Application\OrderConfirmationText;
+use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\View\OrderLineView;
 use App\Ordering\Application\View\OrderTotalsView;
 use App\Ordering\Application\View\OrderView;
@@ -50,7 +51,7 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
         self::assertSame(self::FROM, $messages[0]['from']);
         self::assertSame([$this->inbox->recipient], $messages[0]['to']);
         // Mailpit adds a trailing newline to the text it returns.
-        self::assertSame(trim((new OrderConfirmationText())->body($view)), trim(str_replace("\r\n", "\n", $messages[0]['text'])));
+        self::assertSame(trim((new OrderConfirmationText())->body($view)."\nStatus zamówienia, numer przesyłki i historia: http://localhost:3000/zamowienie/0192f0c4-7c1a-7c4e-9a6e-0000000000aa#dGhpcy1pcy1hLXRva2VuLW9mLXRoZS1ndWVzdC0xMjM"), trim(str_replace("\r\n", "\n", $messages[0]['text'])), 'the text ends with the link to the order status');
     }
 
     public function testAnUnreachableSmtpServerIsAnExceptionOfTheTransport(): void
@@ -80,7 +81,7 @@ final class SymfonyOrderConfirmationMailerTest extends KernelTestCase
     {
         self::assertInstanceOf(MailerInterface::class, $mailer);
 
-        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), self::FROM);
+        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
     }
 
     private function view(): OrderView

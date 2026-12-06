@@ -327,6 +327,10 @@ services:
             $client: '@app.search.client'
             $alias: '%app.search.alias%'
 
+    App\Ordering\Application\OrderStatusLink:
+        arguments:
+            $storeUrl: '%env(STORE_URL)%'
+
     App\Catalog\Application\Sitemap\SitemapGenerator:
         arguments:
             $storeUrl: '%env(STORE_URL)%'
