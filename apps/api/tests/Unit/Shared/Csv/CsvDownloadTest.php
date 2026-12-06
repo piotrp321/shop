@@ -23,9 +23,9 @@ final class CsvDownloadTest extends TestCase
                 : new CsvPage([['C', 'Kurtka']], 1, null);
         });
 
-        self::assertSame([[null, 100]], $asked->getArrayCopy(), 'The first page is read before the response starts.');
+        self::assertSame([[null, 100], ['p2', 100]], $asked->getArrayCopy(), 'Every page is read before the response starts.');
         self::assertSame("\xEF\xBB\xBFsku;nazwa\r\nA;Namiot\r\nB;'=x\r\nC;Kurtka\r\n", self::body($response));
-        self::assertSame([[null, 100], ['p2', 100]], $asked->getArrayCopy());
+        self::assertSame('41', $response->headers->get('Content-Length'));
         self::assertSame('text/csv; charset=utf-8', $response->headers->get('Content-Type'));
         self::assertSame('attachment; filename=ceny_2026.csv; filename*=utf-8\'\'ceny%202026.csv', $response->headers->get('Content-Disposition'));
     }
@@ -45,6 +45,15 @@ final class CsvDownloadTest extends TestCase
         self::assertSame([100, 100, 50], $asked);
         self::assertCount(251, $lines);
         self::assertSame('249', $lines[250]);
+    }
+
+    public function testAFailureOfALaterPageIsAnErrorOfTheRequestNotACutFile(): void
+    {
+        $this->expectExceptionObject(new \RuntimeException('page 2'));
+
+        CsvDownload::of('x.csv', ['n'], static fn (?string $after, int $max): CsvPage => null === $after
+            ? new CsvPage([['1']], 1, 'p2')
+            : throw new \RuntimeException('page 2'));
     }
 
     private static function body(StreamedResponse $response): string
