@@ -25,6 +25,9 @@ final class CsvFormatTest extends TestCase
         yield 'full-width plus' => ['＋1'];
         yield 'full-width minus' => ['－1'];
         yield 'full-width at' => ['＠x'];
+        // The text already has the apostrophe of a guard: it gets one more, or the reader would take its own off.
+        yield 'apostrophe before a formula start' => ["'=PROMO"];
+        yield 'apostrophes before a formula start' => ["''-1"];
     }
 
     #[DataProvider('formulaStarts')]

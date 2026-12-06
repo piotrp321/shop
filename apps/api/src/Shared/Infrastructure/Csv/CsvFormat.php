@@ -11,7 +11,8 @@ namespace App\Shared\Infrastructure\Csv;
  *
  * A text cell that a spreadsheet would take for a formula (it starts with `=`, `+`, `-`, `@`, a tab or a carriage
  * return, also in their full-width forms) is written with an apostrophe before it (OWASP "CSV Injection"), and the
- * reader of an import takes that apostrophe off again, so an exported file comes back unchanged. Integers are written as
+ * reader of an import takes that apostrophe off again, so an exported file comes back unchanged. A text that already
+ * has apostrophes before such a start gets one more, so the reader takes off only the one of the guard. Integers are written as
  * they are: a number is never a formula.
  */
 final class CsvFormat
@@ -23,7 +24,8 @@ final class CsvFormat
     public const string ESCAPE = '';
 
     private const string APOSTROPHE = "'";
-    private const string FORMULA_START = '/^[=+\-@\t\r＝＋－＠]/u';
+    /** A formula start, after any apostrophes: the texts the guard puts an apostrophe before. */
+    private const string GUARDED = "/^'*[=+\\-@\t\r＝＋－＠]/u";
 
     /**
      * @param resource              $handle
@@ -42,7 +44,7 @@ final class CsvFormat
      */
     public static function unguard(string $cell): string
     {
-        if (str_starts_with($cell, self::APOSTROPHE) && 1 === preg_match(self::FORMULA_START, substr($cell, 1))) {
+        if (str_starts_with($cell, self::APOSTROPHE) && 1 === preg_match(self::GUARDED, substr($cell, 1))) {
             return substr($cell, 1);
         }
 
@@ -54,7 +56,7 @@ final class CsvFormat
         if (null === $cell) {
             return '';
         }
-        if (\is_string($cell) && 1 === preg_match(self::FORMULA_START, $cell)) {
+        if (\is_string($cell) && 1 === preg_match(self::GUARDED, $cell)) {
             return self::APOSTROPHE.$cell;
         }
 
