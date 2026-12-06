@@ -125,7 +125,7 @@ final class StockItemReceiptAndCorrectionTest extends TestCase
             $item->receive(TestWarehouses::main(), 100_000, ReceiptKey::fromString('k'), StockNote::none(), $this->staff());
             self::fail('Expected PhysicalStockLimitExceeded.');
         } catch (PhysicalStockLimitExceeded $exceeded) {
-            self::assertSame('Stan fizyczny nie może przekroczyć 1 000 000 szt.', $exceeded->getMessage());
+            self::assertSame('Stan fizyczny we wszystkich magazynach nie może przekroczyć 1 000 000 szt.', $exceeded->getMessage());
         }
 
         $this->assertUnchanged($item, 900_001, 5, 6);
@@ -194,7 +194,7 @@ final class StockItemReceiptAndCorrectionTest extends TestCase
             $item->correct(TestWarehouses::main(), 3, CorrectionReason::Loss, StockNote::none(), $this->staff());
             self::fail('Expected CorrectionBelowReserved.');
         } catch (CorrectionBelowReserved $conflict) {
-            self::assertSame('Stan fizyczny nie może być niższy niż zarezerwowany (4 szt.).', $conflict->getMessage());
+            self::assertSame('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (4 szt.).', $conflict->getMessage());
         }
 
         $this->assertUnchanged($item, 10, 4, 3);

@@ -381,7 +381,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
         $this->receive($variantId, ['quantity' => 2, 'note' => null]);
 
         $problem = $this->assertProblem(422);
-        self::assertSame('Stan fizyczny nie może przekroczyć 1 000 000 szt.', $problem['detail']);
+        self::assertSame('Stan fizyczny we wszystkich magazynach nie może przekroczyć 1 000 000 szt.', $problem['detail']);
         self::assertSame(['physical' => 999_999, 'reserved' => 0, 'version' => 3], $this->storedStock($variantId));
     }
 

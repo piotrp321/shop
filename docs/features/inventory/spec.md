@@ -64,7 +64,7 @@ Niezmiennik: `0 ≤ reserved ≤ physical ≤ 1 000 000`.
 | Metoda | Działanie | Błędy |
 |---|---|---|
 | `receive(quantity, receiptKey, note, origin)` | `physical += quantity`, quantity 1–100 000 | quantity poza zakresem: `InvalidStockQuantity` (422); wynik ponad 1 000 000: `PhysicalStockLimitExceeded` (422) |
-| `correct(counted, reason, note, origin): bool` | `physical = counted`, counted 0–1 000 000 | poniżej `reserved`: `CorrectionBelowReserved` (409, komunikat „Stan fizyczny nie może być niższy niż zarezerwowany (N szt.).”); poza zakresem: 422 |
+| `correct(counted, reason, note, origin): bool` | `physical = counted`, counted 0–1 000 000 | poniżej `reserved`: `CorrectionBelowReserved` (409, komunikat „Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (N szt.).”); poza zakresem: 422 |
 | `reserve(quantity, reservationKey)` | `reserved += quantity` | `available < quantity`: niedobór (zbierany przez handler do `InsufficientStock`) |
 | `release(quantity, reservationKey)` | `reserved −= quantity` | |
 | `commit(quantity, reservationKey)` | `physical −= quantity`, `reserved −= quantity` | |

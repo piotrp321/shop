@@ -202,7 +202,7 @@ final class CorrectStockHandlerTest extends TestCase
             $this->correct(self::A, 5, 2, 'loss', null);
             self::fail('Expected CorrectionBelowReserved.');
         } catch (CorrectionBelowReserved $conflict) {
-            self::assertSame('Stan fizyczny nie może być niższy niż zarezerwowany (6 szt.).', $conflict->getMessage());
+            self::assertSame('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (6 szt.).', $conflict->getMessage());
         }
 
         self::assertSame([10, 6, 2], $this->state(self::A));

@@ -176,7 +176,7 @@ final class CorrectStockEndpointTest extends WebTestCase
         $this->correct($variantId, ['physical' => 5, 'version' => 2, 'reason' => 'loss', 'note' => null]);
 
         $problem = $this->assertProblem(409);
-        self::assertSame('Stan fizyczny nie może być niższy niż zarezerwowany (6 szt.).', $problem['detail']);
+        self::assertSame('Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (6 szt.).', $problem['detail']);
         self::assertSame(['physical' => 10, 'reserved' => 6, 'version' => 2], $this->storedStock($variantId));
         self::assertSame([], $this->movements($variantId));
     }

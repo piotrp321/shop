@@ -10,8 +10,8 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Body of PUT /api/v1/admin/warehouses/{id}. Strict types; every key is required (RequiredKeysBody), and the code is
- * no key of it, so sending one is a 400 like any unknown key.
+ * Body of PUT /api/v1/admin/warehouses/{id}. Strict types; every key is required (RequiredKeysBody). The code is
+ * no key of it, so like any unknown key of a body of the panel one sent is ignored (M4).
  */
 #[OA\Schema(description: 'The name and the priority of a warehouse, based on the version seen.', required: ['name', 'priority', 'version'])]
 final readonly class ChangeWarehouseRequest
