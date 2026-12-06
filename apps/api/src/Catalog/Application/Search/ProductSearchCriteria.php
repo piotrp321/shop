@@ -6,7 +6,7 @@ namespace App\Catalog\Application\Search;
 
 /**
  * What a product search asks for. The variant conditions (options, price range, availability) all hold for one and the
- * same variant of a product.
+ * same variant of a product; the brands and the parameters are conditions on the product (spec search, S12).
  */
 final readonly class ProductSearchCriteria
 {
@@ -20,6 +20,8 @@ final readonly class ProductSearchCriteria
      * @param int|null                        $priceMax         gross, in grosze
      * @param bool                            $availableOnly    only products with a variant that can be bought now
      * @param list<string>                    $facetCategoryIds the categories to count in the category facet, in the order wanted
+     * @param list<string>                    $brands           any of these brands, exactly
+     * @param array<int|string, list<string>> $parameters       wanted values per parameter name: any of the values of a name, and every name
      *
      * @throws \InvalidArgumentException when a number is out of range, the price range is inverted or the relevance sort has no phrase
      */
@@ -34,6 +36,8 @@ final readonly class ProductSearchCriteria
         public bool $availableOnly = false,
         private ?ProductSort $sort = null,
         public array $facetCategoryIds = [],
+        public array $brands = [],
+        public array $parameters = [],
     ) {
         if ($page < 1 || $perPage < 1) {
             throw new \InvalidArgumentException('The page and the page size must be at least 1.');

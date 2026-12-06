@@ -56,7 +56,7 @@ nelmio_api_doc:
                                 that value meeting the other variant conditions (other axes, price, availability). For an axis
                                 without a selection it is the `total` the search would return after adding that value; for an
                                 axis with a selection it is the result of selecting only that value of the axis.
-                            required: [categories, options, price, availableCount]
+                            required: [categories, options, price, availableCount, brands, parameters]
                             properties:
                                 categories:
                                     type: array
@@ -84,6 +84,26 @@ nelmio_api_doc:
                                     type: integer
                                     description: The `total` the search would return with `available=true` added.
                                     example: 18
+                                brands:
+                                    type: array
+                                    description: >-
+                                        The brands of the products found, most products first, then by value (at most 30; the
+                                        selected brands are always listed, beyond that limit, with a count of 0 when nothing
+                                        matches). Without a selected brand the count is the `total` after adding the brand; with a
+                                        selection, the result of selecting only that brand. Products without a brand are not
+                                        counted.
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
+                                parameters:
+                                    type: array
+                                    description: >-
+                                        The product parameters of the products found, counted like the variant axes but per
+                                        product: most products first (at most 10 names; the selected names are always listed,
+                                        beyond that limit), each with at most 30 values (the selected values are always listed,
+                                        with a count of 0 when nothing matches). A name containing `:` is not listed, as the
+                                        `parameter` filter could not name it.
+                                    items:
+                                        $ref: '#/components/schemas/ParameterFacet'
                         CategoryFacet:
                             type: object
                             required: [id, name, slug, path, count]
@@ -112,6 +132,20 @@ nelmio_api_doc:
                                 axis:
                                     type: string
                                     example: Kolor
+                                values:
+                                    type: array
+                                    description: >-
+                                        Most products first, then by value (at most 30; the selected values are always listed,
+                                        beyond that limit).
+                                    items:
+                                        $ref: '#/components/schemas/OptionValue'
+                        ParameterFacet:
+                            type: object
+                            required: [name, values]
+                            properties:
+                                name:
+                                    type: string
+                                    example: Materiał
                                 values:
                                     type: array
                                     description: >-

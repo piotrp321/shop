@@ -52,6 +52,9 @@ final readonly class ProductDocumentBuilder
             $snapshot->status,
             $snapshot->updatedAt,
             $snapshot->productVersion,
+            $snapshot->brand,
+            $snapshot->parameters,
+            $snapshot->firstPublishedAt,
         );
     }
 }

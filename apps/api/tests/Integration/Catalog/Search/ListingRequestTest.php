@@ -10,6 +10,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductSearch;
+use App\Catalog\Infrastructure\Search\ProductSearchQuery;
 use Elastic\Elasticsearch\Response\Elasticsearch;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -42,8 +43,8 @@ final class ListingRequestTest extends TestCase
 
         self::assertSame(['POST /'.$this->alias().'-published/_msearch'], $http->paths());
         [$searches] = $http->multiSearches();
-        [$page, $facets, $lowest, $highest] = $searches;
-        self::assertCount(4, $searches);
+        [$page, $facets, $lowest, $highest, $brands, $parameters] = $searches;
+        self::assertCount(6, $searches);
         self::assertSame(4, $page['size']);
         self::assertArrayNotHasKey('aggs', $page);
         self::assertArrayNotHasKey('post_filter', $page);
@@ -53,6 +54,9 @@ final class ListingRequestTest extends TestCase
         // The price range without options: the lowest "from" price and the highest price of a buyable product.
         self::assertSame([1, [['from_gross' => 'asc']]], [$lowest['size'], $lowest['sort']]);
         self::assertSame([1, [['max_gross' => 'desc']]], [$highest['size'], $highest['sort']]);
+        // The brands and the parameters: one terms aggregation each, in a search of its own (S12).
+        self::assertSame([0, ['field' => 'brand', 'size' => ProductSearchQuery::TERMS_SIZE]], [$brands['size'], \array_slice(self::map(self::map(self::map($brands['aggs'])['values'])['terms']), 0, 2)]);
+        self::assertSame([0, ['field' => 'parameters', 'size' => ProductSearchQuery::TERMS_SIZE]], [$parameters['size'], \array_slice(self::map(self::map(self::map($parameters['aggs'])['values'])['terms']), 0, 2)]);
     }
 
     public function testTheFacetsOfASelectedAxisAloneAreTheSearchOfTheListingWithoutOptions(): void

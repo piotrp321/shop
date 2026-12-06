@@ -42,7 +42,7 @@ W zakresie:
 Poza etapem 1:
 
 - import i eksport CSV produktów, cen i stanów: #772;
-- marka i parametry w wyszukiwarce: filtr marki, fasety parametrów: SEARCH-COMPLETENESS (#1213);
+- marka i parametry w wyszukiwarce (filtr marki, fasety parametrów): `docs/features/search/spec.md`, S1 i S12;
 - dane producenta i osoby odpowiedzialnej (GPSR), waga i gabaryt jako pola: poza celem demo (`docs/vision.md`,
   „Poza zakresem”); waga zostaje parametrem tekstowym;
 - wyszukiwanie po SKU i EAN w panelu, kody na listach cen i stanów, na pozycjach zamówienia i w e-mailach;
@@ -409,9 +409,8 @@ Decyzje etapu, które wpływają na planowane 10 mln produktów (`docs/features/
    PostgreSQL (nowe kolumny `catalog_product`), więc wpływu etapu na czas i pamięć reindeksacji 10 mln nie mierzono
    (pomiar shardów, #928, nie zależy od etapu).
 7. **Decyzje odwracalne tylko przez ponowne generowanie.** Marka jako tekst (D2) i parametry bez słownika (D4):
-   późniejszy filtr marki wymaga zmiany dokumentów i pełnej reindeksacji, a słownik marek albo atrybutów także
-   przepisania danych demo. Jeśli filtr marki albo fasety parametrów mają wejść przed `generate PROFILE=server`,
-   trzeba to rozstrzygnąć teraz.
+   filtr marki i fasety parametrów (`docs/features/search/spec.md`, S12) wymagają zmiany dokumentów i pełnej
+   reindeksacji, a słownik marek albo atrybutów wymagałby także przepisania danych demo.
 
 Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy do DEMO-SCALE.
 

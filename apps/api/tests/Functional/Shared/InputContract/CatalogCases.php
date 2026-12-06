@@ -19,6 +19,8 @@ final class CatalogCases
     private const string SEARCH_STATUS = 'GET /api/v1/admin/products/{id}/search-status';
     private const string BAD_PRICE = 'Cena musi być liczbą całkowitą groszy, 0 albo więcej.';
     private const string BAD_OPTION_LENGTH = 'Oś opcji ma od 1 do 30 znaków, a wartość od 1 do 40.';
+    private const string BAD_PARAMETER_LENGTH = 'Nazwa parametru ma od 1 do 60 znaków, a wartość od 1 do 200.';
+    private const string BAD_BRAND_LENGTH = 'Marka ma od 1 do 60 znaków.';
 
     /**
      * @return iterable<InputCase>
@@ -70,6 +72,8 @@ final class CatalogCases
         }
         yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'sort', 'relevance without q', 'sort=relevance&q=namiot', 'sort=relevance', [['sort', 'To sortowanie wymaga szukanej frazy.']]);
         yield from self::options();
+        yield from self::parameters();
+        yield from self::brands();
         $pages = [
             'page=abc' => ValidatorRows::TYPE,
             'page=1.5' => ValidatorRows::TYPE,
@@ -97,13 +101,13 @@ final class CatalogCases
             'axis over 30 characters' => ['option='.str_repeat('a', 30).'%3Ax', 'option='.str_repeat('a', 31).'%3Ax', self::BAD_OPTION_LENGTH],
             'value over 40 characters' => ['option=Kolor%3A'.str_repeat('a', 40), 'option=Kolor%3A'.str_repeat('a', 41), self::BAD_OPTION_LENGTH],
             '51 options' => [
-                self::optionEntries(50, static fn (int $i): string => 'Kolor%3A'.$i),
-                self::optionEntries(51, static fn (int $i): string => 'Kolor%3A'.$i),
+                self::entries('option', 50, static fn (int $i): string => 'Kolor%3A'.$i),
+                self::entries('option', 51, static fn (int $i): string => 'Kolor%3A'.$i),
                 'Można podać najwyżej 50 opcji.',
             ],
             'options of 6 axes' => [
-                self::optionEntries(5, static fn (int $i): string => 'Os'.$i.'%3Ax'),
-                self::optionEntries(6, static fn (int $i): string => 'Os'.$i.'%3Ax'),
+                self::entries('option', 5, static fn (int $i): string => 'Os'.$i.'%3Ax'),
+                self::entries('option', 6, static fn (int $i): string => 'Os'.$i.'%3Ax'),
                 'Można podać opcje najwyżej 5 różnych osi.',
             ],
         ];
@@ -113,13 +117,65 @@ final class CatalogCases
     }
 
     /**
-     * `$count` repeated `option` keys, the value of the i-th (from 1) given by `$entry`.
+     * The repeated `parameter` key of the list of products: each invalid value has a valid one at the same limit.
+     *
+     * @return iterable<InputCase>
+     */
+    private static function parameters(): iterable
+    {
+        $cases = [
+            'parameter[]=x' => ['parameter=Materia%C5%82%3Ask%C3%B3ra', 'parameter%5B%5D=Materia%C5%82%3Ask%C3%B3ra', 'Podaj parametry jako powtórzony klucz parameter, nie parameter[].'],
+            'without a colon' => ['parameter=Materia%C5%82%3Ask%C3%B3ra', 'parameter=Materia%C5%82', 'Parametr musi mieć postać nazwa:wartość.'],
+            'invalid UTF-8' => ['parameter=Materia%C5%82%3Ask%C3%B3ra', 'parameter=Materia%C5%82%3A%FF', 'Parametr zawiera niedozwolone znaki.'],
+            'name over 60 characters' => ['parameter='.str_repeat('a', 60).'%3Ax', 'parameter='.str_repeat('a', 61).'%3Ax', self::BAD_PARAMETER_LENGTH],
+            'value over 200 characters' => ['parameter=n%3A'.str_repeat('a', 200), 'parameter=n%3A'.str_repeat('a', 201), self::BAD_PARAMETER_LENGTH],
+            '51 parameters' => [
+                self::entries('parameter', 50, static fn (int $i): string => 'n%3A'.$i),
+                self::entries('parameter', 51, static fn (int $i): string => 'n%3A'.$i),
+                'Można podać najwyżej 50 parametrów.',
+            ],
+            'parameters of 6 names' => [
+                self::entries('parameter', 5, static fn (int $i): string => 'n'.$i.'%3Ax'),
+                self::entries('parameter', 6, static fn (int $i): string => 'n'.$i.'%3Ax'),
+                'Można podać parametry najwyżej 5 różnych nazw.',
+            ],
+        ];
+        foreach ($cases as $label => [$valid, $invalid, $title]) {
+            yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'parameter', $label, $valid, $invalid, [['parameter', $title]]);
+        }
+    }
+
+    /**
+     * The repeated `brand` key of the list of products: each invalid value has a valid one at the same limit.
+     *
+     * @return iterable<InputCase>
+     */
+    private static function brands(): iterable
+    {
+        $cases = [
+            'brand[]=x' => ['brand=Alpina', 'brand%5B%5D=Alpina', 'Podaj marki jako powtórzony klucz brand, nie brand[].'],
+            'empty' => ['brand=Alpina', 'brand=', self::BAD_BRAND_LENGTH],
+            'invalid UTF-8' => ['brand=Alpina', 'brand=%FF', 'Marka zawiera niedozwolone znaki.'],
+            'over 60 characters' => ['brand='.str_repeat('a', 60), 'brand='.str_repeat('a', 61), self::BAD_BRAND_LENGTH],
+            '21 brands' => [
+                self::entries('brand', 20, static fn (int $i): string => 'b'.$i),
+                self::entries('brand', 21, static fn (int $i): string => 'b'.$i),
+                'Można podać najwyżej 20 marek.',
+            ],
+        ];
+        foreach ($cases as $label => [$valid, $invalid, $title]) {
+            yield InputCase::query(self::PRODUCTS, null, InputContractFixtures::NONE, 'brand', $label, $valid, $invalid, [['brand', $title]]);
+        }
+    }
+
+    /**
+     * `$count` repeated `$key` keys, the value of the i-th (from 1) given by `$entry`.
      *
      * @param \Closure(int): string $entry
      */
-    private static function optionEntries(int $count, \Closure $entry): string
+    private static function entries(string $key, int $count, \Closure $entry): string
     {
-        return implode('&', array_map(static fn (int $i): string => 'option='.$entry($i), range(1, $count)));
+        return implode('&', array_map(static fn (int $i): string => $key.'='.$entry($i), range(1, $count)));
     }
 
     /**

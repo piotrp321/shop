@@ -329,7 +329,7 @@ final class ProductsEndpointTest extends WebTestCase
 
         $facets = self::object($this->get($this->url(['option' => ['Kolor:czarne']]))['facets']);
 
-        self::assertSame(['categories', 'options', 'price', 'availableCount'], array_keys($facets));
+        self::assertSame(['categories', 'options', 'price', 'availableCount', 'brands', 'parameters'], array_keys($facets));
         $this->assertKeysMatchSchema($facets, 'ProductFacets');
         self::assertSame(
             [['axis' => 'Kolor', 'values' => [['value' => 'czarne', 'count' => 3], ['value' => 'białe', 'count' => 2]]], ['axis' => 'Rozmiar', 'values' => [['value' => '42', 'count' => 2], ['value' => '43', 'count' => 1]]]],
@@ -341,6 +341,63 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(['min' => 10000, 'max' => 15000], $facets['price']);
         $this->assertKeysMatchSchema(self::object($facets['price']), 'PriceRange');
         self::assertSame(2, $facets['availableCount']);
+    }
+
+    public function testBrandsAndParametersFilterTheProductsAndHaveTheirFacets(): void
+    {
+        $alpina = [['name' => 'Materiał', 'value' => 'skóra'], ['name' => 'Skala', 'value' => '1:50']];
+        $this->index(
+            $this->shoe('Buty A', [$this->variant(['Kolor' => 'czarne'], 10000, true)], brand: 'Alpina', parameters: $alpina),
+            $this->shoe('Buty B', [$this->variant(['Kolor' => 'czarne'], 15000, true)], brand: 'Alpina', parameters: [['name' => 'Materiał', 'value' => 'siatka']]),
+            $this->shoe('Buty C', [$this->variant(['Kolor' => 'białe'], 20000, true)], brand: 'Nord', parameters: [['name' => 'Materiał', 'value' => 'skóra']]),
+            $this->shoe('Buty D', [$this->variant(['Kolor' => 'białe'], 9000, true)]),
+        );
+
+        $body = $this->get($this->url(['brand' => ['Alpina', 'Nord'], 'parameter' => ['Materiał:skóra', 'Skala:1:50']]));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame(['Buty A'], array_column($this->items($body), 'name'));
+        $facets = self::object($body['facets']);
+        // The brand facet ignores the brand condition, a parameter's values ignore that parameter's condition.
+        self::assertSame([['value' => 'Alpina', 'count' => 1], ['value' => 'Nord', 'count' => 0]], $facets['brands']);
+        $this->assertKeysMatchSchema(self::object(self::list($facets['brands'])[0]), 'OptionValue');
+        self::assertSame(
+            [['name' => 'Materiał', 'values' => [['value' => 'skóra', 'count' => 1]]], ['name' => 'Skala', 'values' => [['value' => '1:50', 'count' => 1]]]],
+            $facets['parameters'],
+        );
+        $this->assertKeysMatchSchema(self::object(self::list($facets['parameters'])[0]), 'ParameterFacet');
+        self::assertSame(['min' => 10000, 'max' => 10000], $facets['price']);
+
+        // Several brands, and several values of one parameter, mean "any of them"; a brand is matched as written.
+        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['brand' => ['Alpina', 'Nord']]))), 'name'));
+        self::assertSame([], array_column($this->items($this->get($this->url(['brand' => ['alpina']]))), 'name'));
+        self::assertSame(['Buty A', 'Buty B', 'Buty C'], array_column($this->items($this->get($this->url(['parameter' => ['Materiał:skóra', 'Materiał:siatka']]))), 'name'));
+        $all = self::object($this->get('/api/v1/products')['facets']);
+        self::assertSame([['value' => 'Alpina', 'count' => 2], ['value' => 'Nord', 'count' => 1]], $all['brands']);
+        self::assertSame(
+            [['name' => 'Materiał', 'values' => [['value' => 'skóra', 'count' => 2], ['value' => 'siatka', 'count' => 1]]], ['name' => 'Skala', 'values' => [['value' => '1:50', 'count' => 1]]]],
+            $all['parameters'],
+        );
+    }
+
+    public function testNewestSortsByTheFirstPublicationWithTheNeverPublishedLast(): void
+    {
+        $this->index(
+            $this->shoe('Buty A', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
+            $this->shoe('Buty B', [$this->variant([], 10000, true)]),
+            $this->shoe('Buty C', [$this->variant([], 10000, true)], publishedAt: 1_767_225_700),
+            $this->shoe('Buty D', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
+        );
+
+        self::assertSame(['Buty C', 'Buty A', 'Buty D', 'Buty B'], array_column($this->items($this->get($this->url(['sort' => 'newest']))), 'name'));
+    }
+
+    public function testViolationsOfAllRepeatedKeysAreReportedTogether(): void
+    {
+        $problem = $this->get('/api/v1/products?option=Kolor&brand=&parameter=Materia%C5%82');
+
+        self::assertResponseStatusCodeSame(400);
+        self::assertSame(['option', 'brand', 'parameter'], $this->violationPaths($problem));
     }
 
     public function testADraftIsNotInTheResultsTheTotalOrTheFacets(): void
@@ -523,10 +580,12 @@ final class ProductsEndpointTest extends WebTestCase
     }
 
     /**
-     * @param list<VariantDocument> $variants
-     * @param list<string>          $categories the ancestors of the product's category, the category last
+     * @param list<VariantDocument>                    $variants
+     * @param list<string>                             $categories  the ancestors of the product's category, the category last
+     * @param list<array{name: string, value: string}> $parameters
+     * @param int|null                                 $publishedAt the first publication in seconds since the epoch
      */
-    private function shoe(string $name, array $variants, string $description = 'Opis', array $categories = [self::ROOT, self::CHILD], ProductStatus $status = ProductStatus::Published): ProductDocument
+    private function shoe(string $name, array $variants, string $description = 'Opis', array $categories = [self::ROOT, self::CHILD], ProductStatus $status = ProductStatus::Published, string $brand = '', array $parameters = [], ?int $publishedAt = null): ProductDocument
     {
         $fromGross = null;
         foreach ($variants as $variant) {
@@ -545,6 +604,9 @@ final class ProductsEndpointTest extends WebTestCase
             'variants' => $variants,
             'fromGross' => $fromGross,
             'status' => $status,
+            'brand' => $brand,
+            'parameters' => $parameters,
+            'publishedAt' => null === $publishedAt ? null : $publishedAt * 1_000_000,
         ]);
     }
 
@@ -791,10 +853,10 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertIsArray($ok['content']);
         self::assertSame(['application/json'], array_keys($ok['content']));
         self::assertIsArray($operation['parameters']);
-        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage'], array_column($operation['parameters'], 'name'));
+        self::assertEqualsCanonicalizing(['category', 'q', 'option', 'brand', 'parameter', 'priceMin', 'priceMax', 'available', 'sort', 'page', 'perPage'], array_column($operation['parameters'], 'name'));
         self::assertIsArray($spec['components']);
         self::assertIsArray($spec['components']['schemas']);
-        foreach (['ProductPage', 'ProductListItem', 'ProductImage', 'Problem'] as $schema) {
+        foreach (['ProductPage', 'ProductListItem', 'ProductImage', 'ParameterFacet', 'Problem'] as $schema) {
             self::assertArrayHasKey($schema, $spec['components']['schemas']);
         }
     }

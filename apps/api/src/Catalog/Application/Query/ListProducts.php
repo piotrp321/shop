@@ -17,6 +17,8 @@ final readonly class ListProducts
      * @param int|null                        $priceMin   gross, in grosze
      * @param int|null                        $priceMax   gross, in grosze
      * @param ProductSort|null                $sort       null: relevance with a phrase, otherwise by name
+     * @param list<string>                    $brands     any of these brands
+     * @param array<int|string, list<string>> $parameters wanted values per parameter name (the product has them all)
      */
     public function __construct(
         public ?string $categoryId,
@@ -28,6 +30,8 @@ final readonly class ListProducts
         public ?int $priceMax = null,
         public bool $availableOnly = false,
         public ?ProductSort $sort = null,
+        public array $brands = [],
+        public array $parameters = [],
     ) {
     }
 }

@@ -92,6 +92,10 @@ final class ProductDocumentGoldenTest extends KernelTestCase
                 ['id' => self::BLACK_43, 'values' => ['czarne', '43']],
                 ['id' => self::WHITE_42, 'values' => ['Białe', '42']],
             ],
+            'brand' => 'Lumen',
+            'parameters' => [['name' => 'Pojemność', 'value' => '250 ml'], ['name' => 'Skład', 'value' => 'Aloes']],
+            // first_published_at of the golden document: 1_762_300_800_000_000 microseconds.
+            'createdAt' => new \DateTimeImmutable('@1762300800'),
         ]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable('@1762302400'));
         // updated_at of the golden document: 1_762_302_400_000_000 microseconds, the time of the save above; product_version is 1.

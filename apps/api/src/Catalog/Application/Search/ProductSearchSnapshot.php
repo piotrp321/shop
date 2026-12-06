@@ -24,6 +24,10 @@ final readonly class ProductSearchSnapshot
      * @param list<array{id: string, values: list<string>}> $variants              in position order; the values in the order of the axes
      * @param int                                           $updatedAt             catalog_product.updated_at in microseconds since the epoch
      * @param int                                           $productVersion        catalog_product.version, read from the same row
+     * @param string                                        $brand                 catalog_product.brand, '' without a brand
+     * @param list<array{name: string, value: string}>      $parameters            catalog_product.parameters, in presentation order
+     * @param int|null                                      $firstPublishedAt      catalog_product.first_published_at in microseconds since the epoch,
+     *                                                                             null for a product never published
      */
     public function __construct(
         public string $id,
@@ -40,6 +44,9 @@ final readonly class ProductSearchSnapshot
         public ProductStatus $status,
         public int $updatedAt,
         public int $productVersion,
+        public string $brand = '',
+        public array $parameters = [],
+        public ?int $firstPublishedAt = null,
     ) {
     }
 }

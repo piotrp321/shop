@@ -19,6 +19,9 @@ use App\Catalog\Domain\Product\VariantAxes;
  * - `$`: some variant can be bought (`facets` only);
  * - `x` U+001E `y`, `x` U+001E `@<axis of y>`: two options of one variant, for a variant with two options.
  *
+ * The parameters of the product are tokens of the same syntax in their own field (`parameters`): `@<name>` and
+ * `<name>` U+001F `<value>`, so the queries and the reading of the axes serve them too.
+ *
  * A token is read as: it contains U+001F, so an option; else `#` a category, `@` an axis, `$` the availability. An
  * axis and a value never contain U+001E or U+001F (the rule of texts), so the separators are unambiguous; `#`, `@`,
  * `$` and the characters of regular expressions are allowed in them and escaped by {@see escapeForRegexp()}.
@@ -48,6 +51,7 @@ final readonly class ProductFacetTokens
      * @param list<string>       $pairBuy     the pairs of options of the variants that can be bought
      * @param list<int>          $buyPrices   the distinct prices of the variants that can be bought
      * @param list<list<string>> $variantAxes the axes of each variant, in the order of the variants
+     * @param list<string>       $parameters  `@<name>` and `<name>` U+001F `<value>` of every parameter of the product
      */
     private function __construct(
         public array $facets,
@@ -58,12 +62,13 @@ final readonly class ProductFacetTokens
         public array $buyPrices,
         public ?int $maxGross,
         public array $variantAxes,
+        public array $parameters,
     ) {
     }
 
     /**
-     * @throws SearchIndexError when a variant has more than two options, two variants have the same options, an axis or
-     *                          a value contains U+001E or U+001F, or an option has no axis separator
+     * @throws SearchIndexError when a variant has more than two options, two variants have the same options, an axis, a
+     *                          value or a parameter contains U+001E or U+001F, or an option has no axis separator
      */
     public static function of(ProductDocument $document): self
     {
@@ -124,6 +129,7 @@ final readonly class ProductFacetTokens
             $prices,
             [] === $prices ? null : max($prices),
             $variantAxes,
+            self::parameters($document),
         );
     }
 
@@ -294,6 +300,25 @@ final readonly class ProductFacetTokens
         }
 
         return $options;
+    }
+
+    /**
+     * @return list<string>
+     *
+     * @throws SearchIndexError
+     */
+    private static function parameters(ProductDocument $document): array
+    {
+        $tokens = [];
+        foreach ($document->parameters as ['name' => $name, 'value' => $value]) {
+            if (str_contains($name.$value, VariantDocument::OPTION_SEPARATOR) || str_contains($name.$value, self::PAIR_SEPARATOR)) {
+                throw self::refusal($document, 'a parameter contains a separator character');
+            }
+            $tokens[] = self::axisToken($name);
+            $tokens[] = self::optionToken($name, $value);
+        }
+
+        return array_values(array_unique($tokens));
     }
 
     private static function refusal(ProductDocument $document, string $reason): SearchIndexError

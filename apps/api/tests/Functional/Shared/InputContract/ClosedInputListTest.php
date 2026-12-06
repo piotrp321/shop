@@ -21,7 +21,7 @@ final class ClosedInputListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedInputList::describedInputs($documents);
-        self::assertCount(63, array_filter($described, static fn (string $input): bool => str_contains($input, ', query ')));
+        self::assertCount(65, array_filter($described, static fn (string $input): bool => str_contains($input, ', query ')));
         self::assertCount(5, array_filter($described, static fn (string $input): bool => str_contains($input, ', header Idempotency-Key')));
         self::assertSame([], ClosedInputList::inputsWithoutARow($documents, InputRows::all()));
     }
@@ -29,12 +29,12 @@ final class ClosedInputListTest extends KernelTestCase
     public function testAParameterAddedToACopyOfADocumentIsReported(): void
     {
         $documents = $this->documents();
-        $documents[0] = self::withParameter($documents[0], '/api/v1/products', 'get', ['name' => 'brand', 'in' => 'query', 'schema' => ['type' => 'string']]);
+        $documents[0] = self::withParameter($documents[0], '/api/v1/products', 'get', ['name' => 'colour', 'in' => 'query', 'schema' => ['type' => 'string']]);
         $documents[1] = self::withParameter($documents[1], '/api/v1/admin/variants/{variantId}/stock/receipts', 'post', ['name' => 'Idempotency-Key-2', 'in' => 'header']);
         $documents[1] = self::withParameter($documents[1], '/api/v1/admin/products', 'get', ['name' => 'Idempotency-Key', 'in' => 'header']);
 
         self::assertSame(
-            ['GET /api/v1/products, query brand', 'GET /api/v1/admin/products, header Idempotency-Key'],
+            ['GET /api/v1/products, query colour', 'GET /api/v1/admin/products, header Idempotency-Key'],
             ClosedInputList::inputsWithoutARow($documents, InputRows::all()),
         );
     }

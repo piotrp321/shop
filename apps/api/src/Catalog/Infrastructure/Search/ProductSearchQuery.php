@@ -24,6 +24,11 @@ use App\Catalog\Domain\Product\ProductStatus;
  * searches: the axes (with the categories, the availability and the values of the selected axes), then the values of
  * every axis found ({@see axesSearches()}, {@see valuesSearches()}).
  *
+ * The brands and the parameters are conditions on the product (S12): they are in the query of the page, of every group
+ * and of the price range, never in the phrase alone, so whether the phrase matches anything exactly does not depend on
+ * them. Their facets are counts of their own ({@see AttributeFacet}): a search each, or an aggregation each of the
+ * search of the facets with a phrase, after the groups and the price range.
+ *
  * The status is in every query, so no search ever sees a draft. The phrase matches exactly, or with typos in the second
  * search of a listing whose phrase matches nothing exactly ({@see ElasticsearchProductSearch}).
  */
@@ -48,6 +53,9 @@ final readonly class ProductSearchQuery
     /** @var list<FacetGroup> */
     public array $groups;
 
+    /** @var list<AttributeFacet> */
+    public array $attributes;
+
     /** Whether the price range is the lowest "from" price and the highest price of the buyable products (no option). */
     public bool $priceOfProducts;
 
@@ -63,6 +71,7 @@ final readonly class ProductSearchQuery
             throw new \InvalidArgumentException(\sprintf('The size of a terms aggregation must be at least 1, got %d.', $termsSize));
         }
         $this->groups = self::plan($criteria);
+        $this->attributes = self::attributePlan($criteria);
         $this->priceOfProducts = [] === $criteria->options;
     }
 
@@ -78,6 +87,23 @@ final readonly class ProductSearchQuery
     public static function groupName(int $group): string
     {
         return 'g'.$group;
+    }
+
+    /**
+     * The name of the aggregation of a count of {@see $attributes} in the search of the facets of a phrase.
+     */
+    public static function attributeName(int $attribute): string
+    {
+        return 'a'.$attribute;
+    }
+
+    /**
+     * The position of the search of the first count of {@see $attributes} in the first multi search without a phrase:
+     * after the page, the groups and the two searches of the price range.
+     */
+    public function firstAttributeSearch(): int
+    {
+        return 1 + \count($this->groups) + ($this->priceOfProducts ? 2 : 0);
     }
 
     /**
@@ -101,7 +127,7 @@ final readonly class ProductSearchQuery
     public function multiSearch(int $from, int $size): array
     {
         $options = self::options($this->criteria);
-        $all = $this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced());
+        $all = [...$this->productFilters($options, $this->criteria->availableOnly || $this->priced(), $this->priced()), ...$this->attributeFilters(null)];
         // The page does not count: the exact total makes Elasticsearch visit, score and sort every match, while a
         // search of size 0 counts them without scoring (the group with the conditions of the page, or the search of
         // the facets of a phrase).
@@ -124,12 +150,15 @@ final readonly class ProductSearchQuery
             }
             if ($this->priceOfProducts) {
                 $aggregations['prices'] = [
-                    'filter' => ['term' => ['purchasable' => true]],
+                    'filter' => self::filterOf([['term' => ['purchasable' => true]], ...$this->attributeFilters(null)]),
                     'aggs' => ['min' => ['min' => ['field' => 'from_gross']], 'max' => ['max' => ['field' => 'max_gross']]],
                 ];
             }
             if ([] !== $all) {
                 $aggregations[self::TOTAL] = ['filter' => self::filterOf($all)];
+            }
+            foreach ($this->attributes as $index => $attribute) {
+                $aggregations[self::attributeName($index)] = ['filter' => self::filterOf($this->attributeFacetFilters($attribute)), 'aggs' => $this->firstAttributeAggregations($attribute)];
             }
             $searches[] = [[], ['query' => $this->query([]), 'size' => 0, 'track_total_hits' => true, ...self::aggs($aggregations)]];
 
@@ -142,7 +171,7 @@ final readonly class ProductSearchQuery
         if ($this->priceOfProducts) {
             foreach (['from_gross' => 'asc', 'max_gross' => 'desc'] as $field => $order) {
                 $searches[] = [[], [
-                    'query' => $this->query([['term' => ['purchasable' => true]]]),
+                    'query' => $this->query([['term' => ['purchasable' => true]], ...$this->attributeFilters(null)]),
                     'size' => 1,
                     '_source' => false,
                     'track_total_hits' => false,
@@ -150,8 +179,62 @@ final readonly class ProductSearchQuery
                 ]];
             }
         }
+        foreach ($this->attributes as $attribute) {
+            $searches[] = [[], $this->attributeSearch($attribute, $this->firstAttributeAggregations($attribute))];
+        }
 
         return $searches;
+    }
+
+    /**
+     * The second multi search of the counts of {@see $attributes} with more buckets than the size of terms: the thirty
+     * brands with most products and the selected ones, the ten parameter names with most products (and as many more as
+     * are selected, which are not listed among them), the thirty values of a selected parameter and its selected ones.
+     *
+     * @param list<int> $attributes the positions in {@see $attributes}
+     *
+     * @return list<array<string, mixed>> a search per count, or one search of the facets with a phrase
+     */
+    public function attributeTopSearches(array $attributes): array
+    {
+        $parts = [];
+        foreach ($attributes as $index) {
+            $attribute = $this->attributes[$index];
+            $aggregations = match ($attribute->kind) {
+                AttributeFacet::PARAMETERS => ['names' => self::terms('parameters', self::MAX_AXES + \count($this->criteria->parameters), ProductFacetTokens::axesPattern())],
+                AttributeFacet::BRAND => ['top' => self::terms('brand', self::MAX_VALUES_PER_AXIS, null)],
+                default => ['top' => self::terms('parameters', self::MAX_VALUES_PER_AXIS, ProductFacetTokens::optionsOfAxisPattern($attribute->name))],
+            };
+            if ([] !== $attribute->selected) {
+                $aggregations['chosen'] = self::terms($attribute->field(), \count($attribute->selected), AttributeFacet::BRAND === $attribute->kind
+                    ? $attribute->selected
+                    : array_map(static fn (string $value): string => ProductFacetTokens::optionToken($attribute->name, $value), $attribute->selected));
+            }
+            $parts[] = [$index, $aggregations];
+        }
+
+        return $this->attributeSearches($parts);
+    }
+
+    /**
+     * The third multi search: the thirty values of every parameter name the second one found.
+     *
+     * @param array<int, list<string>> $names the names found by each count of the parameters, by its position in {@see $attributes}
+     *
+     * @return list<array<string, mixed>> a search per count, or one search of the facets with a phrase
+     */
+    public function attributeValuesSearches(array $names): array
+    {
+        $parts = [];
+        foreach ($names as $index => $found) {
+            $aggregations = [];
+            foreach ($found as $position => $name) {
+                $aggregations['values_'.$position] = self::terms('parameters', self::MAX_VALUES_PER_AXIS, ProductFacetTokens::optionsOfAxisPattern($name));
+            }
+            $parts[] = [$index, $aggregations];
+        }
+
+        return $this->attributeSearches($parts);
     }
 
     /**
@@ -183,6 +266,94 @@ final readonly class ProductSearchQuery
         }
 
         return $this->overflowSearches($parts);
+    }
+
+    /**
+     * The brands without the brand condition, the parameters with every condition, and each selected parameter without
+     * its own condition.
+     *
+     * @return list<AttributeFacet>
+     */
+    private static function attributePlan(ProductSearchCriteria $criteria): array
+    {
+        $attributes = [new AttributeFacet(AttributeFacet::BRAND, selected: $criteria->brands), new AttributeFacet(AttributeFacet::PARAMETERS)];
+        foreach (self::named($criteria->parameters) as [$name, $values]) {
+            $attributes[] = new AttributeFacet(AttributeFacet::PARAMETER, $name, $values);
+        }
+
+        return $attributes;
+    }
+
+    /**
+     * The conditions of the brands and the parameters, without the condition a count of their facets leaves out.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function attributeFilters(?AttributeFacet $without): array
+    {
+        $filters = [];
+        if ([] !== $this->criteria->brands && AttributeFacet::BRAND !== $without?->kind) {
+            $filters[] = ['terms' => ['brand' => $this->criteria->brands]];
+        }
+        foreach (self::named($this->criteria->parameters) as [$name, $values]) {
+            if (AttributeFacet::PARAMETER !== $without?->kind || $without->name !== $name) {
+                $filters[] = ['terms' => ['parameters' => array_map(static fn (string $value): string => ProductFacetTokens::optionToken($name, $value), $values)]];
+            }
+        }
+
+        return $filters;
+    }
+
+    /**
+     * Every condition of the page but the one the count leaves out.
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function attributeFacetFilters(AttributeFacet $attribute): array
+    {
+        return [
+            ...$this->productFilters(self::options($this->criteria), $this->criteria->availableOnly || $this->priced(), $this->priced()),
+            ...$this->attributeFilters($attribute),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function firstAttributeAggregations(AttributeFacet $attribute): array
+    {
+        $include = AttributeFacet::PARAMETER === $attribute->kind ? ProductFacetTokens::optionsOfAxisPattern($attribute->name) : null;
+
+        return ['values' => self::terms($attribute->field(), $this->termsSize, $include)];
+    }
+
+    /**
+     * @param array<string, mixed> $aggregations
+     *
+     * @return array<string, mixed>
+     */
+    private function attributeSearch(AttributeFacet $attribute, array $aggregations): array
+    {
+        return ['query' => $this->query($this->attributeFacetFilters($attribute)), 'size' => 0, 'track_total_hits' => false, 'aggs' => $aggregations];
+    }
+
+    /**
+     * @param list<array{int, array<string, mixed>}> $parts the position of a count and its aggregations
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function attributeSearches(array $parts): array
+    {
+        if ($this->facetsInOneSearch()) {
+            $aggregations = [];
+            foreach ($parts as [$index, $attributeAggregations]) {
+                $aggregations[self::attributeName($index)] = ['filter' => self::filterOf($this->attributeFacetFilters($this->attributes[$index])), 'aggs' => $attributeAggregations];
+            }
+
+            return [['query' => $this->query([]), 'size' => 0, 'track_total_hits' => false, 'aggs' => $aggregations]];
+        }
+
+        return array_map(fn (array $part): array => $this->attributeSearch($this->attributes[$part[0]], $part[1]), $parts);
     }
 
     /**
@@ -281,12 +452,24 @@ final readonly class ProductSearchQuery
      */
     private static function options(ProductSearchCriteria $criteria): array
     {
-        $options = [];
-        foreach ($criteria->options as $axis => $values) {
-            $options[] = [(string) $axis, $values];
+        return self::named($criteria->options);
+    }
+
+    /**
+     * Values by name as pairs, the names as strings (PHP turns a numeric name into an int key).
+     *
+     * @param array<int|string, list<string>> $byName
+     *
+     * @return list<array{string, list<string>}>
+     */
+    private static function named(array $byName): array
+    {
+        $named = [];
+        foreach ($byName as $name => $values) {
+            $named[] = [(string) $name, $values];
         }
 
-        return $options;
+        return $named;
     }
 
     private function priced(): bool
@@ -460,7 +643,7 @@ final readonly class ProductSearchQuery
      */
     private function groupFilters(FacetGroup $group): array
     {
-        return $this->productFilters($group->options, $group->buyable, $group->priced);
+        return [...$this->productFilters($group->options, $group->buyable, $group->priced), ...$this->attributeFilters(null)];
     }
 
     /**
@@ -633,6 +816,8 @@ final readonly class ProductSearchQuery
             ProductSort::Name => $byName,
             ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ...$byName],
             ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ...$byName],
+            // unmapped_type: an index of the previous definition sorts by name until its rebuild.
+            ProductSort::Newest => [['published_at' => ['order' => 'desc', 'missing' => '_last', 'unmapped_type' => 'long']], ...$byName],
         };
     }
 
@@ -649,13 +834,18 @@ final readonly class ProductSearchQuery
     /**
      * A terms aggregation over tokens, most products first, then by token.
      *
-     * @param string|list<string> $include a regular expression or the exact tokens
+     * @param string|list<string>|null $include a regular expression or the exact tokens, or every token
      *
      * @return array<string, mixed>
      */
-    private static function terms(string $field, int $size, string|array $include): array
+    private static function terms(string $field, int $size, string|array|null $include): array
     {
-        return ['terms' => ['field' => $field, 'include' => $include, 'size' => $size, 'order' => self::BY_COUNT]];
+        $terms = ['field' => $field];
+        if (null !== $include) {
+            $terms['include'] = $include;
+        }
+
+        return ['terms' => [...$terms, 'size' => $size, 'order' => self::BY_COUNT]];
     }
 
     /**

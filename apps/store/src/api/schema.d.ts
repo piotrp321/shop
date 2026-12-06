@@ -281,7 +281,7 @@ export interface paths {
         };
         /**
          * Product list
-         * @description A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
+         * @description A page of products, optionally searched by a phrase and narrowed by filters, with the counts that go with it (`facets`). The category filter includes the products of all its subcategories; an unknown category gives 404, an existing category without products an empty list. A page past the end gives an empty list with the real total; `pageCount` is the number of pages that can be read (the search reads only the first part of a very large result, so it can be lower than `total` suggests). Without `sort` the list is by relevance with `q` and by name otherwise. The conditions on variants (`option`, `priceMin`, `priceMax`, `available`) all hold for one and the same variant of a product: `option=Kolor:czarne&option=Rozmiar:42` finds products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. The conditions on the product (`brand`, `parameter`) hold for the product: several brands mean "any of them", several values of one parameter "any of them", different parameters "all"; they are repeated keys too. The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters after up to a minute.
          */
         get: operations["listProducts"];
         put?: never;
@@ -557,6 +557,10 @@ export interface components {
              * @example 18
              */
             availableCount: number;
+            /** @description The brands of the products found, most products first, then by value (at most 30; the selected brands are always listed, beyond that limit, with a count of 0 when nothing matches). Without a selected brand the count is the `total` after adding the brand; with a selection, the result of selecting only that brand. Products without a brand are not counted. */
+            brands: components["schemas"]["OptionValue"][];
+            /** @description The product parameters of the products found, counted like the variant axes but per product: most products first (at most 10 names; the selected names are always listed, beyond that limit), each with at most 30 values (the selected values are always listed, with a count of 0 when nothing matches). A name containing `:` is not listed, as the `parameter` filter could not name it. */
+            parameters: components["schemas"]["ParameterFacet"][];
         };
         CategoryFacet: {
             /** Format: uuid */
@@ -579,6 +583,12 @@ export interface components {
         OptionFacet: {
             /** @example Kolor */
             axis: string;
+            /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit). */
+            values: components["schemas"]["OptionValue"][];
+        };
+        ParameterFacet: {
+            /** @example Materiał */
+            name: string;
             /** @description Most products first, then by value (at most 30; the selected values are always listed, beyond that limit). */
             values: components["schemas"]["OptionValue"][];
         };
@@ -1346,7 +1356,7 @@ export interface components {
              * @default null
              * @enum {string|null}
              */
-            sort: "relevance" | "name" | "price_asc" | "price_desc" | null;
+            sort: "relevance" | "name" | "price_asc" | "price_desc" | "newest" | null;
             /** @default 1 */
             page: number;
             /** @default 24 */
@@ -2614,14 +2624,18 @@ export interface operations {
                 q?: string;
                 /** @description Wanted variant option as `<axis>:<value>`, split on the first colon (axis 1 to 30 characters, value 1 to 40), repeated for more; at most 50 entries of at most 5 different axes. */
                 option?: string[];
+                /** @description Wanted brand as written (1 to 60 characters, case matters), repeated for more; at most 20. */
+                brand?: string[];
+                /** @description Wanted product parameter as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200), repeated for more; at most 50 entries of at most 5 different names. */
+                parameter?: string[];
                 /** @description Lowest gross price of a buyable variant, in grosze. */
                 priceMin?: number;
                 /** @description Highest gross price of a buyable variant, in grosze; not lower than `priceMin`. */
                 priceMax?: number;
                 /** @description Only products with a variant that can be bought now. The only accepted value is `true`. */
                 available?: true;
-                /** @description Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last). Ties break by name, then by id. */
-                sort?: "relevance" | "name" | "price_asc" | "price_desc";
+                /** @description Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last), `newest` (by the first publication, latest first). Ties break by name, then by id. */
+                sort?: "relevance" | "name" | "price_asc" | "price_desc" | "newest";
                 /** @description Page number, from 1. */
                 page?: number;
                 /** @description Page size. */

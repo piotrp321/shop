@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Catalog\Search;
 
 use App\Catalog\Application\Search\OptionFacet;
 use App\Catalog\Application\Search\OptionValue;
+use App\Catalog\Application\Search\ParameterFacet;
 use App\Catalog\Application\Search\ProductDocument;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\ProductSort;
@@ -20,7 +21,9 @@ use App\Catalog\Domain\Product\ProductStatus;
  *
  * Every condition on the variants holds for one and the same variant: the values of the selected axes (any value of
  * an axis, every axis), the price range on a variant that can be bought, and a variant that can be bought when only
- * available products are wanted. A facet is counted with every condition except its own.
+ * available products are wanted. The brands (any of them) and the parameters (any value of a name, every name) are
+ * conditions on the product (S12). A facet is counted with every condition except its own; the parameters are listed
+ * like the options, without the names with a colon.
  *
  * Two parts of the listing are Elasticsearch's own and are given to the oracle: whether a product matches the phrase,
  * and the order of the relevance sort, which the catalog of the test keeps as a tie of every matching product (then by
@@ -42,11 +45,20 @@ final readonly class ListingOracle
     /**
      * The listing in the form of {@see shape()}.
      *
-     * @return array{total: int, reachable: int, page: list<string>, categories: array<string, int>, options: list<array{string, list<array{string, int}>}>, price: array{int, int}|null, available: int}
+     * @return array{total: int, reachable: int, page: list<string>, categories: array<string, int>, options: list<array{string, list<array{string, int}>}>, price: array{int, int}|null, available: int, brands: list<array{string, int}>, parameters: list<array{string, list<array{string, int}>}>}
      */
     public function listing(ProductSearchCriteria $criteria): array
     {
         $selected = array_map(strval(...), array_keys($criteria->options));
+        $selectedNames = array_map(strval(...), array_keys($criteria->parameters));
+        /** @var array<string, int> $brands */
+        $brands = [];
+        /** @var array<string, int> $freeNames name => products */
+        $freeNames = [];
+        /** @var array<string, array<string, int>> $freeParameters name => value => products */
+        $freeParameters = [];
+        /** @var array<string, array<string, int>> $ownParameters name => value => products, without the condition of the name */
+        $ownParameters = [];
         $matches = [];
         $available = 0;
         $price = null;
@@ -63,6 +75,7 @@ final readonly class ListingOracle
             if (!$this->inListing($document, $criteria)) {
                 continue;
             }
+            $attributes = self::hasAttributes($document, $criteria);
             $matchesAll = false;
             $availableMatch = false;
             $freeValues = [];
@@ -77,7 +90,7 @@ final readonly class ListingOracle
                 if (self::matches($variant, $criteria, forceAvailable: true)) {
                     $availableMatch = true;
                 }
-                if (null !== $variant->gross && self::matches($variant, $criteria, withPrice: false, forceAvailable: true)) {
+                if ($attributes && null !== $variant->gross && self::matches($variant, $criteria, withPrice: false, forceAvailable: true)) {
                     $price = null === $price ? [$variant->gross, $variant->gross] : [min($price[0], $variant->gross), max($price[1], $variant->gross)];
                 }
                 foreach ($selected as $axis) {
@@ -89,6 +102,26 @@ final readonly class ListingOracle
                         }
                     }
                 }
+            }
+
+            if ($matchesAll && self::hasAttributes($document, $criteria, exceptBrand: true) && '' !== $document->brand) {
+                $brands[$document->brand] = ($brands[$document->brand] ?? 0) + 1;
+            }
+            foreach ($document->parameters as ['name' => $name, 'value' => $value]) {
+                if (!$matchesAll) {
+                    break;
+                }
+                if (\in_array($name, $selectedNames, true)) {
+                    if (self::hasAttributes($document, $criteria, exceptName: $name)) {
+                        $ownParameters[$name][$value] = ($ownParameters[$name][$value] ?? 0) + 1;
+                    }
+                } elseif ($attributes && !str_contains($name, ':')) {
+                    $freeNames[$name] = ($freeNames[$name] ?? 0) + 1;
+                    $freeParameters[$name][$value] = ($freeParameters[$name][$value] ?? 0) + 1;
+                }
+            }
+            if (!$attributes) {
+                continue;
             }
 
             if ($matchesAll) {
@@ -126,16 +159,18 @@ final readonly class ListingOracle
             'reachable' => $total,
             'page' => $this->page($matches, $criteria),
             'categories' => $categories,
-            'options' => self::options($criteria, $selected, $total, $freeAxes, $free, $own),
+            'options' => self::options($criteria->options, $selected, $total, $freeAxes, $free, $own),
             'price' => $price,
             'available' => $available,
+            'brands' => self::values($brands, $criteria->brands),
+            'parameters' => self::options($criteria->parameters, $selectedNames, $total, $freeNames, $freeParameters, $ownParameters),
         ];
     }
 
     /**
      * A search result in the form of {@see listing()}: the ids of the page in their order instead of whole documents.
      *
-     * @return array{total: int, reachable: int, page: list<string>, categories: array<string, int>, options: list<array{string, list<array{string, int}>}>, price: array{int, int}|null, available: int}
+     * @return array{total: int, reachable: int, page: list<string>, categories: array<string, int>, options: list<array{string, list<array{string, int}>}>, price: array{int, int}|null, available: int, brands: list<array{string, int}>, parameters: list<array{string, list<array{string, int}>}>}
      */
     public static function shape(SearchResult $result): array
     {
@@ -150,7 +185,38 @@ final readonly class ListingOracle
             ], $result->facets->options),
             'price' => null === $result->facets->price ? null : [$result->facets->price->min, $result->facets->price->max],
             'available' => $result->facets->availableCount,
+            'brands' => array_map(static fn (OptionValue $value): array => [$value->value, $value->count], $result->facets->brands),
+            'parameters' => array_map(static fn (ParameterFacet $facet): array => [
+                $facet->name,
+                array_map(static fn (OptionValue $value): array => [$value->value, $value->count], $facet->values),
+            ], $result->facets->parameters),
         ];
+    }
+
+    /**
+     * Whether the product has one of the brands and, for every parameter name, one of its values; without the brand
+     * condition or the condition of one name for the facet of its own.
+     */
+    private static function hasAttributes(ProductDocument $document, ProductSearchCriteria $criteria, bool $exceptBrand = false, ?string $exceptName = null): bool
+    {
+        if (!$exceptBrand && [] !== $criteria->brands && !\in_array($document->brand, $criteria->brands, true)) {
+            return false;
+        }
+        foreach ($criteria->parameters as $name => $values) {
+            $name = (string) $name;
+            if ($name === $exceptName) {
+                continue;
+            }
+            $has = false;
+            foreach ($document->parameters as $parameter) {
+                $has = $has || ($parameter['name'] === $name && \in_array($parameter['value'], $values, true));
+            }
+            if (!$has) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function inListing(ProductDocument $document, ProductSearchCriteria $criteria): bool
@@ -174,6 +240,10 @@ final readonly class ListingOracle
         $sort = $criteria->sort();
         usort($matches, match ($sort) {
             ProductSort::Relevance, ProductSort::Name => $byName,
+            // The newest publication first, the products never published last.
+            ProductSort::Newest => static fn (ProductDocument $a, ProductDocument $b): int => (null === $a->publishedAt) <=> (null === $b->publishedAt)
+                ?: ($b->publishedAt ?? 0) <=> ($a->publishedAt ?? 0)
+                ?: $byName($a, $b),
             ProductSort::PriceAsc, ProductSort::PriceDesc => static function (ProductDocument $a, ProductDocument $b) use ($byName, $sort): int {
                 if (null === $a->fromGross || null === $b->fromGross) {
                     return (null === $a->fromGross) <=> (null === $b->fromGross) ?: $byName($a, $b);
@@ -192,6 +262,7 @@ final readonly class ListingOracle
      * axis (with `total` products) with its values counted without its own condition, the selected ones always listed,
      * also with 0 and beyond the thirtieth. Axes by products, then by name; values by products, then by value.
      *
+     * @param array<int|string, list<string>>   $chosenValues the selected values per axis
      * @param list<string>                      $selected
      * @param array<string, int>                $freeAxes
      * @param array<string, array<string, int>> $free
@@ -199,7 +270,7 @@ final readonly class ListingOracle
      *
      * @return list<array{string, list<array{string, int}>}>
      */
-    private static function options(ProductSearchCriteria $criteria, array $selected, int $total, array $freeAxes, array $free, array $own): array
+    private static function options(array $chosenValues, array $selected, int $total, array $freeAxes, array $free, array $own): array
     {
         $ranked = array_map(strval(...), array_keys($freeAxes));
         usort($ranked, static fn (string $a, string $b): int => $freeAxes[$b] <=> $freeAxes[$a] ?: strcmp($a, $b));
@@ -214,26 +285,38 @@ final readonly class ListingOracle
         $options = [];
         foreach ($axes as $axis) {
             $isSelected = \in_array($axis, $selected, true);
-            $values = $isSelected ? ($own[$axis] ?? []) : $free[$axis];
-            $chosen = $isSelected ? array_map(strval(...), $criteria->options[$axis]) : [];
-            foreach ($chosen as $value) {
-                $values[$value] ??= 0;
-            }
-            $list = [];
-            foreach ($values as $value => $count) {
-                $list[] = [(string) $value, $count];
-            }
-            usort($list, static fn (array $a, array $b): int => $b[1] <=> $a[1] ?: strcmp($a[0], $b[0]));
-            $kept = \array_slice($list, 0, self::MAX_VALUES);
-            foreach (\array_slice($list, self::MAX_VALUES) as $entry) {
-                if (\in_array($entry[0], $chosen, true)) {
-                    $kept[] = $entry;
-                }
-            }
-            $options[] = [$axis, $kept];
+            $options[] = [$axis, self::values($isSelected ? ($own[$axis] ?? []) : $free[$axis], $isSelected ? array_map(strval(...), $chosenValues[$axis]) : [])];
         }
 
         return $options;
+    }
+
+    /**
+     * The thirty values with most products, then by value, and the selected ones beyond them or without products.
+     *
+     * @param array<int|string, int> $values value => products
+     * @param list<string>           $chosen
+     *
+     * @return list<array{string, int}>
+     */
+    private static function values(array $values, array $chosen): array
+    {
+        foreach ($chosen as $value) {
+            $values[$value] ??= 0;
+        }
+        $list = [];
+        foreach ($values as $value => $count) {
+            $list[] = [(string) $value, $count];
+        }
+        usort($list, static fn (array $a, array $b): int => $b[1] <=> $a[1] ?: strcmp($a[0], $b[0]));
+        $kept = \array_slice($list, 0, self::MAX_VALUES);
+        foreach (\array_slice($list, self::MAX_VALUES) as $entry) {
+            if (\in_array($entry[0], $chosen, true)) {
+                $kept[] = $entry;
+            }
+        }
+
+        return $kept;
     }
 
     /**

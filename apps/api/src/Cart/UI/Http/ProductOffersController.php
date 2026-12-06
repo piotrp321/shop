@@ -10,6 +10,7 @@ use App\Shared\Infrastructure\Http\Cache\CacheTagger;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
 use App\Shared\Infrastructure\Http\Cache\PublicReadErrorCacheSubscriber;
 use App\Shared\UI\Http\ProblemResponse;
+use App\Shared\UI\Http\RepeatedQueryKey;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -100,26 +101,13 @@ final class ProductOffersController
     }
 
     /**
-     * Every value of the `productId` key of the raw query string, in the order sent. PHP's own parsing keeps only the
-     * last value of a repeated key without `[]`, so the string is read here. The collecting stops one value past the
-     * limit (the count constraint rejects that), so a long list of ids is neither validated nor handed on in full.
+     * Every value of the repeated `productId` key, in the order sent, at most one past the limit (the count constraint
+     * rejects that).
      *
      * @return list<string>
      */
     private static function productIds(Request $request): array
     {
-        $ids = [];
-        foreach (explode('&', $request->server->getString('QUERY_STRING')) as $pair) {
-            [$name, $value] = [...explode('=', $pair, 2), ''];
-            if (self::PARAMETER !== urldecode($name)) {
-                continue;
-            }
-            $ids[] = urldecode($value);
-            if (\count($ids) > GetProductOffers::MAX_PRODUCTS) {
-                break;
-            }
-        }
-
-        return $ids;
+        return RepeatedQueryKey::read($request->server->getString('QUERY_STRING'), self::PARAMETER, GetProductOffers::MAX_PRODUCTS)->values;
     }
 }

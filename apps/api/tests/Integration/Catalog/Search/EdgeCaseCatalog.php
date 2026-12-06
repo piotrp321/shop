@@ -25,6 +25,11 @@ use App\Catalog\Domain\Product\VariantValues;
  * The tree: Sport > Turystyka > Plecaki, Sport > Rower, Dom > Kuchnia, and Duże > Węzeł, Duże > Inne with the
  * products of the overflow of the facets (more than 10 axes and 30 values of an axis, ties at both limits).
  *
+ * The brands and the parameters (S12) have their edge cases too: a brand in another case, the characters of regular
+ * expressions, a parameter name that is the prefix of another, named like an axis, with a colon (no facet), a value
+ * with a colon; the products of the overflow have more than 30 brands and values of a parameter and more than 10
+ * parameter names, with ties at both limits. Some products were never published (last in the newest sort).
+ *
  * The phrase matches the products described as "Zestaw testowy" and only them, in one field and with the same text,
  * so the relevance of every match is the same and the order is by name and id.
  */
@@ -57,6 +62,37 @@ final class EdgeCaseCatalog
     public const string HUB = 'O03';
     public const string DLUGOSC = 'Długość';
     public const string WERSJA = 'Wersja';
+
+    public const string ALPINA = 'Alpina';
+    public const string WAGA = 'Waga';
+    public const string WAGA_NETTO = 'Waga netto';
+    public const string SERIA = 'Seria';
+
+    /**
+     * The brand, the parameters and the first publication (in seconds from 2026-01-01, null: never) of the edge cases.
+     *
+     * @var array<string, array{string, list<array{string, string}>, int|null}>
+     */
+    private const array ATTRIBUTES = [
+        'k01' => ['Alpina', [['Waga', '1 kg'], ['Materiał', 'bawełna']], 10],
+        'k02' => ['alpina', [['Waga', '2 kg']], 20],
+        'k03' => ['Bergson', [['Waga netto', '1 kg'], ['Kolor', 'czarny']], null],
+        'k04' => ['Alpina', [['Waga', '1 kg'], ['Skala: mapy', 'tak']], 30],
+        'k05' => ['A.*(b)', [['Waga', '2 kg'], ['Materiał', 'skóra']], 30],
+        'k06' => ['', [['Waga', '1 kg']], 5],
+        'k07' => ['Bergson', [['Materiał', 'bawełna'], ['Skala', '1:50']], 40],
+        'k17' => ['Alpina', [['Skala', '1:100']], null],
+        'k08' => ['Kross', [['Waga', '12 kg'], ['Materiał', 'aluminium']], 50],
+        'k09' => ['Kross', [['Waga', '1 kg'], ['Waga netto', '12 kg']], 60],
+        'k10' => ['Bergson', [], 70],
+        'k11' => ['A.*(b)', [['Materiał', 'bawełna']], 80],
+        'k12' => ['', [['Waga', '1 kg'], ['@Skala', '1:50']], 15],
+        'k13' => ['Alpina', [['Materiał', 'bawełna']], 25],
+        'k14' => ['Alpina', [['Materiał', 'bawełna'], ['Waga', '2 kg']], 35],
+        'k16' => ['Kross', [['Waga', '1 kg']], 45],
+        'k19' => ['Bergson', [['Waga', '2 kg']], 55],
+        'k20' => ['2024', [['2024', '42']], 65],
+    ];
 
     private const string DESCRIBED = 'Zestaw testowy';
     private const string OTHER_DESCRIPTION = 'Opis testowy';
@@ -210,6 +246,40 @@ final class EdgeCaseCatalog
                 $criteria[] = self::criterion($options, $price, $available, $category, $withPhrase, $n++);
             }
         }
+        $attributeSets = [
+            [[self::ALPINA], []],
+            [[self::ALPINA, 'Bergson'], []],
+            [['alpina'], []],
+            [['A.*(b)'], []],
+            [['Nieznana'], []],
+            [[], [self::WAGA => ['1 kg']]],
+            [[], [self::WAGA => ['1 kg', '2 kg'], 'Materiał' => ['bawełna']]],
+            [[], [self::WAGA_NETTO => ['1 kg']]],
+            [[], ['Skala' => ['1:50', '1:100']]],
+            [[], ['2024' => ['42']]],
+            [[], [self::WAGA => ['1 kg'], self::WAGA_NETTO => ['12 kg'], 'Materiał' => ['x']]],
+            [[self::ALPINA, 'Kross'], [self::WAGA => ['1 kg']]],
+            [['M01'], []],
+            [['M01', 'M33', 'Nieznana'], []],
+            [[], [self::SERIA => ['s01']]],
+            [[], [self::SERIA => ['s38', 's99'], 'P01' => ['v']]],
+            [['M02'], ['P02' => ['v']]],
+        ];
+        $optionChoices = [[], [self::KOLOR => ['czarny']], [self::KOLOR => ['czarny'], self::ROZMIAR => ['42', 'M']], [self::HUB => ['h']]];
+        foreach ($attributeSets as [$brands, $parameters]) {
+            foreach ($optionChoices as $choice => $options) {
+                foreach ([false, true] as $withPhrase) {
+                    $category = [null, self::TURYSTYKA, null, self::WEZEL][($choice + $n) % 4];
+                    $criteria[] = self::criterion($options, 0 === $n % 3 ? [null, 15000] : [null, null], 1 === $n % 4, $category, $withPhrase, $n++, $brands, $parameters);
+                }
+            }
+        }
+        foreach ([null, self::TURYSTYKA, self::DUZE] as $category) {
+            foreach ([[], [self::ALPINA]] as $brands) {
+                $criteria[] = new ProductSearchCriteria(1, 6, $category, sort: ProductSort::Newest, facetCategoryIds: self::facetCategories($category), brands: $brands);
+            }
+        }
+        $criteria[] = new ProductSearchCriteria(2, 5, phrase: self::PHRASE, sort: ProductSort::Newest, facetCategoryIds: self::facetCategories(null));
         $criteria[] = new ProductSearchCriteria(2, 4, options: [self::KOLOR => ['czarny', 'biały']], sort: ProductSort::PriceAsc, facetCategoryIds: self::facetCategories(null));
         $criteria[] = new ProductSearchCriteria(3, 7, categoryId: self::DUZE, sort: ProductSort::PriceDesc, facetCategoryIds: self::facetCategories(self::DUZE));
         $criteria[] = new ProductSearchCriteria(40, 4, phrase: self::PHRASE, facetCategoryIds: self::facetCategories(null));
@@ -237,16 +307,22 @@ final class EdgeCaseCatalog
             'price' => [$criteria->priceMin, $criteria->priceMax],
             'available' => $criteria->availableOnly,
             'sort' => $criteria->sort()->value,
+            'brands' => $criteria->brands,
+            'parameters' => $criteria->parameters,
         ], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE);
     }
 
     /**
      * @param array<int|string, list<string>> $options
      * @param array{int|null, int|null}       $price
+     * @param list<string>                    $brands
+     * @param array<int|string, list<string>> $parameters
      */
-    private static function criterion(array $options, array $price, bool $available, ?string $category, bool $withPhrase, int $n): ProductSearchCriteria
+    private static function criterion(array $options, array $price, bool $available, ?string $category, bool $withPhrase, int $n, array $brands = [], array $parameters = []): ProductSearchCriteria
     {
-        $sorts = $withPhrase ? [null, ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc] : [ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc];
+        $sorts = $withPhrase
+            ? [null, ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Newest]
+            : [ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Newest];
 
         return new ProductSearchCriteria(
             1,
@@ -259,6 +335,8 @@ final class EdgeCaseCatalog
             $available,
             $sorts[$n % \count($sorts)],
             self::facetCategories($category),
+            $brands,
+            $parameters,
         );
     }
 
@@ -430,6 +508,8 @@ final class EdgeCaseCatalog
             }
         }
 
+        [$brand, $parameters, $published] = self::ATTRIBUTES[$key] ?? (str_starts_with($key, 'o-') ? self::overflowAttributes($key) : ['', [], 1]);
+
         return new ProductDocument(
             self::id($key),
             $version,
@@ -445,7 +525,38 @@ final class EdgeCaseCatalog
             $documents,
             $fromGross,
             $status,
+            brand: $brand,
+            parameters: array_map(static fn (array $parameter): array => ['name' => $parameter[0], 'value' => $parameter[1]], $parameters),
+            publishedAt: null === $published ? null : (1_767_225_600 + $published) * 1_000_000,
         );
+    }
+
+    /**
+     * The 39 products of the overflow in the order of {@see overflow()}: 33 brands M01-M33 by turns (M01 to M06 on two
+     * products, a tie at the thirtieth), the parameter Seria with a value of its own on every product (39 values) and
+     * the parameters P01-P12 by turns (12 names, P01 to P03 on four products, the others on three: a tie at the tenth).
+     *
+     * @return array{string, list<array{string, string}>, int|null}
+     */
+    private static function overflowAttributes(string $key): array
+    {
+        $keys = array_map(static fn (int $i): string => 'o-dl-'.$i, range(1, 6));
+        foreach (self::PARTNERS as $axis => $count) {
+            foreach (range(1, $count) as $i) {
+                $keys[] = \sprintf('o-%s-%d', $axis, $i);
+            }
+        }
+        $keys[] = 'o-wiele';
+        $position = array_search($key, $keys, true);
+        if (!\is_int($position)) {
+            throw new \LogicException(\sprintf('%s is not a product of the overflow.', $key));
+        }
+
+        return [
+            \sprintf('M%02d', $position % 33 + 1),
+            [[self::SERIA, \sprintf('s%02d', $position)], [\sprintf('P%02d', $position % 12 + 1), 'v']],
+            0 === $position % 5 ? null : 100 + $position,
+        ];
     }
 
     /**

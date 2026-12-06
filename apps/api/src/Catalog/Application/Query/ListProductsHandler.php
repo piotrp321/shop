@@ -49,6 +49,8 @@ final readonly class ListProductsHandler
             $query->availableOnly,
             $query->sort,
             array_map(static fn (CategoryNode $node): string => $node->id, $facetCategories),
+            $query->brands,
+            $query->parameters,
         ));
 
         return new ProductPage(
@@ -62,6 +64,8 @@ final readonly class ListProductsHandler
                 $result->facets->options,
                 $result->facets->price,
                 $result->facets->availableCount,
+                $result->facets->brands,
+                $result->facets->parameters,
             ),
         );
     }

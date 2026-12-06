@@ -52,6 +52,21 @@ final class ListingEquivalenceTest extends TestCase
         $values = array_column($selected['options'], 1, 0)[EdgeCaseCatalog::DLUGOSC];
         // The selected values beyond the thirtieth and without products come after the thirty.
         self::assertSame([['d33', 1], ['d99', 0]], \array_slice($values, 30));
+
+        // 33 brands and 12 parameter names, ties at the thirtieth brand and the tenth name; 39 values of Seria.
+        self::assertCount(30, $all['brands']);
+        self::assertSame(['M01', 2], $all['brands'][0]);
+        self::assertSame(1, $all['brands'][29][1]);
+        self::assertCount(10, $all['parameters']);
+        self::assertSame(EdgeCaseCatalog::SERIA, $all['parameters'][0][0]);
+        self::assertCount(30, $all['parameters'][0][1]);
+        $series = $oracle->listing(new ProductSearchCriteria(1, 24, parameters: [EdgeCaseCatalog::SERIA => ['s38', 's99']]));
+        self::assertSame([['s38', 1], ['s99', 0]], \array_slice(array_column($series['parameters'], 1, 0)[EdgeCaseCatalog::SERIA], 30));
+
+        // A parameter name with a colon has no facet; the same name without it has one.
+        $names = array_column($oracle->listing(new ProductSearchCriteria(1, 24, categoryId: EdgeCaseCatalog::TURYSTYKA))['parameters'], 0);
+        self::assertContains('Skala', $names);
+        self::assertNotContains('Skala: mapy', $names);
     }
 
     /**

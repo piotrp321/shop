@@ -7,6 +7,7 @@ namespace App\Catalog\Infrastructure\Search;
 use App\Catalog\Application\Port\ProductSearch;
 use App\Catalog\Application\Search\OptionFacet;
 use App\Catalog\Application\Search\OptionValue;
+use App\Catalog\Application\Search\ParameterFacet;
 use App\Catalog\Application\Search\PriceRange;
 use App\Catalog\Application\Search\ProductSearchCriteria;
 use App\Catalog\Application\Search\SearchFacets;
@@ -95,7 +96,13 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 : [isset($responses[1 + $index]['aggregations']) ? self::aggregationsOf($responses[1 + $index]) : [], $group->count ? self::total($responses[1 + $index]) : null];
             $facts[$index] = self::firstFacts($group, $criteria, $aggregations, $count);
         }
-        $this->countOverflows($query, $criteria, $facts);
+        $attributes = [];
+        foreach ($query->attributes as $index => $attribute) {
+            $attributes[$index] = self::firstAttributeFacts($attribute, null !== $facets
+                ? self::map(self::aggregationsOf($facets)[ProductSearchQuery::attributeName($index)] ?? null)
+                : self::aggregationsOf($responses[$query->firstAttributeSearch() + $index]));
+        }
+        $this->countOverflows($query, $criteria, $facts, $attributes);
 
         $prices = null;
         if ($query->priceOfProducts) {
@@ -104,23 +111,30 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 : self::priceOfTopHits($responses[1 + \count($query->groups)], $responses[2 + \count($query->groups)]);
         }
 
-        return new SearchResult($items, $total, min($total, $this->maxResultWindow), self::facets($query, $criteria, $total, $facts, $prices));
+        return new SearchResult($items, $total, min($total, $this->maxResultWindow), self::facets($query, $criteria, $total, $facts, $prices, $attributes));
     }
 
     /**
-     * The groups with more tokens than the size of terms, counted again: first the axes (with the categories, the
-     * availability and the selected values), then the values of the axes found.
+     * The groups with more tokens than the size of terms, and the counts of the brands and the parameters with more
+     * buckets than it, counted again by two more multi searches: first the axes (with the categories, the availability
+     * and the selected values), the thirty brands, the ten parameter names and the thirty values of a selected
+     * parameter, then the values of the axes and the parameter names found.
      *
      * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}> $facts
+     * @param array<int, array{names: array<string, int>, values: array<string, array<string, int>>, overflow: bool}>                                                                                              $attributes
      */
-    private function countOverflows(ProductSearchQuery $query, ProductSearchCriteria $criteria, array &$facts): void
+    private function countOverflows(ProductSearchQuery $query, ProductSearchCriteria $criteria, array &$facts, array &$attributes): void
     {
         $overflowing = array_keys(array_filter($facts, static fn (array $one): bool => $one['overflow']));
-        if ([] === $overflowing) {
+        $overflowingAttributes = array_keys(array_filter($attributes, static fn (array $one): bool => $one['overflow']));
+        if ([] === $overflowing && [] === $overflowingAttributes) {
             return;
         }
 
-        $responses = $this->multiSearch(self::withoutHeaders($query->axesSearches($overflowing)));
+        [$responses, $attributeResponses] = $this->multiSearchOfTwo(
+            [] === $overflowing ? [] : $query->axesSearches($overflowing),
+            [] === $overflowingAttributes ? [] : $query->attributeTopSearches($overflowingAttributes),
+        );
         $axes = [];
         foreach ($overflowing as $position => $index) {
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
@@ -129,17 +143,41 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
                 $axes[$index] = array_map(strval(...), array_keys($facts[$index]['axes']));
             }
         }
-        if ([] === $axes) {
+        $names = [];
+        foreach ($overflowingAttributes as $position => $index) {
+            $attribute = $query->attributes[$index];
+            $aggregations = self::attributeAggregations($query, $attributeResponses, $position, $index);
+            $one = ['names' => [], 'values' => [], 'overflow' => false];
+            foreach (['names', 'top', 'chosen'] as $name) {
+                if (isset($aggregations[$name])) {
+                    foreach (self::buckets($aggregations[$name]) as $bucket) {
+                        self::addAttributeBucket($attribute, $one, $bucket);
+                    }
+                }
+            }
+            $attributes[$index] = $one;
+            $found = array_values(array_filter(
+                array_map(strval(...), array_keys($one['names'])),
+                static fn (string $name): bool => self::isFreeParameter($criteria, $name),
+            ));
+            if ([] !== $found) {
+                $names[$index] = $found;
+            }
+        }
+        if ([] === $axes && [] === $names) {
             return;
         }
 
-        $responses = $this->multiSearch(self::withoutHeaders($query->valuesSearches($axes)));
+        [$responses, $attributeResponses] = $this->multiSearchOfTwo(
+            [] === $axes ? [] : $query->valuesSearches($axes),
+            [] === $names ? [] : $query->attributeValuesSearches($names),
+        );
         $position = 0;
-        foreach ($axes as $index => $names) {
+        foreach ($axes as $index => $axisNames) {
             $aggregations = $query->facetsInOneSearch() ? self::groupOfOneSearch($responses[0], $index)[0] : self::aggregationsOf($responses[$position]);
             $aggregations = FacetGroup::NESTED === $query->groups[$index]->kind ? self::matching($aggregations) : $aggregations;
             $one = $facts[$index];
-            foreach ($names as $axisPosition => $axis) {
+            foreach ($axisNames as $axisPosition => $axis) {
                 $values = [];
                 foreach (self::buckets($aggregations['values_'.$axisPosition] ?? null) as $bucket) {
                     $values[self::optionValue($query->groups[$index], self::string($bucket['key'] ?? null))] = self::bucketCount($query->groups[$index], $bucket);
@@ -149,6 +187,104 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
             $facts[$index] = $one;
             ++$position;
         }
+        $position = 0;
+        foreach ($names as $index => $found) {
+            $aggregations = self::attributeAggregations($query, $attributeResponses, $position, $index);
+            foreach (array_keys($found) as $namePosition) {
+                foreach (self::buckets($aggregations['values_'.$namePosition] ?? null) as $bucket) {
+                    self::addAttributeBucket($query->attributes[$index], $attributes[$index], $bucket);
+                }
+            }
+            ++$position;
+        }
+    }
+
+    /**
+     * Two lists of searches in one multi search.
+     *
+     * @param list<array<string, mixed>> $first
+     * @param list<array<string, mixed>> $second
+     *
+     * @return array{list<array<string, mixed>>, list<array<string, mixed>>} the responses of each list
+     */
+    private function multiSearchOfTwo(array $first, array $second): array
+    {
+        $responses = $this->multiSearch(self::withoutHeaders([...$first, ...$second]));
+
+        return [\array_slice($responses, 0, \count($first)), \array_slice($responses, \count($first))];
+    }
+
+    /**
+     * The aggregations of a count of the brands or the parameters in an overflow multi search: of its own search, or
+     * of the one search of the facets with a phrase.
+     *
+     * @param list<array<string, mixed>> $responses the responses of the searches of the counts
+     *
+     * @return array<string, mixed>
+     */
+    private static function attributeAggregations(ProductSearchQuery $query, array $responses, int $position, int $index): array
+    {
+        return $query->facetsInOneSearch()
+            ? self::map(self::aggregationsOf($responses[0])[ProductSearchQuery::attributeName($index)] ?? null)
+            : self::aggregationsOf($responses[$position]);
+    }
+
+    /**
+     * What a count of the brands or the parameters counted in the first multi search.
+     *
+     * @param array<string, mixed> $aggregations
+     *
+     * @return array{names: array<string, int>, values: array<string, array<string, int>>, overflow: bool}
+     */
+    private static function firstAttributeFacts(AttributeFacet $attribute, array $aggregations): array
+    {
+        $values = self::map($aggregations['values'] ?? null);
+        $facts = ['names' => [], 'values' => [], 'overflow' => self::isCut($values)];
+        foreach (self::buckets($values) as $bucket) {
+            self::addAttributeBucket($attribute, $facts, $bucket);
+        }
+
+        return $facts;
+    }
+
+    /**
+     * Counts a bucket of the brands (under the name '') or of the parameter tokens (a name or a value of a name).
+     *
+     * @param array{names: array<string, int>, values: array<string, array<string, int>>, overflow: bool} $facts
+     * @param array<string, mixed>                                                                        $bucket
+     */
+    private static function addAttributeBucket(AttributeFacet $attribute, array &$facts, array $bucket): void
+    {
+        $key = self::string($bucket['key'] ?? null);
+        $count = self::int($bucket['doc_count'] ?? null);
+        if (AttributeFacet::BRAND === $attribute->kind) {
+            $facts['values'][''][$key] = $count;
+
+            return;
+        }
+        [$kind, $name, $value] = ProductFacetTokens::read($key);
+        if (ProductFacetTokens::READ_AXIS === $kind) {
+            $facts['names'][$name] = $count;
+        } elseif (ProductFacetTokens::READ_OPTION === $kind) {
+            $facts['values'][$name][$value] = $count;
+        } else {
+            throw new SearchIndexError('Elasticsearch returned a parameter bucket that is neither a name nor a value.');
+        }
+    }
+
+    /**
+     * Whether a parameter name is listed among the names without selection: not selected, and without a colon, which
+     * the filter of the store (`p=<name>:<value>`) could not select (spec search, S12).
+     */
+    private static function isFreeParameter(ProductSearchCriteria $criteria, string $name): bool
+    {
+        foreach (array_keys($criteria->parameters) as $selected) {
+            if ((string) $selected === $name) {
+                return false;
+            }
+        }
+
+        return !str_contains($name, ':');
     }
 
     /**
@@ -397,9 +533,10 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
     /**
      * @param array<int, array{axes: array<string, int>, values: array<string, array<string, int>>, categories: array<string, int>, available: int, count: int|null, price: array{int, int}|null, overflow: bool}> $facts
-     * @param array{int, int}|null                                                                                                                                                                                 $prices the price range of the buyable products, without options
+     * @param array{int, int}|null                                                                                                                                                                                 $prices     the price range of the buyable products, without options
+     * @param array<int, array{names: array<string, int>, values: array<string, array<string, int>>, overflow: bool}>                                                                                              $attributes the counts of the brands and the parameters, by the position in {@see ProductSearchQuery::$attributes}
      */
-    private static function facets(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices): SearchFacets
+    private static function facets(ProductSearchQuery $query, ProductSearchCriteria $criteria, int $total, array $facts, ?array $prices, array $attributes): SearchFacets
     {
         $buyable = $criteria->availableOnly || null !== $criteria->priceMin || null !== $criteria->priceMax;
         $categories = [];
@@ -432,11 +569,38 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         // The order of the buckets of a terms aggregation: most products first, then by key.
         uksort($categories, static fn (string $a, string $b): int => $categories[$b] <=> $categories[$a] ?: strcmp($a, $b));
 
+        $brands = [];
+        $freeNames = [];
+        $freeParameterValues = [];
+        $selectedParameterValues = [];
+        foreach ($query->attributes as $index => $attribute) {
+            $one = $attributes[$index];
+            match ($attribute->kind) {
+                AttributeFacet::BRAND => $brands = $one['values'][''] ?? [],
+                AttributeFacet::PARAMETERS => [$freeNames, $freeParameterValues] = [
+                    array_filter($one['names'], static fn (string|int $name): bool => self::isFreeParameter($criteria, (string) $name), \ARRAY_FILTER_USE_KEY),
+                    $one['values'],
+                ],
+                default => $selectedParameterValues[$attribute->name] = $one['values'][$attribute->name] ?? [],
+            };
+        }
+
+        $options = [];
+        foreach (self::axes($criteria->options, $total, $freeAxes, $freeValues, $selectedValues) as [$axis, $values]) {
+            $options[] = new OptionFacet($axis, $values);
+        }
+        $parameters = [];
+        foreach (self::axes($criteria->parameters, $total, $freeNames, $freeParameterValues, $selectedParameterValues) as [$name, $values]) {
+            $parameters[] = new ParameterFacet($name, $values);
+        }
+
         return new SearchFacets(
             $categories,
-            self::options($criteria, $total, $freeAxes, $freeValues, $selectedValues),
+            $options,
             null === $price ? null : new PriceRange($price[0], $price[1]),
             $available,
+            self::values($brands, $criteria->brands),
+            $parameters,
         );
     }
 
@@ -444,17 +608,19 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
      * The ten axes without selection with most products, each with its thirty values with most products, and every
      * selected axis (with all `total` products) with its values without its own condition, the selected values always
      * listed, also with 0 and beyond the thirtieth. Axes by products, then by name; values by products, then by value.
+     * The options of the variants and the parameters of the products are listed alike.
      *
+     * @param array<int|string, list<string>>   $chosen         the selected values per axis
      * @param array<string, int>                $freeAxes       axis => products
      * @param array<string, array<string, int>> $freeValues     axis => value => products
      * @param array<string, array<string, int>> $selectedValues selected axis => value => products, without its own condition
      *
-     * @return list<OptionFacet>
+     * @return list<array{string, list<OptionValue>}>
      */
-    private static function options(ProductSearchCriteria $criteria, int $total, array $freeAxes, array $freeValues, array $selectedValues): array
+    private static function axes(array $chosen, int $total, array $freeAxes, array $freeValues, array $selectedValues): array
     {
         $selected = [];
-        foreach ($criteria->options as $axis => $values) {
+        foreach ($chosen as $axis => $values) {
             $selected[(string) $axis] = $values;
         }
 
@@ -471,13 +637,9 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
         $free = array_map(strval(...), array_keys($axes));
         usort($free, static fn (string $a, string $b): int => $axes[$b][0] <=> $axes[$a][0] ?: strcmp($a, $b));
         $axes = array_intersect_key($axes, array_flip(\array_slice($free, 0, ProductSearchQuery::MAX_AXES)));
-        foreach ($selected as $axis => $values) {
-            $counts = $selectedValues[$axis] ?? [];
-            // A selected value without products stays in the list with 0.
-            foreach ($values as $value) {
-                $counts[$value] ??= 0;
-            }
-            $axes[$axis] = [$total, $counts];
+        // A selected value without products stays in the list with 0 ({@see values()}).
+        foreach (array_keys($selected) as $axis) {
+            $axes[$axis] = [$total, $selectedValues[$axis] ?? []];
         }
 
         $order = array_map(strval(...), array_keys($axes));
@@ -485,23 +647,41 @@ final readonly class ElasticsearchProductSearch implements ProductSearch
 
         $facets = [];
         foreach ($order as $axis) {
-            $chosen = $selected[$axis] ?? [];
-            $list = [];
-            foreach ($axes[$axis][1] as $value => $count) {
-                $list[] = new OptionValue((string) $value, $count);
-            }
-            usort($list, static fn (OptionValue $a, OptionValue $b): int => $b->count <=> $a->count ?: strcmp($a->value, $b->value));
-            $kept = \array_slice($list, 0, ProductSearchQuery::MAX_VALUES_PER_AXIS);
-            // A selected value cut by the limit is added after the kept ones, so the list may exceed the limit.
-            foreach (\array_slice($list, ProductSearchQuery::MAX_VALUES_PER_AXIS) as $value) {
-                if (\in_array($value->value, $chosen, true)) {
-                    $kept[] = $value;
-                }
-            }
-            $facets[] = new OptionFacet($axis, $kept);
+            $facets[] = [$axis, self::values($axes[$axis][1], $selected[$axis] ?? [])];
         }
 
         return $facets;
+    }
+
+    /**
+     * The thirty values with most products, by products, then by value, and after them the selected values cut by the
+     * limit (so the list may exceed it), a selected value without products with 0.
+     *
+     * @param array<int|string, int> $counts value => products
+     * @param list<string>           $chosen the selected values
+     *
+     * @return list<OptionValue>
+     */
+    private static function values(array $counts, array $chosen): array
+    {
+        $list = [];
+        foreach ($counts as $value => $count) {
+            $list[] = new OptionValue((string) $value, $count);
+        }
+        foreach ($chosen as $value) {
+            if (!\array_key_exists($value, $counts)) {
+                $list[] = new OptionValue($value, 0);
+            }
+        }
+        usort($list, static fn (OptionValue $a, OptionValue $b): int => $b->count <=> $a->count ?: strcmp($a->value, $b->value));
+        $kept = \array_slice($list, 0, ProductSearchQuery::MAX_VALUES_PER_AXIS);
+        foreach (\array_slice($list, ProductSearchQuery::MAX_VALUES_PER_AXIS) as $value) {
+            if (\in_array($value->value, $chosen, true)) {
+                $kept[] = $value;
+            }
+        }
+
+        return $kept;
     }
 
     /**

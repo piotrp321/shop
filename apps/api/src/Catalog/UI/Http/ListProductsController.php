@@ -22,6 +22,7 @@ use Symfony\Component\HttpKernel\Attribute\MapQueryString;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 use Symfony\Component\Validator\Validator\ValidatorInterface;
 
@@ -50,6 +51,8 @@ final class ListProductsController
             .'products with a black variant in size 42, not a black one and a different one in size 42. Prices and availability '
             .'count only variants that can be bought now. Several values of one axis mean "any of them", different axes mean "all". '
             .'Send `option` as a repeated key (`?option=Kolor:czarne&option=Kolor:biały`); the `option[]` form is not accepted. '
+            .'The conditions on the product (`brand`, `parameter`) hold for the product: several brands mean "any of them", several '
+            .'values of one parameter "any of them", different parameters "all"; they are repeated keys too. '
             .'The response is public, kept for 60 s and tagged for purging, so a new price or stock level can show in the filters '
             .'after up to a minute.',
         tags: ['Catalog'],
@@ -65,10 +68,28 @@ final class ListProductsController
                 explode: true,
                 schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 3), maxItems: 50),
             ),
+            new OA\Parameter(
+                name: 'brand',
+                in: 'query',
+                required: false,
+                description: 'Wanted brand as written (1 to 60 characters, case matters), repeated for more; at most 20.',
+                style: 'form',
+                explode: true,
+                schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 1, maxLength: 60), maxItems: 20),
+            ),
+            new OA\Parameter(
+                name: 'parameter',
+                in: 'query',
+                required: false,
+                description: 'Wanted product parameter as `<name>:<value>`, split on the first colon (name 1 to 60 characters, value 1 to 200), repeated for more; at most 50 entries of at most 5 different names.',
+                style: 'form',
+                explode: true,
+                schema: new OA\Schema(type: 'array', items: new OA\Items(type: 'string', minLength: 3), maxItems: 50),
+            ),
             new OA\Parameter(name: 'priceMin', in: 'query', required: false, description: 'Lowest gross price of a buyable variant, in grosze.', schema: new OA\Schema(type: 'integer', minimum: 0)),
             new OA\Parameter(name: 'priceMax', in: 'query', required: false, description: 'Highest gross price of a buyable variant, in grosze; not lower than `priceMin`.', schema: new OA\Schema(type: 'integer', minimum: 0)),
             new OA\Parameter(name: 'available', in: 'query', required: false, description: 'Only products with a variant that can be bought now. The only accepted value is `true`.', schema: new OA\Schema(type: 'boolean', enum: [true])),
-            new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last). Ties break by name, then by id.', schema: new OA\Schema(type: 'string', enum: ['relevance', 'name', 'price_asc', 'price_desc'])),
+            new OA\Parameter(name: 'sort', in: 'query', required: false, description: 'Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last), `newest` (by the first publication, latest first). Ties break by name, then by id.', schema: new OA\Schema(type: 'string', enum: ['relevance', 'name', 'price_asc', 'price_desc', 'newest'])),
             new OA\Parameter(name: 'page', in: 'query', required: false, description: 'Page number, from 1.', schema: new OA\Schema(type: 'integer', minimum: 1, default: 1)),
             new OA\Parameter(name: 'perPage', in: 'query', required: false, description: 'Page size.', schema: new OA\Schema(type: 'integer', minimum: 1, maximum: 48, default: 24)),
         ],
@@ -92,10 +113,16 @@ final class ListProductsController
     )]
     public function __invoke(Request $request, #[MapQueryString(validationFailedStatusCode: Response::HTTP_BAD_REQUEST)] ListProductsQuery $query = new ListProductsQuery()): JsonResponse
     {
-        $options = OptionFilter::fromQueryString($request->server->getString('QUERY_STRING'));
-        $violations = $this->validator->validate($options);
+        $queryString = $request->server->getString('QUERY_STRING');
+        $options = PairFilter::options($queryString);
+        $parameters = PairFilter::parameters($queryString);
+        $brands = BrandFilter::fromQueryString($queryString);
+        $violations = new ConstraintViolationList();
+        foreach ([$options, $brands, $parameters] as $filter) {
+            $violations->addAll($this->validator->validate($filter));
+        }
         if (\count($violations) > 0) {
-            throw new ValidationFailedException($options, $violations);
+            throw new ValidationFailedException($queryString, $violations);
         }
 
         try {
@@ -105,11 +132,13 @@ final class ListProductsController
                 $query->page,
                 $query->perPage,
                 $query->phrase(),
-                $options->axes(),
+                $options->pairs(),
                 $query->priceMin(),
                 $query->priceMax(),
                 ListProductsQuery::AVAILABLE === $query->available,
                 null === $query->sort ? null : ProductSort::from($query->sort),
+                $brands->brands(),
+                $parameters->pairs(),
             ));
         } catch (SearchUnavailable $cause) {
             // Only a transient search failure becomes a 503 with Retry-After (spec overload-protection, R2), already

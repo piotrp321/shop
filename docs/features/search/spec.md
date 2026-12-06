@@ -26,8 +26,7 @@ i `StockLevelChanged`, Varnishu przed odczytami katalogu (`API_CATALOG_URL`), ta
 Poza zakresem:
 - docelowy wygląd listingu i menu (wygląd sklepu: `docs/features/visual-design/spec.md`);
 - podpowiedzi przy wpisywaniu (autocomplete), „czy chodziło ci o”, historia wyszukiwań, wyszukiwanie po kodach;
-- marka jako osobne pole i filtr marki (Catalog nie ma pola marki; marka jest w nazwie produktu i działa w wyszukiwaniu);
-- sortowanie po popularności i nowościach (brak danych);
+- sortowanie po popularności (brak danych);
 - `sitemap.xml`, `robots.txt`, JSON-LD `ItemList` listingu;
 - edycja kategorii i przekierowania po zmianie sluga kategorii (kategorie powstają tylko w danych demo; CATALOG-ADMIN #95);
 - treść marketingowa strony głównej poza hero i kafelkami działów (hero i kafelki działów w stanie domyślnym `/`: `docs/features/visual-design/spec.md`, „Strona główna”).
@@ -36,16 +35,17 @@ Poza zakresem:
 
 | # | Decyzja |
 |---|---|
-| S1 | Filtry: podkategorie, wartości osi wariantów (każda oś z wyników osobno), zakres ceny brutto (od–do, pełne złote), „Tylko dostępne”. Bez filtra marki. |
+| S1 | Filtry: podkategorie, wartości osi wariantów (każda oś z wyników osobno), marka, parametry produktu (każda nazwa parametru z wyników osobno), zakres ceny brutto (od–do, pełne złote), „Tylko dostępne”. |
 | S2 | Wartości różnych osi muszą należeć do jednego wariantu („czarne” i „42” = jest wariant czarny w rozmiarze 42); kilka wartości jednej osi to „lub”. „Tylko dostępne” i zakres ceny dotyczą tego samego wariantu i tylko wariantów możliwych do kupienia (cena, jaką pokazuje wybór wariantu na kafelku). Liczba przy wartości filtra to liczba wyników po jej dodaniu (przy osi z wyborem: po wybraniu tylko tej wartości tej osi). |
-| S3 | Sortowanie: „Trafność” (domyślne przy wyszukiwaniu), „Nazwa A–Z” (domyślne na listingu), „Cena rosnąco”, „Cena malejąco” (po cenie „od” z kafelka, bez względu na filtry; produkty bez ceny na końcu). |
+| S3 | Sortowanie: „Trafność” (domyślne przy wyszukiwaniu), „Nazwa A–Z” (domyślne na listingu), „Cena rosnąco”, „Cena malejąco” (po cenie „od” z kafelka, bez względu na filtry; produkty bez ceny na końcu), „Najnowsze” (po chwili pierwszej publikacji produktu malejąco). |
 | S4 | HTML listy `/`, wyszukiwarki `/szukaj` i strony kategorii `/c/<ścieżka>` jest w cache ISR pod kluczem z adresu i wszystkich parametrów (filtry w parametrach URL), najwyżej 6 s; stary adres kategorii (przekierowanie) i nieznany (404) renderują się przy żądaniu; bez danych klienta; render czyta API przez Varnisha („Cache HTML listingów”). |
 | S5 | SEO: indeksowane są tylko `/`, `/c/<ścieżka>` i ich kolejne strony bez filtrów, sortowania i frazy; każda inna kombinacja i cała `/szukaj` ma `noindex, follow` i kanoniczny adres listingu bez filtrów. |
 | S6 | Adres kategorii to ścieżka slugów od korzenia: `/c/turystyka/biwak/namioty`. Slug jest unikalny wśród rodzeństwa, nie globalnie. `/?category=<id>` przekierowuje trwale na `/c/<ścieżka>`. |
 | S7 | Mega menu: na szerokim ekranie pasek działów (kategorie główne), panel działu z kategoriami 2. poziomu i ich dziećmi (3. poziom) oraz linkiem „Wszystko z działu”; na wąskim ekranie przycisk „Menu” z rozwijaną listą trzech poziomów. Linki działów są w HTML każdej strony; poziomy 2 i 3 ładują się przy pierwszym otwarciu menu (`GET /api/menu`), więc nie ma ich w HTML. Głębsze poziomy przez podkategorie na stronie kategorii. |
-| S8 | Wyszukiwanie: fraza 2–100 znaków; szuka w nazwie (z marką), nazwach kategorii produktu i krótkim opisie; wszystkie słowa muszą pasować; tolerancja literówek; fraza krótsza niż 2 znaki: komunikat bez wyników. |
+| S8 | Wyszukiwanie: fraza 2–100 znaków; szuka w nazwie (z marką), nazwach kategorii produktu i krótkim opisie; wszystkie słowa muszą pasować poza polskimi słowami pomijanymi (`polish_stop`: „do”, „na”, „dla”, „z” itd.), więc „buty do biegania” znajduje buty z kategorii „Bieganie”; fraza z samych słów pomijanych nie znajduje niczego; tolerancja literówek; fraza krótsza niż 2 znaki: komunikat bez wyników. |
 | S9 | Pola wyboru (osie, „Tylko dostępne”) i sortowanie działają od razu po zmianie; cena po Enter albo opuszczeniu pola; aktywne filtry jako lista do usunięcia pojedynczo i „Wyczyść filtry”; bez JavaScriptu formularz z przyciskiem „Pokaż wyniki”. |
 | S10 | Drzewo kategorii do menu nie daje się pobrać: nagłówek bez menu (logo, wyszukiwarka, koszyk, konto), wpis w logu serwera, reszta strony działa (koszyk nie zależy od katalogu). Strona produktu w ISR może zostać zapisana bez menu do następnej rewalidacji. |
+| S12 | Marka i parametry to warunki produktu, nie wariantu: kilka marek to „lub”; parametr działa jak oś (kilka wartości jednej nazwy to „lub”, różne nazwy „i”). Faseta „Marka” i faseta każdej nazwy parametru liczą jak oś: liczba przy wartości to `total` po jej dodaniu (przy marce i nazwie z wyborem: po wybraniu tylko tej wartości). Wartości porównywane dokładnie, z wielkością liter. Parametr o nazwie z `:` nie ma fasety (format filtra dzieli wpis na pierwszym `:`). |
 | S11 | Świeżość list: nowy produkt w wynikach albo zmiana kolejności i przynależności do filtrów po zmianie ceny lub stanu jest widoczna najpóźniej po 60 s (TTL odpowiedzi listy w Varnishu), bez szerokiego tagu list czyszczonego po każdej aktualizacji indeksu. Strona produktu jest świeża od razu (PRODUCT-PAGE). |
 | A1 | Ceny i dostępność w indeksie: Catalog dostaje port `ProductOfferFacts`, którego adapter jest w `Cart_Infrastructure` i woła Cart `GetProductOffers` (ta sama reguła „możliwy do kupienia” i cena „od” co na kafelku). Catalog nie zależy od Pricing, Inventory ani Cart. |
 | A2 | Polska analiza tekstu przez oficjalną wtyczkę Elasticsearch `analysis-stempel`: własny obraz `infra/elasticsearch/Dockerfile` (`FROM` oficjalnego obrazu + instalacja wtyczki). |
@@ -113,6 +113,9 @@ Pola dokumentu istotne dla wyszukiwania i filtrów (`ProductIndexDefinition`, `d
 | `max_gross` | `long` | najwyższa cena wariantów możliwych do kupienia; brak jak wyżej |
 | `sort_path` | `keyword`, nieindeksowane (`index: false`) | identyfikatory ścieżki głównej kategorii od korzenia połączone `/`; klucz sortowania indeksu (M3) |
 | `status` | `keyword` | `published` albo `draft`; każde zapytanie sklepu dopasowuje tylko `published` |
+| `brand` | `keyword` | marka produktu (`catalog_product.brand`, wartość jak zapisana); brak pola, gdy produkt nie ma marki |
+| `parameters` | `keyword` | tokeny parametrów produktu tą samą składnią co osie (`ProductFacetTokens`): `@<nazwa>` i `<nazwa>␟<wartość>` każdego parametru; nazwa i wartość jak zapisane (wielkość liter zostaje) |
+| `published_at` | `long` (mikrosekundy) | chwila pierwszej publikacji (`catalog_product.first_published_at`); sortowanie „Najnowsze”; brak, gdy produkt nigdy nie był opublikowany |
 | `id_hi`, `id_lo` | `long` (`index: false`, doc values, wykluczone z `_source`) | 16 bajtów `id` jako dwie liczby ze znakiem z odwróconym bitem znaku, więc kolejność par jest kolejnością `id`: klucz remisu sortowania listingu (porównanie dwóch liczb zamiast tekstu UUID) |
 | `name_order`, `updated_at`, `has_images`, `product_version` | `keyword` (`index: false`, doc values), `long` (mikrosekundy), `boolean`, `long` (`index: false`) | pola listy produktów panelu: klucz sortu nazwy (`ProductNameOrder`, tylko doc values: wykluczony z `_source`), chwila zmiany, lista zdjęć niepusta, wersja produktu z bazy (`docs/features/admin-queries/spec.md`, „Lista produktów z indeksu wyszukiwania”); sklep ich nie czyta |
 
@@ -127,11 +130,15 @@ kategorii, `main_image`) służą do filtra kategorii i do wyświetlenia listy.
   i wartościach są dozwolone, a zapytania z prefiksem (`include` w `terms`) ucieczkują każdy znak poza literą i cyfrą.
 - Budowa dokumentu kończy się `SearchIndexError` z identyfikatorem produktu (przebudowa kończy się błędem, alias
   zostaje na starym indeksie; wiadomość reindeksacji trafia do `failed`), gdy wariant ma więcej niż 2 opcje, dwa warianty produktu mają tę samą krotkę opcji albo oś lub wartość
-  zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów).
+  zawiera U+001E lub U+001F (dane zapisane przed regułą tekstów); to samo dotyczy nazwy i wartości parametru.
 
 - Analizator `polish_text`: tokenizer standardowy, `lowercase`, `polish_stem` (wtyczka `analysis-stempel`, A2),
   `asciifolding`. Podpola `folded`: tokenizer standardowy, `lowercase`, `asciifolding` (bez stemmera):
-  łapie frazy bez polskich znaków i formy, których stemmer nie sprowadza.
+  łapie frazy bez polskich znaków i formy, których stemmer nie sprowadza. Fraza jest analizowana analizatorami
+  wyszukiwania (`search_analyzer`) z filtrem `polish_stop` przed stemmerem i przed `asciifolding`
+  (`polish_search`, `folded_search`); indeks zostaje bez zmian, więc słowo pomijane w opisie dalej jest w indeksie,
+  ale fraza go nie wymaga. Pomiar przed zmianą: na danych `make seed` „buty do biegania” dawało 0 wyników, a „buty
+  biegania” 12 (`operator: and` wymagał słowa „do”).
 - `options`, `axes` i tokeny: te same pary oś–wartość, dokładnie jak w Catalog (bez zmiany wielkości liter); osie
   i wartości nie mają identyfikatorów, więc indeks używa ich nazw. Wariant domyślny (produkt bez osi) ma puste
   `options` i `axes`, a produkt bez osi nie ma tokenów `@` ani opcji. Pola pochodne (`axes`, tokeny, `purchasable`,
@@ -289,9 +296,11 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
 | `category` | UUID w dowolnej wielkości liter (handler używa postaci kanonicznej, małymi literami, do sprawdzenia, faset i zapytania); nieznana kategoria: 404 | kategoria z podkategoriami |
 | `q` | reguła tekstów (`docs/features/api-input-contract/spec.md`, T1–T4): 2–100 znaków po przycięciu białych znaków i znaków niewidocznych z końców; znak sterujący albo separator linii to „Szukana fraza zawiera niedozwolone znaki.” | fraza (S8), szukana po przycięciu |
 | `option` | powtarzany `<oś>:<wartość>` (podział na pierwszym `:`), do 50 wpisów, do 5 różnych osi; oś 1–30, wartość 1–40 znaków; forma `option[]` jest odrzucana | wartości osi (S2) |
+| `brand` | powtarzany, do 20 wpisów, każdy 1–60 znaków; forma `brand[]` jest odrzucana | marki (S12), dokładnie |
+| `parameter` | powtarzany `<nazwa>:<wartość>` (podział na pierwszym `:`), do 50 wpisów, do 5 różnych nazw; nazwa 1–60, wartość 1–200 znaków; forma `parameter[]` jest odrzucana | wartości parametrów (S12), dokładnie |
 | `priceMin`, `priceMax` | napis z samych cyfr (do 12), grosze, `priceMin ≤ priceMax` | zakres ceny brutto (S2) |
 | `available` | `true` | tylko produkty z wariantem możliwym do kupienia (S2) |
-| `sort` | `relevance` (tylko z `q`), `name`, `price_asc`, `price_desc` | domyślnie `relevance` z `q`, inaczej `name` |
+| `sort` | `relevance` (tylko z `q`), `name`, `price_asc`, `price_desc`, `newest` | domyślnie `relevance` z `q`, inaczej `name` |
 | `page`, `perPage` | `page` ≥ 1, `perPage` 1–48 (domyślnie 24) | strona wyników |
 
 ### Zapytanie
@@ -335,10 +344,16 @@ jak `productId` w `/api/v1/product-offers`) wysyła bez zmian:
   liczenia ocenia tylko trafienia, które mogą wejść na stronę, a wyszukiwanie faset nie zależy od strony ani sortu,
   więc kolejne strony i sorty biorą je z request cache (pomiar: opis PR podziału, linia bazowa
   `docs/reports/es-profiling-2026-12-05.md`).
+- Marka i parametry (S12) to warunki na polach produktu: `terms` na `brand` z wybranymi markami i dla każdej wybranej
+  nazwy parametru `terms` na `parameters` z tokenami `<nazwa>␟<wartość>` jej wybranych wartości. Są w warunkach strony,
+  każdej grupy faset, zakresu ceny i `total`, ale nie w `query` z frazą: o zapasie z literówkami decyduje dalej sama
+  fraza w kategorii, a fasety marki i parametrów mogą liczyć się bez własnego warunku w tym samym wyszukiwaniu faset
+  frazy.
 - Produkt bez wariantu możliwego do kupienia (`from_gross` brak) jest w wynikach bez `priceMin`, `priceMax`
   i `available`; którykolwiek z nich go wyklucza. Nie wchodzi do `facets.price`.
 - Sortowanie: `relevance` → `_score`, potem `name.sort`, `id`; `name` → `name.sort`, `id`; `price_asc`/`price_desc` →
-  `from_gross` (brakujące na końcu), potem `name.sort`, `id`. Remis rozstrzyga para `id_hi`, `id_lo` (ta sama kolejność
+  `from_gross` (brakujące na końcu), potem `name.sort`, `id`; `newest` → `published_at` malejąco (brakujące na końcu),
+  potem `name.sort`, `id`. Remis rozstrzyga para `id_hi`, `id_lo` (ta sama kolejność
   co `id`, a porównanie liczb zamiast tekstu jest tańsze; raport
   `docs/reports/es-listing-stage-2-2026-12-03.md`). Indeks poprzedniej definicji (bez tych pól, do przebudowy po
   wdrożeniu) sortuje je jako brakujące (`unmapped_type: long`), więc remis rozstrzyga numer dokumentu w shardzie: przy
@@ -422,6 +437,39 @@ Znaczenie liczb (bez zmian względem S2):
   `null`, gdy takich nie ma.
 - `availableCount`: liczba produktów z wariantem możliwym do kupienia spełniającym warunki osi i ceny, czyli `total`
   po dodaniu `available=true`.
+- `brands`: `[{value, count}]`, 30 marek z największą liczbą produktów (przy równej po nazwie), liczone ze wszystkimi
+  warunkami poza marką; wybrana marka jest zawsze w liście, także z 0, a ucięta limitem dochodzi na końcu.
+- `parameters`: `[{name, values: [{value, count}]}]`, jak `options` (S12): 10 nazw bez wyboru z największą liczbą
+  produktów, każda z 30 wartościami; nazwa wybrana (z `parameter`) zawsze w liście, z wartościami liczonymi bez jej
+  warunku i wybranymi wartościami także z 0; kolejność nazw jak osi (nazwa wybrana ma `total`). Nazwa z `:` się nie
+  pojawia. Kategorie, osie, `price` i `availableCount` uwzględniają warunki marki i parametrów.
+
+#### Marka i parametry: jak liczone
+
+Każda faseta marki i parametrów ma własny zestaw warunków (wszystkie warunki strony poza swoim), więc jest osobną
+częścią pierwszego `_msearch` z jedną agregacją `terms` o `size` 10 000 (z frazą: agregacją `filter` z tymi warunkami
+w wyszukiwaniu faset frazy):
+
+| Część | Warunki | Agregacja |
+|---|---|---|
+| marka | warunek wariantu strony, parametry | `terms` po `brand` |
+| parametry bez wyboru | warunek wariantu strony, marka, parametry | `terms` po `parameters`: nazwy (`@`) i wartości naraz |
+| nazwa wybrana N (do 5) | warunek wariantu strony, marka, parametry poza N | `terms` po `parameters` z `include` wartości N |
+
+- Przepełnienie (`sum_other_doc_count` > 0) jak w grupach osi: dalsze wyszukiwania z tymi samymi warunkami: nazwy
+  (`include` tokenów `@`, rozmiar 10 plus liczba nazw wybranych), potem 30 wartości każdej nazwy; marka i nazwa
+  wybrana: 30 wartości oraz wybrane wartości przez `include` z listą dokładnych wartości.
+- Jedna agregacja na wyszukiwanie z samymi filtrami w `query` pozwala Elasticsearchowi policzyć `terms` z list
+  dokumentów termów zamiast dokument po dokumencie; ta sama agregacja z drugą obok albo `size` 30 (`shard_size`
+  mniejszy niż liczba marek) traci tę ścieżkę.
+- Pomiar przed implementacją (szczebel 2 skilla `perf`; 10 000 191 produktów profilu `server` lokalnie, pola `brand`
+  i `parameters` w indeksie tymczasowym, host obciążony innymi stosami, więc wynik porównawczy; mediany `took` z 5
+  powtórzeń bez request cache, katalog / kategoria 2,07 mln / 646 tys. / 84 tys.): dzisiejsza agregacja `facets`
+  226 / 45 / 18 / 4 ms; `parameters` 89 / 19 / 6 / 3 ms; `brand` (`size` 10 000) 15 / 4 ms, a `size` 30 70 / 15 ms;
+  obie w jednym wyszukiwaniu jako agregacje `filter` (listing z frazą) 114 / 29 ms; `parameters` z wybraną marką
+  albo nazwą 3–38 ms. Listing bez frazy i filtrów kosztuje więc w Elasticsearchu około połowę więcej niż grupa
+  `facets` (jest w request cache do odświeżenia indeksu). W danych demo jest 1857 różnych tokenów parametrów
+  i 312 marek (średnio 4,5 parametru na produkt), więc przepełnienie nie występuje.
 
 Nagłówki: `Cache-Control` i `xkey` jak w PRODUCT-PAGE (`public, max-age=60`, bez `s-maxage`; `catalog`
 i `product-<id>` produktów strony). Varnish trzyma odpowiedź listy po pełnym URL najwyżej 60 s. Unieważnianie (S11):
@@ -453,10 +501,11 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   produktów; fraza dłuższa niż 100 znaków jest przycinana do 100. Parametr `kategoria=<ścieżka>` zawęża wyniki do
   kategorii (sklep zamienia ścieżkę na `category` API); nieznana ścieżka → „Nieprawidłowy filtr”.
 - `q` na `/` i `/c/` jest pomijany (nie trafia do API ani do adresów linków).
-- Parametry URL sklepu: `q`, `sort` (`trafnosc`, `nazwa`, `cena-rosnaco`, `cena-malejaco`), `cena-od`, `cena-do`
-  (pełne złote; sklep przekazuje `<liczba>00` jako grosze tylko dla napisu z samych cyfr, każdą inną wartość
-  bez zmian, więc API odpowiada 400), `dostepne=1`, `o=<oś>:<wartość>` (powtarzany, jak w API), `kategoria` (tylko
-  `/szukaj`), `page`. Kategoria na `/` i `/c/` wyłącznie w ścieżce. Nieznana wartość `sort` albo `dostepne` →
+- Parametry URL sklepu: `q`, `sort` (`trafnosc`, `nazwa`, `cena-rosnaco`, `cena-malejaco`, `najnowsze`), `cena-od`,
+  `cena-do` (pełne złote; sklep przekazuje `<liczba>00` jako grosze tylko dla napisu z samych cyfr, każdą inną wartość
+  bez zmian, więc API odpowiada 400), `dostepne=1`, `o=<oś>:<wartość>` (powtarzany, jak w API), `marka=<marka>`
+  (powtarzany, `brand` API), `p=<nazwa>:<wartość>` (powtarzany, `parameter` API), `kategoria` (tylko `/szukaj`),
+  `page`. Kategoria na `/` i `/c/` wyłącznie w ścieżce. Nieznana wartość `sort` albo `dostepne` →
   „Nieprawidłowy filtr”; 400 API → „Nieprawidłowy filtr”. Każda zmiana filtra lub sortowania usuwa `page`.
 - „Nieprawidłowy filtr” ma link „Zobacz cały katalog” (`/`) i link powrotu do tego samego listingu. Cena, która nie
   jest napisem z samych cyfr, to jedyna przyczyna widoczna dla sklepu: gdy reszta parametrów przechodzi sprawdzenie
@@ -505,7 +554,8 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   a nazwy produktów `h3` (`docs/features/visual-design/spec.md`, „Strona główna”).
 - Panel filtrów (po lewej na szerokim ekranie, rozwijany przyciskiem „Filtry” na wąskim): „Kategorie” (faseta
   `categories` jako linki z liczbą, zachowujące filtry: na `/` i `/c/` do `/c/<ścieżka>`, na `/szukaj` z `kategoria`),
-  każda oś z `options` (pola wyboru z liczbą), „Cena (zł)” (pola „Cena od” i „Cena do” z klawiaturą numeryczną,
+  każda oś z `options` (pola wyboru z liczbą), „Marka” z `brands` i każda nazwa z `parameters` (pola wyboru z liczbą,
+  jak osie), „Cena (zł)” (pola „Cena od” i „Cena do” z klawiaturą numeryczną,
   pod nimi „Ceny od … do …” z `facets.price`), „Tylko dostępne (<liczba>)” (pole wyboru z `availableCount`).
 - Nad wynikami: aktywne filtry jako linki usuwające pojedynczy filtr (na `/szukaj` także „Kategoria: …”) i „Wyczyść
   filtry” (zostawia frazę i sortowanie); lista „Sortuj” („Trafność” tylko przy frazie; domyślne sortowanie nie trafia do
@@ -540,7 +590,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 - `/c/<ścieżka>`: tytuł `<nazwa kategorii>[ – strona n] | Worf`, opis „Produkty z kategorii <nazwa> w sklepie Worf.”,
   kanoniczny `<STORE_URL>/c/<ścieżka>` (`?page=n` przy n > 1). `/`: tytuł `Wszystkie produkty[ – strona n] | Worf`,
   kanoniczny `<STORE_URL>/` (`?page=n` przy n > 1).
-- Którykolwiek z parametrów `sort`, `cena-od`, `cena-do`, `dostepne`, `o` → `robots: noindex, follow` i kanoniczny
+- Którykolwiek z parametrów `sort`, `cena-od`, `cena-do`, `dostepne`, `o`, `marka`, `p` → `robots: noindex, follow` i kanoniczny
   listingu bez nich i bez `page`.
 - `/szukaj`: `noindex, follow`, bez adresu kanonicznego, tytuł `Wyniki dla „<fraza>”[ – strona n] | Worf` (bez frazy
   albo z za krótką `Wyszukiwanie | Worf`). Wyjątek: „Nieprawidłowy filtr” ma samo `noindex`.
@@ -618,7 +668,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 | Sytuacja | Wynik |
 |---|---|
 | Nieznana ścieżka `/c/…` | 404 z `noindex` |
-| Niepoprawny filtr, `relevance` bez frazy, `priceMin > priceMax`, `option` bez `:` | API 400; sklep „Nieprawidłowy filtr” z `noindex` |
+| Niepoprawny filtr, `relevance` bez frazy, `priceMin > priceMax`, `option` albo `parameter` bez `:` | API 400; sklep „Nieprawidłowy filtr” z `noindex` |
 | Nieznana ścieżka w `kategoria` na `/szukaj` | „Nieprawidłowy filtr” z `noindex` |
 | Fraza < 2 znaki na `/szukaj` | komunikat, bez wywołania listy |
 | Elasticsearch niedostępny | API 503; sklep strona błędu (`app/error.tsx`) |
@@ -626,7 +676,7 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
 | Błąd oferty przy reindeksacji (`GetProductOffers`) | wyjątek, ponowienie wiadomości; przy przebudowie przerwanie przebudowy |
 | Wariant ze zdarzenia nieznany Catalogowi | wiadomość obsłużona bez reindeksacji |
 | Zdarzenie ze źródła `seed` | obsłużone bez reindeksacji (indeks przebudowuje `make seed`) |
-| Wybrana wartość osi bez wyników | lista pusta, wartość widoczna z liczbą 0, „Wyczyść filtry” |
+| Wybrana wartość osi, marki albo parametru bez wyników | lista pusta, wartość widoczna z liczbą 0, „Wyczyść filtry” |
 | Błąd jednej części `_msearch` (przejściowy albo trwały) | cała odpowiedź 503 albo 500, bez częściowych faset |
 | Więcej różnych tokenów w listingu niż rozmiar `terms` | dalsze wyszukiwania liczą grupę dokładnie, z regułami osi i wartości wybranych; nigdy ucięte fasety ani błąd |
 | Indeks starej definicji po wdrożeniu (M7) | `setup` ostrzega; do przebudowy listing niepoprawny albo ze stanem z chwili wdrożenia, zapisy reindeksacji w `failed` |
@@ -666,6 +716,12 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
     zmierzone na worf.pl przy 10 mln produktów, wartościach pamięci z PERF-1 i `refresh_interval` 5 s; wynik w raporcie
     w `docs/reports/` z porównaniem do linii bazowej PERF-0. Niespełnione W8 albo W9 kończą etap raportem z wariantami
     i decyzją właściciela, bez obniżania wymagań i bez liczników faset (M8).
+14. „buty do biegania” znajduje buty z kategorii „Bieganie”; fraza z samych słów pomijanych nie znajduje niczego.
+15. Faseta „Marka” i fasety parametrów są na listingu i w wynikach wyszukiwania; wybór marki zawęża wyniki do jej
+    produktów, dwie marki to „lub”, dwie nazwy parametru to „i”; liczba przy wartości równa się `total` po jej dodaniu
+    (przy marce i nazwie z wyborem: po wybraniu tylko tej wartości), a kategorie, osie, cena i dostępność uwzględniają
+    markę i parametry; także przy przepełnieniu `terms`.
+16. Sortowanie „Najnowsze” daje produkty od ostatnio po raz pierwszy opublikowanego.
 
 ## Testy
 
@@ -709,7 +765,10 @@ funkcjonalny składa adres w formacie tego klienta (powtarzany `option`).
   innej osi („Kolor”, „Kolor ramy”) i znaki wyrażeń regularnych w nazwach osi i wartości przy przepełnieniu; grupę
   jednej wartości jednej osi (tokeny `pair_*`) z przepełnieniem. Dodatkowo test reguł domeny, na których stoi
   model: `VariantAxes` odrzuca trzecią oś, `ProductVariants` powtórzoną krotkę (także różniącą się wielkością liter),
-  `Text` znaki U+001E i U+001F; budowa dokumentu odrzuca dane łamiące te reguły.
+  `Text` znaki U+001E i U+001F; budowa dokumentu odrzuca dane łamiące te reguły. Katalog wyroczni ma marki
+  i parametry (produkt bez marki i bez parametrów, nazwa parametru będąca prefiksem innej, ta sama wartość w dwóch
+  nazwach, znaki wyrażeń regularnych), a zestaw kryteriów obejmuje markę (jedna, dwie) i parametry (jedna i dwie
+  nazwy, dwie wartości jednej nazwy) razem z warunkami wariantu.
 - Porównanie przed i po na `medium` (kryterium 10, druga część): odpowiedzi API dla mieszanki adresów PERF-0 zapisane
   na rewizji sprzed zmiany i porównane z odpowiedziami po przebudowie na tych samych danych (skrypt w katalogu raportu
   etapu B, bez nowego narzędzia w `load/`).
