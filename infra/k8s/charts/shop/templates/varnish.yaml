@@ -44,6 +44,9 @@ Only in the cluster, like the rest of the monitoring; compose has no Alloy.
       value: "true"
     - name: OTEL_METRICS_EXPORTER
       value: prometheus
+    # The exporter listens on 127.0.0.1 by default, which Alloy cannot reach by the IP of the pod (up=0).
+    - name: OTEL_EXPORTER_PROMETHEUS_HOST
+      value: 0.0.0.0
     - name: OTEL_TRACES_EXPORTER
       value: none
     - name: OTEL_LOGS_EXPORTER
