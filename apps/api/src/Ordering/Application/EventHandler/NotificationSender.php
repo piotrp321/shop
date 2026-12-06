@@ -7,13 +7,23 @@ namespace App\Ordering\Application\EventHandler;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\Port\OrderNotifications;
+use App\Ordering\Domain\Order;
+use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
+use App\Ordering\Domain\OrderNotFound;
+use App\Ordering\Domain\OrderPaid;
+use App\Ordering\Domain\OrderPlaced;
+use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\OrderReturned;
+use App\Ordering\Domain\OrderShipped;
 use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 /**
- * Sends an email of an order at most once at a time and never again once it went out, for the handlers of the events
- * (outside a transaction; every step of OrderNotifications takes effect at once): claim the sending, send, mark it
- * sent. The order and its version stay as they are.
+ * Sends the email of an event of an order at most once at a time and never again once it went out, for the email
+ * handlers of the events (outside a transaction; every step of OrderNotifications takes effect at once): read the
+ * order the event names, claim the sending, send, mark it sent. The event carries only the id; no command and no
+ * transaction is around the mail transport, and the order and its version stay as they are.
  *
  * A sending another handler holds is retried one second after the end of its lease, however many times that takes
  * (a held claim is no failure of the message): by then the holder has marked the email sent, released the claim or
@@ -23,19 +33,29 @@ use Symfony\Component\Messenger\Exception\RecoverableMessageHandlingException;
 final readonly class NotificationSender
 {
     public function __construct(
+        private OrderRepository $orders,
         private OrderNotifications $notifications,
         private Clock $clock,
     ) {
     }
 
     /**
-     * @param \Closure(): void $send sends the email; a failure of the mail transport is thrown
+     * @param \Closure(Order): void $send sends the email of the order; a failure of the mail transport is thrown
      *
-     * @throws RecoverableMessageHandlingException another handler holds the sending; retried after its lease
-     * @throws \Throwable                          what $send threw; the claim is released
+     * @throws UnrecoverableMessageHandlingException the order does not exist; the message goes to `failed`
+     * @throws RecoverableMessageHandlingException   another handler holds the sending; retried after its lease
+     * @throws \Throwable                            what $send threw; the claim is released and Messenger retries
      */
-    public function sendOnce(OrderId $orderId, NotificationKind $kind, \Closure $send): void
+    public function sendOnce(OrderPlaced|OrderPaid|OrderCancelled|OrderShipped|OrderReturned $event, NotificationKind $kind, \Closure $send): void
     {
+        try {
+            $order = $this->orders->get(OrderId::fromString($event->orderId));
+        } catch (OrderNotFound $e) {
+            // An order is never deleted, only the demo seed removes them: an event whose order is gone is not
+            // something a retry fixes. Nothing is claimed for it.
+            throw new UnrecoverableMessageHandlingException(\sprintf('Order "%s" from %s does not exist.', $event->orderId, $event::class), previous: $e);
+        }
+        $orderId = $order->id();
         $now = $this->clock->now();
         $claim = $this->notifications->claim($orderId, $kind, $now);
         if ($claim->isAlreadySent()) {
@@ -47,7 +67,7 @@ final readonly class NotificationSender
         }
 
         try {
-            $send();
+            $send($order);
         } catch (\Throwable $failure) {
             $this->notifications->release($orderId, $kind);
 

@@ -719,10 +719,9 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     `notifications` oraz `outbox: outbox`, więc zdarzenie zapisuje w transakcji agregatu po jednym wierszu outboxa na
     cel.
   - Handlery katalogu, stanów i cen mają `fromTransport: 'events'`, więc kopia z `notifications` ich nie uruchamia.
-    Handlery e-maili nie mają `fromTransport` i obsługują obie kopie: kopia z `notifications` wysyła e-mail od razu,
-    a późniejsza kopia z `events` zastaje go wysłanym (`NotificationSender::sendOnce`, zajęcie z lease i znacznik
-    wysłania), więc e-mail wychodzi raz. Kopia z `events` wysyła e-mail, gdy do `notifications` nic nie dotarło:
-    zdarzenie zapisane przed podziałem, ponowienie czekające w kolejce opóźnień `events`, ponowienie z `failed`.
+    Handlery e-maili mają `fromTransport: 'notifications'`, więc kopii z `events` nie obsługuje żaden handler e-mail
+    (`event.bus` ma `allow_no_handlers`, kopia jest potwierdzana). Powtórne doręczenie kopii z `notifications` zastaje
+    e-mail wysłany (`NotificationSender::sendOnce`, zajęcie z lease i znacznik wysłania), więc e-mail wychodzi raz.
     `EventSubscriberTransportTest` pilnuje obu reguł i tego, że klasy kierowane na `notifications` to dokładnie
     zdarzenia handlerów e-mail.
   - Ponowienie wraca tylko do kolejki, z której wiadomość przyszła (domyślny exchange z nazwą kolejki jako kluczem).
@@ -1056,11 +1055,11 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 
 ### Przejście (etap demo)
 
-- Wdrożenie odbywa się z przestojem zdarzeń. Podział kolejek e-maili nie wymaga pustych kolejek: zdarzenie zamówienia
-  zapisane przez stary kod (tylko cel `events`) i ponowienia z `events` albo `failed` wysyłają e-mail przez `events`.
+- Wdrożenie odbywa się z przestojem zdarzeń. E-mail wychodzi tylko z kopii w `notifications`, więc przed wdrożeniem
+  kolejki `events` i `failed` nie mogą trzymać zdarzeń zamówienia zapisanych przed podziałem kolejek (tylko cel
+  `events`): ich e-mail by nie wyszedł.
 - W czasie rolloutu stary pod `worker` (`outbox events`) nie zna transportu `notifications`: wiersz outboxa z tym celem
-  zawodzi i czeka na ponowienie strategią `outbox`, aż weźmie go nowy `worker-relay`. E-mail wychodzi wtedy z kopii
-  w `events` albo po ponowieniu, nie ginie i nie jest wysyłany dwa razy.
+  zawodzi i czeka na ponowienie strategią `outbox`, aż weźmie go nowy `worker-relay`, więc e-mail nie ginie.
 - Licznik outboxa (pulpit, `app:messaging:check`) liczy wiersze, więc zdarzenie zamówienia z e-mailem liczy się dwa razy.
 - Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. W czasie tego
   wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy kod nie piszą naraz.

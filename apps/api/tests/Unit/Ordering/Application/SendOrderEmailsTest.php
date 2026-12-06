@@ -226,7 +226,7 @@ final class SendOrderEmailsTest extends TestCase
         $this->changeTheOrderFor(NotificationKind::PaymentReceived);
         $this->orders->changeElsewhere(OrderId::fromString(OrderExamples::ORDER), static fn (Order $order) => $order->cancel(StaffActor::of('kc-staff-1', 'anna'), 'Brak towaru', new \DateTimeImmutable('2026-11-05 13:00:00+00:00')));
         $event = new OrderCancelled(OrderExamples::ORDER, 'staff', new \DateTimeImmutable('2026-11-05 13:00:00+00:00'));
-        $handler = new SendOrderCancelled($this->orders, new NotificationSender($this->notifications, $this->clock), $this->statusMailer);
+        $handler = new SendOrderCancelled(new NotificationSender($this->orders, $this->notifications, $this->clock), $this->statusMailer);
 
         $handler($event);
         $handler($event);
@@ -260,13 +260,13 @@ final class SendOrderEmailsTest extends TestCase
 
     private function handle(NotificationKind $kind, string $orderId = OrderExamples::ORDER): void
     {
-        $sender = new NotificationSender($this->notifications, $this->clock);
+        $sender = new NotificationSender($this->orders, $this->notifications, $this->clock);
         match ($kind) {
-            NotificationKind::Confirmation => new SendOrderConfirmation($this->orders, $sender, $this->confirmationMailer)(new OrderPlaced($orderId, new \DateTimeImmutable('2026-11-05 12:00:00+00:00'))),
-            NotificationKind::PaymentReceived => new SendPaymentReceived($this->orders, $sender, $this->statusMailer)(new OrderPaid($orderId, new \DateTimeImmutable('2026-11-05 12:10:05+00:00'))),
-            NotificationKind::Cancelled => new SendOrderCancelled($this->orders, $sender, $this->statusMailer)(new OrderCancelled($orderId, 'payment_timeout', new \DateTimeImmutable('2026-11-05 12:35:00+00:00'))),
-            NotificationKind::Shipped => new SendOrderShipped($this->orders, $sender, $this->statusMailer)(new OrderShipped($orderId, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'))),
-            NotificationKind::ReturnReceived => new SendReturnReceived($this->orders, $sender, $this->statusMailer)(new OrderReturned($orderId, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'))),
+            NotificationKind::Confirmation => new SendOrderConfirmation($sender, $this->confirmationMailer)(new OrderPlaced($orderId, new \DateTimeImmutable('2026-11-05 12:00:00+00:00'))),
+            NotificationKind::PaymentReceived => new SendPaymentReceived($sender, $this->statusMailer)(new OrderPaid($orderId, new \DateTimeImmutable('2026-11-05 12:10:05+00:00'))),
+            NotificationKind::Cancelled => new SendOrderCancelled($sender, $this->statusMailer)(new OrderCancelled($orderId, 'payment_timeout', new \DateTimeImmutable('2026-11-05 12:35:00+00:00'))),
+            NotificationKind::Shipped => new SendOrderShipped($sender, $this->statusMailer)(new OrderShipped($orderId, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'))),
+            NotificationKind::ReturnReceived => new SendReturnReceived($sender, $this->statusMailer)(new OrderReturned($orderId, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'))),
         };
     }
 
