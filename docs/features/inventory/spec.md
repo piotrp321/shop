@@ -236,7 +236,8 @@ wiersz, a stan nie zmienia się dwa razy.
 ## Warstwa aplikacji
 
 Komendy (`command.bus`):
-- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu,
+- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu i z przyjęcia zwrotu
+  zamówienia na stan w Ordering, klucz `return:<orderId>:<variantId>`,
   `bySeed(variantId, quantity, receiptKey)` dla seeda) → `StockView` (z `variantId`) i znacznik, czy to powtórzenie.
   Nieznany wariant (port `VariantCatalog`, Catalog `GetVariant`; także identyfikator produktu i wariant usunięty
   w panelu): `VariantNotFound` (404, „Wariant produktu nie istnieje.”). Wariant szkicu jest znany (`GetVariant` widzi
