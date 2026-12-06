@@ -29,6 +29,9 @@ use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
  * (a held claim is no failure of the message): by then the holder has marked the email sent, released the claim or
  * died and let the lease expire. A failed sending releases the claim and the failure goes on to the retries of the
  * transport. A handler that dies between sending and marking makes the next one send again after the lease.
+ *
+ * An order whose personal data the retention removed (Contact::isAnonymized; docs/features/privacy/spec.md) has no
+ * address: its event sends nothing and claims nothing.
  */
 final readonly class NotificationSender
 {
@@ -54,6 +57,9 @@ final readonly class NotificationSender
             // An order is never deleted, only the demo seed removes them: an event whose order is gone is not
             // something a retry fixes. Nothing is claimed for it.
             throw new UnrecoverableMessageHandlingException(\sprintf('Order "%s" from %s does not exist.', $event->orderId, $event::class), previous: $e);
+        }
+        if ($order->contact()->isAnonymized()) {
+            return;
         }
         $orderId = $order->id();
         $now = $this->clock->now();

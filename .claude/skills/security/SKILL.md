@@ -129,8 +129,9 @@ operacji pytaj o każdą z tych dróg:
 - Adresy: dane osobowe nie idą w ścieżce ani w query (trafiają do logów dostępu, historii, `Referer`). Odpowiedź
   zależna od sesji ma `private, no-store`, a HTML katalogu nie zależy od sesji (`apps/api/CLAUDE.md`, „Infrastruktura”;
   `apps/store/CLAUDE.md`, „Dane i API”): inaczej Varnish albo ISR poda ją innej osobie.
-- Usuwania, anonimizacji, eksportu i retencji danych klientów nie ma (SA-21, wizja: RODO). Nowe pole z danymi
-  osobowymi zwiększa ten dług: nazwij je w specyfikacji.
+- Dane osobowe zamówień rzeczywistych (`demo = false`) i ich kopie w `ordering_customer` retencja usuwa po 30 dniach
+  (`docs/features/privacy/spec.md`); eksportu i usuwania na żądanie nie ma (SA-21). Nowe pole albo nowa kopia danych
+  osobowych zamówienia wchodzi do partii retencji (`DbalOrderPersonalData`) i do specyfikacji w tym samym zadaniu.
 
 ## Sprawdzenie na działającym stosie
 

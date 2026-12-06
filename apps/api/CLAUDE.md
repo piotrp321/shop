@@ -165,6 +165,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   `0x4F41` dla adresu i `0x4F49` dla tożsamości, drugi `crc32` klucza) szereguje złożenia jednego adresu i jednej
   tożsamości; roszczenia (`ordering_unpaid_order_claim`) liczy i zapisuje rekord przez `DoctrineUnpaidOrderClaims`
   (`docs/features/abuse-limits/spec.md`, D7, D8).
+- Ordering, retencja danych osobowych (`DbalOrderPersonalData`): partia to jedno polecenie DBAL (CTE z `FOR UPDATE SKIP
+  LOCKED` na zamówieniach, `UPDATE` zamówień z podniesieniem wersji i `UPDATE` kopii w `ordering_customer`), bez
+  wczytywania agregatów: masowa zmiana pól, których domena po złożeniu nie zmienia; podniesiona wersja daje konflikt
+  zapisowi zamówienia przeczytanego wcześniej (`docs/features/privacy/spec.md`).
 - Payment, rozpoczęcie płatności: `PostgresPaymentStartLock` (`pg_try_advisory_xact_lock(int, int)`, pierwszy klucz
   `0x5041`, drugi `crc32` id zamówienia) bez czekania; zajęta blokada to 409 `PaymentInProgress`
   (`docs/features/abuse-limits/spec.md`, D9).
