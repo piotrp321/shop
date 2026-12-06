@@ -38,7 +38,7 @@ final class WarehousesEndpointTest extends WebTestCase
             ['warehouseId' => Warehouse::MAIN_ID, 'code' => 'GLOWNY', 'name' => 'Magazyn główny', 'priority' => 1, 'version' => 1],
             $body['items'][0],
         );
-        self::assertSame([$first, $a, $b], array_slice(array_column($body['items'], 'warehouseId'), 1));
+        self::assertSame([$first, $a, $b], \array_slice(array_column($body['items'], 'warehouseId'), 1));
         $this->assertKeysMatchSchema($body['items'][0], 'WarehouseResponse');
         $this->assertPrivateAndNotStored();
     }
