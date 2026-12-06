@@ -30,8 +30,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     phone: "+48600100200",
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
     lines: [
-      { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null },
-      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null },
+      { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null },
+      { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null },
     ],
     discount: null,
     // An order placed before the delivery; the totals are those of its lines.
@@ -55,6 +55,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
+    restock: null,
+    canRestockReturn: false,
     ...overrides,
   };
 }
@@ -264,8 +266,8 @@ describe("OrderDetailView", () => {
     function discounted(): BackofficeOrder {
       return order({
         lines: [
-          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 } },
-          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null },
+          { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 4706, lineGross: 35292, promotion: { name: "Jesienna wyprzedaż", percentOff: 20, regularUnitGross: 24999 }, restockedQuantity: null },
+          { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 294, lineGross: 2206, promotion: null, restockedQuantity: null },
         ],
         discount: { code: "MINUS50", kind: "amount", value: 5000, amountGross: 5000 },
         totals: { net: 30486, vat: 7012, gross: 37498, currency: "PLN" },

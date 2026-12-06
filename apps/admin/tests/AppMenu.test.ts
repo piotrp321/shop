@@ -46,6 +46,7 @@ function createTestRouter() {
           { path: ":orderId", name: "order-detail", component: empty },
         ],
       },
+      { path: "/payment-refunds", name: "payment-refunds", component: empty },
       {
         path: "/customers",
         children: [
@@ -106,6 +107,7 @@ const ADMIN_LINKS = [
   ["Stany magazynowe", "/inventory"],
   ["Lista zamówień", "/orders"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
+  ["Zwroty płatności", "/payment-refunds"],
   ["Klienci", "/customers"],
   ["Dostawa", "/delivery"],
   ["Promocje", "/promotions"],
@@ -164,7 +166,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the products, the new product and no orders for marketing", async () => {
     const { wrapper: menu } = await mountMenu("/", ["marketing"]);
 
-    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_SYSTEM.filter(([label]) => label !== "Lista zamówień" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
 
@@ -177,7 +179,7 @@ describe("AppMenu: structure and roles", () => {
   it("links the list of the orders but neither the refunds to do nor the new product for warehouse", async () => {
     const { wrapper: menu } = await mountMenu("/", ["warehouse"]);
 
-    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Klienci"));
+    expect(links(menu)).toEqual(WITHOUT_MARKETING.filter(([label]) => label !== "Dodaj produkt" && label !== "Zwroty do wykonania" && label !== "Zwroty płatności" && label !== "Klienci"));
   });
 
   it("links the refunds to do for a member with the role among others", async () => {
@@ -259,6 +261,8 @@ describe("AppMenu: the current item", () => {
     ["/orders/0192f0c4", "Lista zamówień"],
     ["/orders?refund=pending", "Zwroty do wykonania"],
     ["/orders?refund=overdue", "Zwroty do wykonania"],
+    ["/payment-refunds", "Zwroty płatności"],
+    ["/payment-refunds?state=completed", "Zwroty płatności"],
     ["/customers", "Klienci"],
     ["/customers?sort=name", "Klienci"],
     ["/customers/c-1", "Klienci"],

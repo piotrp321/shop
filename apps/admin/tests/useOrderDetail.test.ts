@@ -46,6 +46,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
+    restock: null,
+    canRestockReturn: false,
     ...overrides,
   };
 }

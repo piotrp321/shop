@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
 import AuthCallbackView from "@/views/AuthCallbackView.vue";
@@ -17,6 +17,7 @@ import DiscountCodesView from "@/views/DiscountCodesView.vue";
 import InventoryView from "@/views/InventoryView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrdersView from "@/views/OrdersView.vue";
+import PaymentRefundsView from "@/views/PaymentRefundsView.vue";
 import PricesView from "@/views/PricesView.vue";
 import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
@@ -146,6 +147,20 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               { path: "", name: "orders", component: OrdersView },
               { path: ":orderId", name: "order-detail", component: OrderDetailView },
             ],
+          },
+          {
+            path: "payment-refunds",
+            name: "payment-refunds",
+            component: PaymentRefundsView,
+            // Only admin and support complete the refunds of payments; the others land on the dashboard with a message. When
+            // /me cannot be read the route is let through: the API checks the access and the view shows the 403.
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canCompleteRefunds(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
           },
           {
             // One path for the list and the card, so the menu item of the customers stays active on a card.
