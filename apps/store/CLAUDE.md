@@ -188,7 +188,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - `SiteFooter` (Server Component w `app/layout.tsx`, `<footer>`) dostaje to samo drzewo co nagłówek (`loadMenuCategories`,
   jeden odczyt na żądanie, bez własnego żądania; testuje to `app/page.requests.test.tsx`). Znak „Worf” prowadzi do `/`,
   a nazwa sklepu pochodzi ze `STORE_NAME`. Nawigacja stopki to `nav` „Linki w stopce”: nazwa nie zawiera „Działy”, bo
-  e2e szuka nawigacji „Działy” po części nazwy. Bez linków do stron, których nie ma.
+  e2e szuka nawigacji „Działy” po części nazwy. Linki do stron informacyjnych są w osobnym `nav` „Informacje”, także
+  przy błędzie drzewa. Bez linków do stron, których nie ma.
 
 ## Strona produktu `/p/[slug]`
 

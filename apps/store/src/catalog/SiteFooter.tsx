@@ -5,11 +5,17 @@ import { categoryHref } from "./catalog-href";
 
 type CategoryNode = components["schemas"]["CategoryNode"];
 
+// The information pages (docs/features/legal-content/spec.md, L4): shown even when the tree could not be read.
+const INFO_LINKS = [
+  { href: "/o-demo", label: "O demo" },
+  { href: "/polityka-prywatnosci", label: "Polityka prywatności" },
+] as const;
+
 /**
  * The footer of every page: the small wordmark, the links of the departments (the top categories of the tree the
  * layout has already read for the header, so it asks for nothing) in two columns, and under a thin line one row with the
- * year, the name of the store and the source of the photos. `categories` is `null` or empty when the tree could not be
- * read (or is empty): the footer then has no links. A wide screen has the wordmark on the left and the links on the
+ * year, the name of the store and the source of the photos, next to the links of the information pages. `categories` is
+ * `null` or empty when the tree could not be read (or is empty): the footer then has no links of departments. A wide screen has the wordmark on the left and the links on the
  * right; a phone has the wordmark above the links, which are 44 px tall.
  */
 export function SiteFooter({ categories }: { categories: CategoryNode[] | null }) {
@@ -34,9 +40,22 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
         )}
       </div>
       <div className="mx-auto max-w-content px-gutter">
-        <p className="border-t border-inverse-border pt-3.5 text-xs leading-snug text-inverse-muted">
+        <div className="flex flex-col gap-1 border-t border-inverse-border pt-2 text-xs leading-snug text-inverse-muted lg:flex-row lg:items-center lg:justify-between lg:gap-6">
+        <p className="py-1.5">
           © {new Date().getFullYear()} {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
         </p>
+        <nav aria-label="Informacje">
+          <ul className="flex flex-wrap gap-x-5">
+            {INFO_LINKS.map((link) => (
+              <li key={link.href}>
+                <Link href={link.href} prefetch={false} className="inline-block py-2.5 underline-offset-4 hover:underline lg:py-1.5">
+                  {link.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+        </div>
       </div>
     </footer>
   );
