@@ -132,9 +132,6 @@ final class BackofficeOrderJson
     }
 
     /**
-     * @return ($moment is null ? null : string)
-     */
-    /**
      * @return array<string, mixed>
      */
     private static function restock(ReturnRestockView $restock): array
@@ -163,6 +160,9 @@ final class BackofficeOrderJson
         ];
     }
 
+    /**
+     * @return ($moment is null ? null : string)
+     */
     private static function utc(?\DateTimeImmutable $moment): ?string
     {
         return $moment?->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM);
