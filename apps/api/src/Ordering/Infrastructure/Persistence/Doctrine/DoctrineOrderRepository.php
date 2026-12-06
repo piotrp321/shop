@@ -321,7 +321,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             accessToken: null === $record->accessToken ? null : AccessToken::fromString($record->accessToken),
             // As stored, without the rule of texts: an order stored before a stricter rule is still read and processed.
             contact: Contact::stored(EmailAddress::stored($record->email), $record->fullName, $record->phone),
-            shippingAddress: ShippingAddress::stored($record->street, $record->postalCode, $record->city),
+            // CHAR(6) pads the empty code of an anonymized order (spec privacy, P1) with spaces.
+            shippingAddress: ShippingAddress::stored($record->street, rtrim($record->postalCode, ' '), $record->city),
             lines: $lines,
             discount: null === $record->discountCode ? null : OrderDiscount::of($record->discountCode, OrderDiscountKind::from($record->discountKind ?? ''), $record->discountValue ?? 0, Money::of($record->discountGross ?? 0, $currency)),
             delivery: self::delivery($record, $currency),
