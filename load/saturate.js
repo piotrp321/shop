@@ -39,7 +39,7 @@ for (let step = 0; step < steps; step++) {
   selectors.push(`step:${step}`);
   thresholds[`iterations_done{step:${step}}`] = [];
 }
-for (const flow of ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS]) {
+for (const flow of ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS]) {
   selectors.push(`flow:${flow}`);
 }
 reportOn(thresholds, selectors);
@@ -107,7 +107,7 @@ export function handleSummary(summary) {
     scenario: figures(summary, 'scenario:ramp', seconds),
     kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds) },
     flows: Object.fromEntries(
-      ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS].map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)]),
+      ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS].map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)]),
     ),
   };
   const stepRows = perStep.map((s) => [`step ${s.step} (${s.target_iterations_per_second}/s)`, s]);

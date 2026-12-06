@@ -133,6 +133,22 @@ export function apiGet(path) {
   return res.json();
 }
 
+// apiGet of several paths, `atOnce` of them in parallel (one http.batch each), the answers in the order of the paths.
+export function apiGetAll(paths, atOnce = 8) {
+  const headers = apiHost === '' ? {} : { Host: apiHost };
+  const out = [];
+  for (let from = 0; from < paths.length; from += atOnce) {
+    const part = paths.slice(from, from + atOnce);
+    http.batch(part.map((path) => ['GET', apiUrl + path, null, { headers, tags: { name: 'setup' }, timeout: '60s' }])).forEach((res, i) => {
+      if (res.status !== 200) {
+        throw new Error(`setup: GET ${part[i]} answered ${res.status}`);
+      }
+      out.push(res.json());
+    });
+  }
+  return out;
+}
+
 // Like apiGet, but a missing resource (404) is null.
 export function apiGetOrNull(path) {
   const res = apiRequest(path);
