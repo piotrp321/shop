@@ -63,9 +63,15 @@ final readonly class ListingPurges
         return \is_array($members) ? array_map(strval(...), $members) : [];
     }
 
-    /** The taken tags are purged. */
-    public function done(): void
+    /**
+     * The taken tags are purged. Only these leave the set: another flush may have taken more in the meantime.
+     *
+     * @param list<string> $tags what take() returned
+     */
+    public function done(array $tags): void
     {
-        $this->redis->del(self::TAKEN);
+        if ([] !== $tags) {
+            $this->redis->sRem(self::TAKEN, ...$tags);
+        }
     }
 }

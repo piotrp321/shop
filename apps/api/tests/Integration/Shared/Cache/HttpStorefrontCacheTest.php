@@ -104,6 +104,18 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(12000, $bus->envelopes[0]->last(DelayStamp::class)?->getDelay());
     }
 
+    /** A purge of the whole catalog has no second purge: it would empty both caches again. */
+    public function testInvalidatingTheCatalogSchedulesNoSecondPurge(): void
+    {
+        $this->double = HttpDouble::start();
+        $bus = new RecordingMessageBus();
+
+        (new HttpStorefrontCache(HttpClient::create(), $this->double->url, self::PURGE_SECRET, $this->double->url, self::REVALIDATE_SECRET, bus: $bus))
+            ->invalidateTags(['catalog']);
+
+        self::assertSame([], $bus->dispatched);
+    }
+
     public function testPurgingTagsOnlyPurgesVarnishAndRevalidatesFirstWhenAsked(): void
     {
         $this->double = HttpDouble::start();

@@ -61,7 +61,11 @@ final readonly class HttpStorefrontCache implements StorefrontCache
             $this->purge($part);
             $this->revalidate($part);
         }
-        $this->bus?->dispatch(new PurgeStorefrontTags($tags, true), [new DelayStamp($this->secondPurgeDelayMs)]);
+        // Not after a purge of the whole catalog (purge-all, a change of the category tree): it would empty both caches a
+        // second time, and the race it closes is that of a single page.
+        if (!\in_array(CacheTags::CATALOG, $tags, true)) {
+            $this->bus?->dispatch(new PurgeStorefrontTags($tags, true), [new DelayStamp($this->secondPurgeDelayMs)]);
+        }
     }
 
     public function purgeTags(array $tags, bool $revalidateFirst = false): void

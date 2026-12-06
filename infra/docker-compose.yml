@@ -383,7 +383,6 @@ services:
       # http://varnish for the variants B and C.
       store:
         condition: service_started
-        restart: true
     env_file:
       - path: ./.env.local
         required: true

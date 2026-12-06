@@ -31,7 +31,7 @@ final readonly class FlushListingPurgesHandler
             return;
         }
         $this->cache->purgeTags($tags);
-        $this->listings->done();
+        $this->listings->done($tags);
         $this->bus->dispatch(new PurgeStorefrontTags($tags), [new DelayStamp($this->secondPurgeDelayMs)]);
     }
 }

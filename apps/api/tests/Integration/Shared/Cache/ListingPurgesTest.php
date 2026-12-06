@@ -69,8 +69,26 @@ final class ListingPurgesTest extends TestCase
         sort($retried);
         self::assertSame(['category-'.self::CATEGORY, 'category-'.self::LATE_CATEGORY], $retried);
 
-        $purges->done();
+        $purges->done($retried);
         self::assertSame([], $purges->take());
+    }
+
+    /**
+     * Two flushes at once (a retried one and the next window): the one that ends first removes only its own tags, so
+     * those the other took stay for its retry.
+     */
+    public function testAFlushThatEndsRemovesOnlyTheTagsItTook(): void
+    {
+        $purges = $this->purges(30000);
+        $purges->add([self::CATEGORY]);
+        $first = $purges->take();
+        $purges->add([self::LATE_CATEGORY]);
+        $second = $purges->take();
+
+        $purges->done($first);
+
+        self::assertSame(['category-'.self::LATE_CATEGORY], $purges->take());
+        self::assertContains('category-'.self::LATE_CATEGORY, $second);
     }
 
     public function testNoCategoryAddsNothing(): void

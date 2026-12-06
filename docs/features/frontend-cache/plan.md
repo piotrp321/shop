@@ -24,7 +24,7 @@ zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny 
    świeżość, awaria API, bezpieczeństwo cache (skill `qa`).
 2. **B do benchmarku** (ten sam commit): przełącznik `STORE_ISR_CACHE` w `cache-handler.mjs`, `VARNISH_SIZE` w compose.
 3. **Benchmark** w sesji pomiarowej (niżej), raport w `docs/reports/`.
-4. **Wariant wybrany do `develop`**: ingress i NetworkPolicy (osobny port PURGE), chart zgodny z compose, zmiana W16,
+4. **Wariant wybrany do `develop`**: ingress i NetworkPolicy (osobny port PURGE), chart zgodny z compose (także `VARNISH_SIZE`, `STORE_ISR_CACHE` albo ich usunięcie), `apps/store/CLAUDE.md` (listing, test `STORE_ISR_CACHE`), zmiana W16,
    S4, `apps/store/CLAUDE.md` (listing), `docs/features/product-page/spec.md`, ADR `storefront-framework.md`; usunięcie
    kodu niepotrzebnego w wybranym wariancie (przy B: `cache-handler.mjs`, `redis-cache`, trasy `listing-cache`).
 5. Wdrożenie na worf.pl tylko na polecenie właściciela.
@@ -40,6 +40,11 @@ zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny 
 - Odczyt sluga i kategorii produktów (`GetProductPageKeys`) w każdej partii zdarzeń ceny i stanu: jedno zapytanie na
   partię do 100 produktów; koszt mierzy benchmark unieważniania.
 - Strona R3 przy awarii API zastąpiona stroną błędu na adresach z cache (spec F12).
+- Opóźnione PURGE idą transportem `scheduled`, który jeden proces workera obsługuje razem z wygasaniem zamówień
+  i `jobs`: przed wdrożeniem wariantu osobny transport albo konsument, jeśli benchmark unieważniania pokaże opóźnienie
+  kolejki (etap 4).
+- Dowolne wartości parametrów z listy (`cena-od`, `sort`…) tworzą obiekty 24 h w Varnishu: przed wdrożeniem krótszy TTL
+  listingu z parametrami albo walidacja wartości (etap 4).
 
 ## Benchmark
 
