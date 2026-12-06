@@ -72,6 +72,8 @@ final readonly class DbalOrderPersonalData implements OrderPersonalData
             ['limit' => ParameterType::INTEGER],
         );
 
-        return (int) $anonymized;
+        \assert(\is_int($anonymized));
+
+        return $anonymized;
     }
 }

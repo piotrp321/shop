@@ -24,9 +24,10 @@ final class DemoFlagOutsideTheApiContractTest extends TestCase
 
     public function testThePropertyOrParameterAddedToACopyIsFound(): void
     {
-        $document = self::document('openapi.json');
-        $document['components']['schemas']['Extra'] = ['type' => 'object', 'properties' => ['demo' => ['type' => 'boolean']]];
-        $document['paths']['/extra'] = ['post' => ['parameters' => [['name' => 'demo', 'in' => 'query']]]];
+        $document = array_replace_recursive(self::document('openapi.json'), [
+            'components' => ['schemas' => ['Extra' => ['type' => 'object', 'properties' => ['demo' => ['type' => 'boolean']]]]],
+            'paths' => ['/extra' => ['post' => ['parameters' => [['name' => 'demo', 'in' => 'query']]]]],
+        ]);
 
         self::assertEqualsCanonicalizing(['components.schemas.Extra.properties', 'paths./extra.post.parameters.0'], self::placesOfTheFlag($document));
     }

@@ -73,14 +73,16 @@ final class OrderDemoFlagMigrationTest extends KernelTestCase
     private function copies(string $template, int $from, int $count): array
     {
         $columns = $this->connection->fetchFirstColumn("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'ordering_order' AND column_name NOT IN ('id', 'number', 'idempotency_key') ORDER BY ordinal_position");
-        $list = implode(', ', $columns);
+        $list = implode(', ', array_map(static fn (mixed $column): string => \is_string($column) ? $column : throw new \LogicException('A column name is a string.'), $columns));
 
-        return $this->connection->fetchFirstColumn(
+        $ids = $this->connection->fetchFirstColumn(
             "INSERT INTO ordering_order (id, number, idempotency_key, {$list})
              SELECT gen_random_uuid(), 'R-'||(100001 + i), 'demo-flag-'||i, {$list} FROM ordering_order, generate_series(CAST(:from AS int), CAST(:to AS int)) AS i WHERE id = :template
              RETURNING id",
             ['from' => $from, 'to' => $from + $count - 1, 'template' => $template],
         );
+
+        return array_map(static fn (mixed $id): string => \is_string($id) ? $id : throw new \LogicException('An id is a string.'), $ids);
     }
 
     private function demo(string $orderId): bool
@@ -96,7 +98,7 @@ final class OrderDemoFlagMigrationTest extends KernelTestCase
      */
     private function flags(): array
     {
-        return array_map(static fn (array $row): array => [(bool) $row[0], (int) $row[1]], $this->connection->fetchAllNumeric('SELECT demo, count(*) FROM ordering_order GROUP BY demo ORDER BY demo'));
+        return array_map(static fn (array $row): array => [true === $row[0], \is_int($row[1]) ? $row[1] : throw new \LogicException('A count is an integer.')], $this->connection->fetchAllNumeric('SELECT demo, count(*) FROM ordering_order GROUP BY demo ORDER BY demo'));
     }
 
     private function runMigration(string $direction): void

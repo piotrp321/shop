@@ -50,7 +50,8 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         self::assertIsArray($after);
         $kept = static fn (array $row): array => array_diff_key($row, array_flip(['email', 'full_name', 'phone', 'street', 'postal_code', 'city', 'request_fingerprint', 'version']));
         self::assertSame($kept($before), $kept($after), 'the number, the status, the amounts, the delivery and the moments stay');
-        self::assertSame((int) $before['version'] + 1, (int) $after['version']);
+        self::assertIsInt($before['version']);
+        self::assertSame($before['version'] + 1, $after['version']);
         self::assertSame(str_repeat('0', 64), $after['request_fingerprint'], 'the hash of the contact and the address goes too');
         self::assertSame(1, OrderingFixture::count($this->connection, 'SELECT count(*) FROM ordering_order_line WHERE order_id = ?', [$old]), 'the lines stay');
         self::assertSame(['jan@example.com', 'Jan Kowalski', '+48600100200', 'Długa 1', '00-950', 'Warszawa'], $this->personal($demo), 'a demo order keeps them');
@@ -132,7 +133,11 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
         $row = $this->connection->fetchNumeric('SELECT '.self::PERSONAL.' FROM ordering_order WHERE id = ?', [$orderId]);
         self::assertIsArray($row);
 
-        return array_map(static fn (mixed $value): string => (string) $value, $row);
+        return array_map(static function (mixed $value): string {
+            self::assertIsString($value);
+
+            return $value;
+        }, $row);
     }
 
     private function customer(string $customerId, string $lastOrderId, string $email, string $fullName, string $lastOrderAt): void
@@ -145,13 +150,13 @@ final class DbalOrderPersonalDataTest extends KernelTestCase
     }
 
     /**
-     * @return list<mixed> email, full name, phone, orders, paid orders, paid gross
+     * @return list<mixed> email, full name, phone, orders, paid orders, paid gross (integers as DBAL reads them)
      */
     private function customerRow(string $customerId): array
     {
         $row = $this->connection->fetchNumeric('SELECT email, full_name, phone, order_count, paid_count, paid_gross FROM ordering_customer WHERE customer_id = ?', [$customerId]);
         self::assertIsArray($row);
 
-        return [$row[0], $row[1], $row[2], (int) $row[3], (int) $row[4], (int) $row[5]];
+        return $row;
     }
 }
