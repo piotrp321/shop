@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { problemDetail, problemType, violationsOf } from "@/api/problem";
+import { problemDetail, problemType, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
@@ -328,19 +328,12 @@ export function useDiscountCodeForm(options: DiscountCodeFormOptions) {
   }
 
   function validationFailure(body: unknown, status: number): void {
-    const violations = violationsOf(body);
-    const unplaced: string[] = [];
-    for (const { propertyPath, title } of violations) {
-      if (FIELD_ROOTS.has(propertyPath)) {
-        addFieldError(propertyPath, title);
-      } else {
-        unplaced.push(title);
-      }
+    const { fields, message } = splitViolations(body, (path) => FIELD_ROOTS.has(path), `API odrzuciło dane (HTTP ${status}).`);
+    for (const { propertyPath, title } of fields) {
+      addFieldError(propertyPath, title);
     }
-    if (violations.length === 0) {
-      error.value = problemDetail(body) ?? `API odrzuciło dane (HTTP ${status}).`;
-    } else if (unplaced.length > 0) {
-      error.value = unplaced.join(" ");
+    if (message !== null) {
+      error.value = message;
     }
   }
 

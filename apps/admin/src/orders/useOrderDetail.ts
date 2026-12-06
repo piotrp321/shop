@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, onMounted, onUnmounted, ref, toValue, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { problemDetail, violationsOf } from "@/api/problem";
+import { fieldMessages, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
@@ -55,24 +55,8 @@ const TRACKING_TEXTS: ChangeTexts = {
  * violation of any other path and the `detail` of a 422 without violations are the dialog's message.
  */
 function invalidChange(body: unknown, rejected: string): OrderChange {
-  const fields: Partial<Record<ChangeField, string[]>> = {};
-  const rest: string[] = [];
-  for (const { propertyPath, title } of violationsOf(body)) {
-    if (propertyPath === "note" || propertyPath === "trackingNumber") {
-      (fields[propertyPath] ??= []).push(title);
-    } else {
-      rest.push(title);
-    }
-  }
-  const hasViolations = fields.note !== undefined || fields.trackingNumber !== undefined || rest.length > 0;
-  return {
-    status: "invalid",
-    fields: {
-      ...(fields.note ? { note: fields.note.join(" ") } : {}),
-      ...(fields.trackingNumber ? { trackingNumber: fields.trackingNumber.join(" ") } : {}),
-    },
-    message: hasViolations ? (rest.length > 0 ? rest.join(" ") : null) : (problemDetail(body) ?? rejected),
-  };
+  const { fields, message } = splitViolations(body, (path) => path === "note" || path === "trackingNumber", rejected);
+  return { status: "invalid", fields: fieldMessages(fields), message };
 }
 
 function loadFailureMessage(status: number): string {

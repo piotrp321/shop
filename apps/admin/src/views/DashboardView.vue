@@ -11,7 +11,7 @@ import { todoFor } from "@/dashboard/todo";
 import { useDashboard } from "@/dashboard/useDashboard";
 import { useRecentOrders } from "@/dashboard/useRecentOrders";
 import { useAccessDenied } from "@/layout/useAccessDenied";
-import { canViewOrders } from "@/orders/permissions";
+import { canViewOrders } from "@/auth/permissions";
 import { useAuthStore } from "@/stores/auth";
 
 const accessDenied = useAccessDenied();

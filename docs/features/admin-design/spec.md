@@ -502,7 +502,7 @@ o stanie systemu. Ten ekran jest dla administratorów.”.
   wybór kategorii, edytor wariantów i zdjęcia (opis, kolejność, usuwanie, dodawanie plików) są wyłączone; karta „Ceny
   i stany” nie, bo ma własne żądania i nie należy do szkicu. Szkic zmienia tylko pracownik: 409 wersji zostawia go
   i nie czyta produktu sam, brak odpowiedzi przez 10 s, błąd sieci i 5xx to nieznany wynik zapisu (`FormSafetyNotices`).
-  Zachowanie zapisu, błędów 409/422 i ról opisuje kod: `apps/admin/src/products/useProductForm.ts` i `permissions.ts`.
+  Zachowanie zapisu, błędów 409/422 i ról opisuje kod: `apps/admin/src/products/useProductForm.ts` i `apps/admin/src/auth/permissions.ts`.
 - **Zdjęcia**: po usunięciu zdjęcia fokus przechodzi na przycisk usuwania zdjęcia, które zajęło jego miejsce, a bez
   następnego na „Dodaj zdjęcia”; po ukryciu wyniku wysyłania („Ukryj: <plik>”) na następny wynik albo „Dodaj zdjęcia”,
   nigdy na `body` (#250 F8); błąd wysyłania jest ogłaszany (`role="alert"` w wierszu pliku, #250 F14).

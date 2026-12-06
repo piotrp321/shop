@@ -22,7 +22,7 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY, statusLabel, statusVariant } from "@/promotions/format";
-import { canManagePromotions } from "@/promotions/permissions";
+import { canManagePromotions } from "@/auth/permissions";
 import PromotionVariantPicker from "@/promotions/PromotionVariantPicker.vue";
 import { type ActionResult, usePromotionForm } from "@/promotions/usePromotionForm";
 import { useAuthStore } from "@/stores/auth";

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { canChangePrices as mayChangePrices, canChangeStock as mayChangeStock } from "@/auth/permissions";
 import { ClipboardPen, History, PackagePlus, Pencil, ScrollText } from "lucide-vue-next";
 import { computed, onMounted, ref, watch } from "vue";
 import FormSection from "@/components/FormSection.vue";
@@ -35,8 +36,8 @@ watch(
 
 // Only hides the actions: the API checks the permission on every change. The roles come from /api/v1/admin/me.
 const auth = useAuthStore();
-const canChangePrices = computed(() => auth.staff?.roles.includes("admin") ?? false);
-const canChangeStock = computed(() => auth.staff?.roles.some((role) => role === "admin" || role === "warehouse") ?? false);
+const canChangePrices = computed(() => mayChangePrices(auth.staff));
+const canChangeStock = computed(() => mayChangeStock(auth.staff));
 
 const section = ref<InstanceType<typeof FormSection> | null>(null);
 const priceDialogs = ref<InstanceType<typeof PriceDialogs> | null>(null);

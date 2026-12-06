@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import * as permissions from "@/auth/permissions";
+import type { StaffMe } from "@/stores/auth";
+
+const staff = (roles: StaffMe["roles"]): StaffMe => ({ id: "u1", username: "anna", roles });
+
+// Who may do what (docs/features/admin-*/spec.md); every role that is not listed may not.
+const ALLOWED: Record<keyof typeof permissions, StaffMe["roles"]> = {
+  canManageCategories: ["admin", "marketing"],
+  canManageProducts: ["admin", "marketing"],
+  canManagePromotions: ["admin", "marketing"],
+  canManageDiscountCodes: ["admin", "marketing"],
+  canManageDelivery: ["admin"],
+  canChangePrices: ["admin"],
+  canChangeStock: ["admin", "warehouse"],
+  canViewOrders: ["admin", "support", "warehouse"],
+  canCompleteRefunds: ["admin", "support"],
+  canViewCustomers: ["admin", "support"],
+  canViewSystem: ["admin"],
+};
+const ROLES: StaffMe["roles"] = ["admin", "marketing", "support", "warehouse"];
+
+describe.each(Object.entries(ALLOWED))("%s", (name, allowed) => {
+  const can = permissions[name as keyof typeof permissions];
+
+  it.each(ROLES)("answers for the role %s alone and among other roles", (role) => {
+    expect(can(staff([role]))).toBe(allowed.includes(role));
+    expect(can(staff([...ROLES.filter((other) => !allowed.includes(other)), role]))).toBe(allowed.includes(role));
+  });
+
+  it("is false without roles and while the staff member is unknown", () => {
+    expect(can(staff([]))).toBe(false);
+    expect(can(null)).toBe(false);
+  });
+});
