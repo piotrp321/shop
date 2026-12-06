@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type AccountResult, type CustomerOrder, loadGuestOrder } from "@/api/client";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { ScreenMain } from "@/components/ScreenLayout";
+import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { OrderContent } from "./OrderDetailPage";
@@ -58,7 +59,7 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
 
   return (
     <ScreenMain>
-      <ScreenTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</ScreenTitle>
+      <AccountTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
       {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.kind === "not_found" ? (
         <Alert variant="destructive">
@@ -66,12 +67,7 @@ export function GuestOrderPage({ orderId }: { orderId: string }) {
         </Alert>
       ) : null}
       {state.kind === "failed" ? (
-        <Alert variant="destructive" className="justify-items-start gap-3">
-          <AlertDescription>{LOAD_FAILED}</AlertDescription>
-          <Button type="button" variant="outline" onClick={retry}>
-            Spróbuj ponownie
-          </Button>
-        </Alert>
+        <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
       ) : null}
       {order ? <OrderContent order={order} /> : null}
       {state.kind !== "loading" ? (
