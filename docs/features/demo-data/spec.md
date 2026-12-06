@@ -167,8 +167,20 @@ flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) ob
 - Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
   z których powstały. Własnej flagi nie mają.
 - Istniejące dane wygenerowane przed wprowadzeniem flagi oznacza jednorazowy krok `app:backfill` po migracji, partiami,
-  bez blokady zapisów (skill `persistence`). Kryterium wyboru tych zamówień czeka na decyzję właściciela w #119. Po
-  backfillu jedynym kryterium jest flaga.
+  bez blokady zapisów (skill `persistence`). Decyzja właściciela z 2026-12-06: krok używa zweryfikowanego zakresu
+  numerów generatora, tej samej definicji co `demo-data:verify` (`OrdersVerifier`). Zamówienie generatora ma indeks
+  numeru (numer minus 100001) od 0 do liczby zamówień profilu załadowanego w tym środowisku (`demoData.profile`
+  w klastrze). Zamówienie odwiedzającego nigdy nie ma numeru z tego zakresu, bo generator przesuwa sekwencję za zakres
+  (krok 7).
+  - Krok oznacza zakres tylko wtedy, gdy generator ma zapisaną udaną weryfikację (`demo_data_verification`), a liczba
+    zamówień w zakresie równa się liczbie zamówień profilu. W środowisku bez wygenerowanych danych (brak zapisu
+    weryfikacji) kończy się bez oznaczania. Przy zapisie weryfikacji i niepełnym zakresie kończy się błędem, nic nie
+    oznacza i nie jest zapisany jako ukończony.
+  - Zakres numerów służy wyłącznie temu jednorazowemu krokowi. Po nim jedynym kryterium, także w retencji i każdym
+    kolejnym kodzie, jest flaga.
+- Retencja (#119) działa dopiero po ukończeniu backfillu. Zadanie retencji sprawdza, czy krok flagi jest zapisany jako
+  ukończony w `app_backfill` (istniejący dziennik kroków `app:backfill`). Bez tego zapisu niczego nie anonimizuje
+  i kończy się z komunikatem w logu. Nie powstaje żaden dodatkowy mechanizm, a dane nie są generowane ponownie.
 
 ### Profile
 
