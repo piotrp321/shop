@@ -28,7 +28,7 @@ final class DemoFlagOutsideTheApiContractTest extends TestCase
         $document['components']['schemas']['Extra'] = ['type' => 'object', 'properties' => ['demo' => ['type' => 'boolean']]];
         $document['paths']['/extra'] = ['post' => ['parameters' => [['name' => 'demo', 'in' => 'query']]]];
 
-        self::assertSame(['components.schemas.Extra.properties', 'paths./extra.post.parameters.0'], self::placesOfTheFlag($document));
+        self::assertEqualsCanonicalizing(['components.schemas.Extra.properties', 'paths./extra.post.parameters.0'], self::placesOfTheFlag($document));
     }
 
     /**

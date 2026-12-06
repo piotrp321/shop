@@ -77,7 +77,7 @@ final class OrderDemoFlagMigrationTest extends KernelTestCase
 
         return $this->connection->fetchFirstColumn(
             "INSERT INTO ordering_order (id, number, idempotency_key, {$list})
-             SELECT gen_random_uuid(), 'R-'||(100001 + i), 'demo-flag-'||i, {$list} FROM ordering_order, generate_series(:from, :to) AS i WHERE id = :template
+             SELECT gen_random_uuid(), 'R-'||(100001 + i), 'demo-flag-'||i, {$list} FROM ordering_order, generate_series(CAST(:from AS int), CAST(:to AS int)) AS i WHERE id = :template
              RETURNING id",
             ['from' => $from, 'to' => $from + $count - 1, 'template' => $template],
         );
