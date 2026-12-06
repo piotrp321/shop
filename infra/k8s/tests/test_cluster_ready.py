@@ -1,6 +1,7 @@
 """all_ready of scripts/smoke.sh and scripts/load.sh: the cluster is ready when every version Job is complete, every StatefulSet rolled
-out and every Deployment has its replicas of the chart rolled out and ready: one, but none for api-profiler (0 replicas unless switched
-on, make profiler). A Deployment with no replicas has no status counters at all: kubectl prints empty fields for them, which must count
+out and every Deployment has its replicas of the chart rolled out and ready, but none for api-profiler (0 replicas unless switched
+on, make profiler). The smoke test runs the default profile with one replica each; the load script takes the replicas the Deployment
+asks for (the load profile runs several of store, store-checkout and worker-notifications), at least one. A Deployment with no replicas has no status counters at all: kubectl prints empty fields for them, which must count
 as 0, not shift the other fields. The function is cut out of the script and runs against a stub of kc that prints the lines of a real
 kubectl for the jsonpath of the script."""
 
@@ -57,12 +58,23 @@ class AllReady(unittest.TestCase):
                      "api 2 2 1 1 1   ",       # nothing is ready yet
                      "api 2 2 1 1 1 0 0",
                      "api 2 2 0    ",          # a Deployment of the chart without its replica
-                     "api 2 2 2 2 2 2 2",      # more replicas than the chart has
                      "api 2 2 1 1 1 1",        # a line kubectl did not print in full
                      "api"):
             for script in SCRIPTS:
                 with self.subTest(script=script, line=line):
                     self.assertFalse(self.ready(script, READY + line + "\n" + PROFILER_OFF))
+
+    def test_the_smoke_test_wants_exactly_one_replica(self):
+        self.assertFalse(self.ready("smoke", READY + "api 2 2 2 2 2 2 2\n" + PROFILER_OFF))   # more replicas than the chart has
+
+    def test_the_load_script_waits_for_all_the_replicas_a_deployment_asks_for(self):
+        self.assertTrue(self.ready("load", READY + "worker-notifications 2 2 4 4 4 4 4\n" + PROFILER_OFF))
+        for line in ("api 2 2 2 2 2 1 1",      # one of two replicas is not ready
+                     "api 2 2 2 2 1 1 1",      # one of two replicas is not updated
+                     "api 2 2 2 3 2 2 2",      # a surplus replica of the old version is still there
+                     "api 2 2 2 2 2 2 1"):     # one of two replicas is not available
+            with self.subTest(line=line):
+                self.assertFalse(self.ready("load", READY + line + "\n" + PROFILER_OFF))
 
     def test_a_profiler_that_still_runs_is_not_ready(self):
         for line in ("api-profiler 2 2 0 1  1 1",   # scaled to 0, its pod still terminating
