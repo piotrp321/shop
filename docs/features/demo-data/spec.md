@@ -165,8 +165,22 @@ flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) ob
   w treści żądania. Odpowiedzi API flagi nie pokazują.
 - Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
   z których powstały. Własnej flagi nie mają.
-- Jedna migracja dodaje kolumnę i ustawia `demo = true` na wszystkich zamówieniach istniejących w chwili migracji
-  (decyzja właściciela z 2026-12-06). Od tej chwili jedynym kryterium jest flaga.
+- Jedna migracja, w jednej transakcji, wprowadza flagę i oznacza istniejące dane (decyzja właściciela z 2026-12-06):
+  1. `ALTER TABLE ordering_order ADD COLUMN demo BOOLEAN NOT NULL DEFAULT true`: stała wartość domyślna zmienia tylko
+     katalog PostgreSQL, bez przepisywania tabeli, więc wszystkie istniejące zamówienia mają `true` bez masowego
+     `UPDATE`.
+  2. `ALTER TABLE ordering_order ALTER COLUMN demo SET DEFAULT false`: każde nowe zamówienie ma `false`.
+  3. `UPDATE ordering_order SET demo = false` dla zamówień spoza zweryfikowanego zakresu generatora. Zakres ma tę samą
+     definicję co `demo-data:verify` (`OrdersVerifier`): indeks numeru (numer minus `OrderNumber::FIRST`) od 0 do
+     liczby zamówień profilu. Profil to największy profil z `profiles.yaml`, którego cały zakres istnieje (tyle
+     zamówień w zakresie, ile zamówień profilu, czyli warunek kompletności z `demo-data:verify`). Gdy żaden profil nie
+     ma pełnego zakresu (brak wygenerowanych danych: seed, testy, puste środowisko), wszystkie istniejące zamówienia
+     dostają `false`. Zamówienie odwiedzającego nigdy nie ma numeru z zakresu, bo generator przesuwa sekwencję za zakres
+     (krok 7). Tabela powiadomień nie jest kryterium, bo nie gwarantuje kompletności.
+
+  Zakres numerów służy wyłącznie tej migracji. Po niej jedynym kryterium, także w retencji i w każdym kolejnym kodzie,
+  jest flaga. Bez osobnego kroku `app:backfill`, komendy i blokady retencji; przestój na czas migracji jest na etapie
+  demo dopuszczalny.
 
 ### Profile
 
