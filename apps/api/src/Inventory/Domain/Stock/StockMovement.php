@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Inventory\Domain\Stock;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Domain\Warehouse\WarehouseId;
 
 /**
@@ -101,13 +102,14 @@ final readonly class StockMovement
     /**
      * Whether this is the receipt of the quantity with the note into the variant in the warehouse: a receipt sent again with its key
      * is the same receipt only then. The stored note is compared as the rule of texts reads it (see
-     * StockNote::matchesStored()), so a receipt stored before the rule is still answered as a repeat.
+     * StockNote::matchesStored()), so a receipt stored before the rule is still answered as a repeat. A receipt stored
+     * before the warehouses has no warehouse: it went into the one warehouse the migration made the main one.
      */
     public function isReceiptOf(VariantId $variantId, WarehouseId $warehouseId, int $quantity, StockNote $note): bool
     {
         return StockMovementType::Receipt === $this->type
             && $this->variantId->equals($variantId)
-            && null !== $this->warehouseId && $this->warehouseId->equals($warehouseId)
+            && ($this->warehouseId ?? WarehouseId::fromString(Warehouse::MAIN_ID))->equals($warehouseId)
             && $quantity === $this->physicalDelta
             && $note->matchesStored($this->note);
     }

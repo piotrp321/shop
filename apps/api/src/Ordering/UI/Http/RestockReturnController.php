@@ -16,6 +16,7 @@ use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -92,7 +93,7 @@ final class RestockReturnController
             ));
         } catch (ReturnedWarehouseMissing $missing) {
             // The warehouse is a field of the body, so its absence is a violation there.
-            throw new ValidationFailedException($restock, new ConstraintViolationList([new ConstraintViolation($missing->getMessage(), null, [], $restock, 'warehouseId', $restock->warehouseId)]));
+            throw new UnprocessableEntityHttpException(previous: new ValidationFailedException($restock, new ConstraintViolationList([new ConstraintViolation($missing->getMessage(), null, [], $restock, 'warehouseId', $restock->warehouseId)])));
         }
         \assert($order instanceof BackofficeOrderView);
 

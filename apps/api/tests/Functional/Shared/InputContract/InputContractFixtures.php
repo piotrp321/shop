@@ -73,6 +73,8 @@ final readonly class InputContractFixtures
             'productEdit' => $this->productEdit(),
             'indexedProduct' => $this->indexedProduct(),
             'variant' => $this->variant(),
+            // A warehouse at version 1 besides the main one.
+            'warehouse' => ['id' => $this->warehouse()],
             'category' => ['id' => $this->category()->id()->toString()],
             'categoryRedirect' => ['path' => $this->categoryRedirect()],
             'guestCart' => ['cartId' => CartFixture::cart($this->entityManager->getConnection())],
@@ -197,6 +199,17 @@ final readonly class InputContractFixtures
         [$variantId, $productId] = OrderingFixture::variant($this->entityManager->getConnection(), 1000, 5);
 
         return ['variantId' => $variantId, 'productId' => $productId];
+    }
+
+    private function warehouse(): string
+    {
+        $id = Uuid::v7()->toRfc4122();
+        $this->entityManager->getConnection()->executeStatement(
+            "INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-WAW', 'Magazyn testowy', 2, 1)",
+            [$id],
+        );
+
+        return $id;
     }
 
     /**
