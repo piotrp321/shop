@@ -207,7 +207,10 @@ Wszystko **użytkownik**.
 
 1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
    Reguła cache dla całego hosta `img.<domena>`.
-2. Cloudflare Access: aplikacja dla `admin.<domena>` z listą uprawnionych adresów e-mail. `auth.<domena>` zostaje bez Access
+2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
+   uprawnionych adresów e-mail i, nad nią, polityką Bypass dla Everyone. Polityka Bypass jest flagą: jest = Access
+   wyłączony (domyślnie), usunięta = Access działa według listy; aplikacji i listy się nie usuwa. Logowanie do panelu
+   (realm `backoffice`) działa tak samo w obu stanach. `auth.<domena>` zostaje bez Access
    (panel wymienia kod na token zapytaniem z innego originu); realm `backoffice` chronią hasło, TOTP i blokada brute force.
 3. Brevo: domena nadawcy dodana i zweryfikowana; rekordy SPF i DKIM (z panelu Brevo) oraz DMARC w Cloudflare, np.
    `_dmarc` TXT `v=DMARC1; p=quarantine; rua=mailto:<adres użytkownika>`.
@@ -276,7 +279,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 |---|---|---|
 | Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
 | `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…”, bez linku „Zaloguj się”, nagłówek `X-Robots-Tag: noindex, nofollow` |
-| `https://admin.<domena>/` | użytkownik | najpierw logowanie Cloudflare Access (adres z listy), potem logowanie do panelu (Keycloak, hasło i TOTP) |
+| `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access (adres z listy) |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
 | Próby rulesetów (1.5) | użytkownik | zgodnie z tabelą |
@@ -516,10 +519,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
   unavailable` w kontenerach sklepu).
 
-### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
+### Panel bez TOTP (testy i pomiary) i przełączanie Cloudflare Access
 
-Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
-stanu domyślnego.
+Tryby TOTP (punkty 1, 2 i 4) są wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji);
+po nich wszystko wraca do stanu domyślnego. Cloudflare Access (punkt 3) jest opcjonalny, a domyślnie wyłączony.
 
 1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): wartość `keycloak.backofficeOtp` w
    `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia ją przy każdym
@@ -534,10 +537,10 @@ stanu domyślnego.
    (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP konfiguruje
    je przy następnym logowaniu.
 3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
-   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
-   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
-   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
-   w oknie prywatnym pokazuje logowanie Access (6.).
+   aplikacja `admin.<domena>` → Policies. Wyłączenie (stan domyślny): polityka z akcją Bypass i regułą Include
+   „Everyone” na pierwszym miejscu. Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail.
+   Aplikacji, domeny i listy się nie usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`: przy
+   włączonym Access logowanie Access, przy wyłączonym od razu logowanie panelu (6.).
 4. Sesje testowe (**agent** albo **użytkownik**, ten, kto się logował): powrót do `required` nie kończy sesji zalogowanych
    bez kodu. Po wdrożeniu powrotu każdą z nich kończy „Wyloguj” w panelu (kończy też sesję SSO Keycloaka), a w skryptach
    i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min

@@ -2,7 +2,7 @@
 
 Pierwsze wdrożenie sklepu i panelu poza komputerem dewelopera: jeden serwer, jeden klaster k3s, jeden pipeline,
 GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z informacją o symulowanych płatnościach,
-`noindex`, panel za Cloudflare Access, rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
+`noindex`, panel z logowaniem Keycloaka (Cloudflare Access opcjonalny, domyślnie wyłączony), rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
 architektury. Nocne kopie zapasowe, ich weryfikacja i odtwarzanie (`make -C infra/k8s restore`) są częścią chartu (sekcja
 „Kopie zapasowe”); logi i metryki klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`,
@@ -28,7 +28,7 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - Poczta przez Brevo SMTP dla Symfony Mailera i Keycloaka (SPF, DKIM, DMARC w Cloudflare); wysyłka potwierdzeń
   zamówień przez Brevo za przełącznikiem, na start wyłączonym.
 - Ograniczenia startowe sterowane konfiguracją: pasek demonstracji, `X-Robots-Tag: noindex`, rejestracja
-  i logowanie klientów, poczta zamówień; Cloudflare Access przed panelem.
+  i logowanie klientów, poczta zamówień; opcjonalny Cloudflare Access przed panelem (domyślnie wyłączony).
 - Brzeg sieci: Cloudflare; origin przyjmuje HTTP(S) tylko od Cloudflare.
 - Weryfikacja bez serwera: statyczny check chartu w wymaganym CI (przy zmianie `infra/k8s/**`, workflowów albo `infra/docker-compose.yml`) i przed każdym
   wdrożeniem oraz smoke test na k3d na standardowym runnerze.
@@ -114,7 +114,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
   `customerAccounts` (rejestracja w realmie `shop` i link logowania w sklepie), `orderMail` (`brevo` albo `mailpit`).
   Zmiana to commit z wartością, który przechodzi zwykły pipeline (build z cache, smoke, a na życzenie wdrożenie); kod i obrazy się
-  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook).
+  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook): aplikacja z polityką listy e-maili zostaje,
+  a polityka Bypass dla wszystkich wyłącza ją bez usuwania (domyślnie jest). Panel, API i Keycloak od Access nie zależą.
 - **D11. Joby wersji nazwane sumą kontrolną** rewizji i konfiguracji Joba (`<job>-<hash>`): nowa rewizja albo zmiana
   wartości dotyczących Joba daje nowy Job, a ten sam stan nie uruchamia go ponownie. Bez `ttlSecondsAfterFinished`.
   Ponowienie nieudanego Joba bez nowej rewizji: cel `make -C infra/k8s rerun JOB=<nazwa>` (runbook).
@@ -126,7 +127,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | Host | Usługa | Dostęp |
 |---|---|---|
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
-| `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili) |
+| `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
 | `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
@@ -467,7 +468,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
   „agent”, „zgoda użytkownika” (firewall, operacje kasujące dane, konta), „użytkownik” (zakupy, konta zewnętrzne,
   wartości sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a w OVH). Zawiera sprawdzenia po uruchomieniu: żądanie na IP
-  serwera spoza Cloudflare odrzucone, logowanie do panelu przez Access, e-mail z `create-admin` dotarł, próby
+  serwera spoza Cloudflare odrzucone, logowanie do panelu (przez Access, gdy włączony), e-mail z `create-admin` dotarł, próby
   rulesetów `deploy` i `deploy-push` na obu gałęziach (`deploy`, `deploy-images`).
 
 ## Weryfikacja bez serwera

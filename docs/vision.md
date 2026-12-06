@@ -380,10 +380,11 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    według faktycznie przyjętych sztuk (zwrot pieniędzy nie przywraca towaru na stan), płatności do zwrotu w panelu.
 2. Wyszukiwarka i katalog: fasety marki i parametrów, wyszukiwanie fraz wielowyrazowych, import i eksport CSV.
 3. Minimum publicznego serwisu: strona „O demo”, polityka prywatności, informacja, żeby nie podawać prawdziwych danych,
-   i anonimizacja danych osobowych zamówień po okresie przechowywania.
+   i anonimizacja danych osobowych zamówień rzeczywistych odwiedzających po 30 dniach (wygenerowane dane demo zostają).
 4. Konto klienta i obsługa: trwały link do statusu zamówienia gościa, włączenie istniejących kont klientów (edycja
    i usunięcie konta w natywnej konsoli Keycloaka), notatki i eksport zamówień w panelu.
-5. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, kopie zapasowe, osłony operacji, izolacja
+5. Wiele magazynów: stany i rezerwacje w więcej niż jednym magazynie, po domknięciu procesów z punktów 1–4.
+6. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, kopie zapasowe, osłony operacji, izolacja
    sekretów i sieci.
 
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
@@ -392,8 +393,10 @@ w backlogu.
 ## Środowisko wdrożeniowe
 
 Pierwsze wdrożenie poza komputerem dewelopera: jeden serwer, jeden klaster, jeden pipeline. Działa jako publiczne
-demo (sklep z paskiem o symulowanych płatnościach, `noindex`, panel za Cloudflare Access dla osób zaproszonych przez
-właściciela, rejestracja klientów wyłączona, potwierdzenia zamówień trafiają do Mailpit w klastrze). Te ustawienia są
+demo (sklep z paskiem o symulowanych płatnościach, `noindex`, panel dla osób, którym właściciel założył konto
+w realmie `backoffice`, rejestracja klientów wyłączona, potwierdzenia zamówień trafiają do Mailpit w klastrze,
+a e-maile Keycloaka, w tym weryfikacja adresu klienta, wychodzą przez Brevo). Cloudflare Access przed panelem jest
+opcjonalną warstwą, domyślnie wyłączoną polityką Bypass; uwierzytelnianie i autoryzacja panelu od niej nie zależą. Te ustawienia są
 wartościami konfiguracji (`infra/k8s/environments/prod/values.yaml`); włączenie kont klientów to zmiana wartości po
 spełnieniu warunków z CUSTOMER-ACCOUNT (#776).
 Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra/k8s/README.md`.
@@ -413,7 +416,7 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 - **Migracje i indeks**: osobny Job przed wdrożeniem nowej wersji, nigdy przy starcie kontenera aplikacji; dane demo
   wczytuje idempotentny Job.
 - **Brzeg sieci**: Cloudflare (proxy, „Full (strict)” z certyfikatem Origin CA, cache obrazów z imgproxy, Access przed
-  panelem); serwer przyjmuje HTTP(S) tylko od Cloudflare.
+  panelem, opcjonalny i domyślnie wyłączony); serwer przyjmuje HTTP(S) tylko od Cloudflare.
 - **Kopie zapasowe**: codzienna, szyfrowana (restic) kopia baz PostgreSQL i obiektów Garage do bucketu Cloudflare R2,
   poza serwerem; retencja 7 dni; hasło restic u właściciela.
 - **Logi i metryki**: Grafana Cloud (darmowy plan, stos w regionie UE, logi 14 dni), bez własnego Prometheusa i Lokiego.
@@ -435,7 +438,7 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 - Rzeczywista sprzedaż i wszystko, czego wymaga tylko ona: prawdziwy operator płatności i zwroty przez jego API,
   integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), faktury i KSeF, prawdziwa poczta
   zamówień, regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
-- Publiczny panel z kontami demo: wymagałby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
+- Publiczne konta demo w panelu: wymagałyby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
 - Wiele walut, wiele języków, funkcje marketplace.
 
 ## Decyzje architektoniczne (docs/adr/)

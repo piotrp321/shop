@@ -8,7 +8,7 @@
 | Zakres | sklep (`apps/store` z BFF), API (`openapi.json`, `openapi-admin.json`), panel (`apps/admin`), konfiguracja `prod`; otwarte zgłoszenia (205, odczyt przez `tools/agent-security/github_trust.py`); porównanie z Shopify Basic, Shopware 6 CE, Sylius 2.x i PrestaShop 9 |
 | Metoda | odczyt specyfikacji i kodu (dwóch audytorów kodu w świeżym kontekście, kluczowe twierdzenia sprawdzone ponownie w kodzie przez sesję prowadzącą), research konkurencji z oficjalnych stron (komórki bez potwierdzenia oznaczone `*`), synteza według kryterium z rozdziału 2 |
 | Poza zakresem | bezpieczeństwo, wydajność, infrastruktura, redesign panelu, proces agentów (osobne audyty, sesje i program PERF); przy zgłoszeniach z tych obszarów raport wskazuje tylko zależności od celu |
-| Status | kierunek przyjęty 2026-12-06; zgłoszenia i tablica uporządkowane według rozdziału 8; bez specyfikacji i zmian w kodzie |
+| Status | kierunek przyjęty 2026-12-06, decyzje uzupełniające z tego samego dnia w rozdziale 10; zgłoszenia i tablica uporządkowane według rozdziału 8; audyt zakończony, bez specyfikacji i zmian w kodzie |
 
 ## 1. Wniosek
 
@@ -136,8 +136,8 @@ Stan faktyczny, niezależny od celu; ocenę według celu demonstracyjnego zawier
 ## 5. Co dziś widzi odwiedzający worf.pl
 
 Konfiguracja `prod` (`infra/k8s/environments/prod/values.yaml`) ma `demoNotice: true`, `customerAccounts: false`,
-`orderMail: mailpit` i `noindex: true`. Panel `admin.worf.pl` jest za Cloudflare Access z listą uprawnionych e-maili
-(`docs/features/deploy/spec.md`, tabela hostów).
+`orderMail: mailpit`, `keycloak.mail: brevo` i `noindex: true`. W dniu audytu panel `admin.worf.pl` był za Cloudflare
+Access z listą uprawnionych e-maili; po decyzji z 2026-12-06 Access jest opcjonalny i domyślnie wyłączony (5.1).
 
 | Krok procesu | Zbudowany | Widoczny dla odwiedzającego | Przyczyna |
 |---|---|---|---|
@@ -148,7 +148,7 @@ Konfiguracja `prod` (`infra/k8s/environments/prod/values.yaml`) ma `demoNotice: 
 | Status zamówienia po zakupie | ◐ | ◐ | strona potwierdzenia przez ciasteczko ważne 1 h; poza tym tylko konto (wyłączone) |
 | E-maile zamówienia (potwierdzenie, płatność, wysyłka z linkiem, anulowanie) | ✔ | ✖ | Mailpit w klastrze |
 | Rejestracja, logowanie, historia zamówień | ✔ | ✖ | `customerAccounts: false` (5.2) |
-| Panel: zamówienia, katalog, ceny, stany, promocje, kody, dostawa, klienci, pulpit, role | ✔ | ✖ | Cloudflare Access (5.1) |
+| Panel: zamówienia, katalog, ceny, stany, promocje, kody, dostawa, klienci, pulpit, role | ✔ | ✖ | konto realmu `backoffice` tylko dla zaproszonych (5.1) |
 
 ### 5.1. Czy panel można bezpiecznie udostępnić istniejącymi rolami
 
@@ -164,9 +164,22 @@ publicznie**:
 | `marketing` | produkty, kategorie, promocje, kody (`ProductVoter`, `CategoryVoter`, `PromotionVoter`, `DiscountCodeVoter`) | bez danych osobowych, ale zmienia nazwy, opisy, ceny promocyjne i drzewo kategorii publicznego sklepu, a bez resetu nie ma jak tego cofnąć |
 
 Rola tylko do odczytu nie istnieje, a i tak widziałaby dane osobowe w zamówieniach. **Rekomendacja: panel pokazuje
-się na zaproszenie istniejącymi mechanizmami**, bez zmian w kodzie. Właściciel dopisuje e-mail osoby do listy
-Cloudflare Access i zakłada jej konto w realmie `backoffice` (runbook `infra/k8s/README.md`). #179 zamknięto z tym
-uzasadnieniem.
+się na zaproszenie istniejącymi mechanizmami**, bez zmian w kodzie. Właściciel zakłada osobie konto w realmie
+`backoffice` z rolą dobraną do pokazu (`make -C infra/k8s create-admin`, runbook `infra/k8s/README.md`). #179
+zamknięto z tym uzasadnieniem.
+
+**Cloudflare Access jest opcjonalny i domyślnie wyłączony** (decyzja właściciela z 2026-12-06). W repozytorium nie ma
+integracji z Access: to aplikacja w Cloudflare Zero Trust, a panel, API i Keycloak od niej nie zależą. Standardowe
+uwierzytelnianie i autoryzacja panelu zostają bez zmian: konto realmu `backoffice` z hasłem, obowiązkowym TOTP
+i blokadą brute force, firewall `/api/v1/admin` i votery. Wyłączenie Access odsłania tylko statyczne pliki panelu:
+API panelu (`api.<domena>/api/v1/admin`) i logowanie `auth.<domena>` nigdy nie były za Access. Prostą flagą
+w istniejącej konfiguracji jest polityka aplikacji Access z akcją Bypass dla wszystkich (Everyone):
+- polityka jest: Access wyłączony (domyślnie);
+- polityki nie ma: Access działa według zachowanej polityki z listą e-maili.
+
+Aplikacja, domena i lista adresów zostają, więc włączenie nie wymaga odtwarzania integracji (runbook
+`infra/k8s/README.md`, krok 2 sekcji Cloudflare). Flaga w `values.yaml` wymagałaby tokenu API Cloudflare i joba, który
+zmienia konfigurację Zero Trust, czyli nowego mechanizmu bez potrzeby.
 
 ### 5.2. Dlaczego konta klientów są wyłączone i czy można je włączyć
 
@@ -188,6 +201,23 @@ utwardzenie Keycloaka „przed włączeniem kont klientów w `prod`”. Od tego 
     jest potrzebne dla kasy gościa niezależnie od kont.
 - Otwarte, ale bez znaczenia dla włączenia w demo: SA-24 do SA-28, SA-10 i SA-11 (Low albo dotyczą kont
   pracowników). Zostają w #774.
+
+**Weryfikacja e-maila przy obecnym użyciu Mailpita.** Prod ma dwie osobne drogi poczty:
+- Mailpit w klastrze (`orderMail: mailpit`) przyjmuje tylko e-maile zamówień z API. Nie ma publicznego adresu i nic
+  z niego nie wychodzi na zewnątrz.
+- Keycloak wysyła przez Brevo (`keycloak.mail: brevo`): weryfikację adresu przy rejestracji, reset hasła realmu `shop`
+  i e-maile `create-admin` realmu `backoffice`.
+
+Weryfikacja działa więc jak w prawdziwym sklepie:
+1. Klient zakłada konto na formularzu Keycloaka.
+2. Dostaje na swoją skrzynkę e-mail z linkiem przez Brevo.
+3. Bez kliknięcia linku nie zaloguje się (`verifyEmail: true`).
+4. Potwierdzeń zamówień nie dostanie, bo zostają w Mailpicie. Status zamówienia widzi w historii konta, a gość pod
+   linkiem z #776.
+
+Przełączenie Keycloaka na Mailpit (`keycloak.mail: mailpit`) nie jest dobrą drogą. Odwiedzający nie przeczyta linku,
+więc trzeba by wyłączyć weryfikację, reset hasła przestałby działać, a e-maile `create-admin` nie dotarłyby do
+pracowników. Ceną Brevo jest ryzyko z SA-09, które zamyka reguła Cloudflare z wniosku niżej.
 
 **Wniosek: konta można włączyć bez rozbudowy aplikacji.** Wystarczą przełącznik `customerAccounts: true` i jedna
 reguła rate limiting Cloudflare na rejestrację, reset hasła i logowanie realmu `shop` (krok konfiguracji, nie kod).
@@ -229,7 +259,7 @@ Kategorie:
 | D1 | Anulowanie zamówienia `new` przez pracownika | pracownik nie może nic zrobić z nieopłaconym zamówieniem (`OrderStatus::allowedStaffTransitions()` zwraca `[]` dla `new`). Powód z ORDER-MANAGEMENT P2, otwarta sesja płatności, ma już rozwiązanie: CronJob `order-expiry` zamyka płatności zamówień, których nie da się opłacić (`payment:close-abandoned`, ASYNC-RELIABILITY W6) | #1212 |
 | D2 | Przyjęcie zwracanego towaru na stan, osobno od zwrotu pieniędzy | rejestracja zwrotu nie zmienia stanu (`Order.php:322`) i tak ma zostać, bo ani zwrot pieniędzy, ani sama rejestracja zwrotu nie oznaczają, że towar wrócił. Brakuje kroku, w którym magazyn zapisuje, które pozycje i ile sztuk faktycznie wróciło w stanie do sprzedaży. Tylko te sztuki trafiają na stan, istniejącym przyjęciem Inventory (`ReceiveStock` z kluczem z zamówienia i linii) | #1212 |
 | D3 | Płatności do zwrotu z Payment w panelu (po terminie, podwójne, po anulowaniu) | proces kończy się w bazie (SA-22); symulator pozwala odwiedzającemu zapłacić po terminie | #221 w #1212 |
-| D4 | Minimum wobec danych odwiedzających: strony „O demo” i polityka prywatności w stopce, informacja „nie podawaj prawdziwych danych” w kasie i przy rejestracji, anonimizacja danych osobowych zamówień po N dniach | publiczna kasa zbiera dane osobowe niezależnie od sprzedaży; to też warunek włączenia kont (5.2) | #770, #119 |
+| D4 | Minimum wobec danych odwiedzających: strony „O demo” i polityka prywatności w stopce, informacja „nie podawaj prawdziwych danych” w kasie i przy rejestracji, anonimizacja danych osobowych zamówień rzeczywistych odwiedzających po 30 dniach, z wyłączeniem wygenerowanych danych demo | publiczna kasa zbiera dane osobowe niezależnie od sprzedaży; to też warunek włączenia kont (5.2) | #770, #119 |
 
 ### 7.2. Istotne
 
@@ -270,7 +300,7 @@ Kolejność według stosunku wartości do kosztu:
 | Faktury, KSeF, korekty, weryfikacja stawek VAT przez księgowego | księgowość prawdziwej firmy | #771 (zamknięty) |
 | Paczkomat z mapą InPost, etykiety, broker kurierski | integracje przewoźnika | DELIVERY etap 2 (bez zgłoszenia) |
 | Eksport i usunięcie danych na żądanie jako funkcje aplikacji | w demo pojedyncze żądania obsługuje właściciel ręcznie | poza #119 |
-| Publiczny panel z kontami demo | wymaga resetu albo izolacji danych (5.1) | #179 (zamknięty) |
+| Publiczne konta demo w panelu | wymagają resetu albo izolacji danych (5.1); panel pokazujemy zaproszonym przez konto `backoffice` | #179 (zamknięty) |
 | E-mail do sklepu o nowym zamówieniu, ustawienia sklepu i konta pracowników w panelu | potrzebne prawdziwemu zespołowi; konta pracowników są w realmie | brak |
 | Akcje masowe, Ctrl+K, dziennik zmian w panelu | rozwiązania na zapas przy demo; ślad audytowy (SA-20) został w #775 | poza #586 |
 | Łączenie zamówień gościa z kontem o tym samym e-mailu | dotyczy klientów kupujących wielokrotnie | #118 (zamknięty) |
@@ -305,7 +335,7 @@ Nowe zgłoszenia mają etykietę `agent` i czekają na triage właściciela (ASH
 | Zgłoszenie | Nowy zakres | Przeniesione albo poza zakresem |
 |---|---|---|
 | #770 LEGAL-CONTENT | „O demo”, polityka prywatności, informacja w kasie i przy rejestracji | regulamin sprzedaży, pouczenia, Brevo dla zamówień, SA-36 (w demo zamierzone) |
-| #119 PRIVACY | anonimizacja danych osobowych zamówień po N dniach | SA-20, SA-39 i #558 → #775; eksport i usunięcie na żądanie poza zakresem |
+| #119 PRIVACY | anonimizacja danych osobowych zamówień rzeczywistych odwiedzających po 30 dniach; wygenerowane dane demo (adresy w domenach `example.com`, `example.net`, `example.org`, RFC 2606) wyłączone | SA-20, SA-39 i #558 → #775; eksport i usunięcie na żądanie poza zakresem |
 | #776 CUSTOMER-ACCOUNT | link statusu gościa, włączenie kont, edycja i usunięcie natywną konsolą Keycloaka | #117 opcjonalne; #118 zamknięte |
 | #772 PRODUCT-DATA | import i eksport CSV | fasety → #1213; GPSR i waga poza celem |
 | #586 ADMIN-TOOLS | notatki, eksport CSV | akcje masowe, Ctrl+K i dziennik zmian poza zakresem; #221 → #1212 |
@@ -314,9 +344,9 @@ Nowe zgłoszenia mają etykietę `agent` i czekają na triage właściciela (ASH
 
 ### 8.4. Bez zmian
 
-- **#684 (wiele magazynów):** zostaje otwarte, poza tablicą. Rekomendacja audytu to zamknięcie, ale istnieje
-  wcześniejsza decyzja właściciela „na końcu to rozbudujemy” (2026-11-17), której ten porządek nie zmienia (decyzja
-  2 w rozdziale 10).
+- **#684 (wiele magazynów):** zostaje w zakresie projektu (decyzja właściciela z 2026-12-06) i trafia na tablicę po
+  domknięciu istniejących procesów (8.5).
+
 - **Zgłoszenia operacyjne i bezpieczeństwa** (#766, #690, #773, #296) nie są przedmiotem tego audytu. Ich część
   uzasadniona „prawdziwymi klientami” traci to uzasadnienie, ale publiczny serwer dalej ich potrzebuje.
 - **Wydajność** (#781, #484) i **redesign panelu** należą do innych sesji i nie zostały zmienione. #1213 ma
@@ -336,9 +366,10 @@ Po bieżących pozycjach (#779 i #781 w toku, #980, #829):
 7. #766 PROD-GUARDS
 8. #690 kopie
 9. #586 ADMIN-TOOLS
-10. #1214 zakup na firmę
-11. #777 i #778
-12. #775, #774, #773, #780, #484 bez zmiany kolejności między sobą
+10. #684 wiele magazynów
+11. #1214 zakup na firmę
+12. #777 i #778
+13. #775, #774, #773, #780, #484 bez zmiany kolejności między sobą
 
 ## 9. Rekomendowana kolejność
 
@@ -357,7 +388,9 @@ Zasady:
 4. **#776**: link statusu gościa (bez zależności, może iść wcześniej), potem włączenie kont po 3 i po regule
    Cloudflare.
 5. **#772 (CSV)** i **#586 (notatki, eksport)**.
-6. Opcje z 7.3, każda osobno na decyzję właściciela.
+6. **#684 wiele magazynów**: nowa funkcja w zakresie projektu, po domknięciu istniejących procesów. Zmienia model
+   stanów i rezerwacji, więc zaczyna się od skilla `design` i decyzji właściciela o agregatach.
+7. Opcje z 7.3, każda osobno na decyzję właściciela.
 
 ## 10. Decyzje właściciela
 
@@ -370,14 +403,13 @@ Przyjęte 2026-12-06, z uwagami, które zmieniły raport:
 - Publiczny panel nie jest priorytetem; bez osobnych środowisk, resetu i izolacji danych (5.1).
 - Treści prawne tylko w zakresie rzeczywistych potrzeb publicznego demo (D4, #770).
 - Najpierw wykorzystywać i domykać to, co istnieje.
+- #684 (wiele magazynów) zostaje w zakresie projektu jako dalszy rozwój.
+- Cloudflare Access przed panelem jest opcjonalny, domyślnie wyłączony, przełączany polityką Bypass bez usuwania
+  integracji. Standardowe uwierzytelnianie i autoryzacja panelu zostają (5.1).
+- Retencja danych osobowych rzeczywistych odwiedzających: 30 dni, z wyłączeniem wygenerowanych danych demo (#119).
+- Weryfikacja e-maila klientów zostaje przez Brevo, poczta zamówień w Mailpicie (5.2).
 
-Otwarte:
-
-1. **Okres przechowywania danych osobowych N** (#119). Rekomendacja: 30 dni. Wystarcza na pokaz procesu zamówienia
-   i ogranicza dane wpisane mimo ostrzeżenia.
-2. **#684 wiele magazynów.** Rekomendacja: zamknąć. Nie domyka żadnego procesu i jest budowaniem na zapas. Zostaje
-   otwarte do Twojej decyzji, bo zmienia wcześniejszą decyzję.
-3. **Triage nowych zgłoszeń** #1212, #1213 i #1214 (etykieta `agent`).
+Otwarte: triage nowych zgłoszeń #1212, #1213 i #1214 (etykieta `agent`).
 
 ## 11. Ograniczenia
 
