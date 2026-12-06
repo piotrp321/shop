@@ -382,6 +382,22 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         );
     }
 
+    public function testACancellationByStaffBeforeThePaymentIsStoredWithoutARefund(): void
+    {
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+
+        $this->change($order->id(), static fn (Order $o) => $o->cancel(StaffActor::of('kc-staff-1', 'anna'), 'Klient prosi o anulowanie', $o->placedAt()->modify('+5 minutes')));
+        $this->entityManager->clear();
+
+        $stored = $this->orders->get($order->id());
+        self::assertSame([OrderStatus::Cancelled, CancellationReason::Staff, null, null], [$stored->status(), $stored->cancellationReason(), $stored->paidAt(), $stored->refund()]);
+        self::assertSame(
+            ['cancelled', 'staff', null, null, null],
+            $this->connection->fetchNumeric('SELECT status, cancellation_reason, paid_at, payment_id, refund_amount FROM ordering_order WHERE id = ?', [$order->id()->toString()]),
+        );
+    }
+
     public function testLockReadsTheOrderAsCommittedAlsoWhenItsRecordIsInTheIdentityMap(): void
     {
         $order = $this->order('key-1');
@@ -494,6 +510,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'returned without a refund' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now() WHERE id = :id", '23514'];
         yield 'a refund without its reason' => ['UPDATE ordering_order SET refund_amount = 1230, refund_due_at = now() WHERE id = :id', '23514'];
         yield 'a refund without its due date' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230 WHERE id = :id", '23514'];
+        yield 'a cancellation by staff after the payment without its refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid() WHERE id = :id", '23514'];
         yield 'a cancellation by staff without paid_at' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', refund_amount = 1230, refund_due_at = now() WHERE id = :id", '23514'];
         yield 'an expired order with paid_at' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'payment_timeout', paid_at = now(), payment_id = gen_random_uuid() WHERE id = :id", '23514'];
         yield 'a refund completed without the staff member' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230, refund_due_at = now(), refund_completed_at = now() WHERE id = :id", '23514'];
@@ -532,6 +549,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
     {
         yield 'cancelled by staff after the payment, with its refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230, refund_due_at = now() + interval '14 days' WHERE id = :id"];
         yield 'returned from shipped with a completed refund' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), refund_completed_at = now(), refund_completed_by_staff_id = 'kc', refund_completed_by_username = 'anna', refund_note = 'Przelew' WHERE id = :id"];
+        yield 'cancelled by staff before the payment, without a refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff' WHERE id = :id"];
         yield 'delivered' => ["UPDATE ordering_order SET status = 'delivered', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), delivered_at = now() WHERE id = :id"];
         yield 'a copy of a discount code' => ["UPDATE ordering_order SET discount_code = 'MINUS50', discount_kind = 'amount', discount_value = 5000, discount_gross = 5000 WHERE id = :id"];
     }

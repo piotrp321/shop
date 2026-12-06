@@ -146,22 +146,52 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         );
     }
 
+    public function testCancelOfANewOrderReleasesTheReservationAndTheUsageOfTheCodeWithoutARefund(): void
+    {
+        $code = DiscountCodeFactory::createOne(['code' => 'STAFF-NEW', 'value' => 10]);
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        new DoctrineDiscountCodeRepository($entityManager)->save($code);
+        [$shoes, $orderId] = $this->placedOrder('STAFF-NEW');
+
+        $view = $this->change($orderId, StaffTransition::Cancel, 1, 'Klient prosi o anulowanie');
+
+        self::assertSame(['cancelled', 'staff', null, null], [$view->status, $view->cancellationReason, $view->paidAt, $view->refund]);
+        self::assertSame(['cancelled', 'staff', null, null, 2], $this->db->fetchNumeric('SELECT status, cancellation_reason, paid_at, refund_amount, version FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame([5, 0], OrderingFixture::stock($this->db, $shoes));
+        self::assertSame('released', $this->db->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]));
+        self::assertSame([false], $this->db->fetchFirstColumn('SELECT released_at IS NULL FROM pricing_discount_code_usage WHERE order_id = ?', [$orderId]), 'the usage of the code is released, as by the expiry');
+        self::assertSame(0, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM ordering_unpaid_order_claim WHERE order_id = ?', [$orderId]));
+        self::assertSame(['new', 'cancelled', 'staff', 'kc-staff-1', 'anna', 'Klient prosi o anulowanie'], $this->lastHistoryEntry($orderId));
+        self::assertSame(2, $this->events(OrderCancelled::class, $orderId));
+    }
+
     /**
      * @return array{string, string} the variant (5 units, 2 reserved by the order) and the id of the order, placed and
      *                               paid (version 2), with the discount code if one is given (10 %)
      */
     private function paidOrder(?string $discountCode = null): array
     {
+        [$shoes, $orderId, $total] = $this->placedOrder($discountCode);
+        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), $total, 'PLN', new \DateTimeImmutable()));
+        self::assertSame([5, 2], OrderingFixture::stock($this->db, $shoes));
+
+        return [$shoes, $orderId];
+    }
+
+    /**
+     * @return array{string, string, int} the variant (5 units, 2 reserved by the order), the id of the new order
+     *                                    (version 1) and its gross total, with the discount code if one is given (10 %)
+     */
+    private function placedOrder(?string $discountCode = null): array
+    {
         [$shoes] = OrderingFixture::variant($this->db, 10_000, 5);
         $cart = CartFixture::cart($this->db, expiresAt: '+3 days', lines: [[$shoes, 2]]);
         $total = null === $discountCode ? 2 * 12_300 : 2 * 12_300 - 2_460;
         $placed = $this->dispatch(new PlaceOrder(CartReference::guest($cart), 'jan@example.com', 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', OrderingFixture::freeDeliveryMethod($this->db), $total, OrderingFixture::expectedOfCart($this->db, $cart), 'key-'.$cart, $discountCode));
         self::assertInstanceOf(PlacedOrder::class, $placed);
-        $orderId = $placed->order->orderId;
-        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), $total, 'PLN', new \DateTimeImmutable()));
-        self::assertSame([5, 2], OrderingFixture::stock($this->db, $shoes));
 
-        return [$shoes, $orderId];
+        return [$shoes, $placed->order->orderId, $total];
     }
 
     private function change(string $orderId, StaffTransition $transition, int $version, ?string $note): BackofficeOrderView

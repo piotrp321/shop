@@ -33,9 +33,9 @@ final readonly class WaitingOrderStatusMailer implements OrderStatusMailer
         $this->wait();
     }
 
-    public function sendOrderCancelledByStaff(OrderView $order): void
+    public function sendOrderCancelledByStaff(OrderView $order, bool $refundDue): void
     {
-        $this->inner->sendOrderCancelledByStaff($order);
+        $this->inner->sendOrderCancelledByStaff($order, $refundDue);
         $this->wait();
     }
 

@@ -235,6 +235,16 @@ final class SendOrderEmailsTest extends TestCase
         self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, NotificationKind::Cancelled));
     }
 
+    public function testACancellationByStaffOfAnUnpaidOrderSendsTheEmailWithoutTheRefund(): void
+    {
+        $this->orders->changeElsewhere(OrderId::fromString(OrderExamples::ORDER), static fn (Order $order) => $order->cancel(StaffActor::of('kc-staff-1', 'anna'), 'Klient prosi o anulowanie', new \DateTimeImmutable('2026-11-05 12:20:00+00:00')));
+        $handler = new SendOrderCancelled(new NotificationSender($this->orders, $this->notifications, $this->clock), $this->statusMailer);
+
+        $handler(new OrderCancelled(OrderExamples::ORDER, 'staff', new \DateTimeImmutable('2026-11-05 12:20:00+00:00')));
+
+        self::assertSame(['order_cancelled_by_staff_without_refund'], array_map(static fn (array $sent): string => $sent[0], $this->statusMailer->sent));
+    }
+
     private function changeTheOrderFor(NotificationKind $kind): void
     {
         $paid = static fn (Order $order) => $order->markPaid(PaymentId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000b1'), OrderExamples::TOTAL, 'PLN', new \DateTimeImmutable('2026-11-05 12:10:00+00:00'), new \DateTimeImmutable('2026-11-05 12:10:05+00:00'));

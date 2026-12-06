@@ -44,9 +44,9 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         $this->send($order, $this->orderCancelled->subject($order), $this->orderCancelled->body($order));
     }
 
-    public function sendOrderCancelledByStaff(OrderView $order): void
+    public function sendOrderCancelledByStaff(OrderView $order, bool $refundDue): void
     {
-        $this->send($order, $this->orderCancelledByStaff->subject($order), $this->orderCancelledByStaff->body($order));
+        $this->send($order, $this->orderCancelledByStaff->subject($order), $this->orderCancelledByStaff->body($order, $refundDue));
     }
 
     public function sendOrderShipped(OrderView $order): void

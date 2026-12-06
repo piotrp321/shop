@@ -23,9 +23,9 @@ use App\Shared\Domain\Event\DomainEvent;
  * deadline, and only then is an order still unpaid cancelled. A cancelled order is never paid. A guest reaches the
  * order by its access token, a customer by the id.
  *
- * Staff take a paid order on (ship, deliver, cancel, registerReturn) only as the table of OrderStatus allows. A
- * cancellation by staff and a return create the refund of the gross total with the delivery (P13), due REFUND_TIME later, which staff then
- * mark completed. Every change of the status appends an entry to the history, which is never rewritten.
+ * Staff take an order on (cancel, ship, deliver, registerReturn) only as the table of OrderStatus allows. A
+ * cancellation of a paid order by staff and a return create the refund of the gross total with the delivery (P13), due
+ * REFUND_TIME later, which staff then mark completed. Every change of the status appends an entry to the history, which is never rewritten.
  */
 final class Order
 {
@@ -299,22 +299,31 @@ final class Order
     }
 
     /**
-     * A staff member cancelled the paid order before shipping it, with a note; the payment stays recorded and its
-     * refund is due. Records OrderCancelled. The caller releases its reservation.
+     * A staff member cancelled the new or the paid order before shipping it, with a note (P2). The payment of a paid
+     * order stays recorded and its refund is due; a new order has nothing to refund (a payment arriving later is
+     * flagged for a refund by Payment). Records OrderCancelled. The caller releases its reservation, and for a new
+     * order also what its expiry releases.
+     *
+     * @return bool whether the order was paid, so its refund is due
      *
      * @throws InvalidOrderInput         no note, or one breaking the rules of StaffNote
      * @throws OrderTransitionNotAllowed
      */
-    public function cancel(StaffActor $staff, ?string $note, \DateTimeImmutable $now): void
+    public function cancel(StaffActor $staff, ?string $note, \DateTimeImmutable $now): bool
     {
         $note = StaffNote::required($note);
         $this->assertAllowed(StaffTransition::Cancel);
+        $paid = $this->status->isPaidFor();
 
         $this->changeStatus(OrderStatus::Cancelled, $now, StatusActor::staff($staff), $note);
         $this->cancelledAt = $now;
         $this->cancellationReason = CancellationReason::Staff;
-        $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
+        if ($paid) {
+            $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
+        }
         $this->events[] = new OrderCancelled($this->id->toString(), CancellationReason::Staff->value, $now);
+
+        return $paid;
     }
 
     /**
