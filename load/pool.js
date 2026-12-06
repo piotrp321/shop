@@ -49,6 +49,7 @@ export function handleSummary(summary) {
   // The keys in a fixed order (the setup data comes back from k6 in any order), so the same pool is the same file.
   const { seed, catalog, complete, size } = pool.meta;
   const file = JSON.stringify({ meta: { seed, catalog, complete, size }, slugs: pool.slugs, phrases: pool.phrases });
-  const line = `pool: ${pool.meta.size} products (${pool.meta.complete ? 'the whole catalog' : `of a catalog of about ${pool.meta.catalog}`}), ${pool.phrases.length} phrases, LOAD_SEED ${pool.meta.seed}: ${out}\n`;
+  const short = pool.meta.size < products && !pool.meta.complete ? ` (fewer than POOL_PRODUCTS ${products}: the chunks read were shorter than their share; raise POOL_CHUNKS)` : '';
+  const line = `pool: ${pool.meta.size} products${short} (${pool.meta.complete ? 'the whole catalog' : `of a catalog of about ${pool.meta.catalog}`}), ${pool.phrases.length} phrases, LOAD_SEED ${pool.meta.seed}: ${out}\n`;
   return { stdout: line, [out]: file };
 }

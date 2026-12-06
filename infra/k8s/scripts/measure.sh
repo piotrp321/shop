@@ -498,8 +498,9 @@ $(network_ready store:3000 varnish:80)
           image: $k6_image
           command: [sh, /m/run.sh]
           resources:
-            requests: {cpu: 500m, memory: 512Mi}
-            limits: {cpu: "2", memory: 1Gi}
+            # The pool of a million products (load/pool.js, then a SharedArray) takes several hundred MiB next to the VUs.
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: out, mountPath: /out}

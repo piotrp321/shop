@@ -747,7 +747,7 @@ class LoadScript(unittest.TestCase):
     def test_wrong_options_of_the_data_end_with_2_before_any_docker_call(self):
         for name, value in (("DISCOVER_CHUNKS", "abc def"), ("DISCOVER_CHUNKS", "abc'),('x"), ("DISCOVER_CHUNKS", "a;b"),
                             ("DISCOVER_CHUNK_COUNT", "three"), ("DISCOVER_PRODUCTS", "-1"), ("LOAD_DATA_TIMEOUT", "1h"),
-                            ("LOAD_SEED", "x"), ("POOL_PRODUCTS", "1e6"), ("ZIPF_S", "1 -e X=1"), ("BOT_SHARE", "0,3"), ("TRAFFIC", "zipf"),
+                            ("LOAD_SEED", "x"), ("POOL_PRODUCTS", "1e6"), ("ZIPF_S", "1 -e X=1"), ("ZIPF_S", "0"), ("BOT_SHARE", "0,3"), ("BOT_SHARE", "1.5"), ("TRAFFIC", "zipf"),
                             ("LOAD_DATA_POLL", "x"), ("LOAD_DATA_ANCHOR", "2026-11-18,x"), ("LOAD_DATA_ANCHOR", "2026 11"),
                             # Only what the schema of the chart takes (demoData.anchor): a date or a UTC moment.
                             ("LOAD_DATA_ANCHOR", "2026-11-01T00:00:00+01:00"), ("LOAD_DATA_ANCHOR", "2026-11-1")):

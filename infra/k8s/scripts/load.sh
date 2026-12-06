@@ -316,6 +316,8 @@ for name in RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS ST
 done
 [ "$LOAD_SPACE_POLL" -ge 1 ] || fail "LOAD_SPACE_POLL must be at least 1 second, got '$LOAD_SPACE_POLL'"
 case "${TRAFFIC:-realistic}" in realistic | uniform) ;; *) fail "TRAFFIC must be realistic or uniform, got '$TRAFFIC'" ;; esac
+[ -z "${ZIPF_S:-}" ] || awk -v v="$ZIPF_S" 'BEGIN { exit !(v + 0 > 0) }' || fail "ZIPF_S must be above 0, got '$ZIPF_S'"
+[ -z "${BOT_SHARE:-}" ] || awk -v v="$BOT_SHARE" 'BEGIN { exit !(v + 0 <= 1) }' || fail "BOT_SHARE must be between 0 and 1, got '$BOT_SHARE'"
 # The keys of the chunks are base64url text (they go into the SQL of the stocks and to k6 as they are).
 case "${DISCOVER_CHUNKS:-}" in
   *[!A-Za-z0-9_,-]*) fail "DISCOVER_CHUNKS must be keys of the chunk files of the sitemap, /sitemaps/products/<key>.xml (base64url) separated with commas, got '$DISCOVER_CHUNKS'" ;;

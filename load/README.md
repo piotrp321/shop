@@ -124,6 +124,9 @@ założeniami z zakresów niżej, a trafienia w cache są wynikiem pomiaru, nie 
 | filtry, sortowanie | 20% wyszukiwań z filtrami, sortowanie ok. 5% | strony filtrów to średnio 6,6% odsłon 21 sklepów ([Smashing Magazine](https://www.smashingmagazine.com/2015/04/the-current-state-of-e-commerce-filtering)); 57% kupujących często używa filtrów (Forrester 2022) | niska |
 | `BOT_SHARE` | 0,3 | boty to ok. 51% ruchu w sieci, złe boty 37% ([Imperva 2025](https://www.imperva.com/blog/2025-imperva-bad-bot-report-how-ai-is-supercharging-the-bot-threat/)); część z nich zatrzymuje ochrona przed nadużyciami, więc przyjęty dolny koniec zakresu 30–50% | niska: przebieg porównawczy z 0 i 0,5 |
 
+Wyniki sprzed wprowadzenia modeli i ziarna (pula 5000 z `setup()`, `Math.random`) nie są porównywalne z żadnym z nich:
+punkt odniesienia mierzy się na nowo.
+
 Przebiegi porównawcze zmieniają jeden parametr (`ZIPF_S`, `BOT_SHARE`) albo cały model (`TRAFFIC=uniform`: równomierne
 obciążenie bez głowy dla cache, górna granica pracy na żądanie). Wynik porównuje się tylko z przebiegiem tego samego
 modelu, parametrów, ziarna i puli.
