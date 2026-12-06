@@ -71,6 +71,7 @@ final class OrderStepsTest extends KernelTestCase
 
         $connection = $this->connection();
         self::assertSame(self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order')));
+        self::assertSame(self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE demo')), 'every generated order is demo, out of the retention of personal data');
         self::assertGreaterThan(self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_line')));
         self::assertGreaterThan(2 * self::ORDERS, $this->int($connection->fetchOne('SELECT count(*) FROM ordering_order_status_change')));
         self::assertSame($this->int($connection->fetchOne('SELECT count(*) FROM ordering_order WHERE paid_at IS NOT NULL')), $this->int($connection->fetchOne('SELECT count(*) FROM payment_payment')));

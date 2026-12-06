@@ -151,16 +151,18 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 
 ## Dane
 
-### Flaga `demo` (do implementacji w PRIVACY #119)
+### Flaga `demo`
 
 Decyzja właściciela z 2026-12-06: dane wygenerowane odróżnia od danych rzeczywistych odwiedzających wyłącznie jawna
-flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) obejmuje tylko dane z `demo = false`.
+flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (`docs/features/privacy/spec.md`) obejmuje
+tylko dane z `demo = false`.
 
 - Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`.
 - Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
   kasa gościa i klienta, seed `bin/seed-demo` i testy obciążeniowe przez kasę, zapisuje `false`.
 - Żadne API HTTP, ani publiczne, ani panelu, nie ustawia ani nie zmienia flagi. Nie ma jej w żadnym schemacie żądania
-  w `openapi.json` ani `openapi-admin.json`, `Order::place` zawsze daje `false`, a pole `demo` wysłane w żądaniu nie
+  w `openapi.json` ani `openapi-admin.json`, domena zamówienia jej nie zna (nowy rekord ma `false`, zapis
+  istniejącego jej nie zmienia), a pole `demo` wysłane w żądaniu nie
   zmienia wyniku. Test kontraktu sprawdza brak pola w schematach żądań, a test kasy zamówienie z `"demo": true`
   w treści żądania. Odpowiedzi API flagi nie pokazują.
 - Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
