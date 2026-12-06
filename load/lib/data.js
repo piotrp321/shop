@@ -1,22 +1,35 @@
+import { SharedArray } from 'k6/data';
 import { number, storeHost, storeUrl, text } from './config.js';
 import { apiGet, apiGetOrNull } from './http.js';
+import { below, LOAD_SEED, seeded, shuffled } from './random.js';
 import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
 
 const OFFERS_AT_ONCE = 48; // the most product ids of one product-offers call
 
-// Words of the product names (4 letters or more) and the first two words of a name: the phrases of the search.
-function phrasesOf(names) {
-  const phrases = new Set();
+// The phrases of the search one name gives: its words of 4 characters or more that are not only digits (a number that tells
+// two slugs apart is not what people search for) and its first two words.
+function phrasesOfName(name) {
+  const words = name.toLowerCase().split(/[\s,.\-()/]+/).filter((word) => word.length >= 4 && /\D/.test(word));
+  const phrases = new Set(words);
+  if (words.length >= 2) {
+    phrases.add(`${words[0]} ${words[1]}`);
+  }
+  return phrases;
+}
+
+// The phrases of the names, the ones most names share first (a broad word is asked for more often than a word of one product;
+// lib/mix.js takes the order for the rank of popularity), at most `limit` of them. Equal counts are in the order of the text.
+export function rankedPhrases(names, limit) {
+  const count = new Map();
   for (const name of names) {
-    const words = name.toLowerCase().split(/[\s,.\-()/]+/).filter((word) => word.length >= 4);
-    for (const word of words) {
-      phrases.add(word);
-    }
-    if (words.length >= 2) {
-      phrases.add(`${words[0]} ${words[1]}`);
+    for (const phrase of phrasesOfName(name)) {
+      count.set(phrase, (count.get(phrase) || 0) + 1);
     }
   }
-  return [...phrases];
+  return [...count.entries()]
+    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .slice(0, limit)
+    .map(([phrase]) => phrase);
 }
 
 // Windows of the price filter (whole zloty), inside the range the API reports for the catalog.
@@ -37,14 +50,9 @@ function priceWindows(range) {
 const FACET_CATEGORIES = 3;
 const FACET_ATTEMPTS = 20;
 
-// Up to `count` items of the list, chosen at random, in random order.
-function sample(list, count) {
-  const rest = [...list];
-  const chosen = [];
-  while (chosen.length < count && rest.length > 0) {
-    chosen.push(rest.splice(Math.floor(Math.random() * rest.length), 1)[0]);
-  }
-  return chosen;
+// Up to `count` items of the list, chosen at random (the generator `random`), in random order.
+function sample(list, count, random) {
+  return shuffled(list, random).slice(0, count);
 }
 
 function categoryNodes(nodes) {
@@ -58,45 +66,107 @@ function categoryLevels(nodes) {
 }
 
 // The keys of the chunks of the sitemap to read the products from: the ones given in DISCOVER_CHUNKS (separated with commas;
-// the keys are base64url text), else DISCOVER_CHUNK_COUNT of them chosen at random from the index of the sitemap of the store (/sitemap.xml).
+// the keys are base64url text), else DISCOVER_CHUNK_COUNT of them chosen at random (LOAD_SEED) from the index of the sitemap of the store (/sitemap.xml).
 function chunkKeys() {
   const given = text('DISCOVER_CHUNKS', '').split(',').map((key) => key.trim()).filter((key) => key !== '');
   if (given.length > 0) {
     return given;
   }
-  return sample(sitemapChunkKeys(storeUrl, storeHost), Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)));
+  return sample(sitemapChunkKeys(storeUrl, storeHost), Math.max(1, number('DISCOVER_CHUNK_COUNT', 3)), seeded('setup', 'chunks'));
 }
 
-// The pool of the pages of the store (the slugs of /p/<slug> and the phrases of the search). Unlike the products of the cart and
-// the checkout it needs no details and no stock, only the sitemap, so it can be big and wide: DISCOVER_PAGE_PRODUCTS slugs (5000;
-// 0: only the products of readProducts) taken equally from up to PAGE_CHUNKS chunks chosen at random from all the chunks of the
-// sitemap, not from the few of DISCOVER_CHUNKS. A small pool would be served from the caches (ISR, Varnish, Elasticsearch) after
-// the first visits and make the results better than a visitor of a big catalog gets.
-const PAGE_CHUNKS = 50;
-const PAGE_PHRASES = 2000; // the phrases made of the slugs; every one is kept in every virtual user, so they are limited
-
-function readPageSlugs() {
-  const wanted = Math.max(0, Math.floor(number('DISCOVER_PAGE_PRODUCTS', 5000)));
-  if (wanted === 0) {
-    return [];
+// The pool of the pages of the store: the slugs of /p/<slug> and the phrases of the search made of them. Unlike the products of
+// the cart and the checkout it needs no details and no stock, only the sitemap, so it can be big and wide. A small pool would be
+// served from the caches (ISR, Varnish, Elasticsearch) after the first visits and make the results better than a visitor of a big
+// catalog gets, so lib/mix.js refuses the realistic traffic of a measurement on a pool that does not stand for the catalog.
+//
+// readPagePool(wanted, maxChunks, keysOf, slugsOf): up to `wanted` slugs from up to `maxChunks` chunks chosen at random from all the chunks of the
+// sitemap, an equal share of each, in a random order (the rank of popularity of lib/mix.js is the place in this order). Every
+// draw is seeded with LOAD_SEED, so the same seed and the same catalog give the same pool to every script and every run: the
+// warm-up warms what the measurement asks for. `catalog` is the number of the published products (exact when every chunk was
+// read, else the chunks times the longest chunk read), `complete` whether the pool is the whole catalog. keysOf and slugsOf read
+// the index and a chunk of the sitemap (a test gives its own).
+export function readPagePool(wanted, maxChunks, keysOf = () => sitemapChunkKeys(storeUrl, storeHost), slugsOf = (key) => sitemapChunkSlugs(storeUrl, storeHost, key)) {
+  if (wanted <= 0) {
+    return { slugs: [], catalog: 0, complete: false };
   }
-  const keys = sample(sitemapChunkKeys(storeUrl, storeHost), PAGE_CHUNKS);
-  const perChunk = Math.ceil(wanted / keys.length);
-  const slugs = [];
+  const random = seeded('setup', 'pool');
+  const all = keysOf();
+  const keys = all.length <= maxChunks ? all : sample(all, maxChunks, random);
+  // A tenth more of every chunk, so that the chunks shorter than their share (unpublished products) still fill the pool.
+  const perChunk = Math.ceil((wanted * 1.1) / keys.length);
+  let read = 0;
+  let longest = 0;
+  let slugs = [];
   for (const key of keys) {
-    slugs.push(...sample(sitemapChunkSlugs(storeUrl, storeHost, key), perChunk));
+    const chunk = slugsOf(key);
+    read += chunk.length;
+    longest = Math.max(longest, chunk.length);
+    for (const slug of sample(chunk, perChunk, random)) {
+      slugs.push(slug);
+    }
   }
-  return slugs.slice(0, wanted);
+  slugs = shuffled(slugs, random).slice(0, wanted);
+  const everyChunk = keys.length === all.length;
+  return { slugs, catalog: everyChunk ? read : all.length * longest, complete: everyChunk && slugs.length === read };
 }
 
-// Phrases of the search from the slugs (words of 4 letters or more, without diacritics; the analysis of the index folds them).
-function phrasesOfSlugs(slugs) {
-  return sample(phrasesOf(slugs.map((slug) => slug.replace(/-/g, ' '))), PAGE_PHRASES);
+// The setup reads a small pool by itself: DISCOVER_PAGE_PRODUCTS slugs (5000; 0: only the products of readProducts) from up to
+// 50 chunks and PAGE_PHRASES phrases; every virtual user keeps a copy of the data of the setup, so they are limited. A pool of a
+// measurement of a big catalog is read once by load/pool.js into the file POOL_FILE, which every script loads into a SharedArray
+// (one copy in the process of k6, whatever the number of virtual users).
+const PAGE_CHUNKS = 50;
+const PAGE_PHRASES = 2000;
+
+const POOL_FILE = text('POOL_FILE', '');
+let poolContent = null;
+function poolFile() {
+  if (poolContent === null) {
+    poolContent = JSON.parse(open(POOL_FILE));
+  }
+  return poolContent;
+}
+const filePool = POOL_FILE === ''
+  ? null
+  : {
+    meta: new SharedArray('pool-meta', () => [poolFile().meta])[0],
+    slugs: new SharedArray('pool-slugs', () => poolFile().slugs),
+    phrases: new SharedArray('pool-phrases', () => poolFile().phrases),
+  };
+poolContent = null;
+if (filePool !== null && filePool.meta.seed !== LOAD_SEED) {
+  throw new Error(`POOL_FILE ${POOL_FILE} was read with LOAD_SEED=${filePool.meta.seed}, the run has LOAD_SEED=${LOAD_SEED}: read the pool again (load/pool.js) or give the same seed`);
+}
+
+// The slugs and the phrases of the pool: those of POOL_FILE, else those of the data of the setup.
+function pageSlugs(data) {
+  return filePool === null ? data.slugs : filePool.slugs;
+}
+
+function pagePhrases(data) {
+  return filePool === null ? data.phrases : filePool.phrases;
+}
+
+export function poolSize(data) {
+  return pageSlugs(data).length;
+}
+
+export function slugAt(data, i) {
+  return pageSlugs(data)[i];
+}
+
+export function phraseCount(data) {
+  return pagePhrases(data).length;
+}
+
+export function phraseAt(data, i) {
+  return pagePhrases(data)[i];
 }
 
 // The products of the chunks: DISCOVER_PRODUCTS of them in all (the share of every chunk is equal), chosen at random from
 // the slugs of the chunks, and for each its id, name and variants from the API (the sitemap gives only the slug).
 function readProducts(keys) {
+  const random = seeded('setup', 'products');
   const wanted = Math.max(1, number('DISCOVER_PRODUCTS', 60));
   const perChunk = Math.ceil(wanted / keys.length);
   const slugs = [];
@@ -107,7 +177,7 @@ function readProducts(keys) {
     } catch (error) {
       throw new Error(`setup: the chunk '${key}' cannot be read (${error.message}); is it a key of a chunk file /sitemaps/products/<key>.xml of the sitemap?`);
     }
-    slugs.push(...sample(chunk, perChunk));
+    slugs.push(...sample(chunk, perChunk, random));
   }
   const products = [];
   for (const slug of slugs.slice(0, wanted)) {
@@ -130,7 +200,7 @@ function readFacets(categories) {
   const options = new Set();
   let price = null;
   let found = 0;
-  for (const category of sample(categories, FACET_ATTEMPTS)) {
+  for (const category of sample(categories, FACET_ATTEMPTS, seeded('setup', 'facets'))) {
     const listing = apiGet(`/api/v1/products?category=${category.id}&perPage=1`);
     if (listing.total === 0) {
       continue;
@@ -152,11 +222,12 @@ function readFacets(categories) {
 }
 
 // The input of a run, read from the public API: the paths of the categories, the slugs of the products, the phrases and
-// the filters of the search and the variants that can be bought now. The products come from a few random chunks of the
-// sitemap (the whole catalog is never listed), the phrases from their names, the filters from the facets of a few
-// categories. The options of the run (the environment of k6): DISCOVER_CHUNKS (the keys of the chunks, separated with
-// commas, instead of the random ones), DISCOVER_CHUNK_COUNT (3), DISCOVER_PRODUCTS (60), DISCOVER_PAGE_PRODUCTS (5000, the pool of the pages). Nothing is listed here by hand;
-// an empty catalog stops the run.
+// the filters of the search and the variants that can be bought now. The products come from a few chunks of the sitemap chosen
+// at random (the whole catalog is never listed), the pool of the pages from POOL_FILE or from readPagePool, the phrases from the
+// pool, the filters from the facets of a few categories. Every draw is seeded with LOAD_SEED (lib/random.js). The options of the
+// run (the environment of k6): DISCOVER_CHUNKS (the keys of the chunks, separated with commas, instead of the random ones),
+// DISCOVER_CHUNK_COUNT (3), DISCOVER_PRODUCTS (60), DISCOVER_PAGE_PRODUCTS (5000, the pool of the pages without POOL_FILE),
+// POOL_FILE. Nothing is listed here by hand; an empty catalog stops the run.
 export function discover() {
   const nodes = categoryNodes(apiGet('/api/v1/categories'));
   const categories = nodes.map((node) => node.path);
@@ -195,35 +266,43 @@ export function discover() {
 
   const facets = readFacets(nodes);
 
-  const pageSlugs = readPageSlugs();
+  const setupPool = filePool === null ? readPagePool(Math.max(0, Math.floor(number('DISCOVER_PAGE_PRODUCTS', 5000))), PAGE_CHUNKS) : null;
+  const slugs = setupPool === null ? [] : setupPool.slugs.length > 0 ? setupPool.slugs : products.map((product) => product.slug);
+  const phrases = filePool === null ? rankedPhrases(slugs.map((slug) => slug.replace(/-/g, ' ')), PAGE_PHRASES) : [];
+  const pool = filePool !== null
+    ? { source: POOL_FILE, size: filePool.slugs.length, catalog: filePool.meta.catalog, complete: filePool.meta.complete, phrases: filePool.phrases.length }
+    : { source: 'setup', size: slugs.length, catalog: setupPool.catalog, complete: setupPool.complete, phrases: phrases.length };
+  // The order of the categories in a level and of the options is the rank of their popularity in lib/mix.js.
+  const order = seeded('setup', 'order');
   const data = {
     categories,
-    categoryLevels: categoryLevels(nodes),
-    slugs: pageSlugs.length > 0 ? pageSlugs : products.map((product) => product.slug),
-    phrases: [...new Set([...phrasesOf(products.map((product) => product.name)), ...phrasesOfSlugs(pageSlugs)])],
-    options: facets.options,
+    categoryLevels: categoryLevels(nodes).map((level) => shuffled(level, order)),
+    slugs,
+    phrases,
+    pool,
+    options: shuffled(facets.options, order),
     prices: priceWindows(facets.price),
     variants,
     providers,
-    counts: { categories: categories.length, chunks: keys.length, products: products.length, pageProducts: pageSlugs.length, variants: variantCount, purchasable: variants.length },
+    counts: { categories: categories.length, chunks: keys.length, products: products.length, pageProducts: pool.size, variants: variantCount, purchasable: variants.length },
   };
-  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, ${data.slugs.length} slugs of the pages, ${data.phrases.length} search phrases, ${data.counts.purchasable} purchasable variants, ${data.options.length} options, ${data.prices.length} price windows`);
-  for (const [what, list] of [['categories', data.categories], ['products', data.slugs], ['search phrases', data.phrases], ['purchasable variants', data.variants], ['payment providers', data.providers]]) {
-    if (list.length === 0) {
+  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, a pool of ${pool.size} pages (${pool.source}; ${pool.complete ? 'the whole catalog' : `of a catalog of about ${pool.catalog}`}), ${pool.phrases} search phrases, ${data.counts.purchasable} purchasable variants, ${data.options.length} options, ${data.prices.length} price windows, LOAD_SEED ${LOAD_SEED}`);
+  for (const [what, size] of [['categories', data.categories.length], ['products', pool.size], ['search phrases', pool.phrases], ['purchasable variants', data.variants.length], ['payment providers', data.providers.length]]) {
+    if (size === 0) {
       throw new Error(`setup: the API returned no ${what}; is the demo data loaded?`);
     }
   }
   return data;
 }
 
-export function pick(list) {
-  return list[Math.floor(Math.random() * list.length)];
+export function pick(list, random = Math.random) {
+  return list[below(random, list.length)];
 }
 
 // One of the [name, weight] pairs, by weight.
-export function pickWeighted(pairs) {
+export function pickWeighted(pairs, random = Math.random) {
   const sum = pairs.reduce((total, pair) => total + pair[1], 0);
-  let rest = Math.random() * sum;
+  let rest = random() * sum;
   for (const [name, weight] of pairs) {
     rest -= weight;
     if (rest < 0) {

@@ -14,6 +14,7 @@
 import { sleep } from 'k6';
 import { number } from './lib/config.js';
 import { discover } from './lib/data.js';
+import { checkPool } from './lib/mix.js';
 import { browse, checkout, PAGE_FLOWS } from './lib/flows.js';
 import { baseOptions, expectBusinessStatuses, newContext } from './lib/http.js';
 import { iterationsDone } from './lib/metrics.js';
@@ -56,7 +57,9 @@ export const options = {
 
 export function setup() {
   expectBusinessStatuses();
-  return discover();
+  const data = discover();
+  checkPool(data);
+  return data;
 }
 
 export function readSteady(data) {

@@ -2,6 +2,7 @@ import http from 'k6/http';
 import exec from 'k6/execution';
 import { CHECKOUT_PATHS, apiHost, apiUrl, checkoutUrl, storeHost, storeOrigin, storeUrl } from './config.js';
 import { record } from './metrics.js';
+import { iterationRandom } from './random.js';
 
 // The options every script shares. The url tag is left out of the system tags: /p/<slug> has a value per product.
 export const baseOptions = {
@@ -29,9 +30,10 @@ export function nextIp(pool) {
   return `2001:db8:${(pool * 256 + ((n >> 16) & 255)).toString(16)}:${(n & 65535).toString(16)}::1`;
 }
 
-// The state of one iteration: the address of the client, a cookie jar of its own (a new browser) and the step of the ramp.
+// The state of one iteration: the address of the client, a cookie jar of its own (a new browser), the step of the ramp and the
+// generator of its draws (lib/random.js).
 export function newContext(pool, step) {
-  return { ip: nextIp(pool), jar: new http.CookieJar(), step };
+  return { ip: nextIp(pool), jar: new http.CookieJar(), step, random: iterationRandom() };
 }
 
 // The store behind a TLS-terminating ingress (its public address is https) that k6 calls over plain HTTP, as the cluster does

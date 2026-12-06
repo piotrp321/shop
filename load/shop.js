@@ -26,7 +26,9 @@
 //   STORE_URL, API_URL (the API itself), KEYCLOAK_URL, ADMIN_REFRESH_TOKEN (writes and freshness; load/README.md "Token")
 //   DISCOVER_PRODUCTS (60), DISCOVER_CHUNK_COUNT, DISCOVER_CHUNKS   the products of the run (lib/data.js); the pools below need
 //                                  several hundred purchasable variants, e.g. DISCOVER_PRODUCTS=600 for nominal
-//   DISCOVER_PAGE_PRODUCTS (5000)  the pool of the product pages and the search phrases, from 50 random chunks (lib/data.js)
+//   POOL_FILE                      the pool of the product pages and the search phrases written by load/pool.js (without it: the
+//                                  setup reads DISCOVER_PAGE_PRODUCTS (5000) of them, too few for TRAFFIC=realistic on a big catalog)
+//   LOAD_SEED (1), TRAFFIC (realistic), ZIPF_S (0.9), BOT_SHARE (0.3)   the draws and the model of the traffic (lib/random.js, lib/mix.js)
 //   WRITE_VARIANTS (default: 10 s of the highest write rate), FRESHNESS_VARIANTS (default: the probes of FRESHNESS_TIMEOUT_SECONDS + 10)
 //   WRITE_PRICE_SHARE (0.5)        the share of the price changes among the writes; the rest are receipts
 //   FRESHNESS_POLL_MS (1000), FRESHNESS_TIMEOUT_SECONDS (120)
@@ -46,7 +48,8 @@ import { apiParams, PanelSession } from './lib/admin.js';
 import { baseOptions, expectBusinessStatuses, newContext, nextIp } from './lib/http.js';
 import { iterationsDone, record } from './lib/metrics.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
-import { listingPage, pickCategory, searchPhrase } from './lib/mix.js';
+import { checkPool, listingPage, pickCategory, searchFiltered, searchPhrase } from './lib/mix.js';
+import { iterationRandom, seeded, shuffled } from './lib/random.js';
 import { findSync } from './lib/variant-query.js';
 import { RESULT_WINDOW } from './lib/write-state.js';
 
@@ -242,10 +245,13 @@ export const options = {
 export function setup() {
   expectBusinessStatuses();
   const data = discover();
-  const shuffled = [...data.variants].sort(() => Math.random() - 0.5);
+  if (enabled.includes('browse')) {
+    checkPool(data);
+  }
+  const variants = shuffled(data.variants, seeded('setup', 'variants'));
   // The price of a variant in an active promotion is locked (409): such variants are written by no scenario, only bought.
-  const unlocked = shuffled.filter((variant) => !variant.promoted);
-  const locked = shuffled.filter((variant) => variant.promoted);
+  const unlocked = variants.filter((variant) => !variant.promoted);
+  const locked = variants.filter((variant) => variant.promoted);
   const wantFreshness = enabled.includes('freshness') ? number('FRESHNESS_VARIANTS', Math.ceil(freshnessRate * (freshnessTimeoutMs / 1000 + 10))) : 0;
   const wantWrites = enabled.includes('writes') ? number('WRITE_VARIANTS', Math.ceil(REQUIRED.writes * peakScale * 10)) : 0;
   const fresh = [];
@@ -281,12 +287,12 @@ export function setup() {
 export function browse(data) {
   expectBusinessStatuses();
   const ctx = newContext(18, stepNow());
-  switch (pickWeighted([['category', 30], ['search', 30], ['product', 30], ['cart', 10]])) {
+  switch (pickWeighted([['category', 30], ['search', 30], ['product', 30], ['cart', 10]], ctx.random)) {
     case 'category':
       category(ctx, data);
       break;
     case 'search':
-      search(ctx, data, Math.random() < 0.5);
+      search(ctx, data, searchFiltered(ctx.random));
       break;
     case 'product':
       product(ctx, data);
@@ -313,24 +319,26 @@ function params(flow, kind, extra) {
   return { ...base, tags: { ...base.tags, ...tagsOf(flow, kind) } };
 }
 
-const SORTS = ['relevance', 'name', 'price_asc', 'price_desc'];
+// Every sort of the listing of the API (its OpenAPI enum).
+const SORTS = ['relevance', 'name', 'price_asc', 'price_desc', 'newest'];
 
 // A listing of the API from the mix: a category of any level of the tree, a page size of 24 or 48, and at random a phrase
 // of the mix (lib/mix.js), an option, a price window, only the available ones, a sort and a page, deep ones included.
 function listingPath(data) {
-  const perPage = Math.random() < 0.8 ? 24 : 48;
-  let query = `category=${pickCategory(data.categoryLevels).id}&perPage=${perPage}`;
-  const phrase = Math.random() < 0.3;
-  if (phrase) query += `&q=${encodeURIComponent(searchPhrase(data.phrases))}`;
-  if (data.options.length > 0 && Math.random() < 0.3) query += `&option=${encodeURIComponent(pick(data.options))}`;
-  if (data.prices.length > 0 && Math.random() < 0.2) {
-    const [from, to] = pick(data.prices);
+  const random = iterationRandom();
+  const perPage = random() < 0.8 ? 24 : 48;
+  let query = `category=${pickCategory(data.categoryLevels, random).id}&perPage=${perPage}`;
+  const phrase = random() < 0.3;
+  if (phrase) query += `&q=${encodeURIComponent(searchPhrase(data, random))}`;
+  if (data.options.length > 0 && random() < 0.3) query += `&option=${encodeURIComponent(pick(data.options, random))}`;
+  if (data.prices.length > 0 && random() < 0.2) {
+    const [from, to] = pick(data.prices, random);
     query += `&priceMin=${from * 100}&priceMax=${to * 100}`;
   }
-  if (Math.random() < 0.2) query += '&available=true';
+  if (random() < 0.2) query += '&available=true';
   // relevance only with a phrase (400 without one).
-  if (Math.random() < 0.5) query += `&sort=${pick(phrase ? SORTS : SORTS.filter((sort) => sort !== 'relevance'))}`;
-  const page = listingPage(perPage);
+  if (random() < 0.5) query += `&sort=${pick(phrase ? SORTS : SORTS.filter((sort) => sort !== 'relevance'), random)}`;
+  const page = listingPage(perPage, random);
   if (page !== null) query += `&page=${page}`;
   return `/api/v1/products?${query}`;
 }
@@ -423,7 +431,7 @@ function receipt(variant) {
 export function writeOne(data) {
   expectBusinessStatuses();
   const variant = data.writes[exec.scenario.iterationInTest % data.writes.length];
-  if (Math.random() < priceShare) {
+  if (iterationRandom()() < priceShare) {
     raisePrice(variant, 'write');
   } else {
     receipt(variant);
