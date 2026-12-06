@@ -16,7 +16,8 @@ for (const viewport of [{ width: 1440, height: 900 }, { width: 375, height: 812 
     await page.setViewportSize(viewport);
     await page.goto("/");
     const info = page.getByRole("navigation", { name: "Informacje" });
-    await info.getByRole("link", { name: "O demo" }).click();
+    // Enter, not a click: on a phone the indicator of `next dev` covers the bottom left corner.
+    await info.getByRole("link", { name: "O demo" }).press("Enter");
     await expect(page).toHaveURL(/\/o-demo$/);
     await expect(page.getByRole("heading", { level: 1, name: "O demo" })).toBeVisible();
     await expect(page).toHaveTitle(/^O demo/);

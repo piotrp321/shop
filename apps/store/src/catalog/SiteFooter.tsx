@@ -17,7 +17,7 @@ const INFO_LINKS = [
  * year, the name of the store and the source of the photos, next to the links of the information pages. `categories`
  * is `null` or empty when the tree could not be read (or is empty): the footer then has no links of departments. A wide
  * screen has the wordmark on the left and the links on the right; a phone has the wordmark above the links, which are
- * 44 px tall.
+ * 44 px tall, as are the links of the information pages.
  */
 export function SiteFooter({ categories }: { categories: CategoryNode[] | null }) {
   return (
@@ -49,7 +49,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
             <ul className="flex flex-wrap gap-x-5">
               {INFO_LINKS.map((link) => (
                 <li key={link.href}>
-                  <Link href={link.href} prefetch={false} className="inline-block py-2.5 underline-offset-4 hover:underline lg:py-1.5">
+                  <Link href={link.href} prefetch={false} className="inline-block py-3.5 underline-offset-4 hover:underline lg:py-1.5">
                     {link.label}
                   </Link>
                 </li>
