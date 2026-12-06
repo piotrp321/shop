@@ -144,5 +144,14 @@ final class CatalogCases
 
         yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'sort', 'sort=-name', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
         yield ValidatorRows::ofAnotherKind(self::BACKOFFICE_PRODUCTS, $staff, InputContractFixtures::NONE, 'images', 'images=none', 'Filtr zdjęć może mieć tylko wartość none.');
+
+        $export = self::BACKOFFICE_PRODUCTS.'/export';
+        yield from ValidatorRows::category($export, $staff);
+        yield from ValidatorRows::phrase($export, $staff);
+        yield InputCase::query($export, $staff, InputContractFixtures::NONE, 'status', 'status[]=x', 'status=draft', 'status[]=x', [['status', ValidatorRows::TYPE]]);
+        yield InputCase::query($export, $staff, InputContractFixtures::NONE, 'status', 'unknown status', 'status=published', 'status=archived', [['status', 'Status produktu musi być jednym z: draft, published.']]);
+        yield InputCase::query($export, $staff, 'product', 'q', 'q=ab%00', 'q=namiot', 'q=ab%00', [['q', 'Szukana fraza zawiera niedozwolone znaki.']]);
+        yield ValidatorRows::ofAnotherKind($export, $staff, InputContractFixtures::NONE, 'sort', 'sort=-name', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
+        yield ValidatorRows::ofAnotherKind($export, $staff, InputContractFixtures::NONE, 'images', 'images=none', 'Filtr zdjęć może mieć tylko wartość none.');
     }
 }

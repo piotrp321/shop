@@ -102,7 +102,7 @@ final readonly class DbalVariantSource implements VariantSource
         }
 
         $rows = $this->connection->fetchAllAssociative(
-            'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published, v.id AS variant_id, v.option_values
+            'SELECT p.id AS product_id, p.name, p.variant_axes, p.tax_class, p.status = :published AS published, v.id AS variant_id, v.option_values, v.sku
              FROM catalog_product p
              JOIN catalog_product_variant v ON v.product_id = p.id
              WHERE p.id = ANY(CAST(:ids AS uuid[]))
@@ -125,7 +125,8 @@ final readonly class DbalVariantSource implements VariantSource
                 'published' => $row['published'],
                 'variants' => [],
             ];
-            $products[$row['product_id']]['variants'][] = ['id' => $row['variant_id'], 'values' => self::values($row['option_values'])];
+            // A variant without an SKU has NULL in the column.
+            $products[$row['product_id']]['variants'][] = ['id' => $row['variant_id'], 'values' => self::values($row['option_values']), 'sku' => \is_string($row['sku']) ? $row['sku'] : ''];
         }
 
         return array_values($products);

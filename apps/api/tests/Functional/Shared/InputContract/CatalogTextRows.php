@@ -134,5 +134,8 @@ final class CatalogTextRows
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'id', count: 'total');
         yield TextRow::phrase('GET '.self::PRODUCTS, InputCase::STAFF, 'indexedProduct', 'namiot', $tooShort, $forbidden,
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'id', count: 'total');
+        // A CSV file: the items are its rows and the id is a column (TextContractTest).
+        yield TextRow::phrase('GET '.self::PRODUCTS.'/export', InputCase::STAFF, 'indexedProduct', 'namiot', $tooShort, $forbidden,
+            phrase: '{productName}', record: '{productId}', items: 'rows', id: 'id', count: null);
     }
 }

@@ -117,7 +117,7 @@ final readonly class ListBackofficePricesHandler
                 function (DirectoryVariant $variant) use ($stored): PriceListVariant {
                     $price = $stored[$variant->id->toString()] ?? null;
 
-                    return new PriceListVariant($variant->id->toString(), $variant->label, null === $price ? null : ListedPrice::of($price, $this->rates));
+                    return new PriceListVariant($variant->id->toString(), $variant->label, null === $price ? null : ListedPrice::of($price, $this->rates), $variant->sku);
                 },
                 $variants,
             ),
