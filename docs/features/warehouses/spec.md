@@ -182,7 +182,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 | M1 | `GET /api/v1/admin/warehouses` zwraca wszystkie magazyny `{warehouseId, code, name, priority, version}` posortowane po `(priority, code)`, bez stronicowania (limit M3). Dostęp ma każdy pracownik z rolą personelu; bez roli 403, token `shop` 401. | `WarehousesEndpointTest` |
 | M2 | `POST /api/v1/admin/warehouses {code, name, priority}` (`admin`, `warehouse`) daje 201. Błędy: kod zajęty, także inną wielkością liter, to 409 „Magazyn o tym kodzie już istnieje.”; zły kod, nazwa albo priorytet to 422 z polem; `support` i `marketing` dostają 403. Równoległe założenie tego samego kodu daje jedno 201, reszta to 409 (unikalny indeks `upper(code)`). | `WarehousesEndpointTest`, `InputContractTest`, `TextContractTest`, test współbieżności |
 | M3 | Założenie 501. magazynu daje 422 „Osiągnięto limit 500 magazynów.”. Liczenie idzie pod blokadą doradczą, więc równoległe założenia nie przekroczą limitu. | test aplikacji |
-| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, version}` daje 200. Nieaktualna wersja to 409, nieznany magazyn 404. Kodu nie da się zmienić: `code` w treści daje 400, jak każdy nieznany klucz. | `WarehousesEndpointTest` |
+| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, version}` daje 200. Nieaktualna wersja to 409, nieznany magazyn 404. Kodu nie da się zmienić: `code` w treści jest pomijany, jak każdy nieznany klucz treści panelu. | `WarehousesEndpointTest` |
 
 ### Stan per magazyn
 

@@ -5913,7 +5913,7 @@ export interface operations {
                     "application/json": components["schemas"]["WarehouseResponse"];
                 };
             };
-            /** @description The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key (problem details). */
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6003,7 +6003,7 @@ export interface operations {
                     "application/json": components["schemas"]["WarehouseResponse"];
                 };
             };
-            /** @description The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key, also `code` (problem details). */
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored. */
             400: {
                 headers: {
                     [name: string]: unknown;

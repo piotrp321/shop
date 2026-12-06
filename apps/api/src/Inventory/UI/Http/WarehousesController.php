@@ -78,7 +78,7 @@ final readonly class WarehousesController
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: CreateWarehouseRequest::class))),
         responses: [
             new OA\Response(response: 201, description: 'The created warehouse (`Location` names it).', content: new OA\JsonContent(ref: new Model(type: WarehouseResponse::class))),
-            new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key (problem details).'),
+            new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details).'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
             new ProblemResponse(409, 'Another warehouse has the code, also in another letter case (problem details). Nothing is changed.'),
@@ -116,7 +116,7 @@ final readonly class WarehousesController
         requestBody: new OA\RequestBody(required: true, content: new OA\JsonContent(ref: new Model(type: ChangeWarehouseRequest::class))),
         responses: [
             new OA\Response(response: 200, description: 'The warehouse as saved.', content: new OA\JsonContent(ref: new Model(type: WarehouseResponse::class))),
-            new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key, also `code` (problem details).'),
+            new ProblemResponse(400, 'The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored.'),
             new ProblemResponse(401, ProblemResponse::INVALID_TOKEN),
             new ProblemResponse(403, 'The staff member is neither an administrator nor in the warehouse (problem details).'),
             new ProblemResponse(404, 'No such warehouse, also an id that is not a UUID (problem details).'),
