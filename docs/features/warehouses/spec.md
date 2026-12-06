@@ -1,230 +1,324 @@
 # WAREHOUSES: wiele magazynów w Inventory
 
-Issue: #684. Punkt 5 „Zakresu po MVP” w `docs/vision.md`. Obecny model stanów: `docs/features/inventory/spec.md`
-(ta specyfikacja opisuje tylko to, co się zmienia; po wdrożeniu obie zostają scalone w `inventory/spec.md`).
+Issue: #684. Punkt 5 „Zakresu po MVP” w `docs/vision.md`. Obecny model stanów: `docs/features/inventory/spec.md`.
+Ta specyfikacja opisuje tylko to, co się zmienia. Po wdrożeniu zostaje scalona z `inventory/spec.md`.
 
-> **Status: projekt, decyzje D1–D7 czekają na właściciela.** Wymagania niżej zakładają rekomendację każdej decyzji.
-> Implementacja zaczyna się po odpowiedzi.
+> **Status:** to projekt. Decyzje D1–D7 czekają na właściciela.
+> Wymagania niżej zakładają rekomendację każdej decyzji. Implementacja zaczyna się po odpowiedzi.
 
 ## Cel
 
-Stan i rezerwacja wariantu są prowadzone w więcej niż jednym magazynie. Pracownik zakłada magazyny, przyjmuje
-i koryguje stan w wybranym magazynie i widzi, ile sztuk wariantu jest w którym. Rezerwacja zamówienia sama wybiera
-magazyny. Sklep pokazuje dostępność jako sumę wszystkich magazynów, tak jak dziś. Generator danych demo tworzy 100
-magazynów ze stanami rozłożonymi między nie.
+Stan wariantu jest prowadzony w więcej niż jednym magazynie.
 
-Poza zakresem: lokalizacje w magazynie, przesunięcia między magazynami (da się je zrobić korektą w dwóch magazynach),
-dostawa i czas dostawy zależne od magazynu, dostępność per magazyn w sklepie, filtr listy stanów i kolejek pulpitu po
-magazynie, usuwanie i wyłączanie magazynu, import CSV stanów (drugi etap #772: dostanie kolumnę magazynu, gdy powstanie).
+- Pracownik zakłada magazyny, przyjmuje i koryguje stan w wybranym magazynie i widzi, ile sztuk wariantu jest w którym.
+- Rezerwacja zamówienia nie sprzedaje ponad stan wszystkich magazynów.
+- Przy wysyłce sztuki schodzą z magazynów wybranych przez API.
+- Sklep pokazuje dostępność jako sumę magazynów, tak jak dziś.
+- Generator danych demo tworzy 100 magazynów ze stanami rozłożonymi między nie.
+
+Poza zakresem (dopiero osobna potrzeba):
+- lokalizacje w magazynie;
+- osobna operacja przesunięcia (da się je zrobić dwiema korektami, D3);
+- dostawa i czas dostawy zależne od magazynu;
+- dostępność per magazyn w sklepie;
+- filtr listy stanów i kolejek pulpitu po magazynie;
+- usuwanie i wyłączanie magazynu;
+- import CSV stanów (drugi etap #772: dostanie kolumnę magazynu, gdy powstanie).
 
 ## Stan obecny (sprawdzony w kodzie)
 
-- Agregat `StockItem` per wariant (`inventory_stock_item`, PK `variant_id`): `physical`, `reserved`, `version`;
-  blokada wiersza `lockMany` rosnąco po `variant_id` szereguje przyjęcie, korektę, rezerwację, zwolnienie
-  i zatwierdzenie. Każdy wariant katalogu ma rekord (`SyncStockRecords`), ok. 30 mln na worf.pl (profil `server`).
-- Z tego wiersza czytają: `GetStockLevels` (oferta produktów i koszyk w Cart, a przez ofertę indeks wyszukiwania:
-  `QueryBusProductOfferFacts`), `QueryBusVariantStockFacts` (blokada usunięcia wariantu), lista stanów panelu
-  i eksport CSV stanów (#772, `ExportStockController`), filtr poziomu i kolejki pulpitu (indeksy częściowe na
-  `physical - reserved`), `StockLevelChanged` (unieważnienie cache i indeksu), generator danych demo
-  (`DemoData/Orders/StockLoader`, `OrdersVerifier`) i pomiar (`infra/k8s/scripts/load.sh`: `UPDATE` stanu).
-- Rezerwacja (`inventory_reservation_line`, PK `(reservation_key, variant_id)`) nie ma magazynu; port Ordering
-  (`ReserveStock`, `ReleaseReservation`, `CommitReservation`) przekazuje tylko wariant i ilość.
-- Przyjęcie zwrotu na stan (#1212) to `ReceiveStock::byStaff` z kluczem `return:<orderId>:<variantId>`
-  (`CommandBusReturnedStock`, `docs/features/order-management/spec.md`, P4).
-- Przyjęcie przez API panelu wołają też `load/shop.js`, `load/writes.js` i `e2e/tests/product-data.spec.ts`.
+- **Agregat.** `StockItem` jest per wariant (`inventory_stock_item`, PK `variant_id`), z polami `physical`, `reserved`
+  i `version`. Blokada wiersza `lockMany`, rosnąco po `variant_id`, szereguje przyjęcie, korektę, rezerwację,
+  zwolnienie i zatwierdzenie. Każdy wariant katalogu ma rekord (`SyncStockRecords`); na worf.pl (profil `server`)
+  to ok. 30 mln rekordów.
+- **Kto czyta ten wiersz:**
+  - `GetStockLevels`: oferta produktów i koszyk w Cart, a przez ofertę indeks wyszukiwania (`QueryBusProductOfferFacts`);
+  - `QueryBusVariantStockFacts` (blokada usunięcia wariantu);
+  - lista stanów panelu i eksport CSV stanów (#772, `ExportStockController`);
+  - filtr poziomu i kolejki pulpitu (indeksy częściowe na `physical - reserved`);
+  - `StockLevelChanged` (unieważnienie cache i indeksu).
+- **Kto pisze stan z pominięciem agregatu:**
+  - generator danych demo (`DemoData/Orders/StockLoader`, sprawdza go `OrdersVerifier`);
+  - pomiar (`infra/k8s/scripts/load.sh`, `UPDATE` stanu);
+  - fikstury testów: `tests/Integration/Inventory/StockFixture.php` (używa jej ok. 40 plików, także testy Ordering
+    i Cart) i `UPDATE inventory_stock_item` w testach Cart i `WriteProductEndpointsTest`.
+- **Rezerwacja.** `inventory_reservation_line` ma PK `(reservation_key, variant_id)`, bez magazynu. Port Ordering
+  (`ReserveStock`, `ReleaseReservation`, `CommitReservation`) przekazuje tylko wariant i ilość. Przejścia rezerwacji
+  blokują najpierw wiersz rezerwacji, potem stany (`ReservationTransitionHandler`).
+- **Przyjęcie zwrotu na stan (#1212).** Działa przez `ReceiveStock::byStaff` z kluczem `return:<orderId>:<variantId>`
+  (`CommandBusReturnedStock`; `docs/features/order-management/spec.md`, P4).
+- **Przyjęcie przez API panelu** wołają też `load/shop.js`, `load/writes.js` i `e2e/tests/product-data.spec.ts`.
 
 ## Decyzje (czekają na właściciela)
 
-| # | Decyzja | Rekomendacja | Odrzucona alternatywa |
-|---|---|---|---|
-| D1 | Agregat stanu | `StockItem` zostaje agregatem i jednostką blokady **per wariant**; ilości per magazyn są jego częścią (encja `WarehouseStock` wewnątrz agregatu). Wiersz `inventory_stock_item` trzyma sumy wszystkich magazynów, zapisywane w tej samej transakcji. Uzasadnienie: niezmiennik „bez sprzedaży ponad stan” i dostępność są per wariant, a wszystkie odczyty (Cart, indeks, panel, kolejki, CSV, zdarzenie) zostają bez zmian. | Agregat per (wariant, magazyn) bez sum: każdy odczyt liczyłby `SUM … GROUP BY`, indeksów częściowych poziomów nie da się wyrazić na sumie, więc kolejki pulpitu i filtr poziomu wymagałyby nowego modelu odczytu; rezerwacja i tak musiałaby zablokować wszystkie wiersze wariantu. |
-| D2 | Magazyn jako byt i granica modułu | Nowy agregat `Warehouse` w module Inventory (bez nowego modułu): `WarehouseId` (UUID), kod (unikalny bez względu na wielkość liter, niezmienny), nazwa, priorytet, wersja. Bez usuwania i wyłączania; najwyżej 500 magazynów. Zakłada i edytuje `admin` i `warehouse` (istniejące `MANAGE_STOCK`), lista dla każdego pracownika. | Osobny moduł Warehouse: magazyn nie ma innych konsumentów niż stany, granica dodałaby porty bez korzyści. |
-| D3 | Wybór magazynu przy rezerwacji | Automatyczny, zachłanny według priorytetu: linia bierze sztuki z magazynów w kolejności `(priority, code)` i **może się podzielić** między magazyny. Rezerwacja udaje się wtedy i tylko wtedy, gdy suma dostępnych ≥ ilość, czyli dokładnie wtedy, gdy sklep pokazuje dostępność. Port Ordering bez zmian. | Jeden magazyn na linię albo na zamówienie: sklep pokazywałby sumę, której nie da się kupić (fałszywe odmowy przy 2 + 2 sztukach w dwóch magazynach). Wybór „magazyn z największym stanem”: niedeterministyczny dla pracownika, bez przewagi. |
-| D4 | Persystencja i migracja 30 mln stanów | Nowa tabela `inventory_warehouse_stock (variant_id, warehouse_id, physical, reserved)` z PK `(variant_id, warehouse_id)`; `warehouse_id` w linii rezerwacji (w PK) i w ruchu historii. Migracja zakłada magazyn „Magazyn główny” (stały UUID, kod `GLOWNY`, priorytet 1) i kopiuje do niego każdy niepusty stan (ok. 28 mln wierszy, ok. 3,7 GB) oraz wpisuje go w istniejące linie rezerwacji i ruchy (`ADD COLUMN … DEFAULT`, bez przepisywania tabel). Odtworzenie danych serwera z generatorem 100 magazynów to osobna operacja za zgodą (D7). | Odtworzenie danych zamiast migracji: godziny generowania, wymaga zgody i zamkniętego sklepu przy każdym wdrożeniu; migracja jest prosta i niezależna od profilu danych. |
-| D5 | Dostępność w API i sklepie | Sklep i API sklepu bez zmian: oferta, koszyk i indeks czytają sumy (`GetStockLevels`), liczba sztuk ani magazyny nie są zwracane. Panel: lista stanów pokazuje sumy jak dziś, nowe okno „Magazyny” wariantu pokazuje stan w każdym magazynie; eksport CSV stanów zostaje przy sumach. | Kolumny per magazyn na liście albo w CSV: przy 100 magazynach nieczytelne, a lista i eksport musiałyby czytać 100× więcej wierszy. |
-| D6 | Magazyn przyjęcia zwrotu | Pracownik wybiera magazyn w oknie przyjęcia zwrotu (domyślnie pierwszy według priorytetu); `return-restock` dostaje wymagane `warehouseId`, port `ReturnedStock` przekazuje je do `ReceiveStock`. | Automatycznie do magazynu, z którego wysłano linię: zamówienia sprzed okna 90 dni generatora nie mają rezerwacji, więc potrzebna byłaby druga reguła awaryjna, a towar fizycznie wraca tam, gdzie przyjął go pracownik. |
-| D7 | Dane demo | Generator: 100 magazynów (`MAG-001`…`MAG-100`, nazwy miast, priorytety 1–100); wariant ze stanem leży w 1 (60%), 2 (30%) albo 3 (10%) magazynach, ok. 42 mln wierszy i ok. 5,6 GB na profilu `server`. Seed (`make seed`): 3 magazyny, kilka produktów w dwóch. Generowanie na worf.pl tylko po osobnej zgodzie (`make -C infra/k8s generate`). | Każdy wariant we wszystkich 100 magazynach: ok. 3 mld wierszy, nie mieści się na serwerze. |
+**D1. Agregat stanu**
+- *Rekomendacja:* `StockItem` zostaje agregatem i jednostką blokady per wariant. Ilości fizyczne per magazyn są jego
+  częścią. Wiersz `inventory_stock_item` trzyma sumy, zapisywane w tej samej transakcji.
+- *Uzasadnienie:* niezmiennik „bez sprzedaży ponad stan” i dostępność są per wariant. Odczyty (Cart, indeks, panel,
+  kolejki, CSV, zdarzenie) zostają bez zmian.
+- *Odrzucone:* agregat per (wariant, magazyn) bez sum. Każdy odczyt liczyłby `SUM … GROUP BY`, a indeksów częściowych
+  poziomów nie da się wyrazić na sumie. Kolejki i filtr poziomu potrzebowałyby nowego modelu odczytu.
 
-## Model domenowy
+**D2. Magazyn jako byt i granica modułu**
+- *Rekomendacja:* nowy agregat `Warehouse` w module Inventory, bez nowego modułu. Pola: `WarehouseId`, kod (unikalny
+  bez względu na wielkość liter, niezmienny), nazwa, priorytet, wersja.
+- Magazynu nie da się usunąć ani wyłączyć. Limit: 500 magazynów.
+- Zakładają i edytują `admin` i `warehouse` (istniejące `MANAGE_STOCK`). Listę widzi każdy pracownik.
+- *Odrzucone:* osobny moduł. Magazyn nie ma innych konsumentów niż stany.
+
+**D3. Gdzie jest rezerwacja i kiedy wybierany jest magazyn**
+- *Rekomendacja (wariant B):* rezerwacja zostaje per wariant, jak dziś. Magazyny trzymają tylko stan fizyczny.
+  Magazyn wybiera zatwierdzenie (wysyłka): sztuki schodzą z magazynów w kolejności `(priority, code)`, z podziałem.
+  - Niezmiennik: `0 ≤ reserved ≤ Σ physical`, `physical` magazynu `≥ 0`.
+  - Rezerwacja udaje się dokładnie wtedy, gdy sklep pokazuje dostępność.
+  - Korekta i przesunięcie (dwie korekty) w dowolnym magazynie są możliwe, dopóki suma nie spada poniżej
+    zarezerwowanych.
+  - Port Ordering, rezerwacja, jej tabela i przejścia pozostają bez zmian.
+- *Alternatywa (wariant A, dosłownie z #684: „rezerwacja na wariant × magazyn, wybór magazynu przy rezerwacji”):*
+  przydział magazynów przy rezerwacji, zachłannie według priorytetu, z podziałem linii. Koszty:
+  - aktywne rezerwacje opłaconych zamówień (nie wygasają) skupiają się w magazynie o najwyższym priorytecie;
+  - korekta tego magazynu poniżej zarezerwowanego daje 409 aż do wysyłki albo anulowania, np. inwentaryzacja
+    znajduje 0 sztuk przy 2 zarezerwowanych, a commit zdejmie sztuki, których tam nie ma;
+  - przeniesienie rezerwacji przy korekcie wymagałoby blokady w kolejności odwrotnej do przejść rezerwacji
+    (ryzyko zakleszczenia);
+  - dochodzą przydziały w agregacie `Reservation` (dziś odrzuca powtórzony wariant, a odcisk idempotencji nie sumuje
+    ilości), zmiana PK linii rezerwacji i migracja linii.
+- *Zmiana wymagania:* B zmienia brzmienie #684 i wizji („stany i rezerwacje w więcej niż jednym magazynie”). Wybór
+  magazynu przesuwa się z rezerwacji na wysyłkę, więc decyduje właściciel.
+- *Odrzucone dla obu wariantów:* jeden magazyn na linię albo na zamówienie. Sklep pokazywałby sumę, której nie da
+  się kupić, np. 2 + 2 sztuki w dwóch magazynach przy zamówieniu 4.
+
+**D4. Persystencja i migracja 30 mln stanów**
+- *Rekomendacja:* nowa tabela `inventory_warehouse_stock (variant_id, warehouse_id, physical)` z PK
+  `(variant_id, warehouse_id)` i `warehouse_id` (null) w ruchu historii.
+- Migracja zakłada magazyn „Magazyn główny” (stały UUID, kod `GLOWNY`, priorytet 1). Kopiuje do niego każdy stan
+  z `physical > 0`: ok. 28 mln wierszy, ok. 3,7 GB.
+- Wdrożenie idzie przy zamkniętym sklepie i bez pracy w panelu (G2). Krok `app:backfill` po rolloucie wyrównuje
+  różnicę, którą stara wersja mogła zostawić w trakcie rolloutu.
+- Odtworzenie danych serwera z generatorem 100 magazynów to osobna operacja za zgodą (D7).
+- *Odrzucone:* odtworzenie danych zamiast migracji. To godziny generowania, a wymagałoby zgody i zamkniętego sklepu
+  przy każdym wdrożeniu.
+
+**D5. Dostępność w API i sklepie**
+- *Rekomendacja:* sklep i API sklepu bez zmian. Oferta, koszyk i indeks czytają sumy (`GetStockLevels`). Liczba sztuk
+  ani magazyny nie są zwracane.
+- Panel: lista stanów pokazuje sumy jak dziś. Nowe okno „Magazyny” wariantu pokazuje stan fizyczny w każdym
+  magazynie. Eksport CSV stanów zostaje przy sumach.
+- *Odrzucone:* kolumny per magazyn na liście albo w CSV. Przy 100 magazynach są nieczytelne, a odczyt rośnie
+  100-krotnie.
+
+**D6. Magazyn przyjęcia zwrotu**
+- *Rekomendacja:* pracownik wybiera magazyn w oknie przyjęcia zwrotu, domyślnie pierwszy według priorytetu.
+  `return-restock` dostaje wymagane `warehouseId`, a port `ReturnedStock` przekazuje je do `ReceiveStock`.
+- *Odrzucone:* automatycznie do magazynu, z którego wysłano. Zamówienia sprzed okna 90 dni generatora nie mają
+  ruchów zatwierdzenia, więc potrzebna byłaby reguła awaryjna. Towar fizycznie wraca tam, gdzie przyjął go pracownik.
+
+**D7. Dane demo**
+- *Rekomendacja, generator:* 100 magazynów (`MAG-001`…`MAG-100`, nazwy miast, priorytety 1–100). Wariant ze stanem
+  leży w 1 (60%), 2 (30%) albo 3 (10%) magazynach. Na profilu `server` to ok. 42 mln wierszy i ok. 5,6 GB.
+- *Rekomendacja, seed (`make seed`):* 3 magazyny, kilka produktów w dwóch.
+- Generowanie na worf.pl tylko po osobnej zgodzie (`make -C infra/k8s generate`).
+- *Odrzucone:* każdy wariant we wszystkich 100 magazynach. To ok. 3 mld wierszy i nie mieści się na serwerze.
+
+## Model domenowy (rekomendacje D1–D3)
 
 ### Agregat `Warehouse`
 
-- `WarehouseId` (UUID v7), `WarehouseCode` (1–20 znaków `[A-Z0-9-]` po zamianie na wielkie litery; unikalny),
-  `WarehouseName` (reguła tekstu `App\Shared\Domain\Text`, jednowierszowy, 1–100 znaków po przycięciu), `priority`
-  (liczba całkowita 1–10 000, niekoniecznie unikalna), `version`.
-- `create(code, name, priority)`, `rename(name)`, `reprioritize(priority)`; edycja z widoku sprawdza wersję (409).
-- Kod jest niezmienny: identyfikuje magazyn w CSV i rozmowie z ludźmi, a zmiana nie jest potrzebna w #684.
+- **Pola:**
+  - `WarehouseId` (UUID v7);
+  - `WarehouseCode`: 1–20 znaków `[A-Z0-9-]` po zamianie na wielkie litery, unikalny;
+  - `WarehouseName`: reguła tekstu `App\Shared\Domain\Text`, jednowierszowa, 1–100 znaków po przycięciu;
+  - `priority`: liczba całkowita 1–10 000, niekoniecznie unikalna;
+  - `version`.
+- **Operacje:** `create(code, name, priority)`, `rename(name)`, `reprioritize(priority)`. Edycja z widoku sprawdza
+  wersję (409).
+- **Kod jest niezmienny:** identyfikuje magazyn w rozmowie i w przyszłym CSV, a #684 nie potrzebuje jego zmiany.
 
-### Agregat `StockItem` (per wariant, D1)
+### Agregat `StockItem` (per wariant)
 
-- Pola: `physical` i `reserved` (sumy), `version`, mapa `WarehouseId → WarehouseStock {physical, reserved}`
-  wczytana pod blokadą wariantu, niezapisane ruchy.
-- Niezmienniki: w każdym magazynie `0 ≤ reserved ≤ physical`; suma `physical` ≤ 1 000 000 (dzisiejszy limit wariantu);
-  `physical` i `reserved` agregatu = sumy magazynów (liczone w agregacie, nie przez wywołującego).
-- `receive(warehouseId, quantity, receiptKey, note, origin)`: jak dziś, w jednym magazynie.
-- `correct(warehouseId, counted, reason, note, origin): bool`: `physical` magazynu = `counted`; poniżej
-  `reserved` tego magazynu: `CorrectionBelowReserved` (409, liczba zarezerwowanych w magazynie).
-- `reserve(quantity, reservationKey, warehousesByPriority): list<Allocation>` (D3): bierze `min(available magazynu,
-  pozostało)` z kolejnych magazynów listy, aż zbierze `quantity`; zbyt mało w sumie: niedobór jak dziś (`available` =
-  suma). Lista kolejności pochodzi z repozytorium magazynów (`(priority, code)`), magazyny bez wiersza stanu wariantu
-  są pomijane.
-- `release(allocations, key)` i `commit(allocations, key)`: dokładnie te magazyny i ilości, które zapisała
-  rezerwacja (nie liczy podziału od nowa).
-- Każda zmiana w magazynie dopisuje jeden `StockMovement` z `warehouseId`; linia rezerwacji podzielona na dwa
-  magazyny daje dwa ruchy. `physicalAfter` i `reservedAfter` ruchu to stan **magazynu** po operacji.
-- `StockLevelChanged` bez zmian: liczony z sum, więc ruch między magazynami bez zmiany sumy nie publikuje nic.
+- **Pola:** `physical` (suma), `reserved`, `version`, mapa `WarehouseId → physical` wczytana pod blokadą wariantu,
+  niezapisane ruchy.
+- **Niezmienniki:**
+  - `physical` magazynu `≥ 0`;
+  - `physical` = suma magazynów;
+  - `0 ≤ reserved ≤ physical ≤ 1 000 000` (dzisiejszy limit wariantu).
+- **Strażnik:** `reconstitute` porównuje zapisaną sumę z sumą wczytanych wierszy magazynów. Przy różnicy rzuca
+  `StockInvariantViolation`, czyli 500 i zdarzenie w Sentry. Nigdy nie „leczy” po cichu (S1).
+- **Operacje:**
 
-### Agregat `Reservation`
+| Operacja | Działanie | Błąd |
+|---|---|---|
+| `receive(warehouseId, quantity, receiptKey, note, origin)` | Jak dziś, w jednym magazynie. | |
+| `correct(warehouseId, counted, reason, note, origin): bool` | Ustawia `physical` magazynu na `counted`. | Nowa suma poniżej `reserved`: `CorrectionBelowReserved` (409, „Stan fizyczny we wszystkich magazynach nie może być niższy niż zarezerwowany (N szt.).”). |
+| `reserve`, `release` | Bez zmian, na poziomie wariantu. Ruch bez magazynu. | |
+| `commit(quantity, key, warehousesByPriority)` | `reserved −= quantity`. Sztuki schodzą z kolejnych magazynów listy: `min(physical magazynu, pozostało)`. Lista to magazyny z wierszem stanu wariantu w kolejności `(priority, code)`, czytane tym samym zapytaniem co wiersze. | Zawsze się udaje, bo `reserved ≤ Σ physical`. |
 
-- Linie przechowują przydziały `{variantId, warehouseId, quantity}`. Linie żądane (`{variantId, quantity}`, limity
-  jak dziś: 1–100 wariantów, ilość 1–1000) to suma przydziałów wariantu; porównanie idempotencji (`ReservationKeyReused`)
-  porównuje linie żądane, więc ponowienie z tymi samymi liniami zwraca aktualny status niezależnie od podziału.
-- `ReservationView` dla Ordering bez zmian (linie żądane).
+- **Ruchy historii:** każda zmiana fizyczna w magazynie dopisuje jeden `StockMovement` z `warehouseId`, więc
+  zatwierdzenie podzielone na dwa magazyny daje dwa ruchy. `reservation` i `release` mają `warehouseId = null`.
+- `physicalAfter` i `reservedAfter` ruchu to jak dziś sumy wariantu, więc `physical` = suma `physical_delta`
+  historii zostaje prawdą. Stan magazynu pokazuje okno „Magazyny” (S5).
+- `StockLevelChanged` bez zmian: liczony z sum, więc korekty przesuwające sztuki bez zmiany sumy nie publikują nic.
 
 ## Wymagania
 
-Każde wymaganie ma test albo sprawdzenie; nazwy testów są robocze.
+Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 ### Magazyny
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| M1 | `GET /api/v1/admin/warehouses` zwraca wszystkie magazyny `{warehouseId, code, name, priority, version}` posortowane po `(priority, code)`, bez stronicowania (limit M3). Każdy pracownik z rolą personelu; bez roli 403, token `shop` 401. | `WarehousesEndpointTest` |
-| M2 | `POST /api/v1/admin/warehouses {code, name, priority}` (admin, warehouse): 201; kod zajęty, także inną wielkością liter: 409 „Magazyn o tym kodzie już istnieje.”; zły kod, nazwa, priorytet: 422 z polem; `support`, `marketing`: 403. Równoległe założenie tego samego kodu: jedno 201, reszta 409 (unikalny indeks na `upper(code)`). | `WarehousesEndpointTest`, `InputContractTest`, `TextContractTest`, test współbieżności |
-| M3 | Założenie 501. magazynu: 422 „Osiągnięto limit 500 magazynów.” (liczenie pod blokadą doradczą, żeby równoległe założenia nie przekroczyły limitu). | test aplikacji |
-| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, version}`: 200; nieaktualna wersja 409; nieznany 404; kodu nie da się zmienić (pole spoza treści: 400 jak inne nieznane klucze). | `WarehousesEndpointTest` |
+| M1 | `GET /api/v1/admin/warehouses` zwraca wszystkie magazyny `{warehouseId, code, name, priority, version}` posortowane po `(priority, code)`, bez stronicowania (limit M3). Dostęp ma każdy pracownik z rolą personelu; bez roli 403, token `shop` 401. | `WarehousesEndpointTest` |
+| M2 | `POST /api/v1/admin/warehouses {code, name, priority}` (`admin`, `warehouse`) daje 201. Błędy: kod zajęty, także inną wielkością liter, to 409 „Magazyn o tym kodzie już istnieje.”; zły kod, nazwa albo priorytet to 422 z polem; `support` i `marketing` dostają 403. Równoległe założenie tego samego kodu daje jedno 201, reszta to 409 (unikalny indeks `upper(code)`). | `WarehousesEndpointTest`, `InputContractTest`, `TextContractTest`, test współbieżności |
+| M3 | Założenie 501. magazynu daje 422 „Osiągnięto limit 500 magazynów.”. Liczenie idzie pod blokadą doradczą, więc równoległe założenia nie przekroczą limitu. | test aplikacji |
+| M4 | `PUT /api/v1/admin/warehouses/{id} {name, priority, version}` daje 200. Nieaktualna wersja to 409, nieznany magazyn 404. Kodu nie da się zmienić: `code` w treści daje 400, jak każdy nieznany klucz. | `WarehousesEndpointTest` |
 
 ### Stan per magazyn
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| S1 | Suma `physical` i `reserved` magazynów wariantu jest zawsze równa `inventory_stock_item` po każdej operacji (przyjęcie, korekta, rezerwacja, zwolnienie, zatwierdzenie, synchronizacja rekordów). | testy domeny; niezmiennik po każdej rundzie testów współbieżności; `demo-data:verify` |
-| S2 | `POST …/variants/{variantId}/stock/receipts` i `…/stock/corrections` mają wymagane `warehouseId`; nieznany magazyn: 422 przy `warehouseId` „Magazyn nie istnieje.”. Odpowiedź: stan wariantu (sumy, jak dziś) i stan magazynu `{warehouseId, physical, reserved, available}`. | `ReceiveStockEndpointTest`, `CorrectStockEndpointTest` |
-| S3 | Ponowione przyjęcie z tym samym kluczem i treścią w tym samym magazynie: 200 bez zmiany; ten sam klucz w innym magazynie: 409 (jak inna treść). | test handlera, C4 |
-| S4 | Korekta poniżej zarezerwowanego w danym magazynie: 409 z liczbą zarezerwowanych w tym magazynie; korekta wersji wariantu jak dziś (`expectedVersion`). | testy domeny i endpointu |
-| S5 | `GET /api/v1/admin/variants/{variantId}/stock/warehouses`: magazyny z wierszem stanu wariantu `{warehouseId, code, name, physical, reserved, available}` po `(priority, code)`; nieznany wariant 404; wariant bez stanu: pusta lista. | `VariantWarehouseStockEndpointTest` |
-| S6 | Historia (`…/stock-history`) ma przy każdym wpisie `warehouse {warehouseId, code, name}`; wpisy sprzed migracji pokazują „Magazyn główny”. | `StockHistoryEndpointTest`, test migracji |
-| S7 | Usunięcie wariantu (`SyncStockRecords`) usuwa jego puste wiersze magazynów razem z pustym rekordem sumy; wiersz magazynu ze stanem blokuje usunięcie jak dziś (fakty z sum). | `SyncStockRecordsTest` |
+| S1 | Suma `physical` magazynów wariantu jest zawsze równa `physical` w `inventory_stock_item`: po każdej operacji, po seedzie, generatorze, `load.sh` i fiksturach testów. Różnicę wykrywa strażnik agregatu. | testy domeny; niezmiennik po każdej rundzie C1–C8; `demo-data:verify`; test strażnika |
+| S2 | `POST …/variants/{variantId}/stock/receipts` i `…/stock/corrections` mają wymagane `warehouseId`. Nieznany magazyn: 422 przy `warehouseId`, „Magazyn nie istnieje.”. Odpowiedź: stan wariantu (sumy, jak dziś) i `warehouse {warehouseId, physical}`. | `ReceiveStockEndpointTest`, `CorrectStockEndpointTest` |
+| S3 | Ponowione przyjęcie z tym samym kluczem i treścią w tym samym magazynie daje 200 bez zmiany. Ten sam klucz w innym magazynie daje 409, jak inna treść. | test handlera, C4 |
+| S4 | Korekta, po której suma byłaby poniżej zarezerwowanego, daje 409. Korekta jednego magazynu do 0 przy wystarczającym stanie innych magazynów przechodzi. Wersja wariantu działa jak dziś (`expectedVersion`). | testy domeny i endpointu |
+| S5 | `GET /api/v1/admin/variants/{variantId}/stock/warehouses` zwraca magazyny z wierszem stanu wariantu `{warehouseId, code, name, physical}` po `(priority, code)`. Nieznany wariant: 404. Wariant bez stanu: pusta lista. | `VariantWarehouseStockEndpointTest` |
+| S6 | Historia (`…/stock-history`) ma przy każdym wpisie `warehouse {warehouseId, code, name} \| null`. `null` mają rezerwacje, zwolnienia i ruchy sprzed migracji. | `StockHistoryEndpointTest`, test migracji |
+| S7 | Usunięcie wariantu (`SyncStockRecords`) usuwa jego wiersze magazynów z `physical = 0` razem z pustym rekordem sumy. Wiersz magazynu ze stanem blokuje usunięcie jak dziś (fakty z sum). | `SyncStockRecordsTest` |
 
-### Rezerwacja (D3)
+### Zatwierdzenie (D3)
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| R1 | Linia bierze sztuki z magazynów w kolejności `(priority, code)`, z podziałem; przykład: A(prio 1)=2, B(prio 2)=5, linia 4 → A:2, B:2. | test domeny |
-| R2 | Rezerwacja udaje się wtedy i tylko wtedy, gdy dla każdej linii suma dostępnych ≥ ilość; niedobór: `InsufficientStock` z `available` = suma, nic nie zarezerwowane. | test handlera |
-| R3 | Zwolnienie i zatwierdzenie zmieniają dokładnie przydziały zapisane w rezerwacji, także po zmianie priorytetów i stanów między rezerwacją a zatwierdzeniem. | test handlera |
-| R4 | Kolejność blokad bez zmian: wiersze sum rosnąco po `variant_id` (wiersze magazynów zmienia tylko transakcja, która trzyma blokadę wariantu), więc bez zakleszczeń i bez nowej blokady w `PlaceOrder`. | C2, C7 |
-| R5 | Port Ordering, `PlaceOrder`, `ExpireUnpaidOrder` i komendy pracownika na zamówieniu bez zmian w Ordering. | istniejące testy Ordering bez zmian |
+| R1 | Zatwierdzenie zdejmuje sztuki z magazynów w kolejności `(priority, code)`, z podziałem. Przykład: A (prio 1) = 2, B (prio 2) = 5, zatwierdzenie 4 daje A = 0, B = 3. | test domeny |
+| R2 | Rezerwacja, zwolnienie, idempotencja rezerwacji i `InsufficientStock` działają jak dziś (dostępne = suma). | istniejące testy rezerwacji |
+| R3 | Kolejność blokad bez zmian: wiersze sum rosnąco po `variant_id`. Wiersze magazynów zmienia tylko transakcja, która trzyma blokadę wariantu, więc nie ma nowej blokady ani zakleszczeń. | C2, C8 |
+| R4 | Kod Ordering (port, `PlaceOrder`, `ExpireUnpaidOrder`, komendy pracownika) się nie zmienia. Zmieniają się tylko fikstury stanów używane w jego testach. | testy Ordering przechodzą |
 
 ### Zwrot (D6)
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`; nieznany magazyn: 422 przy `warehouseId` przed jakimkolwiek przyjęciem (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia idą do wybranego magazynu z kluczami `return:<orderId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
+| Z1 | `POST /api/v1/admin/orders/{id}/return-restock` ma wymagane `warehouseId`. Nieznany magazyn daje 422 przy `warehouseId`, zanim powstanie jakiekolwiek przyjęcie (adapter pyta Inventory `GetWarehouse`, jak dziś `GetVariant`). Przyjęcia trafiają do wybranego magazynu, z kluczami `return:<orderId>:<variantId>`. | `RestockReturnEndpointTest`, test adaptera |
 
-### Migracja (D4)
+### Migracja i wdrożenie (D4)
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| G1 | Po migracji: jeden magazyn „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID); każdy rekord stanu z `physical > 0 OR reserved > 0` ma wiersz w nim z tymi samymi liczbami; każda linia rezerwacji i każdy ruch mają ten magazyn. Rekordy 0/0 nie dostają wiersza (brak wiersza = 0). | `WarehouseMigrationTest` na danych sprzed migracji |
-| G2 | Kolumny `warehouse_id` w `inventory_reservation_line` i `inventory_stock_movement` dochodzą przez `ADD COLUMN … NOT NULL DEFAULT '<uuid>'` i `DROP DEFAULT` (bez przepisywania tabel); zmiana PK linii rezerwacji przebudowuje tylko jej indeks. | przegląd migracji, test migracji |
-| G3 | Czas migracji na danych `server` zmierzony lokalnie przed wdrożeniem (kopia 28 mln wierszy i budowa PK) i podany w opisie PR; przed wdrożeniem wolne miejsce na worf.pl sprawdzone w Grafanie (zapas ≥ 10 GB: tabela, indeks, WAL). | raport w opisie PR, kontrola przed wdrożeniem |
+| G1 | Po migracji jest jeden magazyn „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID). Każdy rekord stanu z `physical > 0` ma w nim wiersz z tą samą liczbą. Rekordy z `physical = 0` nie dostają wiersza, bo brak wiersza oznacza 0. Ruchy dostają kolumnę `warehouse_id` (null, bez przepisywania tabeli). | `WarehouseMigrationTest` na danych sprzed migracji |
+| G2 | Migracja w jednej transakcji najpierw bierze `LOCK inventory_stock_item IN SHARE MODE`, potem kopiuje. Starsza wersja nie zmieni stanu w trakcie kopii, a zapisy czekają do `lock_timeout` i dostają 503. Wdrożenie idzie przy zamkniętym sklepie (`make -C infra/k8s close` i `open`, polecenie właściciela) i bez pracy w panelu. | przegląd migracji, test migracji |
+| G3 | Krok `app:backfill` `inventory:warehouse-stock:reconcile` po rolloucie dopisuje do „Magazynu głównego” różnicę `physical − Σ magazynów` każdego wariantu, w którym stara wersja zmieniła stan w trakcie rolloutu. Krok jest idempotentny (drugi przebieg niczego nie zmienia) i raportuje liczbę wariantów. Różnicy ujemnej nie zapisuje: zgłasza ją i kończy się błędem. | test kroku |
+| G4 | Czas migracji na danych `server` jest zmierzony lokalnie przed wdrożeniem (kopia 28 mln wierszy i budowa PK) i podany w opisie PR. Przed wdrożeniem wolne miejsce na worf.pl jest sprawdzone w Grafanie: zapas ≥ 10 GB na tabelę, indeks i WAL. | opis PR, kontrola przed wdrożeniem |
 
 ### Panel
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| P1 | Ekran „Magazyny” (`/warehouses`, menu Katalog obok „Stany magazynowe”): tabela kod, nazwa, priorytet; „Dodaj magazyn” i „Edytuj” (okna) tylko dla `admin` i `warehouse`; stany loading, empty, error; 375 px; standard list i okien panelu (skill `admin-patterns`). | Vitest widoku i okien, E2E |
-| P2 | Okna „Przyjęcie” i „Korekta” mają wymagany combobox „Magazyn” (szukanie po kodzie i nazwie); przy jednym magazynie jest wybrany od razu. Korekta pokazuje stan wybranego magazynu. Toast zawiera kod magazynu. | Vitest okien |
-| P3 | Wiersz wariantu ma akcję „Magazyny” (okno ze stanem w każdym magazynie, S5); historia ma kolumnę „Magazyn”. | Vitest |
+| P1 | Ekran „Magazyny” (`/warehouses`, menu Katalog obok „Stany magazynowe”): tabela z kodem, nazwą i priorytetem. „Dodaj magazyn” i „Edytuj” (okna) tylko dla `admin` i `warehouse`. Stany loading, empty i error; 375 px; standard list i okien panelu (skill `admin-patterns`). | Vitest widoku i okien, E2E |
+| P2 | Okna „Przyjęcie” i „Korekta” (lista stanów i karta „Ceny i stany” produktu, wspólne `StockDialogs`) mają wymagany combobox „Magazyn” z szukaniem po kodzie i nazwie. Przy jednym magazynie jest on wybrany od razu. Korekta pokazuje stan wybranego magazynu. Toast zawiera kod magazynu. | Vitest okien |
+| P3 | Wiersz wariantu ma akcję „Magazyny”, która otwiera okno ze stanem w każdym magazynie (S5). Historia ma kolumnę „Magazyn” („—” przy `null`). | Vitest |
 | P4 | Okno przyjęcia zwrotu (#1212) ma wymagany combobox „Magazyn”, domyślnie pierwszy według priorytetu. | Vitest okna zwrotu |
 
 ### Dane demo (D7)
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| X1 | `make seed`: 3 magazyny; `fixtures/stock.yaml` przypisuje stan do magazynów (domyślnie główny), co najmniej jeden produkt ma wariant w dwóch magazynach; dzisiejsze warunki E2E stanów zostają. | testy seeda, E2E |
-| X2 | Generator: 100 magazynów; wariant ze stanem w 1/2/3 magazynach w proporcji 60/30/10 (deterministycznie z ziarna); rezerwacje i ruchy w oknie 90 dni są w pierwszym według priorytetu magazynie wariantu, a jego `physical` jest nie mniejszy niż największa suma rezerwacji jednocześnie aktywnych (więc podział jest taki, jaki dałaby reguła R1); pozostałe magazyny wariantu mają tylko bilans otwarcia. | testy kroków generatora (`small`) |
-| X3 | `demo-data:verify` sprawdza S1 (sumy = magazyny), niezmiennik per magazyn i zgodność ostatniego ruchu magazynu z jego stanem. | test weryfikatora |
-| X4 | `infra/k8s/scripts/load.sh` podnosi stan w wierszach magazynów i w sumach jedną transakcją (S1 po pomiarze); `demo-data-lib.sh` czyści nowe tabele. | `test_load_script.py` |
+| X1 | `make seed` zakłada 3 magazyny. `fixtures/stock.yaml` przypisuje stan do magazynów (domyślnie główny), a co najmniej jeden produkt ma wariant w dwóch magazynach. Dzisiejsze warunki E2E stanów zostają. | testy seeda, E2E |
+| X2 | Generator zakłada 100 magazynów. Wariant ze stanem trafia do 1, 2 albo 3 magazynów w proporcji 60/30/10, deterministycznie z ziarna. Bilans otwarcia każdego magazynu wariantu to przyjęcie `seed`. Zatwierdzenia w oknie 90 dni schodzą z pierwszego według priorytetu magazynu wariantu, a jego bilans otwarcia pokrywa wszystkie zatwierdzenia w oknie, więc podział jest taki, jaki dałaby reguła R1. | testy kroków generatora (`small`) |
+| X3 | `demo-data:verify` sprawdza S1 i `physical ≥ 0` w magazynach. | test weryfikatora |
+| X4 | `infra/k8s/scripts/load.sh` podnosi stan w „pierwszym” magazynie wariantu i w sumie jedną transakcją (S1 po pomiarze). `demo-data-lib.sh`, `DbalInventoryReset`, `TEST_TABLES` w `apps/api/Makefile` i `demo-data:analyze` (`AnalyzeCommand`) obejmują nowe tabele. | `test_load_script.py`, testy resetu i generatora |
 
 ### Bez zmian (pilnują istniejące testy)
 
-`GetStockLevels`, oferta produktów i koszyk, indeks wyszukiwania i `RefreshProductOnStockLevelChange`,
-`StockLevelChanged`, lista stanów i jej filtr poziomu, kolejki pulpitu, eksport CSV stanów, API sklepu i sklep.
+- `GetStockLevels`, oferta produktów i koszyk;
+- indeks wyszukiwania i `RefreshProductOnStockLevelChange`;
+- `StockLevelChanged`;
+- rezerwacja i jej tabele;
+- lista stanów i jej filtr poziomu, kolejki pulpitu;
+- eksport CSV stanów;
+- API sklepu i sklep.
 
 ## Współbieżność
 
-- Wszystkie operacje na stanie wariantu biorą jak dziś blokadę wiersza sumy (`lockMany` rosnąco po `variant_id`),
-  potem czytają wiersze magazynów wariantu (`WHERE variant_id = ANY(:ids)`, bez osobnej blokady: zmienia je tylko
-  transakcja trzymająca blokadę wariantu). Przyjęcie i korekta w magazynie bez wiersza zakładają go
+- **Blokada wariantu.** Każda operacja na stanie wariantu bierze jak dziś blokadę wiersza sumy (`lockMany`, rosnąco
+  po `variant_id`).
+- **Wiersze magazynów.** Operacja czyta je po uzyskaniu blokady, bez osobnej blokady, razem z kolejnością magazynów:
+  `JOIN inventory_warehouse … ORDER BY variant_id, priority, code`. Zmienia je tylko transakcja trzymająca blokadę
+  wariantu. W READ COMMITTED odczyt po blokadzie widzi zmiany poprzedniego posiadacza.
+- **Wiersz nowego magazynu.** Przyjęcie i korekta w magazynie bez wiersza zakładają go
   `INSERT … ON CONFLICT DO NOTHING` pod blokadą wariantu.
-- Magazyny (`Warehouse`) zmieniają się z widoku z wersją; rezerwacja czyta ich kolejność bez blokady (zmiana
-  priorytetu w trakcie rezerwacji nie wpływa na poprawność, tylko na podział).
-- `CHECK` w bazie: `inventory_warehouse_stock (reserved >= 0 AND physical >= reserved)`; dzisiejszy `CHECK` sumy zostaje.
-  Równości sum (S1) baza nie pilnuje: pilnuje jej agregat, a sprawdzają testy i `demo-data:verify` (wyzwalacz na
-  gorącej ścieżce rezerwacji odrzucony jako zbędny koszt i drugi zapis reguły).
-- Nowe scenariusze (obok C1–C6, które zostają):
+- **Magazyny.** `Warehouse` zmienia się z widoku z wersją. Zmiana priorytetu w trakcie zatwierdzenia wpływa tylko na
+  wybór magazynu, nie na poprawność.
+- **Ograniczenia w bazie.** `CHECK (physical >= 0)` w `inventory_warehouse_stock`; dzisiejszy `CHECK` sumy zostaje.
+  Równości sum (S1) baza nie pilnuje: pilnuje jej agregat ze strażnikiem przy odczycie, a sprawdzają testy
+  i `demo-data:verify`. Wyzwalacz na gorącej ścieżce byłby drugim zapisem reguły i dodatkowym kosztem.
+- **Nowe scenariusze** (C1–C6 zostają):
 
 | ID | Scenariusz | Oczekiwany wynik |
 |---|---|---|
-| C7 | 20 rezerwacji po 1 szt. wariantu w trzech magazynach A=2, B=3, C=2 | dokładnie 7 sukcesów, 13 `InsufficientStock`; każdy magazyn `reserved = physical`; S1 |
-| C8 | przyjęcia w różnych magazynach równolegle z rezerwacjami i zwolnieniami tego samego wariantu | brak zakleszczeń; S1 i niezmiennik per magazyn po każdej rundzie; `physical` = suma `physical_delta` historii |
+| C7 | Korekty różnych magazynów tego samego wariantu (na wersji z widoku) równolegle z rezerwacjami. | Co najwyżej jedna korekta na wersję. Suma nigdy poniżej `reserved`. Pozostałe: `StockModifiedConcurrently` albo `CorrectionBelowReserved`. S1 po każdej rundzie. |
+| C8 | Przyjęcia w różnych magazynach równolegle z zatwierdzeniami i zwolnieniami rezerwacji tego samego wariantu. | Brak zakleszczeń. S1 i `physical ≥ 0` w magazynach po każdej rundzie. `physical` = suma `physical_delta` historii. |
 
 ## Persystencja
 
-- `inventory_warehouse`: `id uuid` PK, `code varchar(20)`, `name varchar(100)`, `priority int`, `version int`,
+- **`inventory_warehouse`:** `id uuid` PK, `code varchar(20)`, `name varchar(100)`, `priority int`, `version int`,
   `created_at`, `updated_at`; unikalny indeks `upper(code)`.
-- `inventory_warehouse_stock`: `variant_id uuid`, `warehouse_id uuid` (FK do `inventory_warehouse`), `physical int`,
-  `reserved int`; PK `(variant_id, warehouse_id)`; `CHECK`. Bez FK do `inventory_stock_item` (zapis kolejności
-  i usuwania pustych rekordów pilnuje repozytorium).
-- `inventory_reservation_line`: `+ warehouse_id`, PK `(reservation_key, variant_id, warehouse_id)`.
-- `inventory_stock_movement`: `+ warehouse_id`; indeks historii bez zmian.
-- Zapis i odczyt przez DBAL jak reszta Inventory (`apps/api/CLAUDE.md`, jawny wyjątek); `Warehouse` też przez DBAL
-  i rekord tylko jako definicję schematu, żeby moduł miał jeden sposób zapisu i jedno połączenie w transakcji
-  rezerwacji.
-- `DbalInventoryReset` (`inventory:seed-demo`) czyści nowe tabele razem z czterema dzisiejszymi.
+- **`inventory_warehouse_stock`:** `variant_id uuid`, `warehouse_id uuid` (FK do `inventory_warehouse`),
+  `physical int`; PK `(variant_id, warehouse_id)`; `CHECK`.
+- **`inventory_stock_movement`:** dochodzi `warehouse_id uuid` (null). Indeks historii bez zmian.
+- **Zapis i odczyt** idą przez DBAL, jak reszta Inventory (jawny wyjątek w `apps/api/CLAUDE.md`). `Warehouse` też, z
+  rekordem tylko jako definicją schematu, żeby moduł miał jeden sposób zapisu.
+- **Fikstury testów** (`StockFixture` i bezpośrednie `UPDATE` stanu w testach) zapisują wiersz magazynu razem z sumą
+  jednym pomocnikiem, więc S1 obowiązuje też w testach.
 
 ### Rozmiar (eksperyment 2026-12-06)
 
-PostgreSQL 18.7 (obraz projektu), 1 mln wierszy `inventory_warehouse_stock` z losowymi UUID: 65 MB tabela + 63 MB PK
-= **134 MB na 1 mln wierszy** (wariant z `smallint` zamiast UUID magazynu: 113 MB, oszczędność 16% nie jest warta
-innego typu identyfikatora niż w całym projekcie). Wynik liniowy względem liczby wierszy:
+- **Warunki:** PostgreSQL 18.7 (obraz projektu), 1 mln wierszy z dwoma losowymi UUID i dwiema kolumnami `int`. Zmierzony
+  układ: wariant A z D3, czyli z `reserved`.
+- **Wynik:** 65 MB tabela + 63 MB PK = **134 MB na 1 mln wierszy**. Wariant B (bez `reserved`) jest najwyżej taki sam.
+- **`smallint` zamiast UUID magazynu:** 113 MB. Oszczędność 16% nie jest warta innego typu identyfikatora niż w całym
+  projekcie.
+- Wynik rośnie liniowo z liczbą wierszy:
 
 | Dane | Wiersze magazynów | Rozmiar |
 |---|---|---|
-| worf.pl po migracji (ok. 92% z 30 mln wariantów ze stanem) | ok. 28 mln | ok. 3,7 GB |
+| worf.pl po migracji (ok. 92% z 30 mln wariantów ma stan, `StockLoader::EMPTY_PERCENT` = 8) | ok. 28 mln | ok. 3,7 GB |
 | generator `server` z D7 (średnio 1,5 magazynu na wariant ze stanem) | ok. 42 mln | ok. 5,6 GB |
 
-Do sprawdzenia (G3): czas migracji na danych `server`; lokalny pomiar na kopii stosu `perf-server`
-po uzgodnieniu okna z innymi sesjami (host obciążony innymi stosami daje wynik porównawczy).
+Do sprawdzenia (G4): czas migracji na danych `server`. Pomiar lokalny na kopii stosu `perf-server`, po uzgodnieniu okna
+z innymi sesjami. Host obciążony innymi stosami daje tylko wynik porównawczy.
 
 ### Gorące ścieżki
 
-- Odczyty sklepu (`GetStockLevels`, oferta, indeks): bez zmian, te same zapytania.
-- Rezerwacja w `PlaceOrder`: o jedno zapytanie więcej (wiersze magazynów wariantów zamówienia po PK) i o jeden
-  `UPDATE` więcej na przydział; blokowany wiersz i kolejność blokad bez zmian. Kolejność magazynów (≤ 500 wierszy)
-  czytana raz na transakcję. Ryzyko wydajności niskie; sprawdzenie: `EXPLAIN` odczytu wierszy magazynów na 42 mln
-  wierszy (Index Scan po PK) i istniejące `load/` checkoutu bez regresji na k3d (porównawczo).
+- **Odczyty sklepu** (`GetStockLevels`, oferta, indeks) i rezerwacja w `PlaceOrder`: bez zmian, te same zapytania.
+- **Zatwierdzenie (wysyłka), przyjęcie i korekta:** o jedno zapytanie więcej (wiersze magazynów wariantów po PK
+  z kolejnością) i o `UPDATE` na każdy zmieniony magazyn.
+- **Sprawdzenie:** `EXPLAIN` odczytu wierszy magazynów na 42 mln wierszy (Index Scan po PK).
 
 ## Zmiany kontraktu i wołający
 
 Zmiana dodaje wymagane pole do żądań API panelu, więc w tym samym zadaniu zmieniają się wołający spoza klientów:
-`load/shop.js`, `load/writes.js`, `load/README.md`, `e2e/tests/product-data.spec.ts`, `apps/admin/src/inventory`
-(okna) i okno zwrotu zamówienia. Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) w tym
-samym commicie co zmiana API.
+- `load/shop.js`, `load/writes.js`, `load/README.md`;
+- `e2e/tests/product-data.spec.ts`;
+- okna stanów w `apps/admin/src/inventory`;
+- okno zwrotu zamówienia.
+
+Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) idą w tym samym commicie co zmiana API.
 
 ## Testy
 
-Domena i aplikacja (TDD): `Warehouse`, podział rezerwacji (R1–R3), niezmienniki per magazyn i sum, idempotencja
-przyjęcia w innym magazynie, korekta poniżej zarezerwowanego w magazynie. Integracyjne: repozytoria DBAL, C7–C8,
-migracja (G1), `SyncStockRecords` (S7), seed (X1), kroki generatora i weryfikator (X2–X3). Funkcjonalne: endpointy M1–M4,
-S2, S5, S6, Z1 z przypadkami 400/401/403/404/409/415/422. Vitest panelu (P1–P4). E2E: pracownik zakłada magazyn,
-przyjmuje towar w nim dla wariantu ze stanem 0, sklep pokazuje „Dostępny”; istniejące E2E stanów i zwrotu
-z wyborem magazynu.
+- **Domena i aplikacja (TDD):** `Warehouse`; zatwierdzenie z podziałem (R1); korekta magazynu względem sumy
+  zarezerwowanych (S4); strażnik sum; idempotencja przyjęcia w innym magazynie (S3).
+- **Integracyjne:** repozytoria DBAL; C7–C8; migracja (G1); krok wyrównania (G3); `SyncStockRecords` (S7); seed (X1);
+  kroki generatora i weryfikator (X2–X3).
+- **Funkcjonalne:** endpointy M1–M4, S2, S5, S6, Z1 z przypadkami 400, 401, 403, 404, 409, 415 i 422.
+- **Vitest panelu:** P1–P4.
+- **E2E:** pracownik zakłada magazyn i przyjmuje w nim towar dla wariantu ze stanem 0, a sklep pokazuje „Dostępny”.
+  Istniejące E2E stanów i zwrotu przechodzą z wyborem magazynu.
 
 ## Ryzyka
 
-- Popularny wariant nadal szereguje rezerwacje na jednym wierszu (bez zmian względem dziś).
-- Historia rośnie o ruch na każdy przydział, więc linia podzielona na dwa magazyny daje dwa ruchy.
-- Dane worf.pl po migracji mają jeden magazyn; 100 magazynów pojawi się dopiero po odtworzeniu danych (D7, zgoda).
+- **Popularny wariant** nadal szereguje operacje na jednym wierszu, tak jak dziś.
+- **Zatwierdzenie podzielone na kilka magazynów** daje kilka ruchów historii.
+- **Dane worf.pl po migracji** mają jeden magazyn. 100 magazynów pojawi się dopiero po odtworzeniu danych (D7, zgoda).
+- **Wariant A z D3:** jeśli właściciel go wybierze, dochodzą przydziały w `Reservation`, zmiana PK
+  `inventory_reservation_line` z migracją linii, blokada korekty magazynu z rezerwacjami i wymaganie, że kolejność
+  zapisu linii rezerwacji idzie po `lockMany`. Specyfikacja i plan zmienią się wtedy przed implementacją.
