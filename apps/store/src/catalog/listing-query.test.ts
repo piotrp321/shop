@@ -9,7 +9,7 @@ import {
   listingHref,
   readListingState,
   toApiQuery,
-  toggleOption,
+  toggleValue,
 } from "./listing-query";
 
 describe("readListingState", () => {
@@ -29,6 +29,17 @@ describe("readListingState", () => {
       category: "turystyka/biwak",
       page: "2",
     });
+  });
+
+  it("reads every brand (`marka`) and every parameter (`p`), on a listing and in a search", () => {
+    for (const mode of ["list", "search"] as const) {
+      expect(readListingState({ marka: ["Alpina", "", "Nord"], p: ["Materiał:skóra", "Wodoodporność:tak"] }, mode)).toEqual({
+        options: [],
+        brands: ["Alpina", "Nord"],
+        parameters: ["Materiał:skóra", "Wodoodporność:tak"],
+      });
+    }
+    expect(readListingState({ marka: "", p: "" }, "list")).toEqual({ options: [] });
   });
 
   it("leaves out empty values (a form without JavaScript sends every field) and unknown parameters", () => {
@@ -109,7 +120,15 @@ describe("toApiQuery", () => {
     });
   });
 
-  it("maps all four sorts", () => {
+  it("sends the brands as `brand` and the parameters as `parameter`, in the fixed order of the keys", () => {
+    const query = toApiQuery(state({ parameters: ["Materiał:skóra"], brands: ["Alpina", "Nord"], options: ["Kolor:czarny"], priceFrom: "1" }));
+    expect(query).toEqual({ option: ["Kolor:czarny"], brand: ["Alpina", "Nord"], parameter: ["Materiał:skóra"], priceMin: "100" });
+    expect(Object.keys(query ?? {})).toEqual(["option", "brand", "parameter", "priceMin"]);
+    expect(toApiQuery(state({ brands: [], parameters: [] }))).toEqual({});
+  });
+
+  it("maps all five sorts", () => {
+    expect(toApiQuery(state({ sort: "najnowsze" }))?.sort).toBe("newest");
     expect(toApiQuery(state({ sort: "trafnosc" }))?.sort).toBe("relevance");
     expect(toApiQuery(state({ sort: "nazwa" }))?.sort).toBe("name");
     expect(toApiQuery(state({ sort: "cena-rosnaco" }))?.sort).toBe("price_asc");
@@ -151,6 +170,12 @@ describe("listingHref", () => {
     ).toBe("/szukaj?q=kurtka+zimowa&sort=cena-rosnaco&cena-od=100&cena-do=200&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42&kategoria=turystyka%2Fbiwak&page=2");
   });
 
+  it("writes the brands as `marka` and the parameters as `p` after the options", () => {
+    expect(listingHref("/c/buty", { options: ["Kolor:czarny"], brands: ["Alpina", "A&B"], parameters: ["Materiał:skóra"], available: "1" })).toBe(
+      "/c/buty?dostepne=1&o=Kolor%3Aczarny&marka=Alpina&marka=A%26B&p=Materia%C5%82%3Ask%C3%B3ra",
+    );
+  });
+
   it("is the bare path without parameters", () => {
     expect(listingHref("/", { options: [] })).toBe("/");
     expect(listingHref("/c/bieganie/buty", { options: [] })).toBe("/c/bieganie/buty");
@@ -168,17 +193,24 @@ describe("listingHref", () => {
   });
 });
 
-describe("toggleOption, clearedFilters and the filter predicates", () => {
-  it("adds a missing option and removes a present one, keeping the order of the others", () => {
+describe("toggleValue, clearedFilters and the filter predicates", () => {
+  it("adds a missing value and removes a present one, keeping the order of the others", () => {
     const state = { options: ["Kolor:czarne", "Rozmiar:42"], page: "2" };
-    expect(toggleOption(state, "Kolor:biały").options).toEqual(["Kolor:czarne", "Rozmiar:42", "Kolor:biały"]);
-    expect(toggleOption(state, "Kolor:czarne").options).toEqual(["Rozmiar:42"]);
-    expect(toggleOption(state, "Kolor:czarne").page).toBeUndefined();
+    expect(toggleValue(state, "options", "Kolor:biały").options).toEqual(["Kolor:czarne", "Rozmiar:42", "Kolor:biały"]);
+    expect(toggleValue(state, "options", "Kolor:czarne").options).toEqual(["Rozmiar:42"]);
+    expect(toggleValue(state, "options", "Kolor:czarne").page).toBeUndefined();
+  });
+
+  it("toggles a brand and a parameter the same way, also when the state has none yet", () => {
+    const state = { options: [], brands: ["Alpina"], page: "2" };
+    expect(toggleValue(state, "brands", "Nord")).toEqual({ options: [], brands: ["Alpina", "Nord"], page: undefined });
+    expect(toggleValue(state, "brands", "Alpina").brands).toEqual([]);
+    expect(toggleValue(state, "parameters", "Materiał:skóra").parameters).toEqual(["Materiał:skóra"]);
   });
 
   it("clears the filters but keeps the phrase and the sort", () => {
     expect(
-      clearedFilters({ q: "kurtka", sort: "cena-rosnaco", priceFrom: "1", priceTo: "2", available: "1", options: ["a:b"], category: "x", page: "3" }),
+      clearedFilters({ q: "kurtka", sort: "cena-rosnaco", priceFrom: "1", priceTo: "2", available: "1", options: ["a:b"], brands: ["c"], parameters: ["d:e"], category: "x", page: "3" }),
     ).toEqual({ q: "kurtka", sort: "cena-rosnaco", options: [] });
   });
 
@@ -190,6 +222,9 @@ describe("toggleOption, clearedFilters and the filter predicates", () => {
     expect(hasFilters({ priceTo: "1", options: [] })).toBe(true);
     expect(hasFilters({ available: "1", options: [] })).toBe(true);
     expect(hasFilters({ category: "x", options: [] })).toBe(true);
+    expect(hasFilters({ options: [], brands: ["Alpina"] })).toBe(true);
+    expect(hasFilters({ options: [], parameters: ["Materiał:skóra"] })).toBe(true);
+    expect(hasFilters({ options: [], brands: [], parameters: [] })).toBe(false);
     expect(isRefined({ options: [], page: "2" })).toBe(false);
     expect(isRefined({ q: "x", options: [], category: "x" })).toBe(false);
     expect(isRefined({ sort: "nazwa", options: [] })).toBe(true);
@@ -197,6 +232,9 @@ describe("toggleOption, clearedFilters and the filter predicates", () => {
     expect(isRefined({ available: "1", options: [] })).toBe(true);
     expect(isRefined({ priceFrom: "1", options: [] })).toBe(true);
     expect(isRefined({ priceTo: "1", options: [] })).toBe(true);
+    expect(isRefined({ options: [], brands: ["Alpina"] })).toBe(true);
+    expect(isRefined({ options: [], parameters: ["Materiał:skóra"] })).toBe(true);
+    expect(isRefined({ options: [], brands: [], parameters: [] })).toBe(false);
   });
 
   it("sorts by relevance by default with a phrase and by name otherwise", () => {

@@ -95,20 +95,18 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
   const client = catalogClient();
   // The API validates the filter. A malformed value is sent as it came and comes back as 400, so the numbers (typed
   // as numbers in the schema) go on as the strings they are.
+  // Every key of the query goes on, so a new filter of `ApiListQuery` cannot be left out here.
+  const { priceMin, priceMax, page, ...rest } = params;
   const endpoint = "/api/v1/products";
   let products;
   try {
     products = await client.GET(endpoint, {
       params: {
         query: {
-          category: params.category,
-          q: params.q,
-          option: params.option,
-          priceMin: params.priceMin as unknown as number,
-          priceMax: params.priceMax as unknown as number,
-          available: params.available,
-          sort: params.sort,
-          page: params.page as unknown as number,
+          ...rest,
+          priceMin: priceMin as unknown as number,
+          priceMax: priceMax as unknown as number,
+          page: page as unknown as number,
         },
       },
       cache: "no-store",

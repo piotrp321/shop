@@ -38,6 +38,8 @@ describe("the path of a listing in the HTML cache", () => {
       kategoria: "bieganie/buty",
       "cena-do": "",
     });
+    expect(roundTrip("/c/bieganie", "marka=Alpina&marka=Nord&p=Materia%C5%82%3Ask%C3%B3ra")).toEqual({ marka: ["Alpina", "Nord"], p: "Materiał:skóra" });
+    expect(roundTrip("/szukaj", "q=buty&marka=Alpina&p=Materia%C5%82%3Ask%C3%B3ra")).toEqual({ q: "buty", marka: "Alpina", p: "Materiał:skóra" });
     expect(roundTrip("/", "")).toEqual({});
     expect(roundTrip("/", "sort=nazwa&page=3")).toEqual({ sort: "nazwa", page: "3" });
   });
@@ -54,6 +56,10 @@ describe("the path of a listing in the HTML cache", () => {
       pathOf("/", "dostepne=1"),
       pathOf("/", "cena-od=100"),
       pathOf("/", "cena-do=100"),
+      pathOf("/", "marka=Alpina"),
+      pathOf("/", "marka=Nord"),
+      pathOf("/", "p=Materia%C5%82%3Ask%C3%B3ra"),
+      pathOf("/", "sort=najnowsze"),
       pathOf("/szukaj", "q=buty&kategoria=bieganie%2Fbuty"),
       pathOf("/szukaj", "q=buty"),
       pathOf("/szukaj", "q=Buty"),

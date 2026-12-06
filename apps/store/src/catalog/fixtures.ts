@@ -5,7 +5,7 @@ type ProductListItem = components["schemas"]["ProductListItem"];
 type CategoryNode = components["schemas"]["CategoryNode"];
 type ProductFacets = components["schemas"]["ProductFacets"];
 
-export const EMPTY_FACETS: ProductFacets = { categories: [], options: [], price: null, availableCount: 0 };
+export const EMPTY_FACETS: ProductFacets = { categories: [], options: [], price: null, availableCount: 0, brands: [], parameters: [] };
 
 export const WIDTHS = [256, 384, 512, 768] as const;
 

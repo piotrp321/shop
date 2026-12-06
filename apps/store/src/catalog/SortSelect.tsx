@@ -11,6 +11,7 @@ const SORTS = [
   { value: "nazwa", label: "Nazwa A–Z" },
   { value: "cena-rosnaco", label: "Cena rosnąco" },
   { value: "cena-malejaco", label: "Cena malejąco" },
+  { value: "najnowsze", label: "Najnowsze" },
 ];
 
 /**

@@ -53,6 +53,24 @@ describe("ActiveFilters", () => {
     expect(hrefOf("Usuń filtr: Kategoria: Biwak")).toBe("/szukaj?q=kurtka");
   });
 
+  it("shows a chip for every brand and every parameter and removes each alone", () => {
+    render(<ActiveFilters basePath="/c/buty" state={{ options: [], brands: ["Alpina", "Nord"], parameters: ["Materiał:skóra"] }} />);
+    const list = screen.getByRole("list", { name: "Aktywne filtry" });
+    expect(list.textContent).toContain("Marka: Alpina");
+    expect(list.textContent).toContain("Materiał: skóra");
+    expect(hrefOf("Usuń filtr: Marka: Alpina")).toBe("/c/buty?marka=Nord&p=Materia%C5%82%3Ask%C3%B3ra");
+    expect(hrefOf("Usuń filtr: Materiał: skóra")).toBe("/c/buty?marka=Alpina&marka=Nord");
+    expect(hrefOf("Wyczyść filtry")).toBe("/c/buty");
+  });
+
+  it("keeps two filters with the same label apart (an axis and a parameter of one name)", () => {
+    render(<ActiveFilters basePath="/" state={{ options: ["Kolor:czarny"], parameters: ["Kolor:czarny"] }} />);
+    expect(screen.getAllByRole("link", { name: "Usuń filtr: Kolor: czarny" }).map((link) => link.getAttribute("href"))).toEqual([
+      "/?p=Kolor%3Aczarny",
+      "/?o=Kolor%3Aczarny",
+    ]);
+  });
+
   it("splits an option at the first colon only", () => {
     render(<ActiveFilters basePath="/" state={{ options: ["Model:A:B"] }} />);
     expect(screen.getByRole("list", { name: "Aktywne filtry" }).textContent).toContain("Model: A:B");

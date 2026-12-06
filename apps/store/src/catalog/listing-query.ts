@@ -26,6 +26,10 @@ export type ListingState = {
   available?: string;
   /** `o`, repeated: `<axis>:<value>`. */
   options: string[];
+  /** `marka`, repeated: the brands, any of them. Absent rather than empty. */
+  brands?: string[];
+  /** `p`, repeated: `<name>:<value>` of product parameters. Absent rather than empty. */
+  parameters?: string[];
   /** `kategoria`: the slug path of a category. Only on `/szukaj`. */
   category?: string;
   page?: string;
@@ -36,6 +40,8 @@ export type ApiListQuery = {
   category?: string;
   q?: string;
   option?: string[];
+  brand?: string[];
+  parameter?: string[];
   priceMin?: string;
   priceMax?: string;
   available?: true;
@@ -49,6 +55,7 @@ const MAX_PHRASE = 100;
 const MIN_PHRASE = 2;
 
 const SORTS: Record<string, ProductSort> = {
+  najnowsze: "newest",
   trafnosc: "relevance",
   nazwa: "name",
   "cena-rosnaco": "price_asc",
@@ -83,6 +90,10 @@ function trimPhrase(phrase: string | undefined): string | undefined {
 
 export function readListingState(query: SearchParams, mode: ListingMode): ListingState {
   const state: ListingState = { options: all(query.o) };
+  const brands = all(query.marka);
+  const parameters = all(query.p);
+  if (brands.length > 0) state.brands = brands;
+  if (parameters.length > 0) state.parameters = parameters;
   const sort = first(query.sort);
   const priceFrom = first(query["cena-od"]);
   const priceTo = first(query["cena-do"]);
@@ -127,6 +138,8 @@ export function toApiQuery(state: ListingState, categoryId?: string): ApiListQue
   if (categoryId !== undefined) query.category = categoryId;
   if (state.q !== undefined) query.q = state.q;
   if (state.options.length > 0) query.option = state.options;
+  if (state.brands !== undefined && state.brands.length > 0) query.brand = state.brands;
+  if (state.parameters !== undefined && state.parameters.length > 0) query.parameter = state.parameters;
   if (state.priceFrom !== undefined) query.priceMin = toGrosze(state.priceFrom);
   if (state.priceTo !== undefined) query.priceMax = toGrosze(state.priceTo);
   if (state.available !== undefined) query.available = true;
@@ -165,16 +178,23 @@ export function listingHref(basePath: string, state: ListingState, patch: Partia
   if (next.priceTo !== undefined) params.append("cena-do", next.priceTo);
   if (next.available !== undefined) params.append("dostepne", next.available);
   for (const option of next.options) params.append("o", option);
+  for (const brand of next.brands ?? []) params.append("marka", brand);
+  for (const parameter of next.parameters ?? []) params.append("p", parameter);
   if (next.category !== undefined) params.append("kategoria", next.category);
   if (next.page !== undefined) params.append("page", next.page);
   const search = params.toString();
   return search ? `${basePath}?${search}` : basePath;
 }
 
-export function toggleOption(state: ListingState, option: string): ListingState {
-  const options = state.options.includes(option) ? state.options.filter((item) => item !== option) : [...state.options, option];
-  return { ...state, options, page: undefined };
+/** The repeated filters of the URL: axis values (`o`), brands (`marka`) and product parameters (`p`). */
+export type ValueFilter = "options" | "brands" | "parameters";
+
+export function toggleValue(state: ListingState, key: ValueFilter, value: string): ListingState {
+  const values = state[key] ?? [];
+  return { ...state, [key]: values.includes(value) ? values.filter((item) => item !== value) : [...values, value], page: undefined };
 }
+
+const hasValues = (state: ListingState) => state.options.length > 0 || (state.brands?.length ?? 0) > 0 || (state.parameters?.length ?? 0) > 0;
 
 /** No filters, but the phrase and the sort stay: they are not filters. */
 export function clearedFilters(state: ListingState): ListingState {
@@ -184,14 +204,14 @@ export function clearedFilters(state: ListingState): ListingState {
   return cleared;
 }
 
-/** Filters (the ones „Wyczyść filtry” removes): axis values, price, availability, the category of the search. */
+/** Filters (the ones „Wyczyść filtry” removes): axis values, brands, parameters, price, availability, the category of the search. */
 export function hasFilters(state: ListingState): boolean {
-  return state.options.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined || state.category !== undefined;
+  return hasValues(state) || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined || state.category !== undefined;
 }
 
 /** A sort or a filter other than the category: the page is `noindex` and its canonical address is the plain listing. */
 export function isRefined(state: ListingState): boolean {
-  return state.sort !== undefined || state.options.length > 0 || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined;
+  return state.sort !== undefined || hasValues(state) || state.priceFrom !== undefined || state.priceTo !== undefined || state.available !== undefined;
 }
 
 /** The sort the list has without `sort`: by relevance with a phrase, by name otherwise (what the API does too). */

@@ -25,6 +25,8 @@ const FACETS: ProductFacets = {
   ],
   price: { min: 24900, max: 49900 },
   availableCount: 6,
+  brands: [{ value: "Alpina", count: 4 }, { value: "Nord", count: 2 }],
+  parameters: [{ name: "Materiał", values: [{ value: "skóra", count: 3 }, { value: "siatka", count: 0 }] }],
 };
 
 function setup(state: Partial<ListingState> = {}, facets: ProductFacets = FACETS, over: { basePath?: string; mode?: "list" | "search" } = {}) {
@@ -66,6 +68,25 @@ describe("ListingFilters: the panel", () => {
     expect(box("czarne (4)").getAttribute("name")).toBe("o");
     expect(box("czarne (4)").getAttribute("value")).toBe("Kolor:czarne");
     expect(box("42 (5)").getAttribute("value")).toBe("Rozmiar:42");
+  });
+
+  it("shows the brands under „Marka” and every parameter under its name, after the axes, with the selected values checked", () => {
+    setup({ brands: ["Nord"], parameters: ["Materiał:skóra"] });
+    const groups = screen.getAllByRole("group").map((group) => group.querySelector("legend")?.textContent);
+    expect(groups).toEqual(["Kolor", "Rozmiar", "Marka", "Materiał", "Cena (zł)"]);
+    expect(box("Alpina (4)").checked).toBe(false);
+    expect(box("Nord (2)").checked).toBe(true);
+    expect(box("Nord (2)").getAttribute("name")).toBe("marka");
+    expect(box("Nord (2)").getAttribute("value")).toBe("Nord");
+    expect(box("skóra (3)").checked).toBe(true);
+    expect(box("siatka (0)").checked).toBe(false);
+    expect(box("skóra (3)").getAttribute("name")).toBe("p");
+    expect(box("skóra (3)").getAttribute("value")).toBe("Materiał:skóra");
+  });
+
+  it("leaves out „Marka” when no product found has a brand", () => {
+    setup({}, { ...FACETS, brands: [], parameters: [] });
+    expect(screen.queryByRole("group", { name: "Marka" })).toBeNull();
   });
 
   it("shows the price fields with the values of the address, the range from the API as a hint and „Tylko dostępne” with its count", () => {
@@ -123,6 +144,20 @@ describe("ListingFilters: navigation", () => {
     setup({ options: ["Kolor:czarne", "Rozmiar:42"] });
     fireEvent.click(box("czarne (4)"));
     expect(push).toHaveBeenCalledExactlyOnceWith("/c/bieganie?o=Rozmiar%3A42");
+  });
+
+  it("navigates at once when a brand or a parameter is checked or unchecked", () => {
+    setup({ brands: ["Alpina"], page: "2" });
+    fireEvent.click(box("Nord (2)"));
+    expect(push).toHaveBeenLastCalledWith("/c/bieganie?marka=Alpina&marka=Nord");
+    cleanup();
+    setup({ brands: ["Alpina"] });
+    fireEvent.click(box("Alpina (4)"));
+    expect(push).toHaveBeenLastCalledWith("/c/bieganie");
+    cleanup();
+    setup({ options: ["Kolor:czarne"] });
+    fireEvent.click(box("skóra (3)"));
+    expect(push).toHaveBeenLastCalledWith("/c/bieganie?o=Kolor%3Aczarne&p=Materia%C5%82%3Ask%C3%B3ra");
   });
 
   it("navigates at once on „Tylko dostępne”, both ways", () => {

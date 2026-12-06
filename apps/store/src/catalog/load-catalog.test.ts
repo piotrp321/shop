@@ -134,11 +134,13 @@ describe("loadCatalog", () => {
     expect(products.origin).toBe("http://catalog.test");
   });
 
-  it("forwards the phrase, the filters and the sort; the options as a repeated key, the numbers as given", async () => {
+  it("forwards the phrase, the filters and the sort; the options, brands and parameters as repeated keys, the numbers as given", async () => {
     const fetchMock = stubApi(okApi);
     await loadCatalog({
       q: "kurtka zimowa",
       option: ["Kolor:czarne", "Kolor:biały", "Rozmiar:42"],
+      brand: ["Alpina", "Nord"],
+      parameter: ["Materiał:skóra", "Drop:8 mm"],
       priceMin: "10000",
       priceMax: "25000",
       available: true,
@@ -148,6 +150,8 @@ describe("loadCatalog", () => {
     const products = urlsOf(fetchMock).find((url) => url.pathname === "/api/v1/products")!;
     expect(products.searchParams.get("q")).toBe("kurtka zimowa");
     expect(products.searchParams.getAll("option")).toEqual(["Kolor:czarne", "Kolor:biały", "Rozmiar:42"]);
+    expect(products.searchParams.getAll("brand")).toEqual(["Alpina", "Nord"]);
+    expect(products.searchParams.getAll("parameter")).toEqual(["Materiał:skóra", "Drop:8 mm"]);
     expect(products.searchParams.get("priceMin")).toBe("10000");
     expect(products.searchParams.get("priceMax")).toBe("25000");
     expect(products.searchParams.get("available")).toBe("true");
@@ -248,6 +252,11 @@ describe("loadCatalog", () => {
     ["a price facet without max", { ...PAGE, facets: { ...EMPTY_FACETS, price: { min: 100 } } }],
     ["a price facet with a text min", { ...PAGE, facets: { ...EMPTY_FACETS, price: { min: "100", max: 200 } } }],
     ["facets without availableCount", { ...PAGE, facets: { ...EMPTY_FACETS, availableCount: undefined } }],
+    ["facets without brands", { ...PAGE, facets: { ...EMPTY_FACETS, brands: undefined } }],
+    ["a brand without count", { ...PAGE, facets: { ...EMPTY_FACETS, brands: [{ value: "Alpina" }] } }],
+    ["facets without parameters", { ...PAGE, facets: { ...EMPTY_FACETS, parameters: undefined } }],
+    ["a parameter facet without name", { ...PAGE, facets: { ...EMPTY_FACETS, parameters: [{ values: [] }] } }],
+    ["a parameter value with a text count", { ...PAGE, facets: { ...EMPTY_FACETS, parameters: [{ name: "Materiał", values: [{ value: "skóra", count: "1" }] }] } }],
     ["an item that is not an object", { ...PAGE, items: [null] }],
     ["an item without slug", { ...PAGE, items: [{ ...item, slug: undefined }] }],
     ["an item with a numeric name", { ...PAGE, items: [{ ...item, name: 1 }] }],

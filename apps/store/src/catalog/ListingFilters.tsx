@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { formatPrice } from "./format-price";
 import { useListing } from "./listing-context";
-import { categoryFacetHref, type ListingMode, type ProductFacets, toggleOption } from "./listing-query";
+import { categoryFacetHref, type ListingMode, type ListingState, type ProductFacets, toggleValue, type ValueFilter } from "./listing-query";
 import { FILTER_FORM_ID } from "./SortSelect";
 
 // Prices are in PLN: the facet has the amounts in grosze and no currency.
@@ -21,7 +21,59 @@ const headingClass = "mb-1.5 text-ui font-semibold";
 // The groups of the panel are told apart by hairlines, not by frames.
 const groupClass = "flex flex-col py-4 first:pt-0 last:pb-0";
 
-/** The filter panel built from the facets of the API: categories, the values of every axis, the price and availability. */
+type CountedValue = { value: string; count: number };
+
+/**
+ * A group of checkboxes of one repeated filter of the URL (`name`): the values of an axis, the brands or the values of
+ * a parameter. `entry` gives the value of the URL for a value of the facet (`<axis>:<value>` for an axis).
+ */
+function ValueGroup({
+  legend,
+  name,
+  filter,
+  values,
+  entry,
+  current,
+  go,
+}: {
+  legend: string;
+  name: string;
+  filter: ValueFilter;
+  values: CountedValue[];
+  entry: (value: string) => string;
+  current: ListingState;
+  go: (state: ListingState) => void;
+}) {
+  const selected = current[filter] ?? [];
+  return (
+    <fieldset className={groupClass}>
+      <legend className={cn(headingClass, "float-left w-full")}>{legend}</legend>
+      <div className="clear-both flex flex-col">
+        {values.map((value) => {
+          const item = entry(value.value);
+          return (
+            <label key={value.value} className={optionClass}>
+              <input
+                type="checkbox"
+                name={name}
+                value={item}
+                checked={selected.includes(item)}
+                onChange={() => go(toggleValue(current, filter, item))}
+                className={checkboxClass}
+              />
+              {`${value.value} (${value.count})`}
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * The filter panel built from the facets of the API: categories, the values of every axis, the brands, the values of
+ * every product parameter, the price and availability.
+ */
 export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: ProductFacets }) {
   // `current` is what the panel shows until the new page arrives: the change just made, here or in the sort.
   const { basePath, state: current, go } = useListing();
@@ -109,27 +161,33 @@ export function ListingFilters({ mode, facets }: { mode: ListingMode; facets: Pr
           )}
 
           {facets.options.map((facet) => (
-            <fieldset key={facet.axis} className={groupClass}>
-              <legend className={cn(headingClass, "float-left w-full")}>{facet.axis}</legend>
-              <div className="clear-both flex flex-col">
-                {facet.values.map((value) => {
-                  const option = `${facet.axis}:${value.value}`;
-                  return (
-                    <label key={value.value} className={optionClass}>
-                      <input
-                        type="checkbox"
-                        name="o"
-                        value={option}
-                        checked={current.options.includes(option)}
-                        onChange={() => go(toggleOption(current, option))}
-                        className={checkboxClass}
-                      />
-                      {`${value.value} (${value.count})`}
-                    </label>
-                  );
-                })}
-              </div>
-            </fieldset>
+            <ValueGroup
+              key={`o:${facet.axis}`}
+              legend={facet.axis}
+              name="o"
+              filter="options"
+              values={facet.values}
+              entry={(value) => `${facet.axis}:${value}`}
+              current={current}
+              go={go}
+            />
+          ))}
+
+          {facets.brands.length > 0 && (
+            <ValueGroup legend="Marka" name="marka" filter="brands" values={facets.brands} entry={(value) => value} current={current} go={go} />
+          )}
+
+          {facets.parameters.map((facet) => (
+            <ValueGroup
+              key={`p:${facet.name}`}
+              legend={facet.name}
+              name="p"
+              filter="parameters"
+              values={facet.values}
+              entry={(value) => `${facet.name}:${value}`}
+              current={current}
+              go={go}
+            />
           ))}
 
           <fieldset ref={priceGroup} className={groupClass}>

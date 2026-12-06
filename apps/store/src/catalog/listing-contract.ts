@@ -32,12 +32,16 @@ const isImage = (value: unknown) =>
 
 const isItem = (value: unknown) => isRecord(value) && hasTexts(value, "id", "name", "slug", "shortDescription") && isImage(value.image);
 
+const isCountedValue = (entry: unknown) => isRecord(entry) && isText(entry.value) && isInt(entry.count);
+
 const isFacets = (value: unknown) =>
   isRecord(value) &&
   isListOf(value.categories, (category) => isRecord(category) && hasTexts(category, "id", "name", "slug", "path") && isInt(category.count)) &&
-  isListOf(value.options, (option) => isRecord(option) && isText(option.axis) && isListOf(option.values, (entry) => isRecord(entry) && isText(entry.value) && isInt(entry.count))) &&
+  isListOf(value.options, (option) => isRecord(option) && isText(option.axis) && isListOf(option.values, isCountedValue)) &&
   (value.price === null || (isRecord(value.price) && isInt(value.price.min) && isInt(value.price.max))) &&
-  isInt(value.availableCount);
+  isInt(value.availableCount) &&
+  isListOf(value.brands, isCountedValue) &&
+  isListOf(value.parameters, (parameter) => isRecord(parameter) && isText(parameter.name) && isListOf(parameter.values, isCountedValue));
 
 export const isProductPage = (value: unknown): value is ProductPage =>
   isRecord(value) &&

@@ -2,7 +2,9 @@ import Link from "next/link";
 import { X } from "lucide-react";
 import { clearedFilters, listingHref, type ListingState } from "./listing-query";
 
-/** An option `<axis>:<value>` (the axis has no colon, so the first one splits) as „Kolor: czarne”. */
+/**
+ * A pair `<name>:<value>` of an axis or a parameter (the name has no colon, so the first one splits) as „Kolor: czarny”.
+ */
 function optionLabel(option: string): string {
   const colon = option.indexOf(":");
   return colon < 0 ? option : `${option.slice(0, colon)}: ${option.slice(colon + 1)}`;
@@ -14,21 +16,30 @@ function optionLabel(option: string): string {
  * search (`state.category` is its slug path).
  */
 export function ActiveFilters({ basePath, state, categoryName }: { basePath: string; state: ListingState; categoryName?: string }) {
-  const chips: { label: string; href: string }[] = [];
+  // `key` tells apart chips of one label: an axis and a parameter can share a name and a value.
+  const chips: { key: string; label: string; href: string }[] = [];
+  const brands = state.brands ?? [];
+  const parameters = state.parameters ?? [];
   state.options.forEach((option) => {
-    chips.push({ label: optionLabel(option), href: listingHref(basePath, state, { options: state.options.filter((other) => other !== option) }) });
+    chips.push({ key: `o:${option}`, label: optionLabel(option), href: listingHref(basePath, state, { options: state.options.filter((other) => other !== option) }) });
   });
-  if (state.priceFrom !== undefined) chips.push({ label: `Cena od ${state.priceFrom} zł`, href: listingHref(basePath, state, { priceFrom: undefined }) });
-  if (state.priceTo !== undefined) chips.push({ label: `Cena do ${state.priceTo} zł`, href: listingHref(basePath, state, { priceTo: undefined }) });
-  if (state.available !== undefined) chips.push({ label: "Tylko dostępne", href: listingHref(basePath, state, { available: undefined }) });
-  if (state.category !== undefined) chips.push({ label: `Kategoria: ${categoryName ?? state.category}`, href: listingHref(basePath, state, { category: undefined }) });
+  brands.forEach((brand) => {
+    chips.push({ key: `marka:${brand}`, label: `Marka: ${brand}`, href: listingHref(basePath, state, { brands: brands.filter((other) => other !== brand) }) });
+  });
+  parameters.forEach((parameter) => {
+    chips.push({ key: `p:${parameter}`, label: optionLabel(parameter), href: listingHref(basePath, state, { parameters: parameters.filter((other) => other !== parameter) }) });
+  });
+  if (state.priceFrom !== undefined) chips.push({ key: "cena-od", label: `Cena od ${state.priceFrom} zł`, href: listingHref(basePath, state, { priceFrom: undefined }) });
+  if (state.priceTo !== undefined) chips.push({ key: "cena-do", label: `Cena do ${state.priceTo} zł`, href: listingHref(basePath, state, { priceTo: undefined }) });
+  if (state.available !== undefined) chips.push({ key: "dostepne", label: "Tylko dostępne", href: listingHref(basePath, state, { available: undefined }) });
+  if (state.category !== undefined) chips.push({ key: "kategoria", label: `Kategoria: ${categoryName ?? state.category}`, href: listingHref(basePath, state, { category: undefined }) });
 
   if (chips.length === 0) return null;
   return (
     <div className="flex flex-wrap items-center gap-x-3.5 gap-y-2">
       <ul aria-label="Aktywne filtry" className="flex flex-wrap items-center gap-2">
         {chips.map((chip) => (
-          <li key={chip.label}>
+          <li key={chip.key}>
             <Link
               href={chip.href}
               prefetch={false}

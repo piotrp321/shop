@@ -31,7 +31,7 @@ const RSC_PARAM = "_rsc";
  * cache Redis, pushing out the product pages, and a field more in its tags hash. So does the old `/?category=<id>`, a
  * redirect: Next.js sends the `Location` of a redirect rendered for an ISR entry twice.
  */
-const LIST_PARAMS = new Set(["o", "sort", "cena-od", "cena-do", "dostepne", "page"]);
+const LIST_PARAMS = new Set(["o", "marka", "p", "sort", "cena-od", "cena-do", "dostepne", "page"]);
 const SEARCH_PARAMS = new Set([...LIST_PARAMS, "q", "kategoria"]);
 
 /**
