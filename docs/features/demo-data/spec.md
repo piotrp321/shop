@@ -136,7 +136,8 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 ## Poza zakresem
 
 - Dostęp do panelu demo: osoby zaproszone przez Cloudflare Access, bez publicznych kont, roli tylko do odczytu
-  i resetu danych (`docs/vision.md`, „Poza zakresem”); anonimizacja danych osobowych zamówień: #119.
+  i resetu danych (`docs/vision.md`, „Poza zakresem”); anonimizacja danych osobowych zamówień z `demo = false`: #119
+  (sekcja „Flaga `demo`”).
 - Poprawki wąskich gardeł wykrytych pomiarami (P2, krok 3): osobne epiki z raportów.
 - Generowanie danych w skali na serwerze demo i sekret odczytu puli zdjęć w klastrze serwera: DEMO-SCALE
   (`docs/features/demo-scale/spec.md`). Pomiar k6 na serwerze i kopie zapasowe przy dużej bazie: #484.
@@ -149,6 +150,23 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 - Rozdzielenie sekretu administratora Keycloaka od sekretu aplikacji: #485 (stan obecny w „Modelu zagrożeń”).
 
 ## Dane
+
+### Flaga `demo` (do implementacji w PRIVACY #119)
+
+Decyzja właściciela z 2026-12-06: dane wygenerowane odróżnia od danych rzeczywistych odwiedzających wyłącznie jawna
+flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) obejmuje tylko dane z `demo = false`.
+
+- Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`.
+- Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
+  kasa gościa i klienta, seed `bin/seed-demo` i testy obciążeniowe przez kasę, zapisuje `false`.
+- Żadne API HTTP, ani publiczne, ani panelu, nie ustawia ani nie zmienia flagi. Nie ma jej w żadnym schemacie żądania
+  w `openapi.json` ani `openapi-admin.json`, `Order::place` zawsze daje `false`, a pole `demo` wysłane w żądaniu nie
+  zmienia wyniku. Test kontraktu sprawdza brak pola w schematach żądań, a test kasy zamówienie z `"demo": true`
+  w treści żądania. Odpowiedzi API flagi nie pokazują.
+- Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
+  z których powstały. Własnej flagi nie mają.
+- Jedna migracja dodaje kolumnę i ustawia `demo = true` na wszystkich zamówieniach istniejących w chwili migracji
+  (decyzja właściciela z 2026-12-06). Od tej chwili jedynym kryterium jest flaga.
 
 ### Profile
 
