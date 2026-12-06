@@ -45,10 +45,11 @@ Decyzje użytkownika:
 | P4 | Dane: e-mail, imię i nazwisko, telefon (wymagany), adres w Polsce: ulica i numer, kod pocztowy `NN-NNN`, miejscowość. |
 | P5 | Klient zalogowany: e-mail z konta (bez edycji), imię i nazwisko wstępnie z konta, adres wpisywany przy każdym zamówieniu (bez zapisywania na koncie). |
 | P6 | Numer zamówienia: `R-` i kolejny numer z sekwencji od 100001 (np. `R-100001`). |
-| P7 | Strona potwierdzenia: numer zamówienia, kwota brutto i status płatności; adres e-mail po opłaceniu; szczegóły pozycji w e-mailu. Gość nie czyta zamówienia, tylko status jego płatności: tokenem dostępu (`accessToken`) z ciasteczka potwierdzenia (`docs/features/payment/spec.md`, decyzja A5), klient sesją. |
+| P7 | Strona potwierdzenia: numer zamówienia, kwota brutto, status płatności i link strony statusu zamówienia (P11); adres e-mail po opłaceniu; szczegóły pozycji w e-mailu. Status płatności gość czyta tokenem dostępu (`accessToken`) z ciasteczka potwierdzenia (`docs/features/payment/spec.md`, decyzja A5), klient sesją. |
 | P8 | E-mail: tekstowy, po polsku, z numerem, pozycjami (nazwa, wariant, ilość, wartość), wierszem „Dostawa (<nazwa metody>): X zł” (także 0,00 zł), sumą i adresem dostawy. |
 | P9 | Przycisk złożenia: „Zamawiam z obowiązkiem zapłaty”. Bez akceptacji regulaminu (sklep nie ma regulaminu). |
 | P10 | Gość na stronie kasy widzi link „Zaloguj się” (powrót do kasy, scalenie koszyka jak dziś). Zamówienie gościa nie jest wiązane z kontem o tym samym e-mailu. |
+| P11 | Gość ma stały link strony statusu zamówienia `<STORE_URL>/zamowienie/<orderId>#<accessToken>`: status, pozycje, kwoty, adres, przesyłka (numer i link śledzenia) i daty statusów, jak strona zamówienia na koncie. Link jest na stronie potwierdzenia i na końcu każdego e-maila zamówienia (potwierdzenie, płatność, wysyłka, anulowanie, zwrot); klient dostaje w tych miejscach link strony zamówienia na koncie (`/konto/zamowienia/<orderId>`). Kluczem jest istniejący token dostępu zamówienia (32 losowe bajty, porównanie w stałym czasie): ważny, dopóki zamówienie istnieje, także po usunięciu danych osobowych przez retencję (adres pusty, strona mówi „Dane usunięte po okresie przechowywania.”). Token jest we fragmencie adresu, którego przeglądarka nie wysyła do serwera, więc nie trafia do logów dostępu, Cloudflare ani nagłówka `Referer`; strona (HTML bez danych zamówienia, `noindex`) czyta go w przeglądarce i wysyła w nagłówku `Order-Access-Token`. Odczyt nie ma limitu prób: 256 bitów tokenu wykluczają zgadywanie, tak jak przy odczycie statusu płatności gościa (`GET /api/v1/orders/{orderId}/payment`). |
 | A1 | Nowy bounded context Ordering z agregatem `Order` (pozycje i adres jako kopie, nie referencje), zapis przez rekordy Doctrine według ogólnej zasady. |
 | A2 | Ordering prowadzi złożenie i zależy od Cart (`Ordering_Infrastructure → Cart_Application`, dwie komendy Cart). |
 | A3 | Koszyk, rezerwacja i zamówienie w jednej transakcji bazy (zagnieżdżony dispatch, kontrakt z `docs/features/inventory/spec.md`), bez sagi i zdarzeń między nimi. |
@@ -388,7 +389,13 @@ Ceny i kwoty liczy wyłącznie serwer:
 
 Sklep (`apps/api/openapi.json`). Błędy RFC 9457, `detail` z wyjątku domeny. Odpowiedzi obu endpointów (także błędy)
 mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` → `PUBLIC_ACCESS` (przed regułą
-`ROLE_CUSTOMER`); `/api/v1/me/orders` objęte istniejącą regułą `ROLE_CUSTOMER`.
+`ROLE_CUSTOMER`), `^/api/v1/orders/[^/]+$` dla `GET` i `HEAD` → `PUBLIC_ACCESS` (odczyt gościa, P11);
+`/api/v1/me/orders` objęte istniejącą regułą `ROLE_CUSTOMER`.
+
+Odczyt gościa `GET /api/v1/orders/{orderId}` z nagłówkiem `Order-Access-Token` (P11) zwraca 200 z treścią
+`CustomerOrder`, jak `GET /api/v1/me/orders/{orderId}` (`docs/features/order-management/spec.md`), tym samym zapytaniem
+z dostępem gościa. 404 z jednym tekstem dla nieznanego zamówienia, id spoza UUID, braku albo złego tokenu i zamówienia
+klienta; 401 tylko dla wysłanego niepoprawnego tokenu sesji, 503 przy niedostępnych kluczach wystawcy.
 
 | Endpoint | Sukces | Błędy |
 |---|---|---|
@@ -633,8 +640,9 @@ mają `Cache-Control: private, no-store`. `security.yaml`: `^/api/v1/orders$` �
   i status płatności z API tokenem gościa albo sesją klienta; odświeżanie i ponowienie płatności w Client Component
   `PaymentConfirmation`): „Dziękujemy za zamówienie”, numer, kwota brutto (`formatPrice`) i stan płatności według
   `docs/features/payment/spec.md` (po opłaceniu „Płatność przyjęta. Potwierdzenie wysłaliśmy na adres …”), link
-  „Wróć do sklepu”. Token dostępu i `orderId` zostają na serwerze, do przeglądarki idą numer, e-mail, kwota, status
-  i lista dostawców. Bez ciasteczka albo z niepoprawnym podpisem: „Nie znaleźliśmy informacji o zamówieniu.” i link do
+  „Wróć do sklepu”, zdanie „Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim
+  w każdej chwili. Wysłaliśmy go też e-mailem.” i link „Status zamówienia” (P11). Do przeglądarki idą numer, e-mail,
+  kwota, status, lista dostawców i ten link; `orderId` i token dostępu gościa są tylko w nim (token we fragmencie). Bez ciasteczka albo z niepoprawnym podpisem: „Nie znaleźliśmy informacji o zamówieniu.” i link do
   sklepu.
 
 | Sytuacja | UI na `/checkout` |
@@ -790,6 +798,9 @@ błędzie samego dostawcy na pierwszą opcję płatności, po odrzuconym kodzie 
 5. Po złożeniu przychodzi jeden e-mail z potwierdzeniem do Mailpit, także przy powtórzonej dostawie zdarzenia po
    kolei; wycofane złożenie nie zostawia zdarzenia w outboxie.
 6. Strona potwierdzenia pokazuje numer, kwotę i status płatności (e-mail po opłaceniu); strony kasy mają `noindex`, odpowiedzi `private, no-store`.
+   Link strony statusu (P11) ze strony potwierdzenia i z każdego e-maila zamówienia pokazuje gościowi status,
+   przesyłkę i daty statusów, także po usunięciu danych osobowych; bez tokenu albo z innym tokenem: komunikat
+   o nieznalezionym zamówieniu, bez danych zamówienia.
 7. Żaden context nie zależy od Ordering; Deptrac odrzuca zależności spoza reguł Ordering.
 8. Przechodzą `make -C apps/api check`, `make -C apps/api test`, `make -C apps/store check`,
    `make -C apps/store test` oraz `make e2e`.
@@ -996,9 +1007,9 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
   zajęcia i ponowienie); także gdy wysyłka trwa dłużej niż zajęcie. Outbox daje „co najmniej raz”.
 - Dane osobowe gościa (e-mail, telefon, adres) są w zamówieniu przez 30 dni od złożenia, potem retencja je usuwa
   (`docs/features/privacy/spec.md`).
-- Gość nie czyta zamówienia, tylko status jego płatności, i tylko dopóki ma ciasteczko potwierdzenia (1 godzina,
-  P7); szczegóły ma w e-mailu. `accessToken` z odpowiedzi złożenia jest w ciasteczku `HttpOnly` i nie trafia do skryptów
-  strony (`docs/features/payment/spec.md`, decyzja A5).
+- Ponowienie płatności ze strony potwierdzenia działa, dopóki gość ma ciasteczko potwierdzenia (1 godzina, P7).
+  Zamówienie czyta przez link strony statusu (P11) bez limitu czasu. Kto ma link (przesłany e-mail, historia
+  przeglądarki), widzi zamówienie z adresem dostawy do jego usunięcia przez retencję; tak samo jak e-mail z adresem.
 - `make seed` usuwa zamówienia razem z rezerwacjami (dane demo); wiersze outboxa usuniętych zamówień trafiają do
   `failed`.
 - `cartId` gościa jest w treści żądania (nie w ścieżce), więc nie trafia do logów dostępu API.

@@ -67,6 +67,9 @@
 #                             kubectl, never a command line, the output or MEASURE_OUT, and the Secret is deleted at the end
 #   MEASURE_SEED=<unix time>  the seed of the lists of addresses (baseline.py urls --seed); the same seed gives the same addresses, which are then
 #                             warm in Varnish from an earlier run, so repeat with a new seed unless the warm path is meant
+#   LOAD_SEED=1               the seed of every draw of k6 (load/lib/random.js): the same seed and the same catalog give the same pool
+#                             of the pages and the same requests. Each Job of k6 (the stages k6 and shop) first reads the pool with
+#                             load/pool.js into /out/pool.json (POOL_FILE of the scripts; a million products of a bigger catalog)
 #   MEASURE_STEP_SECONDS=60   the length of an open step
 #   MEASURE_BURST=100         the addresses of a burst (W8)
 #   MEASURE_LISTINGS=300 MEASURE_PRODUCTS=150   the size of the list of the single stage
@@ -125,6 +128,8 @@ for r in $rates $listing_rates; do
 done
 seed="${MEASURE_SEED:-$(date -u +%s)}"
 case "$seed" in "" | *[!0-9]*) echo "measure: MEASURE_SEED is not a number: $seed" >&2; exit 2 ;; esac
+load_seed="${LOAD_SEED:-1}"
+case "$load_seed" in "" | *[!0-9]*) echo "measure: LOAD_SEED is not a number: $load_seed" >&2; exit 2 ;; esac
 # Before anything is created in the cluster: only the scenarios that read (GET) may run, whatever the variable says.
 if has k6; then k6_runs_valid "$k6_runs" || exit 2; fi
 shop_token=0
@@ -237,11 +242,11 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "job=$job namespace=$namespace"
   echo "revision=$(git -C "$repo" rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty_tools=$(git -C "$repo" status --porcelain -- load infra/k8s/scripts 2> /dev/null | wc -l | tr -d ' ') (files of load/ or infra/k8s/scripts changed against the revision)"
-  for f in load/baseline.py load/saturate.js load/shop.js load/lib/config.js load/lib/data.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
+  for f in load/baseline.py load/pool.js load/saturate.js load/shop.js load/lib/config.js load/lib/data.js load/lib/facets.js load/lib/mix.js load/lib/random.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"
-  echo "stages=$stages seed=$seed"
+  echo "stages=$stages seed=$seed load_seed=$load_seed"
   echo "rates=$rates listing_rates=$listing_rates step_seconds=$step burst=$burst listings=$listings products=$products timeout=$timeout"
   echo "k6_runs=$k6_runs k6_steps=$k6_steps k6_start=$k6_start k6_rate_step=$k6_rate_step k6_step_seconds=$k6_step_seconds k6_max_vus=$k6_max_vus"
   if has k6 || has shop; then echo "k6_image=$k6_image"; fi
@@ -453,9 +458,11 @@ if has k6; then
       expected_k6="$expected_k6 k6-$name"
       echo "echo '##BEGIN k6-$name'"
       echo "rm -f /out/ramp.json /out/steady-rate"
-      # No pipe: the exit code of k6 is kept (a pipe into tail would hide it); the end of the output is printed afterwards.
+      # No pipe: the exit code of k6 is kept (a pipe into tail would hide it); the end of the output is printed afterwards. The pool
+      # of the pages is read once, by the first run (its failure is the failure of that run).
+      echo "{ [ -s /out/pool.json ] || STORE_URL=http://store:3000 API_URL=http://varnish LOAD_SEED=$load_seed k6 run --quiet pool.js > /tmp/k6.out 2>&1; } &&"
       echo "MIX='$mix' RAMP_START_RATE=$k6_start RAMP_RATE_STEP=$k6_rate_step RAMP_STEPS=$k6_steps RAMP_STEP_SECONDS=$k6_step_seconds RAMP_VUS=50 RAMP_MAX_VUS=$k6_max_vus \\"
-      echo "  STORE_URL=http://store:3000 API_URL=http://varnish k6 run --quiet saturate.js > /tmp/k6.out 2>&1"
+      echo "  STORE_URL=http://store:3000 API_URL=http://varnish LOAD_SEED=$load_seed POOL_FILE=/out/pool.json k6 run --quiet saturate.js > /tmp/k6.out 2>&1"
       echo "rc=\$?; tail -n 60 /tmp/k6.out; k6_outcome $name \$rc /out/ramp.json"
       echo "echo '##JSONL k6-$name'; cat /out/ramp.json 2>/dev/null; echo; echo '##END k6-$name'"
     done
@@ -469,7 +476,7 @@ if has k6; then
     sed 's/^/    /' "$k6_script"
     printf '  lib.sh: |\n'
     sed 's/^/    /' "$here/measure-lib.sh"
-    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/saturate.js | base64 | tr -d '\n')"
+    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/pool.js load/saturate.js | base64 | tr -d '\n')"
   } | kc apply -f - > /dev/null
   kc apply -f - > /dev/null <<EOF
 apiVersion: batch/v1
@@ -491,8 +498,9 @@ $(network_ready store:3000 varnish:80)
           image: $k6_image
           command: [sh, /m/run.sh]
           resources:
-            requests: {cpu: 500m, memory: 512Mi}
-            limits: {cpu: "2", memory: 1Gi}
+            # The pool of a million products (load/pool.js, then a SharedArray) takes several hundred MiB next to the VUs.
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "2", memory: 2Gi}
           volumeMounts:
             - {name: m, mountPath: /m}
             - {name: out, mountPath: /out}
@@ -515,8 +523,10 @@ if has shop; then
     echo "stages() {"
     echo "echo '##BEGIN shop'"
     echo "rm -f /out/shop.json"
-    # No pipe: the exit code of k6 is kept; its whole output follows (the setup, the timeouts of freshness, the summary).
-    echo "k6 run --quiet --out experimental-prometheus-rw --tag testid=$job-shop shop.js > /tmp/k6.out 2>&1"
+    # No pipe: the exit code of k6 is kept; its whole output follows (the pool, the setup, the timeouts of freshness, the summary).
+    # The pool of the pages first (load/pool.js), with the settings of the Job (POOL_*); its failure is the failure of the stage.
+    echo "k6 run --quiet pool.js > /tmp/k6.out 2>&1 &&"
+    echo "  POOL_FILE=/out/pool.json k6 run --quiet --out experimental-prometheus-rw --tag testid=$job-shop shop.js >> /tmp/k6.out 2>&1"
     echo 'rc=$?; cat /tmp/k6.out; k6_outcome shop $rc /out/shop.json'
     echo "echo '##JSONL shop'; cat /out/shop.json 2>/dev/null; echo; echo '##END shop'"
     echo "echo '##DONE'"
@@ -545,7 +555,7 @@ EOF
     sed 's/^/    /' "$shop_script"
     printf '  lib.sh: |\n'
     sed 's/^/    /' "$here/measure-lib.sh"
-    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/shop.js | base64 | tr -d '\n')"
+    printf 'binaryData:\n  load.tgz: %s\n' "$(tar czf - -C "$repo" load/lib load/pool.js load/shop.js | base64 | tr -d '\n')"
   } | kc apply -f - > /dev/null
   extra_env=
   for setting in $shop_env; do
@@ -581,6 +591,7 @@ $(network_ready store:3000 store-checkout:3000 api:80 keycloak:8080)
             - {name: KEYCLOAK_URL, value: "http://keycloak:8080"}
             - {name: SHOP_PROFILE, value: "$shop_profile"}
             - {name: SHOP_RESULT, value: /out/shop.json}
+            - {name: LOAD_SEED, value: "$load_seed"}
             - {name: HOME, value: /tmp}
             - {name: K6_PROMETHEUS_RW_SERVER_URL, value: "http://monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"}
             - {name: K6_PROMETHEUS_RW_TREND_STATS, value: "p(50),p(95),p(99),max"}$token_env$extra_env

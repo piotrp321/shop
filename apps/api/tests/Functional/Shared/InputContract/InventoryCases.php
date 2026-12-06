@@ -38,6 +38,13 @@ final class InventoryCases
         yield InputCase::query(self::STOCK, $staff, 'product', 'q', 'q=ab%00', 'q=namiot', 'q=ab%00', [['q', 'Szukana fraza zawiera niedozwolone znaki.']]);
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, InputContractFixtures::NONE, 'sort', 'sort=-updatedAt', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, InputContractFixtures::NONE, 'level', 'level=low_stock', 'Poziom stanu musi być jednym z: out_of_stock, low_stock.');
+
+        $export = 'GET /api/v1/admin/stock/export';
+        yield from ValidatorRows::category($export, $staff);
+        yield from ValidatorRows::phrase($export, $staff);
+        yield InputCase::query($export, $staff, 'product', 'q', 'q=ab%00', 'q=namiot', 'q=ab%00', [['q', 'Szukana fraza zawiera niedozwolone znaki.']]);
+        yield ValidatorRows::ofAnotherKind($export, $staff, InputContractFixtures::NONE, 'sort', 'sort=-updatedAt', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
+        yield ValidatorRows::ofAnotherKind($export, $staff, InputContractFixtures::NONE, 'level', 'level=low_stock', 'Poziom stanu musi być jednym z: out_of_stock, low_stock.');
         yield ValidatorRows::ofAnotherKind(self::STOCK, $staff, 'product', 'productId', 'productId={productId}', 'Identyfikator produktu musi być poprawnym UUID.');
 
         $cursor = StockHistoryCursor::after(new StockHistoryItem(Uuid::v7()->toRfc4122(), new \DateTimeImmutable(), 'receipt', 1, 0, 1, 0, null, null, null, 'panel', null))->encode();

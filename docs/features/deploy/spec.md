@@ -331,8 +331,10 @@ w chartcie w tym samym PR.
   z akcjami „ustaw hasło” i „skonfiguruj TOTP” (`execute-actions-email`, link ważny 12 h). Hasło i TOTP ustawia
   administrator w przeglądarce, więc nie trafiają do repo, skryptów, logów ani kontekstu agenta. Istniejący login albo
   e-mail: błąd (kod 3) bez zmian; błąd po założeniu użytkownika usuwa go, więc polecenie można powtórzyć.
-- Konta klientów: `customerAccounts: false` w `prod` wyłącza rejestrację w realmie `shop` i ukrywa link „Zaloguj się”
-  w sklepie (przełącznik z `/api/site`). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez Brevo.
+- Konta klientów: `customerAccounts: true` w `prod` włącza rejestrację w realmie `shop` i link „Zaloguj się” w sklepie
+  (przełącznik z `/api/site`; `false` je wyłącza). `verifyEmail` włączone; e-mail weryfikacyjny i reset hasła idą przez
+  Brevo. Próby logowania, rejestracji i resetu hasła ogranicza reguła rate limiting Cloudflare `keycloak-shop-auth`
+  (runbook `infra/k8s/README.md`, sekcja 4, krok użytkownika).
 - Ochrona przed zgadywaniem haseł: oba realmy mają `bruteForceProtected: true` z wartościami domyślnymi Keycloaka
   (blokada konta po 30 nieudanych próbach, czas blokady rosnący do 15 min); wdrożenie ich nie zmienia
   (`docs/features/hardening/spec.md`, D17).

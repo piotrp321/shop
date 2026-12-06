@@ -17,13 +17,13 @@ defineExpose({ heading, focusHeading: () => heading.value?.focus() });
 <template>
   <section
     :aria-labelledby="headingId"
-    class="flex flex-col gap-4 rounded-lg border border-separator bg-card p-5 text-card-foreground shadow-sm"
+    class="flex flex-col gap-4 rounded-lg bg-card p-5 text-card-foreground"
   >
     <h2
       :id="headingId"
       ref="heading"
       tabindex="-1"
-      class="text-base font-bold text-heading focus:outline-none"
+      class="text-base font-semibold text-heading focus:outline-none"
       v-text="title"
     />
     <slot />

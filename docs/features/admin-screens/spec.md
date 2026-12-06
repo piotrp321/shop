@@ -290,8 +290,11 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
     żądania.
   - 404: H1 „Nie znaleziono zamówienia” z linkiem do listy; błąd wczytania z „Spróbuj ponownie” (403 bez ponowienia).
   - Szczegóły działają przy 375 px bez przewijania strony w poziomie.
-- **Oś czasu** (`OrderTimeline`): wpisy `history` (`BackofficeOrderStatusChange`: `from`, `to`, `occurredAt`,
-  `actorType`, `staffUsername`, `note`) w kolejności z API, od najstarszego; złożenie to wpis z `from: null`. Każdy wpis
+- **Oś czasu** (`OrderTimeline`): wpisy `timeline` w kolejności z API, od najstarszego: zmiany statusu
+  (`type: status`, pola `BackofficeOrderStatusChange`: `from`, `to`, `occurredAt`, `actorType`, `staffUsername`, `note`)
+  notatki wewnętrzne (`type: note`, `timeline-note`: czas, „Kto:” i tekst z zachowanymi końcami wierszy;
+  `docs/features/admin-tools/spec.md`, N7) i przyjęcie zwrotu na stan (`type: restock`, `history-restock`: „Przyjęto na
+  stan”, czas, „Kto:”, sztuki każdej linii z `lines` i notatka); złożenie to wpis z `from: null`. Każda zmiana statusu
   (`history-row`, element `<li>`): czas w `<time datetime>` (`history-at`, data i godzina polska), zmiana
   (`history-change`: status wyjściowy, strzałka i status docelowy jako `Badge`, tekst „Opłacone → Wysłane”; przy `from:
   null` sam status docelowy), aktor (`history-actor`: `staff` to `staffUsername`, a bez loginu „Pracownik” w

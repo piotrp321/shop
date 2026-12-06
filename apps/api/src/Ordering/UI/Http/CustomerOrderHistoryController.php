@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Customer\Application\Security\AuthenticatedCustomer;
+use App\Ordering\Application\OrderAccess;
 use App\Ordering\Application\Query\CustomerOrderList;
 use App\Ordering\Application\Query\GetCustomerOrder;
 use App\Ordering\Application\Query\InvalidBackofficeOrderCursor;
@@ -93,7 +94,7 @@ final class CustomerOrderHistoryController
     public function detail(string $orderId, #[CurrentUser] AuthenticatedCustomer $customer): JsonResponse
     {
         /** @var CustomerOrderView|null $order */
-        $order = $this->handle(new GetCustomerOrder($orderId, $customer->id()));
+        $order = $this->handle(new GetCustomerOrder($orderId, OrderAccess::customer($customer->id())));
         if (null === $order) {
             throw new OrderNotFound();
         }

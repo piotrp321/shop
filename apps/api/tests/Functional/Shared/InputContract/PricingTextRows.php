@@ -43,6 +43,9 @@ final class PricingTextRows
 
         yield TextRow::phrase('GET /api/v1/admin/prices', $staff, 'indexedProduct', 'namiot', ValidatorRows::tooShort(2), 'Szukana fraza zawiera niedozwolone znaki.',
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'productId', count: 'total');
+        // A CSV file: the items are its rows and the record is the product name of a row (TextContractTest).
+        yield TextRow::phrase('GET /api/v1/admin/prices/export', $staff, 'indexedProduct', 'namiot', ValidatorRows::tooShort(2), 'Szukana fraza zawiera niedozwolone znaki.',
+            phrase: '{productName}', record: '{productName}', items: 'rows', id: 'produkt', count: null);
         yield TextRow::phrase('GET /api/v1/admin/discount-codes', $staff, 'discountCode', 'RABAT', self::PREFIX, self::PREFIX,
             phrase: '{code}', record: '{id}', items: 'items', id: 'id', count: 'total');
     }

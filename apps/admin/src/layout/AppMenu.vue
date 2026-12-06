@@ -56,7 +56,7 @@ provide(MENU_CONTEXT, {
     >
       <p
         data-testid="menu-section"
-        class="px-3 pb-1 text-xs font-bold tracking-widest text-sidebar-section uppercase"
+        class="px-3.5 pb-1 text-2xs font-bold tracking-widest text-sidebar-section uppercase"
       >
         {{ section.title }}
       </p>

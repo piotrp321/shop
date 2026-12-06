@@ -1,6 +1,6 @@
 # ADMIN-DESIGN: profesjonalny wygląd panelu, powłoka i standardy list i formularzy
 
-Panel `apps/admin` ma wygląd narzędzia marki Worf według zaakceptowanej makiety właściciela, zbudowany na Tailwind CSS 4
+Panel `apps/admin` ma wygląd narzędzia marki Worf według wzorca wyglądu wybranego przez właściciela, zbudowany na Tailwind CSS 4
 i shadcn-vue (ten sam rodzaj komponentów co sklep), spełnia WCAG 2.2 AA i ma jeden standard powłoki, listy, formularza
 i okna potwierdzenia. Opisuje fundament, powłokę, standardy oraz pulpit, „Stan systemu” i produkty na nich; ceny, stany, promocje, kody
 rabatowe i zamówienia na tych standardach opisuje `docs/features/admin-screens/spec.md`. Standardy z tej specyfikacji
@@ -28,33 +28,38 @@ tylko ukrywa elementy, uprawnienia egzekwuje API. Wszystkie liczby (ceny, sumy, 
 
 ## Wzorzec wyglądu
 
-Wzorcem jest zaakceptowana 2026-11-12 makieta właściciela (dwa ekrany: lista produktów i pulpit, 1440 px). Makieta
-nie jest w repo; ta specyfikacja opisuje ją słowami i tokenami i jest jedynym źródłem wymagań. Nie kopiujemy kodu,
-ikon ani grafik żadnego cudzego szablonu.
+Wzorcem jest wybrany 2026-12-06 przez właściciela styl płaskiego panelu z ciemnym granatowym sidebarem: białe karty
+bez cienia na chłodnym jasnoszarym tle, szary pasek tytułu strony, granatowe linki i przyciski, pomarańcz tylko w znaku
+Worf. Wzorzec nie jest w repo; ta specyfikacja opisuje go słowami i tokenami i jest jedynym źródłem wymagań. Nie
+kopiujemy kodu, stylów, ikon ani grafik żadnego cudzego szablonu: komponenty są nasze (shadcn-vue), z wartości
+z tabeli tokenów.
 
 Układ ekranu przy szerokości od 1024 px:
 
-- **Sidebar** po lewej, 260 px, ciemny (grafit), na całą wysokość. U góry znak Worf: słowo „Worf” (biały, 800,
-  ok. 27 px, ciasne odstępy liter) poprzedzone pomarańczowym rombem (kwadrat 10 px obrócony o 45°). Pod znakiem menu
-  w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 20 px, etykieta
-  15 px 600; rozwinięta grupa ma jaśniejsze tło. Podpozycje są wcięte (drugi i trzeci poziom), bieżąca jest biała
-  i pogrubiona.
-- **Topbar** biały, 70 px, z delikatnym cieniem: wyszukiwarka (zaokrąglone pole), link „Sklep” z ikoną otwarcia
-  w nowej karcie, po prawej konto pracownika (kółko z inicjałami w pomarańczowym gradiencie, nazwa użytkownika, polska
-  rola pod spodem, rozwijane menu z „Wyloguj”).
-- **Nagłówek strony** w treści: tytuł H1 (20 px, 700) po lewej, okruszki po prawej (`Pulpit › Katalog › Produkty`,
-  bieżąca pozycja bez linku).
-- **Treść** na jasnoszarym tle, odstępy 24 px; elementy w białych kartach z promieniem 8 px i delikatnym cieniem.
-  Karta listy: pasek narzędzi u góry (oddzielony przerywaną linią), tabela, stopka z zakresem i pagerem.
-- **Kafel KPI**: tytuł (16 px, 700) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
+- **Sidebar** po lewej, 244 px, ciemny granat, na całą wysokość. U góry (pas 64 px) znak Worf: słowo „Worf” (jasne,
+  700, ok. 27 px, ciasne odstępy liter) poprzedzone pomarańczowym rombem (kwadrat 10 px obrócony o 45°). Pod znakiem
+  menu w grupach z nagłówkami sekcji (wielkie litery, 12 px, 700, rozstrzelone). Pozycja: ikona Lucide 18 px, etykieta
+  14 px 500; pozycja najwyższego poziomu bieżąca albo rozwinięta grupa ma jaśniejsze granatowe tło i jasny tekst.
+  Podpozycje są wcięte (drugi i trzeci poziom), bez tła; bieżąca ma jasny tekst 500.
+- **Topbar** biały, 64 px, płaski (bez cienia): wyszukiwarka (zaokrąglone pole), link „Sklep” z ikoną otwarcia
+  w nowej karcie, po prawej konto pracownika (kółko z inicjałami, granatowe na jasnogranatowym tle, nazwa użytkownika,
+  polska rola pod spodem, rozwijane menu z „Wyloguj”).
+- **Nagłówek strony** w treści: szary pasek z promieniem 10 px, w nim tytuł H1 (16 px, 700) po lewej i okruszki po
+  prawej (`Pulpit › Katalog › Produkty`, bieżąca pozycja bez linku).
+- **Treść** na jasnoszarym tle, marginesy 16 px, odstępy między blokami 16–24 px; elementy w białych kartach
+  z promieniem 10 px, bez cienia i bez obramowania. Karta listy: pasek narzędzi u góry (oddzielony przerywaną linią),
+  tabela, stopka z zakresem i pagerem.
+- **Kafel KPI**: tytuł (16 px, 600) z ikoną linku w prawym górnym rogu (gdy kafel jest linkiem), ikona w pastelowym
   kółku 46 px, liczba (26 px, 700, cyfry tabelaryczne), opcjonalna etykieta zmiany (pastelowa: zielona wzrost,
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
-- **Tabela**: nagłówki wielkimi literami (13 px, 700) na bardzo jasnym tle, wiersze 15 px z poziomymi liniami,
-  podświetlenie wiersza pod kursorem, miniatura 42 px z promieniem 6 px, nazwa pogrubiona z drugą linią 13 px pod
-  spodem, status jako pastelowa etykieta, akcje jako kwadratowe przyciski 34 px z ikoną i ramką.
-- **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”.
-- **Przycisk główny** Worf: pomarańczowy z ciemnym tekstem, 40 px, promień 6 px, ikona i etykieta. Pozostałe
-  przyciski: niebieski (akcja interfejsu, np. „Zapisz” w oknie), obrysowany (drugorzędny), czerwony (niszczący).
+- **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
+  z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
+  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa pogrubiona z drugą linią 13 px pod spodem, status jako
+  pastelowa etykieta, akcje jako kwadratowe przyciski 34 px z ikoną i ramką.
+- **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
+- **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 40 px, promień 8 px, etykieta
+  500, ikona i etykieta. Pozostałe przyciski: ten sam granat dla akcji interfejsu (np. „Zapisz” w oknie), obrysowany
+  (drugorzędny), czerwony (niszczący).
 
 ## Biblioteka komponentów i zależności
 
@@ -79,7 +84,7 @@ Zależności interfejsu panelu (rozwiązane wersje i licencje: `docs/adr/admin-u
 | `lucide-vue-next` | runtime | ikony |
 | `vue-sonner` | runtime | komunikaty sukcesu (toast), komponent „Sonner” shadcn-vue |
 
-Krój Nunito jest w repo jako pliki WOFF2 (licencja SIL OFL 1.1, wpis w
+Krój Hanken Grotesk jest w repo jako pliki WOFF2 (licencja SIL OFL 1.1, wpis w
 `apps/admin/THIRD_PARTY_NOTICES.md`), nie jako pakiet npm. Każdy pakiet z tabeli w rozwiązanej wersji ma
 licencję MIT, ISC albo Apache-2.0 (wersje i licencje w ADR). Komponenty shadcn-vue są skopiowane do
 `apps/admin/src/components/ui/` (Button, Input, Label, Textarea, Select, Combobox, Switch, Checkbox, Dialog,
@@ -117,67 +122,67 @@ Test reguł (`tests/lint/color-rules.test.ts`) sprawdza identyfikator reguły i 
 obejścia (wielkie litery, `rgba`, `oklch`, `color-mix`, kolor nazwany, `style` statyczny), importów dawnej biblioteki
 i tego, że reguły obejmują dowolny plik `src/` (także `src/main.ts`).
 
-Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z nich. Wartości pochodzą z makiety; tam, gdzie
-makieta nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). Kontrast liczony wzorem WCAG 2.x.
+Reguły działają na każdym pliku `src/`: nie ma listy plików wyłączonych z nich. Wartości pochodzą ze wzorca wyglądu; tam, gdzie
+wzorzec nie spełnia WCAG 2.2 AA, token jest poprawiony (kolumna „Uwagi”). Kontrast liczony wzorem WCAG 2.x.
 
 | Token semantyczny | Wartość | Użycie | Kontrast | Uwagi |
 |---|---|---|---|---|
-| `background` | `#f4f5f9` | tło aplikacji i stopki | — | |
+| `background` | `#f1f1f5` | tło aplikacji i stopki | — | |
 | `card` | `#ffffff` | karty, topbar, okna | — | |
+| `page-title` | `#e9e9ef` | pasek tytułu strony (H1 i okruszki) | — | |
 | `table-head` | `#f9fafc` | tło nagłówka tabeli | — | |
 | `separator` | `#eceef2` | linie wierszy i kart (dekoracja) | — | |
-| `foreground` | `#3e4255` | tekst | 9,1:1 na tle | |
-| `heading` | `#3a3d4f` | tytuły, liczby KPI, nagłówki tabel | 10,7:1 na bieli | |
-| `muted-foreground` | `#636a78` | tekst drugorzędny, podpowiedzi, placeholder, okruszki | 5,0:1 na tle, 5,4:1 na bieli | makieta `#6b7280` ma 4,44:1 na tle, a `#8a93a5` w okruszkach 2,84:1 |
-| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli | makieta `#dfe2e8` ma 1,3:1 (WCAG 1.4.11) |
-| `interface` | `#2563c9` | linki, zaznaczenie, aktywna strona pagera, przycisk akcji interfejsu, fokus | 5,7:1 na bieli | |
-| `interface-hover` | `#1d4f9f` | stan najechania | 7,9:1 na bieli | |
-| `interface-soft` | `#e3edfb` | tła pastelowe niebieskie | `interface` na nim 4,8:1 | |
-| `interface-foreground` | `#ffffff` | tekst przycisku akcji interfejsu | 5,7:1 na `interface`, 7,9:1 na `interface-hover` | |
-| `primary` | `#f68c36` | przycisk główny Worf, romb znaku | tekst `#1d1f24` na nim 6,9:1 | |
-| `primary-hover` | `#e97f2a` | | tekst 5,9:1 | |
-| `primary-foreground` | `#1d1f24` | tekst przycisku głównego | | |
+| `foreground` | `#4c4c5c` | tekst | 7,5:1 na tle, 8,4:1 na bieli | |
+| `heading` | `#313a46` | tytuły, liczby KPI | 11,5:1 na bieli, 9,5:1 na `page-title` | |
+| `muted-foreground` | `#5f6674` | tekst drugorzędny, podpowiedzi, placeholder, okruszki | 5,1:1 na tle, 5,8:1 na bieli, 4,8:1 na `page-title` | wzorzec ma jaśniejszy szary, poniżej 4,5:1 na pasku tytułu |
+| `input-border` | `#878e9f` | obramowanie pól, list wyboru i pól zaznaczenia | 3,3:1 na bieli | jasne obramowanie wzorca ma ok. 1,3:1 (WCAG 1.4.11) |
+| `interface` | `#4557a3` | linki, zaznaczenie, aktywna strona pagera, przyciski główne i akcji interfejsu, fokus | 6,7:1 na bieli, 5,5:1 na `page-title` | |
+| `interface-hover` | `#34417a` | stan najechania | 9,6:1 na bieli | |
+| `interface-soft` | `#e8eaf5` | tła pastelowe granatowe | `interface` na nim 5,6:1 | |
+| `interface-foreground` | `#ffffff` | tekst przycisków głównych i akcji interfejsu | 6,7:1 na `interface`, 9,6:1 na `interface-hover` | |
+| `primary`, `primary-hover`, `primary-foreground` | = `interface`, `interface-hover`, `interface-foreground` | przycisk główny | jak wyżej | |
+| `brand` | `#f68c36` | romb znaku Worf, fokus w sidebarze | 5,7:1 na `sidebar`, 5,0:1 na `sidebar-accent` | tylko grafika, nie tekst na jasnym tle |
 | `destructive` | `#c0283d` | przycisk niszczący, tekst niskiego stanu i błędów | 5,8:1 na bieli | |
 | `destructive-foreground` | `#ffffff` | tekst przycisku niszczącego | 5,8:1 na `destructive` | |
-| `sidebar` | `#1f2029` | tło sidebaru | — | |
-| `sidebar-accent` | `#272935` | tło rozwiniętej grupy | — | |
-| `sidebar-foreground` | `#a3abbd` | pozycje menu | 7,0:1 | |
-| `sidebar-section` | `#8a93a5` | nagłówki sekcji menu | 5,2:1 | |
-| `sidebar-active` | `#ffffff` | bieżąca pozycja, najechanie | 16,2:1 | |
+| `sidebar` | `#1b2e4a` | tło sidebaru | — | |
+| `sidebar-accent` | `#243754` | tło bieżącej pozycji i rozwiniętej grupy | — | |
+| `sidebar-foreground` | `#94a3b8` | pozycje menu | 5,3:1 na `sidebar`, 4,7:1 na `sidebar-accent` | szarość pozycji wzorca ma 4,47:1 |
+| `sidebar-section` | `#94a3b8` | nagłówki sekcji menu | 5,3:1 | |
+| `sidebar-active` | `#ced6df` | bieżąca pozycja, najechanie, słowo znaku | 9,3:1 na `sidebar`, 8,2:1 na `sidebar-accent` | |
 | `status-success` | `#0f7a55` na `#dcf5ee` | „Opublikowany”, „Dostępny”, „Wysłane”, „Aktywna” | 4,7:1 | |
 | `status-warning` | `#8f5a0a` na `#fdf1dc` | „Szkic”, „Ostatnie sztuki”, „Czeka na płatność”, „Zaplanowana” | 5,2:1 | |
 | `status-danger` | `#b4233a` na `#fde4e7` | „Niedostępny”, „Anulowane”, „Po terminie”, błędy | 5,4:1 | |
-| `status-info` | `#1d4f9f` na `#e3edfb` | „Opłacone”, „Dostarczone” | 6,7:1 | |
-| `status-neutral` | `#3e4255` na `#eef0f4` | „Zakończona”, „Wyłączony”, „Zwrócone” | ≥ 8:1 | |
-| `focus-ring` | 2 px `interface`, odsunięcie 2 px | fokus na jasnym tle | 5,7:1 | makieta nie pokazuje fokusu |
-| `focus-ring-dark` | 2 px `primary` | fokus w sidebarze | 6,7:1 na `sidebar` | `interface` na `sidebar` ma 2,9:1 |
-| `kpi-*` | pary pastelowe: niebieska `#2563c9`/`#e3edfb`, fioletowa `#6d4fd8`/`#ece9fd`, zielona `#11875f`/`#dcf5ee`, turkusowa `#1f86b3`/`#e0f3fa`, bursztynowa `#b7791f`/`#fdf1dc` | ikony kafli KPI i kropki stopki | ≥ 3:1 | ikony ozdobne (`aria-hidden`), znaczenie niesie tekst |
+| `status-info` | `#34417a` na `#e8eaf5` | „Opłacone”, „Dostarczone” | 8,0:1 | |
+| `status-neutral` | `#4c4c5c` na `#eef0f4` | „Zakończona”, „Wyłączony”, „Zwrócone” | 7,4:1 | |
+| `focus-ring` | 2 px `interface`, odsunięcie 2 px | fokus na jasnym tle | 6,7:1 na bieli, 5,5:1 na `page-title` | wzorzec nie pokazuje fokusu |
+| `focus-ring-dark` | 2 px `brand` | fokus w sidebarze | 5,7:1 na `sidebar` | `interface` na `sidebar` ma 2,1:1 |
+| `kpi-*` | pary pastelowe: granatowa `#4557a3`/`#e8eaf5`, fioletowa `#6d4fd8`/`#ece9fd`, zielona `#11875f`/`#dcf5ee`, turkusowa `#1f86b3`/`#e0f3fa`, bursztynowa `#b7791f`/`#fdf1dc` | ikony kafli KPI i kropki stopki | ≥ 3:1 | ikony ozdobne (`aria-hidden`), znaczenie niesie tekst |
 
 Komponenty shadcn-vue używają własnych nazw zmiennych; `tokens.css` mapuje je na tokeny semantyczne z tabeli:
 `--background`, `--foreground`, `--card`, `--card-foreground` i `--popover`, `--popover-foreground` (= `card`,
 `foreground`), `--primary`, `--primary-foreground`, `--secondary` (= `background`) i `--secondary-foreground`
 (= `foreground`), `--muted` (= `table-head`), `--muted-foreground`, `--accent` (= `interface-soft`),
-`--accent-foreground` (= `interface-hover`), `--destructive`, `--destructive-foreground`, `--border` (= `separator`),
+`--accent-foreground` (= `interface-hover`), `--sidebar-primary` (= `brand`), `--destructive`, `--destructive-foreground`, `--border` (= `separator`),
 `--input` (= `input-border`), `--ring` (= `interface`), `--sidebar-*` (= tokeny sidebaru) oraz `--overlay` (czerń
 o przezroczystości 50% dla tła okien, zamiast `bg-black/50`, którego po `--color-*: initial` nie ma). Kopiowane
 komponenty używają wyłącznie tych nazw; klasy palety Tailwinda w ich kodzie są zastąpione tokenami.
 
-Kształt i odstępy: promień 6 px kontrolek, 8 px kart, 4 px etykiet statusu; cień kart `0 1px 3px` w 6% czerni;
-siatka 4 px. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
+Kształt i odstępy: promień 8 px kontrolek, 10 px kart, okien i paska tytułu, 4 px etykiet statusu; karty i topbar
+bez cienia (cień mają tylko elementy wyskakujące: menu, listy, okna); siatka 4 px. Fokus widoczny na każdym elemencie interaktywnym (`:focus-visible`), także w tabelach, menu i oknach.
 Wyjątek: H1 z `tabindex="-1"` w `<main>`, na który powłoka i formularze przenoszą fokus programowo, nie pokazuje
 pierścienia (to cel skryptu, nie element kolejności Tab).
 
-Typografia: Nunito z plików WOFF2 w `apps/admin/src/assets/fonts/` (podzbiory `latin` i `latin-ext`, wagi 400–800,
-`font-display: swap`), stos zapasowy `system-ui, sans-serif`; krój i kolor tekstu `foreground` `body` ustawia warstwa
-`base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem). Źródło plików: Google Fonts CSS API
-(`https://fonts.googleapis.com/css2?family=Nunito:wght@400..800`, pliki `fonts.gstatic.com` dla podzbiorów `latin`
-i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v32`), licencję i sumy
-SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 15 px, drugie linie
-i podpowiedzi 13 px, H1 20 px 700, tytuł karty 16 px 700. Liczby w tabelach i kaflach mają `tabular-nums`, a w kolumnach
-tabel są wyrównane do prawej. Nunito z Google Fonts nie ma cechy `tnum`, ale każda cyfra 0–9 ma tę samą szerokość
-(600 jednostek przy wagach 400–800, więc „111” i „888” są równej szerokości), dlatego kolumny liczbowe używają Nunito
-z `tabular-nums`, bez stosu systemowego. Polskie znaki (ą, ę, ł, ś, ź, ż, ć, ń) są w podzbiorze `latin-ext`, „ó”
-w `latin`.
+Typografia: Hanken Grotesk z plików WOFF2 w `apps/admin/src/assets/fonts/` (podzbiory `latin` i `latin-ext`, wagi
+400–700, `font-display: swap`), stos zapasowy `system-ui, sans-serif`; krój i kolor tekstu `foreground` `body` ustawia
+warstwa `base` w `tokens.css` (reguła poza warstwami wygrywałaby z Tailwindem). Źródło plików: Google Fonts CSS API
+(`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700`, pliki `fonts.gstatic.com` dla podzbiorów
+`latin` i `latin-ext`); `THIRD_PARTY_NOTICES.md` zapisuje adres, wersję kroju z adresu pliku (`v12`), licencję i sumy
+SHA-256 plików (sprawdza je `tests/fonts.test.ts`). Korzeń 16 px; tekst interfejsu 14 px, drugie linie i podpowiedzi
+13 px, nagłówki tabel i sekcji menu 12 px, H1 16 px 700, tytuł karty 16 px 600. Liczby w tabelach i kaflach mają
+`tabular-nums`, a w kolumnach tabel są wyrównane do prawej. Hanken Grotesk z Google Fonts nie ma cechy `tnum`, ale
+każda cyfra 0–9 ma tę samą szerokość (560 jednostek, więc „111” i „888” są równej szerokości), dlatego kolumny
+liczbowe używają tego kroju z `tabular-nums`, bez stosu systemowego. Polskie znaki (ą, ę, ł, ś, ź, ż, ć, ń) są
+w podzbiorze `latin-ext`, „ó” w `latin`.
 
 Test Vitest `tests/tokens.test.ts` czyta `tokens.css` i sprawdza kontrast każdej pary z tabeli (tekst ≥ 4,5:1,
 elementy interfejsu i fokus ≥ 3:1), więc zmiana tokenu, która psuje kontrast, nie przejdzie `make test`.
@@ -688,7 +693,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
   Zrzuty (każdy ekran przy 1280, 768 i 375 px) trafiają do katalogu wyników weryfikacji poza repo, a raport
   wskazuje ich ścieżkę.
 - **Odbiór przez właściciela** przed merge'em końcowego PR epiku, na stosie z gałęzi epiku:
-  - przegląd zrzutów z weryfikacji (wygląd po migracji względem makiety);
+  - przegląd zrzutów z weryfikacji (wygląd po migracji względem wzorca);
   - ręczne przejście klawiaturą: logowanie, menu i szuflada, pulpit i „Stan systemu”, lista produktów z filtrem
     i paginacją, edycja produktu z zapisem, publikacją, usunięciem wariantu i opuszczeniem bez zapisu, przejście
     z menu na każdy ekran panelu;
@@ -706,8 +711,8 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
    `style="color: red"` i dla bloku `<style>` w dowolnym pliku `.vue` i dla koloru w dowolnym pliku `src/` (także `src/main.ts`); nie zgłasza go
    dla klas z tokenów (`bg-card`, `text-muted-foreground`). Test reguł sprawdza identyfikator reguły i liczbę błędów
    w każdym przypadku oraz to, że `eslint.config.js` nie ma listy plików wyłączonych z reguł.
-4. Nunito ładuje się z plików panelu (`tests/fonts.test.ts`: `@font-face` bez adresów zewnętrznych i z deklaracją
-   `font-display: swap`; test E2E w `admin-design.spec.ts`: `body` i H1 mają krój Nunito, a plik jest załadowany),
+4. Hanken Grotesk ładuje się z plików panelu (`tests/fonts.test.ts`: `@font-face` bez adresów zewnętrznych i z deklaracją
+   `font-display: swap`; test E2E w `admin-design.spec.ts`: `body` i H1 mają krój Hanken Grotesk, a plik jest załadowany),
    a `apps/admin/THIRD_PARTY_NOTICES.md` ma wpis licencji OFL z adresem źródła, wersją i SHA-256 plików.
 5. Test E2E `e2e/tests/admin-design.spec.ts` uruchamia axe z regułami `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`,
    `wcag22aa` przy 1280 i 768 px na ekranach: `/` (także z komunikatem braku dostępu), `/system`, `/products`,
@@ -798,7 +803,7 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
   z przejściem samą klawiaturą i sprawdzeniem reflow przy 320 px, nie tylko pod kątem użyteczności i dostępności
   (sekcja „Weryfikacja UX i odbiór”).
 - `apps/admin/docker/security-headers.conf` (komentarz o `style-src`), `apps/admin/THIRD_PARTY_NOTICES.md` (licencja
-  Nunito).
+  kroju).
 - Testy E2E panelu: `e2e/support/staff-login.ts` czeka na nagłówek „Pulpit”; pomocnicze i testy nawigujące przez menu
   (`catalog-admin.ts`, `panel-orders.ts`, `price-change.ts`, `promotions.ts`, `discount-codes.ts`,
   `stock-receipt.spec.ts`) używają pozycji nowego menu (m.in. przez `e2e/support/panel-menu.ts`).
@@ -806,13 +811,15 @@ których specyfikacja (`docs/features/admin-screens/spec.md`) ma ich tabelę wer
 ## Decyzje
 
 Podjęte przez właściciela 2026-11-12: dwa epiki (ten bez API, potem ADMIN-FEATURES); panel używa Tailwind
-CSS 4 i shadcn-vue (Reka UI, Lucide); wygląd według makiety (ciemny sidebar z grupami i zagnieżdżonym
-menu, biały topbar, okruszki, pastelowe kafle KPI z kropką w stopce, białe karty z cieniem, niebieski kolor
-interfejsu, pomarańczowy przycisk główny Worf z ciemnym tekstem), WCAG 2.2 AA. Szczegółowe decyzje:
+CSS 4 i shadcn-vue (Reka UI, Lucide); ciemny sidebar z grupami i zagnieżdżonym menu, biały topbar, okruszki,
+pastelowe kafle KPI z kropką w stopce, WCAG 2.2 AA. Wzorzec wyglądu wybrany 2026-12-06 (sekcja „Wzorzec wyglądu”):
+płaskie białe karty bez cienia, granatowy sidebar, szary pasek tytułu strony, granatowe linki i przyciski główne
+z białym tekstem, pomarańcz tylko w znaku Worf. Szczegółowe decyzje:
 
 - D1. Lista zależności z sekcji „Biblioteka komponentów” oraz ADR.
-- D2. Krój Nunito z plików w repo (z makiety) zamiast Outfit sklepu albo kroju systemowego.
-- D3. Migracja nie usuwa żadnej istniejącej funkcji (sekcja „Zachowane funkcje”). Elementy makiety bez danych albo
+- D2. Krój Hanken Grotesk (ze wzorca wyglądu, decyzja 2026-12-06) z plików w repo zamiast Outfit sklepu albo kroju
+  systemowego.
+- D3. Migracja nie usuwa żadnej istniejącej funkcji (sekcja „Zachowane funkcje”). Elementy wzorca bez danych albo
   funkcji w API nie są pokazywane w tym epiku: powiadomienia, liczniki w menu,
   KPI i wykres sprzedaży, „Najczęściej kupowane”, kolumny SKU, Stan, Cena i Zamówienia na liście produktów,
   przełącznik siatka/lista, filtr zakresu cen, menu „Nowy”, pełny ekran, ustawienia, szybkie akcje, pozycje Klienci,

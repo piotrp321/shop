@@ -25,3 +25,16 @@ test("a demo customer logs in and out of the store", async ({ page }) => {
   await page.getByRole("link", { name: "Zaloguj się" }).click();
   await expect(page.locator("#username")).toBeVisible();
 });
+
+test("a demo customer opens the account console, where the account can be deleted", async ({ page }) => {
+  await page.goto(`/auth/login?returnTo=${encodeURIComponent("/konto/zamowienia")}`);
+  await page.locator("#username").fill(customers.jan.email);
+  await page.locator("#password").fill(customers.jan.password);
+  await page.locator("#kc-login").click();
+
+  // The link of the store account leads, through /auth/account, to the account console of the realm shop. It is not
+  // clicked further: the demo account stays.
+  await page.getByRole("link", { name: "Dane konta i usunięcie konta" }).click();
+  await expect(page).toHaveURL(/\/realms\/shop\/account/);
+  await expect(page.getByRole("button", { name: /Delete account|Usuń konto/i })).toBeVisible();
+});

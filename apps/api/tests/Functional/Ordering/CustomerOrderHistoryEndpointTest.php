@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Ordering\Application\PersonalDataRetention;
 use App\Ordering\Application\Query\BackofficeOrderCursor;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -13,13 +14,15 @@ use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 
 /**
- * GET /api/v1/me/orders and GET /api/v1/me/orders/{orderId} on PostgreSQL (shop_test, rolled back after each test; the
- * orders of the test are the only ones in its transaction).
+ * GET /api/v1/me/orders and GET /api/v1/me/orders/{orderId} of the customer, and GET /api/v1/orders/{orderId} of a guest
+ * with the access token of the order (the page of the order status), on PostgreSQL (shop_test, rolled back after each
+ * test; the orders of the test are the only ones in its transaction).
  */
 final class CustomerOrderHistoryEndpointTest extends WebTestCase
 {
     private const string PATH = '/api/v1/me/orders';
     private const string OTHER_CUSTOMER = 'another-customer';
+    private const string GUEST_PATH = '/api/v1/orders';
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -241,6 +244,71 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
         }
     }
 
+    public function testAGuestReadsTheOrderWithItsAccessTokenAsTheCustomerReadsTheirs(): void
+    {
+        $orderId = BackofficeOrderFixture::order($this->connection, 'shipped', new \DateTimeImmutable('-2 days')->format('Y-m-d H:i:sP'), 'R-100001');
+        $this->connection->executeStatement("UPDATE ordering_order SET tracking_number = 'PL123' WHERE id = ?", [$orderId]);
+
+        $order = $this->get(self::GUEST_PATH.'/'.$orderId, null, $this->accessToken($orderId));
+
+        self::assertResponseStatusCodeSame(200);
+        $this->assertPrivateAndNotStored();
+        self::assertMatchesSchema('CustomerOrder', $order);
+        self::assertSame([$orderId, 'R-100001', 'shipped'], [$order['orderId'], $order['number'], $order['status']]);
+        self::assertIsArray($order['shipment']);
+        self::assertSame('PL123', $order['shipment']['trackingNumber']);
+        foreach (['placedAt', 'paidAt', 'shippedAt'] as $moment) {
+            self::assertUtc($order[$moment], $moment);
+        }
+        foreach (['accessToken', 'email', 'fullName', 'phone', 'history'] as $hidden) {
+            self::assertArrayNotHasKey($hidden, $order);
+        }
+    }
+
+    public function testWithoutTheAccessTokenOfTheOrderEveryCaseIsTheSame404(): void
+    {
+        $guest = BackofficeOrderFixture::order($this->connection, 'paid', new \DateTimeImmutable('-1 day')->format('Y-m-d H:i:sP'), 'R-100001');
+        $otherGuest = BackofficeOrderFixture::order($this->connection, 'paid', new \DateTimeImmutable('-1 day')->format('Y-m-d H:i:sP'), 'R-100002');
+        $customers = $this->order('paid', '-1 day', 'R-100003');
+        $token = $this->accessToken($guest);
+
+        $bodies = [];
+        foreach ([
+            [$guest, null, null],
+            [$guest, '', null],
+            [$guest, 'wrong', null],
+            [$guest, strtolower($token) === $token ? strtoupper($token) : strtolower($token), null],
+            [$guest, $this->accessToken($otherGuest), null],
+            [$guest, null, TestTokenFactory::customer()],
+            [$customers, $token, null],
+            [$customers, null, TestTokenFactory::customer()],
+            ['0192f0c4-7c1a-7c4e-9a6e-0000000000ff', $token, null],
+            ['not-a-uuid', $token, null],
+            ['%00', $token, null],
+        ] as [$id, $accessToken, $bearer]) {
+            $problem = $this->get(self::GUEST_PATH.'/'.$id, $bearer, $accessToken);
+            $this->assertProblem(404, $problem);
+            self::assertStringNotContainsString('R-10000', (string) $this->client->getResponse()->getContent());
+            $bodies[] = $problem;
+        }
+
+        self::assertCount(1, array_unique(array_map(static fn (array $problem): string => json_encode($problem, \JSON_THROW_ON_ERROR), $bodies)), 'one text for every case');
+    }
+
+    public function testTheLinkOfAGuestStillShowsTheOrderAfterItsPersonalDataWereRemoved(): void
+    {
+        $orderId = BackofficeOrderFixture::order($this->connection, 'delivered', new \DateTimeImmutable('-40 days')->format('Y-m-d H:i:sP'), 'R-100001');
+        $retention = self::getContainer()->get(PersonalDataRetention::class);
+        self::assertInstanceOf(PersonalDataRetention::class, $retention);
+        self::assertSame(1, $retention->anonymizeExpired(10));
+
+        $order = $this->get(self::GUEST_PATH.'/'.$orderId, null, $this->accessToken($orderId));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame('delivered', $order['status']);
+        self::assertSame(['street' => '', 'postalCode' => '', 'city' => '', 'country' => 'PL'], $order['shippingAddress']);
+    }
+
     /**
      * @param array<mixed> $items
      *
@@ -268,14 +336,26 @@ final class CustomerOrderHistoryEndpointTest extends WebTestCase
     /**
      * @return array<mixed>
      */
-    private function get(string $path, ?string $token): array
+    private function get(string $path, ?string $token, ?string $accessToken = null): array
     {
-        $this->client->request('GET', $path, server: null === $token ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$token]);
+        $server = null === $token ? [] : ['HTTP_AUTHORIZATION' => 'Bearer '.$token];
+        if (null !== $accessToken) {
+            $server['HTTP_ORDER_ACCESS_TOKEN'] = $accessToken;
+        }
+        $this->client->request('GET', $path, server: $server);
         $content = (string) $this->client->getResponse()->getContent();
         $decoded = '' === $content ? [] : json_decode($content, true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($decoded);
 
         return $decoded;
+    }
+
+    private function accessToken(string $orderId): string
+    {
+        $token = $this->connection->fetchOne('SELECT access_token FROM ordering_order WHERE id = ?', [$orderId]);
+        self::assertIsString($token);
+
+        return $token;
     }
 
     /**

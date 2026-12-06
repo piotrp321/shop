@@ -46,6 +46,12 @@ final class PricingCases
         yield ValidatorRows::ofAnotherKind(self::PRICES, $staff, InputContractFixtures::NONE, 'sort', 'sort=updatedAt', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
         yield ValidatorRows::ofAnotherKind(self::PRICES, $staff, 'product', 'productId', 'productId={productId}', 'Identyfikator produktu musi być poprawnym UUID.');
 
+        $export = 'GET /api/v1/admin/prices/export';
+        yield from ValidatorRows::category($export, $staff);
+        yield from ValidatorRows::phrase($export, $staff);
+        yield InputCase::query($export, $staff, 'product', 'q', 'q=ab%00', 'q=namiot', 'q=ab%00', [['q', 'Szukana fraza zawiera niedozwolone znaki.']]);
+        yield ValidatorRows::ofAnotherKind($export, $staff, InputContractFixtures::NONE, 'sort', 'sort=updatedAt', 'Sortowanie może mieć tylko wartość name, -name, -updatedAt albo updatedAt.');
+
         $now = new \DateTimeImmutable();
         $cursor = PriceHistoryCursor::after(new PriceHistoryItem(Uuid::v7()->toRfc4122(), $now, 'PLN', 1230, 1000, 230, 2300, 'standard', 'panel', null))->encode();
         yield from ValidatorRows::perPage(self::HISTORY, $staff, 'variant', 100);

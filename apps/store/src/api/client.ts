@@ -259,9 +259,9 @@ export type CustomerOrderStatus = components["schemas"]["CustomerOrderStatus"];
 /** Why a call to the store's order history endpoints did not give data: `unauthorized` is a session that is over. */
 export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthorized" | "not_found" | "failed" };
 
-async function callAccount<T>(path: string): Promise<AccountResult<T>> {
+async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
   try {
-    const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store" });
+    const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
     switch (response.status) {
       case 200:
         return { status: "ok", data: (await response.json()) as T };
@@ -287,6 +287,13 @@ export const loadCustomerOrders = (after?: string) =>
 
 /** For the browser: one order of the customer from the store's `/api/account/orders/<id>`. Never rejects. */
 export const loadCustomerOrder = (orderId: string) => callAccount<CustomerOrder>(`/api/account/orders/${encodeURIComponent(orderId)}`);
+
+/**
+ * For the browser: an order of a guest from the store's `/api/orders/<id>`, by the access token of the link of its
+ * status page (sent in a header, never in the address). The BFF never answers 401. Never rejects.
+ */
+export const loadGuestOrder = (orderId: string, accessToken: string) =>
+  callAccount<CustomerOrder>(`/api/orders/${encodeURIComponent(orderId)}`, { "Order-Access-Token": accessToken });
 
 /** The checkout form as the browser sends it to `/api/checkout`; a signed-in customer has no `email` (the account's). */
 export type PlaceOrderInput = {

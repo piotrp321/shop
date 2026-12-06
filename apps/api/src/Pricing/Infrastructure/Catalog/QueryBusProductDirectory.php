@@ -68,7 +68,7 @@ final class QueryBusProductDirectory implements ProductDirectory
         $variants = [];
         foreach ($this->variantLists($productIds) as $list) {
             $variants[$list->productId] = array_map(
-                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label),
+                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
                 $list->variants,
             );
         }
@@ -83,7 +83,7 @@ final class QueryBusProductDirectory implements ProductDirectory
         return null === $list ? null : new DescribedProduct(
             new DirectoryProduct($productId, $list->productName, TaxClass::fromString($list->taxClass)),
             array_map(
-                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label),
+                static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
                 $list->variants,
             ),
         );

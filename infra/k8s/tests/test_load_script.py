@@ -634,8 +634,8 @@ class LoadScript(unittest.TestCase):
         self.assertIn("catalog_product_variant", updates[0])
         chosen = [key for key in CHUNK_KEYS if key in updates[0]]
         self.assertEqual(3, len(chosen), updates[0])
-        # Every k6 run gets the keys of the raised chunks.
-        self.assertEqual(3, len(self.k6_calls()))
+        # Every k6 run (the pool, the warm-up, the ramp, the steady run) gets the keys of the raised chunks.
+        self.assertEqual(4, len(self.k6_calls()))
         for call in self.k6_calls():
             given = re.search(r"-e DISCOVER_CHUNKS=(\S+)", call)
             self.assertIsNotNone(given, call)
@@ -727,6 +727,15 @@ class LoadScript(unittest.TestCase):
         for call in self.k6_calls():
             self.assertIn("-e DISCOVER_CHUNKS=" + ",".join(given), call)
 
+    def test_the_same_seed_raises_the_same_chunks(self):
+        chosen = []
+        for _ in range(2):
+            self.log.write_text("")
+            result = self.run_data(LOAD_SEED="5")
+            self.assertEqual(0, result.returncode, result.stderr)
+            chosen.append(sorted(key for key in CHUNK_KEYS if key in self.update_calls()[0]))
+        self.assertEqual(chosen[0], chosen[1])
+
     def test_the_count_of_chunks_is_an_option(self):
         for count, raised in (("2", 2), ("9", 5), ("0", 1)):
             with self.subTest(count=count):
@@ -737,7 +746,8 @@ class LoadScript(unittest.TestCase):
 
     def test_wrong_options_of_the_data_end_with_2_before_any_docker_call(self):
         for name, value in (("DISCOVER_CHUNKS", "abc def"), ("DISCOVER_CHUNKS", "abc'),('x"), ("DISCOVER_CHUNKS", "a;b"),
-                            ("DISCOVER_CHUNK_COUNT", "three"), ("DISCOVER_PRODUCTS", "-1"), ("DISCOVER_PAGE_PRODUCTS", "-1"), ("LOAD_DATA_TIMEOUT", "1h"),
+                            ("DISCOVER_CHUNK_COUNT", "three"), ("DISCOVER_PRODUCTS", "-1"), ("LOAD_DATA_TIMEOUT", "1h"),
+                            ("LOAD_SEED", "x"), ("POOL_PRODUCTS", "1e6"), ("ZIPF_S", "1 -e X=1"), ("ZIPF_S", "0"), ("BOT_SHARE", "0,3"), ("BOT_SHARE", "1.5"), ("TRAFFIC", "zipf"),
                             ("LOAD_DATA_POLL", "x"), ("LOAD_DATA_ANCHOR", "2026-11-18,x"), ("LOAD_DATA_ANCHOR", "2026 11"),
                             # Only what the schema of the chart takes (demoData.anchor): a date or a UTC moment.
                             ("LOAD_DATA_ANCHOR", "2026-11-01T00:00:00+01:00"), ("LOAD_DATA_ANCHOR", "2026-11-1")):
@@ -769,16 +779,21 @@ class LoadScript(unittest.TestCase):
 
     def test_a_k6_that_docker_did_not_start_says_so_and_not_that_the_shop_does_not_answer(self):
         """Exit 125 is the exit of `docker run` itself (a mount, an image), not of k6; the other codes keep their meaning."""
-        cases = (("warmup.js", 2, "the warm-up"), ("saturate.js", 1, "the ramp"), ("steady.js", 1, "the steady run"))
+        cases = (("pool.js", 2, "the pool of the pages could not be read"), ("warmup.js", 2, "the warm-up failed"), ("saturate.js", 1, "the ramp failed"),
+                 ("steady.js", 1, "the steady run failed"))
         for script, code, name in cases:
             with self.subTest(script=script):
                 self.log.write_text("")
-                result = self.run_data("seed", STUB_K6_FAIL=f"{script}:125")
+                result = self.run_data("seed", STUB_K6_FAIL=f"/load/{script}:125")
                 self.assertEqual(code, result.returncode, result.stderr)
-                self.assertIn(f"{name} failed: Docker did not start k6 (docker run exit 125; above)", result.stderr)
+                self.assertIn(f"{name}: Docker did not start k6 (docker run exit 125; above)", result.stderr)
                 self.assertNotIn("shop does not answer", result.stderr)
 
     def test_a_k6_that_fails_with_another_code_keeps_its_messages(self):
+        result = self.run_data("seed", STUB_K6_FAIL="/load/pool.js:1")
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertIn("the pool of the pages could not be read (k6 exit 1; above)", result.stderr)
+        self.assertEqual([], [call for call in self.k6_calls() if "warmup.js" in call])
         result = self.run_data("seed", STUB_K6_FAIL="warmup.js:1")
         self.assertEqual(2, result.returncode, result.stderr)
         self.assertIn("the warm-up failed (k6 exit 1; above): the shop does not answer as the scripts expect", result.stderr)
@@ -803,7 +818,7 @@ class LoadScript(unittest.TestCase):
             with self.subTest(env=env):
                 self.log.write_text("")
                 result = self.run_load(LOAD_OUT=str(self.out), LOAD_BUILD="0", LOAD_COOLDOWN="0", STUB_READY="1", STUB_UPDATE_OUT="UPDATE 7",
-                                       STUB_K6_OUT=str(self.out), DISCOVER_PRODUCTS="10", DISCOVER_PAGE_PRODUCTS="20", **env)
+                                       STUB_K6_OUT=str(self.out), DISCOVER_PRODUCTS="10", POOL_PRODUCTS="20", LOAD_SEED="7", **env)
                 self.assertEqual(0, result.returncode, result.stderr)
                 update = self.update_calls()
                 self.assertEqual(1, len(update))
@@ -811,10 +826,17 @@ class LoadScript(unittest.TestCase):
                 self.assertNotIn("catalog_product_variant", update[0])
                 for word in ("create job", "create -f -", "curlimages/curl", "demoData."):
                     self.assertEqual([], [call for call in self.calls() if word in call], word)
-                for call in self.k6_calls():
+                calls = self.k6_calls()
+                for call in calls:
                     self.assertIn("-e DISCOVER_PRODUCTS=10", call)
-                    self.assertIn("-e DISCOVER_PAGE_PRODUCTS=20", call)
+                    self.assertIn("-e POOL_PRODUCTS=20", call)
+                    self.assertIn("-e LOAD_SEED=7", call)
                     self.assertNotIn("DISCOVER_CHUNKS", call)
+                # The pool is read once, first, and every script after it loads it: the warm-up warms what the measurement asks for.
+                self.assertEqual(["pool.js", "warmup.js", "saturate.js", "steady.js"], [re.search(r"/load/(\S+\.js)", call).group(1) for call in calls])
+                self.assertNotIn("POOL_FILE", calls[0])
+                for call in calls[1:]:
+                    self.assertIn("-e POOL_FILE=/out/pool.json", call)
                 self.assertIn("LOAD_DATA: seed", (self.out / "environment.txt").read_text())
                 self.assertIn("stub sizes of postgres", (self.out / "sizes.txt").read_text())
 

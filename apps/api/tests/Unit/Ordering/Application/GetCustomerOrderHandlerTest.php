@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Ordering\Application;
 
+use App\Ordering\Application\OrderAccess;
 use App\Ordering\Application\Query\GetCustomerOrder;
 use App\Ordering\Application\Query\GetCustomerOrderHandler;
 use App\Ordering\Application\View\CustomerOrderView;
@@ -18,9 +19,9 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * GetCustomerOrder, the detail of an order for its customer: the order as stored without a lock, nothing of the
- * history, the notes, the staff and the refund; one answer (null) for an unknown order, an order of another customer
- * or of a guest and an id that is no UUID.
+ * GetCustomerOrder, the detail of an order for its buyer (the customer by the `sub`, a guest by the access token of the
+ * order): the order as stored without a lock, nothing of the history, the notes, the staff and the refund; one answer
+ * (null) for an unknown order, an order of another customer, a guest order without its token and an id that is no UUID.
  */
 final class GetCustomerOrderHandlerTest extends TestCase
 {
@@ -121,6 +122,24 @@ final class GetCustomerOrderHandlerTest extends TestCase
         self::assertNull($this->get(OrderExamples::ORDER, ''));
     }
 
+    public function testAGuestReadsTheOrderWithItsAccessTokenOnly(): void
+    {
+        $this->orders = new VersionedOrders();
+        $this->orders->add(OrderExamples::placed());
+
+        $view = $this->read(OrderExamples::ORDER, OrderAccess::guest(OrderExamples::TOKEN));
+
+        self::assertInstanceOf(CustomerOrderView::class, $view);
+        self::assertSame('R-100001', $view->number);
+        self::assertNull($this->read(OrderExamples::ORDER, OrderAccess::guest(strrev(OrderExamples::TOKEN))));
+        self::assertNull($this->read(OrderExamples::ORDER, OrderAccess::guest('')));
+    }
+
+    public function testAnOrderOfACustomerIsUnknownToEveryAccessToken(): void
+    {
+        self::assertNull($this->read(OrderExamples::ORDER, OrderAccess::guest(OrderExamples::TOKEN)));
+    }
+
     public function testAnUnknownOrderAndAnIdThatIsNoUuidAreUnknown(): void
     {
         self::assertNull($this->get('0192f0c4-7c1a-7c4e-9a6e-0000000000ff', OrderExamples::CUSTOMER));
@@ -135,6 +154,11 @@ final class GetCustomerOrderHandlerTest extends TestCase
 
     private function get(string $orderId, string $customerId): ?CustomerOrderView
     {
-        return new GetCustomerOrderHandler($this->orders, $this->clock)(new GetCustomerOrder($orderId, $customerId));
+        return $this->read($orderId, OrderAccess::customer($customerId));
+    }
+
+    private function read(string $orderId, OrderAccess $access): ?CustomerOrderView
+    {
+        return new GetCustomerOrderHandler($this->orders, $this->clock)(new GetCustomerOrder($orderId, $access));
     }
 }

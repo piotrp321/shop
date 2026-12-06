@@ -160,6 +160,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product list as CSV
+         * @description The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tax-classes": {
         parameters: {
             query?: never;
@@ -368,6 +388,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/stock/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock list as CSV
+         * @description The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/variants/{variantId}/stock/receipts": {
         parameters: {
             query?: never;
@@ -402,6 +442,26 @@ export interface paths {
         get: operations["getStockHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add an internal note to an order
+         * @description Adds a note for other staff members to the timeline of the order, with the staff member of the token and the moment. Every staff member who sees orders may add one. Notes are only added: there is no editing or removal. A note is no change of the order: its version stays, so a view of the order another staff member works on stays valid. Notes are never shown to the customer, sent in emails or exported. At most 500 notes per order.
+         */
+        post: operations["addOrderNote"];
         delete?: never;
         options?: never;
         head?: never;
@@ -542,6 +602,26 @@ export interface paths {
          * @description Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Order list as CSV
+         * @description The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.
+         */
+        get: operations["exportOrders"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -709,6 +789,26 @@ export interface paths {
          * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/prices/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price list as CSV
+         * @description The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportPrices"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1001,6 +1101,8 @@ export interface components {
             restock: components["schemas"]["BackofficeOrderRestock"] | null;
             /** @description The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them. */
             canRestockReturn: boolean;
+            /** @description The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in. */
+            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -1138,6 +1240,52 @@ export interface components {
             /** @example Kurier DPD */
             note: string | null;
         };
+        /** @description A change of the status in the timeline, the entry of `history` it is. */
+        BackofficeOrderTimelineStatus: components["schemas"]["BackofficeOrderStatusChange"] & {
+            /** @enum {string} */
+            type: "status";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "status";
+        };
+        /** @description The restock of a returned order in the timeline, the `restock` of the order it is. */
+        BackofficeOrderTimelineRestock: components["schemas"]["BackofficeOrderRestock"] & {
+            /** @enum {string} */
+            type: "restock";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "restock";
+        };
+        /** @description An internal note of a staff member, seen only in the panel. */
+        BackofficeOrderTimelineNote: {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "note";
+            /** Format: uuid */
+            noteId: string;
+            /**
+             * @description The note, its lines kept.
+             * @example Klient dzwonił.
+             *     Prosi o dostawę po 16.
+             */
+            text: string;
+            /**
+             * Format: date-time
+             * @example 2026-11-05T12:40:00+00:00
+             */
+            occurredAt: string;
+            staffId: string;
+            /** @example anna */
+            staffUsername: string;
+        };
         /** @description The money the order owes the customer back; made by hand outside the system, then marked made. */
         BackofficeOrderRefund: {
             /**
@@ -1179,10 +1327,10 @@ export interface components {
             /** @example Jedna para zniszczona */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "tag:piotrp321.github.io,2026:shop/problems/order-note-limit" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -1606,6 +1754,27 @@ export interface components {
                 ean: string;
             }[] | null;
         };
+        ProductExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "draft" | "published" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            images: "none" | null;
+        };
         BackofficeProductsQuery: {
             /** @default null */
             q: string | null;
@@ -1775,6 +1944,22 @@ export interface components {
              */
             note: string | null;
         };
+        StockExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            level: "out_of_stock" | "low_stock" | null;
+        };
         /** @description Delivered units of a product variant. */
         ReceiveStockRequest: {
             /**
@@ -1793,6 +1978,15 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        /** @description An internal note on an order, seen only by staff. */
+        AddOrderNoteRequest: {
+            /**
+             * @description The note: 1 to 2000 characters once trimmed of white space and invisible characters at the ends, several lines allowed (tab, LF, CR), without other control characters or line separators.
+             * @example Klient dzwonił.
+             *     Prosi o dostawę po 16.
+             */
+            text: string;
         };
         BackofficeCustomerListQuery: {
             /** @default null */
@@ -1892,6 +2086,37 @@ export interface components {
              */
             note: string | null;
         };
+        OrderExportQuery: {
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "new" | "paid" | "shipped" | "delivered" | "cancelled" | "returned" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            refund: "pending" | "overdue" | null;
+            /** @default null */
+            q: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "-placedAt" | "placedAt" | "-total" | "total" | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            placedFrom: string | null;
+            /**
+             * Format: date
+             * @default null
+             */
+            placedTo: string | null;
+            /** @default null */
+            customerId: string | null;
+        };
         /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
         RestockReturnRequest: {
             /**
@@ -1976,6 +2201,17 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        PriceExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
         };
         PriceHistoryQuery: {
             /** @default null */
@@ -4074,6 +4310,73 @@ export interface operations {
             };
         };
     };
+    exportProducts: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description Only drafts or only published products. */
+                status?: "draft" | "published";
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description `none`: only the products without images. */
+                images?: "none";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listTaxClasses: {
         parameters: {
             query?: never;
@@ -4954,6 +5257,71 @@ export interface operations {
             };
         };
     };
+    exportStock: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400). */
+                level?: "out_of_stock" | "low_stock";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     receiveStock: {
         parameters: {
             query?: never;
@@ -5111,6 +5479,105 @@ export interface operations {
             };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    addOrderNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddOrderNoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The order with the note in its timeline. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrder"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member does not see orders (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order has 500 notes already (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is added. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The text is missing, not a text, blank, too long or has a forbidden character (problem details with Polish `violations`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5678,6 +6145,77 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportOrders: {
+        parameters: {
+            query?: {
+                /** @description Only the orders in this status. */
+                status?: components["schemas"]["BackofficeOrderStatus"];
+                /** @description As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`. */
+                refund?: "pending" | "overdue";
+                /** @description As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount. */
+                q?: string;
+                /** @description The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included. */
+                placedFrom?: string;
+                /** @description The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`. */
+                placedTo?: string;
+                /** @description The order, as in the list. */
+                sort?: "-placedAt" | "placedAt" | "-total" | "total";
+                /** @description Only the orders of this customer, with `status` only. */
+                customerId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not export orders (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6478,6 +7016,69 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportPrices: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;

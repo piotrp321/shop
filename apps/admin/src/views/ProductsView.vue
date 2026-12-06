@@ -4,6 +4,7 @@ import { computed, nextTick, ref, useId, watch } from "vue";
 import { RouterLink } from "vue-router";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -191,11 +192,17 @@ async function clearFilters() {
             </Select>
           </div>
         </template>
-        <template
-          v-if="canAdd"
-          #actions
-        >
-          <Button as-child>
+        <template #actions>
+          <CsvExportButton
+            v-if="!forbidden"
+            :download="list.exportCsv"
+            file-name="produkty.csv"
+            :total="total"
+          />
+          <Button
+            v-if="canAdd"
+            as-child
+          >
             <RouterLink
               data-testid="add-product"
               :to="{ name: 'product-new' }"

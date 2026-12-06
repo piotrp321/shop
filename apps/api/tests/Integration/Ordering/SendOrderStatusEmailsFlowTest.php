@@ -127,6 +127,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
         $text = str_replace("\r\n", "\n", $emails[0]['text']);
         self::assertStringContainsString("Sposób dostawy: Kurier testowy bez kosztu\nNumer przesyłki: JJD0002-4455\nŚledzenie przesyłki: https://tracking.example.com/JJD0002-4455", $text);
         self::assertStringNotContainsString('Przewoźnik', $text);
+        self::assertMatchesRegularExpression('~Status zamówienia, numer przesyłki i historia: http\S+/zamowienie/'.$order->orderId.'#[A-Za-z0-9_-]{43}\n~', $text, 'the guest opens the status page from the e-mail');
         self::assertSame(0, $this->rows('failed'));
     }
 

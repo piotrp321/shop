@@ -8,6 +8,8 @@ use App\Ordering\Application\Query\BackofficeOrderList;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\OrderLineView;
+use App\Ordering\Application\View\OrderNoteView;
+use App\Ordering\Application\View\ReturnRestockView;
 use App\Ordering\Application\View\StatusChangeView;
 use App\Shared\UI\Http\BoundedCountResponse;
 
@@ -18,11 +20,12 @@ use App\Shared\UI\Http\BoundedCountResponse;
 final class BackofficeOrderJson
 {
     /**
-     * @param list<string> $allowedTransitions the transitions of the status the staff member may make
+     * @param list<StatusChangeView|OrderNoteView|ReturnRestockView> $timeline           the history, the restock and the internal notes, oldest first
+     * @param list<string>                                           $allowedTransitions the transitions of the status the staff member may make
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
+    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
     {
         $refund = $order->refund;
         $restock = $order->restock;
@@ -69,15 +72,7 @@ final class BackofficeOrderJson
             'cancelledAt' => self::utc($order->cancelledAt),
             'cancellationReason' => $order->cancellationReason,
             'returnedAt' => self::utc($order->returnedAt),
-            'history' => array_map(static fn (StatusChangeView $change): array => [
-                'from' => $change->from,
-                'to' => $change->to,
-                'occurredAt' => self::utc($change->occurredAt),
-                'actorType' => $change->actorType,
-                'staffId' => $change->staffId,
-                'staffUsername' => $change->staffUsername,
-                'note' => $change->note,
-            ], $order->history),
+            'history' => array_map(self::change(...), $order->history),
             'refund' => null === $refund ? null : [
                 'amount' => $refund->amount,
                 'currency' => $refund->currency,
@@ -91,13 +86,20 @@ final class BackofficeOrderJson
             'allowedTransitions' => $allowedTransitions,
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
-            'restock' => null === $restock ? null : [
-                'restockedAt' => self::utc($restock->restockedAt),
-                'staffId' => $restock->staffId,
-                'staffUsername' => $restock->staffUsername,
-                'note' => $restock->note,
-            ],
+            'restock' => null === $restock ? null : self::restock($restock),
             'canRestockReturn' => $canRestockReturn,
+            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView|ReturnRestockView $entry): array => match (true) {
+                $entry instanceof OrderNoteView => [
+                    'type' => 'note',
+                    'noteId' => $entry->noteId,
+                    'text' => $entry->text,
+                    'occurredAt' => self::utc($entry->occurredAt),
+                    'staffId' => $entry->staffId,
+                    'staffUsername' => $entry->staffUsername,
+                ],
+                $entry instanceof ReturnRestockView => ['type' => 'restock', ...self::restock($entry)],
+                default => ['type' => 'status', ...self::change($entry)],
+            }, $timeline),
         ];
     }
 
@@ -126,6 +128,35 @@ final class BackofficeOrderJson
             ], $list->items),
             'nextCursor' => $list->nextCursor,
             'total' => BoundedCountResponse::ofNullable($list->total),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function restock(ReturnRestockView $restock): array
+    {
+        return [
+            'restockedAt' => self::utc($restock->restockedAt),
+            'staffId' => $restock->staffId,
+            'staffUsername' => $restock->staffUsername,
+            'note' => $restock->note,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function change(StatusChangeView $change): array
+    {
+        return [
+            'from' => $change->from,
+            'to' => $change->to,
+            'occurredAt' => self::utc($change->occurredAt),
+            'actorType' => $change->actorType,
+            'staffId' => $change->staffId,
+            'staffUsername' => $change->staffUsername,
+            'note' => $change->note,
         ];
     }
 

@@ -9,7 +9,10 @@ import { cartLineOf } from "../support/variants";
 // until it is shipped (ORDER-MANAGEMENT), so the demo data last many runs before `make seed`.
 const PRODUCT = "Buty trailowe Norvane Hala 500";
 
-test("a guest orders two units of a variant chosen on the tile, pays with the fast transfer, sees the payment accepted, and both e-mails arrive", async ({ page }) => {
+test("a guest orders two units of a variant chosen on the tile, pays with the fast transfer, sees the payment accepted, both e-mails arrive, and their link opens the status page", async ({
+  page,
+  browser,
+}) => {
   const email = `e2e-zamowienie+${Date.now()}@example.com`;
   await page.goto("/");
   const tile = tileNamed(page, PRODUCT);
@@ -58,6 +61,27 @@ test("a guest orders two units of a variant chosen on the tile, pays with the fa
   expect(confirmation.text).toContain(`Suma brutto: ${apiAmount(Number(checkoutTotal.replace(/\D/g, "")))}`);
   const payment = await waitForOrderEmail(email, number, "payment");
   expect(payment.subject).toBe(`Płatność przyjęta – zamówienie ${number}`);
+
+  // The status page: the link of the confirmation page and of every e-mail, the access token in the fragment.
+  const statusLink = /Status zamówienia, numer przesyłki i historia: \S+(\/zamowienie\/[0-9a-f-]{36}#[A-Za-z0-9_-]{43})\r?\n/;
+  const fromEmail = statusLink.exec(confirmation.text)?.[1];
+  expect(fromEmail).toBeDefined();
+  expect(statusLink.exec(payment.text)?.[1]).toBe(fromEmail);
+  await expect(page.getByRole("link", { name: "Status zamówienia" })).toHaveAttribute("href", fromEmail!);
+  // Without the cookies of the checkout: the link alone is the key.
+  const elsewhere = await browser.newContext();
+  const statusPage = await elsewhere.newPage();
+  await statusPage.goto(fromEmail!);
+  await expect(statusPage.getByRole("heading", { level: 1, name: `Zamówienie ${number}` })).toBeVisible();
+  await expect(statusPage.getByTestId("order-status")).toHaveText("Opłacone");
+  await expect(statusPage.getByTestId("total-gross")).toHaveText(checkoutTotal);
+  await expect(statusPage.getByRole("group", { name: "Daty zamówienia" })).toContainText("Opłacone");
+  // Another token shows nothing of the order.
+  await statusPage.goto(fromEmail!.replace(/#.*/, `#${"A".repeat(43)}`));
+  await statusPage.reload();
+  await expect(statusPage.getByText(/^Nie znaleźliśmy zamówienia\./)).toBeVisible();
+  await expect(statusPage.getByTestId("order-status")).toHaveCount(0);
+  await elsewhere.close();
 
   // The cart is empty after the order, also after a reload.
   await page.goto("/cart");

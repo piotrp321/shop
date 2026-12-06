@@ -63,5 +63,8 @@ final class InventoryTextRows
     {
         yield TextRow::phrase('GET /api/v1/admin/stock', InputCase::STAFF, 'indexedProduct', 'namiot', ValidatorRows::tooShort(2), 'Szukana fraza zawiera niedozwolone znaki.',
             phrase: '{productName}', record: '{productId}', items: 'items', id: 'productId', count: 'total');
+        // A CSV file: the items are its rows and the record is the product name of a row (TextContractTest).
+        yield TextRow::phrase('GET /api/v1/admin/stock/export', InputCase::STAFF, 'indexedProduct', 'namiot', ValidatorRows::tooShort(2), 'Szukana fraza zawiera niedozwolone znaki.',
+            phrase: '{productName}', record: '{productName}', items: 'rows', id: 'produkt', count: null);
     }
 }

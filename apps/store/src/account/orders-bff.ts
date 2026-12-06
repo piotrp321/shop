@@ -103,3 +103,40 @@ export function runOrderRead(request: NextRequest, deps: AccountDeps, orderId: s
     return answerOf(response.status, data, isOrder, "an order");
   });
 }
+
+/** The header of the access token of an order of a guest, from the browser to this BFF as from the BFF to the API. */
+export const ORDER_ACCESS_TOKEN_HEADER = "Order-Access-Token";
+
+// The access token of the API is 43 characters of base64url; the bound only keeps junk away from the API.
+const ACCESS_TOKEN = /^[A-Za-z0-9_-]{1,128}$/;
+
+/**
+ * `GET /api/orders/{orderId}` with the header `Order-Access-Token`: the order of a guest, by the access token of the
+ * link of the status page (`GET /api/v1/orders/{orderId}`). No session is used or needed. 404 with one text for an id
+ * that is no UUID, a missing or malformed token (the API is not asked) and for any order the API does not give for
+ * this token; 503 for the rest, also for a 401 of the API (no token of a session is sent, so it is a bug).
+ */
+export async function runGuestOrderRead(request: NextRequest, deps: Pick<AuthDeps, "api">, orderId: string): Promise<Response> {
+  const accessToken = request.headers.get(ORDER_ACCESS_TOKEN_HEADER) ?? "";
+  if (!isUuid(orderId) || !ACCESS_TOKEN.test(accessToken)) {
+    return json({ detail: ORDER_NOT_FOUND }, 404);
+  }
+  try {
+    const { data, response } = await deps.api().GET("/api/v1/orders/{orderId}", {
+      params: { path: { orderId }, header: { [ORDER_ACCESS_TOKEN_HEADER]: accessToken } },
+    });
+    const outcome = answerOf(response.status, data, isOrder, "an order of a guest");
+    switch (outcome.kind) {
+      case "ok":
+        return json(outcome.body);
+      case "not_found":
+        return json({ detail: ORDER_NOT_FOUND }, 404);
+      default:
+        console.error(`The API answered ${response.status} to the read of an order of a guest.`);
+        return json({}, 503);
+    }
+  } catch (error) {
+    logFailure("The order of a guest cannot be read", error);
+    return json({}, 503);
+  }
+}

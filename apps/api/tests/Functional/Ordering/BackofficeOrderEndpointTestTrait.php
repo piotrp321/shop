@@ -265,4 +265,15 @@ trait BackofficeOrderEndpointTestTrait
         self::assertIsString($moment);
         self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+00:00$/D', $moment, 'RFC 3339 in UTC');
     }
+
+    /**
+     * @param list<string> $parameters
+     */
+    private function scalarInt(string $sql, array $parameters = []): int
+    {
+        $value = $this->connection->fetchOne($sql, $parameters);
+        self::assertIsInt($value);
+
+        return $value;
+    }
 }

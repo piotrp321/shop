@@ -4,8 +4,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { type AccountResult, type CustomerOrderList, type CustomerOrderListItem, loadCustomerOrders } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ScreenMain } from "@/components/ScreenLayout";
+import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -82,16 +82,11 @@ export function OrdersPage() {
 
   return (
     <ScreenMain>
-      <ScreenTitle>Moje zamówienia</ScreenTitle>
+      <AccountTitle>Moje zamówienia</AccountTitle>
       {state.phase === "loading" && !state.signedOut ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.signedOut ? <SignedOut returnTo={HISTORY_PATH} /> : null}
       {state.phase === "failed" && !state.signedOut ? (
-        <Alert variant="destructive" className="justify-items-start gap-3">
-          <AlertDescription>{LOAD_FAILED}</AlertDescription>
-          <Button type="button" variant="outline" onClick={retryFirst}>
-            Spróbuj ponownie
-          </Button>
-        </Alert>
+        <LoadFailedAlert message={LOAD_FAILED} onRetry={retryFirst} />
       ) : null}
       {state.phase === "ready" && state.items.length === 0 ? <p className="text-lg">Nie masz jeszcze zamówień.</p> : null}
       {state.items.length > 0 ? (
@@ -119,18 +114,19 @@ export function OrdersPage() {
         </ul>
       ) : null}
       {state.phase === "ready" && state.more === "failed" ? (
-        <Alert variant="destructive" className="justify-items-start gap-3">
-          <AlertDescription>{LOAD_FAILED}</AlertDescription>
-          <Button type="button" variant="outline" onClick={() => void showMore(state.nextCursor ?? "")}>
-            Spróbuj ponownie
-          </Button>
-        </Alert>
+        <LoadFailedAlert message={LOAD_FAILED} onRetry={() => void showMore(state.nextCursor ?? "")} />
       ) : null}
       {state.phase === "ready" && state.nextCursor !== null && state.more !== "failed" ? (
         <Button type="button" variant="outline" className="self-start" disabled={state.more === "loading"} onClick={() => void showMore(state.nextCursor ?? "")}>
           Pokaż więcej
         </Button>
       ) : null}
+      {state.signedOut ? null : (
+        // A full load: /auth/account sends the browser on to the account console of Keycloak.
+        <Button asChild variant="link" className="self-start px-0 underline">
+          <a href="/auth/account">Dane konta i usunięcie konta</a>
+        </Button>
+      )}
     </ScreenMain>
   );
 }

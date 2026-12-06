@@ -376,8 +376,8 @@ test.describe("criterion 6: the shell", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 // Type (criterion 4) and the focus after a change of page (the sections „Dostępność” and „Standard formularza i okien”).
 
-test.describe("the text of the panel is set in Nunito, in the colour of the token `foreground`", () => {
-  test("body and H1 use Nunito from the files of the panel, and the text colour of the body is the token", async () => {
+test.describe("the text of the panel is set in Hanken Grotesk, in the colour of the token `foreground`", () => {
+  test("body and H1 use Hanken Grotesk from the files of the panel, and the text colour of the body is the token", async () => {
     const page = await newPanelPage("admin", viewports.desktop);
     try {
       await go(page, "/");
@@ -393,14 +393,14 @@ test.describe("the text of the panel is set in Nunito, in the colour of the toke
           h1: getComputedStyle(document.querySelector("h1")!).fontFamily,
           bodyColor: getComputedStyle(document.body).color,
           token,
-          faces: [...document.fonts].filter((face) => face.family.replace(/"/g, "") === "Nunito").map((face) => face.status),
+          faces: [...document.fonts].filter((face) => face.family.replace(/"/g, "") === "Hanken Grotesk").map((face) => face.status),
         };
       });
-      expect(style.body, "font-family of <body>").toMatch(/^"?Nunito"?/);
-      expect(style.h1, "font-family of <h1>").toMatch(/^"?Nunito"?/);
+      expect(style.body, "font-family of <body>").toMatch(/^"?Hanken Grotesk"?/);
+      expect(style.h1, "font-family of <h1>").toMatch(/^"?Hanken Grotesk"?/);
       expect(style.bodyColor, "the text colour of <body> is `foreground`").toBe(style.token);
-      expect(style.faces, "a file of Nunito is loaded").toContain("loaded");
-      expect(await page.evaluate(() => document.fonts.check("16px Nunito"))).toBe(true);
+      expect(style.faces, "a file of Hanken Grotesk is loaded").toContain("loaded");
+      expect(await page.evaluate(() => document.fonts.check('16px "Hanken Grotesk"'))).toBe(true);
     } finally {
       await page.close();
     }

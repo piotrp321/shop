@@ -2049,6 +2049,79 @@
                 }
             }
         },
+        "/api/v1/orders/{orderId}": {
+            "get": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "An order of a guest",
+                "description": "The order with its lines, totals, address, shipment and the moments of its statuses, as `getCustomerOrder` gives the order of a customer. The access token of the order is the only key: it stays valid as long as the order exists, also once its personal data were removed (the address is then empty). No history of changes, notes, data of staff or refunds.",
+                "operationId": "getGuestOrder",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Id of the order.",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid"
+                        }
+                    },
+                    {
+                        "name": "Order-Access-Token",
+                        "in": "header",
+                        "description": "The `accessToken` of the placed order.",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The order.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/CustomerOrder"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "An access token of a session was sent and is invalid (problem details, `WWW-Authenticate: Bearer`). None is needed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such order for this token: unknown, an id that is no UUID, a missing or wrong `Order-Access-Token`, or an order of a customer (problem details, one text for all).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/me/orders/{orderId}/payments": {
             "post": {
                 "tags": [

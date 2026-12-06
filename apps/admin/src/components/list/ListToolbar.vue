@@ -66,7 +66,7 @@ defineExpose({
 </script>
 
 <template>
-  <div class="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-dashed border-separator p-4">
+  <div class="flex flex-wrap items-start gap-x-4 gap-y-3 border-b border-dashed border-separator px-5 py-4">
     <div
       v-if="search !== undefined"
       class="flex w-full max-w-sm min-w-0 flex-col gap-1 sm:w-72"

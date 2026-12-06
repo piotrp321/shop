@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Shared\Infrastructure\Csv\CsvFile;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -112,6 +113,10 @@ final class TextContractTest extends WebTestCase
         self::assertNotNull($row->result);
         $response = $this->send($row, $phrase, $placeholders);
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
+        if (str_starts_with((string) $response->headers->get('Content-Type'), 'text/csv')) {
+            // A CSV export: the items are the rows of the file, the id is a column named by the row; no count.
+            return ['ids' => array_column(self::csvRows((string) $this->client->getInternalResponse()->getContent(), $row->result['id']), $row->result['id']), 'count' => null];
+        }
         $answer = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($answer);
         $items = self::at($answer, $row->result['items']);
@@ -123,6 +128,22 @@ final class TextContractTest extends WebTestCase
         }
 
         return ['ids' => $ids, 'count' => null === $row->result['count'] ? null : self::at($answer, $row->result['count'])];
+    }
+
+    /**
+     * The data rows of a CSV file with the column of the id.
+     *
+     * @return list<array<string, string>>
+     */
+    private static function csvRows(string $file, string $column): array
+    {
+        $handle = fopen('php://memory', 'w+');
+        self::assertNotFalse($handle);
+        fwrite($handle, $file);
+        rewind($handle);
+        $file = CsvFile::fromStream($handle, [$column], [], 10_000);
+
+        return array_values(iterator_to_array($file->rows()));
     }
 
     /**

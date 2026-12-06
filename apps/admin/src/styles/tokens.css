@@ -6,7 +6,7 @@
  * 2. The semantic layer in :root: the tokens of the spec (background, card, heading, interface, status-*, kpi-*, ...)
  *    and the variable names that the shadcn-vue components use (--primary, --border, --ring, ...), all pointing at the
  *    palette. Components use only these; @theme inline turns them into classes (bg-card, text-muted-foreground).
- * 3. Shape and type: radii, shadows, the type scale and Nunito (WOFF2 files in src/assets/fonts/).
+ * 3. Shape and type: radii, shadows, the type scale and Hanken Grotesk (WOFF2 files in src/assets/fonts/).
  * tests/tokens.test.ts reads this file and checks the contrast of every pair of the spec (WCAG 2.x). The file is also
  * the entry point of the Tailwind class check in ESLint, so it imports Tailwind itself.
  */
@@ -14,25 +14,25 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-/* Nunito (SIL OFL 1.1, apps/admin/THIRD_PARTY_NOTICES.md): one variable font (wght 400-800) in two files. The browser
+/* Hanken Grotesk (SIL OFL 1.1, apps/admin/THIRD_PARTY_NOTICES.md): one variable font (wght 400-700) in two files. The browser
    fetches only the file that holds a character the page uses; Polish letters other than „ó” are in latin-ext. */
 @font-face {
-  font-family: "Nunito";
+  font-family: "Hanken Grotesk";
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("../assets/fonts/nunito-latin-ext-wght.woff2") format("woff2");
+  src: url("../assets/fonts/hanken-grotesk-latin-ext-wght.woff2") format("woff2");
   unicode-range:
     U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F,
     U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
 }
 
 @font-face {
-  font-family: "Nunito";
+  font-family: "Hanken Grotesk";
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400 700;
   font-display: swap;
-  src: url("../assets/fonts/nunito-latin-wght.woff2") format("woff2");
+  src: url("../assets/fonts/hanken-grotesk-latin-wght.woff2") format("woff2");
   unicode-range:
     U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC,
     U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
@@ -43,33 +43,32 @@
 
   /* Surfaces and lines. */
   --palette-white: #ffffff;
-  --palette-mist: #f4f5f9;
+  --palette-mist: #f1f1f5;
+  --palette-cloud: #e9e9ef;
   --palette-frost: #f9fafc;
   --palette-hair: #eceef2;
   --palette-ash: #eef0f4;
 
   /* Text. */
-  --palette-ink: #3e4255;
-  --palette-ink-strong: #3a3d4f;
-  --palette-slate: #636a78;
+  --palette-ink: #4c4c5c;
+  --palette-ink-strong: #313a46;
+  --palette-slate: #5f6674;
   --palette-steel: #878e9f;
 
-  /* Interface blue: links, selection, the action button, the focus ring. */
-  --palette-blue: #2563c9;
-  --palette-blue-deep: #1d4f9f;
-  --palette-blue-soft: #e3edfb;
+  /* Navy: the main buttons, links, selection, the focus ring. */
+  --palette-blue: #4557a3;
+  --palette-blue-deep: #34417a;
+  --palette-blue-soft: #e8eaf5;
 
-  /* The main action of Worf: orange with dark text. */
+  /* Worf orange: the diamond of the mark and the focus ring on the dark sidebar. */
   --palette-orange: #f68c36;
-  --palette-orange-deep: #e97f2a;
-  --palette-carbon: #1d1f24;
   --palette-red: #c0283d;
 
-  /* Graphite: the sidebar. */
-  --palette-graphite: #1f2029;
-  --palette-graphite-soft: #272935;
-  --palette-fog: #a3abbd;
-  --palette-fog-dim: #8a93a5;
+  /* Midnight: the sidebar. */
+  --palette-midnight: #1b2e4a;
+  --palette-midnight-soft: #243754;
+  --palette-fog: #94a3b8;
+  --palette-fog-light: #ced6df;
 
   /* Status labels: text and pastel background. */
   --palette-green-text: #0f7a55;
@@ -92,6 +91,7 @@
   /* Tokens of the spec. */
   --background: var(--palette-mist);
   --card: var(--palette-white);
+  --page-title: var(--palette-cloud);
   --table-head: var(--palette-frost);
   --separator: var(--palette-hair);
   --foreground: var(--palette-ink);
@@ -102,16 +102,17 @@
   --interface-hover: var(--palette-blue-deep);
   --interface-soft: var(--palette-blue-soft);
   --interface-foreground: var(--palette-white);
-  --primary: var(--palette-orange);
-  --primary-hover: var(--palette-orange-deep);
-  --primary-foreground: var(--palette-carbon);
+  --primary: var(--interface);
+  --primary-hover: var(--interface-hover);
+  --primary-foreground: var(--interface-foreground);
+  --brand: var(--palette-orange);
   --destructive: var(--palette-red);
   --destructive-foreground: var(--palette-white);
-  --sidebar: var(--palette-graphite);
-  --sidebar-accent: var(--palette-graphite-soft);
+  --sidebar: var(--palette-midnight);
+  --sidebar-accent: var(--palette-midnight-soft);
   --sidebar-foreground: var(--palette-fog);
-  --sidebar-section: var(--palette-fog-dim);
-  --sidebar-active: var(--palette-white);
+  --sidebar-section: var(--palette-fog);
+  --sidebar-active: var(--palette-fog-light);
   --status-success: var(--palette-green-text);
   --status-success-soft: var(--palette-green-soft);
   --status-warning: var(--palette-amber-text);
@@ -123,7 +124,7 @@
   --status-neutral: var(--palette-ink);
   --status-neutral-soft: var(--palette-ash);
   --focus-ring: var(--interface);
-  --focus-ring-dark: var(--primary);
+  --focus-ring-dark: var(--brand);
   --kpi-blue: var(--palette-blue);
   --kpi-blue-soft: var(--palette-blue-soft);
   --kpi-violet: var(--palette-kpi-violet);
@@ -147,8 +148,8 @@
   --border: var(--separator);
   --input: var(--input-border);
   --ring: var(--interface);
-  --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-primary: var(--brand);
+  --sidebar-primary-foreground: var(--sidebar);
   --sidebar-accent-foreground: var(--sidebar-active);
   --sidebar-border: var(--sidebar-accent);
   --sidebar-ring: var(--focus-ring-dark);
@@ -156,12 +157,13 @@
   /* The backdrop of dialogs and drawers (instead of bg-black/50, which does not exist without the default palette). */
   --overlay: rgb(0 0 0 / 50%);
 
-  --radius: 0.375rem;
+  --radius: 0.5rem;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-card: var(--card);
+  --color-page-title: var(--page-title);
   --color-table-head: var(--table-head);
   --color-separator: var(--separator);
   --color-foreground: var(--foreground);
@@ -175,6 +177,7 @@
   --color-primary: var(--primary);
   --color-primary-hover: var(--primary-hover);
   --color-primary-foreground: var(--primary-foreground);
+  --color-brand: var(--brand);
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-sidebar: var(--sidebar);
@@ -223,34 +226,37 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-overlay: var(--overlay);
 
-  /* 4 px label of a status, 6 px controls, 8 px cards. */
+  /* 4 px label of a status, 8 px controls, 10 px cards. */
   --radius-xs: 0.25rem;
   --radius-sm: 0.25rem;
   --radius-md: var(--radius);
-  --radius-lg: 0.5rem;
-  --radius-xl: 0.5rem;
-  --radius-2xl: 0.5rem;
+  --radius-lg: 0.625rem;
+  --radius-xl: 0.625rem;
+  --radius-2xl: 0.625rem;
 }
 
 @theme static {
-  --font-sans: "Nunito", system-ui, sans-serif;
+  --font-sans: "Hanken Grotesk", system-ui, sans-serif;
 
-  /* Cards: 0 1px 3px at 6% black. Floating layers (menus, dialogs) are a little deeper; controls have none. */
+  /* Cards and the topbar are flat: white on the grey background, no shadow. Floating layers (menus, dialogs) keep a
+     shadow; controls have none. */
   --shadow-*: initial;
   --shadow-2xs: 0 0 transparent;
   --shadow-xs: 0 0 transparent;
-  --shadow-sm: 0 1px 3px rgb(0 0 0 / 6%);
+  --shadow-sm: 0 0 transparent;
   --shadow-md: 0 4px 12px rgb(0 0 0 / 10%);
   --shadow-lg: 0 8px 24px rgb(0 0 0 / 12%);
   --shadow-xl: 0 8px 24px rgb(0 0 0 / 12%);
   --shadow-2xl: 0 8px 24px rgb(0 0 0 / 12%);
 
-  /* The type scale (1 rem = 16 px): interface text 15 px, second lines and hints 13 px, card title 16 px, H1 20 px,
-     KPI number 26 px, the wordmark 27 px. */
+  /* The type scale (1 rem = 16 px): table headers 12 px, interface text 14 px, second lines and hints 13 px, card title
+     and H1 16 px, KPI number 26 px, the wordmark 27 px. */
   --text-*: initial;
+  --text-2xs: 0.75rem;
+  --text-2xs--line-height: 1.4;
   --text-xs: 0.8125rem;
   --text-xs--line-height: 1.4;
-  --text-sm: 0.9375rem;
+  --text-sm: 0.875rem;
   --text-sm--line-height: 1.5;
   --text-base: 1rem;
   --text-base--line-height: 1.5;
@@ -265,13 +271,20 @@
 }
 
 @layer base {
-  /* The text of the panel: Nunito and the colour of the token `foreground`. They sit here, in the layer of Tailwind, because
+  /* The text of the panel: Hanken Grotesk and the colour of the token `foreground`. They sit here, in the layer of Tailwind, because
      a rule outside the layers beats it whatever its specificity; the margin is already reset by the preflight. */
   body {
     font-family: var(--font-sans);
     color: var(--foreground);
   }
-  /* A visible focus ring on every interactive element: 2 px, `interface`, 2 px away (5.7:1 on white). */
+  /* A border without a colour of its own (e.g. `border-b` of a table row) is the light `separator`, not the text colour
+     that Tailwind 4 gives it by default. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--separator);
+  }
+  /* A visible focus ring on every interactive element: 2 px, `interface`, 2 px away (6.7:1 on white). */
   :focus-visible {
     outline: 2px solid var(--focus-ring);
     outline-offset: 2px;
@@ -280,7 +293,7 @@
   main h1[tabindex="-1"]:focus-visible {
     outline: none;
   }
-  /* On the graphite sidebar the ring is orange (6.7:1; `interface` has 2.9:1 there). */
+  /* On the dark sidebar the ring is the Worf orange (5.7:1; `interface` has 2.1:1 there). */
   [data-surface="sidebar"] :focus-visible {
     outline-color: var(--focus-ring-dark);
   }

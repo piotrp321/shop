@@ -217,6 +217,15 @@ Wszystko **użytkownik**.
 4. Zakresy Cloudflare w `ipAllowList`: **agent** sprawdza je co jakiś czas `make -C infra/k8s cloudflare-ips CHECK=1`; gdy lista
    się zmieniła, `make -C infra/k8s cloudflare-ips` przepisuje ją w `environments/prod/values.yaml` (PR, merge: **użytkownik**).
    Nieaktualna lista odcina nowe adresy Cloudflare (błąd 403 dla części ruchu).
+5. Konta klientów (`customerAccounts: true`, CUSTOMER-ACCOUNT #776): przed wdrożeniem, które je włącza, reguła
+   rate limiting w Cloudflare (Security → WAF → Rate limiting rules) ogranicza próby logowania, rejestracji i resetu
+   hasła w realmie `shop` (SA-09):
+   - nazwa `keycloak-shop-auth`;
+   - wyrażenie `(http.host eq "auth.<domena>" and starts_with(http.request.uri.path, "/realms/shop/login-actions/") and http.request.method eq "POST")`;
+   - 5 żądań na 10 s na adres IP, akcja Block na 10 s (plan Free: jedyny okres i czas blokady, jedyna dostępna reguła
+     rate limiting).
+
+   Na `worf.pl` reguła działa od 2026-12-06.
 
 ## 5. Pierwsze wdrożenie
 
@@ -278,7 +287,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 | Sprawdzenie | Kto | Oczekiwany wynik |
 |---|---|---|
 | Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
-| `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…”, bez linku „Zaloguj się”, nagłówek `X-Robots-Tag: noindex, nofollow` |
+| `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…” i linkiem „Zaloguj się” (przy `customerAccounts: true`), nagłówek `X-Robots-Tag: noindex, nofollow` |
 | `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access (adres z listy) |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |

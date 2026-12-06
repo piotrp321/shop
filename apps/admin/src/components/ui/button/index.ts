@@ -5,11 +5,11 @@ export { default as Button } from "./Button.vue"
 
 /**
  * Buttons of the panel (docs/features/admin-design/spec.md, „Wzorzec wyglądu”): `default` is the main Worf action
- * (orange with dark text), `interface` the blue action of the interface (e.g. „Zapisz” in a dialog), `outline` the
- * secondary one, `destructive` the red one. The focus ring is the global :focus-visible outline of tokens.css.
+ * (navy with white text), `interface` the action of the interface (e.g. „Zapisz” in a dialog; the same navy),
+ * `outline` the secondary one, `destructive` the red one. The focus ring is the global :focus-visible outline of tokens.css.
  */
 export const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-semibold transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 aria-invalid:border-destructive",
+  "inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-4 shrink-0 [&_svg]:shrink-0 aria-invalid:border-destructive",
   {
     variants: {
       variant: {

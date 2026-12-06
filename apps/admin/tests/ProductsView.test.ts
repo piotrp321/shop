@@ -19,6 +19,10 @@ const mocks = vi.hoisted(() => ({ get: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get }) }));
 
+const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
+
+vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+
 const PRODUCTS = "/api/v1/admin/products";
 const CATEGORIES = "/api/v1/admin/categories";
 
@@ -97,6 +101,7 @@ describe("ProductsView", () => {
   let wrapper: Mounted | undefined;
 
   beforeEach(() => {
+    csv.saveFile.mockReset();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.get.mockReset();
   });
@@ -106,6 +111,19 @@ describe("ProductsView", () => {
     wrapper = undefined;
     document.body.innerHTML = "";
     vi.useRealTimers();
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it("downloads the export of the API with the search, the filters and the order of the list, without paging", async () => {
+      serve({ "": { items: [item("Buty")], next: null } });
+      wrapper = await mountView(["admin"], "/products?q=buty&category=c-sport&status=draft&images=none&sort=-updatedAt&perPage=50");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await settle();
+
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/products/export", { params: { query: { q: "buty", category: "c-sport", status: "draft", images: "none", sort: "-updatedAt" } }, parseAs: "blob" });
+      expect(csv.saveFile).toHaveBeenCalledWith(expect.anything(), "produkty.csv");
+    });
   });
 
   const statusSelect = () => wrapper!.findAllComponents(Select)[0]!;

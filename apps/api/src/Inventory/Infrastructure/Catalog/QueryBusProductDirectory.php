@@ -78,7 +78,7 @@ final class QueryBusProductDirectory implements ProductDirectory
             $described[$list->productId] = new DescribedProduct(
                 new DirectoryProduct(ProductId::fromString($list->productId), $list->productName),
                 array_map(
-                    static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label),
+                    static fn (VariantOption $variant): DirectoryVariant => new DirectoryVariant(VariantId::fromString($variant->variantId), $variant->label, $variant->sku),
                     $list->variants,
                 ),
             );
