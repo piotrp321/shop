@@ -6,6 +6,7 @@ namespace App\Pricing\UI\Http\Export;
 
 use App\Pricing\Application\Query\ListBackofficePrices;
 use App\Pricing\Application\Query\PriceList;
+use App\Shared\Infrastructure\Csv\CsvFormat;
 use App\Shared\UI\Http\Csv\CsvDownload;
 use App\Shared\UI\Http\Csv\CsvPage;
 use App\Shared\UI\Http\ProblemResponse;
@@ -62,19 +63,11 @@ final class ExportPricesController
             $rows = [];
             foreach ($list->items as $product) {
                 foreach ($product->variants as $variant) {
-                    $rows[] = [$variant->sku, $product->name, $variant->label, null === $variant->price ? null : self::zloty($variant->price->gross), $variant->variantId];
+                    $rows[] = [$variant->sku, $product->name, $variant->label, null === $variant->price ? null : CsvFormat::amount($variant->price->gross), $variant->variantId];
                 }
             }
 
             return new CsvPage($rows, \count($list->items), $list->next);
         });
-    }
-
-    /**
-     * Grosze as zloty with a decimal comma and two decimals, without a thousands separator: 12999 is "129,99".
-     */
-    private static function zloty(int $grosze): string
-    {
-        return \sprintf('%d,%02d', intdiv($grosze, 100), $grosze % 100);
     }
 }

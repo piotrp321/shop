@@ -7,6 +7,7 @@ import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
 import FormSection from "@/components/FormSection.vue";
 import PageHeader from "@/components/PageHeader.vue";
+import UnsavedChangesDialog from "@/components/UnsavedChangesDialog.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,13 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { focusAfterAction } from "@/lib/focus";
 import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
+import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
 import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";
 import { useOrderPayments } from "@/orders/useOrderPayments";
 import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
@@ -44,6 +47,7 @@ const {
   completeRefund,
   changeTrackingNumber,
   restockReturn,
+  addNote,
 } = useOrderDetail(() => String(route.params.orderId));
 const {
   payments,
@@ -60,6 +64,16 @@ const {
 const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
 const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
+
+// The draft of an internal note is guarded like a form (docs/features/admin-tools/spec.md, N7); it belongs to one order.
+const noteDraft = ref("");
+const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => noteDraft.value !== "");
+watch(
+  () => route.params.orderId,
+  () => {
+    noteDraft.value = "";
+  },
+);
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
@@ -1005,9 +1019,14 @@ function statusName(status: string | undefined): string {
           title="Historia"
         >
           <OrderTimeline
-            :history="order.history"
-            :restock="order.restock"
+            :timeline="order.timeline"
             :lines="order.lines"
+          />
+          <OrderNoteForm
+            v-model="noteDraft"
+            class="mt-6"
+            :busy="saving"
+            :submit="addNote"
           />
         </FormSection>
 
@@ -1460,5 +1479,11 @@ function statusName(status: string | undefined): string {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <UnsavedChangesDialog
+      v-model:open="leaveOpen"
+      :fallback-focus="header?.heading ?? null"
+      @leave="leave"
+    />
   </div>
 </template>

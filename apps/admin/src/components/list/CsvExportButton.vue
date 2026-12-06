@@ -8,18 +8,20 @@ import { type CsvExportResult, saveFile } from "@/csv/csvExport";
 
 /**
  * „Eksportuj CSV” of a list (docs/features/product-csv/spec.md, „Eksport”): downloads the list with its filters and order
- * as the API writes it and saves it under `fileName`. The API puts at most as many products in the file as the counter
+ * as the API writes it and saves it under `fileName`. The API puts at most as many rows in the file as the counter
  * of the list counts; when the counter says „ponad …” (`total.capped`), a dialog says before the download that the file
  * holds only the first ones. While the file is read the button stays focusable and off (`aria-disabled`); the progress
  * and a failure are in a status region that is always on the page.
  */
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   /** Reads the file with the filters and the order the list has now. */
   download: () => Promise<CsvExportResult>;
   fileName: string;
   /** The counter of the list; null when it is not known. */
   total: ListTotal | null;
-}>();
+  /** What the list holds, in the genitive plural after a number („10 000 produktów”). */
+  items?: string;
+}>(), { items: "produktów" });
 
 const busy = ref(false);
 const status = ref("");
@@ -77,8 +79,8 @@ async function run(): Promise<void> {
     </p>
     <ConfirmDialog
       v-model:open="confirming"
-      :title="`Eksportować pierwsze ${limit} produktów?`"
-      :description="`Lista ma ponad ${limit} produktów, a plik ma najwyżej ${limit} pierwszych w kolejności listy. Zawęź filtry, żeby pobrać pozostałe.`"
+      :title="`Eksportować pierwsze ${limit} ${items}?`"
+      :description="`Lista ma ponad ${limit} ${items}, a plik ma najwyżej ${limit} pierwszych w kolejności listy. Zawęź filtry, żeby pobrać pozostałe.`"
       :confirm-label="`Eksportuj ${limit}`"
       @confirm="run"
     />

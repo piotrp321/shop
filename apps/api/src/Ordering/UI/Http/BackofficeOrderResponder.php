@@ -4,9 +4,15 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Query\ListOrderNotes;
+use App\Ordering\Application\View\BackofficeOrderTimeline;
 use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Domain\StaffTransition;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
 /**
@@ -14,16 +20,22 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * token may do with it now. The transitions are the ones the status allows (statusTransitions) that the voter grants,
  * the refund may be completed when it is to do and the voter grants it, the tracking number may be changed while the
  * order is shipped or delivered and the voter grants it, the goods of a return may be put back on the stock while
- * they wait for it and the voter grants it; the rule of the roles stays in the voter.
+ * they wait for it and the voter grants it; the rule of the roles stays in the voter. The timeline merges the history
+ * with the internal notes of the order, read after the order (docs/features/admin-tools/spec.md, N5).
  */
 final readonly class BackofficeOrderResponder
 {
-    public function __construct(private AuthorizationCheckerInterface $authorization)
-    {
+    public function __construct(
+        private AuthorizationCheckerInterface $authorization,
+        #[Autowire(service: 'query.bus')] private MessageBusInterface $queryBus,
+    ) {
     }
 
-    public function respond(BackofficeOrderView $order): JsonResponse
+    public function respond(BackofficeOrderView $order, int $status = JsonResponse::HTTP_OK): JsonResponse
     {
+        /** @var list<OrderNoteView> $notes */
+        $notes = $this->queryBus->dispatch(new ListOrderNotes($order->orderId))->last(HandledStamp::class)?->getResult()
+            ?? throw new \LogicException('ListOrderNotes was not handled.');
         $allowed = array_values(array_filter(
             $order->statusTransitions,
             fn (string $transition): bool => $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_ORDER_STATUS, StaffTransition::from($transition)),
@@ -37,6 +49,6 @@ final readonly class BackofficeOrderResponder
         $canRestockReturn = $order->restockPending
             && $this->authorization->isGranted(BackofficeOrderAttributes::RESTOCK_RETURN);
 
-        return new JsonResponse(BackofficeOrderJson::order($order, $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn));
+        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->restock), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn), $status);
     }
 }

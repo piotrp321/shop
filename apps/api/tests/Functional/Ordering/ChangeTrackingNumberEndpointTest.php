@@ -399,17 +399,6 @@ final class ChangeTrackingNumberEndpointTest extends WebTestCase
     }
 
     /**
-     * @param list<string> $parameters
-     */
-    private function scalarInt(string $sql, array $parameters = []): int
-    {
-        $value = $this->connection->fetchOne($sql, $parameters);
-        self::assertIsInt($value);
-
-        return $value;
-    }
-
-    /**
      * @param array<mixed>|string $body
      *
      * @return array<mixed>

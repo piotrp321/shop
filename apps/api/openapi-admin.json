@@ -2823,6 +2823,136 @@
                 ]
             }
         },
+        "/api/v1/admin/orders/{orderId}/notes": {
+            "post": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Add an internal note to an order",
+                "description": "Adds a note for other staff members to the timeline of the order, with the staff member of the token and the moment. Every staff member who sees orders may add one. Notes are only added: there is no editing or removal. A note is no change of the order: its version stays, so a view of the order another staff member works on stays valid. Notes are never shown to the customer, sent in emails or exported. At most 500 notes per order.",
+                "operationId": "addOrderNote",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Order id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/AddOrderNoteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The order with the note in its timeline.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrder"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member does not see orders (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such order, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The order has 500 notes already (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is added.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The text is missing, not a text, blank, too long or has a forbidden character (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/customers/{customerId}": {
             "get": {
                 "tags": [
@@ -3668,6 +3798,158 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/orders/export": {
+            "get": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Order list as CSV",
+                "description": "The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.",
+                "operationId": "exportOrders",
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "description": "Only the orders in this status.",
+                        "required": false,
+                        "schema": {
+                            "$ref": "#/components/schemas/BackofficeOrderStatus"
+                        }
+                    },
+                    {
+                        "name": "refund",
+                        "in": "query",
+                        "description": "As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "pending",
+                                "overdue"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "description": "As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 254,
+                            "minLength": 3
+                        }
+                    },
+                    {
+                        "name": "placedFrom",
+                        "in": "query",
+                        "description": "The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        }
+                    },
+                    {
+                        "name": "placedTo",
+                        "in": "query",
+                        "description": "The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "format": "date",
+                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+                        }
+                    },
+                    {
+                        "name": "sort",
+                        "in": "query",
+                        "description": "The order, as in the list.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "-placedAt",
+                            "enum": [
+                                "-placedAt",
+                                "placedAt",
+                                "-total",
+                                "total"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "customerId",
+                        "in": "query",
+                        "description": "Only the orders of this customer, with `status` only.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 255,
+                            "minLength": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The CSV file.",
+                        "content": {
+                            "text/csv": {
+                                "schema": {
+                                    "type": "string",
+                                    "format": "binary"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not export orders (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -5873,7 +6155,8 @@
                     "canCompleteRefund",
                     "canChangeTrackingNumber",
                     "restock",
-                    "canRestockReturn"
+                    "canRestockReturn",
+                    "timeline"
                 ],
                 "properties": {
                     "orderId": {
@@ -6048,6 +6331,31 @@
                     "canRestockReturn": {
                         "description": "The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.",
                         "type": "boolean"
+                    },
+                    "timeline": {
+                        "description": "The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in.",
+                        "type": "array",
+                        "items": {
+                            "discriminator": {
+                                "propertyName": "type",
+                                "mapping": {
+                                    "status": "#/components/schemas/BackofficeOrderTimelineStatus",
+                                    "restock": "#/components/schemas/BackofficeOrderTimelineRestock",
+                                    "note": "#/components/schemas/BackofficeOrderTimelineNote"
+                                }
+                            },
+                            "oneOf": [
+                                {
+                                    "$ref": "#/components/schemas/BackofficeOrderTimelineStatus"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/BackofficeOrderTimelineRestock"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/BackofficeOrderTimelineNote"
+                                }
+                            ]
+                        }
                     }
                 },
                 "type": "object"
@@ -6341,6 +6649,91 @@
                 },
                 "type": "object"
             },
+            "BackofficeOrderTimelineStatus": {
+                "description": "A change of the status in the timeline, the entry of `history` it is.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BackofficeOrderStatusChange"
+                    },
+                    {
+                        "required": [
+                            "type"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "status"
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    }
+                ]
+            },
+            "BackofficeOrderTimelineRestock": {
+                "description": "The restock of a returned order in the timeline, the `restock` of the order it is.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BackofficeOrderRestock"
+                    },
+                    {
+                        "required": [
+                            "type"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "restock"
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    }
+                ]
+            },
+            "BackofficeOrderTimelineNote": {
+                "description": "An internal note of a staff member, seen only in the panel.",
+                "required": [
+                    "type",
+                    "noteId",
+                    "text",
+                    "occurredAt",
+                    "staffId",
+                    "staffUsername"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "note"
+                        ]
+                    },
+                    "noteId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "text": {
+                        "description": "The note, its lines kept.",
+                        "type": "string",
+                        "example": "Klient dzwoni\u0142.\nProsi o dostaw\u0119 po 16."
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-11-05T12:40:00+00:00"
+                    },
+                    "staffId": {
+                        "type": "string"
+                    },
+                    "staffUsername": {
+                        "type": "string",
+                        "example": "anna"
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderRefund": {
                 "description": "The money the order owes the customer back; made by hand outside the system, then marked made.",
                 "required": [
@@ -6428,7 +6821,7 @@
                 "type": "object"
             },
             "BackofficeOrderConflictProblem": {
-                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
+                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -6443,6 +6836,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending",
                             "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable",
                             "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable",
+                            "tag:piotrp321.github.io,2026:shop/problems/order-note-limit",
                             "about:blank"
                         ]
                     },
@@ -7846,6 +8240,21 @@
                 },
                 "type": "object"
             },
+            "AddOrderNoteRequest": {
+                "description": "An internal note on an order, seen only by staff.",
+                "required": [
+                    "text"
+                ],
+                "properties": {
+                    "text": {
+                        "description": "The note: 1 to 2000 characters once trimmed of white space and invisible characters at the ends, several lines allowed (tab, LF, CR), without other control characters or line separators.",
+                        "type": "string",
+                        "example": "Klient dzwoni\u0142.\nProsi o dostaw\u0119 po 16.",
+                        "maxLength": 2000
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeCustomerListQuery": {
                 "properties": {
                     "q": {
@@ -8048,6 +8457,70 @@
                         "example": "Przelew wys\u0142any",
                         "nullable": true,
                         "maxLength": 500
+                    }
+                },
+                "type": "object"
+            },
+            "OrderExportQuery": {
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "new",
+                            "paid",
+                            "shipped",
+                            "delivered",
+                            "cancelled",
+                            "returned"
+                        ]
+                    },
+                    "refund": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "pending",
+                            "overdue"
+                        ]
+                    },
+                    "q": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 254,
+                        "minLength": 3
+                    },
+                    "sort": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "enum": [
+                            "-placedAt",
+                            "placedAt",
+                            "-total",
+                            "total"
+                        ]
+                    },
+                    "placedFrom": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "placedTo": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "default": null
+                    },
+                    "customerId": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 255,
+                        "minLength": 1
                     }
                 },
                 "type": "object"
@@ -10815,12 +11288,12 @@
             "description": "Inventory"
         },
         {
-            "name": "Customers",
-            "description": "Customers"
-        },
-        {
             "name": "Ordering",
             "description": "Ordering"
+        },
+        {
+            "name": "Customers",
+            "description": "Customers"
         },
         {
             "name": "Payment",

@@ -50,6 +50,17 @@ final class CsvFormatTest extends TestCase
         self::assertSame("'abc\r\n", self::write(["'abc"]));
     }
 
+    public function testAnAmountInGroszeIsADecimalWithACommaAndTwoDecimals(): void
+    {
+        self::assertSame(['129,99', '0,05', '12000,05', '0,00', '-0,05', '-12,30'], array_map(CsvFormat::amount(...), [12_999, 5, 1_200_005, 0, -5, -1_230]));
+    }
+
+    public function testAMomentIsWrittenInPolishTimeToTheSecond(): void
+    {
+        self::assertSame('2026-07-01 10:30:00', CsvFormat::polishTime(new \DateTimeImmutable('2026-07-01 08:30:00.9+00:00')));
+        self::assertSame('2026-12-02 00:15:00', CsvFormat::polishTime(new \DateTimeImmutable('2026-12-01T23:15:00Z')));
+    }
+
     public function testTheSeparatorQuotesAndLineBreaksAreQuotedAndNullIsAnEmptyCell(): void
     {
         self::assertSame("\"a;b\";\"say \"\"hi\"\"\";\"one\ntwo\";;x\\y\r\n", self::write(['a;b', 'say "hi"', "one\ntwo", null, 'x\\y']));
