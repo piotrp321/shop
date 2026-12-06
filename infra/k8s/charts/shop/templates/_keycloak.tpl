@@ -11,6 +11,9 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
                             built-in browser)
   backoffice.otp-form.json  the requirement of the OTP form of the flow browser-otp, set on every run: REQUIRED, or
                             DISABLED for keycloak.backofficeOtp=off
+  <realm>.localization.<locale>.json
+                            per language of localizationTexts of the realm file, set on every run: the texts of the realm
+                            (an import does not change them in an existing realm), with the addresses of this environment
   <realm>.client.<id>.json  per client of the realm file, set on every run: redirectUris, webOrigins and the post-logout
                             redirect URIs (the addresses of the domain) and, for the confidential client, its secret
 
@@ -43,6 +46,10 @@ so no secret is in the ConfigMap. The argument is the top-level context.
 {{- if eq $realm "backoffice" }}
 backoffice.otp-form.json: |
   {{- toPrettyJson (dict "requirement" $otpRequirement) | nindent 2 }}
+{{- end }}
+{{- range $locale, $texts := $document.localizationTexts | default dict }}
+{{ $realm }}.localization.{{ $locale }}.json: |
+  {{- toPrettyJson $texts | nindent 2 }}
 {{- end }}
 {{- range $client := $document.clients | default list }}
 {{- $values := dict "redirectUris" ($client.redirectUris | default list) "webOrigins" ($client.webOrigins | default list) }}

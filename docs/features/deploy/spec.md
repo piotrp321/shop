@@ -108,7 +108,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
   i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP oraz przepływ logowania
-  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp`. Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp` oraz teksty realmu z `localizationTexts`
+  pliku realmu (dodane albo zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). Nie usuwa użytkowników, haseł ani zasobów. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
