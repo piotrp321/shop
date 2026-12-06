@@ -19,6 +19,7 @@ final class ListProductsQuery
     public const string SORT_NAME = 'name';
     public const string SORT_PRICE_ASC = 'price_asc';
     public const string SORT_PRICE_DESC = 'price_desc';
+    public const string SORT_NEWEST = 'newest';
     public const string AVAILABLE = 'true';
     public const string BAD_PHRASE = 'Szukana fraza zawiera niedozwolone znaki.';
     // Strings, not ints: the query-string denormalizer would silently cut "10.5" to 10 (and deprecate doing so).
@@ -43,7 +44,7 @@ final class ListProductsQuery
         public readonly ?string $priceMax = null,
         #[Assert\Choice(choices: [self::AVAILABLE])]
         public readonly ?string $available = null,
-        #[Assert\Choice(choices: [self::SORT_RELEVANCE, self::SORT_NAME, self::SORT_PRICE_ASC, self::SORT_PRICE_DESC])]
+        #[Assert\Choice(choices: [self::SORT_RELEVANCE, self::SORT_NAME, self::SORT_PRICE_ASC, self::SORT_PRICE_DESC, self::SORT_NEWEST])]
         public readonly ?string $sort = null,
     ) {
     }

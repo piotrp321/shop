@@ -12,7 +12,7 @@
 #   receives into the variant "zielony" (stock-receipt.spec.ts);
 # - hantle-regulowane-* (Hantle regulowane): the default variant of every product has stock (price-change.spec.ts
 #   changes the price of one of them);
-# - buty-szosowe-tarvik-asfalt-200 (Buty szosowe Tarvik Asfalt 200): the sizes 41 and 42 in "czarne" are in stock (the
+# - buty-szosowe-tarvik-asfalt-200 (Buty szosowe Tarvik Asfalt 200): the sizes 41 and 42 in "czarny" are in stock (the
 #   test of two sizes in the cart).
 # - buty-trailowe-*-hala-500 (50 units, the most of the demo) and buty-szosowe-*-tempo-600 (45): the checkout tests
 #   order Buty trailowe Norvane Hala 500 (guest, 2 units, checkout-guest.spec.ts; guest, 1 unit, payment-resume.spec.ts)
@@ -40,11 +40,11 @@
 # Out of stock
 "kajak-turystyczny-vilmar-rzeka-2/*": 0
 "kajak-turystyczny-dravik-rzeka-2/pomaranczowy": 0
-"narty-skiturowe-stavro-gran-95/pomaranczowe-*": 0
+"narty-skiturowe-stavro-gran-95/pomaranczowy-*": 0
 
 # Last units
 "rower-elektryczny-zolvia-szlak-e/grafitowy-s": 2
-"narty-skiturowe-vilmar-gran-95/niebieskie-164-cm": 2
+"narty-skiturowe-vilmar-gran-95/niebieski-164-cm": 2
 "rower-elektryczny-dravik-dolina-e/niebieski-m": 3
 "kajak-turystyczny-dravik-rzeka-1/zielony": 3
 

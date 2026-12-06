@@ -1405,7 +1405,7 @@
                     {
                         "name": "sort",
                         "in": "query",
-                        "description": "Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last). Ties break by name, then by id.",
+                        "description": "Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last), `newest` (by the first publication, latest first). Ties break by name, then by id.",
                         "required": false,
                         "schema": {
                             "type": "string",
@@ -1413,7 +1413,8 @@
                                 "relevance",
                                 "name",
                                 "price_asc",
-                                "price_desc"
+                                "price_desc",
+                                "newest"
                             ]
                         }
                     },
@@ -4481,7 +4482,8 @@
                             "relevance",
                             "name",
                             "price_asc",
-                            "price_desc"
+                            "price_desc",
+                            "newest"
                         ]
                     },
                     "page": {

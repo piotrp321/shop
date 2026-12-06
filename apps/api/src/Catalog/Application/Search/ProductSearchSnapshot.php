@@ -40,6 +40,7 @@ final readonly class ProductSearchSnapshot
         public ProductStatus $status,
         public int $updatedAt,
         public int $productVersion,
+        public ?int $firstPublishedAt = null,
     ) {
     }
 }

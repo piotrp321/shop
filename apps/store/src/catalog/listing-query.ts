@@ -53,6 +53,7 @@ const SORTS: Record<string, ProductSort> = {
   nazwa: "name",
   "cena-rosnaco": "price_asc",
   "cena-malejaco": "price_desc",
+  najnowsze: "newest",
 };
 
 // A repeated parameter (?page=1&page=2) counts as its first value; an empty one as absent (a form sends every field).

@@ -343,6 +343,18 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame(2, $facets['availableCount']);
     }
 
+    public function testNewestSortsByTheFirstPublicationWithTheNeverPublishedLast(): void
+    {
+        $this->index(
+            $this->shoe('Buty A', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
+            $this->shoe('Buty B', [$this->variant([], 10000, true)]),
+            $this->shoe('Buty C', [$this->variant([], 10000, true)], publishedAt: 1_767_225_700),
+            $this->shoe('Buty D', [$this->variant([], 10000, true)], publishedAt: 1_767_225_600),
+        );
+
+        self::assertSame(['Buty C', 'Buty A', 'Buty D', 'Buty B'], array_column($this->items($this->get($this->url(['sort' => 'newest']))), 'name'));
+    }
+
     public function testADraftIsNotInTheResultsTheTotalOrTheFacets(): void
     {
         $this->index(...$this->shoes());
@@ -524,9 +536,10 @@ final class ProductsEndpointTest extends WebTestCase
 
     /**
      * @param list<VariantDocument> $variants
-     * @param list<string>          $categories the ancestors of the product's category, the category last
+     * @param list<string>          $categories  the ancestors of the product's category, the category last
+     * @param int|null              $publishedAt the first publication in seconds since the epoch
      */
-    private function shoe(string $name, array $variants, string $description = 'Opis', array $categories = [self::ROOT, self::CHILD], ProductStatus $status = ProductStatus::Published): ProductDocument
+    private function shoe(string $name, array $variants, string $description = 'Opis', array $categories = [self::ROOT, self::CHILD], ProductStatus $status = ProductStatus::Published, ?int $publishedAt = null): ProductDocument
     {
         $fromGross = null;
         foreach ($variants as $variant) {
@@ -545,6 +558,7 @@ final class ProductsEndpointTest extends WebTestCase
             'variants' => $variants,
             'fromGross' => $fromGross,
             'status' => $status,
+            'publishedAt' => null === $publishedAt ? null : $publishedAt * 1_000_000,
         ]);
     }
 

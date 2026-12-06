@@ -84,6 +84,27 @@ final class ProductSearchQueryTest extends TestCase
         self::assertSame(['Kurtka puchowa'], $this->names($this->phrase('kurtka odziez')));
     }
 
+    public function testStopWordsOfThePhraseAreIgnored(): void
+    {
+        $this->index(
+            self::product('Buty biegowe', categoryNames: ['Bieganie']),
+            self::product('Buty trekkingowe', categoryNames: ['Turystyka']),
+        );
+
+        self::assertSame(['Buty biegowe'], $this->names($this->phrase('buty do biegania')));
+        self::assertSame(['Buty biegowe'], $this->names($this->phrase('Buty Do Biegania')));
+        self::assertSame(['Buty biegowe'], $this->names($this->phrase('buty na bieganie')));
+        // Each word that is not a stop word still has to match.
+        self::assertSame([], $this->names($this->phrase('buty do pływania')));
+    }
+
+    public function testPhraseOfStopWordsOnlyFindsNothing(): void
+    {
+        $this->index(self::product('Buty biegowe', description: 'Do biegania na co dzień'));
+
+        self::assertSame([], $this->names($this->phrase('do na')));
+    }
+
     public function testWordWithoutPolishCharactersTogetherWithAWordOnlyInTheDescription(): void
     {
         $this->index(

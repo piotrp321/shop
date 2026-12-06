@@ -25,10 +25,10 @@ const labels = () => [...select().options].map((option) => option.textContent);
 describe("SortSelect", () => {
   it("lists the sorts, with „Trafność” only for a phrase", () => {
     setup("/szukaj", { q: "kurtka", options: [] });
-    expect(labels()).toEqual(["Trafność", "Nazwa A–Z", "Cena rosnąco", "Cena malejąco"]);
+    expect(labels()).toEqual(["Trafność", "Nazwa A–Z", "Cena rosnąco", "Cena malejąco", "Najnowsze"]);
     cleanup();
     setup("/", { options: [] });
-    expect(labels()).toEqual(["Nazwa A–Z", "Cena rosnąco", "Cena malejąco"]);
+    expect(labels()).toEqual(["Nazwa A–Z", "Cena rosnąco", "Cena malejąco", "Najnowsze"]);
   });
 
   it("selects the default sort without `sort`: relevance with a phrase, name otherwise", () => {
