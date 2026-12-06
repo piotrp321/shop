@@ -307,16 +307,35 @@ stosu się nie zmieniły. PostgreSQL 18.7, `shared_buffers` 1280 MB, `max_wal_si
 | Krok | Czas | Wynik |
 |---|---|---|
 | tabele, magazyn główny, kolumna ruchów (`ADD COLUMN` bez przepisania) | < 40 ms | |
-| `INSERT … SELECT` 27,76 mln wierszy do tabeli z PK | 2 min 32 s | 3,1 GB (tabela i PK) |
+| `INSERT … SELECT` 27,76 mln wierszy do tabeli z PK | 2 min 32 s (powtórzenia: 2 min 20 s, 2 min 1 s) | 3,1 GB (tabela i PK) |
 | skan wyrównania G3 (różnice sum i wierszy magazynów) | 30 s | 0 różnic |
 
 Host pracował wtedy pod obciążeniem innych stosów (średnie obciążenie ok. 4,5), więc wynik jest porównawczy: rząd
 wielkości, nie budżet. Migracja nie blokuje stanów (G2), więc jej czas nie jest przestojem sklepu; Job `migrate` musi
 się zmieścić w swoim limicie czasu, co zapas kilkukrotny pokrywa.
 
-**Narzut na rezerwację i zatwierdzenie.** Rezerwacja i zwolnienie: te same instrukcje co przed zmianą (S8, test listy
-zapytań), więc narzut jest zerowy z konstrukcji. Zatwierdzenie: jedno zapytanie i jeden zapis więcej na wariant;
-wynik pomiaru `pgbench` transakcji zatwierdzenia przed i po zmianie na danych `server` jest niżej.
+**Narzut na rezerwację i zatwierdzenie, 2026-12-06.** Rezerwacja i zwolnienie wykonują te same instrukcje co przed
+zmianą (S8, test listy zapytań), więc nie mają narzutu z konstrukcji. Zatwierdzenie robi jedno zapytanie więcej na
+całe zatwierdzenie (wiersze magazynów jego wariantów, jeden indeks PK) i jeden zapis na każdy zmieniony magazyn.
+
+Pomiar na tym samym stosie i danych, w jednej transakcji wycofanej na końcu. Najpierw migracja: 27,76 mln wierszy
+magazynu, 2 min 1 s. Potem 3000 losowych wariantów ze stanem, rozgrzanych w buforach. Pętla PL/pgSQL wykonuje część
+zatwierdzenia dotyczącą stanu, bez podróży do klienta, w 10 przebiegach. „Przed”: blokada wiersza sumy, `UPDATE`
+i wpis historii. „Po”: dodatkowo odczyt wierszy magazynów i zapis wiersza magazynu. Kolejność wariantów zmienia się
+na przemian.
+
+| Wariant | Mediana na wariant | Rozrzut przebiegów |
+|---|---|---|
+| przed | 31 µs | 26–33 µs |
+| po | 47 µs | 42–57 µs |
+
+Narzut wynosi ok. 16 µs czasu bazy na wariant zatwierdzenia. `EXPLAIN (ANALYZE)` odczytu wierszy magazynów dla
+3 wariantów pokazuje `Index Scan` po PK, 0,17 ms na zimnych stronach. W aplikacji dochodzą dwie podróże do bazy na
+zatwierdzenie z jednym magazynem: odczyt i zapis. Lokalnie to ułamek milisekundy przy kilku milisekundach całego
+żądania zmiany statusu zamówienia.
+
+Host był obciążony innymi stosami (średnie obciążenie 5–7), więc wynik jest porównawczy: rząd wielkości narzutu, nie
+budżet. Zatwierdzenie nie jest gorącą ścieżką sklepu: wykonuje je pracownik przy wysyłce.
 
 ### Gorące ścieżki
 
