@@ -61,7 +61,18 @@ final readonly class RestockReturnHandler
             $taken[] = new ReturnedQuantity(VariantId::fromString($variantId), $quantity);
         }
         if ([] !== $taken) {
-            $this->stock->receive($order->id(), $order->number(), $taken, $staff);
+            try {
+                $this->stock->receive($order->id(), $order->number(), $taken, $staff);
+            } catch (ReturnedVariantMissing $missing) {
+                // Nothing was received; the refusal names the lines for the staff member to set to 0.
+                $names = [];
+                foreach ($order->lines() as $line) {
+                    if (\in_array($line->variantId()->toString(), $missing->variantIds, true)) {
+                        $names[] = '' === $line->variantLabel() ? $line->productName() : \sprintf('%s (%s)', $line->productName(), $line->variantLabel());
+                    }
+                }
+                throw new ReturnedVariantMissing($missing->variantIds, $names);
+            }
         }
         $this->orders->save($order);
 

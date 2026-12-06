@@ -4958,7 +4958,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a returned order). */
                 "Idempotency-Key": string;
             };
             path: {

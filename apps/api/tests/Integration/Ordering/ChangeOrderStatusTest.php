@@ -29,6 +29,7 @@ use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
 use Symfony\Component\Uid\Uuid;
@@ -206,14 +207,33 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame($after, $this->state($orderId, $shoes));
     }
 
-    public function testRestockOfAVariantDeletedFromTheCatalogueIsRefusedBeforeAnyReceipt(): void
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function lineNames(): iterable
+    {
+        yield 'a line with a variant label' => ['42', '%s (42)'];
+        yield 'a line without a variant label' => ['', '%s'];
+    }
+
+    #[DataProvider('lineNames')]
+    public function testRestockOfAVariantDeletedFromTheCatalogueIsRefusedBeforeAnyReceipt(string $label, string $name): void
     {
         [$shoes, $orderId, $product] = $this->returnedOrder();
         CatalogFixture::delete($this->db, [$product]);
+        $this->db->executeStatement('UPDATE ordering_order_line SET variant_label = ? WHERE order_id = ?', [$label, $orderId]);
+        $entityManager = self::getContainer()->get('doctrine.orm.entity_manager');
+        self::assertInstanceOf(EntityManagerInterface::class, $entityManager);
+        $entityManager->clear();
         $before = $this->state($orderId, $shoes);
 
-        $this->expectFailure(ReturnedVariantMissing::class, fn () => $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], null));
+        $productName = $this->db->fetchOne('SELECT product_name FROM ordering_order_line WHERE order_id = ?', [$orderId]);
+        \assert(\is_string($productName));
+
+        $missing = $this->expectFailure(ReturnedVariantMissing::class, fn () => $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], null));
         $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 0)], null);
+
+        self::assertSame(\sprintf('Tych produktów nie ma już w katalogu: %s. Przy tych pozycjach wpisz 0.', \sprintf($name, $productName)), $missing->getMessage());
 
         self::assertSame($before['stock'], OrderingFixture::stock($this->db, $shoes));
         self::assertSame(5, $view->version, 'a restock of 0 pieces of it closes the return');
@@ -299,15 +319,17 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
 
     /**
      * @param class-string<\Throwable> $expected
+     *
+     * @return \Throwable the failure, of the expected class
      */
-    private function expectFailure(string $expected, \Closure $action): void
+    private function expectFailure(string $expected, \Closure $action): \Throwable
     {
         try {
             $action();
         } catch (\Throwable $failed) {
             self::assertInstanceOf($expected, $failed);
 
-            return;
+            return $failed;
         }
         self::fail('Expected '.$expected);
     }

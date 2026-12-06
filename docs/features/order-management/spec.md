@@ -318,10 +318,12 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `CommandBusReturnedStock` wysyła dla każdej linii, rosnąco po `variantId` (kolejność blokad Inventory), zagnieżdżone
   `ReceiveStock::byStaff(variantId, quantity, "return:<orderId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
   username)`. Klucz przyjęcia z zamówienia i wariantu wiąże ruch stanu z zamówieniem; przed drugim przyjęciem chronią
-  blokada, wersja i reguła agregatu. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
+  blokada, wersja i reguła agregatu. Klucze z przedrostkiem `return:` zakłada tylko serwer (panel nie może go użyć,
+  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
   z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
-  (`Ordering_Application`, 422, „Części produktów nie ma już w katalogu. Przy tych pozycjach wpisz 0.”) i nic nie
-  zapisuje (`VariantNotFound` z Inventory to 404, a Ordering nie może go złapać, bo leży w `Inventory_Domain`). Inne
+  ze wszystkimi takimi wariantami, a handler nazywa ich pozycje z kopii zamówienia (`Ordering_Application`, 422,
+  „Tych produktów nie ma już w katalogu: Buty (42), Czapka. Przy tych pozycjach wpisz 0.”, nazwa i wariant albo sama
+  nazwa) i nic nie zapisuje (`VariantNotFound` z Inventory to 404, a Ordering nie może go złapać, bo leży w `Inventory_Domain`). Inne
   błędy Inventory (np. `PhysicalStockLimitExceeded`, 422) przechodzą bez zmian i wycofują całość. Kolejność blokad:
   zamówienie, potem stany (jak wysyłka).
 - Przyjęcie widać w historii ruchów stanu wariantu (ruch `receipt` z pracownikiem, notatką „Zwrot zamówienia …”
