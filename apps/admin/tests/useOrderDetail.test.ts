@@ -750,6 +750,7 @@ describe("useOrderDetail", () => {
   });
 
   describe("adding a note", () => {
+    type Detail = Awaited<ReturnType<typeof start>>;
     const NOTES = "/api/v1/admin/orders/{orderId}/notes";
     const note = { type: "note" as const, noteId: "n-1", text: "Klient dzwonił.", occurredAt: "2026-11-05T13:00:00+00:00", staffId: "s1", staffUsername: "ewa" };
 
@@ -763,7 +764,30 @@ describe("useOrderDetail", () => {
       expect(posted().path).toBe(NOTES);
       expect(posted().options).toEqual({ params: { path: { orderId: "o-1" } }, body: { text: "Klient dzwonił." } });
       expect(detail.order.value?.timeline).toEqual([note]);
-      expect(detail.savingNote.value).toBe(false);
+      expect(detail.saving.value).toBe(false);
+    });
+
+    it.each([
+      ["a note while a change of the status is saved", (detail: Detail) => detail.changeStatus("ship", null), (detail: Detail) => detail.addNote("x")],
+      ["a change of the status while a note is saved", (detail: Detail) => detail.addNote("x"), (detail: Detail) => detail.changeStatus("ship", null)],
+    ])("does not send %s, so the older answer cannot replace the newer timeline", async (_, first, second) => {
+      const detail = await start(order());
+      let answer!: () => void;
+      mocks.post.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            answer = () => resolve({ data: order({ timeline: [note] }), response: { status: 201 } });
+          }),
+      );
+
+      const pending = first(detail);
+      expect(detail.saving.value).toBe(true);
+      const refused = await second(detail);
+      answer();
+      await pending;
+
+      expect(refused).toEqual({ status: "failed", message: "Poprzednia zmiana jest jeszcze zapisywana." });
+      expect(mocks.post).toHaveBeenCalledTimes(1);
     });
 
     it("reads the order again when a newer version is shown, so the status saved meanwhile stays", async () => {

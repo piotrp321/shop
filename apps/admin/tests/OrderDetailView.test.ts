@@ -60,8 +60,10 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     timeline: [],
     ...overrides,
   };
-  // The timeline of the API is the history of the statuses with the notes; a test that gives no notes gets the history.
-  return { ...built, timeline: overrides.timeline ?? built.history.map((change) => ({ type: "status" as const, ...change })) };
+  // The timeline of the API is the history of the statuses, the restock and the notes; a test that gives no notes gets
+  // the history and the restock.
+  const history = built.history.map((change) => ({ type: "status" as const, ...change }));
+  return { ...built, timeline: overrides.timeline ?? (built.restock === null ? history : [...history, { type: "restock" as const, ...built.restock }]) };
 }
 
 /** The windows are teleported to <body>, so a query through the whole document finds them. */

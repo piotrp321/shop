@@ -41,6 +41,8 @@ final class RestockReturnEndpointTest extends WebTestCase
         self::assertIsArray($order['restock']);
         self::assertSame([TestTokenFactory::STAFF_ID, 'marek', 'Jedna para zniszczona'], [$order['restock']['staffId'], $order['restock']['staffUsername'], $order['restock']['note']]);
         self::assertUtc($order['restock']['restockedAt']);
+        self::assertIsArray($order['timeline']);
+        self::assertSame(['type' => 'restock', ...$order['restock']], end($order['timeline']), 'the restock is on the timeline after the history');
         self::assertIsArray($order['lines']);
         self::assertSame([1], array_column($order['lines'], 'restockedQuantity'));
         self::assertSame([4, 0], OrderingFixture::stock($this->connection, $variant));

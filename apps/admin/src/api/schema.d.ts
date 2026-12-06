@@ -1101,8 +1101,8 @@ export interface components {
             restock: components["schemas"]["BackofficeOrderRestock"] | null;
             /** @description The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them. */
             canRestockReturn: boolean;
-            /** @description The changes of the status (`history`) and the internal notes of staff, oldest first; at the same moment the change of the status comes before the note, and the notes keep the order they were added in. */
-            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
+            /** @description The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in. */
+            timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -1250,6 +1250,17 @@ export interface components {
              * @enum {string}
              */
             type: "status";
+        };
+        /** @description The restock of a returned order in the timeline, the `restock` of the order it is. */
+        BackofficeOrderTimelineRestock: components["schemas"]["BackofficeOrderRestock"] & {
+            /** @enum {string} */
+            type: "restock";
+        } & {
+            /**
+             * @description discriminator enum property added by openapi-typescript
+             * @enum {string}
+             */
+            type: "restock";
         };
         /** @description An internal note of a staff member, seen only in the panel. */
         BackofficeOrderTimelineNote: {

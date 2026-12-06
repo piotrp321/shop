@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Ordering\Application;
 
 use App\Ordering\Application\View\BackofficeOrderTimeline;
 use App\Ordering\Application\View\OrderNoteView;
+use App\Ordering\Application\View\ReturnRestockView;
 use App\Ordering\Application\View\StatusChangeView;
 use PHPUnit\Framework\TestCase;
 
@@ -34,6 +35,21 @@ final class BackofficeOrderTimelineTest extends TestCase
         $note = self::note('a', '09:59:00');
 
         self::assertSame([$note, $placed, $paid], BackofficeOrderTimeline::of([$placed, $paid], [$note]));
+    }
+
+    public function testTheRestockFollowsTheHistoryAndTakesItsPlaceAmongTheNotesByItsMoment(): void
+    {
+        $placed = self::change(null, 'new', '10:00:00');
+        $returned = self::change('delivered', 'returned', '12:00:00');
+        $restock = new ReturnRestockView(new \DateTimeImmutable('2026-12-06 14:00:00+00:00'), 'kc-2', 'magda', null, []);
+        $beforeRestock = self::note('a', '13:00:00');
+        $atRestock = self::note('b', '14:00:00');
+        $afterRestock = self::note('c', '15:00:00');
+
+        self::assertSame(
+            [$placed, $returned, $beforeRestock, $restock, $atRestock, $afterRestock],
+            BackofficeOrderTimeline::of([$placed, $returned], [$beforeRestock, $atRestock, $afterRestock], $restock),
+        );
     }
 
     public function testAnOrderWithoutNotesHasItsHistory(): void

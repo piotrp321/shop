@@ -5,6 +5,7 @@ import OrderTimeline from "@/orders/OrderTimeline.vue";
 
 type StatusChange = components["schemas"]["BackofficeOrderTimelineStatus"];
 type Note = components["schemas"]["BackofficeOrderTimelineNote"];
+type Restock = components["schemas"]["BackofficeOrderTimelineRestock"];
 
 function change(overrides: Partial<StatusChange>): StatusChange {
   return { type: "status", from: "paid", to: "shipped", occurredAt: "2026-11-05T12:40:00+00:00", actorType: "staff", staffId: "s1", staffUsername: "anna", note: null, ...overrides };
@@ -94,5 +95,18 @@ describe("OrderTimeline", () => {
     const text = shown.get("[data-testid=timeline-note-text]");
     expect(text.element.textContent).toBe("Klient dzwonił.\nProsi o dostawę po 16.");
     expect(text.classes()).toEqual(expect.arrayContaining(["whitespace-pre-line", "break-words"]));
+  });
+
+  it("shows the restock where the API puts it, so a note added after it follows it", () => {
+    const restock: Restock = { type: "restock", restockedAt: "2026-11-11T08:00:00+00:00", staffId: "s3", staffUsername: "marek", note: null };
+    const wrapper = mount(OrderTimeline, {
+      props: {
+        timeline: [change({ from: "delivered", to: "returned" }), note({ noteId: "n-1", occurredAt: "2026-11-11T07:00:00+00:00" }), restock, note({ noteId: "n-2", occurredAt: "2026-11-11T09:00:00+00:00" })],
+        lines: [],
+      },
+    });
+
+    expect(wrapper.findAll("ol > li").map((entry) => entry.attributes("data-testid"))).toEqual(["history-row", "timeline-note", "history-restock", "timeline-note"]);
+    expect(wrapper.get("[data-testid=history-restock] [data-testid=history-actor]").text()).toBe("marek");
   });
 });

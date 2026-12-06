@@ -103,7 +103,6 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
   const forbidden = ref(false);
   const notFound = ref(false);
   const saving = ref(false);
-  const savingNote = ref(false);
 
   // Only the newest request may change the state; an older one that finishes late is ignored.
   let latest = 0;
@@ -269,16 +268,17 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
 
   /**
    * Adds an internal note to the order that is shown. A note is no change of the order (its version stays), so it is
-   * sent without the version and may go while a change of the status is saved; a 409 is the limit of the notes, not a
-   * stale view. The order of the answer replaces the one shown unless a newer version is shown already (a change of
-   * the status saved meanwhile): then the order is read again, so the timeline has the note and the status stays new.
+   * sent without the version; a 409 is the limit of the notes, not a stale view. It shares the one lock of the writes
+   * of the view (`saving`) with the changes of the order, so an answer of one never replaces the newer timeline of the
+   * other. The order of the answer replaces the one shown unless a newer version is shown already (a read finished
+   * meanwhile): then the order is read again, so the timeline has the note and the status stays new.
    */
   async function addNote(text: string): Promise<NoteResult> {
     const current = order.value;
-    if (current === null || savingNote.value) {
-      return { status: "failed", message: current === null ? NOT_FOUND_MESSAGE : "Poprzednia notatka jest jeszcze zapisywana." };
+    if (current === null || saving.value) {
+      return { status: "failed", message: current === null ? NOT_FOUND_MESSAGE : "Poprzednia zmiana jest jeszcze zapisywana." };
     }
-    savingNote.value = true;
+    saving.value = true;
     const sentFor = toValue(orderId);
     try {
       const verdict = await settleWrite(
@@ -317,7 +317,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
           return { status: "failed", message: `Nie udało się dodać notatki (HTTP ${verdict.status}).` };
       }
     } finally {
-      savingNote.value = false;
+      saving.value = false;
     }
   }
 
@@ -347,7 +347,6 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     notFound,
     notFoundMessage: NOT_FOUND_MESSAGE,
     saving,
-    savingNote,
     actions,
     canCompleteRefund,
     canChangeTrackingNumber,

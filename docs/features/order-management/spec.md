@@ -328,7 +328,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   zamówienie, potem stany (jak wysyłka).
 - Przyjęcie widać w historii ruchów stanu wariantu (ruch `receipt` z pracownikiem, notatką „Zwrot zamówienia …”
   i kluczem) i w historii zamówienia w panelu (wpis „Przyjęto na stan” z czasem, pracownikiem, liczbą sztuk
-  i notatką po wpisach statusów).
+  i notatką po wpisach statusów, a wśród notatek wewnętrznych według chwili; `docs/features/admin-tools/spec.md`, N5).
 
 ## Persystencja
 

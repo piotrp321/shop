@@ -49,6 +49,6 @@ final readonly class BackofficeOrderResponder
         $canRestockReturn = $order->restockPending
             && $this->authorization->isGranted(BackofficeOrderAttributes::RESTOCK_RETURN);
 
-        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn), $status);
+        return new JsonResponse(BackofficeOrderJson::order($order, BackofficeOrderTimeline::of($order->history, $notes, $order->restock), $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn), $status);
     }
 }

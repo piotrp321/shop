@@ -6333,19 +6333,23 @@
                         "type": "boolean"
                     },
                     "timeline": {
-                        "description": "The changes of the status (`history`) and the internal notes of staff, oldest first; at the same moment the change of the status comes before the note, and the notes keep the order they were added in.",
+                        "description": "The changes of the status (`history`), the restock of a returned order (`restock`, after the history) and the internal notes of staff, oldest first; at the same moment the change of the status or the restock comes before the note, and the notes keep the order they were added in.",
                         "type": "array",
                         "items": {
                             "discriminator": {
                                 "propertyName": "type",
                                 "mapping": {
                                     "status": "#/components/schemas/BackofficeOrderTimelineStatus",
+                                    "restock": "#/components/schemas/BackofficeOrderTimelineRestock",
                                     "note": "#/components/schemas/BackofficeOrderTimelineNote"
                                 }
                             },
                             "oneOf": [
                                 {
                                     "$ref": "#/components/schemas/BackofficeOrderTimelineStatus"
+                                },
+                                {
+                                    "$ref": "#/components/schemas/BackofficeOrderTimelineRestock"
                                 },
                                 {
                                     "$ref": "#/components/schemas/BackofficeOrderTimelineNote"
@@ -6660,6 +6664,28 @@
                                 "type": "string",
                                 "enum": [
                                     "status"
+                                ]
+                            }
+                        },
+                        "type": "object"
+                    }
+                ]
+            },
+            "BackofficeOrderTimelineRestock": {
+                "description": "The restock of a returned order in the timeline, the `restock` of the order it is.",
+                "allOf": [
+                    {
+                        "$ref": "#/components/schemas/BackofficeOrderRestock"
+                    },
+                    {
+                        "required": [
+                            "type"
+                        ],
+                        "properties": {
+                            "type": {
+                                "type": "string",
+                                "enum": [
+                                    "restock"
                                 ]
                             }
                         },

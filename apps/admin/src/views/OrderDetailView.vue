@@ -47,7 +47,6 @@ const {
   completeRefund,
   changeTrackingNumber,
   restockReturn,
-  savingNote,
   addNote,
 } = useOrderDetail(() => String(route.params.orderId));
 const {
@@ -1021,13 +1020,12 @@ function statusName(status: string | undefined): string {
         >
           <OrderTimeline
             :timeline="order.timeline"
-            :restock="order.restock"
             :lines="order.lines"
           />
           <OrderNoteForm
             v-model="noteDraft"
             class="mt-6"
-            :busy="savingNote"
+            :busy="saving"
             :submit="addNote"
           />
         </FormSection>
