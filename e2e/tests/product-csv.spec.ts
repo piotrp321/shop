@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
 import { loginStaff } from "../support/staff-login";
@@ -10,7 +9,11 @@ import { urls } from "../support/urls";
 const PRODUCT = "Hantle regulowane Lumora Para 10";
 const BOM = "﻿";
 
-/** Opens a list of the panel searched by the name of the product, exports it and gives the name and the text of the file. */
+/**
+ * Opens a list of the panel searched by the name of the product, exports it and gives the name and the lines of the file
+ * the browser saved (read from the download's stream: the e2e project has no Node APIs, and the response body of the
+ * browser's network log loses the byte order mark).
+ */
 async function exportList(page: Page, path: string): Promise<{ name: string; lines: string[] }> {
   await page.goto(`${urls.admin}${path}?q=${encodeURIComponent(PRODUCT)}`);
   await expect(page.getByRole("main").getByText(PRODUCT).first()).toBeVisible();
@@ -18,9 +21,13 @@ async function exportList(page: Page, path: string): Promise<{ name: string; lin
   await page.getByTestId("csv-export").click();
   const file = await download;
   await expect(page.getByTestId("csv-export-status")).toHaveText("Plik CSV jest gotowy.");
-  const text = await readFile(await file.path(), "utf8");
+  const chunks: BlobPart[] = [];
+  for await (const chunk of await file.createReadStream()) {
+    chunks.push(chunk);
+  }
+  const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await new Blob(chunks).arrayBuffer());
   expect(text.startsWith(BOM), "the file starts with the BOM").toBe(true);
-  return { name: file.suggestedFilename(), lines: text.slice(BOM.length).split("\r\n").filter((line) => line !== "") };
+  return { name: file.suggestedFilename(), lines: text.slice(BOM.length).split("\r\n").filter((line: string) => line !== "") };
 }
 
 test("„Eksportuj CSV” of the price list saves the prices of the products the list found", async ({ page }) => {
