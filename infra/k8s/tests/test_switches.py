@@ -179,7 +179,7 @@ class RealmSettingsTest(unittest.TestCase):
             )
             self.assertEqual(
                 {"shop.json", "backoffice.json", "shop.settings.json", "backoffice.settings.json", "shop.client.store.json",
-                 "backoffice.client.admin.json", "backoffice.otp-form.json"},
+                 "backoffice.client.admin.json", "backoffice.otp-form.json", "shop.localization.pl.json"},
                 set(data),
                 case,
             )

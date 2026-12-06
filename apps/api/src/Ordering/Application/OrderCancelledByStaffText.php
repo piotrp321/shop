@@ -7,8 +7,8 @@ namespace App\Ordering\Application;
 use App\Ordering\Application\View\OrderView;
 
 /**
- * The subject and the plain text of the email sent once staff cancelled a paid order, in Polish. It promises the
- * refund without its due date (the panel watches it).
+ * The subject and the plain text of the email sent once staff cancelled an order, in Polish. For a paid order it
+ * promises the refund without its due date (the panel watches it); an unpaid one has nothing to refund.
  */
 final readonly class OrderCancelledByStaffText
 {
@@ -17,14 +17,14 @@ final readonly class OrderCancelledByStaffText
         return 'Zamówienie '.$order->number.' anulowane';
     }
 
-    public function body(OrderView $order): string
+    public function body(OrderView $order, bool $refundDue): string
     {
         $lines = [
             'Dzień dobry '.$order->fullName.',',
             '',
             'Numer zamówienia: '.$order->number,
             '',
-            'Anulowaliśmy Twoje zamówienie. Zwrócimy płatność.',
+            $refundDue ? 'Anulowaliśmy Twoje zamówienie. Zwrócimy płatność.' : 'Anulowaliśmy Twoje zamówienie.',
         ];
 
         return implode("\n", $lines)."\n";

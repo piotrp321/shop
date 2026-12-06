@@ -100,6 +100,7 @@ tras.
 | Czekają na płatność (`awaitingPayment`) | zamówienia `new` | `VIEW_PENDING_PAYMENTS` (`admin`, `support`; `OrderVoter`) | `/orders?status=new` |
 | Zwroty do wykonania (`pendingRefunds`) | zwroty Ordering bez wykonania | `COMPLETE_REFUND` | `/orders?refund=pending` |
 | Zwroty po terminie (`overdueRefunds`) | j.w. z `refund_due_at` < teraz | `COMPLETE_REFUND` | `/orders?refund=overdue` |
+| Zwroty płatności do wykonania (`paymentRefunds`) | płatności Payment oznaczone do zwrotu bez wykonania (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) | `MANAGE_PAYMENT_REFUNDS` (`admin`, `support`; `PaymentVoter`) | `/payment-refunds` |
 | Warianty bez stanu (`outOfStockVariants`) | warianty z dostępnym = 0 | `MANAGE_STOCK` | `/inventory?level=out_of_stock` |
 | Warianty z niskim stanem (`lowStockVariants`) | dostępne 1–5 (`AvailabilityLevel::LOW_STOCK_THRESHOLD`) | `MANAGE_STOCK` | `/inventory?level=low_stock` |
 | Produkty bez zdjęć (`productsWithoutImages`) | `catalog_product.images = '[]'` | `MANAGE_PRODUCTS` | `/products?images=none` |

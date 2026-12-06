@@ -40,7 +40,7 @@ final class OrderLifecycleTest extends TestCase
 
     public function testTheTableOfTransitionsIsTheOnlyRule(): void
     {
-        self::assertSame([], OrderStatus::New->allowedStaffTransitions());
+        self::assertSame([StaffTransition::Cancel], OrderStatus::New->allowedStaffTransitions());
         self::assertSame([StaffTransition::Ship, StaffTransition::Cancel], OrderStatus::Paid->allowedStaffTransitions());
         self::assertSame([StaffTransition::Deliver, StaffTransition::Return], OrderStatus::Shipped->allowedStaffTransitions());
         self::assertSame([StaffTransition::Return], OrderStatus::Delivered->allowedStaffTransitions());
@@ -53,6 +53,7 @@ final class OrderLifecycleTest extends TestCase
      */
     public static function allowedTransitions(): iterable
     {
+        yield 'new, cancel' => ['new', StaffTransition::Cancel, OrderStatus::Cancelled];
         yield 'paid, ship' => ['paid', StaffTransition::Ship, OrderStatus::Shipped];
         yield 'paid, cancel' => ['paid', StaffTransition::Cancel, OrderStatus::Cancelled];
         yield 'shipped, deliver' => ['shipped', StaffTransition::Deliver, OrderStatus::Delivered];
@@ -80,12 +81,13 @@ final class OrderLifecycleTest extends TestCase
     public static function transitionsOutsideTheTable(): iterable
     {
         $allowed = [
-            'new' => [],
+            'new' => [StaffTransition::Cancel],
             'paid' => [StaffTransition::Ship, StaffTransition::Cancel],
             'shipped' => [StaffTransition::Deliver, StaffTransition::Return],
             'delivered' => [StaffTransition::Return],
             'expired' => [],
             'cancelled by staff' => [],
+            'unpaid cancelled by staff' => [],
             'returned' => [],
         ];
         foreach ($allowed as $state => $transitions) {
@@ -166,6 +168,28 @@ final class OrderLifecycleTest extends TestCase
         self::assertSame('Klient zrezygnował', self::lastChange($order)->note(), 'the note is trimmed');
         $events = $order->releaseEvents();
         self::assertEquals([new OrderCancelled(OrderExamples::ORDER, 'staff', $now)], $events);
+    }
+
+    public function testCancelOfAPaidOrderSaysItsRefundIsDue(): void
+    {
+        self::assertTrue(self::orderIn('paid')->cancel(self::staff(), 'Klient zrezygnował', new \DateTimeImmutable(self::NOW)));
+    }
+
+    public function testCancelOfANewOrderByStaffCreatesNoRefundAndRecordsOrderCancelled(): void
+    {
+        $order = self::orderIn('new');
+        $now = new \DateTimeImmutable(self::NOW);
+
+        self::assertFalse($order->cancel(self::staff(), 'Klient prosi o anulowanie', $now), 'nothing was paid, no refund is due');
+
+        self::assertSame(OrderStatus::Cancelled, $order->status());
+        self::assertEquals($now, $order->cancelledAt());
+        self::assertSame(CancellationReason::Staff, $order->cancellationReason());
+        self::assertNull($order->paidAt());
+        self::assertNull($order->paymentId());
+        self::assertNull($order->refund());
+        self::assertEquals(new OrderStatusChange(OrderStatus::New, OrderStatus::Cancelled, $now, StatusActor::staff(self::staff()), 'Klient prosi o anulowanie'), self::lastChange($order));
+        self::assertEquals([new OrderCancelled(OrderExamples::ORDER, 'staff', $now)], $order->releaseEvents());
     }
 
     /**
@@ -253,7 +277,7 @@ final class OrderLifecycleTest extends TestCase
      */
     public static function statesWithoutARefund(): iterable
     {
-        foreach (['new', 'paid', 'shipped', 'delivered', 'expired'] as $state) {
+        foreach (['new', 'paid', 'shipped', 'delivered', 'expired', 'unpaid cancelled by staff'] as $state) {
             yield $state => [$state];
         }
     }
@@ -339,9 +363,19 @@ final class OrderLifecycleTest extends TestCase
         self::assertSame([], $order->releaseEvents());
     }
 
-    public function testMarkPaidOfAnOrderCancelledByStaffIsOrderCancelled(): void
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function ordersCancelledByStaff(): iterable
     {
-        $order = self::orderIn('cancelled by staff');
+        yield 'paid before' => ['cancelled by staff'];
+        yield 'unpaid' => ['unpaid cancelled by staff'];
+    }
+
+    #[DataProvider('ordersCancelledByStaff')]
+    public function testMarkPaidOfAnOrderCancelledByStaffIsOrderCancelled(string $state): void
+    {
+        $order = self::orderIn($state);
         $before = self::snapshot($order);
 
         self::assertSame(PaymentResult::OrderCancelled, $order->markPaid(PaymentId::fromString(self::PAYMENT), OrderExamples::TOTAL, 'PLN', new \DateTimeImmutable('2026-11-05 12:20:00+00:00'), new \DateTimeImmutable(self::NOW)));
@@ -353,7 +387,7 @@ final class OrderLifecycleTest extends TestCase
      */
     public static function statesAfterThePayment(): iterable
     {
-        foreach (['shipped', 'delivered', 'returned', 'cancelled by staff'] as $state) {
+        foreach (['shipped', 'delivered', 'returned', 'cancelled by staff', 'unpaid cancelled by staff'] as $state) {
             yield $state => [$state];
         }
     }
@@ -551,6 +585,12 @@ final class OrderLifecycleTest extends TestCase
         $order = OrderExamples::placed();
         if ('expired' === $state) {
             $order->expireUnpaid(new \DateTimeImmutable('2026-11-05 12:35:00+00:00'));
+            $order->releaseEvents();
+
+            return $order;
+        }
+        if ('unpaid cancelled by staff' === $state) {
+            $order->cancel(self::staff(), 'Klient prosi o anulowanie', new \DateTimeImmutable('2026-11-05 12:20:00+00:00'));
             $order->releaseEvents();
 
             return $order;

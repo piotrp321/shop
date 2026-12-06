@@ -1,0 +1,13 @@
+
+ [ERROR] no full verification is recorded: run demo-data:verify (a full one,    
+         e.g. with --only-orders) first; nothing was checked                    
+
+##VERIFY exit=1
+failed: 0
+outbox: ready 0
+scheduled: ready 2, the oldest 0 s
+payment_simulator: ready 0
+promotions: ready 0
+jobs: ready 0
+indexing_finalize: ready 0
+##MESSAGES exit=0

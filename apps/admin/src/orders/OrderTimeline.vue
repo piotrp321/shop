@@ -5,13 +5,17 @@ import { formatDateTime } from "@/prices/format";
 import { actorLabel, statusLabel } from "./format";
 
 type StatusChange = components["schemas"]["BackofficeOrderStatusChange"];
+type Restock = components["schemas"]["BackofficeOrderRestock"];
+type Line = components["schemas"]["BackofficeOrderLine"];
 
 /**
  * The history of the statuses of an order as a timeline (docs/features/admin-screens/spec.md, „Oś czasu”): the entries
  * in the order of the API, oldest first, with nothing added and nothing sorted. An entry has the time (`<time>`), the
  * change („Opłacone → Wysłane”; the first entry, from `null`, is only the status it started in), who made it and the note.
+ * The restock of a returned order is the last entry (docs/features/order-management/spec.md): when, who, the pieces of
+ * each line and the note.
  */
-defineProps<{ history: StatusChange[] }>();
+withDefaults(defineProps<{ history: StatusChange[]; restock?: Restock | null; lines?: Line[] }>(), { restock: null, lines: () => [] });
 </script>
 
 <template>
@@ -53,6 +57,51 @@ defineProps<{ history: StatusChange[] }>();
         class="text-sm break-words whitespace-pre-line"
       >
         {{ entry.note }}
+      </p>
+    </li>
+    <li
+      v-if="restock"
+      data-testid="history-restock"
+      class="relative flex flex-col gap-1"
+    >
+      <span
+        aria-hidden="true"
+        class="absolute top-1.5 -left-[1.6875rem] size-2.5 rounded-full bg-primary"
+      />
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span
+          data-testid="history-restock-title"
+          class="text-sm font-semibold"
+        >Przyjęto na stan</span>
+        <time
+          data-testid="history-at"
+          :datetime="restock.restockedAt"
+          class="text-xs text-muted-foreground"
+        >{{ formatDateTime(restock.restockedAt) }}</time>
+      </div>
+      <p class="text-sm">
+        <span class="text-muted-foreground">Kto: </span><span data-testid="history-actor">{{ restock.staffUsername }}</span>
+      </p>
+      <ul class="text-sm">
+        <template
+          v-for="line in lines"
+          :key="line.variantId"
+        >
+          <li
+            v-if="line.restockedQuantity !== null"
+            data-testid="history-restock-line"
+            class="break-words"
+          >
+            {{ line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName }}: {{ line.restockedQuantity }} z {{ line.quantity }}
+          </li>
+        </template>
+      </ul>
+      <p
+        v-if="restock.note"
+        data-testid="history-note"
+        class="text-sm break-words whitespace-pre-line"
+      >
+        {{ restock.note }}
       </p>
     </li>
   </ol>

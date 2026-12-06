@@ -1,4 +1,4 @@
-import { AlertTriangle, CreditCard, ImageOff, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
+import { AlertTriangle, BanknoteArrowDown, CreditCard, ImageOff, PackageCheck, PackageMinus, PackageSearch, Percent, Ticket, Undo2 } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationRaw } from "vue-router";
 import type { StaffMe } from "@/stores/auth";
@@ -71,6 +71,16 @@ export const TODO: TodoItem[] = [
     tone: "amber",
     roles: ["admin", "support"],
     queue: "overdueRefunds",
+  },
+  {
+    id: "payment-refunds",
+    label: "Zwroty płatności do wykonania",
+    description: "Płatności, które trzeba oddać klientowi.",
+    to: { name: "payment-refunds" },
+    icon: BanknoteArrowDown,
+    tone: "violet",
+    roles: ["admin", "support"],
+    queue: "paymentRefunds",
   },
   {
     id: "inventory",

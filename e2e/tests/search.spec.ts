@@ -30,7 +30,7 @@ test("a phrase from the header leads to the results, the product page and the ca
   await expect(headerSearch(page)).toHaveValue("");
 
   const choose = (name: string) => page.getByRole("main").getByRole("button", { name, exact: true });
-  await choose("czarne").click();
+  await choose("czarny").click();
   await choose("42").click();
   await page.getByRole("button", { name: "Do koszyka" }).click();
   await expect(page.getByText("Dodano do koszyka")).toBeVisible();

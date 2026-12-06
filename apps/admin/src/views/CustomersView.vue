@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref } from "vue";
 import { RouterLink } from "vue-router";
@@ -82,13 +83,13 @@ async function clearFilters() {
             class="block rounded-sm font-bold text-heading hover:underline"
             :to="{ name: 'customer', params: { customerId: row.customerId } }"
           >
-            {{ row.fullName }}
+            {{ nameOrRemoved(row.fullName) }}
           </RouterLink>
           <span
             data-testid="email"
             :title="row.email"
             class="block max-w-64 truncate text-xs text-muted-foreground"
-          >{{ row.email }}</span>
+          >{{ valueOrDash(row.email) }}</span>
         </template>
         <template #cell-orders="{ row }">
           <span
@@ -114,12 +115,12 @@ async function clearFilters() {
                 class="block rounded-sm font-bold text-heading hover:underline"
                 :to="{ name: 'customer', params: { customerId: row.customerId } }"
               >
-                {{ row.fullName }}
+                {{ nameOrRemoved(row.fullName) }}
               </RouterLink>
               <span
                 data-testid="email"
                 class="block text-xs break-all text-muted-foreground"
-              >{{ row.email }}</span>
+              >{{ valueOrDash(row.email) }}</span>
             </div>
             <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
               <span

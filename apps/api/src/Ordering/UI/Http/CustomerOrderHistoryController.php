@@ -28,7 +28,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The order history of the customer of the token (`sub` of the `shop` realm): the list and the detail of their own
- * orders. Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * orders. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 #[Security(name: 'shop')]
 final class CustomerOrderHistoryController
@@ -70,7 +70,7 @@ final class CustomerOrderHistoryController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        return self::private(CustomerOrderJson::list($list));
+        return new JsonResponse(CustomerOrderJson::list($list));
     }
 
     #[Route('/api/v1/me/orders/{orderId}', name: 'ordering_customer_get', methods: ['GET'])]
@@ -98,18 +98,6 @@ final class CustomerOrderHistoryController
             throw new OrderNotFound();
         }
 
-        return self::private(CustomerOrderJson::order($order));
-    }
-
-    /**
-     * @param array<string, mixed> $body
-     */
-    private static function private(array $body): JsonResponse
-    {
-        $response = new JsonResponse($body);
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(CustomerOrderJson::order($order));
     }
 }

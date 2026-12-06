@@ -381,8 +381,9 @@ test.describe("the form", () => {
   });
 });
 
-// ADMIN-UX-FIXES stage 2 (B1, B4): the form of a code does not lose what the staff member types while a save runs, and is
-// not blocked for good when the API does not answer. The answers of the save are given by the test, so nothing is written.
+// docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”: the form of a code does not lose what the staff
+// member types while a save runs, and is not blocked for good when the API does not answer. The answers of the save are
+// given by the test, so nothing is written.
 test.describe("the requests of the form (stage 2)", () => {
   const CODE_URL = (id: string) => `**/api/v1/admin/discount-codes/${id}`;
 

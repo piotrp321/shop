@@ -39,15 +39,14 @@ W zakresie:
    `sku` i `gtin` (`gtin` tylko dla globalnego numeru towaru, D7).
 5. Dane demo: seed (191 produktów) i generator (do 10 mln) wypełniają wszystkie pięć pól.
 
-Poza etapem 1 (zostaje w #772):
+Poza etapem 1:
 
-- dane producenta i osoby odpowiedzialnej (GPSR), ostrzeżenia i informacje o bezpieczeństwie: wymagają potwierdzenia
-  prawnika i słownika producentów (nowy agregat);
-- waga i gabaryt jako pola: nie mają dziś odbiorcy (dostawa nie liczy kosztu z wagi); do tego czasu waga jest
-  parametrem tekstowym;
-- import i eksport CSV produktów, cen i stanów;
+- import i eksport CSV produktów, cen i stanów: #772;
+- marka i parametry w wyszukiwarce: filtr marki, fasety parametrów: SEARCH-COMPLETENESS (#1213);
+- dane producenta i osoby odpowiedzialnej (GPSR), waga i gabaryt jako pola: poza celem demo (`docs/vision.md`,
+  „Poza zakresem”); waga zostaje parametrem tekstowym;
 - wyszukiwanie po SKU i EAN w panelu, kody na listach cen i stanów, na pozycjach zamówienia i w e-mailach;
-- marka i parametry w wyszukiwarce: filtr marki, fasety parametrów, marka na kafelku listy, opis w indeksie;
+- marka na kafelku listy, opis w indeksie;
 - słownik marek i słownik parametrów z typami i jednostkami;
 - flaga „wyłączone z prawa odstąpienia”, duplikowanie produktu, pola SEO, zdjęcia per wariant.
 
@@ -180,7 +179,8 @@ wartości. Znak U+000D w opisie jest znakiem niedozwolonym (jak w krótkim opisi
   udanym zapisie daje więc 409 `product-modified`, a nie naruszenie przy SKU.
 - Powtórzenie `POST` po udanym utworzeniu, na które nie przyszła odpowiedź, dostaje naruszenie zajętego SKU (422 przy
   polu albo 409 `sku-taken`), bo kod należy już do produktu z pierwszego żądania; utworzenie nie ma klucza idempotencji
-  (ograniczenie B4 ADMIN-UX-FIXES). Panel mówi o tym przy komunikacie („Panel”, „Nieznany wynik zapisu”).
+  (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”). Panel mówi o tym przy komunikacie („Panel”,
+  „Nieznany wynik zapisu”).
 
 ## Model i persystencja
 
@@ -262,10 +262,10 @@ Nowy wiersz ma puste kody.
 
 ### Nieznany wynik zapisu
 
-Obowiązuje B4 ADMIN-UX-FIXES (`docs/features/admin-ux-fixes/spec.md`): „Sprawdź stan” porównuje ściśle żądanie
-zbudowane ze szkicu z żądaniem zbudowanym z odczytu. API normalizuje nowe pola, więc bez zmiany udany zapis, na który
-nie przyszła odpowiedź, wyglądałby po „Sprawdź stan” jak cudza zmiana („Na serwerze jest inna wersja niż ta, którą
-edytujesz.”). Dlatego:
+Obowiązuje nieznany wynik zapisu panelu (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”): „Sprawdź
+stan” porównuje ściśle żądanie zbudowane ze szkicu z żądaniem zbudowanym z odczytu. API normalizuje nowe pola, więc bez
+zmiany udany zapis, na który nie przyszła odpowiedź, wyglądałby po „Sprawdź stan” jak cudza zmiana („Na serwerze jest
+inna wersja niż ta, którą edytujesz.”). Dlatego:
 
 **Wysyłka bez przycinania.** Żądanie zapisu niesie nowe pola dokładnie tak, jak są w szkicu: panel nie przycina
 brzegów i nie usuwa znaków. Regułę stosuje API w swojej kolejności: T1 na wartości, jak przyszła, dopiero potem
@@ -454,9 +454,9 @@ Etap nie potwierdza działania przy 10 mln produktów: weryfikacja skali należy
   karty.
 - `docs/features/variants/spec.md`: „Poza zakresem” (SKU i EAN), zdania o marce tylko w nazwie.
 - `docs/features/api-input-contract/spec.md`: tabela pól treści JSON i „Pola tekstowe poza regułą” (`sku`, `ean`).
-- `docs/features/admin-ux-fixes/spec.md`, B4: zdanie o przyciętych spacjach jako braku zgodności (nowe pola produktu
-  są porównywane po normalizacji API) i zdanie o 409 pola unikalnego po nieznanym wyniku utworzenia (dochodzi zajęty
-  SKU, także jako 422 przy polu).
+- `docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza” („Sprawdź stan”, „Nowy obiekt”): zdanie o
+  przyciętych spacjach jako braku zgodności (nowe pola produktu są porównywane po normalizacji API) i zdanie o 409 pola
+  unikalnego po nieznanym wyniku utworzenia (dochodzi zajęty SKU, także jako 422 przy polu).
 - `docs/features/demo-data/spec.md`: pola generatora, rozmiary i `diskPeakGb`.
 - `docs/vision.md`, „Dane demo”: zdanie o zawartości seeda.
 

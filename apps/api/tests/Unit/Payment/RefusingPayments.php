@@ -35,6 +35,11 @@ final class RefusingPayments implements PaymentRepository
         return null;
     }
 
+    public function lock(PaymentId $id): ?Payment
+    {
+        return null;
+    }
+
     public function lockPendingOfOrder(OrderId $orderId): ?Payment
     {
         return null;

@@ -26,7 +26,7 @@ final readonly class OrdersLoader
         'total_net', 'total_vat', 'total_gross', 'idempotency_key', 'request_fingerprint', 'placed_at', 'version', 'payment_deadline', 'access_token',
         'paid_at', 'payment_id', 'cancelled_at', 'cancellation_reason', 'shipped_at', 'delivered_at', 'returned_at', 'refund_amount', 'refund_due_at',
         'refund_completed_at', 'refund_completed_by_staff_id', 'refund_completed_by_username', 'refund_note', 'discount_code', 'discount_kind',
-        'discount_value', 'discount_gross',
+        'discount_value', 'discount_gross', 'demo',
     ];
     private const array LINE_COLUMNS = [
         'id', 'order_id', 'position', 'variant_id', 'product_id', 'product_name', 'variant_label', 'quantity', 'unit_net', 'unit_vat', 'unit_gross',
@@ -107,6 +107,8 @@ final readonly class OrdersLoader
                 $o->paidAt, $o->paymentId, $o->cancelledAt, $o->cancellationReason, $o->shippedAt, $o->deliveredAt, $o->returnedAt, $o->refundAmount, $o->refundDueAt,
                 $o->refundCompletedAt, $o->refundCompletedById, $o->refundCompletedByUsername, null, $o->discountCode, $o->discountKind,
                 $o->discountValue, $o->discountGross,
+                // Only the generator marks an order as demo; the retention of personal data leaves it alone (docs/features/demo-data/spec.md, "Flaga `demo`").
+                true,
             ];
         }
     }

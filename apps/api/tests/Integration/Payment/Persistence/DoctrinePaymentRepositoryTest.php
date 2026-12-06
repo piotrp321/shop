@@ -12,6 +12,7 @@ use App\Payment\Domain\PaymentStatus;
 use App\Payment\Domain\ProviderCode;
 use App\Payment\Domain\ProviderEventId;
 use App\Payment\Domain\ProviderPaymentId;
+use App\Payment\Domain\RefundCompletion;
 use App\Payment\Domain\RefundReason;
 use App\Payment\Infrastructure\Persistence\Doctrine\DoctrinePaymentRepository;
 use App\Tests\Unit\Payment\PaymentExamples;
@@ -47,7 +48,8 @@ final class DoctrinePaymentRepositoryTest extends KernelTestCase
         $payment = PaymentExamples::withSession(ProviderCode::DemoCard);
         $this->payments->add($payment);
         $payment->succeed(PaymentExamples::amount(), new \DateTimeImmutable('2026-11-05 12:19:30+00:00'), new \DateTimeImmutable('2026-11-05 12:20:00+00:00'));
-        $payment->requireRefund(RefundReason::PaidAfterDeadline);
+        $payment->requireRefund(RefundReason::PaidAfterDeadline, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'));
+        $payment->completeRefund('kc-staff-1', 'anna', 'Przelew zwrotny', new \DateTimeImmutable('2026-11-06 09:00:00+00:00'));
         $this->payments->save($payment);
         $this->entityManager->clear();
 
@@ -66,7 +68,26 @@ final class DoctrinePaymentRepositoryTest extends KernelTestCase
         self::assertEquals(new \DateTimeImmutable('2026-11-05 12:20:00+00:00'), $stored->completedAt());
         self::assertEquals(new \DateTimeImmutable('2026-11-05 12:19:30+00:00'), $stored->executedAt());
         self::assertSame(RefundReason::PaidAfterDeadline, $stored->refundRequiredReason());
+        self::assertEquals(new \DateTimeImmutable('2026-11-05 12:20:00+00:00'), $stored->refundRequiredAt());
+        self::assertEquals(new RefundCompletion(new \DateTimeImmutable('2026-11-06 09:00:00+00:00'), 'kc-staff-1', 'anna', 'Przelew zwrotny'), $stored->refundCompletion());
         self::assertNull($this->payments->findByIdempotencyKey(IdempotencyKey::fromString('another')));
+    }
+
+    public function testAPaymentIsReadByItsIdUnderALockAndAnew(): void
+    {
+        $this->payments->add(PaymentExamples::withSession());
+        // Another transaction ended the payment; the record in the identity map still says pending.
+        $this->connection->executeStatement("UPDATE payment_payment SET status = 'failed', completed_at = now() WHERE id = ?", [PaymentExamples::PAYMENT]);
+
+        $this->connection->beginTransaction();
+        try {
+            $locked = $this->payments->lock(PaymentId::fromString(PaymentExamples::PAYMENT));
+            self::assertSame(PaymentStatus::Failed, $locked?->status(), 'refreshed under the lock');
+            self::assertTrue($this->holdsARowLock(), 'the row is locked by this transaction');
+            self::assertNull($this->payments->lock(PaymentId::fromString('0192f0c4-7c1a-7c4e-9a6e-0000000000a9')));
+        } finally {
+            $this->connection->rollBack();
+        }
     }
 
     public function testThePendingPaymentOfAnOrderIsReadUnderALockAndAnEndedOneIsNot(): void
@@ -235,6 +256,12 @@ final class DoctrinePaymentRepositoryTest extends KernelTestCase
         yield 'a time of execution without success' => ['UPDATE payment_payment SET executed_at = now()'];
         yield 'a refund of a pending payment' => ["UPDATE payment_payment SET refund_required_reason = 'duplicate'"];
         yield 'an unknown refund reason' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'whim'"];
+        yield 'a refund without its moment' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'duplicate'"];
+        yield 'a moment of a refund without its reason' => ['UPDATE payment_payment SET refund_required_at = now()'];
+        yield 'a completion without a refund' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_completed_at = now(), refund_completed_by_staff_id = 'kc-staff-1', refund_completed_by_username = 'anna'"];
+        yield 'a completion without its staff member' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'duplicate', refund_required_at = now(), refund_completed_at = now(), refund_completed_by_username = 'anna'"];
+        yield 'a completion without the name of the account' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'duplicate', refund_required_at = now(), refund_completed_at = now(), refund_completed_by_staff_id = 'kc-staff-1'"];
+        yield 'a note without a completion' => ["UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'duplicate', refund_required_at = now(), refund_note = 'x'"];
         yield 'the session of another payment' => ["INSERT INTO payment_payment (id, order_id, provider, amount, currency, status, provider_payment_id, idempotency_key, request_fingerprint, created_at) VALUES ('0192f0c4-7c1a-7c4e-9a6e-0000000000a9', '0192f0c4-7c1a-7c4e-9a6e-0000000000d9', 'demo-transfer', 1, 'PLN', 'failed', 'tx_0001', 'other', repeat('a', 64), now())"];
     }
 
@@ -252,7 +279,20 @@ final class DoctrinePaymentRepositoryTest extends KernelTestCase
     {
         $this->payments->add(PaymentExamples::withSession());
 
-        self::assertSame(1, $this->connection->executeStatement("UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'order_cancelled'"));
+        self::assertSame(1, $this->connection->executeStatement("UPDATE payment_payment SET status = 'succeeded', executed_at = now(), refund_required_reason = 'order_cancelled', refund_required_at = now()"));
+        self::assertSame(1, $this->connection->executeStatement("UPDATE payment_payment SET refund_completed_at = now(), refund_completed_by_staff_id = 'kc-staff-1', refund_completed_by_username = 'anna', refund_note = 'Przelew'"));
+    }
+
+    public function testTheQueuesOfRefundsHaveTheirPartialIndexes(): void
+    {
+        $indexes = $this->connection->fetchAllKeyValue(
+            "SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'payment_payment' AND indexname LIKE 'payment_payment_refund%' ORDER BY indexname",
+        );
+
+        self::assertSame([
+            'payment_payment_refund_completed_idx' => 'CREATE INDEX payment_payment_refund_completed_idx ON public.payment_payment USING btree (refund_completed_at, id) WHERE (refund_completed_at IS NOT NULL)',
+            'payment_payment_refund_pending_idx' => 'CREATE INDEX payment_payment_refund_pending_idx ON public.payment_payment USING btree (refund_required_at, id) WHERE ((refund_required_reason IS NOT NULL) AND (refund_completed_at IS NULL))',
+        ], $indexes);
     }
 
     public function testAWebhookEventIsKeptOncePerProvider(): void

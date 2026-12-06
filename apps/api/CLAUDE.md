@@ -23,7 +23,7 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
 - `init` – migracje bazy deweloperskiej i `catalog:search-index:setup` (aliasy `products` i `products-published` oraz
   indeks, jeśli ich nie ma); idempotentny, wywołuje go `make up` po starcie usług
 - Długie polecenia konsoli na dużych danych w dev (np. `catalog:reindex` na `medium`) uruchamiaj z `--no-debug`:
-  kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) trzymają każde zapytanie i wiadomość, więc pamięć
+  kolektory debugowania (`DebugDataHolder` Doctrine, Stopwatch) i profiler (kolektor serializera, w `dev` tylko z debugowaniem) trzymają każde zapytanie i wiadomość, więc pamięć
   rośnie z liczbą produktów (pomiar: `docs/reports/perf-2b-medium-2026-11-27.md`, sekcja 8); w `prod` jej nie ma
 - `init-test` – migracje bazy `shop_test` i indeks testowy `test_products` tworzony od nowa
   (`catalog:search-index:setup --recreate`); wywołuje go `test` przed testami
@@ -165,6 +165,10 @@ Każdy wyjątek jest opisany w specyfikacji funkcji; nowy wyjątek dopisz tutaj 
   `0x4F41` dla adresu i `0x4F49` dla tożsamości, drugi `crc32` klucza) szereguje złożenia jednego adresu i jednej
   tożsamości; roszczenia (`ordering_unpaid_order_claim`) liczy i zapisuje rekord przez `DoctrineUnpaidOrderClaims`
   (`docs/features/abuse-limits/spec.md`, D7, D8).
+- Ordering, retencja danych osobowych (`DbalOrderPersonalData`): partia to jedno polecenie DBAL (CTE z `FOR UPDATE SKIP
+  LOCKED` na zamówieniach, `UPDATE` zamówień z podniesieniem wersji i `UPDATE` kopii w `ordering_customer`), bez
+  wczytywania agregatów: masowa zmiana pól, których domena po złożeniu nie zmienia; podniesiona wersja daje konflikt
+  zapisowi zamówienia przeczytanego wcześniej (`docs/features/privacy/spec.md`).
 - Payment, rozpoczęcie płatności: `PostgresPaymentStartLock` (`pg_try_advisory_xact_lock(int, int)`, pierwszy klucz
   `0x5041`, drugi `crc32` id zamówienia) bez czekania; zajęta blokada to 409 `PaymentInProgress`
   (`docs/features/abuse-limits/spec.md`, D9).
@@ -223,8 +227,7 @@ zmianą migracji, indeksu albo zapytania listy.
   Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; on nie zależy od żadnego contextu, a od
   niego zależą tylko adaptery demo Payment (`Payment_Infrastructure`). Te wołają go w procesie, nie przez HTTP: wywołanie
   HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i blokowało API przy równoległych rozpoczęciach
-  płatności. Sesję zakłada `Sessions` w transakcji wywołującego, anuluje komenda `CancelTransaction` (zagnieżdżony
-  dispatch). Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
+  płatności. Sesję zakłada i anuluje `Sessions` w transakcji wywołującego. Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
 - Sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
   `infra/scripts/test-init-env.sh`, `make init-env-test`, w CI).
 - `DemoData` (`src/DemoData`, `docs/features/demo-data/spec.md`, P1 i P1a): płaski moduł z jedną warstwą Deptrac, która
@@ -315,10 +318,10 @@ publicznej, wejścia albo limitów.
   żądania, a jej parametry konstruktora to klucze. Brak dowolnego klucza, także takiego, który dopuszcza `null`, to
   jedno naruszenie „To pole jest wymagane.” przy kluczu; klasa żądania wtedy nie powstaje. Każde pole klasy żądania ma
   `Assert\Sequentially`, żeby dawało najwyżej jedno polskie naruszenie. Treść jest czytana późno, po `#[IsGranted]`,
-  więc 403 atrybutu poprzedza 400, 415 i 422 treści (`docs/features/quality-fixes/spec.md`). Wyjątek: kody rabatowe
-  (`DiscountCodeBodyReader`), bo kontroler czyta tam treść sam, po sprawdzeniu 404, i metody dostawy
-  (`#[ExistingDeliveryMethod]`: `DeliveryMethodExistenceListener` między `#[IsGranted]` a odczytem treści daje 404 przed
-  400, 415 i 422, `docs/features/delivery/spec.md`, W1).
+  więc 403 atrybutu poprzedza 400, 415 i 422 treści (`docs/features/api-input-contract/spec.md`, „Treść żądań z
+  wymaganymi kluczami”). Wyjątek: kody rabatowe (`DiscountCodeBodyReader`), bo kontroler czyta tam treść sam, po
+  sprawdzeniu 404, i metody dostawy (`#[ExistingDeliveryMethod]`: `DeliveryMethodExistenceListener` między
+  `#[IsGranted]` a odczytem treści daje 404 przed 400, 415 i 422, `docs/features/delivery/spec.md`, W1).
 - Dokumentacja OpenAPI z kodu (NelmioApiDocBundle). Każdy endpoint ma opisane żądanie, odpowiedzi i błędy.
 - Autoryzacja: JWT z Keycloak, walidowany w authenticatorze Symfony. Dwa firewalle:
   `/api/v1/admin/...` przyjmuje tylko tokeny z realmu `backoffice` (pracownicy, `Staff`),
@@ -391,8 +394,8 @@ publicznej, wejścia albo limitów.
 
 - Varnish (`infra/varnish/default.vcl`) stoi tylko przed publicznymi odczytami `GET` katalogu z listy ścieżek w VCL.
   Czyta przez niego wyłącznie serwer sklepu (`API_CATALOG_URL`). TTL bierze tylko z `Cache-Control` odpowiedzi; bez
-  nagłówka, z `private` albo `no-store` nic nie trzyma. Endpointy z autoryzacją, koszyk i checkout zawsze
-  `private, no-store`.
+  nagłówka, z `private` albo `no-store` nic nie trzyma. Każda odpowiedź pod `/api/v1` bez dyrektywy `public` dostaje
+  `private, no-store` (`PrivateResponseCacheSubscriber`); kontroler ustawia nagłówek tylko dla publicznego odczytu.
 - Tagi cache (xkey) bez FOSHttpCacheBundle. Nazwy buduje wyłącznie `CacheTags` (`Shared\Infrastructure\Http\Cache`),
   a nagłówek `xkey` ustawia w kontrolerze `CacheTagger::tag()`. Słownik tagów i nagłówki odpowiedzi katalogu:
   `docs/features/product-page/spec.md`, `docs/features/catalog-admin/spec.md`, `docs/features/seo/spec.md`.
@@ -547,6 +550,9 @@ Fakty potrzebne do oceny skutku:
   `StartPaymentConcurrencyTest`). Rodzic woła przed forkiem `gc_collect_cycles()`: niezebrane cykle (np. połączenie AMQP po
   teście z kernelem `test_messaging`) dziecko odziedziczyłoby, a `Kernel::shutdown()` w jego procesie uruchomiłby ich
   destruktory na gnieździe wspólnym z rodzicem i czekał ~30 s na odpowiedź brokera.
+- Limity czasu i mierzone czasy trwania w testach czytają `App\Tests\Support\Monotonic::seconds()`, nigdy `microtime()`
+  (pilnuje `MonotonicTimeInTestsTest`): zegar ścienny VM Dockera stoi, gdy host śpi, i po wybudzeniu skacze do przodu,
+  więc limit liczony nim mija od razu.
 - Testy kolejek na kernelu `test_messaging` (pomniejszone ponowienia `events`, `--sleep` workera, odpytywanie kolejki
   zamiast spania): skill `messaging`. Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
   `ProbesTest`, timeouty DSN Redisa, limity w `DashboardTimingTest` i podobne), czekają ich prawdziwy czas; test wolnego

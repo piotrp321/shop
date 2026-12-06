@@ -1,5 +1,5 @@
 import { getApiClient } from "@/api/client";
-import { problemDetail, violationsOf } from "@/api/problem";
+import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import type { ListedStock } from "./stockPage";
 
@@ -26,19 +26,8 @@ const CHANGE_FIELDS: readonly string[] = ["quantity", "physical", "reason", "not
  * the `detail` of a 422 without violations (the stock would exceed 1 000 000) are the dialog's message.
  */
 function invalidChange(body: unknown): StockChange {
-  const fields: Partial<Record<ChangeField, string[]>> = {};
-  const rest: string[] = [];
-  for (const { propertyPath, title } of violationsOf(body)) {
-    if (CHANGE_FIELDS.includes(propertyPath)) {
-      (fields[propertyPath as ChangeField] ??= []).push(title);
-    } else {
-      rest.push(title);
-    }
-  }
-  const joined = Object.fromEntries(Object.entries(fields).map(([field, titles]) => [field, titles.join(" ")]));
-  const hasViolations = Object.keys(joined).length > 0 || rest.length > 0;
-  const message = hasViolations ? (rest.length > 0 ? rest.join(" ") : null) : (problemDetail(body) ?? "API odrzuciło zmianę stanu (HTTP 422).");
-  return { status: "invalid", fields: joined, message };
+  const { fields, message } = splitViolations(body, (path) => CHANGE_FIELDS.includes(path), "API odrzuciło zmianę stanu (HTTP 422).");
+  return { status: "invalid", fields: fieldMessages(fields), message };
 }
 
 /** The row's stock from the answer of the API; a variant still without a record (version null) has none. */

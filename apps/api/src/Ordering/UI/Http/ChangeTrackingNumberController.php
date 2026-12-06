@@ -22,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
  * A staff member adds, replaces or removes the tracking number of a shipped or delivered order. The checks run in the
  * order of the specification: the token (401), changing the number (403, the attribute, before the body), the body
  * (400, 415, 422), the order (404), then its version and status (409). Every response is `private, no-store`
- * (OrderResponseCacheSubscriber).
+ * (PrivateResponseCacheSubscriber).
  */
 final class ChangeTrackingNumberController
 {

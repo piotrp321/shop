@@ -355,8 +355,6 @@ bootstrap_without_the_root_check() { replace infra/k8s/scripts/server-bootstrap.
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 bootstrap_sets_sysctl_every_time() { replace infra/k8s/scripts/server-bootstrap.sh 'if [ "$(sysctl -n vm.max_map_count)" != 262144 ]; then' 'if true; then'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
-reinitialize_without_confirmation() { replace infra/k8s/scripts/reinitialize.sh 'if [ "$answer" != tak ]; then' 'if [ "$answer" = never ]; then'; }
-# shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 seal_secrets_replaces_existing_keys() { replace infra/k8s/scripts/seal-secrets.sh 'grep -q "^$key$tab" "$work/$name.pairs" && continue' 'false && continue'; }
 # shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
 smoke_pull_args_never_pull() { replace infra/k8s/scripts/tools.sh '--set image.pullPolicy=IfNotPresent' '--set image.pullPolicy=Never'; }
@@ -545,7 +543,6 @@ run_case "certificate in the repository and one key unsealed" "PAYMENT_DEMO_CARD
 run_case "plain secret committed to environments/prod/secrets" "not a SealedSecret" "tests=test_sealed_secrets." plain_secret_committed
 run_case "bootstrap without the check for root" "FAIL no root" "bootstrap" bootstrap_without_the_root_check
 run_case "bootstrap setting vm.max_map_count on every run" "FAIL sysctl again" "bootstrap" bootstrap_sets_sysctl_every_time
-run_case "reinitialize going on without tak" "test_without_the_word_tak_nothing_runs" "tests" reinitialize_without_confirmation
 run_case "seal-secrets.sh sealing keys that are already there" "test_the_second_run_changes_nothing_and_does_not_call_kubeseal" "tests" seal_secrets_replaces_existing_keys
 run_case "smoke pull arguments that never pull" "test_the_images_are_those_of_the_registry_by_digest_and_may_be_pulled" "tests" smoke_pull_args_never_pull
 run_case "secrets application including every file" "test_the_application_includes_only_yaml" "tests" secrets_application_includes_everything

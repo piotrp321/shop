@@ -25,7 +25,7 @@ final class DeliveryMethodResponder
 
     public function respond(string $id, int $status = JsonResponse::HTTP_OK): JsonResponse
     {
-        return self::private(new JsonResponse(DeliveryMethodResponse::of($this->find($id)), $status));
+        return new JsonResponse(DeliveryMethodResponse::of($this->find($id)), $status);
     }
 
     /**
@@ -35,13 +35,5 @@ final class DeliveryMethodResponder
     {
         /** @var DeliveryMethodView */
         return $this->handle(new GetDeliveryMethod($id));
-    }
-
-    public static function private(JsonResponse $response): JsonResponse
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
     }
 }

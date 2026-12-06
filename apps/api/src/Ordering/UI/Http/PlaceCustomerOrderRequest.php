@@ -10,8 +10,8 @@ use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\UI\Http\Validation\ExpectedLinesFormat;
-use App\Ordering\UI\Http\Validation\TextCharacters;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 

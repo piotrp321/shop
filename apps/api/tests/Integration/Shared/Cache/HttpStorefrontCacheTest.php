@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Shared\Cache;
 
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\HttpClient;
 
@@ -173,21 +174,21 @@ final class HttpStorefrontCacheTest extends TestCase
     public function testAStoreAnsweringPastItsLimitIsAnException(): void
     {
         $double = $this->double = HttpDouble::start(['store' => ['delay' => 3]]);
-        $started = microtime(true);
+        $started = Monotonic::seconds();
 
         $this->assertFailure(fn () => $this->cache($double->url, $double->url, storeTimeout: 1.0)->invalidateProduct(self::PRODUCT), 'store');
 
-        self::assertLessThan(2.5, microtime(true) - $started);
+        self::assertLessThan(2.5, Monotonic::seconds() - $started);
     }
 
     public function testAVarnishAnsweringPastItsLimitIsAnException(): void
     {
         $double = $this->double = HttpDouble::start(['varnish' => ['delay' => 3]]);
-        $started = microtime(true);
+        $started = Monotonic::seconds();
 
         $this->assertFailure(fn () => $this->cache($double->url, $double->url, varnishTimeout: 1.0)->invalidateProduct(self::PRODUCT), 'Varnish');
 
-        self::assertLessThan(2.5, microtime(true) - $started);
+        self::assertLessThan(2.5, Monotonic::seconds() - $started);
     }
 
     /**

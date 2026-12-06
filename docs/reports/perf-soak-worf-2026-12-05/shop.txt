@@ -1,0 +1,26 @@
+time="2026-12-05T19:49:21Z" level=info msg="setup: 60 products from 3 chunks of the sitemap, 5000 slugs of the pages, 2172 search phrases, 170 purchasable variants, 78 options, 3 price windows" source=console
+time="2026-12-05T19:49:21Z" level=info msg="setup: profile soak, 7200 s, pools: freshness 0, writes 0, checkout 170" source=console
+
+Shop, profile soak, 7200 s
+                      requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+scenario browse       408237    56.7     5.9      164.1    381.6    0%       4605   0      24.4%
+scenario api_listing  27360     3.8      54.2     278.9    675.1    0.08%    0      0      -
+scenario checkout     47980     6.66     30.7     83.7     113.4    0%       6020   0      -
+category              40762     5.66     85.2     373.8    596.3    0%       0      0      11.8%
+search                20493     2.85     69.9     244.2    409      0%       0      0      10.1%
+search_filtered       20375     2.83     141.1    471.6    807.3    0%       0      0      0.1%
+api_listing           27360     3.8      54.2     278.9    675.1    0.08%    0      0      -
+product               40817     5.67     33.2     86.8     139.4    0%       0      0      31.2%
+cart_add              13632     1.89     30.9     58.3     86.9     0%       4605   0      -
+cart_read             13632     1.89     13.4     27       40.1     0%       0      0      -
+cart_page             13632     1.89     6.3      16.6     30.4     0%       0      0      100%
+checkout_cart         36000     5        24.3     54.1     76.2     0%       6020   0      -
+checkout              11980     1.66     64.7     106.6    141.2    0%       0      0      -
+page_site             122447    17.01    2.9      9        17.1     0%       0      0      -
+page_cart_summary     122447    17.01    4        11.9     20.9     0%       0      0      -
+
+freshness of the price: 0 probes, p50 null ms, p95 null ms, p99 null ms, timeouts 0, undecided 0
+orders placed 11980, refused writes 0, rate limited (429) 0
+verdict: FAILED http_req_failed: rate==0
+time="2026-12-05T21:49:22Z" level=error msg="thresholds on metrics 'http_req_failed' have been crossed"
+##K6 shop exit=99

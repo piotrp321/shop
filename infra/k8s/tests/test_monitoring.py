@@ -778,6 +778,14 @@ class ExporterConfig(unittest.TestCase):
             self.assertIn(f'job_name        = "{job}"', scrape)
             self.assertIn(f"forward_to      = [prometheus.relabel.{label}.receiver]", scrape)
 
+    def test_the_sidecar_of_varnish_listens_on_the_address_of_the_pod_on_the_scraped_port(self):
+        # The default of varnish-otel is 127.0.0.1: the scrape by the IP of the pod is refused (up=0).
+        for case in ("prod", "ci", "load"):
+            pod = pod_spec(next(d for d in of_kind(case, "Deployment") if name(d) == "varnish"))
+            sidecar = next(c for c in pod["initContainers"] if c["name"] == "metrics")
+            self.assertEqual("0.0.0.0", env_of(sidecar).get("OTEL_EXPORTER_PROMETHEUS_HOST"), case)
+            self.assertEqual([("metrics", 9464)], [(p["name"], p["containerPort"]) for p in sidecar["ports"]], case)
+
     def test_only_the_named_labels_leave_and_none_is_the_text_of_a_query(self):
         for label, allowed in self.LABELS:
             self.assertFalse(allowed & QUERY_LABELS, label)

@@ -4,9 +4,9 @@ import { decideAtSimulator, expectSimulatorPage } from "../support/payment";
 import { addVariantOf, chooseDelivery, chooseProvider, fillAddress, tileNamed } from "../support/shop";
 import { cartLineOf } from "../support/variants";
 
-// Actions given in the cart while a change is saved (docs/features/store-ux-fixes/spec.md, S1). Three demo mats of the
-// category "Fitness" > "Trening" (apps/api/fixtures/catalog.yaml), 1 unit each, in the cart of a new guest; the tests
-// never order them.
+// Actions given in the cart while a change is saved (docs/features/cart/spec.md, „UI”, actions while a change is
+// saved). Three demo mats of the category "Fitness" > "Trening" (apps/api/fixtures/catalog.yaml), 1 unit each, in the
+// cart of a new guest; the tests never order them.
 const CATEGORY = "/c/fitness/trening";
 const PRODUCTS = ["Mata do ćwiczeń Lumora Podłoże 6", "Mata do ćwiczeń Lumora Podłoże 10", "Mata do ćwiczeń Dravik Podłoże 6"];
 
@@ -196,11 +196,11 @@ for (const width of [320, 375]) {
   });
 }
 
-// "Przejdź do kasy" while changes of the cart are saved (docs/features/store-ux-fixes/spec.md, S2). The tests of
-// criterion 8 use two products of "Fitness" > "Trening" that no other test orders: the mat Dravik Podłoże 10 (32 units
-// of every variant, apps/api/fixtures/stock.yaml) changed to 3 units, and the dumbbells Dravik Para 24 (1 unit). The
-// click at 1280 px orders them as a guest and rejects the payment at the simulator: the unpaid order expires and gives
-// the units back.
+// "Przejdź do kasy" while changes of the cart are saved (docs/features/cart/spec.md, „UI”, the passage to the
+// checkout). The tests of criterion 8 use two products of "Fitness" > "Trening" that no other test orders: the mat
+// Dravik Podłoże 10 (32 units of every variant, apps/api/fixtures/stock.yaml) changed to 3 units, and the dumbbells
+// Dravik Para 24 (1 unit). The click at 1280 px orders them as a guest and rejects the payment at the simulator: the
+// unpaid order expires and gives the units back.
 const CHECKOUT_PRODUCTS = ["Mata do ćwiczeń Dravik Podłoże 10", "Hantle regulowane Dravik Para 24"];
 const SAVING_TEXT = "Zapisujemy zmiany w koszyku…";
 const NOT_SAVED_TEXT = "Nie udało się zapisać zmian w koszyku. Sprawdź pozycje i spróbuj ponownie.";
@@ -375,8 +375,9 @@ for (const { way, use, touch, activate, again, orders } of ways) {
 
 // The checkout opens after the waiting by a navigation of the client, and the cart stays on the screen, with its
 // controls active again, until the server answers that navigation. A change given then is one of the changes of this
-// cart page (docs/features/store-ux-fixes/spec.md, „Granica ochrony zamówienia”): the checkout reads the cart after
-// it. The test orders the mat Dravik Podłoże 10 like the click of criterion 8 and rejects the payment.
+// cart page (docs/features/cart/spec.md, „UI”, the protection boundary of the passage to the checkout): the checkout
+// reads the cart after it. The test orders the mat Dravik Podłoże 10 like the click of criterion 8 and rejects the
+// payment.
 test.describe("a change given in the cart while the checkout it opened after the waiting loads", () => {
   test.use(DESKTOP);
 

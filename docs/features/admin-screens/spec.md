@@ -117,7 +117,8 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   odpowiedzi API.
 - **Okno „Historia ceny”** (`history-dialog`): kolumny Data zmiany, Brutto, Netto, VAT, Stawka, Klasa, Źródło,
   Pracownik; poniżej 1024 px szerokości ekranu zostają Data zmiany, Brutto i Źródło, a pozostałe są liniami komórki
-  daty.
+  daty. „Klasa” to polska nazwa ze słownika klas podatkowych, który widok już wczytał (lista cen, a w karcie „Ceny
+  i stany” słownik przekazany przez formularz produktu); bez słownika albo klasy w nim widać kod.
 - **Stany** (`/inventory`, H1 „Stany magazynowe”): kolumny Wariant, Fizycznie, Zarezerwowane, Dostępne, Poziom (etykieta
   `Badge`: „Dostępny”, „Ostatnie sztuki”, „Niedostępny”; wariant bez rekordu stanu: „—” w liczbach i bez etykiety),
   Akcje: „Przyjęcie” i „Korekta” (`admin`, `warehouse`), „Historia” (wszyscy). Poniżej 1024 px Zarezerwowane jako linia
@@ -153,7 +154,9 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   (`/^[\s\p{Z}\p{Cf}]+|[\s\p{Z}\p{Cf}]+$/gu`), czyli szerszy zbiór niż API (reguła tekstu, T2:
   `docs/features/api-input-contract/spec.md`), więc sam U+200B, U+00AD albo U+2060 to puste wyszukiwanie: pełna lista,
   bez żądania z `q` (#336).
-- **Formularz promocji** (standard formularza; H1 „Nowa promocja” albo nazwa promocji, okruszki kończą się nazwą):
+- **Formularz promocji** (standard formularza; H1 „Nowa promocja” albo nazwa promocji, okruszki kończą się nazwą;
+  „Nowa promocja” tylko na trasie tworzenia, a na trasie z identyfikatorem przed wczytaniem i przy błędzie „Promocja”;
+  tak samo „Kod rabatowy” w formularzu kodu i „Produkt” w formularzu produktu):
   - kolumna główna: karta „Dane promocji” (nazwa, procent obniżki, początek z przełącznikiem „Od teraz”, koniec;
     `datetime-local` w `Europe/Warsaw`, blokada procentu, początku i wariantów trwającej promocji z notatką „Promocja
     trwa. Możesz zmienić jej nazwę i koniec; procent, początek i warianty są zablokowane.”) i karta „Warianty”
@@ -164,7 +167,10 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
     cały produkt: Hantle regulowane Lumora Para 10”, „Usuń: …”, #304 F5); wariant bez ceny nie jest oferowany (wyłączony
     „Dodaj”), a dodany ma przycisk „Dodano: …”; po dodaniu fokus wraca na pole wyszukiwania wyboru; po usunięciu
     wybranego wariantu fokus trafia na przycisk usuwania następnego wiersza listy wybranych, a bez następnego na pole
-    wyszukiwania wyboru, gdy wybór jest otwarty, albo na przycisk otwierający wybór (#304 F4);
+    wyszukiwania wyboru, gdy wybór jest otwarty, albo na przycisk otwierający wybór (#304 F4); region „Warianty do
+    wyboru” ma wysokość najwyżej 60% okna (nie mniej niż 12 rem) i przewija się w sobie w pionie (`tabindex="0"`),
+    a pole wyszukiwania i pager leżą poza nim, więc przy oknie od 720 px są widoczne naraz między górnym paskiem
+    a paskiem zapisu;
   - kolumna boczna: karta „Status” (dla zapisanej promocji, także w trybie tylko do odczytu: etykieta statusu; „Zakończ
     teraz” dla aktywnej i „Usuń” dla zaplanowanej, gdy rola może zmieniać promocje; obie przez `ConfirmDialog`:
     „Zakończyć promocję <nazwa> teraz?” z przyciskiem „Zakończ promocję teraz” i „Usunąć promocję <nazwa>?” z „Usuń
@@ -191,6 +197,16 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
   zostaje na jej nagłówku). Błąd odczytu kończy oczekiwanie komunikatem „Nie udało się odczytać promocji po zakończeniu.
   Odśwież, żeby zobaczyć jej stan.” z przyciskiem „Odśwież” (po nieudanym odświeżeniu fokus na H1). Opuszczenie
   ekranu przerywa oczekiwanie (bez żądań po odmontowaniu).
+- **Zapis z „Od teraz”**: początek to następna pełna sekunda po zapisie, więc odpowiedź ma `status: planned`. Gdy zapis
+  był wysłany z „Od teraz”, a odpowiedź jest `planned`, blokada formularza trwa dalej, region `role="status"` karty
+  „Status” mówi „Promocja rozpoczyna się.”, a panel czyta promocję sekundę po `startsAt` według zegara przeglądarki,
+  najpóźniej 3 s po odpowiedzi zapisu (status zawsze pochodzi z API). Odpowiedź inna niż `planned` pokazuje promocję
+  i zdejmuje blokadę (dla `active` „Promocja jest aktywna.”); `planned` daje kolejny odczyt po sekundzie, najwyżej
+  5 razy, a potem status „Zaplanowana” i „Promocja jeszcze się nie rozpoczęła. Początek: <data i godzina>.”. Nieudany
+  odczyt i całkowity limit 10 s od odpowiedzi zapisu kończą oczekiwanie odblokowaniem i komunikatem „Nie udało się
+  odczytać statusu promocji. Odśwież, żeby zobaczyć jej stan.” z „Odśwież”; spóźniona odpowiedź odczytu jest pomijana.
+  Opuszczenie widoku albo przejście do innej promocji zatrzymuje oczekiwanie (przejście z `/promotions/new` na
+  `/promotions/:id` po utworzeniu nie). Zapis bez „Od teraz” niczego nie czyta ponownie.
 - **Formularz kodu** (standard formularza; H1 „Nowy kod rabatowy” albo kod): kolumna główna: karta „Kod i rabat”
   (kod, rodzaj rabatu jako `RadioGroup` Procent/Kwota, wartość, minimum zamówienia) i „Okres i limit” (początek,
   koniec, limit użyć z notatką blokady); boczna: karta „Status” (etykieta, przełącznik „Aktywny”, „Aktywne użycia”).
@@ -264,6 +280,14 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
     i fokus wraca na akcję (a gdy jej nie ma, na nagłówek karty „Akcje” albo „Historia”). Odmowy zostają w oknie:
     422 przy polu numeru (z fokusem w polu), 409 (wersja albo status: zamówienie jest wczytywane ponownie, komunikat jak
     w oknie zmiany statusu), 403 i inne błędy w komunikacie okna (`role="alert"`, fokus na nim).
+  - **Okna zamówienia w trakcie zapisu** (zmiana statusu, numer przesyłki): okno, z którego wyszło żądanie, zostaje
+    otwarte (`Escape`, kliknięcie obok, „Wróć” i „Zamknij” nic nie robią), pola są tylko do odczytu, a przycisk skutku
+    ma `aria-disabled="true"` zamiast `disabled` (zachowuje fokus; kolejna aktywacja i Enter w polu numeru nie wysyłają
+    drugiego żądania). Po odpowiedzi blokada znika: sukces, 422, 409 i inne błędy jak wyżej, a po 422 i błędzie pola
+    zachowują wartości. Okna nie mają limitu czasu zapisu: przejście do innego zamówienia albo Wstecz przeglądarki
+    zamyka okno, a odpowiedź dla poprzedniego zamówienia jest pomijana (zapis na serwerze nie jest anulowany). Okno
+    otwarte potem dla innego zamówienia zamyka się normalnie, a jego przycisk skutku jest nieaktywny do końca tamtego
+    żądania.
   - 404: H1 „Nie znaleziono zamówienia” z linkiem do listy; błąd wczytania z „Spróbuj ponownie” (403 bez ponowienia).
   - Szczegóły działają przy 375 px bez przewijania strony w poziomie.
 - **Oś czasu** (`OrderTimeline`): wpisy `history` (`BackofficeOrderStatusChange`: `from`, `to`, `occurredAt`,

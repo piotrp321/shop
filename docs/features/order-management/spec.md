@@ -3,7 +3,7 @@
 Punkt 7 „Zakresu MVP” z `docs/vision.md` (zamówienia ze statusami: nowe → opłacone → wysłane → dostarczone, plus
 anulowanie i zwrot) i ścieżka E2E nr 2 (logowanie klienta przez Keycloak → historia zamówień).
 
-Issues: #92
+Issues: #92, #1212 (ORDER-PROCESS: anulowanie `new`, przyjęcie zwrotu na stan)
 Zakres: `apps/api/src/Ordering`, `apps/api/src/Payment/Infrastructure/Ordering`, `apps/api/tests/Unit/Ordering`, `apps/api/tests/Integration/Ordering`, `apps/api/tests/Functional/Ordering`, `apps/api/tests/Integration/Payment`, `apps/api/tests/Functional/Payment`, `apps/api/deptrac.yaml`, `apps/api/config/packages/nelmio_api_doc.yaml`, `apps/api/config/packages/test_messaging/messenger.yaml`, `apps/api/phpunit.dist.xml`, `infra/docker-compose.yml`, `apps/api/openapi.json`, `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`, `apps/admin/src/orders`, `apps/admin/src/router/index.ts`, `apps/admin/src/layout/AppMenu.vue`, `apps/admin/tests/AppMenu.test.ts`, `apps/admin/tests/router.test.ts`, `apps/store/src/account`, `apps/store/app/konto`, `apps/store/app/api/account`, `apps/store/src/api/client.ts`, `apps/store/src/api/client.test.ts`, `apps/store/src/checkout/PaymentConfirmation.tsx`, `apps/store/src/checkout/PaymentConfirmation.test.tsx`, `e2e/support`, `docs/vision.md`, `apps/api/CLAUDE.md`, `apps/admin/CLAUDE.md`, `apps/store/CLAUDE.md`, `docs/features/payment/spec.md`, `docs/features/checkout/spec.md`
 
 **Zależność od PAYMENT (#91) i CHECKOUT (#90).** Zamówienie (`Order`, Ordering) ma statusy `new`, `paid`,
@@ -23,6 +23,9 @@ przez port `StockReservations` (`commit`, `release`).
   przesyłki”).
 - Anulowanie opłaconego zamówienia i zwrot towaru zakładają zwrot pieniędzy do wykonania z terminem; pracownik
   oznacza go jako wykonany (sam zwrot jest ręczny, poza systemem).
+- Pracownik anuluje też zamówienie nieopłacone (`new`); rezerwacja i użycie kodu wracają jak przy wygaśnięciu (P2).
+- Magazyn przyjmuje na stan sztuki zwróconego zamówienia, które nadają się do sprzedaży, osobno od rejestracji zwrotu
+  i od zwrotu pieniędzy (P4, „Przyjęcie zwrotu na stan”).
 - Klient zalogowany widzi w sklepie historię swoich zamówień i szczegóły każdego z nich.
 - Klient dostaje e-maile o wysyłce, anulowaniu przez pracownika i przyjęciu zwrotu.
 - Znaczniki wysłanych e-maili wychodzą z agregatu `Order` (bez podnoszenia wersji) i chronią przed równoległym
@@ -32,11 +35,13 @@ Poza zakresem:
 - integracje z kurierami, statusy przesyłki ze śledzenia i etykiety, faktury (`docs/vision.md`, „Poza zakresem”);
   numer przesyłki wpisuje pracownik ręcznie (sekcja „Numer przesyłki”, `docs/features/delivery/spec.md`);
 - zwrot pieniędzy u dostawcy płatności (dostawcy są udawani); system tylko śledzi zwrot ręczny (P3);
-- zwroty płatności oznaczane przez Payment (`payment_payment.refund_required_reason`: po terminie, po anulowaniu,
-  podwójne) w panelu i wspólny przegląd wszystkich zwrotów: #221;
+- zwroty płatności oznaczane przez Payment (po terminie, po anulowaniu, podwójne) opisuje
+  `docs/features/payment/spec.md`, „Zwroty płatności w panelu”; tu tylko zwroty Ordering;
 - zwroty częściowe (części pozycji) i edycja pozycji, adresu albo danych kontaktowych zamówienia;
-- anulowanie zamówienia przez klienta w sklepie; anulowanie zamówienia `new` z panelu (P2);
-- historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10, #118);
+- anulowanie zamówienia przez klienta w sklepie;
+- przyjęcie na stan w kilku częściach (jedno przyjęcie na zamówienie) i zwrot towaru bez rejestracji zwrotu;
+- historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10);
+  status zamówienia gościa pod trwałym linkiem: CUSTOMER-ACCOUNT (#776);
 - płatność zamówienia z historii (P8);
 - zamówienia w danych demo (P11).
 
@@ -47,12 +52,12 @@ Decyzje użytkownika:
 | # | Decyzja |
 |---|---|
 | P1 | Zwrot to zwrot towaru całego zamówienia, rejestrowany przez pracownika po odebraniu paczki: z `delivered` i z `shipped` (paczka wróciła niedoręczona). Bez zwrotów częściowych. |
-| P2 | Pracownik anuluje tylko zamówienie `paid` (przed wysyłką). `new` wygasa samo po terminie płatności: anulowanie `new` z panelu zostawiałoby otwartą sesję u dostawcy, której Ordering nie zamknie (Payment zależy od Ordering, nie odwrotnie). Wysłanego nie da się anulować; wraca jako zwrot (P1). |
-| P3 | Anulowanie przez pracownika i zwrot zakładają zwrot pieniędzy w zamówieniu: kwota (pełne brutto zamówienia, z kosztem dostawy; `docs/features/delivery/spec.md`, P13), status „do wykonania” → „wykonany”, termin (chwila przejścia + 14 dni), data wykonania, pracownik i opcjonalna notatka. Pracownik oznacza zwrot jako wykonany; samo przekazanie pieniędzy jest ręczne, poza systemem. Lista zamówień ma filtr „Zwroty do wykonania” (od najbliższego terminu, z oznaczeniem „Po terminie”). Zwroty oznaczane przez Payment zostają poza panelem (#221). Właścicielem zwrotów wywołanych przez pracownika (anulowanie, zwrot towaru) jest Ordering; Payment pozostaje właścicielem zwrotów płatności, których Ordering nie zna (po terminie, po anulowaniu, podwójne). #221 łączy oba źródła w jednym widoku panelu albo świadomie przenosi własność, nie buduje trzeciego rejestru. |
-| P4 | Zwrócony towar nie wraca na stan automatycznie: magazyn robi przyjęcie w ekranie stanów, jeśli towar nadaje się do sprzedaży. |
+| P2 | Pracownik anuluje zamówienie `new` i `paid` (przed wysyłką), z notatką (P7). Anulowanie `new` robi to samo co wygaśnięcie (zwolnienie rezerwacji i użycia kodu rabatowego, usunięcie roszczenia limitu nieopłaconych zamówień), ale z aktorem `staff`, przyczyną `staff` i e-mailem „anulowane” bez obietnicy zwrotu; zwrotu pieniędzy w Ordering nie zakłada (nic nie zapłacono). Otwartą sesję płatności zamyka `payment:close-abandoned` (CronJob `order-expiry`, `docs/features/async-reliability/spec.md`, W6), a płatność wykonana po anulowaniu jest oznaczona do zwrotu w Payment (`order_cancelled`) i widoczna w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Wysłanego nie da się anulować; wraca jako zwrot (P1). |
+| P3 | Anulowanie przez pracownika i zwrot zakładają zwrot pieniędzy w zamówieniu: kwota (pełne brutto zamówienia, z kosztem dostawy; `docs/features/delivery/spec.md`, P13), status „do wykonania” → „wykonany”, termin (chwila przejścia + 14 dni), data wykonania, pracownik i opcjonalna notatka. Pracownik oznacza zwrot jako wykonany; samo przekazanie pieniędzy jest ręczne, poza systemem. Lista zamówień ma filtr „Zwroty do wykonania” (od najbliższego terminu, z oznaczeniem „Po terminie”). Właścicielem zwrotów wywołanych przez pracownika (anulowanie opłaconego zamówienia, zwrot towaru) jest Ordering; Payment jest właścicielem zwrotów płatności, których Ordering nie zna (po terminie, po anulowaniu, podwójne), z własnym ekranem w panelu (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”). Trzeciego rejestru nie ma. |
+| P4 | Ani rejestracja zwrotu (`returned`), ani wykonanie zwrotu pieniędzy nie zmieniają stanów. Po odbiorze paczki magazyn (`admin`, `warehouse`) zapisuje w szczegółach zwróconego zamówienia, ile sztuk każdej pozycji nadaje się do sprzedaży (0 do ilości z zamówienia); tylko te sztuki trafiają na stan przyjęciem Inventory (`ReceiveStock`). Jedno przyjęcie na zamówienie; widać je w historii zamówienia i w historii ruchów stanu wariantu. Przyjęcie na stan nie oznacza zwrotu pieniędzy i odwrotnie. |
 | P5 | E-mail do klienta: wysłane, anulowane przez pracownika, zwrot przyjęty. Dostarczone i wykonanie zwrotu pieniędzy bez e-maila. E-maile nie podają terminu zwrotu pieniędzy (termin pilnuje panel). |
-| P6 | Podgląd zamówień: `admin`, `support`, `warehouse`. Wysłane i dostarczone: `admin`, `warehouse`. Anulowanie, zwrot i wykonanie zwrotu pieniędzy: `admin`, `support`. `marketing` nie ma dostępu do zamówień. |
-| P7 | Notatka przy zmianie: wymagana przy anulowaniu i zwrocie (1–500 znaków, jedna linia, tylko w panelu), opcjonalna przy wysyłce, dostarczeniu i wykonaniu zwrotu pieniędzy. |
+| P6 | Podgląd zamówień: `admin`, `support`, `warehouse`. Wysłane, dostarczone i przyjęcie zwrotu na stan: `admin`, `warehouse`. Anulowanie, zwrot i wykonanie zwrotu pieniędzy: `admin`, `support`. `marketing` nie ma dostępu do zamówień. |
+| P7 | Notatka przy zmianie: wymagana przy anulowaniu i zwrocie (1–500 znaków, jedna linia, tylko w panelu), opcjonalna przy wysyłce, dostarczeniu, wykonaniu zwrotu pieniędzy i przyjęciu zwrotu na stan. |
 | P8 | Bez płatności z historii klienta (jak w PAYMENT): historia pokazuje „Czeka na płatność do 14:35” albo „Termin płatności minął”. |
 | P9 | Wyszukiwanie w panelu: dokładny numer (`R-100001`, bez względu na wielkość liter), dokładny pełny e-mail (bez względu na wielkość liter) albo fragment (od 3 znaków) numeru, e-maila lub imienia i nazwiska; zakres dni złożenia (dni `Europe/Warsaw`); filtr statusu; od najnowszych albo w innej kolejności z `sort` (data złożenia albo kwota); stronicowanie po kursorach. |
 | P10 | Historia klienta: lista od najnowszych, po 10 z „Pokaż więcej” (numer, data, status, kwota, liczba sztuk); szczegóły: pozycje, sumy, adres, daty kolejnych statusów. |
@@ -84,16 +89,20 @@ Decyzje użytkownika:
 | wygaśnięcie (`expireUnpaid`) | `new` | `cancelled` (`payment_timeout`) | system | zwolnienie rezerwacji, potem zwolnienie użycia kodu rabatowego |
 | `ship` | `paid` | `shipped` | pracownik | zatwierdzenie rezerwacji (`CommitReservation`), `OrderShipped` |
 | `deliver` | `shipped` | `delivered` | pracownik | — |
+| `cancel` | `new` | `cancelled` (`staff`) | pracownik | zwolnienie rezerwacji, zwolnienie użycia kodu, usunięcie roszczenia limitu nieopłaconych, `OrderCancelled`; bez zwrotu pieniędzy |
 | `cancel` | `paid` | `cancelled` (`staff`) | pracownik | zwolnienie rezerwacji, zwrot pieniędzy do wykonania, `OrderCancelled`; użycie kodu zostaje |
 | `return` | `shipped`, `delivered` | `returned` | pracownik | zwrot pieniędzy do wykonania, `OrderReturned`; użycie kodu zostaje |
 
-- Użycie kodu rabatowego (`docs/features/discount-codes/spec.md`, D4, Q1, A4) zwalnia tylko wygaśnięcie:
-  `ExpireUnpaidOrderHandler` po zwolnieniu rezerwacji woła port `DiscountCodeRedemptions::release(orderId)` (Pricing
-  `ReleaseDiscountCodeUsage`, zagnieżdżony dispatch, idempotentny), także dla zamówienia bez kodu (bez skutku), potem
-  zapisuje zamówienie. Anulowanie opłaconego zamówienia przez pracownika i zwrot towaru nie zwalniają użycia (zwrot
-  pieniędzy jest już po rabacie); `ChangeOrderStatusHandler` nie zna tego portu.
+- Użycie kodu rabatowego (`docs/features/discount-codes/spec.md`, D4, Q1, A4) zwalniają wygaśnięcie i anulowanie
+  nieopłaconego zamówienia przez pracownika: po zwolnieniu rezerwacji port `DiscountCodeRedemptions::release(orderId)`
+  (Pricing `ReleaseDiscountCodeUsage`, zagnieżdżony dispatch, idempotentny), także dla zamówienia bez kodu (bez
+  skutku), potem zapis zamówienia i usunięcie roszczenia limitu nieopłaconych (`UnpaidOrderClaims::remove`).
+  Anulowanie opłaconego zamówienia przez pracownika i zwrot towaru nie zwalniają użycia (zwrot pieniędzy jest już po
+  rabacie). Kroki anulowania nieopłaconego zamówienia wybiera `ChangeOrderStatusHandler` według `Order::cancel()`
+  (wynik mówi, czy zamówienie było opłacone).
 
-- Enum `StaffTransition` (`ship`, `deliver`, `cancel`, `return`) i `OrderStatus::allowedStaffTransitions()` to jedyne
+- Enum `StaffTransition` (`ship`, `deliver`, `cancel`, `return`; tabela: `new` → `cancel`, `paid` → `ship`, `cancel`,
+  `shipped` → `deliver`, `return`, `delivered` → `return`) i `OrderStatus::allowedStaffTransitions()` to jedyne
   miejsce reguły przejść. Przejście spoza tabeli: `OrderTransitionNotAllowed` (409, `TypedProblem`
   `order-transition-not-allowed`, „Tej zmiany nie można wykonać w obecnym statusie zamówienia.”).
 - `markPaid` traktuje `shipped`, `delivered` i `returned` jak `paid`: ten sam `paymentId` → `alreadyPaid`, inny →
@@ -119,7 +128,7 @@ Decyzje użytkownika:
 
 - Value object `Refund {amount: Money, dueAt, completedAt: ?, completedBy: ?StaffActor, note: ?string}`; status
   „do wykonania” (`completedAt` null) albo „wykonany”.
-- `cancel` i `registerReturn` zakładają `Refund` z `amount = totals.gross`, `dueAt = now + 14 dni`
+- `cancel` opłaconego zamówienia i `registerReturn` zakładają `Refund` z `amount = totals.gross`, `dueAt = now + 14 dni`
   (`Order::REFUND_TIME = '+14 days'`). Zamówienie ma najwyżej jeden zwrot (każde z tych przejść kończy cykl).
 - `completeRefund`: zwrot do wykonania → wykonany (`completedAt = now`, pracownik, notatka); brak zwrotu albo już
   wykonany: `RefundNotPending` (409, `TypedProblem` `refund-not-pending`, „To zamówienie nie ma zwrotu do
@@ -144,8 +153,12 @@ Decyzje użytkownika:
   od `lock`, więc wygaśnięcie i zmiana z panelu nie zakleszczają się. Zwolnienie użycia kodu zmienia tylko wiersz
   użycia (bez blokady kodu), więc wygaśnięcie nie tworzy cyklu ze złożeniem (koszyk → kod → stany). Webhook (`MarkOrderPaid`) nie
   dotyka Inventory i zostaje przy wersji.
-- Pracownik zmienia tylko zamówienia opłacone (`paid` i dalej), więc nie konkuruje z `markPaid` ani
-  z `ExpireUnpaidOrder` (te zmieniają tylko `new`). Kolejny webhook dla wysłanego, dostarczonego, zwróconego albo
+- Anulowanie `new` przez pracownika konkuruje z `markPaid` (webhook) i z wygaśnięciem. Wygaśnięcie też blokuje
+  wiersz, więc idzie po anulowaniu i widzi `cancelled` (`notApplicable`). Webhook nie blokuje: przy anulowaniu
+  trzymającym blokadę jego `UPDATE` z wersją czeka i przegrywa (`OrderChangedConcurrently` → 503, dostawca ponawia,
+  ponowienie widzi `cancelled` i oznacza płatność do zwrotu `order_cancelled`); opłacenie zatwierdzone przed blokadą
+  daje anulowaniu 409 konfliktu wersji (widok miał `new`). Pozostałe zmiany pracownika dotyczą zamówień opłaconych
+  (`paid` i dalej), więc nie konkurują z `markPaid` ani z wygaśnięciem. Kolejny webhook dla wysłanego, dostarczonego, zwróconego albo
   anulowanego przez pracownika zamówienia nie zmienia go (`alreadyPaid`, `paidByAnotherPayment`, `orderCancelled`;
   Payment oznacza płatność do zwrotu: `payment_payment.refund_required_reason`).
 - E-maile nie zmieniają zamówienia (A4), więc nie dają fałszywych 409.
@@ -158,7 +171,8 @@ Decyzje użytkownika:
   - blokada, wersja, metoda agregatu;
   - `ship`: port `StockReservations::commit(orderId)` (adapter `CommandBusStockReservations` →
     Inventory `CommitReservation`, zagnieżdżony dispatch) przed zapisem zamówienia;
-  - `cancel`: `StockReservations::release(orderId)` przed zapisem;
+  - `cancel`: `StockReservations::release(orderId)` przed zapisem; przy zamówieniu nieopłaconym także
+    `DiscountCodeRedemptions::release(orderId)` przed zapisem i `UnpaidOrderClaims::remove(orderId)` po nim;
   - błędy Inventory (`ReservationNotFound`, `ReservationStateConflict`) to błędy logiczne: 500, wycofanie całości;
   - zapis zamówienia z historią i zdarzeniem w outboxie.
 - `CompleteRefund(orderId, expectedVersion, note, staffId, staffUsername)` (`command.bus`): blokada, wersja,
@@ -225,7 +239,7 @@ trafia do e-maila.
   numeru po wysyłce nie wysyła e-maila ponownie.
 - `OrderCancelled` → `SendOrderCancelled` wybiera treść według `cancellationReason` zamówienia:
   `payment_timeout` → „Nie otrzymaliśmy płatności w terminie, więc anulowaliśmy zamówienie.”; `staff` → „Zamówienie R-100001 anulowane”: „Anulowaliśmy Twoje zamówienie. Zwrócimy
-  płatność.”.
+  płatność.” przy zamówieniu opłaconym (ma zwrot pieniędzy), „Anulowaliśmy Twoje zamówienie.” przy nieopłaconym.
 - `OrderReturned` → `SendReturnReceived`: „Zamówienie R-100001 wróciło do nas”: „Zamówienie R-100001 wróciło do nas.
   Zwrócimy płatność.” (P14).
 
@@ -261,15 +275,16 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   `payment_webhook_event`: warunkowy `INSERT … ON CONFLICT … DO UPDATE … WHERE … RETURNING` daje atomowe zajęcie bez
   naruszenia unikalności, które zamknęłoby `EntityManager`, i nie dotyka wersji zamówienia). Rekord Doctrine tylko
   definiuje schemat.
-- Handler (`event.bus`, bez transakcji, każdy krok zatwierdzany od razu):
+- Handler (`event.bus`, `fromTransport: 'notifications'`, bez transakcji, każdy krok zatwierdzany od razu) wysyła
+  przez `NotificationSender::sendOnce`. Najpierw odczyt zamówienia (nieznane: błąd trwały, bez zajęcia), potem:
   1. `claim(orderId, kind, now)` zajmuje wysyłkę do `now + 5 min` (lease), gdy `sent_at IS NULL` i nikt jej nie
      trzyma (`claimed_until IS NULL OR claimed_until <= now`). Wynik: `claimed`, `alreadySent`, `inProgress(until)`.
   2. `alreadySent`: nic. `inProgress`: `RecoverableMessageHandlingException` z opóźnieniem ponowienia do `until`
      + 1 s (ponawiane zawsze, bez limitu prób transportu), więc wiadomość wraca, gdy zajmujący skończy albo jego
      lease wygaśnie.
-  3. `claimed`: odczyt zamówienia, wysyłka, `markSent(orderId, kind, now)` (`sent_at`, `claimed_until` null).
-     Błąd wysyłki: `release(orderId, kind)` (`claimed_until` null) i wyjątek dalej, transport ponawia (bez zmian
-     w polityce `events`).
+  3. `claimed`: wysyłka, `markSent(orderId, kind, now)` (`sent_at`, `claimed_until` null). Błąd wysyłki:
+     `release(orderId, kind)` (`claimed_until` null) i wyjątek dalej, transport `notifications` ponawia swoją
+     strategią.
 - Skutek: dwie równoległe dostawy tego samego zdarzenia wysyłają jeden e-mail. Awaria procesu między wysyłką a
   `markSent` daje drugi e-mail po wygaśnięciu lease (co najmniej raz); limit czasu SMTP jest krótszy niż
   lease (`MAILER_DSN` z opcją `timeout` Symfony Mailer).
@@ -281,9 +296,39 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
     wysyłki (zwolnienie i wyjątek; ponowienie wysyła raz), wygasły lease (wysyłka), zamówienie nieznane (błąd trwały, wiadomość trafia do `failed`);
   - integracyjne adaptera na prawdziwej bazie: równoległe `claim` z kilku połączeń → dokładnie jedno `claimed`;
     `claim` po `markSent` → `alreadySent`; po `release` i po wygaśnięciu lease → `claimed`;
-  - integracyjny ponowień Messengera (`test_messaging`, transport z polityką `events`): zajęta wysyłka wraca
+  - integracyjny ponowień Messengera (`test_messaging`, transport z polityką `notifications`): zajęta wysyłka wraca
     z opóźnieniem do końca lease i po zwolnieniu kończy się jednym e-mailem; błąd SMTP ponawia i kończy się jednym
     e-mailem.
+
+## Przyjęcie zwrotu na stan (P4)
+
+- Metoda agregatu `restockReturn(StaffActor, quantities, ?note, now)`: tylko zamówienie `returned` bez wcześniejszego
+  przyjęcia, inaczej `ReturnNotRestockable` (409, `TypedProblem` `return-not-restockable`, „Towar tego zamówienia nie
+  czeka na przyjęcie na stan.”). `quantities` to liczba sztuk do sprzedaży dla wariantów zamówienia: każdy wariant
+  najwyżej raz, liczba całkowita od 0 do ilości z linii; wariant pominięty to 0; wariant spoza zamówienia, powtórzony
+  albo liczba poza zakresem: `InvalidOrderInput` (422, „Podaj liczbę sztuk od 0 do ilości z zamówienia.” albo „Ten
+  wariant nie należy do zamówienia.”). Same zera są dozwolone: przyjęcie zapisuje, że nic nie nadaje się do sprzedaży,
+  i zamyka proces. Notatka opcjonalna (`StaffNote`).
+- Skutek: `ReturnRestock {restockedAt, staff, note, quantities}` w zamówieniu (liczba przyjętych sztuk każdej linii,
+  pominięta linia to 0); linie zamówienia się nie zmieniają; wersja rośnie, status i historia statusów bez zmian, bez
+  zdarzenia i e-maila.
+- Komenda `RestockReturn(orderId, expectedVersion, lines: list<{variantId, quantity}>, note, staffId, staffUsername)`
+  (`command.bus`, jedna transakcja): `StaffOrderLock` (blokada, wersja), metoda agregatu, potem port
+  `ReturnedStock::receive(orderId, orderNumber, lines z liczbą > 0, staff)` przed zapisem zamówienia. Adapter
+  `CommandBusReturnedStock` wysyła dla każdej linii, rosnąco po `variantId` (kolejność blokad Inventory), zagnieżdżone
+  `ReceiveStock::byStaff(variantId, quantity, "return:<orderId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
+  username)`. Klucz przyjęcia z zamówienia i wariantu wiąże ruch stanu z zamówieniem; przed drugim przyjęciem chronią
+  blokada, wersja i reguła agregatu. Klucze z przedrostkiem `return:` zakłada tylko serwer (panel nie może go użyć,
+  `docs/features/inventory/spec.md`), więc przyjęcia zwrotu nic nie zablokuje. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
+  z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
+  ze wszystkimi takimi wariantami, a handler nazywa ich pozycje z kopii zamówienia (`Ordering_Application`, 422,
+  „Tych produktów nie ma już w katalogu: Buty (42), Czapka. Przy tych pozycjach wpisz 0.”, nazwa i wariant albo sama
+  nazwa) i nic nie zapisuje (`VariantNotFound` z Inventory to 404, a Ordering nie może go złapać, bo leży w `Inventory_Domain`). Inne
+  błędy Inventory (np. `PhysicalStockLimitExceeded`, 422) przechodzą bez zmian i wycofują całość. Kolejność blokad:
+  zamówienie, potem stany (jak wysyłka).
+- Przyjęcie widać w historii ruchów stanu wariantu (ruch `receipt` z pracownikiem, notatką „Zwrot zamówienia …”
+  i kluczem) i w historii zamówienia w panelu (wpis „Przyjęto na stan” z czasem, pracownikiem, liczbą sztuk
+  i notatką po wpisach statusów).
 
 ## Persystencja
 
@@ -293,12 +338,18 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 - Ograniczenia CHECK na `ordering_order` (opłacone zamówienie może być wysłane, zwrócone albo anulowane przez
   pracownika, a `paid_at` i `payment_id` zostają):
   - `(paid_at IS NULL) = (payment_id IS NULL)`;
-  - `paid_at IS NOT NULL` ⇔ (`status IN ('paid','shipped','delivered','returned')` albo `cancellation_reason =
-    'staff'`);
+  - `status IN ('paid','shipped','delivered','returned')` ⇒ `paid_at IS NOT NULL`; `paid_at IS NOT NULL` ⇒ (ten
+    status albo `cancellation_reason IS NOT DISTINCT FROM 'staff'`; forma z `=` dałaby NULL dla zamówienia bez
+    anulowania i przepuściła wiersz): anulowane przez pracownika może być opłacone albo nie (P2);
   - `shipped_at IS NOT NULL` ⇔ `status IN ('shipped','delivered','returned')`; `delivered_at IS NOT NULL` ⇒ `status
     IN ('delivered','returned')`; `returned_at IS NOT NULL` ⇔ `status = 'returned'`;
   - `refund_amount IS NOT NULL` ⇔ `refund_due_at IS NOT NULL` ⇔ (`status = 'returned'` albo
-    `cancellation_reason = 'staff'`); `refund_completed_at`, `refund_completed_by_staff_id`,
+    (`cancellation_reason IS NOT DISTINCT FROM 'staff'` i `paid_at IS NOT NULL`));
+  - przyjęcie zwrotu na stan: `restocked_at`, `restocked_by_staff_id`, `restocked_by_username`, `restock_lines`
+    razem null albo razem ustawione, tylko przy `status = 'returned'`; `restock_note` tylko przy przyjęciu.
+    `restock_lines jsonb` to lista `[{variantId, quantity > 0}]` (pusta, gdy nic nie nadaje się do sprzedaży) w wierszu zamówienia, nie kolumna linii: linie zostają
+    niezmienne (blokada odświeża pod blokadą tylko wiersz zamówienia, `DoctrineOrderRepository::lock()`), a przyjęcie
+    zapisuje się jednym wersjonowanym `UPDATE`. Zakres liczb względem linii pilnuje agregat; `refund_completed_at`, `refund_completed_by_staff_id`,
     `refund_completed_by_username` razem null albo razem ustawione, tylko przy `refund_amount`; `refund_note` tylko
     przy wykonanym zwrocie.
 - Indeksy: `(placed_at DESC, id DESC)`, `(status, placed_at DESC, id DESC)`, `(total_gross, id)`,
@@ -313,9 +364,9 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 
 ## API
 
-Błędy RFC 9457. Odpowiedzi `private, no-store` (`OrderResponseCacheSubscriber` obejmuje nowe ścieżki). 409 panelu
+Błędy RFC 9457. Odpowiedzi `private, no-store` (`PrivateResponseCacheSubscriber`: każda odpowiedź pod `/api/v1` bez `public`). 409 panelu
 mają osobny schemat `BackofficeOrderConflictProblem` w obszarze `admin` (`nelmio_api_doc.yaml`) z `enum` typów
-`order-transition-not-allowed`, `refund-not-pending` i `about:blank` (konflikt wersji); `OrderConflictProblem`
+`order-transition-not-allowed`, `refund-not-pending`, `return-not-restockable` i `about:blank` (konflikt wersji); `OrderConflictProblem`
 sklepu się nie zmienia.
 
 ### Panel (`apps/api/openapi-admin.json`)
@@ -326,12 +377,17 @@ sklepu się nie zmienia.
 | `GET /api/v1/admin/orders/{orderId}` | `VIEW_ORDERS` | 200 `BackofficeOrder` | 401, 403, 404, 503 |
 | `POST /api/v1/admin/orders/{orderId}/status-changes`, body `{transition, version, note}` | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla przejścia | 200 `BackofficeOrder` | 400 zły JSON, 401, 403, 404, 409 (przejście, wersja), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/refund-completion`, body `{version, note}` | `COMPLETE_REFUND` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`refund-not-pending`, wersja), 415, 422, 503 |
+| `POST /api/v1/admin/orders/{orderId}/return-restock`, body `{version, note, lines: [{variantId, quantity}]}` | `RESTOCK_RETURN` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`return-not-restockable`, wersja), 415, 422, 503 |
 
 - Typy ścisłe (jak korekta stanu): `transition` spoza enum, `version` nie liczba całkowita ≥ 1, `note` nie string
   ani null: 422.
 - Kolejność sprawdzeń zmiany statusu: 401, 403 `VIEW_ORDERS` (atrybut kontrolera), 400/415/422 treści, 403 roli
   dla przejścia z treści (`CHANGE_ORDER_STATUS`), 404 zamówienia, 409. Wykonanie zwrotu: 403 `COMPLETE_REFUND`
-  przed treścią, potem 404, 409.
+  przed treścią, potem 404, 409. Przyjęcie zwrotu na stan: 403 `RESTOCK_RETURN` przed treścią, potem 404, 409, 422
+  agregatu. Treść przyjęcia: wszystkie klucze wymagane (`RequiredKeysBody`), `lines` lista do 50 elementów
+  `{variantId: uuid, quantity: int 0–99}` (zły typ, brak klucza, za długa lista: 422 przy polu).
+- `BackofficeOrder` ma przy każdej pozycji `restockedQuantity` (`null` przed przyjęciem), pole `restock:
+  {restockedAt, staffUsername, note} | null` i `canRestockReturn` (`returned` bez przyjęcia i `isGranted(RESTOCK_RETURN)`).
 - Deptrac: `Ordering_UI → Backoffice_Application` (`AuthenticatedStaffMember`) i
   `Ordering_Infrastructure → Backoffice_Application` (voter), jak Inventory.
 
@@ -375,13 +431,26 @@ sklepu się nie zmienia.
   1280 px dwie kolumny. Główna: pozycje (z promocją i rabatem z kodu), sumy, historia statusów jako oś czasu (czas,
   zmiana, aktor, notatka) i sekcja „Zwrot pieniędzy” (kwota, termin z „Po terminie”, wykonanie: data, pracownik,
   notatka). Boczna: karta „Akcje” z przyciskami z `allowedTransitions` („Oznacz jako wysłane”, „Oznacz jako dostarczone”,
-  „Anuluj zamówienie”, „Przyjmij zwrot”) i „Oznacz zwrot jako wykonany” przy `canCompleteRefund`, „Klient” (z linkiem
+  „Anuluj zamówienie” także dla `new`, „Przyjmij zwrot”), „Oznacz zwrot jako wykonany” przy `canCompleteRefund` i
+  „Przyjmij towar na stan” przy `canRestockReturn`, „Klient” (z linkiem
   „Inne zamówienia klienta”), „Adres dostawy” i „Płatność” (daty, termin płatności dla `new`, `paymentId` z kopiowaniem).
   Okno zmiany na `Dialog` z jednowierszowym polem notatki (wymagane przy anulowaniu i zwrocie); po zmianie toast ze
   statusem z odpowiedzi API i fokus na karcie „Akcje” (a gdy zniknęła, na „Historii”). Wysyła `version` widoku.
+  Okno anulowania zamówienia `new` pokazuje ostrzeżenie, gdy karta „Płatności” ma płatność `pending` albo
+  `succeeded` albo płatności nie są znane (wczytywanie, błąd odczytu) („Klient mógł już zapłacić. Po anulowaniu wpłatę
+  trzeba będzie zwrócić.”): anulowanie przez pracownika
+  nie czeka na spóźniony webhook tak jak wygaśnięcie, więc pracownik widzi ryzyko przed decyzją.
 - 409 (wersja, przejście, zwrot): zamknięcie okna, odświeżenie szczegółów i komunikat „Zamówienie zostało w międzyczasie
   zmienione – sprawdź jego stan.” z fokusem; 422 przy polu notatki; 403 komunikat w oknie. 404 szczegółów: „Nie
   znaleźliśmy zamówienia.” z linkiem do listy; inny błąd odczytu: komunikat z „Spróbuj ponownie”.
+- „Przyjmij towar na stan” otwiera okno z listą pozycji (nazwa, wariant, „z N szt.”) i polem liczby sztuk do sprzedaży
+  (0–N, domyślnie 0, żeby pracownik świadomie wpisał to, co sprawdził) oraz opcjonalną notatką; wysyła `version`
+  widoku i wszystkie pozycje. Po przyjęciu pozycje pokazują „Przyjęto na stan: X z N”, a historia ma wpis przyjęcia.
+  Błędy jak przy zmianie statusu (409 odświeżenie z komunikatem, 422 przy polu).
+- Karta „Płatności” zamówienia (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) w kolumnie głównej
+  pokazuje płatności zamówienia z oznaczeniem zwrotu Payment (powód, od kiedy albo wykonanie) i, dla ról, które
+  wykonują zwroty płatności, link do ekranu „Zwroty płatności”. Płatności są czytane po wczytaniu zamówienia i ponownie
+  przy każdej nowej `version` zamówienia (zmiana z panelu, odświeżenie po 409).
 - Kod w `src/orders/` (`useOrderList`, `useOrderDetail`, `OrderTimeline`, `format.ts` z etykietami statusów i aktorów).
 
 ## Sklep (`apps/store`)
@@ -431,6 +500,16 @@ sklepu się nie zmienia.
     ponowienia jak w „E-maile”.
 11. E2E: logowanie klienta → złożenie i opłacenie → „Moje zamówienia” pokazuje „Opłacone” → pracownik wysyła je
     w panelu → historia klienta pokazuje „Wysłane”, Mailpit ma e-mail „wysłane”.
+15. `support` anuluje zamówienie `new` z notatką: `cancelled` (`staff`), rezerwacja i użycie kodu zwolnione, roszczenie
+    limitu nieopłaconych usunięte, bez zwrotu pieniędzy, e-mail „anulowane” bez „Zwrócimy płatność”; `warehouse` 403;
+    bez notatki 422. Webhook sukcesu po anulowaniu: zamówienie zostaje `cancelled`, płatność oznaczona do zwrotu
+    (`order_cancelled`). Równoległe anulowanie `new` i opłacenie (test na prawdziwej bazie): jeden status końcowy,
+    rezerwacja zwolniona wtedy i tylko wtedy, gdy `cancelled`, płatność do zwrotu wtedy i tylko wtedy, gdy `cancelled`.
+16. `warehouse` przyjmuje na stan zwrócone zamówienie (2 z 3 sztuk jednej pozycji, 0 drugiej): `physical` pierwszego
+    wariantu +2, drugiego bez zmian, ruch `receipt` z kluczem `return:<orderId>:<variantId>` i notatką, przyjęcie
+    w szczegółach zamówienia; drugie przyjęcie 409 `return-not-restockable`, przyjęcie zamówienia innego niż
+    `returned` 409, ilość ponad zamówioną albo wariant spoza zamówienia 422, `support` 403. Rejestracja zwrotu
+    i wykonanie zwrotu pieniędzy nie zmieniają stanów.
 14. Numer przesyłki: wysyłka z numerem i bez, białe znaki i `null` jako brak numeru, zły format i inne przejścia z numerem:
     422 z komunikatami powyżej; `shipment` tylko z numerem; e-mail z „Sposób dostawy”, numerem i linkiem tylko przy numerze;
     `PUT …/tracking-number` ustawia, zastępuje i usuwa numer w `shipped` i `delivered` (`admin`, `warehouse`), w innych

@@ -23,7 +23,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 /**
  * A staff member marks the refund of an order made. The checks run in the order of the specification: the token
  * (401), completing refunds (403, the attribute, before the body), the body (400, 415, 422), the order (404), then its
- * version and refund (409). Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * version and refund (409). Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class CompleteRefundController
 {

@@ -6,13 +6,16 @@ namespace App\Tests\Unit\Payment\Domain;
 
 use App\Payment\Domain\IdempotencyKey;
 use App\Payment\Domain\InvalidPayment;
+use App\Payment\Domain\InvalidPaymentInput;
 use App\Payment\Domain\OrderId;
 use App\Payment\Domain\Payment;
 use App\Payment\Domain\PaymentAmountMismatch;
 use App\Payment\Domain\PaymentId;
+use App\Payment\Domain\PaymentRefundNotPending;
 use App\Payment\Domain\PaymentStatus;
 use App\Payment\Domain\ProviderCode;
 use App\Payment\Domain\ProviderPaymentId;
+use App\Payment\Domain\RefundCompletion;
 use App\Payment\Domain\RefundReason;
 use App\Payment\Domain\RequestFingerprint;
 use App\Tests\Unit\Payment\PaymentExamples;
@@ -218,10 +221,12 @@ final class PaymentTest extends TestCase
         $payment = PaymentExamples::withSession();
         $payment->succeed(PaymentExamples::amount(), new \DateTimeImmutable(self::EXECUTED), new \DateTimeImmutable(self::NOW));
 
-        $payment->requireRefund(RefundReason::OrderCancelled);
-        $payment->requireRefund(RefundReason::Duplicate);
+        $payment->requireRefund(RefundReason::OrderCancelled, new \DateTimeImmutable(self::NOW));
+        $payment->requireRefund(RefundReason::Duplicate, new \DateTimeImmutable('2026-11-05 13:00:00+00:00'));
 
         self::assertSame(RefundReason::OrderCancelled, $payment->refundRequiredReason());
+        self::assertEquals(new \DateTimeImmutable(self::NOW), $payment->refundRequiredAt());
+        self::assertNull($payment->refundCompletion());
     }
 
     /**
@@ -234,12 +239,93 @@ final class PaymentTest extends TestCase
         $before($payment);
 
         try {
-            $payment->requireRefund(RefundReason::PaidAfterDeadline);
+            $payment->requireRefund(RefundReason::PaidAfterDeadline, new \DateTimeImmutable(self::NOW));
             self::fail('A payment that did not succeed needs a refund.');
         } catch (InvalidPayment) {
         }
 
         self::assertNull($payment->refundRequiredReason());
+        self::assertNull($payment->refundRequiredAt());
+    }
+
+    public function testAStaffMemberCompletesAPendingRefundOnceWithANote(): void
+    {
+        $payment = self::refundRequired();
+
+        $payment->completeRefund('kc-staff-1', 'anna', ' Przelew zwrotny 12.11 ', new \DateTimeImmutable('2026-11-06 09:00:00+00:00'));
+
+        $completion = $payment->refundCompletion();
+        self::assertNotNull($completion);
+        self::assertEquals(new \DateTimeImmutable('2026-11-06 09:00:00+00:00'), $completion->completedAt);
+        self::assertSame(['kc-staff-1', 'anna', 'Przelew zwrotny 12.11'], [$completion->staffId, $completion->staffUsername, $completion->note]);
+        self::assertSame(RefundReason::OrderCancelled, $payment->refundRequiredReason());
+        self::assertSame(PaymentStatus::Succeeded, $payment->status());
+    }
+
+    public function testANoteOfWhiteSpaceIsNoNote(): void
+    {
+        $payment = self::refundRequired();
+
+        $payment->completeRefund('kc-staff-1', 'anna', "\u{00A0} ", new \DateTimeImmutable('2026-11-06 09:00:00+00:00'));
+
+        self::assertNull($payment->refundCompletion()?->note);
+    }
+
+    public function testASecondCompletionIsRefused(): void
+    {
+        $payment = self::refundRequired();
+        $payment->completeRefund('kc-staff-1', 'anna', null, new \DateTimeImmutable('2026-11-06 09:00:00+00:00'));
+
+        try {
+            $payment->completeRefund('kc-staff-2', 'jan', 'Drugi raz', new \DateTimeImmutable('2026-11-06 10:00:00+00:00'));
+            self::fail('A completed refund must not be completed again.');
+        } catch (PaymentRefundNotPending $e) {
+            self::assertSame('tag:piotrp321.github.io,2026:shop/problems/payment-refund-not-pending', $e->problemType());
+            self::assertSame('Ta płatność nie ma zwrotu do wykonania.', $e->getMessage());
+        }
+        self::assertSame('anna', $payment->refundCompletion()?->staffUsername);
+    }
+
+    public function testAPaymentWithoutARefundHasNoneToComplete(): void
+    {
+        $payment = PaymentExamples::withSession();
+        $payment->succeed(PaymentExamples::amount(), new \DateTimeImmutable(self::EXECUTED), new \DateTimeImmutable(self::NOW));
+
+        $this->expectException(PaymentRefundNotPending::class);
+        $payment->completeRefund('kc-staff-1', 'anna', null, new \DateTimeImmutable(self::NOW));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function wrongNotes(): iterable
+    {
+        yield 'too long' => [str_repeat('ą', 501), 'Notatka może mieć najwyżej 500 znaków.'];
+        yield 'a line break' => ["Przelew\nzwrotny", 'Notatka zawiera niedozwolone znaki.'];
+        yield 'a NUL' => ["Przelew\0", 'Notatka zawiera niedozwolone znaki.'];
+    }
+
+    #[DataProvider('wrongNotes')]
+    public function testANoteBreakingTheRulesIsRefused(string $note, string $message): void
+    {
+        $payment = self::refundRequired();
+
+        try {
+            $payment->completeRefund('kc-staff-1', 'anna', $note, new \DateTimeImmutable(self::NOW));
+            self::fail('A wrong note must be refused.');
+        } catch (InvalidPaymentInput $e) {
+            self::assertSame($message, $e->getMessage());
+        }
+        self::assertNull($payment->refundCompletion());
+    }
+
+    public function testANoteOfFiveHundredCharactersIsKept(): void
+    {
+        $payment = self::refundRequired();
+
+        $payment->completeRefund('kc-staff-1', 'anna', str_repeat('ą', 500), new \DateTimeImmutable(self::NOW));
+
+        self::assertSame(500, mb_strlen((string) $payment->refundCompletion()?->note));
     }
 
     public function testAReplayIsTheSameStartWithTheSameKey(): void
@@ -290,6 +376,8 @@ final class PaymentTest extends TestCase
             completedAt: new \DateTimeImmutable(self::NOW),
             executedAt: new \DateTimeImmutable(self::EXECUTED),
             refundRequiredReason: RefundReason::Duplicate,
+            refundRequiredAt: new \DateTimeImmutable(self::NOW),
+            refundCompletion: new RefundCompletion(new \DateTimeImmutable('2026-11-06 09:00:00+00:00'), 'kc-staff-1', 'anna', 'Zrobione'),
         );
 
         self::assertSame(PaymentStatus::Succeeded, $payment->status());
@@ -297,5 +385,16 @@ final class PaymentTest extends TestCase
         self::assertEquals(new \DateTimeImmutable(self::EXECUTED), $payment->executedAt());
         self::assertEquals(new \DateTimeImmutable(self::NOW), $payment->completedAt());
         self::assertSame(RefundReason::Duplicate, $payment->refundRequiredReason());
+        self::assertEquals(new \DateTimeImmutable(self::NOW), $payment->refundRequiredAt());
+        self::assertEquals(new RefundCompletion(new \DateTimeImmutable('2026-11-06 09:00:00+00:00'), 'kc-staff-1', 'anna', 'Zrobione'), $payment->refundCompletion());
+    }
+
+    private static function refundRequired(): Payment
+    {
+        $payment = PaymentExamples::withSession();
+        $payment->succeed(PaymentExamples::amount(), new \DateTimeImmutable(self::EXECUTED), new \DateTimeImmutable(self::NOW));
+        $payment->requireRefund(RefundReason::OrderCancelled, new \DateTimeImmutable(self::NOW));
+
+        return $payment;
     }
 }

@@ -14,6 +14,7 @@ const ROWS = {
   new: "Czekają na płatność",
   refunds: "Zwroty do wykonania",
   overdue: "Zwroty po terminie",
+  paymentRefunds: "Zwroty płatności do wykonania",
   inventory: "Stany magazynowe",
   low: "Niski stan",
   images: "Produkty bez zdjęć",
@@ -93,8 +94,8 @@ test("support sees the tasks of the orders and the latest orders, and no system 
   await loginStaff(page, staff.support);
 
   await expect(page.getByTestId("product-count")).toHaveText(/^[\d\s ]+$/);
-  await expect(page.getByTestId("todo-label")).toHaveText([ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue]);
-  await expectCounts(page, [ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue]);
+  await expect(page.getByTestId("todo-label")).toHaveText([ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue, ROWS.paymentRefunds]);
+  await expectCounts(page, [ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue, ROWS.paymentRefunds]);
   // The queues of the others are null for support: no tile of the products without images, no footer of „Produkty”.
   await expect(page.getByTestId("kpi-tile")).toHaveCount(2);
   await expect(page.getByTestId("products-without-images")).toHaveCount(0);
@@ -168,6 +169,7 @@ test("every queue of the administrator opens its filtered list", async ({ page }
     { label: ROWS.new, url: "/orders?status=new", heading: "Zamówienia" },
     { label: ROWS.refunds, url: "/orders?refund=pending", heading: "Zwroty do wykonania" },
     { label: ROWS.overdue, url: "/orders?refund=overdue", heading: "Zwroty do wykonania" },
+    { label: ROWS.paymentRefunds, url: "/payment-refunds", heading: "Zwroty płatności" },
     { label: ROWS.inventory, url: "/inventory?level=out_of_stock", heading: "Stany magazynowe" },
     { label: ROWS.low, url: "/inventory?level=low_stock", heading: "Stany magazynowe" },
     { label: ROWS.images, url: "/products?images=none", heading: "Produkty" },
@@ -186,9 +188,10 @@ test("every queue of the administrator opens its filtered list", async ({ page }
   await expect(page.getByTestId("images-filter")).toHaveText("Bez zdjęć");
 });
 
-// „Ostatnie zamówienia” in the card (docs/features/admin-ux-fixes/spec.md, K5; #509). The demo data has no orders, so the
-// answer of the list is a stub: five orders, the first with the longest label of a status („Czeka na płatność”). The
-// checks measure the layout in the browser: the width of the scrolling region, the boxes of the labels and of the shadows.
+// „Ostatnie zamówienia” in the card (docs/features/admin-design/spec.md, „Pulpit i Stan systemu”; #509). The demo data
+// has no orders, so the answer of the list is a stub: five orders, the first with the longest label of a status („Czeka
+// na płatność”). The checks measure the layout in the browser: the width of the scrolling region, the boxes of the
+// labels and of the shadows.
 test.describe("„Ostatnie zamówienia” in the card", () => {
   const PLACED = ["2026-11-05T12:30:00+00:00", "2026-11-04T09:05:00+00:00", "2026-11-03T18:45:00+00:00", "2026-11-02T07:15:00+00:00", "2026-11-01T21:00:00+00:00"];
   const NAMES = ["Anna Nowak", "Jan Kowalski-Wiśniewski", "Maria Zielińska", "Piotr Lewandowski", "Ewa Dąbrowska-Kaczmarek"];

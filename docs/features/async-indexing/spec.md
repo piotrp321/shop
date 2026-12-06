@@ -1,17 +1,19 @@
 # ASYNC-INDEXING i PERF-6: asynchroniczne indeksowanie, zdarzenia i operacje masowe
 
-Pełna przebudowa indeksu wyszukiwania (`catalog:reindex`) jest dziś jedną synchroniczną pętlą w jednym procesie. Na
+Przebudowa synchroniczna indeksu wyszukiwania (`catalog:reindex` bez `--async`) to jedna pętla w jednym procesie. Na
 serwerze demo (profil `server`, 10 mln produktów, pomiar z 2026-11-26) szła z tempem około 391 dokumentów/s, czyli około
-7 godzin; przy 1 mln produktów około 880 dokumentów/s. Funkcja przenosi indeksowanie na kolejkę Symfony Messenger
-(RabbitMQ): przebudowę dzieli na paczki o konfigurowalnym rozmiarze, które obsługuje dowolna liczba workerów
-równolegle, a alias przełącza dopiero po ostatniej udanej paczce.
+7 godzin; przy 1 mln produktów około 880 dokumentów/s. Tryb asynchroniczny (`--async`) przenosi indeksowanie na kolejkę
+Symfony Messenger (RabbitMQ): przebudowę dzieli na paczki o konfigurowalnym rozmiarze, które obsługuje dowolna liczba
+workerów równolegle, a alias przełącza dopiero po ostatniej udanej paczce.
 
-Status: **zaimplementowana** (zadania 2–6, PR #988). Pomiar (dawne zadanie 7) jest pierwszym zadaniem PERF-6 (PERF-6-1,
-lokalny profil `server`). D1–D5 zaakceptowane pod warunkami: rozwiązanie jest możliwie proste, tryb synchroniczny
-i asynchroniczny dzielą logikę indeksowania, a logika domenowa Catalog nie trafia do `Shared`. Wszystko do sekcji
-„PERF-6” opisuje stan obecny. Sekcja „PERF-6” to **projekt** bez implementacji: kierunek i D6, D7, D9,
-D11–D14 zaakceptowane (2026-11-29), D8, D10 i D15 czekają na ostateczną akceptację; opisuje zmiany tego mechanizmu
-i ścieżki zdarzeń.
+Status: **zaimplementowana** (zadania 2–6, PR #988). Pomiar przebudowy asynchronicznej przy 4 replikach na worf.pl:
+`docs/reports/async-indexing-server-2026-11-29.md`; porównanie 1, 2 i 4 replik na lokalnym profilu `server` to zadanie
+PERF-6-1. D1–D5 zaakceptowane pod warunkami: rozwiązanie jest możliwie proste, tryb synchroniczny i asynchroniczny
+dzielą logikę indeksowania, a logika domenowa Catalog nie trafia do `Shared`. Wszystko do sekcji „PERF-6” opisuje stan
+obecny. Sekcja „PERF-6” jest **częściowo zrealizowana**: działają wsadowe odświeżanie produktów po zmianie ceny i stanu,
+partia reindeksu kategorii jednym `_bulk` oraz osobne workery relaya outboxa, zdarzeń i e-maili (#1149, #1150).
+Pozostałe decyzje i podsekcje są projektem bez implementacji, oznaczonym w miejscu „Niezrealizowane”. Kierunek i D6,
+D7, D9, D11–D14 zaakceptowane (2026-11-29); D8, D10 i D15 nie mają ostatecznej akceptacji.
 
 Zakres: `apps/api` (Catalog, cienka warstwa w Shared), `infra/docker-compose.yml`, `infra/k8s`, `apps/api/bin/generate-demo`,
 `docs/features/search/spec.md`, `docs/features/demo-scale/spec.md`, `apps/api/CLAUDE.md`.
@@ -537,24 +539,29 @@ odtworzona z przebiegiem w każdym etapie.
 - **`BusNameStamp` na `indexing_finalize`.** Mechanizm finalizacji z szyną bez transakcji wymaga potwierdzenia testem (zadanie 3) i ma
   zapasowy wariant opisany wyżej.
 
-## PERF-6: zdarzenia i operacje masowe (projekt)
+## PERF-6: zdarzenia i operacje masowe (częściowo zrealizowane)
 
 Epik PERF-6 programu wydajności (`docs/features/performance-program/plan.md`). Rozszerza mechanizm opisany wyżej
 i ścieżkę zdarzeń. Nie dubluje tego, co już działa: paczek `IndexDocuments`, transportów `indexing` i `indexing_finalize`,
 `worker-indexing` z replikami, rejestru przebiegów, finalizacji, abortu i wznowienia. Zakres zmian: `apps/api` (Catalog,
 Pricing, Inventory, Ordering, Backoffice, Shared), `infra/docker-compose.yml`, `infra/k8s`, `load/`, dokumentacja
 z „Dokumentacja PERF-6”. Zakres funkcjonalny sklepu i panelu się nie zmienia, z jednym wyjątkiem: tworzenie produktu
-w trakcie przebudowy przestaje być odrzucane.
+w trakcie przebudowy przestaje być odrzucane (D8, niezrealizowane: dziś `CreateProduct` odpowiada wtedy 409
+`search-rebuild-running`).
 
-### Zasadność przyspieszenia i kolejność (decyzja właściciela 2026-11-28)
+Zrealizowane: wsadowe odświeżanie produktów po zmianie ceny i stanu („Wsadowe odświeżanie produktów”), partia reindeksu
+kategorii jednym odczytem i jednym `_bulk` („Reindeks kategorii”) oraz kolejka `notifications` z osobnymi workerami
+relaya, zdarzeń i e-maili („Kolejki i workery”). Niezrealizowane: D8, D9, D10, D13, D15, `--fetch-size` relaya, alert
+zaległości RabbitMQ i pomiary PERF-6-1, PERF-6-5 i PERF-6-10.
 
-- PERF-6 nie jest przyspieszany. Implementacja rusza dopiero po wynikach bieżących epików i decyzji właściciela.
-- Pierwszy krok po wznowieniu to pomiar istniejącej przebudowy asynchronicznej po PERF-1 (PERF-6-1): 1, 2 i 4 repliki
+### Kolejność pozostałych zadań (decyzja właściciela 2026-11-28)
+
+- Pierwszy krok to pomiar istniejącej przebudowy asynchronicznej po PERF-1 (PERF-6-1): 1, 2 i 4 repliki
   `worker-indexing`, w istniejącym budżecie zasobów, na lokalnym pełnym profilu `server`. O optymalizacjach odczytu
   z Postgresa decyduje właściciel po tym pomiarze (D13). Dwóch wariantów produkcyjnych nie wdrażamy z góry.
-- Termin Joba `reindex` (12 h, #981) to osobna poprawka operacyjna, która pozwala przebudowie 10 mln dojść do końca.
-  Nie rozwiązuje problemu wydajności i nie zmienia W19.
-- Usunięcie odmowy tworzenia produktu w trakcie przebudowy (#982) to wymaganie funkcjonalne (F1), niezależne od W19.
+- Termin Joba `reindex` (12 h, `reindex.activeDeadlineSeconds` chartu) to osobna poprawka operacyjna, która pozwala
+  przebudowie 10 mln dojść do końca. Nie rozwiązuje problemu wydajności i nie zmienia W19.
+- Usunięcie odmowy tworzenia produktu w trakcie przebudowy to wymaganie funkcjonalne (F1), niezależne od W19.
   Jego zadanie (PERF-6-2) nie czeka na pomiar wydajności. Rusza po PERF-6-1 tylko po to, żeby pomiar objął
   dzisiejszy kod.
 
@@ -564,28 +571,29 @@ Kryterium epiku (program, PERF-6): na profilu `server` spełnione W16–W19, po 
 także przy tworzeniu produktów w trakcie. Do tego F1. Kryterium 12 wyżej (T = 800 dok./s, C = 3 h 45 min przy 4
 replikach) zostaje kryterium części zrealizowanej i raportuje je PERF-6-1. Nie zastępuje W19 ani go nie obniża.
 
-| ID | Wymaganie (`server`) | Stan na `main` (2026-11-28) |
+| ID | Wymaganie (`server`) | Stan kodu i raporty |
 |---|---|---|
-| W13 | po każdym pomiarze z zapisami: stan magazynowy nieujemny i zgodny z ruchami, brak podwójnych zamówień i płatności, sumy zamówień zgodne z liniami, indeks zgodny z bazą dla próby produktów, 0 wiadomości w `failed` | niezmierzone po scenariuszach PERF-6 |
-| W16 | zmiana ceny albo stanu widoczna w sklepie: p95 ≤ 10 s, p99 ≤ 60 s przy 50 zmianach/s | niezmierzone; zdarzenia obsługiwane po jednym, jeden proces |
-| W17 | 100 tys. zmian cen: sklep zgodny w 15 min; e-mail zamówienia złożonego w trakcie w 60 s | niezmierzone; e-maile w tej samej kolejce co reindeksy |
-| W18 | zmiana nazwy albo przeniesienie działu (20% katalogu): zakończone w 30 min, W1 spełnione w trakcie | niezmierzone; łańcuch szeregowy, produkt po produkcie |
-| W19 | pełny reindeks 10 mln ≤ 60 min (ok. 2800 dok./s) | synchronicznie 7,27 h (2026-11-26); asynchronicznie niezmierzone |
-| W19a | zmiana zapisana w trakcie przebudowy jest w nowym indeksie po zamianie aliasu | spełnione dla zmian (alias przebudowy); tworzenie odrzucane 409 |
-| F1 | utworzenie produktu w trakcie przebudowy (synchronicznej i asynchronicznej) się udaje, a przebudowa kończy się powodzeniem i zawiera produkt | niespełnione: 409 `search-rebuild-running` (#982) |
+| W13 | po każdym pomiarze z zapisami: stan magazynowy nieujemny i zgodny z ruchami, brak podwójnych zamówień i płatności, sumy zamówień zgodne z liniami, indeks zgodny z bazą dla próby produktów, 0 wiadomości w `failed` | bez pomiaru akceptacyjnego PERF-6-10 |
+| W16 | zmiana ceny albo stanu widoczna w sklepie: p95 ≤ 10 s, p99 ≤ 60 s przy 50 zmianach/s | wsady do 100 zdarzeń w `worker`; bez pomiaru akceptacyjnego; pomiary porównawcze: `docs/reports/perf-6-verification-2026-12-04.md`, `docs/reports/perf-6-batching-2026-12-04.md` |
+| W17 | 100 tys. zmian cen: sklep zgodny w 15 min; e-mail zamówienia złożonego w trakcie w 60 s | e-maile w osobnej kolejce `notifications` i `worker-notifications`; bez pomiaru akceptacyjnego |
+| W18 | zmiana nazwy albo przeniesienie działu (20% katalogu): zakończone w 30 min, W1 spełnione w trakcie | łańcuch szeregowy na `jobs`, partia 500 produktów jednym `_bulk`; bez pomiaru akceptacyjnego |
+| W19 | pełny reindeks 10 mln ≤ 60 min (ok. 2800 dok./s) | synchronicznie 7,27 h (2026-11-26); asynchronicznie na worf.pl: `docs/reports/async-indexing-server-2026-11-29.md` (4 repliki), przebudowa przed pomiarem w `docs/reports/perf-shop-worf-2026-12-05.md` (8 replik); bez pomiaru PERF-6-10 |
+| W19a | zmiana zapisana w trakcie przebudowy jest w nowym indeksie po zamianie aliasu | dla zmian: alias przebudowy w każdym zapisie pojedynczym i wsadowym; tworzenie odrzucane 409 |
+| F1 | utworzenie produktu w trakcie przebudowy (synchronicznej i asynchronicznej) się udaje, a przebudowa kończy się powodzeniem i zawiera produkt | niespełnione: 409 `search-rebuild-running` (D8 niezrealizowane) |
 
 Specyfikacja nie twierdzi, że wymagania są spełnione. Rozstrzyga pomiar („Pomiar i akceptacja PERF-6”). Jeśli wymaganie
 okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wariantami i decyzją właściciela.
 
-### Stan wyjściowy PERF-6
+### Stan obecny PERF-6
 
 - **Zmierzone:**
   - Przebudowa synchroniczna 10 mln na worf.pl: 7,27 h, 382–393 dok./s.
   - Postgres robi ok. 11,4 odczytu z dysku na dokument (4,4–5,9 tys. IOPS), a CPU jest prawie bezczynne. Wąskim gardłem
     jest losowy odczyt z Postgresa (H1, mocno poparte, `docs/reports/async-indexing-measurement-2026-11-26.md`, pkt 6).
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
-  - Przebudowy asynchronicznej (#988) nie zmierzono. Prod ma 4 repliki `worker-indexing` (#996, najwięcej, ile
-    mieści budżet węzła według `test_prod_fits_the_server`).
+  - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
+    (bez porównania 1 i 2 replik). Prod tworzy Deployment z 4 replikami `worker-indexing`, a `indexing-scale` podnosi
+    je do `workers.indexing.maxReplicas` 8 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
@@ -618,7 +626,9 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
 
 ### Decyzje PERF-6
 
-Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akceptacji: D8, D10, D15 (z rekomendacją).
+Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Bez ostatecznej akceptacji: D8, D10, D15 (z rekomendacją).
+W kodzie: D7 (bez zmian w kodzie) i D14 bez kolejki kategorii z D15. D6, D11 i D12 dotyczą pomiarów. Niezrealizowane:
+D8, D9, D10, D13 i D15.
 
 - **D6. Scenariusz W17:** 100 promocji po 1000 wariantów startujących w tej samej minucie.
   - Wykorzystuje istniejący mechanizm (`Promotion::MAX_VARIANTS` = 1000), bez nowego API zbiorczego.
@@ -628,6 +638,8 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
   - **Rekomendacja: promocje.**
 - **D7. Limit 1000 wariantów promocji zostaje.** Operacje zbiorcze cen to nowa funkcja, poza programem.
 - **D8. Kompletność przebudowy bez odmowy tworzenia (F1): dziennik utworzeń i krótkie okno przełączenia.**
+  - **Niezrealizowane.** `CreateProductHandler` odmawia (`SearchIndexRebuildRunning`, 409 `search-rebuild-running`), gdy
+    `SearchIndexRebuildLock::tryShareInTransaction()` zwraca fałsz: blokada przebudowy zajęta albo aktywny przebieg.
   - Zastępuje odmowę tworzenia w trakcie przebudowy (#982). W trakcie `setup` i `reset` odmowa zostaje. Dzisiejsze sprawdzenie dokładnej liczby dokumentów zostaje i staje się
     poprawne przy dozwolonym tworzeniu.
   - Sprawdzone warianty:
@@ -664,8 +676,12 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
 
   Kolejność zachowuje W19a (dowód w „Zapis wsadu”). Alternatywa: unieważnienie wiadomością opóźnioną o
   `refresh_interval`. **Rekomendacja: `wait_for`.**
+
+  **Niezrealizowane.** Wsad pisze jednym `_bulk` bez `refresh` i unieważnia strony zaraz po jego odpowiedzi (stan
+  w „Zapis wsadu”).
 - **D10. Wersja dokumentu z sekwencji Postgresa** (kierunek zaakceptowany). Szczegóły i dowód w „Wersja dokumentu
   (D10)”.
+  - **Niezrealizowane.** Wersja to mikrosekundy zegara procesu PHP sprzed odczytu (`ProductIndexing::version`).
   - Gwarancja: dokument o wersji v zawiera każdą zmianę zatwierdzoną przed wydaniem v. Każda zmiana ma własne
     odświeżenie z wersją wydaną po jej zatwierdzeniu, więc ostatni zapis każdego produktu zawiera wszystkie zmiany.
   - Zegar procesu PHP przy replikach na kilku węzłach tego nie gwarantuje. `clock_timestamp()` Postgresa też nie:
@@ -675,8 +691,9 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     procedury „Cofnięcie wersji” z runbooka i jednorazowego zatrzymania zapisów do indeksu przy wdrożeniu migracji.
     Nowej infrastruktury nie ma.
   - **Rekomendacja: sekwencja.**
-- **D11. `SEARCH_REFRESH_INTERVAL` w `prod`** (dziś 5 s) wybiera właściciel po pomiarze W16 i W1 przy 1 s i 5 s.
-  Budżet opóźnienia W16 („Budżet W16”) pokazuje, że przy 5 s p95 ≤ 10 s nie ma zapasu.
+- **D11. `SEARCH_REFRESH_INTERVAL` w `prod`** (dziś 5 s, `elasticsearch.refreshInterval`; domyślnie w chartcie 1 s)
+  wybiera właściciel po pomiarze W16 i W1 przy 1 s i 5 s. Budżet opóźnienia W16 („Budżet W16”) pokazuje, że przy 5 s
+  p95 ≤ 10 s nie ma zapasu.
 - **D12. Kryteria:** W19 (≤ 60 min) jest kryterium PERF-6. Kryterium 12 zostaje kryterium części zrealizowanej. Żadne
   nie zastępuje drugiego.
 - **D13. Optymalizacja odczytu z Postgresa dopiero po PERF-6-1.**
@@ -687,17 +704,21 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     ofert oraz zmiana pamięci Postgresa w budżecie PERF-1.
   - Właściciel wybiera jeden wariant i tylko on trafia do kodu (PERF-6-4). Bez wyniku spełniającego W19 jest raport
     i decyzja właściciela.
+  - **Niezrealizowane** (czeka na PERF-6-1).
 - **D14. Topologia workerów** („Kolejki i workery”):
-  - osobny relay outboxa;
+  - osobny relay outboxa (`worker-relay`);
   - odświeżanie produktów po zmianie ceny i stanu to wsadowe handlery w istniejącym `worker` na `events`, bez
     osobnego transportu i procesu (`BoundedWaitBatch` ogranicza czekanie wsadu wobec W16);
-  - osobny proces e-maili;
-  - `worker-indexing` z kolejką kategorii przed kolejką przebudowy.
+  - osobny proces e-maili (`worker-notifications`);
+  - `worker-indexing` z kolejką kategorii przed kolejką przebudowy (D15, niezrealizowane: `worker-indexing`
+    konsumuje `indexing_finalize indexing`).
 
   Repliki to ustawienia chartu, a pamięć mieści się w budżecie węzła z PERF-1.
 - **D15. Paczki reindeksu kategorii idą osobną kolejką `indexing_category`**, konsumowaną przez `worker-indexing` przed
   `indexing`. Zmiana działu w trakcie przebudowy nie czeka więc za 20 tys. paczek przebudowy. Alternatywa: wspólna
   kolejka i W18 mierzone tylko bez przebudowy. **Rekomendacja: osobna kolejka.**
+  - **Niezrealizowane.** Transportu `indexing_category` ani wiadomości `ReindexCategoryProducts` nie ma; partie
+    reindeksu kategorii zapisuje łańcuch `ReindexCategoryBatch` na `jobs` w `worker-commands` („Reindeks kategorii”).
   - `indexing_category` jest transportem Doctrine (Postgres), jak `indexing_finalize`. Paczka, wiersz rejestru paczki
     i następny krok łańcucha powstają więc w jednej transakcji, bez granicy RabbitMQ/Postgres.
   - Rozliczenie paczek i warunek końca produkcji powtarzają reguły przebiegu przebudowy („Przebieg i rejestr”).
@@ -707,11 +728,11 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
 
 | Worker (Deployment i usługa compose) | Transporty | Repliki (chart) |
 |---|---|---|
-| `worker-relay` | `outbox` (`--fetch-size` w PERF-6-7) | `workers.relay.replicas` |
-| `worker` | `events` | `workers.events.replicas` |
+| `worker-relay` | `outbox` (`--fetch-size` z PERF-6-7 niezrealizowane) | `workers.relay.replicas`, domyślnie 1 |
+| `worker` | `events` | `workers.events.replicas`, domyślnie 1 |
 | `worker-notifications` | `notifications` | `workers.notifications.replicas`, domyślnie 1 (`prod` i `load` 4; compose 4) |
-| `worker-commands` | `payment_simulator scheduled promotions jobs` (bez zmian) | 1 |
-| `worker-indexing` | `indexing_finalize indexing_category indexing` | `workers.indexing.replicas` (jest; prod 4, #996) |
+| `worker-commands` | `payment_simulator scheduled promotions jobs` | 1 |
+| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 4, `maxReplicas` 8) |
 
 - **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
   - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,
@@ -719,17 +740,17 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
     `notifications` oraz `outbox: outbox`, więc zdarzenie zapisuje w transakcji agregatu po jednym wierszu outboxa na
     cel.
   - Handlery katalogu, stanów i cen mają `fromTransport: 'events'`, więc kopia z `notifications` ich nie uruchamia.
-    Handlery e-maili nie mają `fromTransport` i obsługują obie kopie: kopia z `notifications` wysyła e-mail od razu,
-    a późniejsza kopia z `events` zastaje go wysłanym (`NotificationSender::sendOnce`, zajęcie z lease i znacznik
-    wysłania), więc e-mail wychodzi raz. Kopia z `events` wysyła e-mail, gdy do `notifications` nic nie dotarło:
-    zdarzenie zapisane przed podziałem, ponowienie czekające w kolejce opóźnień `events`, ponowienie z `failed`.
+    Handlery e-maili mają `fromTransport: 'notifications'`, więc kopii z `events` nie obsługuje żaden handler e-mail
+    (`event.bus` ma `allow_no_handlers`, kopia jest potwierdzana). Powtórne doręczenie kopii z `notifications` zastaje
+    e-mail wysłany (`NotificationSender::sendOnce`, zajęcie z lease i znacznik wysłania), więc e-mail wychodzi raz.
     `EventSubscriberTransportTest` pilnuje obu reguł i tego, że klasy kierowane na `notifications` to dokładnie
     zdarzenia handlerów e-mail.
   - Ponowienie wraca tylko do kolejki, z której wiadomość przyszła (domyślny exchange z nazwą kolejki jako kluczem).
   - Publikacja zostaje obowiązkowa (`RoutedAmqpTransport`), więc zdarzenie bez kolejki jest błędem relaya, nie ginie.
   - Exchange typu `topic` nie jest potrzebny. Filtrowanie przez routing nie wymaga nowego exchange'a ani przejścia
     z jego usunięciem. Kosztem jest drugi wiersz outboxa na zdarzenie zamówienia.
-- `indexing_category` to transport Doctrine (Postgres), jak `indexing_finalize`, z `redeliver_timeout` 300 s (D15).
+- Niezrealizowane (D15): `indexing_category` jako transport Doctrine (Postgres), jak `indexing_finalize`,
+  z `redeliver_timeout` 300 s.
 - Każdy transport poza `failed` ma konsumenta w compose i w chartcie (istniejący test chartu). Nowy transport i worker
   trafiają do compose i chartu w tym samym PR (`infra/k8s/CLAUDE.md`).
 
@@ -750,11 +771,13 @@ Zaakceptowane 2026-11-29: kierunek, D6, D7, D9, D11–D14. Do ostatecznej akcept
   1. Zdarzenia `seed` (ceny i stany) oraz `tax_reconciliation` (ceny) są potwierdzane bez pracy.
   2. Jedno zapytanie `GetVariants` (`query.bus`, jeden SQL, najwyżej 1000 identyfikatorów) zastępuje `GetVariant` na
      zdarzenie. Wariant nieznany Catalog nie ma produktu do reindeksu ani stron do odświeżenia.
-  3. Produkty bez powtórzeń zapisuje `ProductIndexing::reindexEach`: `reindexMany` (wersja D10, jeden odczyt migawek
-     i jedno wywołanie ofert, zapis `indexMany` z D9, jeden `_bulk` na alias). Przy `SearchIndexError` całego wsadu
-     `reindexEach` zapisuje produkty po jednym i zwraca błędy trwałe produktów, które zawodzą same.
-  4. Unieważnienie raz na wsad: tagi `product-<id>` bez powtórzeń, `StorefrontCache::invalidateTags` wysyła je
-     częściami po 100 (limit `/api/revalidate`): dla części PURGE w Varnishu, potem rewalidacja w sklepie.
+  3. Produkty bez powtórzeń zapisuje `ProductIndexing::reindexEach`: `reindexMany` (jedna wersja z zegara sprzed
+     odczytu, jeden odczyt migawek i jedno wywołanie ofert, zapis `indexMany`, „Zapis wsadu”). Przy `SearchIndexError`
+     całego wsadu `reindexEach` zapisuje produkty po jednym (`reindex`) i zwraca błędy trwałe produktów, które zawodzą
+     same.
+  4. Unieważnienie raz na wsad, po próbie zapisu i bez czekania na odświeżenie indeksu: tagi `product-<id>` bez
+     powtórzeń, `StorefrontCache::invalidateTags` wysyła je częściami po 100 (limit `/api/revalidate`): dla części
+     PURGE w Varnishu, potem rewalidacja w sklepie.
   - Stany: reindeksowane są tylko produkty, których wariant zmienił to, czy można go kupić; unieważniane są wszystkie
     dotknięte produkty.
 - **Wynik zdarzeń:**
@@ -783,9 +806,19 @@ Przy `refresh_interval` 5 s suma to ok. 9–10 s, czyli bez zapasu wobec p95 ≤
 do D11. Przepustowość procesu przy `wait_for` wynosi wsad / (zapis + do `refresh_interval`), więc przy 50 zmianach/s
 liczbę replik `worker` ustala pomiar.
 
+Budżet zakłada zapis z D9 (niezrealizowane). Dziś zapis nie czeka na odświeżenie, a unieważnienie może wyprzedzić
+widoczność zmiany w ES („Stan obecny PERF-6”).
+
 ### Zapis wsadu (D9)
 
-- `ProductIndexer::indexMany` wysyła dwa żądania po kolei:
+- **Stan obecny.** `ElasticsearchProductIndexer::indexMany` wysyła jeden `_bulk` bez `refresh`: dla każdego dokumentu
+  pozycję do `<alias>-rebuild`, a po niej pozycję do `<alias>`, obie z tą samą wersją (`require_alias`,
+  `external_gte`). Pozycja aliasu przebudowy z 404 (brak przebudowy) albo 409 jest pomijana, a wynik dokumentu daje
+  pozycja aliasu. Elasticsearch rozwiązuje aliasy wszystkich pozycji jednego `_bulk` w jednym stanie klastra, więc
+  zapis w trakcie przepięcia aliasu nie trafia wyłącznie do poprzedniego indeksu (W19a). Wsad kończy się błędem dopiero
+  po całym `_bulk`: pierwszym trwałym błędem dokumentu, a bez niego pierwszym przejściowym. Zapis pojedynczy to ten sam
+  `_bulk` z jednym dokumentem.
+- **Niezrealizowane (D9):** `ProductIndexer::indexMany` wysyła dwa żądania po kolei:
   1. `_bulk` do `<alias>-rebuild` (`require_alias`, `external_gte`; 404 aliasu i 409 pomijane jak dziś);
   2. po odpowiedzi pierwszego `_bulk` do `<alias>` z `refresh=wait_for`.
 - **W19a przy dwóch żądaniach.** Przepięcie aliasu jest atomowe, a (2) zaczyna się po (1). Możliwe przypadki:
@@ -797,6 +830,10 @@ liczbę replik `worker` ustala pomiar.
 - `wait_for` dotyczy tylko indeksu aliasu, nigdy indeksu w budowie.
 
 ### Wersja dokumentu (D10)
+
+**Niezrealizowane.** Dziś `ProductIndexing::version` to czas w mikrosekundach z zegara procesu PHP, brany przed
+odczytem raz na zapis pojedynczy, wsad, paczkę i stronę przebudowy; sekwencji `catalog_search_document_version` nie ma.
+Projekt:
 
 - `ProductIndexing::version` bierze `nextval` sekwencji `catalog_search_document_version` (`CACHE 1`) na połączeniu
   Catalog. Robi to tuż przed odczytem, raz na wsad, paczkę, stronę przebudowy i zapis w oknie przełączenia (D8).
@@ -832,7 +869,7 @@ liczbę replik `worker` ustala pomiar.
   - Wiadomości odtworzone z bazą (transporty Doctrine) czytają aktualny stan i biorą wersje z tej samej sekwencji.
   - Test: odtworzenie kopii z niższą wartością sekwencji, potem zmiana produktu. Zmiana jest w indeksie.
 - **Cofnięcie wersji przez tę zmianę** to zmiana niezgodna. Obowiązuje procedura „Cofnięcie wersji” z runbooka:
-  starszy snapshot `deploy-images` i odtworzenie kopii z czasu tej wersji (`restore` z przebudową) albo `reinitialize`.
+  starszy snapshot `deploy-images` i odtworzenie kopii z czasu tej wersji (`restore` z przebudową) albo `generate PROFILE=seed`.
   - Samo cofnięcie kodu jest niedozwolone. Stary kod pisze wersje z zegara PHP, niższe od wartości sekwencji przez
     około godzinę, więc jego zapisy przegrywają. Ponowne wdrożenie sekwencji (migracja już wykonana) dałoby wersje
     niższe od zapisanych zegarem i zgubiło zmiany.
@@ -860,6 +897,10 @@ liczbę replik `worker` ustala pomiar.
   - Test sprawdza, że start migracji jest wyższy niż wersja z zegara sprzed migracji.
 
 ### Kompletność przy tworzeniu w trakcie przebudowy (D8)
+
+**Niezrealizowane.** Dziś tworzenie produktu w trakcie przebudowy dostaje 409 `search-rebuild-running` (D8), a etap
+`finalizing` porównuje `documents` przebiegu z `count(*)` i woła `verify` z dokładną liczbą. Tabeli
+`catalog_search_rebuild_created`, kluczy K2 i K3 ani okna przełączenia nie ma. Projekt:
 
 - **Dziennik utworzeń.** Tabela `catalog_search_rebuild_created (product_id uuid PRIMARY KEY)`.
   - **`setup` i `reset` nadal odmawiają tworzenia.** Zniesienie odmowy dotyczy tylko przebudowy indeksu, a nie
@@ -939,6 +980,27 @@ liczbę replik `worker` ustala pomiar.
 
 ### Reindeks kategorii (W18, D15)
 
+**Stan obecny.** Zmiana drzewa kategorii zakłada przebieg w `catalog_category_reindex`, a jego partie przetwarza
+szeregowy łańcuch `ReindexCategoryBatch` na transporcie `jobs` w `worker-commands` (`ReindexCategoryBatchHandler`).
+Każda partia to jedna transakcja `command.bus`:
+
+1. blokuje wiersz przebiegu; partia o numerze innym niż następny albo partia przebiegu zakończonego lub nieznanego
+   kończy się bez skutku;
+2. czyta do 500 identyfikatorów produktów poddrzewa po kursorze z indeksu wyszukiwania
+   (`ElasticsearchSubtreeProductIds`: filtr `category_ancestor_ids`, sort po `id`, `search_after`);
+3. zapisuje je `ProductIndexing::reindexMany`: jeden odczyt migawek, jeden odczyt ofert i jeden `_bulk` przez alias
+   przebudowy i alias („Zapis wsadu”), więc zmiana w trakcie przebudowy trafia do nowego indeksu (W19a); produkt,
+   którego baza już nie ma, jest pomijany;
+4. zapisuje kursor i numer następnej partii i w tej samej transakcji wysyła następną partię na `jobs`;
+5. pusta strona kończy przebieg i ponownie unieważnia katalog w sklepie (`invalidateCatalog()`); błąd unieważnienia
+   wycofuje zakończenie, a ponowienie partii powtarza oba kroki.
+
+Zapis do ES odbywa się w transakcji partii, więc partia zajmuje `worker-commands` na czas odczytu i `_bulk`. Błąd
+przejściowy ponawia transport `jobs` (1, 3, 9, 27, 81 s), potem `failed`; trwały błąd indeksu (`SearchIndexError`)
+idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks naprawia `catalog:reindex`.
+
+**Niezrealizowane (D15).** Projekt paczek na osobnej kolejce `indexing_category`:
+
 - **Producent.** Istniejący łańcuch `ReindexCategoryBatch` na `jobs` i rejestr `catalog_category_reindex` zostają.
   Krok, jak dziś, w jednej transakcji `command.bus`:
   1. blokuje wiersz przebiegu (`FOR UPDATE`). Kopia kroku z numerem innym niż `next_batch` albo krok przebiegu
@@ -993,6 +1055,10 @@ liczbę replik `worker` ustala pomiar.
 
 ### Alert zaległości
 
+**Niezrealizowane.** Dziś `app:messaging:check` (`queue-check`) czyta tylko bazę: zgłasza niepuste `failed` i kolejkę
+Postgresa, której najstarsza gotowa wiadomość czeka dłużej niż `app.messaging.stalled_after_seconds` (600 s). Kolejek
+RabbitMQ nie ocenia. Projekt:
+
 - `app:messaging:check` (`queue-check`) czyta z API zarządzania RabbitMQ kolejki `events` i `notifications`. Najstarsza gotowa wiadomość (`head_message_timestamp`) starsza niż 10 min daje stan niezdrowy
   i alert jak dziś.
 - Kolejka `indexing` jest oceniana tylko pod kątem braku konsumenta przy niepustej kolejce. Przebudowa legalnie trzyma
@@ -1026,27 +1092,32 @@ liczbę replik `worker` ustala pomiar.
   wymagania są spełnione. Wynik lokalny nie jest wynikiem worf.pl.
 - Bez nowego narzędzia pomiarowego: k6 i `load/`, logi `search_rebuild`, Grafana (tylko odczyt), API zarządzania
   RabbitMQ.
+- Raportów PERF-6-1, PERF-6-5 i PERF-6-10 nie ma w `docs/reports/`. Część zrealizowaną mierzą porównawczo
+  `perf-6-verification-2026-12-04.md`, `perf-6-batching-2026-12-04.md` i `perf-6-stability-2026-12-05.md`, a sklep
+  na worf.pl po wdrożeniu `perf-shop-worf-2026-12-05.md` (pojedynczy przebieg).
 
 ### Scenariusze błędów PERF-6
 
+Wiersze oznaczone D8, D10, D15 albo „alert” opisują projekt niezrealizowanych części.
+
 | Zdarzenie | Skutek |
 |---|---|
-| Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie wiadomości dotkniętych produktów albo całego wsadu, ponowienia, potem `failed` z alertem |
+| Błąd przejściowy ES, ofert, Varnisha albo sklepu we wsadzie | Odrzucenie całego wsadu (strony unieważnione przed odrzuceniem, gdy zawiódł zapis), ponowienia strategii `events`, potem `failed`, które zgłasza `queue-check` |
 | Worker `worker` zabity z niepełnym wsadem | Niepotwierdzone wiadomości wracają; powtórka nieszkodliwa |
-| Dwie repliki odświeżają ten sam produkt | Wygrywa wyższa wersja, czyli późniejszy odczyt (D10) |
+| Dwie repliki odświeżają ten sam produkt | Wygrywa wyższa wersja, czyli czas sprzed późniejszego odczytu (zegar procesu; D10 zastąpiłby go sekwencją) |
 | Błąd trwały jednego produktu we wsadzie | Do `failed` trafiają tylko zdarzenia, które reindeksowały ten produkt; reszta wsadu potwierdzona |
 | Zdarzenie bez trasy w exchange | Błąd relaya, ponowienie, potem `failed`; nie ginie |
-| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `events` w alercie po progu |
-| Produkt utworzony w trakcie przebudowy (przed kursorem producenta i za nim, ze zdarzeniem opóźnionym do po przełączeniu) | W nowym indeksie przed przełączeniem (paczka, alias przebudowy albo okno z dziennika); przebudowa kończy się powodzeniem |
-| Tworzenie w oknie przełączenia | Czeka na koniec okna i się udaje; zdarzenie pisze przez alias do nowego indeksu |
-| Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
-| Proces finalizacji zabity w oknie | K2 znika z sesją; ponowienie `activating` powtarza okno |
-| Odczyt wykonany później niż pobranie wyższej wersji innego procesu | Stan przejściowy do własnego odświeżenia zmiany (D10, G) |
-| Restore kopii z niższą sekwencją | Przebudowa z Joba `restore` daje indeks z wersjami odtworzonej sekwencji |
-| Paczka kategorii ponowiona albo powtórzona | Zapis nieszkodliwy, rozliczenie raz |
-| Krok producenta kategorii wycofany | Paczka, wiersz rejestru i następny krok wycofane razem (transport Doctrine) |
-| API zarządzania RabbitMQ niedostępne | `queue-check` kończy się błędem, nie stanem „zdrowe” |
-| Dwie zmiany drzewa naraz | Dwa przebiegi kategorii, oba się kończą |
+| Seria 100 tys. zdarzeń produktu | E-maile w `notifications` bez czekania; zaległość `events` w alercie po progu (alert) |
+| Produkt utworzony w trakcie przebudowy (przed kursorem producenta i za nim, ze zdarzeniem opóźnionym do po przełączeniu) (D8) | W nowym indeksie przed przełączeniem (paczka, alias przebudowy albo okno z dziennika); przebudowa kończy się powodzeniem |
+| Tworzenie w oknie przełączenia (D8) | Czeka na koniec okna i się udaje; zdarzenie pisze przez alias do nowego indeksu |
+| Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) (D8) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
+| Proces finalizacji zabity w oknie (D8) | K2 znika z sesją; ponowienie `activating` powtarza okno |
+| Odczyt wykonany później niż pobranie wyższej wersji innego procesu (D10) | Stan przejściowy do własnego odświeżenia zmiany (D10, G) |
+| Restore kopii z niższą sekwencją (D10) | Przebudowa z Joba `restore` daje indeks z wersjami odtworzonej sekwencji |
+| Paczka kategorii ponowiona albo powtórzona (D15) | Zapis nieszkodliwy, rozliczenie raz |
+| Krok producenta kategorii wycofany (D15) | Paczka, wiersz rejestru i następny krok wycofane razem (transport Doctrine) |
+| API zarządzania RabbitMQ niedostępne (alert) | `queue-check` kończy się błędem, nie stanem „zdrowe” |
+| Dwie zmiany drzewa naraz | Dwa przebiegi kategorii (osobne wiersze `catalog_category_reindex`), oba się kończą |
 
 ### Model zagrożeń PERF-6
 
@@ -1056,16 +1127,16 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 
 ### Przejście (etap demo)
 
-- Wdrożenie odbywa się z przestojem zdarzeń. Podział kolejek e-maili nie wymaga pustych kolejek: zdarzenie zamówienia
-  zapisane przez stary kod (tylko cel `events`) i ponowienia z `events` albo `failed` wysyłają e-mail przez `events`.
+- Wdrożenie odbywa się z przestojem zdarzeń. E-mail wychodzi tylko z kopii w `notifications`, więc przed wdrożeniem
+  kolejki `events` i `failed` nie mogą trzymać zdarzeń zamówienia zapisanych przed podziałem kolejek (tylko cel
+  `events`): ich e-mail by nie wyszedł.
 - W czasie rolloutu stary pod `worker` (`outbox events`) nie zna transportu `notifications`: wiersz outboxa z tym celem
-  zawodzi i czeka na ponowienie strategią `outbox`, aż weźmie go nowy `worker-relay`. E-mail wychodzi wtedy z kopii
-  w `events` albo po ponowieniu, nie ginie i nie jest wysyłany dwa razy.
+  zawodzi i czeka na ponowienie strategią `outbox`, aż weźmie go nowy `worker-relay`, więc e-mail nie ginie.
 - Licznik outboxa (pulpit, `app:messaging:check`) liczy wiersze, więc zdarzenie zamówienia z e-mailem liczy się dwa razy.
-- Sekwencja wersji startuje powyżej dzisiejszych wersji (D10), więc pełny reindeks nie jest potrzebny. W czasie tego
-  wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy kod nie piszą naraz.
-- Cofnięcie wersji przez PERF-6 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem kopii albo
-  `reinitialize` (D10).
+- Niezrealizowane (D10): sekwencja wersji startuje powyżej dzisiejszych wersji, więc pełny reindeks nie jest
+  potrzebny. W czasie tego wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy
+  kod nie piszą naraz. Cofnięcie wersji przez D10 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem
+  kopii albo `generate PROFILE=seed`.
 - Nie zapewniamy zgodności ze starą wersją wiadomości.
 
 ### Poza zakresem PERF-6
@@ -1078,6 +1149,8 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 - nowy eksporter metryk.
 
 ### Kryteria akceptacji PERF-6
+
+Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległości.
 
 1. **F1.** Produkt utworzony w trakcie przebudowy synchronicznej i asynchronicznej, z identyfikatorem przed i za
    kursorem producenta, ze zdarzeniem tworzenia wstrzymanym do po przełączeniu, jest w nowym indeksie w chwili
@@ -1096,12 +1169,12 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
    - runbook ma krok jednorazowego zatrzymania procesów piszących do indeksu przy wdrożeniu migracji.
 4. Wsad cen i stanów daje:
    - jedno zapytanie `GetVariants` i jeden odczyt migawek oraz jedno wywołanie ofert;
-   - jeden `_bulk` na alias (`reindexMany`: alias przebudowy, potem alias z `wait_for`);
+   - jeden `_bulk` (`reindexMany`: dla każdego dokumentu pozycja aliasu przebudowy, potem aliasu);
    - jedno unieważnienie na wsad: tagi bez powtórzeń, w częściach po najwyżej 100.
 
    Powtórzone produkty zapisuje raz. Błąd trwały jednego produktu odrzuca tylko jego zdarzenia (`reindexEach`),
-   a błąd przejściowy po unieważnieniu stron odrzuca cały wsad. Testy W19a przechodzą dla dwóch żądań, także
-   w chwili przepięcia.
+   a błąd przejściowy po unieważnieniu stron odrzuca cały wsad. Dwa żądania z `wait_for` i testy W19a dla nich
+   dotyczą D9 (niezrealizowane).
 5. Opóźnienie wsadu: wsad ma najwyżej 100 zdarzeń, a najstarsze czeka najwyżej 1 s od pierwszej wiadomości wsadu
    plus bezczynność workera (test `BoundedWaitBatch` z zegarem; wymuszone 30 s nigdy nie decyduje).
 6. E-maile obsługuje `notifications` także przy zaległości `events`. Klasy kierowane na
@@ -1136,9 +1209,9 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 
 - **Odczyt z dysku Postgresa nie skaluje się z liczbą replik.** Wtedy decyduje D13, a gdy żaden wariant nie wystarcza,
   powstaje raport z wariantami.
-- **Czas okna przełączenia przy 10 mln** jest niezmierzony (głównie `count(*)` i `_refresh`). Tworzenie produktu czeka
-  tyle, ile trwa okno. Gdy pomiar pokaże czas bliski limitu żądania panelu, decyzję podejmuje właściciel.
-- **`wait_for` ogranicza przepustowość procesu.** Kompensują to rozmiar wsadu i repliki `worker`.
+- **Czas okna przełączenia przy 10 mln** (D8) jest niezmierzony (głównie `count(*)` i `_refresh`). Tworzenie
+  produktu czeka tyle, ile trwa okno. Gdy pomiar pokaże czas bliski limitu żądania panelu, decyzję podejmuje właściciel.
+- **`wait_for` (D9) ogranicza przepustowość procesu.** Kompensują to rozmiar wsadu i repliki `worker`.
 - **Relay jako wąskie gardło W17.** E-mail czeka w outboxie za wcześniejszymi zdarzeniami. Gdy pomiar pokaże zaległość
   outboxa ponad 60 s, wariant zapasowy to osobna kolejka outboxa dla zdarzeń z handlerami `notifications` (decyzja
   właściciela).

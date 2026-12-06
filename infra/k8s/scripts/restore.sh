@@ -36,6 +36,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/tools.sh"
 # shellcheck source=kube-jobs.sh
 . "$here/kube-jobs.sh"
+# shellcheck source=shop-closed.sh
+. "$here/shop-closed.sh"
 
 usage() {
   echo "restore: $1" >&2
@@ -71,8 +73,6 @@ deployments="api worker-relay worker worker-notifications worker-commands worker
 restore_containers="migrations restic databases objects redis rabbitmq api"
 backup_containers="cluster-id dump objects backup"
 cronjobs="cart-purge-expired backup rate-limit-check queue-check order-expiry sitemap-generate"
-# The CronJobs of short checks: an active Job of theirs (by its owner) is no reason to refuse in step 1, and step 4 waits for it.
-check_cronjobs="rate-limit-check queue-check order-expiry sitemap-generate"
 step=0
 pre_restore_snapshot=""
 argocd=0
@@ -128,17 +128,8 @@ job_log() {
 # ---------------------------------------------------------------------------------------------------------------
 # 1. Checks, without changes
 # ---------------------------------------------------------------------------------------------------------------
-# active_jobs <True|False>: the names of the Jobs of the namespace that run (neither Complete nor Failed), separated by spaces. The
-# argument says whether the Jobs of the CronJobs of the checks (check_cronjobs: the Redis of the rate limiters, the queues of messages,
-# the expiry of the orders and the files of the sitemap) count: they run every five minutes for at most 60, 120 and 600 s (the sitemap every
-# hour), so a refusal for them would depend on the minute. A Job is a check's by its owner, the CronJob, not by its name: a Job someone made by hand is a Job like any other.
-active_jobs() {
-  kubectl -n "$namespace" get jobs -o json | py_json '" ".join(j["metadata"]["name"] for j in d["items"]
-    if not {c.get("type") for c in (j.get("status", {}).get("conditions") or []) if c.get("status") == "True"} & {"Complete", "Failed"}
-    and ('"$1"' or not any(o.get("kind") == "CronJob" and o.get("name") in "'"$check_cronjobs"'".split() for o in j["metadata"].get("ownerReferences") or [])))'
-}
-
-active="$(active_jobs False)" ||
+# An active Job of the CronJobs of the short checks (check_cronjobs of shop-closed.sh) is no reason to refuse here, and step 4 waits for it.
+active="$(active_jobs)" ||
   refuse "cannot read the Jobs of the namespace $namespace"
 [ -z "$active" ] || refuse "Jobs are active in the namespace $namespace: $active (wait for them to finish)"
 
@@ -246,7 +237,7 @@ done
 step_name="waiting for the Jobs that started since the check"
 wait_until=$(($(date +%s) + active_wait))
 while :; do
-  active="$(active_jobs True)"
+  active="$(active_jobs all)"
   [ -n "$active" ] || break
   if [ "$(date +%s)" -ge "$wait_until" ]; then
     echo "restore: Jobs are still active in the namespace $namespace after $active_wait s: $active (nothing was restored, the applications run)" >&2

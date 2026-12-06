@@ -1,7 +1,7 @@
 import { createPinia, setActivePinia } from "pinia";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory } from "vue-router";
-import { canManageDelivery } from "@/delivery/permissions";
+import { canManageDelivery } from "@/auth/permissions";
 import { createAppRouter } from "@/router";
 import { type StaffMe, useAuthStore } from "@/stores/auth";
 

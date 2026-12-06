@@ -26,7 +26,7 @@ use Symfony\Component\Routing\Attribute\Route;
  * signature and reads the body, as the payload mapping of other endpoints does: an unknown provider is a 404, an
  * invalid webhook a 400 with one fixed text for every cause (the cause goes to the log), an event of a type the shop
  * does not handle a 204 without a command. HandleProviderWebhook does the rest. `private, no-store`
- * (PaymentResponseCacheSubscriber).
+ * (PrivateResponseCacheSubscriber).
  */
 final readonly class WebhookController
 {

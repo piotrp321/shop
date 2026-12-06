@@ -236,7 +236,9 @@ z tokenów i wspólnych komponentów.
   linki działów (kategorie główne z tego samego odczytu drzewa co nagłówek, bez dodatkowego żądania; błąd drzewa:
   stopka bez linków) w dwóch zwartych kolumnach; na desktopie znak po lewej, linki po prawej, na telefonie znak nad
   linkami, a linki mają cel dotyku wygodny dla palca (44 px). Pod cienką linią jeden dyskretny wiersz „© <rok>
-  Worf · Zdjęcia: Unsplash” (rok bieżący, nazwa sklepu). Bez linków do stron, których nie ma.
+  Worf · Zdjęcia: Unsplash” (rok bieżący, nazwa sklepu), a obok niego (na telefonie pod nim) nawigacja „Informacje”
+  z linkami „O demo” i „Polityka prywatności” (`docs/features/legal-content/spec.md`). Bez linków do stron, których
+  nie ma.
 - Strona 404 (`app/not-found.tsx`; D10): „Nie znaleźliśmy tej strony.” i przycisk „Wróć do sklepu” (`/`), w layoucie
   sklepu, z `noindex` (dodaje Next.js).
 - Pliki przeniesione z vercel/shop: komentarz nagłówkowy i wpis w `apps/store/THIRD_PARTY_NOTICES.md` (pełny tekst

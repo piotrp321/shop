@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Application\View;
 
 use App\Ordering\Domain\Order;
+use App\Ordering\Domain\OrderStatus;
 use App\Ordering\Domain\OrderStatusChange;
 use App\Ordering\Domain\StaffTransition;
 
@@ -12,7 +13,8 @@ use App\Ordering\Domain\StaffTransition;
  * An order as the panel shows it: the customer (null for a guest), the contact, the address, the lines and totals, the moments of the statuses, the
  * payment, the version the next change of staff refers to, the history (oldest first), the refund and the transitions
  * the status allows (statusTransitions, OrderStatus::allowedStaffTransitions(); which of them the staff member may
- * make is for the voter) and whether the status allows the tracking number to be changed. Amounts are in grosze.
+ * make is for the voter), whether the status allows the tracking number to be changed, the goods of the return put
+ * back on the stock and whether they wait for it (restockPending). Amounts are in grosze.
  */
 final readonly class BackofficeOrderView
 {
@@ -49,6 +51,8 @@ final readonly class BackofficeOrderView
         public array $statusTransitions,
         public ?string $customerId,
         public bool $trackingNumberChangeable,
+        public ?ReturnRestockView $restock,
+        public bool $restockPending,
     ) {
     }
 
@@ -59,6 +63,7 @@ final readonly class BackofficeOrderView
     {
         $base = OrderView::of($order);
         $refund = $order->refund();
+        $restock = $order->restock();
 
         return new self(
             $base->orderId,
@@ -108,6 +113,14 @@ final readonly class BackofficeOrderView
             array_map(static fn (StaffTransition $transition): string => $transition->value, $order->status()->allowedStaffTransitions()),
             $order->owner()->customerId(),
             $order->status()->allowsTrackingNumberChange(),
+            null === $restock ? null : new ReturnRestockView(
+                $restock->restockedAt(),
+                $restock->staff()->staffId(),
+                $restock->staff()->username(),
+                $restock->note(),
+                $restock->quantities(),
+            ),
+            OrderStatus::Returned === $order->status() && null === $restock,
         );
     }
 }

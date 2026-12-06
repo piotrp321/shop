@@ -30,8 +30,11 @@ services:
       - postgres-data:/var/lib/postgresql
       - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
       - ./infra/postgres/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    # Exec form, no shell (as the probe of the chart): when a check outlives its timeout Docker kills the process it started;
+    # with a shell that is the shell, its orphaned pg_isready is reparented to the postmaster (PID 1), and Postgres 18 takes
+    # the non-zero exit of an "untracked child process" as a crash and resets every connection.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h localhost -U postgres"]
+      test: ["CMD", "pg_isready", "-h", "localhost", "-U", "postgres"]
       interval: 5s
       start_interval: 1s
       start_period: 30s

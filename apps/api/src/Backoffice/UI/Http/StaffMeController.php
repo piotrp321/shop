@@ -34,10 +34,6 @@ final class StaffMeController
     )]
     public function __invoke(#[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $response = new JsonResponse(StaffMeResponse::of($staffMember));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(StaffMeResponse::of($staffMember));
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared;
 
+use App\Tests\Support\Monotonic;
 use DAMA\DoctrineTestBundle\Doctrine\DBAL\StaticDriver;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -36,9 +37,9 @@ final class DatabaseTimeoutHttpTest extends WebTestCase
     {
         $client = $this->clientWithItsOwnConnection();
 
-        $startedAt = microtime(true);
+        $startedAt = Monotonic::seconds();
         $client->request('GET', '/_test/database/sleep?seconds=6');
-        $elapsed = microtime(true) - $startedAt;
+        $elapsed = Monotonic::seconds() - $startedAt;
 
         self::assertResponseStatusCodeSame(503);
         self::assertResponseHeaderSame('Content-Type', 'application/problem+json');

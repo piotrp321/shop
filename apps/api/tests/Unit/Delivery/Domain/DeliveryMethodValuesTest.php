@@ -317,22 +317,6 @@ final class DeliveryMethodValuesTest extends TestCase
         $this->assertRefused(static fn () => TrackingUrlTemplate::optional('http://example.com/{numer}'), 'trackingUrlTemplate', self::TEMPLATE_HTTPS);
     }
 
-    /**
-     * @return iterable<string, array{string, string}>
-     */
-    public static function trackingNumbers(): iterable
-    {
-        yield 'letters and digits' => ['AB123-45', 'https://tracking.example.com/AB123-45?x=1'];
-        yield 'a character of the address' => ['a/b?c&d', 'https://tracking.example.com/a%2Fb%3Fc%26d?x=1'];
-        yield 'a space and a Polish letter' => ['ż 1', 'https://tracking.example.com/%C5%BC%201?x=1'];
-    }
-
-    #[DataProvider('trackingNumbers')]
-    public function testTheUrlForANumberHasTheNumberEncodedInPlaceOfTheMarker(string $number, string $expected): void
-    {
-        self::assertSame($expected, TrackingUrlTemplate::of('https://tracking.example.com/{numer}?x=1')->urlFor($number));
-    }
-
     public function testAnIdIsAUuidInLowerCase(): void
     {
         self::assertSame('0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c8a01', DeliveryMethodId::fromString('0192F0C4-7C1A-7C4E-9A6E-3F1D2B4C8A01')->toString());

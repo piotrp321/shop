@@ -10,7 +10,6 @@ use App\Ordering\Application\Command\ChangeTrackingNumber;
 use App\Ordering\Application\Command\ChangeTrackingNumberHandler;
 use App\Ordering\Application\Command\CompleteRefund;
 use App\Ordering\Application\Command\CompleteRefundHandler;
-use App\Ordering\Application\Port\DiscountCodeRedemptions;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\RefundView;
 use App\Ordering\Application\View\StatusChangeView;
@@ -29,7 +28,9 @@ use App\Ordering\Domain\RefundNotPending;
 use App\Ordering\Domain\StaffTransition;
 use App\Ordering\Domain\TrackingNumberNotChangeable;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
+use App\Tests\Unit\Ordering\InMemoryDiscountCodeRedemptions;
 use App\Tests\Unit\Ordering\InMemoryStockReservations;
+use App\Tests\Unit\Ordering\InMemoryUnpaidOrderClaims;
 use App\Tests\Unit\Ordering\Journal;
 use App\Tests\Unit\Ordering\JournalingEventPublisher;
 use App\Tests\Unit\Ordering\OrderExamples;
@@ -54,6 +55,8 @@ final class ChangeOrderStatusHandlerTest extends TestCase
     private InMemoryStockReservations $stock;
     private JournalingEventPublisher $events;
     private FixedOrderingClock $clock;
+    private InMemoryDiscountCodeRedemptions $redemptions;
+    private InMemoryUnpaidOrderClaims $claims;
 
     protected function setUp(): void
     {
@@ -65,6 +68,8 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         $this->stock = new InMemoryStockReservations($this->journal);
         $this->events = new JournalingEventPublisher($this->journal);
         $this->clock = new FixedOrderingClock(new \DateTimeImmutable(self::NOW));
+        $this->redemptions = new InMemoryDiscountCodeRedemptions($this->journal);
+        $this->claims = new InMemoryUnpaidOrderClaims($this->journal);
     }
 
     public function testShipLocksTheOrderCommitsTheReservationBeforeTheSaveAndReturnsTheSavedOrder(): void
@@ -207,14 +212,31 @@ final class ChangeOrderStatusHandlerTest extends TestCase
         self::assertSame(self::PAYMENT, $view->paymentId);
     }
 
-    public function testCancelAndReturnByStaffDoNotReleaseTheUsageOfADiscountCode(): void
+    public function testCancelAndReturnOfAPaidOrderDoNotReleaseTheUsageOfADiscountCodeNorTouchTheClaims(): void
     {
-        // Q1: the refund of a paid order is after the discount already, so the usage stays. The handler has no way
-        // to release one: it does not depend on the port of the redemptions.
-        $parameters = new \ReflectionMethod(ChangeOrderStatusHandler::class, '__construct')->getParameters();
-        $types = array_map(static fn (\ReflectionParameter $parameter): string => (string) $parameter->getType(), $parameters);
+        // Q1: the refund of a paid order is after the discount already, so the usage stays.
+        $this->change(StaffTransition::Cancel, self::PAID_VERSION, 'Brak towaru');
 
-        self::assertNotContains(DiscountCodeRedemptions::class, $types);
+        self::assertSame([], $this->redemptions->released);
+        self::assertSame(['release', 'publish'], $this->journal->calls);
+    }
+
+    public function testCancelOfAnUnpaidOrderDoesWhatItsExpiryDoesWithoutARefund(): void
+    {
+        $this->orders = new VersionedOrders();
+        $this->orders->add(OrderExamples::placed());
+        $this->claims->claims[OrderExamples::ORDER] = ['address' => '203.0.113.7', 'identity' => 'email:jan@example.com', 'expiresAt' => new \DateTimeImmutable('2026-11-05 12:35:00+00:00')];
+        $this->orders->beforeSave = fn () => $this->journal->record('save');
+
+        $view = $this->change(StaffTransition::Cancel, 1, 'Klient prosi o anulowanie');
+
+        self::assertSame([OrderExamples::ORDER], $this->stock->released);
+        self::assertSame([OrderExamples::ORDER], $this->redemptions->released);
+        self::assertSame([], $this->claims->claims, 'the claim of the limit of unpaid orders is removed');
+        self::assertSame(['release', 'release usage', 'save', 'unclaim', 'publish'], $this->journal->calls, 'as the expiry: the reservation and the usage before the save, the claim after it');
+        self::assertEquals([new OrderCancelled(OrderExamples::ORDER, 'staff', $this->clock->now)], $this->events->published);
+        self::assertSame(['cancelled', 'staff', null, null], [$view->status, $view->cancellationReason, $view->paidAt, $view->refund]);
+        self::assertSame([], $view->statusTransitions);
     }
 
     public function testDeliverAndReturnLeaveTheReservationAlone(): void
@@ -377,7 +399,7 @@ final class ChangeOrderStatusHandlerTest extends TestCase
 
     private function changeHandler(): ChangeOrderStatusHandler
     {
-        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock);
+        return new ChangeOrderStatusHandler($this->orders, $this->stock, $this->events, $this->clock, $this->redemptions, $this->claims);
     }
 
     private function trackingHandler(): ChangeTrackingNumberHandler

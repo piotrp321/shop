@@ -88,8 +88,24 @@ final class OrderStatusTextsTest extends TestCase
             Anulowaliśmy Twoje zamówienie. Zwrócimy płatność.
 
             TEXT;
-        self::assertSame($expected, $text->body(self::view()));
-        self::assertStringNotContainsString('Nie otrzymaliśmy płatności', $text->body(self::view()));
+        self::assertSame($expected, $text->body(self::view(), true));
+        self::assertStringNotContainsString('Nie otrzymaliśmy płatności', $text->body(self::view(), true));
+    }
+
+    public function testTheEmailOfACancellationByStaffOfAnUnpaidOrderPromisesNoRefund(): void
+    {
+        $text = new OrderCancelledByStaffText();
+
+        self::assertSame('Zamówienie R-100001 anulowane', $text->subject(self::view()));
+        $expected = <<<'TEXT'
+            Dzień dobry Jan Kowalski,
+
+            Numer zamówienia: R-100001
+
+            Anulowaliśmy Twoje zamówienie.
+
+            TEXT;
+        self::assertSame($expected, $text->body(self::view(), false));
     }
 
     public function testTheReturnReceivedEmailDoesNotSayTheCustomerSentTheGoodsBack(): void
@@ -110,7 +126,7 @@ final class OrderStatusTextsTest extends TestCase
     {
         $view = self::view();
 
-        foreach ([new PaymentReceivedText()->body($view), new OrderCancelledText()->body($view), new OrderShippedText()->body($view), new OrderCancelledByStaffText()->body($view), new ReturnReceivedText()->body($view)] as $body) {
+        foreach ([new PaymentReceivedText()->body($view), new OrderCancelledText()->body($view), new OrderShippedText()->body($view), new OrderCancelledByStaffText()->body($view, true), new ReturnReceivedText()->body($view)] as $body) {
             self::assertIsString($view->accessToken);
             self::assertStringNotContainsString($view->accessToken, $body);
         }

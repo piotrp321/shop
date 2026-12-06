@@ -140,7 +140,7 @@ templates:
           - {name: "Drop", value: "6 mm"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czarne", "niebieskie"]
+      - ["czarny", "niebieski"]
       - ["40", "41", "42", "43", "44", "45", "46"]
     images:
       - file: "runner-country-road.jpg"
@@ -180,7 +180,7 @@ templates:
           - {name: "Waga buta w rozmiarze 42", value: "350 g"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czarne", "zielone", "pomarańczowe"]
+      - ["czarny", "zielony", "pomarańczowy"]
       - ["40", "41", "42", "43", "44", "45", "46"]
     images:
       - file: "trail-runner-mountain-ridge-italy.jpg"
@@ -217,7 +217,7 @@ templates:
           - {name: "Ochrona", value: "Chłód i wiatr"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czarna", "granatowa", "limonkowa"]
+      - ["czarny", "granatowy", "limonkowy"]
       - ["S", "M", "L", "XL"]
     images:
       - file: "runner-mountain-edge-trail.jpg"
@@ -251,7 +251,7 @@ templates:
           - {name: "Gramatura", value: "200 g/m2"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["biała", "szara", "turkusowa"]
+      - ["biały", "szary", "turkusowy"]
       - ["S", "M", "L", "XL"]
     images:
       - file: "runner-country-road.jpg"
@@ -322,7 +322,7 @@ templates:
           - {name: "Czas pracy", value: "Do 40 godzin"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["czarna", "szara"]
+      - ["czarny", "szary"]
     images:
       - file: "headlamp-hiker-chamonix.jpg"
         alt: "Samotny turysta z czołówką na górskiej ścieżce o zmierzchu"
@@ -473,7 +473,7 @@ templates:
           - {name: "Mocowanie", value: "Szybki system mocowania"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["czarna", "oliwkowa"]
+      - ["czarny", "oliwkowy"]
     images:
       - file: "bikepacking-bike-mountain-trail.jpg"
         alt: "Rower z sakwami bikepackingowymi na górskim szlaku"
@@ -694,7 +694,7 @@ templates:
           - {name: "Zastosowanie", value: "Twarde podłoże i chłodne noce"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["pomarańczowa", "zielona"]
+      - ["pomarańczowy", "zielony"]
     images:
       - file: "sleeping-bag-alpine-meadow.jpg"
         alt: "Niebieski śpiwór rozłożony na alpejskiej łące"
@@ -866,7 +866,7 @@ templates:
           - "Narty sprzedajemy bez wiązań. Długość dobierz do wzrostu, wagi i stylu jazdy: do głębokiego śniegu zwykle wybiera się narty o długości zbliżonej do wzrostu."
     variantAxes: ["Kolor", "Długość"]
     axisValues:
-      - ["grafitowe", "czerwone"]
+      - ["grafitowy", "czerwony"]
       - ["160 cm", "170 cm", "180 cm"]
     images:
       - file: "skier-val-disere.jpg"
@@ -899,7 +899,7 @@ templates:
           - {name: "Warunki", value: "Zmienny śnieg"}
     variantAxes: ["Kolor", "Długość"]
     axisValues:
-      - ["niebieskie", "pomarańczowe"]
+      - ["niebieski", "pomarańczowy"]
       - ["164 cm", "172 cm", "180 cm"]
     images:
       - file: "ski-touring-steep-slope.jpg"
@@ -989,7 +989,7 @@ templates:
           - {name: "Wentylacja", value: "Pod pachami"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czerwona", "granatowa", "czarna"]
+      - ["czerwony", "granatowy", "czarny"]
       - ["S", "M", "L", "XL"]
     images:
       - file: "skier-val-disere.jpg"
@@ -1021,7 +1021,7 @@ templates:
           - {name: "Przeznaczenie", value: "Ćwiczenia siłowe i ochrona kolan"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["fioletowa", "zielona", "szara"]
+      - ["fioletowy", "zielony", "szary"]
     images:
       - file: "yoga-park-sunset.jpg"
         alt: "Grupa ćwicząca jogę w parku o zachodzie słońca"
@@ -1227,7 +1227,7 @@ templates:
           - {name: "Przeznaczenie", value: "Szybkie przepłynięcia"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["niebieska", "turkusowa"]
+      - ["niebieski", "turkusowy"]
     images:
       - file: "paddleboards-lake-wanaka.jpg"
         alt: "Dwie osoby na deskach SUP na górskim jeziorze"
@@ -1321,7 +1321,7 @@ templates:
           - {name: "Opór wody", value: "Niski"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["czarne", "niebieskie", "przydymione"]
+      - ["czarny", "niebieski", "przydymiony"]
     images:
       - file: "open-water-swimmer-lake.jpg"
         alt: "Pływak w jeziorze"
@@ -1353,7 +1353,7 @@ templates:
           - {name: "Temperatura wody", value: "Zimna"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czarna", "grafitowa"]
+      - ["czarny", "grafitowy"]
       - ["S", "M", "L", "XL"]
     images:
       - file: "open-water-swimmer-lake.jpg"
@@ -1392,7 +1392,7 @@ templates:
           - {name: "Przeznaczenie", value: "Gra i trening młodzieży"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["biała", "pomarańczowa"]
+      - ["biały", "pomarańczowy"]
     images:
       - file: "soccer-ball-field-blue.jpg"
         alt: "Piłka nożna na murawie boiska"
@@ -1427,7 +1427,7 @@ templates:
           - {name: "Podeszwa", value: "Płaska, antypoślizgowa"}
     variantAxes: ["Kolor", "Rozmiar"]
     axisValues:
-      - ["czarne", "niebieskie"]
+      - ["czarny", "niebieski"]
       - ["40", "41", "42", "43", "44", "45", "46"]
     images:
       - file: "soccer-ball-field-blue.jpg"
@@ -1458,7 +1458,7 @@ templates:
           - {name: "Panele", value: "Zszywane"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["biało-niebieska", "żółto-niebieska"]
+      - ["biało-niebieski", "żółto-niebieski"]
     images:
       - file: "volleyball-indoor-sports-hall.jpg"
         alt: "Mecz siatkówki w hali sportowej"
@@ -1488,7 +1488,7 @@ templates:
           - {name: "Przyczepność", value: "Dobra"}
     variantAxes: ["Kolor"]
     axisValues:
-      - ["pomarańczowa", "brązowa"]
+      - ["pomarańczowy", "brązowy"]
     images:
       - file: "basketball-outdoor-court-park.jpg"
         alt: "Koszykarze na boisku miejskim wśród drzew"

@@ -11,6 +11,7 @@ use App\Catalog\Domain\Product\ProductStatus;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Tests\Integration\Catalog\Search\UsesTemporarySearchAlias;
+use App\Tests\Support\Monotonic;
 use App\Tests\Support\OriginalImages;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
@@ -48,7 +49,7 @@ final class EventsRetryTest extends MessagingKernelTestCase
         );
         $this->sendProductCreated();
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         // The delivery and ten retries; each retry comes back to the queue after its delay.
         for ($delivery = 1; $delivery <= 11; ++$delivery) {
             $this->awaitEventsInQueue(1, 5.0);
@@ -58,7 +59,7 @@ final class EventsRetryTest extends MessagingKernelTestCase
         self::assertSame(10, $this->countRetries($logs));
         self::assertSame(1, $this->rows('failed'));
         self::assertSame(0, $this->eventsInQueue());
-        self::assertLessThan(8.0, microtime(true) - $started, 'the test of the exhausted retries takes seconds');
+        self::assertLessThan(8.0, Monotonic::seconds() - $started, 'the test of the exhausted retries takes seconds');
     }
 
     public function testAnUnrecoverableFailureGoesToFailedWithoutRetries(): void

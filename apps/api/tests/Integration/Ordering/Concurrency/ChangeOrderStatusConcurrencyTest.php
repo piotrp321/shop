@@ -7,6 +7,8 @@ namespace App\Tests\Integration\Ordering\Concurrency;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\ExpireUnpaidOrder;
+use App\Ordering\Application\Command\MarkOrderPaid;
+use App\Ordering\Application\Command\OrderChangedConcurrently;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
@@ -121,13 +123,42 @@ final class ChangeOrderStatusConcurrencyTest extends KernelTestCase
             ]);
 
             $message = 'round '.$round.': '.self::messages($outcomes);
-            self::assertSame(Outcome::SUCCESS, $outcomes[1]->kind, $message);
-            foreach ([$outcomes[0], $outcomes[2]] as $staff) {
-                self::assertContains($staff->kind, [OrderTransitionNotAllowed::class, OrderModifiedConcurrently::class], $message);
-            }
-            self::assertSame(['cancelled', 'payment_timeout'], $this->control->fetchNumeric('SELECT status, cancellation_reason FROM ordering_order WHERE id = ?', [$orderId]), $message);
+            self::assertSame(Outcome::SUCCESS, $outcomes[1]->kind, $message.': the expiry of an order cancelled meanwhile changes nothing');
+            self::assertContains($outcomes[0]->kind, [Outcome::SUCCESS, OrderModifiedConcurrently::class], $message);
+            self::assertContains($outcomes[2]->kind, [OrderTransitionNotAllowed::class, OrderModifiedConcurrently::class], $message);
+            $reason = Outcome::SUCCESS === $outcomes[0]->kind ? 'staff' : 'payment_timeout';
+            self::assertSame(['cancelled', $reason, 1], $this->control->fetchNumeric('SELECT status, cancellation_reason, version - 1 FROM ordering_order WHERE id = ?', [$orderId]), $message.': cancelled once');
             self::assertSame('released', $this->control->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]), $message);
             self::assertSame([10, 0], OrderingFixture::stock($this->control, $variant), $message);
+        }
+    }
+
+    public function testACancellationOfANewOrderAndItsPaymentEndWithOneOfThem(): void
+    {
+        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+            $variant = $this->variant(10);
+            [$orderId] = $this->placedOrders([[[$variant, 2]]]);
+
+            $outcomes = ConcurrentCommands::run($this->control, [
+                self::change($orderId, StaffTransition::Cancel, 1),
+                new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), 2 * self::GROSS, 'PLN', new \DateTimeImmutable()),
+            ]);
+
+            $message = 'round '.$round.': '.self::messages($outcomes);
+            [$status, $reason, $paidAt, $refund, $version] = $this->control->fetchNumeric('SELECT status, cancellation_reason, paid_at, refund_amount, version FROM ordering_order WHERE id = ?', [$orderId]) ?: [];
+            self::assertSame(2, $version, $message.': one change only');
+            $reservation = $this->control->fetchOne('SELECT status FROM inventory_reservation WHERE reservation_key = ?', [$orderId]);
+            if ('cancelled' === $status) {
+                self::assertSame(Outcome::SUCCESS, $outcomes[0]->kind, $message);
+                self::assertContains($outcomes[1]->kind, [Outcome::SUCCESS, OrderChangedConcurrently::class], $message.': the payment finds the order cancelled, or its webhook is retried');
+                self::assertSame(['staff', null, null], [$reason, $paidAt, $refund], $message.': nothing paid, nothing to refund in Ordering');
+                self::assertSame('released', $reservation, $message);
+                self::assertSame([10, 0], OrderingFixture::stock($this->control, $variant), $message);
+            } else {
+                self::assertSame('paid', $status, $message);
+                self::assertSame([OrderModifiedConcurrently::class, Outcome::SUCCESS], [$outcomes[0]->kind, $outcomes[1]->kind], $message);
+                self::assertSame('active', $reservation, $message.': the paid order keeps its reservation');
+            }
         }
     }
 

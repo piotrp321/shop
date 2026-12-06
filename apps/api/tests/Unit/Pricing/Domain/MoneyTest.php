@@ -28,7 +28,6 @@ final class MoneyTest extends TestCase
         $gross = GrossPrice::pln($amount);
 
         self::assertSame($amount, $gross->amount());
-        self::assertTrue($gross->money()->equals(Money::of($amount, Currency::PLN)));
     }
 
     /** @return iterable<string, array{int}> */

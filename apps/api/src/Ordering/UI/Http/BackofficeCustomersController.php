@@ -26,7 +26,7 @@ use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
  * The customer list of the panel, from the customer summaries of Ordering. Every response is `private, no-store`
- * (OrderResponseCacheSubscriber).
+ * (PrivateResponseCacheSubscriber).
  */
 final class BackofficeCustomersController
 {
@@ -77,10 +77,6 @@ final class BackofficeCustomersController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeCustomerListQuery::BAD_CURSOR, null, [], $query, 'after', $after)]));
         }
 
-        $response = new JsonResponse(BackofficeCustomerListResponse::of($list));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(BackofficeCustomerListResponse::of($list));
     }
 }

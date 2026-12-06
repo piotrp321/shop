@@ -27,7 +27,9 @@ use App\Shared\Infrastructure\Health\Probe\RabbitMqProbe;
 use App\Shared\Infrastructure\Health\Probe\RedisProbe;
 use App\Shared\Infrastructure\Health\ServiceProbe;
 use App\Tests\Support\MessengerRows;
+use App\Tests\Support\Monotonic;
 use App\Tests\Unit\Backoffice\Application\RecordingOrderQueues;
+use App\Tests\Unit\Backoffice\Application\RecordingPaymentRefundQueue;
 use App\Tests\Unit\Backoffice\Application\RecordingSalesSummary;
 use App\Tests\Unit\Backoffice\Application\RecordingStockQueues;
 use Doctrine\DBAL\Connection;
@@ -80,11 +82,12 @@ final class DashboardTimingTest extends KernelTestCase
             new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)),
             new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))),
             new RecordingSalesSummary(),
+            new RecordingPaymentRefundQueue(),
         );
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $dashboard = $handler(new GetDashboard(true, QueueAccess::none()));
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         self::assertNotNull($dashboard->system);
         self::assertNull($dashboard->system->queues);
@@ -105,9 +108,9 @@ final class DashboardTimingTest extends KernelTestCase
         }
         array_unshift($probes, new RedisProbe('127.0.0.1', (int) explode(':', $this->hangingAddress())[1]));
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $statuses = (new ProbingSystemHealth($probes))->start()();
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         $byName = [];
         foreach ($statuses as $status) {
@@ -125,9 +128,9 @@ final class DashboardTimingTest extends KernelTestCase
         self::assertInstanceOf(ServiceProbe::class, $redis);
         $hanging = new ElasticsearchProbe(HttpClient::create(), $this->hangingUrl());
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $statuses = (new ProbingSystemHealth([$redis, $hanging]))->start()();
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         $byName = [];
         foreach ($statuses as $status) {
@@ -157,9 +160,9 @@ final class DashboardTimingTest extends KernelTestCase
             }
         };
 
-        $started = microtime(true);
-        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary()))(new GetDashboard(true, QueueAccess::none()));
-        $elapsed = microtime(true) - $started;
+        $started = Monotonic::seconds();
+        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary(), new RecordingPaymentRefundQueue()))(new GetDashboard(true, QueueAccess::none()));
+        $elapsed = Monotonic::seconds() - $started;
 
         self::assertNotNull($dashboard->system);
         self::assertSame([true], array_values(array_unique(array_map(static fn ($service): bool => $service->up, $dashboard->system->services))));

@@ -28,7 +28,7 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 
 /**
  * The cart of a guest, without a token: the cart id is the key to it. An unknown, expired or merged cart is a 404
- * like an id that is not a UUID. Every response is `private, no-store` (CartResponseCacheSubscriber).
+ * like an id that is not a UUID. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final readonly class GuestCartController
 {

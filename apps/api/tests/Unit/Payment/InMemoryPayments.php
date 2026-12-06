@@ -67,6 +67,13 @@ final class InMemoryPayments implements PaymentRepository, PendingPayments
         return null;
     }
 
+    public function lock(PaymentId $id): ?Payment
+    {
+        $this->journal[] = 'lock payment '.$id->toString();
+
+        return isset($this->payments[$id->toString()]) ? clone $this->payments[$id->toString()] : null;
+    }
+
     public function lockPendingOfOrder(OrderId $orderId): ?Payment
     {
         $this->journal[] = 'lock '.$orderId->toString();

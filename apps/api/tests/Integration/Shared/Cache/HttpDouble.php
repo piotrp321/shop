@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared\Cache;
 
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -97,8 +98,8 @@ final class HttpDouble
 
     private function awaitListening(int $port): void
     {
-        $deadline = microtime(true) + 5;
-        while (microtime(true) < $deadline) {
+        $deadline = Monotonic::seconds() + 5;
+        while (Monotonic::seconds() < $deadline) {
             $connection = @fsockopen('127.0.0.1', $port, $errorCode, $error, 0.1);
             if (false !== $connection) {
                 fclose($connection);

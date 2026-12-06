@@ -46,6 +46,8 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     allowedTransitions: ["ship", "cancel"],
     canCompleteRefund: false,
     canChangeTrackingNumber: false,
+    restock: null,
+    canRestockReturn: false,
     ...overrides,
   };
 }
@@ -719,6 +721,30 @@ describe("useOrderDetail", () => {
 
       mocks.post.mockResolvedValueOnce({ data: undefined, response: { status: 403 } });
       expect(await detail.completeRefund(null)).toEqual({ status: "failed", message: "Nie masz uprawnień do tej zmiany." });
+    });
+  });
+
+  describe("restocking the return", () => {
+    const LINES = [{ variantId: "v-1", quantity: 1 }];
+
+    it("sends the version of the view, the lines and the note, and shows the order the API answers with", async () => {
+      const detail = await start(order({ status: "returned", version: 4, allowedTransitions: [], canRestockReturn: true }));
+      mocks.post.mockResolvedValue({ data: order({ status: "returned", version: 5, canRestockReturn: false }), response: { status: 200 } });
+
+      expect(detail.canRestockReturn.value).toBe(true);
+      expect(await detail.restockReturn(LINES, "  ")).toEqual({ status: "saved" });
+      expect(posted()).toEqual({
+        path: "/api/v1/admin/orders/{orderId}/return-restock",
+        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, note: null, lines: LINES } },
+      });
+      expect(detail.canRestockReturn.value).toBe(false);
+    });
+
+    it("does not send when the API does not allow the restock", async () => {
+      const detail = await start(order({ status: "returned", canRestockReturn: false }));
+
+      expect((await detail.restockReturn(LINES, null)).status).toBe("failed");
+      expect(mocks.post).not.toHaveBeenCalled();
     });
   });
 });

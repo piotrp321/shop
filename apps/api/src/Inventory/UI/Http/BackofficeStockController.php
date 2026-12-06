@@ -84,10 +84,6 @@ final class BackofficeStockController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeStockQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        $response = new JsonResponse(StockListResponse::of($list));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(StockListResponse::of($list));
     }
 }

@@ -5,10 +5,13 @@
 # of the cluster (no ingress, port-forward only; infra/k8s/CLAUDE.md). The profiles hold the headers of the request,
 # the bearer token included, and the serialized responses (the environment of the process, with the secrets of the pod, is
 # taken out: App\Shared\Infrastructure\Observability\ProfiledRequestWithoutEnvironment): they stay 48 h on the volume of that pod,
-# which nobody else reads.
+# which nobody else reads. In `dev` the profiler exists only with the debug flag: a console command run with --no-debug has
+# none, because since Symfony 8.1 the serializer collector keeps every serialization of the process (every message sent)
+# whether a profile is collected or not, and a long command never resets it.
 when@dev:
     framework:
         profiler:
+            enabled: '%kernel.debug%'
             collect: false
             collect_parameter: _profile
             collect_serializer_data: true

@@ -36,6 +36,6 @@ final readonly class DecideTransactionHandler
             $this->bus->dispatch(new DeliverSimulatedWebhook($transaction->id));
         }
 
-        return new DecisionOutcome(true, $applied, $transaction->returnUrl());
+        return new DecisionOutcome(true, $applied, $transaction->returnUrl);
     }
 }

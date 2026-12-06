@@ -54,9 +54,8 @@ job() {
     cat "$tmp/h1.jsonl"
     job "ci-report" 2026-01-01T09:03:10Z 2026-01-01T09:03:11Z 2026-01-01T09:13:11Z success x 2026-01-01T09:03:11Z 2026-01-01T09:13:11Z
 } > "$tmp/h2.jsonl"
-echo '{"mode":"report","wall_minutes":2,"runner_minutes":2,"history_runs":10}' > "$tmp/config.json"
-echo '{"mode":"enforce","wall_minutes":2,"runner_minutes":2,"history_runs":10}' > "$tmp/enforce.json"
-echo '{"mode":"enforce","wall_minutes":9,"runner_minutes":9,"history_runs":10}' > "$tmp/roomy.json"
+echo '{"wall_minutes":2,"runner_minutes":2,"history_runs":10}' > "$tmp/config.json"
+echo '{"wall_minutes":9,"runner_minutes":9,"history_runs":10}' > "$tmp/roomy.json"
 
 budget --config "$tmp/config.json" "$tmp/run.jsonl"
 check "wall time of the run" 0 "2m 10s" "$status" "$out"
@@ -68,13 +67,10 @@ check "unfinished jobs are left out" 0 "" "$status" "$out"
 check_absent "unfinished job is not a row" "ci-report" "$out"
 
 budget --config "$tmp/config.json" "$tmp/run.jsonl"
-check "report mode over budget warns" 0 "::warning::" "$status" "$out"
-
-budget --config "$tmp/enforce.json" "$tmp/run.jsonl"
-check "enforce mode over budget fails" 1 "::error::" "$status" "$out"
+check "over budget only warns" 0 "::warning::" "$status" "$out"
 
 budget --config "$tmp/roomy.json" "$tmp/run.jsonl"
-check "enforce mode within budget passes" 0 "" "$status" "$out"
+check "within budget passes" 0 "" "$status" "$out"
 check_absent "within budget no warning" "::" "$out"
 
 budget --config "$tmp/config.json" --history "$tmp/h1.jsonl" "$tmp/run.jsonl"
@@ -89,7 +85,7 @@ check "ci-report of a past run is not counted in the median (3m 10s, not 13m 11s
 budget --config "$tmp/config.json" "$tmp/run2.jsonl"
 check "ci-report of the current run is not counted" 0 "| wall time | 2m 10s |" "$status" "$out"
 
-# Error paths: a missing file, an empty file, a broken config, a broken line. In report mode none of them fails the job.
+# Error paths: a missing file, an empty file, a broken config, a broken line. Only the broken config fails the job.
 budget --config "$tmp/config.json" "$tmp/missing.jsonl"
 check "missing jobs file" 0 "no job data" "$status" "$out"
 : > "$tmp/empty.jsonl"
@@ -105,10 +101,6 @@ budget --config "$tmp/config.json" --history "$tmp/missing.jsonl" "$tmp/run.json
 check "missing history file is only a note" 0 "median of 0" "$status" "$out"
 budget
 check "usage" 2 "usage" "$status" "$out"
-
-# Enforce mode without data does not block: GitHub API trouble must not stop the work.
-budget --config "$tmp/enforce.json" "$tmp/missing.jsonl"
-check "enforce mode without data passes" 0 "no job data" "$status" "$out"
 
 [ "$failures" -eq 0 ] || { echo "$failures check(s) failed" >&2; exit 1; }
 echo "all checks passed"

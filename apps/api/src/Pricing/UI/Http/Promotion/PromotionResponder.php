@@ -28,14 +28,6 @@ final class PromotionResponder
         /** @var PromotionDetails $promotion */
         $promotion = $this->handle(new GetPromotion($id));
 
-        return self::private(new JsonResponse(PromotionResponse::of($promotion), $status));
-    }
-
-    public static function private(JsonResponse $response): JsonResponse
-    {
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(PromotionResponse::of($promotion), $status);
     }
 }

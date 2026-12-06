@@ -9,6 +9,7 @@ use App\Backoffice\Application\Port\CatalogStatistics;
 use App\Backoffice\Application\Port\MessagingStatistics;
 use App\Backoffice\Application\Port\OrderQueueCounts;
 use App\Backoffice\Application\Port\OrderQueues;
+use App\Backoffice\Application\Port\PaymentRefundQueue;
 use App\Backoffice\Application\Port\SalesSummary;
 use App\Backoffice\Application\Port\StockQueueCounts;
 use App\Backoffice\Application\Port\StockQueues;
@@ -123,11 +124,14 @@ final class GetDashboardHandlerTest extends TestCase
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
         $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock)(new GetDashboard(false, QueueAccess::none()));
+        $refunds = new RecordingPaymentRefundQueue(new BoundedCount(8, false));
 
-        self::assertEquals(new QueuesSection(null, null, null, null, null, null, null), $dashboard->queues);
+        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: $refunds)(new GetDashboard(false, QueueAccess::none()));
+
+        self::assertEquals(new QueuesSection(null, null, null, null, null, null, null, null), $dashboard->queues);
         self::assertSame([], $orders->asked);
         self::assertSame(0, $stock->calls);
+        self::assertSame(0, $refunds->calls);
         self::assertSame([false], $catalog->asked, 'the products without images are not counted');
     }
 
@@ -137,8 +141,8 @@ final class GetDashboardHandlerTest extends TestCase
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
         $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock)(
-            new GetDashboard(false, new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true)),
+        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: new RecordingPaymentRefundQueue(new BoundedCount(1000, true)))(
+            new GetDashboard(false, new QueueAccess(viewOrders: true, viewPendingPayments: true, completeRefunds: true, manageStock: true, manageProducts: true, managePaymentRefunds: true)),
         );
 
         self::assertEquals(new QueuesSection(
@@ -149,6 +153,7 @@ final class GetDashboardHandlerTest extends TestCase
             new BoundedCount(5, false),
             new BoundedCount(6, false),
             new BoundedCount(7, false),
+            new BoundedCount(1000, true),
         ), $dashboard->queues);
         self::assertSame([[true, true, true]], $orders->asked);
         self::assertSame([true], $catalog->asked);
@@ -166,11 +171,13 @@ final class GetDashboardHandlerTest extends TestCase
         $out = new BoundedCount(5, false);
         $low = new BoundedCount(6, false);
         $images = new BoundedCount(7, false);
+        $paymentRefunds = new BoundedCount(8, false);
 
-        yield 'support' => [new QueueAccess(true, true, true, false, false), [true, true, true], new QueuesSection($paid, $new, $pending, $overdue, null, null, null)];
-        yield 'warehouse' => [new QueueAccess(true, false, false, true, false), [true, false, false], new QueuesSection($paid, null, null, null, $out, $low, null)];
-        yield 'marketing' => [new QueueAccess(false, false, false, false, true), [false, false, false], new QueuesSection(null, null, null, null, null, null, $images)];
-        yield 'refunds only' => [new QueueAccess(false, false, true, false, false), [false, false, true], new QueuesSection(null, null, $pending, $overdue, null, null, null)];
+        yield 'support' => [new QueueAccess(true, true, true, false, false, true), [true, true, true], new QueuesSection($paid, $new, $pending, $overdue, null, null, null, $paymentRefunds)];
+        yield 'warehouse' => [new QueueAccess(true, false, false, true, false, false), [true, false, false], new QueuesSection($paid, null, null, null, $out, $low, null, null)];
+        yield 'marketing' => [new QueueAccess(false, false, false, false, true, false), [false, false, false], new QueuesSection(null, null, null, null, null, null, $images, null)];
+        yield 'refunds only' => [new QueueAccess(false, false, true, false, false, false), [false, false, true], new QueuesSection(null, null, $pending, $overdue, null, null, null, null)];
+        yield 'payment refunds only' => [new QueueAccess(false, false, false, false, false, true), [false, false, false], new QueuesSection(null, null, null, null, null, null, null, $paymentRefunds)];
     }
 
     /**
@@ -183,10 +190,13 @@ final class GetDashboardHandlerTest extends TestCase
         $stock = new RecordingStockQueues(new StockQueueCounts(new BoundedCount(5, false), new BoundedCount(6, false)));
         $catalog = new RecordingCatalogStatistics(new CatalogCounts(10, 3, new BoundedCount(7, false), 10));
 
-        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock)(new GetDashboard(false, $access));
+        $refunds = new RecordingPaymentRefundQueue(new BoundedCount(8, false));
+
+        $dashboard = $this->handler($catalog, new RecordingSystemHealth([]), new FakeMessagingStatistics(0, []), $orders, $stock, paymentRefunds: $refunds)(new GetDashboard(false, $access));
 
         self::assertEquals($expected, $dashboard->queues);
         self::assertSame([] === array_filter($askedOfOrders) ? [] : [$askedOfOrders], $orders->asked);
+        self::assertSame($access->managePaymentRefunds ? 1 : 0, $refunds->calls);
     }
 
     public function testTheSalesAreNotAskedForWithoutAccessAndAreNull(): void
@@ -213,7 +223,7 @@ final class GetDashboardHandlerTest extends TestCase
         self::assertSame(4, $sales->calls, 'once per dashboard, and once per check of the test');
     }
 
-    private function handler(CatalogCounts|CatalogStatistics $statistics, SystemHealth $health, MessagingStatistics $messaging, ?OrderQueues $orders = null, ?StockQueues $stock = null, ?SalesSummary $sales = null): GetDashboardHandler
+    private function handler(CatalogCounts|CatalogStatistics $statistics, SystemHealth $health, MessagingStatistics $messaging, ?OrderQueues $orders = null, ?StockQueues $stock = null, ?SalesSummary $sales = null, ?PaymentRefundQueue $paymentRefunds = null): GetDashboardHandler
     {
         return new GetDashboardHandler(
             $statistics instanceof CatalogStatistics ? $statistics : new RecordingCatalogStatistics($statistics),
@@ -223,6 +233,7 @@ final class GetDashboardHandlerTest extends TestCase
             $orders ?? new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)),
             $stock ?? new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))),
             $sales ?? new RecordingSalesSummary(),
+            $paymentRefunds ?? new RecordingPaymentRefundQueue(),
         );
     }
 }

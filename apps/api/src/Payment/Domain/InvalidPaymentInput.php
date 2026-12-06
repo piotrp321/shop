@@ -21,4 +21,14 @@ final class InvalidPaymentInput extends \DomainException implements InvalidInput
     {
         return new self('Nieprawidłowy klucz żądania.');
     }
+
+    public static function noteTooLong(): self
+    {
+        return new self(\sprintf('Notatka może mieć najwyżej %d znaków.', RefundNote::MAX_LENGTH));
+    }
+
+    public static function noteCharacters(): self
+    {
+        return new self('Notatka zawiera niedozwolone znaki.');
+    }
 }

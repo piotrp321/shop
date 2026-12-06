@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared\Messaging;
 
 use App\Catalog\Domain\Product\ProductCreated;
+use App\Tests\Support\Monotonic;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Messenger\Envelope;
@@ -230,7 +231,7 @@ final class OutboxRelayTest extends MessagingKernelTestCase
             'definition' => $definition,
         ]);
 
-        $deadline = microtime(true) + 5;
+        $deadline = Monotonic::seconds() + 5;
         do {
             // Without disable_stats the policy shows up only with the next statistics refresh, seconds later.
             $queue = json_decode($this->managementApi('GET', '/api/queues/test/events?disable_stats=true'), true, flags: \JSON_THROW_ON_ERROR);
@@ -240,7 +241,7 @@ final class OutboxRelayTest extends MessagingKernelTestCase
                 return;
             }
             usleep(100_000);
-        } while (microtime(true) < $deadline);
+        } while (Monotonic::seconds() < $deadline);
 
         self::fail('The queue policy was not applied in 5 s.');
     }

@@ -104,13 +104,11 @@ z tabelami Catalog.
   synchronizacja czyta warianty od nowa, więc rekordy kończą tak, jak warianty w Catalog.
 - Rekord bez `product_id` (przyjęcie przed zdarzeniem albo dane sprzed kolumny) nie należy do list ani liczników
   poziomów. Rekord wariantu usuniętego przed wprowadzeniem kolumny zostaje bez `product_id`.
-- `inventory:stock-records:sync` (krok `app:backfill` o nazwie `inventory:stock-records:sync`, `apps/api/CLAUDE.md`)
-  przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
+- Krok `app:backfill` o nazwie `inventory:stock-records:sync` (`apps/api/CLAUDE.md`) przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
   `SearchBackofficeProducts`, kursor po `(name, id)`) i każdą stronę synchronizuje jak zdarzenie (`ofCatalog`), w osobnej
   transakcji. Idempotentna: drugi przebieg zapisuje 0 rekordów. Produkt przemianowany w trakcie może zostać pominięty
-  albo odwiedzony dwa razy; jego `ProductChanged` i tak go synchronizuje. Wypisuje liczbę produktów, zapisanych
-  rekordów i usuniętych pustych rekordów (`-v`: postęp po każdej stronie). Kod wyjścia: 0 – gotowe, 1 – przerwane
-  błędem (zapisane wcześniej partie zostają).
+  albo odwiedzony dwa razy; jego `ProductChanged` i tak go synchronizuje. Raportuje liczbę produktów, zapisanych
+  rekordów i usuniętych pustych rekordów; błąd przerywa krok, a zapisane wcześniej partie zostają.
 - Indeksy częściowe po produkcie na wyrażeniu `physical - reserved`: `inventory_stock_item_out_of_stock_idx
   (product_id) WHERE physical - reserved = 0` i `inventory_stock_item_low_stock_idx (product_id) WHERE physical -
   reserved BETWEEN 1 AND 5` (5 to `AvailabilityLevel::LOW_STOCK_THRESHOLD`; `InventorySchemaTest` nie przechodzi,
@@ -192,7 +190,9 @@ po jednym wpisie historii na linię. Powtórzenie tej samej operacji: sukces bez
 
 ### Przyjęcie (`ReceiveStock`)
 
-- Klucz przyjęcia jest wymagany (z panelu nagłówek `Idempotency-Key`).
+- Klucz przyjęcia jest wymagany (z panelu nagłówek `Idempotency-Key`). Klucz z panelu nie może zaczynać się od
+  `seed:`, `opening:` ani `return:` (400, jak zły format): te przedrostki mają klucze, które zakłada serwer (dane
+  demo, generator danych demo, zwrot zamówienia), a klucz zajęty wcześniej przez panel zablokowałby na stałe ich przyjęcie (409).
 - Handler zakłada (jeśli trzeba) i blokuje wiersz `StockItem`, potem szuka klucza w historii (`type = 'receipt'`).
   Równoległe przyjęcia tego samego wariantu szereguje blokada wiersza.
 - Klucz istnieje z tym samym wariantem, ilością i notatką (po przycięciu regułą tekstu): zwracany jest bieżący stan bez zmiany (HTTP 200 zamiast
@@ -238,7 +238,8 @@ wiersz, a stan nie zmienia się dwa razy.
 ## Warstwa aplikacji
 
 Komendy (`command.bus`):
-- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu,
+- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu i z przyjęcia zwrotu
+  zamówienia na stan w Ordering, klucz `return:<orderId>:<variantId>`,
   `bySeed(variantId, quantity, receiptKey)` dla seeda) → `StockView` (z `variantId`) i znacznik, czy to powtórzenie.
   Nieznany wariant (port `VariantCatalog`, Catalog `GetVariant`; także identyfikator produktu i wariant usunięty
   w panelu): `VariantNotFound` (404, „Wariant produktu nie istnieje.”). Wariant szkicu jest znany (`GetVariant` widzi

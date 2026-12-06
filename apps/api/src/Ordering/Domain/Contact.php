@@ -11,9 +11,14 @@ use App\Shared\Domain\Text;
  * by the rule of texts (Text: no forbidden character, trimmed ends, at least one visible character), 1 to 100
  * characters once trimmed. The phone has no forbidden character in the value as it came; once trimmed by the rule,
  * spaces and hyphens are dropped and it is stored as +48 and 9 digits (+48 is optional).
+ *
+ * The retention of personal data (docs/features/privacy/spec.md) replaces the contact and the address of a real order
+ * older than 30 days by ANONYMIZED in every field; no placed order has an empty email, so it tells such an order apart.
  */
 final readonly class Contact
 {
+    /** Every personal field of an order after the retention. */
+    public const string ANONYMIZED = '';
     public const int MAX_FULL_NAME_LENGTH = 100;
     private const string PHONE_PATTERN = '/^(?:\+48)?([0-9]{9})$/D';
 
@@ -51,6 +56,14 @@ final readonly class Contact
     public static function stored(EmailAddress $email, string $fullName, string $phone): self
     {
         return new self($email, $fullName, $phone);
+    }
+
+    /**
+     * Whether the retention removed the personal data: there is nobody to write to.
+     */
+    public function isAnonymized(): bool
+    {
+        return self::ANONYMIZED === $this->email->toString();
     }
 
     public function email(): EmailAddress

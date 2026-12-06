@@ -9,6 +9,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Ordering\BackofficeOrderFixture;
+use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -27,7 +28,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 {
     use Factories;
 
-    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages'];
+    private const array QUEUES = ['paidToShip', 'awaitingPayment', 'pendingRefunds', 'overdueRefunds', 'outOfStockVariants', 'lowStockVariants', 'productsWithoutImages', 'paymentRefunds'];
 
     private KernelBrowser $client;
     private Connection $connection;
@@ -42,6 +43,7 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         $this->entityManager = $entityManager;
         $this->connection = $entityManager->getConnection();
         BackofficeOrderFixture::noOrders($this->connection);
+        StoredPaymentFixture::noPayments($this->connection);
         $this->connection->executeStatement('DELETE FROM inventory_stock_movement');
         $this->connection->executeStatement('DELETE FROM inventory_stock_item');
     }
@@ -55,17 +57,17 @@ final class DashboardQueuesEndpointTest extends WebTestCase
 
         yield 'admin' => [['admin'], [
             'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
-            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2),
+            'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
         ]];
         yield 'support' => [['support'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1),
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'paymentRefunds' => $count(2),
         ]];
         yield 'warehouse' => [['warehouse'], [
             'paidToShip' => $count(3), 'outOfStockVariants' => $count(3), 'lowStockVariants' => $count(2),
         ]];
         yield 'marketing' => [['marketing'], ['productsWithoutImages' => $count(2)]];
         yield 'support and marketing' => [['support', 'marketing'], [
-            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2),
+            'paidToShip' => $count(3), 'awaitingPayment' => $count(2), 'pendingRefunds' => $count(2), 'overdueRefunds' => $count(1), 'productsWithoutImages' => $count(2), 'paymentRefunds' => $count(2),
         ]];
     }
 
@@ -159,7 +161,8 @@ final class DashboardQueuesEndpointTest extends WebTestCase
     /**
      * Paid 3, new 2; refunds: a pending one overdue, a pending one in the future and a completed one; stock: 3 variants
      * out of stock (one by its reservation), 2 low (one by its reservation), one in stock, one out of stock without its
-     * product (belongs to no queue); products: 3, two of them without images.
+     * product (belongs to no queue); products: 3, two of them without images; payments: two refunds to do, one done and
+     * one payment without a refund.
      */
     private function seed(): void
     {
@@ -172,7 +175,11 @@ final class DashboardQueuesEndpointTest extends WebTestCase
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100006', refundDueAt: self::at('-2 days'));
         BackofficeOrderFixture::order($this->connection, 'returned', '-3 days', 'R-100007', refundDueAt: self::at('+5 days'));
         BackofficeOrderFixture::order($this->connection, 'returned', '-20 days', 'R-100008', refundDueAt: self::at('-6 days'), refundCompletedAt: self::at('-5 days'));
-        BackofficeOrderFixture::order($this->connection, 'delivered', '-10 days', 'R-100009');
+        $delivered = BackofficeOrderFixture::order($this->connection, 'delivered', '-10 days', 'R-100009');
+        StoredPaymentFixture::payment($this->connection, $delivered, refund: ['duplicate', self::at('-1 hour')]);
+        StoredPaymentFixture::payment($this->connection, $delivered, refund: ['order_cancelled', self::at('-2 hours')]);
+        StoredPaymentFixture::payment($this->connection, $delivered, refund: ['paid_after_deadline', self::at('-3 hours')], completion: [self::at('-1 hour'), 'anna', null]);
+        StoredPaymentFixture::payment($this->connection, $delivered);
 
         foreach ([[0, 0, true], [4, 4, true], [9, 9, true], [3, 0, true], [8, 5, true], [20, 0, true], [0, 0, false]] as [$physical, $reserved, $withProduct]) {
             $this->connection->executeStatement(

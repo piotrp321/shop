@@ -87,10 +87,6 @@ final class CorrectStockController
         ));
         \assert($stock instanceof StockView);
 
-        $response = new JsonResponse(StockStateResponse::of($stock));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(StockStateResponse::of($stock));
     }
 }

@@ -82,10 +82,6 @@ final class ListBackofficeProductsController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeProductsQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        $response = new JsonResponse(ProductListResponse::of($list));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ProductListResponse::of($list));
     }
 }

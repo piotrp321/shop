@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * The customer of the token (`sub` of the `shop` realm) places an order of the cart of the customer; the email is the
- * one of the token, never of the body. Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * one of the token, never of the body. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 #[Security(name: 'shop')]
 final readonly class CustomerOrderController

@@ -499,7 +499,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a paid order only; the reservation is released and a refund of the gross total is due in 14 days) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -542,6 +542,86 @@ export interface paths {
          * @description Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/return-restock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put the goods of a returned order back on the stock
+         * @description Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot zamówienia <number>" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
+         */
+        post: operations["restockOrderReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Payments of an order
+         * @description The payment attempts of an order, newest first (at most 100), each with the refund it needs and its completion. An unknown order has none. Administrators, support and the warehouse.
+         */
+        get: operations["listOrderPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-refunds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refunds of payments
+         * @description The payments the shop must refund by hand, outside the shop: paid after the order was cancelled, after its payment deadline, or a second time. `pending` (the default) lists the refunds to do, oldest first; `completed` the ones done, newest first, with who marked them and the note. Keyset pages: `after` is the `nextCursor` of the previous page of the same state. Administrators and support only.
+         */
+        get: operations["listPaymentRefunds"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/payment-refunds/{paymentId}/completion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark the refund of a payment as done
+         * @description Records that the money of the payment was returned outside the shop: when, by whom (from the token) and an optional note. Once per payment: a payment that needs no refund, or whose refund is done already, is a 409. Administrators and support only.
+         */
+        post: operations["completePaymentRefund"];
         delete?: never;
         options?: never;
         head?: never;
@@ -848,7 +928,7 @@ export interface components {
             number: string;
             status: components["schemas"]["BackofficeOrderStatus"];
             /**
-             * @description The version to send with the next change of the status or the completion of the refund.
+             * @description The version to send with the next change of the status or the completion of the refund, the tracking number or the restock of the return.
              * @example 2
              */
             version: number;
@@ -917,6 +997,10 @@ export interface components {
             canCompleteRefund: boolean;
             /** @description The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number. */
             canChangeTrackingNumber: boolean;
+            /** @description The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then. */
+            restock: components["schemas"]["BackofficeOrderRestock"] | null;
+            /** @description The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them. */
+            canRestockReturn: boolean;
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -962,6 +1046,8 @@ export interface components {
             lineGross: number;
             /** @description The promotion that gave the unit price when the order was placed; null without one. */
             promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
+            /** @description The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock. */
+            restockedQuantity: number | null;
         };
         /** @description The copy of a promotion in a line of an order. */
         BackofficeOrderLinePromotion: {
@@ -1080,10 +1166,127 @@ export interface components {
             /** @example Przelew wysłany */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description The goods of a returned order fit for sale, received on the stock by a staff member, once per order. */
+        BackofficeOrderRestock: {
+            /**
+             * Format: date-time
+             * @example 2026-11-20T09:15:00+00:00
+             */
+            restockedAt: string;
+            staffId: string;
+            /** @example marek */
+            staffUsername: string;
+            /** @example Jedna para zniszczona */
+            note: string | null;
+        };
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "about:blank";
+            /** @example Conflict */
+            title: string;
+            /** @enum {integer} */
+            status: 409;
+            /** @description Polish text for the staff member. */
+            detail: string;
+        };
+        /** @description A page of the refunds of payments. */
+        PaymentRefundList: {
+            items: components["schemas"]["PaymentRefundListItem"][];
+            /** @description Opaque cursor of the next page (send it as `after` with the same `state`), null on the last page. */
+            nextCursor: string | null;
+            /** @description How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones. */
+            total: components["schemas"]["BoundedCountResponse"] | null;
+        };
+        /** @description A payment to refund, or refunded. Amounts in grosze. */
+        PaymentRefundListItem: {
+            /** Format: uuid */
+            paymentId: string;
+            /** Format: uuid */
+            orderId: string;
+            /**
+             * @description Null only when the order is no longer known.
+             * @example 100001
+             */
+            orderNumber: string | null;
+            provider: components["schemas"]["BackofficePaymentProvider"];
+            /** @example 39998 */
+            amount: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * Format: date-time
+             * @description When the provider executed the payment. RFC 3339, UTC.
+             */
+            executedAt: string;
+            refund: components["schemas"]["PaymentRefund"];
+        };
+        /** @description The refund a payment needs, by hand outside the shop, and its completion. */
+        PaymentRefund: {
+            /**
+             * @description `order_cancelled`: paid after the order was cancelled; `paid_after_deadline`: paid after the payment deadline; `duplicate`: a second payment of a paid order.
+             * @enum {string}
+             */
+            reason: "order_cancelled" | "paid_after_deadline" | "duplicate";
+            /**
+             * Format: date-time
+             * @description Since when the refund is to do. RFC 3339, UTC.
+             */
+            requiredAt: string;
+            /** @description Null while the refund is to do. */
+            completion: components["schemas"]["PaymentRefundCompletionFields"] | null;
+        };
+        /** @description Who marked the refund as done, when, and the note. */
+        PaymentRefundCompletionFields: {
+            /**
+             * Format: date-time
+             * @description RFC 3339, UTC.
+             */
+            completedAt: string;
+            /** @example anna */
+            staffUsername: string;
+            /** @example Przelew zwrotny 2026-11-06 */
+            note: string | null;
+        };
+        /** @description The completion of the refund of a payment as saved. */
+        PaymentRefundCompletion: {
+            /** Format: uuid */
+            paymentId: string;
+        } & components["schemas"]["PaymentRefundCompletionFields"];
+        /** @description The payment attempts of an order, newest first. */
+        OrderPayments: {
+            items: components["schemas"]["OrderPayment"][];
+        };
+        /** @description A payment attempt of an order. Amounts in grosze. */
+        OrderPayment: {
+            /** Format: uuid */
+            paymentId: string;
+            provider: components["schemas"]["BackofficePaymentProvider"];
+            /** @enum {string} */
+            status: "pending" | "succeeded" | "failed" | "cancelled";
+            /** @example 39998 */
+            amount: number;
+            /** @enum {string} */
+            currency: "PLN";
+            /**
+             * Format: date-time
+             * @description When the payment was started. RFC 3339, UTC.
+             */
+            createdAt: string;
+            /**
+             * Format: date-time
+             * @description When the provider executed a succeeded payment; null for the others. RFC 3339, UTC.
+             */
+            executedAt: string | null;
+            /** @description Null when the payment needs no refund. */
+            refund: components["schemas"]["PaymentRefund"] | null;
+        };
+        /** @enum {string} */
+        BackofficePaymentProvider: "demo-transfer" | "demo-card";
+        /** @description A 409 of the refunds of payments of the panel: the payment needs no refund, or its refund is done already. Nothing is changed. */
+        PaymentRefundConflictProblem: {
+            /** @enum {string} */
+            type: "tag:piotrp321.github.io,2026:shop/problems/payment-refund-not-pending";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -1689,6 +1892,48 @@ export interface components {
              */
             note: string | null;
         };
+        /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
+        RestockReturnRequest: {
+            /**
+             * @description The `version` of the order the restock is based on.
+             * @example 4
+             */
+            version: number;
+            /**
+             * @description One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
+             * @example Jedna para zniszczona
+             */
+            note: string | null;
+            /** @description The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Pieces fit for sale, at most the quantity of the line. */
+                quantity: number;
+            }[];
+        };
+        PaymentRefundListQuery: {
+            /**
+             * @default pending
+             * @enum {string}
+             */
+            state: "pending" | "completed";
+            /** @default null */
+            after: string | null;
+            /** @default 25 */
+            perPage: number;
+        };
+        /** @description The refund of a payment done outside the shop, with an optional note. */
+        CompletePaymentRefundRequest: {
+            /**
+             * @description One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
+             * @example Przelew zwrotny 2026-11-06
+             */
+            note: string | null;
+        };
         BackofficePricesQuery: {
             /** @default null */
             q: string | null;
@@ -1842,6 +2087,8 @@ export interface components {
             lowStockVariants: components["schemas"]["BoundedCountResponse"] | null;
             /** @description Products with no image (`/products?images=none`). Administrators and marketing. */
             productsWithoutImages: components["schemas"]["BoundedCountResponse"] | null;
+            /** @description Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support. */
+            paymentRefunds: components["schemas"]["BoundedCountResponse"] | null;
         };
         /** @description The sales of one period. Amounts in grosze. Every field is null for a period without a completed hour (today between 0:00 and 1:00). */
         DashboardSalesPeriodResponse: {
@@ -4711,7 +4958,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-". */
+                /** @description Key of the receipt, chosen by the client (e.g. a UUID made when the dialog opens): 1 to 100 characters, letters, digits, ".", "_", ":" or "-", not starting with "seed:", "opening:" or "return:" (the keys the server makes for the demo data and for the restock of a returned order). */
                 "Idempotency-Key": string;
             };
             path: {
@@ -5422,6 +5669,326 @@ export interface operations {
                 };
             };
             /** @description The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restockOrderReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestockReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description The order as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrder"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order changed since the given version, or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listOrderPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The payments of the order. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPayments"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see orders (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listPaymentRefunds: {
+        parameters: {
+            query?: {
+                /** @description Which refunds: to do or done. */
+                state?: "pending" | "completed";
+                /** @description The `nextCursor` of the previous page of the same state. */
+                after?: string;
+                /** @description Page size. */
+                perPage?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the list. Possibly an empty one. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRefundList"];
+                };
+            };
+            /** @description Invalid query parameters or paging cursor, also a cursor of the other state (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    completePaymentRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Payment id (UUID). */
+                paymentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompletePaymentRefundRequest"];
+            };
+        };
+        responses: {
+            /** @description The completion as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentRefundCompletion"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in support (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such payment, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The payment needs no refund, or its refund is done already (problem details with a stable `type`, see `PaymentRefundConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["PaymentRefundConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key is missing or of a wrong type, or the note breaks its rules (problem details with Polish `violations`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

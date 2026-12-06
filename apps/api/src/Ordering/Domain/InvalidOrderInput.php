@@ -102,6 +102,16 @@ final class InvalidOrderInput extends \DomainException implements InvalidInput
         return new self('Numer przesyłki może mieć 1–40 znaków: litery bez polskich znaków, cyfry i myślniki.');
     }
 
+    public static function restockQuantity(): self
+    {
+        return new self('Podaj liczbę sztuk od 0 do ilości z zamówienia.');
+    }
+
+    public static function restockVariant(): self
+    {
+        return new self('Ten wariant nie należy do zamówienia.');
+    }
+
     public static function noteMissing(): self
     {
         return new self('Notatka jest wymagana.');

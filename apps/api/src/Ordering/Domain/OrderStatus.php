@@ -26,10 +26,11 @@ enum OrderStatus: string
     public function allowedStaffTransitions(): array
     {
         return match ($this) {
+            self::New => [StaffTransition::Cancel],
             self::Paid => [StaffTransition::Ship, StaffTransition::Cancel],
             self::Shipped => [StaffTransition::Deliver, StaffTransition::Return],
             self::Delivered => [StaffTransition::Return],
-            self::New, self::Cancelled, self::Returned => [],
+            self::Cancelled, self::Returned => [],
         };
     }
 

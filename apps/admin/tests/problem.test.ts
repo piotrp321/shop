@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { problemDetail, problemType, violationsOf } from "@/api/problem";
+import { fieldMessages, problemDetail, problemType, splitViolations, violationsOf } from "@/api/problem";
 
 describe("problem details readers", () => {
   it("read the detail only when it is a non-empty string", () => {
@@ -34,5 +34,38 @@ describe("problem details readers", () => {
     ]);
     expect(violationsOf({ violations: "x" })).toEqual([]);
     expect(violationsOf(undefined)).toEqual([]);
+  });
+
+  it("split violations into those of a field and a message of the rest, the detail or the fallback", () => {
+    const isField = (path: string) => path === "name";
+    const body = {
+      detail: "Szczegóły.",
+      violations: [
+        { propertyPath: "name", title: "Za długa." },
+        { propertyPath: "", title: "Ogólny błąd." },
+        { propertyPath: "name", title: "Zajęta." },
+        { propertyPath: "other", title: "Inny." },
+      ],
+    };
+    expect(splitViolations(body, isField, "Odrzucono.")).toEqual({
+      fields: [
+        { propertyPath: "name", title: "Za długa." },
+        { propertyPath: "name", title: "Zajęta." },
+      ],
+      message: "Ogólny błąd. Inny.",
+    });
+    expect(splitViolations({ violations: [{ propertyPath: "name", title: "Za długa." }] }, isField, "Odrzucono.").message).toBeNull();
+    expect(splitViolations({ detail: "Za dużo." }, isField, "Odrzucono.")).toEqual({ fields: [], message: "Za dużo." });
+    expect(splitViolations({}, isField, "Odrzucono.")).toEqual({ fields: [], message: "Odrzucono." });
+  });
+
+  it("join the titles of the violations per path", () => {
+    expect(
+      fieldMessages([
+        { propertyPath: "name", title: "Za długa." },
+        { propertyPath: "slug", title: "Zajęty." },
+        { propertyPath: "name", title: "Zajęta." },
+      ]),
+    ).toEqual({ name: "Za długa. Zajęta.", slug: "Zajęty." });
   });
 });

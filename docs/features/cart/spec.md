@@ -360,7 +360,7 @@ jest w `docs/features/variants/spec.md`.
 
 Sklep (`apps/api/openapi.json`). Błędy w formacie RFC 9457, `detail` z wyjątku domeny. Wszystkie odpowiedzi pod
 `/api/v1/guest-carts` i `/api/v1/me/cart` (także błędy, 401 zapory i 404 ścieżki z id niebędącym UUID) mają
-`Cache-Control: private, no-store` (`CartResponseCacheSubscriber`).
+`Cache-Control: private, no-store` (`PrivateResponseCacheSubscriber`).
 
 `security.yaml`: `^/api/v1/guest-carts(/|$)` → `PUBLIC_ACCESS` dla wszystkich metod (przed regułą `ROLE_CUSTOMER`);
 `/api/v1/me/cart…` objęte istniejącą regułą `ROLE_CUSTOMER`.
@@ -408,15 +408,15 @@ wystawcy tokenu: 503):
   | Pole (żądanie) | Przypadek | Komunikat |
   |---|---|---|
   | `variantId` (dodanie) | brak klucza albo `null` | Identyfikator wariantu jest wymagany. |
-  | `variantId` | nie jest napisem albo jest niepustym napisem, który nie jest UUID | Identyfikator wariantu musi być UUID. |
+  | `variantId` | nie jest napisem albo jest napisem, który nie jest UUID (także pusty, nil, max, zła wersja lub wariant) | Identyfikator wariantu musi być UUID. |
   | `quantity` (dodanie, zmiana) | brak klucza albo `null` | Ilość jest wymagana. |
   | `quantity` | nie jest liczbą całkowitą (napis, ułamek, `2.0`, wartość logiczna, tablica) | Ilość musi być liczbą całkowitą. |
   | `quantity` | spoza 1–99 | Ilość musi wynosić od 1 do 99 szt. |
   | `guestCartId` (scalenie) | brak klucza (także puste ciało) albo `null` | Identyfikator koszyka jest wymagany. |
-  | `guestCartId` | nie jest napisem albo jest niepustym napisem, który nie jest UUID | Identyfikator koszyka musi być UUID. |
+  | `guestCartId` | nie jest napisem albo jest napisem, który nie jest UUID (także pusty, nil, max, zła wersja lub wariant) | Identyfikator koszyka musi być UUID. |
 
-  Pusty napis `""` nie jest naruszeniem (`Assert\Uuid` pomija pusty napis). `variantId: ""` przy dodaniu daje 404, jak wariant
-  niedostępny, a `guestCartId: ""` przy scaleniu daje 200 z `result: "nothing_to_merge"`, jak koszyk gościa, którego nie ma.
+  Zły UUID daje dokładnie jedno naruszenie pola (`Assert\Uuid` w `Assert\AtLeastOneOf` bez komunikatów wewnętrznych,
+  pusty napis odrzuca wcześniej `Assert\NotBlank` z tym samym komunikatem).
 
 - Scalony koszyk gościa odpowiada 404 jak nieznany: BFF reaguje na oba tak samo, więc format błędów
   (`type: about:blank`) się nie zmienia.
@@ -545,8 +545,9 @@ zwracana.
   na telefonie jeden pod drugim, od `lg` w rzędzie; dwie osie lub więcej: lista pełnych etykiet), a fokus przechodzi na pierwszy wariant możliwy do wybrania.
   Wariant z `purchasable = false` ma dopisek „niedostępny” i nie da się go wybrać. Rozwinięcie i wybór są ogłaszane
   w obszarze `aria-live`. Po wyborze (można go zmienić) kafelek pokazuje cenę i etykietę poziomu wybranego wariantu oraz
-  aktywny „Do koszyka”, który dodaje 1 sztukę wybranego wariantu. Na czas żądania przycisk jest zablokowany, także gdy
-  wybór zmieni się w jego trakcie; komunikat „Dodano do koszyka” dotyczy tylko wariantu, dla którego powstał. HTML
+  aktywny „Do koszyka”, który dodaje 1 sztukę wybranego wariantu. Na czas żądania przycisk jest zablokowany przez
+  `aria-disabled` (nie `disabled`, więc fokus zostaje na nim, na karcie produktu też), także gdy wybór zmieni się w jego
+  trakcie; komunikat „Dodano do koszyka” dotyczy tylko wariantu, dla którego powstał. HTML
   katalogu nie zależy od sesji.
 - `CartBadge` w nagłówku: link „Koszyk” z liczbą sztuk z `/api/cart/summary`; po każdej zmianie koszyka licznik
   aktualizuje się z `itemCount` odpowiedzi (zdarzenie w przeglądarce, `src/cart/events.ts`). Do czasu wczytania i przy

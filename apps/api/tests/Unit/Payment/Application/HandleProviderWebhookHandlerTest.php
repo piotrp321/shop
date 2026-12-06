@@ -193,6 +193,7 @@ final class HandleProviderWebhookHandlerTest extends TestCase
         $payment = $this->payments->get(PaymentExamples::PAYMENT);
         self::assertSame(PaymentStatus::Succeeded, $payment->status());
         self::assertSame($refund, $payment->refundRequiredReason());
+        self::assertEquals(null === $refund ? null : new \DateTimeImmutable(self::NOW), $payment->refundRequiredAt(), 'marked when the webhook is handled');
         if (null === $refund) {
             self::assertSame([], $this->logger->records);
 

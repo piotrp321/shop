@@ -14,7 +14,7 @@ import { Card } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDiscount, formatPeriod, formatUses, STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/discount-codes/format";
-import { canManageDiscountCodes } from "@/discount-codes/permissions";
+import { canManageDiscountCodes } from "@/auth/permissions";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type DiscountCodeListItem, type DiscountCodeStatus, useDiscountCodeList } from "@/discount-codes/useDiscountCodeList";
 import { formatMoney } from "@/prices/format";
 import { CURRENCY } from "@/promotions/format";

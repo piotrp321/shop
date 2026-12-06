@@ -20,7 +20,8 @@ use Doctrine\ORM\Mapping as ORM;
  * only with them) only with a refund, the copy of the discount code (code, kind, value, amount) together or not at all,
  * and (added NOT VALID, validated by a later migration, apps/api/CLAUDE.md) the delivery: the id and the name of the
  * method together, the tracking template only with a method, delivery_net + delivery_vat = delivery_gross (none
- * negative), a cost only with a method, the tracking number only from the shipping on.
+ * negative), a cost only with a method, the tracking number only from the shipping on, the return restock (moment,
+ * staff member and lines together, the note only with them) only for returned.
  * No foreign key to the tables of other modules: the order keeps copies
  * (payment_id too).
  */
@@ -43,6 +44,8 @@ use Doctrine\ORM\Mapping as ORM;
 #[ORM\Index(name: 'ordering_order_status_total_gross_id_idx', columns: ['status', 'total_gross', 'id'])]
 // The rebuild of the hourly sales: the paid orders by the moment of their payment, created CONCURRENTLY by the migration.
 #[ORM\Index(name: 'ordering_order_paid_at_idx', columns: ['paid_at'], options: ['where' => '(paid_at IS NOT NULL)'])]
+// The candidates of the retention of personal data: the real orders that still have them (docs/features/privacy/spec.md).
+#[ORM\Index(name: 'ordering_order_retention_idx', columns: ['placed_at', 'id'], options: ['where' => "((NOT demo) AND ((email)::text <> ''::text))"])]
 class OrderRecord
 {
     public const string NUMBER_CONSTRAINT = 'ordering_order_number_key';
@@ -65,6 +68,13 @@ class OrderRecord
 
     #[ORM\Column(length: 254)]
     public string $email;
+
+    /**
+     * An order of the demo data generator (docs/features/demo-data/spec.md, "Flaga `demo`"): true only from its COPY
+     * (OrdersLoader); every order written through the ORM is real. No HTTP API sets, changes or shows it.
+     */
+    #[ORM\Column(options: ['default' => false])]
+    public bool $demo = false;
 
     #[ORM\Column(length: 100)]
     public string $fullName;
@@ -189,6 +199,28 @@ class OrderRecord
 
     #[ORM\Column(length: 500, nullable: true)]
     public ?string $refundNote = null;
+
+    /** When the goods of the return were put back on the stock; with the staff member and the lines, for returned only. */
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
+    public ?\DateTimeImmutable $restockedAt = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $restockedByStaffId = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $restockedByUsername = null;
+
+    #[ORM\Column(length: 500, nullable: true)]
+    public ?string $restockNote = null;
+
+    /**
+     * The pieces put back of the lines that took any, in the order of the lines; empty when none was fit for sale. In
+     * the row of the order, not in the lines, so the lines stay as placed (DoctrineOrderRepository::lock()).
+     *
+     * @var list<array{variantId: string, quantity: int}>|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $restockLines = null;
 
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]

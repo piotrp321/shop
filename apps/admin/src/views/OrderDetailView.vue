@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nameOrRemoved, REMOVED_NAME, valueOrDash } from "@/lib/personalData";
 import { utf16MaxLength } from "@/lib/textLimit";
 import { Copy } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
@@ -15,16 +16,48 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { focusAfterAction } from "@/lib/focus";
-import { canViewCustomers } from "@/customers/permissions";
+import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
 import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";
+import { useOrderPayments } from "@/orders/useOrderPayments";
+import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
 const auth = useAuthStore();
-const { order, loading, error, forbidden, notFound, notFoundMessage, saving, actions, canCompleteRefund, canChangeTrackingNumber, retry, changeStatus, completeRefund, changeTrackingNumber } = useOrderDetail(() => String(route.params.orderId));
+const {
+  order,
+  loading,
+  error,
+  forbidden,
+  notFound,
+  notFoundMessage,
+  saving,
+  actions,
+  canCompleteRefund,
+  canChangeTrackingNumber,
+  canRestockReturn,
+  retry,
+  changeStatus,
+  completeRefund,
+  changeTrackingNumber,
+  restockReturn,
+} = useOrderDetail(() => String(route.params.orderId));
+const {
+  payments,
+  loading: paymentsLoading,
+  error: paymentsError,
+  forbidden: paymentsForbidden,
+  mayHaveBeenPaid,
+  retry: retryPayments,
+} = useOrderPayments(
+  () => String(route.params.orderId),
+  () => order.value?.version ?? null,
+);
+// The refunds of payments are completed on their own screen, which only the staff who complete them open.
+const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
 const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
 
@@ -97,10 +130,12 @@ function selectPaymentId(): void {
 
 // ---- The window of a change -------------------------------------------------------------------------------------
 
-// A change of the status or the completion of the refund, with a one-line note.
-type Pending = { kind: "status"; transition: OrderTransition } | { kind: "refund" };
+// A change of the status, the completion of the refund or the restock of a return, with a one-line note.
+type Pending = { kind: "status"; transition: OrderTransition } | { kind: "refund" } | { kind: "restock" };
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none";
 const REFUND_LABEL = "Oznacz zwrot jako wykonany";
+const RESTOCK_LABEL = "Przyjmij towar na stan";
+const CANCEL_PAYMENT_WARNING = "Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.";
 
 const dialogOpen = ref(false);
 // What the window is about; it stays after the window closes, so that the title does not go empty while it fades.
@@ -110,6 +145,9 @@ const noteError = ref<string | null>(null);
 // The tracking number of a shipment, the one field the window of „Oznacz jako wysłane” has besides the note.
 const trackingNumber = ref("");
 const trackingNumberError = ref<string | null>(null);
+// The pieces fit for sale of each line of a returned order, in the order of the lines, as the staff member typed them.
+const restockQuantities = ref<(string | number)[]>([]);
+const restockErrors = ref<(string | null)[]>([]);
 const dialogMessage = ref<string | null>(null);
 // After a conflict the order is reloaded and the page, not the dialog, says what happened.
 const conflict = ref<string | null>(null);
@@ -141,6 +179,9 @@ const dialogTitle = computed<TitleParts>(() => {
   if (current.kind === "refund") {
     return { before: "Oznaczyć zwrot pieniędzy za ", after: " jako wykonany?" };
   }
+  if (current.kind === "restock") {
+    return { before: "Przyjąć towar zamówienia ", after: " na stan?" };
+  }
   switch (current.transition) {
     case "cancel":
       return { before: "Anulować zamówienie ", after: "?" };
@@ -154,10 +195,25 @@ const dialogTitle = computed<TitleParts>(() => {
       return { before: `${transitionLabel(current.transition)}: `, after: "?" };
   }
 });
-const submitLabel = computed(() => (pending.value?.kind === "status" ? transitionLabel(pending.value.transition) : REFUND_LABEL));
+const submitLabel = computed(() => {
+  switch (pending.value?.kind) {
+    case "status":
+      return transitionLabel(pending.value.transition);
+    case "restock":
+      return "Przyjmij na stan";
+    default:
+      return REFUND_LABEL;
+  }
+});
 const destructive = computed(() => pending.value?.kind === "status" && (pending.value.transition === "cancel" || pending.value.transition === "return"));
 const required = computed(() => pending.value?.kind === "status" && noteRequired(pending.value.transition));
 const shipping = computed(() => pending.value?.kind === "status" && pending.value.transition === "ship");
+const restocking = computed(() => pending.value?.kind === "restock");
+// A staff cancel of a new order does not wait for a late payment as the expiry does: a payment in progress or paid, or
+// payments not known, is a refund to make afterwards, which the staff member sees before deciding.
+const cancelPaymentWarning = computed(
+  () => pending.value?.kind === "status" && pending.value.transition === "cancel" && order.value?.status === "new" && mayHaveBeenPaid.value,
+);
 // The limit of the API; the hint and both fields take it from here.
 const TRACKING_MAX_LENGTH = 40;
 const TRACKING_HINT = `Litery, cyfry i myślniki, do ${TRACKING_MAX_LENGTH} znaków`;
@@ -204,14 +260,26 @@ function open(next: Pending, trigger: EventTarget | null): void {
   noteError.value = null;
   trackingNumber.value = "";
   trackingNumberError.value = null;
+  const lines = order.value?.lines ?? [];
+  // 0 for every line, so that the staff member types what they checked.
+  restockQuantities.value = lines.map(() => "0");
+  restockErrors.value = lines.map(() => null);
   dialogMessage.value = null;
   dialogOpen.value = true;
 }
 
-// The window opens on its field, however it was opened.
+function restockField(index: number): HTMLElement | null {
+  return document.getElementById(`restock-quantity-${index}`);
+}
+
+// The window opens on its first field, however it was opened: the pieces of the first line for a restock, else the note.
 function focusNote(event: Event): void {
   event.preventDefault();
-  elementOf(noteInput.value)?.focus();
+  if (restocking.value && restockQuantities.value.length > 0) {
+    restockField(0)?.focus();
+  } else {
+    elementOf(noteInput.value)?.focus();
+  }
 }
 
 // The focus never falls to the body: after a change to the heading of the card that took the button's place, after the
@@ -241,7 +309,10 @@ function focusDoneTarget(): void {
 
 async function focusProblem(): Promise<void> {
   await nextTick();
-  if (noteError.value !== null) {
+  const firstQuantity = restockErrors.value.findIndex((message) => message !== null);
+  if (firstQuantity >= 0) {
+    restockField(firstQuantity)?.focus();
+  } else if (noteError.value !== null) {
     elementOf(noteInput.value)?.focus();
   } else if (trackingNumberError.value !== null) {
     elementOf(trackingNumberInput.value)?.focus();
@@ -257,15 +328,60 @@ async function submit(): Promise<void> {
   }
   noteError.value = null;
   trackingNumberError.value = null;
+  restockErrors.value = restockErrors.value.map(() => null);
   dialogMessage.value = null;
+  const lines = current.kind === "restock" ? restockLines() : [];
+  if (lines === null) {
+    void focusProblem();
+    return;
+  }
   const sentFrom = session;
   statusSending.value = true;
-  const result = current.kind === "status" ? await changeStatus(current.transition, note.value, trackingNumber.value) : await completeRefund(note.value);
+  const result = await send(current, lines);
   if (sentFrom !== session) {
     return;
   }
   statusSending.value = false;
   applyResult(result, current);
+}
+
+function send(current: Pending, lines: { variantId: string; quantity: number }[]): Promise<OrderChange> {
+  switch (current.kind) {
+    case "status":
+      return changeStatus(current.transition, note.value, trackingNumber.value);
+    case "restock":
+      return restockReturn(lines, note.value);
+    default:
+      return completeRefund(note.value);
+  }
+}
+
+// The pieces of each line as whole numbers from 0 to the quantity of the line, or null with the errors at the fields.
+// Only the form of the number is checked here; whether the order may take the restock is the API's.
+function restockLines(): { variantId: string; quantity: number }[] | null {
+  const lines = order.value?.lines ?? [];
+  let valid = true;
+  const sent = lines.map((line, index) => {
+    const typed = String(restockQuantities.value[index] ?? "").trim();
+    const quantity = /^\d+$/.test(typed) ? Number(typed) : Number.NaN;
+    if (!(quantity <= line.quantity)) {
+      restockErrors.value[index] = `Wpisz liczbę sztuk od 0 do ${line.quantity}.`;
+      valid = false;
+    }
+    return { variantId: line.variantId, quantity };
+  });
+  return valid ? sent : null;
+}
+
+function successMessage(sent: Pending): string {
+  switch (sent.kind) {
+    case "refund":
+      return "Zwrot oznaczony jako wykonany.";
+    case "restock":
+      return "Towar przyjęty na stan.";
+    default:
+      return `Status zamówienia zmieniony: ${statusName(order.value?.status)}.`;
+  }
 }
 
 function applyResult(result: OrderChange, sent: Pending): void {
@@ -274,7 +390,7 @@ function applyResult(result: OrderChange, sent: Pending): void {
       conflict.value = null;
       afterClose = "done";
       // The order is the one the API answered with, so the name of the status is the API's (an unknown one as it came).
-      toast.success(sent.kind === "refund" ? "Zwrot oznaczony jako wykonany." : `Status zamówienia zmieniony: ${statusName(order.value?.status)}.`);
+      toast.success(successMessage(sent));
       closeDialog();
       break;
     case "conflict":
@@ -495,7 +611,7 @@ function statusName(status: string | undefined): string {
         class="flex min-w-0 flex-col gap-6 xl:col-start-2 xl:row-start-1"
       >
         <FormSection
-          v-if="actions.length > 0 || canCompleteRefund || canChangeTrackingNumber"
+          v-if="actions.length > 0 || canCompleteRefund || canChangeTrackingNumber || canRestockReturn"
           ref="actionsCard"
           title="Akcje"
           data-testid="actions"
@@ -529,6 +645,15 @@ function statusName(status: string | undefined): string {
             >
               {{ trackingActionLabel }}
             </Button>
+            <Button
+              v-if="canRestockReturn"
+              type="button"
+              variant="interface"
+              data-testid="restock-return"
+              @click="open({ kind: 'restock' }, $event.currentTarget)"
+            >
+              {{ RESTOCK_LABEL }}
+            </Button>
           </div>
         </FormSection>
 
@@ -541,22 +666,26 @@ function statusName(status: string | undefined): string {
               Imię i nazwisko
             </dt>
             <dd class="min-w-0 break-words">
-              {{ order.fullName }}
+              {{ nameOrRemoved(order.fullName) }}
             </dd>
             <dt class="text-muted-foreground">
               E-mail
             </dt>
             <dd class="min-w-0">
               <a
+                v-if="order.email"
                 :href="`mailto:${order.email}`"
                 class="rounded-sm break-all text-interface underline underline-offset-4"
               >{{ order.email }}</a>
+              <template v-else>
+                {{ valueOrDash(order.email) }}
+              </template>
             </dd>
             <dt class="text-muted-foreground">
               Telefon
             </dt>
             <dd class="min-w-0 break-words">
-              {{ order.phone }}
+              {{ valueOrDash(order.phone) }}
             </dd>
           </dl>
           <div class="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -569,6 +698,7 @@ function statusName(status: string | undefined): string {
               Karta klienta
             </RouterLink>
             <RouterLink
+              v-if="order.email"
               data-testid="other-orders"
               class="w-fit rounded-sm text-sm text-interface underline underline-offset-4"
               :to="{ name: 'orders', query: { q: order.email } }"
@@ -583,8 +713,13 @@ function statusName(status: string | undefined): string {
             data-testid="address"
             class="text-sm not-italic"
           >
-            {{ order.shippingAddress.street }}<br>
-            {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
+            <template v-if="order.shippingAddress.street">
+              {{ order.shippingAddress.street }}<br>
+              {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
+            </template>
+            <template v-else>
+              {{ REMOVED_NAME }}<br>
+            </template>
             {{ order.shippingAddress.country }}
           </address>
         </FormSection>
@@ -783,6 +918,13 @@ function statusName(status: string | undefined): string {
                       Promocja „{{ line.promotion.name }}”: −{{ line.promotion.percentOff }}% od ceny katalogowej
                       {{ formatMoney(line.promotion.regularUnitGross, order.totals.currency) }}
                     </div>
+                    <div
+                      v-if="line.restockedQuantity !== null"
+                      data-testid="line-restocked"
+                      class="text-xs text-muted-foreground"
+                    >
+                      Przyjęto na stan: {{ line.restockedQuantity }} z {{ line.quantity }}
+                    </div>
                     <div class="mt-1 flex flex-col text-xs text-muted-foreground sm:hidden">
                       <span data-testid="line-meta-unit">Cena brutto: {{ formatMoney(line.unitGross, order.totals.currency) }}</span>
                       <template v-if="order.discount">
@@ -862,7 +1004,11 @@ function statusName(status: string | undefined): string {
           ref="historyCard"
           title="Historia"
         >
-          <OrderTimeline :history="order.history" />
+          <OrderTimeline
+            :history="order.history"
+            :restock="order.restock"
+            :lines="order.lines"
+          />
         </FormSection>
 
         <FormSection
@@ -937,6 +1083,135 @@ function statusName(status: string | undefined): string {
             </template>
           </dl>
         </FormSection>
+
+        <FormSection
+          title="Płatności"
+          data-testid="payments"
+        >
+          <Skeleton
+            v-if="payments === null && paymentsLoading"
+            data-testid="payments-loading"
+            class="h-16 w-full"
+          />
+          <Alert
+            v-else-if="paymentsError"
+            data-testid="payments-error"
+            variant="destructive"
+            :class="ERROR_ALERT"
+          >
+            <AlertDescription class="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span>{{ paymentsError }}</span>
+              <Button
+                v-if="!paymentsForbidden"
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="payments-retry"
+                @click="retryPayments()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </AlertDescription>
+          </Alert>
+          <p
+            v-else-if="payments !== null && payments.length === 0"
+            data-testid="payments-empty"
+            class="text-sm text-muted-foreground"
+          >
+            Zamówienie nie ma płatności.
+          </p>
+          <ul
+            v-else-if="payments !== null"
+            class="flex flex-col divide-y divide-separator"
+          >
+            <li
+              v-for="item in payments"
+              :key="item.paymentId"
+              data-testid="payment-row"
+              class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0"
+            >
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span
+                  data-testid="payment-provider"
+                  class="font-semibold"
+                >{{ providerLabel(item.provider) }}</span>
+                <Badge
+                  data-testid="payment-status"
+                  :variant="paymentStatusLabel(item.status).variant"
+                >
+                  {{ paymentStatusLabel(item.status).label }}
+                </Badge>
+                <span
+                  data-testid="payment-amount"
+                  class="ml-auto font-semibold tabular-nums"
+                >{{ formatMoney(item.amount, item.currency) }}</span>
+              </div>
+              <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                <dt class="text-muted-foreground">
+                  Rozpoczęta
+                </dt>
+                <dd
+                  data-testid="payment-created"
+                  class="min-w-0"
+                >
+                  {{ formatDateTime(item.createdAt) }}
+                </dd>
+                <template v-if="item.executedAt">
+                  <dt class="text-muted-foreground">
+                    Zapłacona
+                  </dt>
+                  <dd
+                    data-testid="payment-executed"
+                    class="min-w-0"
+                  >
+                    {{ formatDateTime(item.executedAt) }}
+                  </dd>
+                </template>
+                <dt class="text-muted-foreground">
+                  Identyfikator
+                </dt>
+                <dd
+                  data-testid="payment-row-id"
+                  class="min-w-0 font-mono text-xs break-all"
+                >
+                  {{ item.paymentId }}
+                </dd>
+              </dl>
+              <div
+                v-if="item.refund"
+                data-testid="payment-refund"
+                class="flex flex-col gap-1 text-sm"
+              >
+                <span
+                  data-testid="payment-refund-state"
+                  class="font-semibold"
+                >{{ item.refund.completion ? "Zwrócona" : "Do zwrotu" }}: {{ refundReasonLabel(item.refund.reason) }}</span>
+                <template v-if="item.refund.completion">
+                  <span
+                    data-testid="payment-refund-completed"
+                    class="break-words"
+                  >{{ formatDateTime(item.refund.completion.completedAt) }}, {{ item.refund.completion.staffUsername }}</span>
+                  <span
+                    v-if="item.refund.completion.note"
+                    data-testid="payment-refund-note"
+                    class="break-words"
+                  >{{ item.refund.completion.note }}</span>
+                </template>
+                <template v-else>
+                  <span data-testid="payment-refund-since">Od {{ formatDateTime(item.refund.requiredAt) }}</span>
+                  <RouterLink
+                    v-if="showPaymentRefundsLink"
+                    data-testid="payment-refund-link"
+                    class="w-fit rounded-sm text-interface underline underline-offset-4"
+                    :to="{ name: 'payment-refunds' }"
+                  >
+                    Przejdź do zwrotów płatności
+                  </RouterLink>
+                </template>
+              </div>
+            </li>
+          </ul>
+        </FormSection>
       </div>
     </div>
 
@@ -965,6 +1240,65 @@ function statusName(status: string | undefined): string {
         >
           <AlertDescription>{{ dialogMessage }}</AlertDescription>
         </Alert>
+        <Alert
+          v-if="cancelPaymentWarning"
+          data-testid="cancel-payment-warning"
+          variant="warning"
+        >
+          <AlertDescription>{{ CANCEL_PAYMENT_WARNING }}</AlertDescription>
+        </Alert>
+        <fieldset
+          v-if="restocking"
+          class="flex min-w-0 flex-col gap-3"
+        >
+          <legend class="mb-1 text-sm">
+            Wpisz, ile sztuk każdej pozycji nadaje się do sprzedaży: te sztuki wrócą na stan.
+          </legend>
+          <div
+            v-for="(line, index) in order?.lines ?? []"
+            :key="line.variantId"
+            class="flex flex-col gap-1.5"
+          >
+            <Label
+              :for="`restock-quantity-${index}`"
+              data-testid="restock-label"
+              class="break-words"
+            >
+              {{ line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName }}
+            </Label>
+            <Input
+              :id="`restock-quantity-${index}`"
+              v-model="restockQuantities[index]"
+              data-testid="restock-quantity"
+              type="number"
+              inputmode="numeric"
+              min="0"
+              :max="line.quantity"
+              step="1"
+              class="w-28"
+              :readonly="statusSending"
+              autocomplete="off"
+              :aria-invalid="restockErrors[index] ? 'true' : undefined"
+              :aria-describedby="restockErrors[index] ? `restock-quantity-${index}-hint restock-quantity-${index}-error` : `restock-quantity-${index}-hint`"
+              @keydown.enter.prevent="submit()"
+            />
+            <p
+              :id="`restock-quantity-${index}-hint`"
+              data-testid="restock-hint"
+              class="text-sm text-muted-foreground"
+            >
+              z {{ line.quantity }} szt.
+            </p>
+            <p
+              v-if="restockErrors[index]"
+              :id="`restock-quantity-${index}-error`"
+              data-form-error
+              class="text-sm text-status-danger"
+            >
+              {{ restockErrors[index] }}
+            </p>
+          </div>
+        </fieldset>
         <div class="flex flex-col gap-1.5">
           <Label for="change-note">
             {{ required ? "Notatka (wymagana)" : "Notatka (opcjonalnie)" }}

@@ -18,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * A guest reaches the payment of an order by the access token given when the order was placed (header
  * `Order-Access-Token`), without a token of a session. Without the header, with another token or for an order of a
- * customer the order is not found. Every response is `private, no-store` (PaymentResponseCacheSubscriber).
+ * customer the order is not found. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final readonly class GuestPaymentController
 {

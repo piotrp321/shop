@@ -5,7 +5,7 @@ import { toast } from "vue-sonner";
 import CategoryFormDialog from "@/categories/CategoryFormDialog.vue";
 import CategoryMoveDialog from "@/categories/CategoryMoveDialog.vue";
 import CategoryTree from "@/categories/CategoryTree.vue";
-import { canManageCategories } from "@/categories/permissions";
+import { canManageCategories } from "@/auth/permissions";
 import { type CategoryRow, comboboxNodes, findRow, type MoveCommand, moveCommand, moveToCommand, placeOf, subtreeIds } from "@/categories/tree";
 import { type CategoryInput, type CategoryOutcome, useCategoryScreen } from "@/categories/useCategoryScreen";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";

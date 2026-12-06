@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { problemDetail, problemType, violationsOf } from "@/api/problem";
+import { problemDetail, problemType, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { OTHER_VERSION_MESSAGE, type ReadResult, type WriteOutcome } from "@/composables/formRequests";
 import { useFormSafety } from "@/composables/useFormSafety";
@@ -208,13 +208,14 @@ export const CREATED_MESSAGE = "Produkt zapisany. Ustaw cenę, inaczej produkt b
  * Every action is off while a request or an image upload runs, and publishing or withdrawing is off while there are
  * unsaved changes (the API acts on the saved product). Without the permission to manage products the form is read-only.
  *
- * The draft is only changed by the staff member (docs/features/admin-ux-fixes/spec.md, „Etap 2”). A save, a publication and a
- * withdrawal are run by `safety` (`useFormSafety`): from the request to its answer, and while a read replaces the form
- * („Odśwież”, „Odrzuć moje zmiany i pokaż stan z serwera”), the fields and the editors are locked (`locked`; the editors below
- * change nothing) and the actions are off. A 409 of the version shows its message, keeps the draft, the base and the
- * version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and reads nothing by itself. No answer in
- * 10 s, an error before the answer and a 5xx are an unknown result (`safety.unknown`), never a message that the request
- * failed. The answer of a request for a product the form no longer shows is ignored.
+ * The draft is only changed by the staff member (docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”). A
+ * save, a publication and a withdrawal are run by `safety` (`useFormSafety`): from the request to its answer, and while
+ * a read replaces the form („Odśwież”, „Odrzuć moje zmiany i pokaż stan z serwera”), the fields and the editors are
+ * locked (`locked`; the editors below change nothing) and the actions are off. A 409 of the version shows its message,
+ * keeps the draft, the base and the version, offers „Odrzuć moje zmiany i pokaż stan z serwera” (`safety.restore`) and
+ * reads nothing by itself. No answer in 10 s, an error before the answer and a 5xx are an unknown result
+ * (`safety.unknown`), never a message that the request failed. The answer of a request for a product the form no longer
+ * shows is ignored.
  */
 export function useProductForm(options: ProductFormOptions) {
   const form = ref<ProductFormData>(emptyForm());
@@ -432,20 +433,13 @@ export function useProductForm(options: ProductFormOptions) {
   }
 
   function validationFailure(body: unknown, status: number): void {
-    const violations = violationsOf(body);
-    const unplaced: string[] = [];
-    for (const { propertyPath, title } of violations) {
-      if (FIELD_ROOTS.has(propertyPath.split(/[.[]/)[0] ?? "")) {
-        // A taken SKU may be the one a creation made whose answer never came (`withDuplicateNote`, like a taken slug).
-        addFieldError(propertyPath, /^variants\[\d+\]\.sku$/.test(propertyPath) && title === SKU_TAKEN_MESSAGE ? safety.withDuplicateNote(title) : title);
-      } else {
-        unplaced.push(title);
-      }
+    const { fields, message } = splitViolations(body, (path) => FIELD_ROOTS.has(path.split(/[.[]/)[0] ?? ""), `API odrzuciło dane (HTTP ${status}).`);
+    for (const { propertyPath, title } of fields) {
+      // A taken SKU may be the one a creation made whose answer never came (`withDuplicateNote`, like a taken slug).
+      addFieldError(propertyPath, /^variants\[\d+\]\.sku$/.test(propertyPath) && title === SKU_TAKEN_MESSAGE ? safety.withDuplicateNote(title) : title);
     }
-    if (violations.length === 0) {
-      error.value = problemDetail(body) ?? `API odrzuciło dane (HTTP ${status}).`;
-    } else if (unplaced.length > 0) {
-      error.value = unplaced.join(" ");
+    if (message !== null) {
+      error.value = message;
     }
   }
 

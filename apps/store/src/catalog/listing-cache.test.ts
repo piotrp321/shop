@@ -54,6 +54,7 @@ describe("the path of a listing in the HTML cache", () => {
       pathOf("/", "dostepne=1"),
       pathOf("/", "cena-od=100"),
       pathOf("/", "cena-do=100"),
+      pathOf("/", "sort=najnowsze"),
       pathOf("/szukaj", "q=buty&kategoria=bieganie%2Fbuty"),
       pathOf("/szukaj", "q=buty"),
       pathOf("/szukaj", "q=Buty"),
