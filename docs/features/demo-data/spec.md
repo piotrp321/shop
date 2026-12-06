@@ -156,9 +156,8 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 Decyzja właściciela z 2026-12-06: dane wygenerowane odróżnia od danych rzeczywistych odwiedzających wyłącznie jawna
 flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) obejmuje tylko dane z `demo = false`.
 
-- Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`. W PostgreSQL dodanie kolumny ze
-  stałą wartością domyślną nie przepisuje tabeli.
-- Wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
+- Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`.
+- Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
   kasa gościa i klienta, seed `bin/seed-demo` i testy obciążeniowe przez kasę, zapisuje `false`.
 - Żadne API HTTP, ani publiczne, ani panelu, nie ustawia ani nie zmienia flagi. Nie ma jej w żadnym schemacie żądania
   w `openapi.json` ani `openapi-admin.json`, `Order::place` zawsze daje `false`, a pole `demo` wysłane w żądaniu nie
@@ -166,21 +165,8 @@ flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (#119) ob
   w treści żądania. Odpowiedzi API flagi nie pokazują.
 - Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
   z których powstały. Własnej flagi nie mają.
-- Istniejące dane wygenerowane przed wprowadzeniem flagi oznacza jednorazowy krok `app:backfill` po migracji, partiami,
-  bez blokady zapisów (skill `persistence`). Decyzja właściciela z 2026-12-06: krok używa zweryfikowanego zakresu
-  numerów generatora, tej samej definicji co `demo-data:verify` (`OrdersVerifier`). Zamówienie generatora ma indeks
-  numeru (numer minus 100001) od 0 do liczby zamówień profilu załadowanego w tym środowisku (`demoData.profile`
-  w klastrze). Zamówienie odwiedzającego nigdy nie ma numeru z tego zakresu, bo generator przesuwa sekwencję za zakres
-  (krok 7).
-  - Krok oznacza zakres tylko wtedy, gdy generator ma zapisaną udaną weryfikację (`demo_data_verification`), a liczba
-    zamówień w zakresie równa się liczbie zamówień profilu. W środowisku bez wygenerowanych danych (brak zapisu
-    weryfikacji) kończy się bez oznaczania. Przy zapisie weryfikacji i niepełnym zakresie kończy się błędem, nic nie
-    oznacza i nie jest zapisany jako ukończony.
-  - Zakres numerów służy wyłącznie temu jednorazowemu krokowi. Po nim jedynym kryterium, także w retencji i każdym
-    kolejnym kodzie, jest flaga.
-- Retencja (#119) działa dopiero po ukończeniu backfillu. Zadanie retencji sprawdza, czy krok flagi jest zapisany jako
-  ukończony w `app_backfill` (istniejący dziennik kroków `app:backfill`). Bez tego zapisu niczego nie anonimizuje
-  i kończy się z komunikatem w logu. Nie powstaje żaden dodatkowy mechanizm, a dane nie są generowane ponownie.
+- Jedna migracja dodaje kolumnę i ustawia `demo = true` na wszystkich zamówieniach istniejących w chwili migracji
+  (decyzja właściciela z 2026-12-06). Od tej chwili jedynym kryterium jest flaga.
 
 ### Profile
 
