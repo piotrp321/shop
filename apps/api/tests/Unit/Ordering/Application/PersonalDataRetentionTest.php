@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Ordering\Application;
 
-use App\Ordering\Application\Port\OrderPersonalData;
 use App\Ordering\Application\PersonalDataRetention;
+use App\Ordering\Application\Port\OrderPersonalData;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use PHPUnit\Framework\TestCase;
 
