@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Bin;
 
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -151,7 +152,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAFailingStepStopsABackgroundStepThatIsStillRunning(): void
     {
-        $started = microtime(true);
+        $started = Monotonic::seconds();
 
         [$code, $stderr] = $this->runScript(
             ['--processes=1'],
@@ -162,7 +163,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(8, $code);
         self::assertStringContainsString('boom in demo-data:orders', $stderr);
-        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the upload.');
+        self::assertLessThan(20.0, Monotonic::seconds() - $started, 'The script waited for the upload.');
         $hung = file_exists($this->dir.'/bin/hung.log') ? array_filter(explode("\n", trim((string) file_get_contents($this->dir.'/bin/hung.log')))) : [];
         self::assertCount(1, $hung, 'The upload had started.');
         foreach ($hung as $pid) {
@@ -276,7 +277,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAFailingPartStopsTheOtherPartsAndTheFollowingSteps(): void
     {
-        $started = microtime(true);
+        $started = Monotonic::seconds();
 
         [$code, $stderr] = $this->runScript(
             ['--processes=3'],
@@ -287,7 +288,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(7, $code);
         self::assertStringContainsString('boom in demo-data:products', $stderr);
-        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the other parts.');
+        self::assertLessThan(20.0, Monotonic::seconds() - $started, 'The script waited for the other parts.');
         $names = $this->names();
         self::assertNotContains('demo-data:orders', $names);
         self::assertNotContains('catalog:reindex', $names);
@@ -301,7 +302,7 @@ final class GenerateDemoScriptTest extends TestCase
 
     public function testAFailingOrderPartStopsTheOtherPartsAndTheFollowingSteps(): void
     {
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $orders = 'demo-data:orders --demo-profile=small --anchor=2026-11-17T00:00:00Z --worker=';
 
         [$code, $stderr] = $this->runScript(
@@ -312,7 +313,7 @@ final class GenerateDemoScriptTest extends TestCase
 
         self::assertSame(9, $code);
         self::assertStringContainsString('boom in demo-data:orders', $stderr);
-        self::assertLessThan(20.0, microtime(true) - $started, 'The script waited for the other parts.');
+        self::assertLessThan(20.0, Monotonic::seconds() - $started, 'The script waited for the other parts.');
         $names = $this->names();
         self::assertContains('demo-data:promotions', $names, 'The steps before the orders ran.');
         self::assertNotContains('demo-data:stock', $names);

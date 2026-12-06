@@ -8,6 +8,7 @@ use App\Catalog\Application\Search\SearchIndexError;
 use App\Catalog\Application\Search\SearchUnavailable;
 use App\Catalog\Infrastructure\Search\ElasticsearchClientFactory;
 use App\Catalog\Infrastructure\Search\ElasticsearchErrorClassifier;
+use App\Tests\Support\Monotonic;
 use Elastic\Elasticsearch\Client;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -26,14 +27,14 @@ final class ElasticsearchClientTest extends TestCase
         // TEST-NET-1 (RFC 5737): never routed, so the connection attempt hangs until the connect timeout.
         $client = new ElasticsearchClientFactory('http://192.0.2.1:9200', 1.0)->create(2.0);
 
-        $start = microtime(true);
+        $start = Monotonic::seconds();
         try {
             ElasticsearchErrorClassifier::request('ping', static fn () => $client->info());
             self::fail('No exception for an unreachable host.');
         } catch (SearchUnavailable) {
         }
 
-        self::assertLessThan(2.0, microtime(true) - $start);
+        self::assertLessThan(2.0, Monotonic::seconds() - $start);
     }
 
     public function testUnreachableHostMessageNamesTheNetworkCause(): void

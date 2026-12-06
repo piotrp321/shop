@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Ordering\Mail;
 
 use App\Ordering\Application\Port\OrderStatusMailer;
 use App\Ordering\Application\View\OrderView;
+use App\Tests\Support\Monotonic;
 
 /**
  * After the email went out, and before the handler marks it sent, waits until $until says so (polled every 10 ms),
@@ -52,8 +53,8 @@ final readonly class WaitingOrderStatusMailer implements OrderStatusMailer
 
     private function wait(): void
     {
-        $deadline = microtime(true) + $this->timeoutSeconds;
-        while (!($this->until)() && microtime(true) < $deadline) {
+        $deadline = Monotonic::seconds() + $this->timeoutSeconds;
+        while (!($this->until)() && Monotonic::seconds() < $deadline) {
             usleep(10_000);
         }
     }

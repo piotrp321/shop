@@ -16,6 +16,7 @@ use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -149,9 +150,9 @@ final class DiscountCodePlacementConcurrencyTest extends KernelTestCase
             $placement->beginTransaction();
             $placement->executeStatement('INSERT INTO pricing_discount_code_usage (id, code_id, order_id, used_at) VALUES (?, ?, ?, now())', [Uuid::v7()->toRfc4122(), $codeId, Uuid::v7()->toRfc4122()]);
 
-            $started = microtime(true);
+            $started = Monotonic::seconds();
             $outcomes = ConcurrentCommands::run($this->control, [$this->disable($codeId)]);
-            $elapsed = microtime(true) - $started;
+            $elapsed = Monotonic::seconds() - $started;
             $placement->rollBack();
             $placement->close();
 

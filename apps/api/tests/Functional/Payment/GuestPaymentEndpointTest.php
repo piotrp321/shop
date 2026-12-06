@@ -8,6 +8,7 @@ use App\Payment\Domain\OrderId;
 use App\Payment\Infrastructure\Persistence\Doctrine\PostgresPaymentStartLock;
 use App\Tests\Integration\Pricing\Promotion\TestDatabase;
 use App\Tests\Support\InputConformance\InputValues;
+use App\Tests\Support\Monotonic;
 use App\Tests\Support\Security\TestTokenFactory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -248,9 +249,9 @@ final class GuestPaymentEndpointTest extends WebTestCase
         try {
             self::assertTrue(new PostgresPaymentStartLock($concurrent)->tryAcquire(OrderId::fromString($order['orderId'])));
 
-            $started = microtime(true);
+            $started = Monotonic::seconds();
             $problem = $this->startPayment(self::startPath($order), ['provider' => 'demo-card'], accessToken: $order['accessToken']);
-            self::assertLessThan(2.0, microtime(true) - $started, 'refused without waiting');
+            self::assertLessThan(2.0, Monotonic::seconds() - $started, 'refused without waiting');
             $this->assertPaymentConflict('payment-in-progress', 'Płatność za to zamówienie jest w toku. Spróbuj za chwilę.', $problem);
             self::assertSame(0, $this->payments());
         } finally {

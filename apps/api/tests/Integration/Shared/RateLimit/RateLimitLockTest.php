@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared\RateLimit;
 
 use App\Tests\Integration\Ordering\Concurrency\ParallelProcesses;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -131,7 +132,7 @@ final class RateLimitLockTest extends WebTestCase
         // The holder takes the lock as a limiter does and never releases it (its process was killed).
         $abandoned = $locks->createLock($resource);
         $abandoned->acquire(true);
-        $takenAt = microtime(true);
+        $takenAt = Monotonic::seconds();
         $ttl = self::redis()->pTtl($resource);
         self::assertIsInt($ttl);
         self::assertGreaterThan(0, $ttl);
@@ -139,7 +140,7 @@ final class RateLimitLockTest extends WebTestCase
 
         self::assertSame(429, self::placeFrom($client, $address), 'the abandoned lock still blocks the key');
 
-        usleep(max(0, (int) (($takenAt + self::LOCK_TTL + 0.1 - microtime(true)) * 1e6)));
+        usleep(max(0, (int) (($takenAt + self::LOCK_TTL + 0.1 - Monotonic::seconds()) * 1e6)));
         self::assertSame(422, self::placeFrom($client, $address), 'after 5 s the key is free');
     }
 
