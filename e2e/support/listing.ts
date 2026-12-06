@@ -11,10 +11,10 @@ export async function shownCount(page: Page): Promise<number> {
   return Number.parseInt(text, 10);
 }
 
-/** A checkbox of the filter panel by the value, whatever the count after it: „czarne (4)”. */
+/** A checkbox of the filter panel by the value, whatever the count after it: „czarny (4)”. */
 export const filterBox = (page: Page, value: string): Locator => page.getByRole("checkbox", { name: new RegExp(`^${value} \\(\\d+\\)$`) });
 
-/** The count after the label of a checkbox of the panel („czarne (4)” gives 4). */
+/** The count after the label of a checkbox of the panel („czarny (4)” gives 4). */
 export async function countOf(box: Locator): Promise<number> {
   const label = await box.evaluate((input: HTMLInputElement) => input.labels?.[0]?.textContent ?? "");
   const match = /\((\d+)\)$/.exec(label.trim());

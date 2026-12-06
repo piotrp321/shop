@@ -47,33 +47,33 @@ test("from the menu to a category: subcategories, a colour and then a size narro
   expect(await shownCount(page)).toBe(12);
 
   // The number next to a value is the number of products after adding it.
-  const colour = filterBox(page, "niebieskie");
+  const colour = filterBox(page, "niebieski");
   const afterColour = await countOf(colour);
   await colour.click();
-  await expect(page).toHaveURL(/\?o=Kolor%3Aniebieskie$/);
-  await expect(filterBox(page, "niebieskie")).toBeChecked();
-  await expect(activeFilters(page)).toContainText("Kolor: niebieskie");
+  await expect(page).toHaveURL(/\?o=Kolor%3Aniebieski$/);
+  await expect(filterBox(page, "niebieski")).toBeChecked();
+  await expect(activeFilters(page)).toContainText("Kolor: niebieski");
   await expect.poll(() => shownCount(page)).toBe(afterColour);
 
   const size = filterBox(page, "42");
   const afterSize = await countOf(size);
   await size.click();
-  await expect(page).toHaveURL(/\?o=Kolor%3Aniebieskie&o=Rozmiar%3A42$/);
+  await expect(page).toHaveURL(/\?o=Kolor%3Aniebieski&o=Rozmiar%3A42$/);
   await expect.poll(() => shownCount(page)).toBe(afterSize);
-  expect(afterSize).toBe(await apiTotal(request, "bieganie/buty", "option=Kolor:niebieskie&option=Rozmiar:42"));
+  expect(afterSize).toBe(await apiTotal(request, "bieganie/buty", "option=Kolor:niebieski&option=Rozmiar:42"));
   await expect(activeFilters(page).getByRole("listitem")).toHaveCount(2);
 
   // A subcategory link (only the ones with matching products are left) keeps the filters.
   await categories.getByRole("link").first().click();
-  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/(szosowe|trailowe)\?o=Kolor%3Aniebieskie&o=Rozmiar%3A42$/);
+  await expect(page).toHaveURL(/\/c\/bieganie\/buty\/(szosowe|trailowe)\?o=Kolor%3Aniebieski&o=Rozmiar%3A42$/);
   expect(await shownCount(page)).toBe(afterSize);
 });
 
 test("every change of a filter or of the sort leaves the page behind", async ({ page }) => {
   await page.goto("/c/bieganie?page=2");
   await expect(page.getByText(/^Strona 2 z \d+$/)).toBeVisible();
-  await filterBox(page, "czarne").click();
-  await expect(page).toHaveURL(/\/c\/bieganie\?o=Kolor%3Aczarne$/);
+  await filterBox(page, "czarny").click();
+  await expect(page).toHaveURL(/\/c\/bieganie\?o=Kolor%3Aczarny$/);
 
   await page.goto("/c/bieganie?page=2");
   await sortList(page).selectOption("cena-malejaco");
@@ -114,18 +114,18 @@ test("the price applies on Enter and when the field loses focus, in whole zloty,
 });
 
 test("a price that is not whole zloty is an invalid filter that search engines do not index", async ({ page, request }) => {
-  await page.goto(`${SHOES}?sort=cena-rosnaco&o=Kolor%3Aczarne`);
+  await page.goto(`${SHOES}?sort=cena-rosnaco&o=Kolor%3Aczarny`);
   await priceFrom(page).fill("12,5");
   await priceFrom(page).press("Enter");
   await expect(page.getByRole("heading", { level: 1, name: "Nieprawidłowy filtr" })).toBeVisible();
   // The way back drops only the malformed price: the colour and the sort stay.
   await page.getByRole("link", { name: "Pokaż wyniki bez błędnej ceny" }).click();
-  await expect(page).toHaveURL(new RegExp(`${SHOES}\\?sort=cena-rosnaco&o=Kolor%3Aczarne$`));
+  await expect(page).toHaveURL(new RegExp(`${SHOES}\\?sort=cena-rosnaco&o=Kolor%3Aczarny$`));
   await expect(priceFrom(page)).toHaveValue("");
-  await expect(filterBox(page, "czarne")).toBeChecked();
+  await expect(filterBox(page, "czarny")).toBeChecked();
 
   // Any other cause the store cannot tell gives the listing without filters and sort.
-  await page.goto(`${SHOES}?page=0&o=Kolor%3Aczarne`);
+  await page.goto(`${SHOES}?page=0&o=Kolor%3Aczarny`);
   await page.getByRole("link", { name: "Pokaż wyniki bez filtrów" }).click();
   await expect(page).toHaveURL(new RegExp(`${SHOES}$`));
 
@@ -184,14 +184,14 @@ test("sorting by price puts the tiles in the order of the „od” price and the
 });
 
 test("the active filters are removed one by one and all at once; the sort stays", async ({ page }) => {
-  await page.goto(`${SHOES}?sort=cena-rosnaco&cena-od=300&dostepne=1&o=Kolor%3Aczarne&o=Rozmiar%3A42`);
+  await page.goto(`${SHOES}?sort=cena-rosnaco&cena-od=300&dostepne=1&o=Kolor%3Aczarny&o=Rozmiar%3A42`);
   const chips = activeFilters(page).getByRole("listitem");
   await expect(chips).toHaveCount(4);
 
-  await page.getByRole("link", { name: "Usuń filtr: Kolor: czarne" }).click();
+  await page.getByRole("link", { name: "Usuń filtr: Kolor: czarny" }).click();
   await expect(page).toHaveURL(/\?sort=cena-rosnaco&cena-od=300&dostepne=1&o=Rozmiar%3A42$/);
   await expect(chips).toHaveCount(3);
-  await expect(filterBox(page, "czarne")).not.toBeChecked();
+  await expect(filterBox(page, "czarny")).not.toBeChecked();
 
   await page.getByRole("link", { name: "Usuń filtr: Cena od 300 zł" }).click();
   await expect(page).toHaveURL(/\?sort=cena-rosnaco&dostepne=1&o=Rozmiar%3A42$/);
@@ -219,8 +219,8 @@ test("a search is filtered by the category of the panel, which stays in the addr
   await categories.getByRole("link", { name: /^Bieganie/ }).click();
   await expect(page).toHaveURL(/\/szukaj\?q=buty&kategoria=bieganie$/);
   await expect(activeFilters(page)).toContainText("Kategoria: Bieganie");
-  await filterBox(page, "czarne").click();
-  await expect(page).toHaveURL(/\/szukaj\?q=buty&o=Kolor%3Aczarne&kategoria=bieganie$/);
+  await filterBox(page, "czarny").click();
+  await expect(page).toHaveURL(/\/szukaj\?q=buty&o=Kolor%3Aczarny&kategoria=bieganie$/);
   expect(await tileNames(page)).not.toHaveLength(0);
 });
 
@@ -230,12 +230,12 @@ test("a sort or a filter makes the page noindex, follow with the plain listing a
 
   for (const [path, canonical] of [
     ["/c/bieganie?sort=cena-rosnaco&page=2", `${store}/c/bieganie`],
-    ["/c/bieganie/buty?o=Kolor%3Aczarne", `${store}${SHOES}`],
+    ["/c/bieganie/buty?o=Kolor%3Aczarny", `${store}${SHOES}`],
     ["/c/bieganie?cena-od=100", `${store}/c/bieganie`],
     ["/c/bieganie?cena-do=900", `${store}/c/bieganie`],
     ["/c/bieganie?dostepne=1", `${store}/c/bieganie`],
     ["/?sort=nazwa", `${store}/`],
-    ["/?o=Kolor%3Aczarne&page=3", `${store}/`],
+    ["/?o=Kolor%3Aczarny&page=3", `${store}/`],
   ] as const) {
     const html = await get(path);
     expect(robotsOf(html), path).toBe("noindex, follow");
@@ -259,19 +259,19 @@ test.describe("without JavaScript", () => {
 
   test("the filter panel is a form that „Pokaż wyniki” sends", async ({ page }) => {
     await page.goto(SHOES);
-    await page.getByRole("checkbox", { name: /^niebieskie/ }).check();
+    await page.getByRole("checkbox", { name: /^niebieski/ }).check();
     await page.getByRole("combobox", { name: "Sortuj" }).selectOption("cena-malejaco");
     await priceFrom(page).fill("300");
     await page.getByRole("button", { name: "Pokaż wyniki" }).click();
 
     await expect(page).toHaveURL(/\/c\/bieganie\/buty\?/);
     const url = new URL(page.url());
-    expect(url.searchParams.getAll("o")).toEqual(["Kolor:niebieskie"]);
+    expect(url.searchParams.getAll("o")).toEqual(["Kolor:niebieski"]);
     expect(url.searchParams.get("sort")).toBe("cena-malejaco");
     expect(url.searchParams.get("cena-od")).toBe("300");
-    await expect(page.getByRole("checkbox", { name: /^niebieskie/ })).toBeChecked();
+    await expect(page.getByRole("checkbox", { name: /^niebieski/ })).toBeChecked();
     await expect(priceFrom(page)).toHaveValue("300");
-    await expect(activeFilters(page)).toContainText("Kolor: niebieskie");
+    await expect(activeFilters(page)).toContainText("Kolor: niebieski");
     expect(await shownCount(page)).toBe(6);
   });
 });

@@ -295,7 +295,7 @@ test("an old category address follows the renamed category: 308 to the new addre
   const newSlug = `e2e-nowa-${suffix}`;
   const oldPath = `${parent.path}/${oldSlug}`;
   const newPath = `${parent.path}/${newSlug}`;
-  const query = "?sort=cena-malejaco&o=Kolor%3Aczarne&o=Rozmiar%3A42&page=2";
+  const query = "?sort=cena-malejaco&o=Kolor%3Aczarny&o=Rozmiar%3A42&page=2";
 
   const created = await request.post(`${urls.api}/api/v1/admin/categories`, { headers, data: { name: `E2E kategoria ${suffix}`, slug: oldSlug, parentId: parent.id } });
   expect(created.status(), await created.text()).toBe(201);

@@ -77,11 +77,11 @@ async function chooseBlack42AndAdd(page: Page): Promise<void> {
   await expect(add).toBeDisabled();
   await expect(choose("42")).toBeDisabled();
 
-  await choose("czarne").click();
-  await expect(choose("czarne")).toHaveAttribute("aria-pressed", "true");
+  await choose("czarny").click();
+  await expect(choose("czarny")).toHaveAttribute("aria-pressed", "true");
   await expect(add).toBeDisabled();
-  await choose("czarne").click(); // a second click does not unselect
-  await expect(choose("czarne")).toHaveAttribute("aria-pressed", "true");
+  await choose("czarny").click(); // a second click does not unselect
+  await expect(choose("czarny")).toHaveAttribute("aria-pressed", "true");
   await choose("42").click();
 
   // The price and the level of the chosen variant replace the "od X zł" of the product.
@@ -100,7 +100,7 @@ test("a guest chooses the colour and the size on the product page and adds the v
 
   await page.getByRole("link", { name: /^Koszyk/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Koszyk" })).toBeVisible();
-  const line = cartLineOf(page, PRODUCT_NAME, "czarne, 42");
+  const line = cartLineOf(page, PRODUCT_NAME, "czarny, 42");
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("spinbutton")).toHaveValue("1");
 });
@@ -116,7 +116,7 @@ test("a signed-in customer chooses the colour and the size on the product page a
 
   await page.getByRole("link", { name: /^Koszyk/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Koszyk" })).toBeVisible();
-  const line = cartLineOf(page, PRODUCT_NAME, "czarne, 42");
+  const line = cartLineOf(page, PRODUCT_NAME, "czarny, 42");
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("spinbutton")).toHaveValue("1");
   await emptyCart(page);

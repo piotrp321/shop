@@ -56,19 +56,19 @@ final class RealDemoCatalogTest extends TestCase
         $clothesSizes = ['S', 'M', 'L', 'XL'];
         $helmetSizes = ['S', 'M', 'L'];
 
-        yield 'road shoes' => ['Buty szosowe', ['Kolor', 'Rozmiar'], [['czarne', 'niebieskie'], $shoeSizes]];
-        yield 'trail shoes' => ['Buty trailowe', ['Kolor', 'Rozmiar'], [['czarne', 'zielone', 'pomarańczowe'], $shoeSizes]];
-        yield 'football boots' => ['Buty piłkarskie', ['Kolor', 'Rozmiar'], [['czarne', 'niebieskie'], $shoeSizes]];
-        yield 'running jacket' => ['Kurtka biegowa', ['Kolor', 'Rozmiar'], [['czarna', 'granatowa', 'limonkowa'], $clothesSizes]];
-        yield 'running shirt' => ['Koszulka biegowa', ['Kolor', 'Rozmiar'], [['biała', 'szara', 'turkusowa'], $clothesSizes]];
-        yield 'ski jacket' => ['Kurtka narciarska', ['Kolor', 'Rozmiar'], [['czerwona', 'granatowa', 'czarna'], $clothesSizes]];
-        yield 'wetsuit' => ['Pianka pływacka', ['Kolor', 'Rozmiar'], [['czarna', 'grafitowa'], $clothesSizes]];
+        yield 'road shoes' => ['Buty szosowe', ['Kolor', 'Rozmiar'], [['czarny', 'niebieski'], $shoeSizes]];
+        yield 'trail shoes' => ['Buty trailowe', ['Kolor', 'Rozmiar'], [['czarny', 'zielony', 'pomarańczowy'], $shoeSizes]];
+        yield 'football boots' => ['Buty piłkarskie', ['Kolor', 'Rozmiar'], [['czarny', 'niebieski'], $shoeSizes]];
+        yield 'running jacket' => ['Kurtka biegowa', ['Kolor', 'Rozmiar'], [['czarny', 'granatowy', 'limonkowy'], $clothesSizes]];
+        yield 'running shirt' => ['Koszulka biegowa', ['Kolor', 'Rozmiar'], [['biały', 'szary', 'turkusowy'], $clothesSizes]];
+        yield 'ski jacket' => ['Kurtka narciarska', ['Kolor', 'Rozmiar'], [['czerwony', 'granatowy', 'czarny'], $clothesSizes]];
+        yield 'wetsuit' => ['Pianka pływacka', ['Kolor', 'Rozmiar'], [['czarny', 'grafitowy'], $clothesSizes]];
         yield 'mountain bike' => ['Rower górski', ['Kolor', 'Rozmiar ramy'], [['grafitowy', 'zielony', 'pomarańczowy'], $helmetSizes]];
         yield 'electric bike' => ['Rower elektryczny', ['Kolor', 'Rozmiar ramy'], [['czarny', 'grafitowy', 'niebieski'], $helmetSizes]];
         yield 'bike helmet' => ['Kask rowerowy', ['Kolor', 'Rozmiar'], [['czarny', 'biały', 'czerwony'], $helmetSizes]];
         yield 'multisport helmet' => ['Kask wielosportowy', ['Kolor', 'Rozmiar'], [['czarny', 'biały', 'niebieski'], $helmetSizes]];
-        yield 'downhill skis' => ['Narty zjazdowe', ['Kolor', 'Długość'], [['grafitowe', 'czerwone'], ['160 cm', '170 cm', '180 cm']]];
-        yield 'touring skis' => ['Narty skiturowe', ['Kolor', 'Długość'], [['niebieskie', 'pomarańczowe'], ['164 cm', '172 cm', '180 cm']]];
+        yield 'downhill skis' => ['Narty zjazdowe', ['Kolor', 'Długość'], [['grafitowy', 'czerwony'], ['160 cm', '170 cm', '180 cm']]];
+        yield 'touring skis' => ['Narty skiturowe', ['Kolor', 'Długość'], [['niebieski', 'pomarańczowy'], ['164 cm', '172 cm', '180 cm']]];
         yield 'guide' => ['Przewodnik', ['Oprawa'], [['oprawa miękka', 'oprawa twarda']]];
         yield 'map' => ['Mapa turystyczna', ['Wersja'], [['składana', 'laminowana']]];
         yield 'freeze-dried meal' => ['Danie liofilizowane', ['Porcja'], [['jednoosobowa', 'dwuosobowa']]];
@@ -79,7 +79,7 @@ final class RealDemoCatalogTest extends TestCase
         yield 'adjustable dumbbells' => ['Hantle regulowane', [], []];
         yield 'running backpack' => ['Plecak biegowy', ['Kolor'], [['czarny', 'pomarańczowy']]];
         yield 'kayak' => ['Kajak turystyczny', ['Kolor'], [['pomarańczowy', 'zielony']]];
-        yield 'volleyball' => ['Piłka siatkowa', ['Kolor'], [['biało-niebieska', 'żółto-niebieska']]];
+        yield 'volleyball' => ['Piłka siatkowa', ['Kolor'], [['biało-niebieski', 'żółto-niebieski']]];
     }
 
     /**
@@ -118,6 +118,19 @@ final class RealDemoCatalogTest extends TestCase
             self::assertSame(['Kolor'], $product->variantAxes, $product->name);
             self::assertGreaterThanOrEqual(2, \count($product->variants), $product->name);
             self::assertLessThanOrEqual(3, \count($product->variants), $product->name);
+        }
+    }
+
+    public function testEveryColourHasTheOneFormThatAgreesWithTheAxisSoTheFacetHasOneValuePerColour(): void
+    {
+        foreach (self::$catalog->products as $product) {
+            $axis = array_search('Kolor', $product->variantAxes, true);
+            if (false === $axis) {
+                continue;
+            }
+            foreach ($product->variants as $variant) {
+                self::assertMatchesRegularExpression('/[yi]$/u', $variant['values'][$axis], $product->name.': „czarny”, not „czarne” or „czarna”');
+            }
         }
     }
 
