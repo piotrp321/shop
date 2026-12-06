@@ -119,9 +119,10 @@ export function storePost(ctx, path, flow, kind, payload, extra) {
   return send('POST', storeBaseFor(path), ctx, path, flow, kind, JSON.stringify(payload), headers);
 }
 
+const apiHeaders = () => (apiHost === '' ? {} : { Host: apiHost });
+
 function apiRequest(path) {
-  const headers = apiHost === '' ? {} : { Host: apiHost };
-  return http.get(apiUrl + path, { headers, tags: { name: 'setup' }, timeout: '60s' });
+  return http.get(apiUrl + path, { headers: apiHeaders(), tags: { name: 'setup' }, timeout: '60s' });
 }
 
 // The public API, for the data of the run (setup).
@@ -135,7 +136,7 @@ export function apiGet(path) {
 
 // apiGet of several paths, `atOnce` of them in parallel (one http.batch each), the answers in the order of the paths.
 export function apiGetAll(paths, atOnce = 8) {
-  const headers = apiHost === '' ? {} : { Host: apiHost };
+  const headers = apiHeaders();
   const out = [];
   for (let from = 0; from < paths.length; from += atOnce) {
     const part = paths.slice(from, from + atOnce);

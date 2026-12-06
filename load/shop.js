@@ -48,8 +48,8 @@ import { apiParams, PanelSession } from './lib/admin.js';
 import { baseOptions, expectBusinessStatuses, newContext, nextIp } from './lib/http.js';
 import { iterationsDone, record } from './lib/metrics.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
-import { checkPool, listingPage, pickCategory, searchPhrase } from './lib/mix.js';
-import { below, iterationRandom, seeded, shuffled } from './lib/random.js';
+import { checkPool, listingPage, pickCategory, searchPhrase, uniformPriceWindow } from './lib/mix.js';
+import { iterationRandom, seeded, shuffled } from './lib/random.js';
 import { findSync } from './lib/variant-query.js';
 import { RESULT_WINDOW } from './lib/write-state.js';
 
@@ -338,8 +338,7 @@ function listingPath(data) {
     query += `&option=${encodeURIComponent(`${axis}:${pick(values, random)}`)}`;
   }
   if (facets !== null && facets.price !== null && random() < 0.2) {
-    const [low, high] = facets.price;
-    const [from, to] = [low + below(random, high - low + 1), low + below(random, high - low + 1)].sort((a, b) => a - b);
+    const [from, to] = uniformPriceWindow(facets.price, random);
     query += `&priceMin=${from * 100}&priceMax=${to * 100}`;
   }
   if (random() < 0.2) query += '&available=true';

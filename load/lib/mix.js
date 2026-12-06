@@ -258,9 +258,8 @@ function sortOf(mode, random) {
 // (1234 becomes 1200, 87 stays 87, 7.4 becomes 7). Uniform: both ends evenly between the lowest and the highest price.
 function priceFilter([low, high], random, uniform) {
   if (uniform) {
-    const a = low + below(random, high - low + 1);
-    const b = low + below(random, high - low + 1);
-    return `cena-od=${Math.min(a, b)}&cena-do=${Math.max(a, b)}`;
+    const [from, to] = uniformPriceWindow([low, high], random);
+    return `cena-od=${from}&cena-do=${to}`;
   }
   const amount = () => roundPrice(Math.exp(Math.log(Math.max(1, low)) + random() * (Math.log(Math.max(1, high)) - Math.log(Math.max(1, low)))));
   const form = pickWeighted([['both', 50], ['to', 35], ['from', 15]], random);
@@ -272,6 +271,13 @@ function priceFilter([low, high], random, uniform) {
   }
   const [a, b] = [amount(), amount()].sort((x, y) => x - y);
   return a === b ? `cena-do=${b}` : `cena-od=${a}&cena-do=${b}`;
+}
+
+// A window [from, to] of whole zloty with both ends evenly between low and high (the uniform mix; shop.js for the API too).
+export function uniformPriceWindow([low, high], random) {
+  const a = low + below(random, high - low + 1);
+  const b = low + below(random, high - low + 1);
+  return [Math.min(a, b), Math.max(a, b)];
 }
 
 // The amount rounded as a person types it: two significant digits, whole zloty, at least 1.
