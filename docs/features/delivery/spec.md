@@ -48,8 +48,8 @@ nie ma pola kodu.
 
 | Pozycja | Powód |
 |---|---|
-| Paczkomaty, punkty odbioru, odbiór osobisty, etykiety, integracja z przewoźnikiem albo brokerem, webhooki statusów przesyłki | Etap 2 (P3, P11). Brak Paczkomatów nie blokuje startu sprzedaży (decyzja właściciela). |
-| Osobne stany zamówienia, płatności i przesyłki | P1: wraca z etapem 2 albo z PAYMENT-OPERATOR (#769). |
+| Paczkomaty, punkty odbioru, odbiór osobisty, etykiety, integracja z przewoźnikiem albo brokerem, webhooki statusów przesyłki | Poza celem demo (`docs/vision.md`, „Poza zakresem”; P3, P11). |
+| Osobne stany zamówienia, płatności i przesyłki | P1. |
 | Pobranie (płatność przy odbiorze) | Decyzja właściciela. |
 | Zwroty częściowe, zwrot bez kosztu dostawy | P13. |
 | Kody rabatowe na darmową dostawę | Decyzja właściciela; kod nie obniża kosztu dostawy (P6). |
@@ -65,7 +65,7 @@ Decyzje właściciela:
 
 | # | Decyzja |
 |---|---|
-| P1 | Zamówienie ma jeden status jak dziś (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`). Dane przesyłki (numer) są zapisane w zamówieniu; nie ma osobnego stanu przesyłki. Rozdzielenie stanów zamówienia, płatności i przesyłki jest poza zakresem i wraca z etapem 2 (webhooki przewoźnika) albo z PAYMENT-OPERATOR (#769). |
+| P1 | Zamówienie ma jeden status jak dziś (`new`, `paid`, `shipped`, `delivered`, `cancelled`, `returned`). Dane przesyłki (numer) są zapisane w zamówieniu; nie ma osobnego stanu przesyłki. Rozdzielenie stanów zamówienia, płatności i przesyłki jest poza zakresem (bez integracji przewoźnika i operatora płatności nie ma źródła osobnych stanów). |
 | P2 | Nowy moduł (bounded context) `Delivery`: metody dostawy, cennik, próg darmowej dostawy, wycena. Dopisany do `docs/vision.md`. |
 | P3 | Etap 1 ma tylko dostawę pod adres (kurier); metody definiuje administrator. Paczkomaty, punkty odbioru, odbiór osobisty, etykiety i integracja z przewoźnikiem albo brokerem to etap 2: osobny epik bez ustalonego terminu, w kolejności priorytetów właściciela. Brak Paczkomatów nie blokuje startu sprzedaży. |
 | P4 | VAT od dostawy: brutto dostawy dzieli się proporcjonalnie do brutto towarów zamówienia po rabatach w poszczególnych stawkach VAT, a każdy udział dostaje stawkę swoich towarów (nie 23% z urzędu ani stawkę z faktury przewoźnika). Podstawa: art. 29a ust. 6 pkt 2 ustawy o VAT (Dz.U. 2025 poz. 775) i interpretacje indywidualne Dyrektora KIS: z 4.02.2022, 0114-KDIP4-2.4012.862.2021.1.MC (stanowisko z kluczem opartym o ceny brutto towarów uznane za prawidłowe), oraz z 18.03.2024, 0114-KDIP4-1.4012.66.2024.2.DP (stawki towarów i podział proporcjonalny). Reguła dotyczy modelu: krajowa sprzedaż towarów opodatkowanych VAT, dostawę organizuje sprzedawca jako element sprzedaży, jedna stała cena brutto metody. Właściciel nie ma księgowej; regułę przyjął na podstawie tych źródeł. |
@@ -437,7 +437,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
   NULL`, `delivery_tracking_url_template VARCHAR(500) NULL`, `delivery_gross`, `delivery_net`, `delivery_vat BIGINT
   DEFAULT 0 NOT NULL`, `tracking_number VARCHAR(40) NULL`; tabela `ordering_order_delivery_vat (order_id UUID FK
   ordering_order, vat_rate_bp INT, gross BIGINT, net BIGINT, vat BIGINT, PRIMARY KEY (order_id, vat_rate_bp),
-  CHECK (net + vat = gross AND gross > 0 AND net >= 0 AND vat >= 0))` (potrzebna później INVOICING #771). CHECK na
+  CHECK (net + vat = gross AND gross > 0 AND net >= 0 AND vat >= 0))`. CHECK na
   `ordering_order` dodane jako `NOT VALID`:
   - kolumny metody razem ustawione albo razem `null` (`delivery_method_id`, `delivery_method_name`);
   - szablon tylko z metodą;
@@ -620,7 +620,7 @@ Zmienia ją zadanie, które zmienia opisane zachowanie:
 
 - **Reguła VAT od dostawy** (P4) opiera się na interpretacjach wydanych innym podatnikom: nie dają one sklepowi ochrony
   i nie obejmują zwolnienia z VAT, OSS ani pełnomocnictwa pocztowego. Inny model sprzedaży wymaga nowej oceny reguły.
-- **Faktury i paragony (INVOICING #771).** Interpretacja z 18.03.2024 (P4) uznaje za nieprawidłowe wykazywanie dostawy
+- **Faktury i paragony (poza celem demo).** Interpretacja z 18.03.2024 (P4) uznaje za nieprawidłowe wykazywanie dostawy
   jako osobnej pozycji w zasadniczej części faktury albo paragonu: koszt dostawy wchodzi w wartość pozycji towarów,
   a rozbicie może być w części informacyjnej. Koszyk, podsumowanie zamówienia i e-maile nie są fakturą, więc osobny wiersz
   dostawy w nich zostaje. Do faktur potrzebne są udziały w `ordering_order_delivery_vat`; zamówienia sprzed epiku ich

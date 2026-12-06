@@ -42,8 +42,7 @@ Ustalone z użytkownikiem 2026-11-13 przed przygotowaniem epiku:
 - **U5. Zdjęcia.** Większa pula prawdziwych zdjęć z Wikimedia Commons (CC0 1.0 i domena publiczna) poza gitem
   (w repo lista plików z autorami, licencjami i sumami kontrolnymi), obiekty w Garage współdzielone między produktami (oryginały nigdy nie są usuwane, decyzja K7
   w `docs/features/catalog-admin/spec.md`).
-- **U6. Bez nocnego resetu.** Dane demo nie są resetowane co noc (zmiana #179 należy do osobnego epiku dostępu do
-  demo); przywrócenie danych to świadome uruchomienie generatora.
+- **U6. Bez nocnego resetu.** Dane demo nie są resetowane co noc; przywrócenie danych to świadome uruchomienie generatora.
 
 Decyzje użytkownika z 2026-12-05 (wariant D generatora):
 
@@ -136,8 +135,8 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 
 ## Poza zakresem
 
-- Dostęp do demo (rezygnacja z nocnego resetu w #179, rola tylko do odczytu, konta dla rekruterów, Cloudflare
-  Access przed panelem, #119, #332): osobny epik.
+- Dostęp do panelu demo: osoby zaproszone przez Cloudflare Access, bez publicznych kont, roli tylko do odczytu
+  i resetu danych (`docs/vision.md`, „Poza zakresem”); anonimizacja danych osobowych zamówień: #119.
 - Poprawki wąskich gardeł wykrytych pomiarami (P2, krok 3): osobne epiki z raportów.
 - Generowanie danych w skali na serwerze demo i sekret odczytu puli zdjęć w klastrze serwera: DEMO-SCALE
   (`docs/features/demo-scale/spec.md`). Pomiar k6 na serwerze i kopie zapasowe przy dużej bazie: #484.

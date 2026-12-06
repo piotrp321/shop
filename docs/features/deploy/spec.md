@@ -40,10 +40,11 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - Alerty z treści logów i automatyczne wyciszanie alertów. Tu nocna kopia (restic), jej weryfikacja, odtwarzanie, logi,
   metryki i alerty w Grafana Cloud (Alloy, `PrometheusRule`) i włączenie backupu VPS-a od OVH (runbook).
 - Osobne środowiska demo i produkcji, wiele węzłów, autoskalowanie, Rancher, własny Prometheus i Loki.
-- Tryb publicznego demo (nocny reset danych, publiczne konta demo, limity uploadów) – #179.
+- Publiczny panel z kontami demo i nocny reset danych: poza celem (`docs/vision.md`, „Poza zakresem”).
 - Sentry (SDK w api, store i admin) oraz trace'y i Sentry Performance – #180.
-- Włączenie publicznej rejestracji i wysyłki zamówień przez Brevo: wymaga polityki prywatności i zabezpieczeń przed
-  nadużyciami (#181); środowisko ma przełączniki i działającą weryfikację e-mail.
+- Włączenie publicznej rejestracji: CUSTOMER-ACCOUNT (#776), po polityce prywatności (#770) i limicie żądań do
+  Keycloaka; środowisko ma przełącznik i działającą weryfikację e-mail. Wysyłka zamówień przez Brevo jest poza celem
+  demo (Mailpit).
 - Testy obciążeniowe.
 - Zakup serwera, domeny, założenie kont zewnętrznych (Cloudflare, Brevo), ruleset,
   środowiska `production` i `sentry` oraz deploy key na GitHubie oraz samo uruchomienie na serwerze – według runbooka (agent prowadzi kroki oznaczone

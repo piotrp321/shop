@@ -264,8 +264,8 @@ Wszystko **użytkownik**.
 
    Oczekiwane: pierwsza pętla tylko `403` albo `000`; żądanie z podrobionym nagłówkiem `403` z `error code: 1000`;
    ostatnia pętla dziesięć razy `422`, potem `429`. Inny wynik (origin odpowiada z pominięciem Cloudflare, podrobiony
-   nagłówek dociera do API albo 11. żądanie przechodzi) to błąd do naprawy przed publicznym demo:
-   do tego czasu ten krok jest blokerem trybu publicznego demo (#179). Wynik zapisz w komentarzu do #179. Po teście adres
+   nagłówek dociera do API albo 11. żądanie przechodzi) to błąd do naprawy na publicznym demo
+   (`docs/features/hardening/spec.md`, D19). Wynik zapisz w zgłoszeniu naprawy. Po teście adres
    nadawcy ma wyczerpany limit zamówień na 15 minut.
 
 ## 6. Sprawdzenia po uruchomieniu

@@ -5,16 +5,18 @@
 Platformę e-commerce w monorepo: API w Symfony, sklep dla klientów i panel administracyjny.
 Branża: sport i outdoor, szeroki asortyment w kilku działach. Nazwa sklepu: „Worf” (domena worf.pl).
 
-Projekt ma dwa cele:
+Shop jest demonstracyjną platformą e-commerce i projektem pokazowym ASH 2.0 (`docs/features/ash-2/spec.md`), a nie
+sklepem do prowadzenia rzeczywistej sprzedaży. Projekt ma dwa cele:
 
 1. Działający sklep z realistyczną domeną (katalog, ceny, koszyk, checkout, zamówienia, płatności,
-   stany magazynowe), zbudowany tak, jak buduje się system produkcyjny.
+   stany magazynowe), zbudowany tak, jak buduje się system produkcyjny. Płatności, wysyłkę i pocztę zamówień
+   pokazują symulatory i Mailpit.
 2. Powtarzalny workflow pracy z AI: większość kodu piszą agenci Claude Code, prowadzeni przez specyfikacje,
    zasady projektu, niezależne review i CI. Zasady pracy z agentami (`CLAUDE.md`, `.claude/`) są równie ważnym
    rezultatem jak sam kod.
 
-Zakres MVP (sekcja niżej) jest zrealizowany. Kolejny cel to pełnoprawny sklep komercyjny: stan, w którym rzeczywisty
-polski sprzedawca może uruchomić sklep i prowadzić sprzedaż produkcyjną (sekcja „Zakres po MVP”).
+Zakres MVP (sekcja niżej) jest zrealizowany. Kolejny cel to kompletność istniejących procesów klienta i obsługi
+sklepu, wyszukiwarki i katalogu na publicznym demo worf.pl (sekcja „Zakres po MVP”).
 
 ## Aplikacje
 
@@ -89,7 +91,7 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 | Uwierzytelnianie | hasło, opcjonalnie logowanie społecznościowe | hasło + obowiązkowe 2FA (TOTP) |
 | Sesja | długa (zapamiętaj mnie) | krótka, wygasa po bezczynności |
 | Role | brak (klient ma dostęp tylko do swoich danych) | `admin`, `support`, `warehouse`, `marketing` |
-| Usunięcie | na żądanie klienta (RODO), dane zamówień anonimizowane | dezaktywacja konta, historia działań zostaje |
+| Usunięcie | samodzielnie w konsoli konta Keycloaka; dane osobowe zamówień anonimizowane po okresie przechowywania | dezaktywacja konta, historia działań zostaje |
 | Context w API | Customer (profil, adresy) | brak osobnego contextu; tożsamość i role z tokena |
 
 - API ma dwa firewalle. `/api/v1/...` przyjmuje tylko tokeny z realmu `shop`, `/api/v1/admin/...` tylko z realmu
@@ -369,29 +371,31 @@ Na serwerze demo generator uruchamia wyłącznie `make -C infra/k8s generate` po
 
 ## Zakres po MVP
 
-Cel: sprzedaż produkcyjna. Epiki i ich kolejność są na tablicy „Backlog sklepu”; tu jest tylko zakres.
+Cel: kompletne procesy klienta i obsługi sklepu, które odwiedzający demo może przejść albo zobaczyć. Funkcja ma
+wartość, gdy domyka istniejący proces, jest widoczna na demo albo pokazuje skalę i jakość wykonania. Najpierw
+wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. Epiki i ich kolejność są na tablicy
+„Backlog sklepu”; tu jest tylko zakres, a uzasadnienie w `docs/reports/functional-completeness-audit-2026-12-05.md`.
 
-1. Odporność i niezawodność: limity nadużyć oraz przetwarzanie w tle, które domyka zamówienia i płatności niezależnie
-   od zaległości kolejki.
-2. Ścieżka sprzedaży: dostawa etapu 2 (punkty odbioru i Paczkomaty, etykiety i statusy przesyłek przez integrację
-   z przewoźnikiem albo brokerem; etap 1, metody kurierskie z kosztem i numerem przesyłki, opisuje
-   `docs/features/delivery/spec.md`), prawdziwy operator płatności ze
-   zwrotami, strony prawne i zgody, obsługa żądań RODO, zakup na firmę i faktury, pełne dane produktu z importem
-   i eksportem.
-3. Przed danymi prawdziwych klientów: kopie zapasowe i osłony operacji na produkcji, izolacja sekretów i sieci
-   w klastrze, utwardzenie Keycloaka, bezpieczniki operacyjne i sygnały bezpieczeństwa.
-4. Operacje sprzedawcy i konto klienta: narzędzia panelu, książka adresowa, edycja i usunięcie konta.
+1. Procesy zamówienia: anulowanie nieopłaconego zamówienia przez pracownika, przyjęcie zwracanego towaru na stan
+   według faktycznie przyjętych sztuk (zwrot pieniędzy nie przywraca towaru na stan), płatności do zwrotu w panelu.
+2. Wyszukiwarka i katalog: fasety marki i parametrów, wyszukiwanie fraz wielowyrazowych, import i eksport CSV.
+3. Minimum publicznego serwisu: strona „O demo”, polityka prywatności, informacja, żeby nie podawać prawdziwych danych,
+   i anonimizacja danych osobowych zamówień po okresie przechowywania.
+4. Konto klienta i obsługa: trwały link do statusu zamówienia gościa, włączenie istniejących kont klientów (edycja
+   i usunięcie konta w natywnej konsoli Keycloaka), notatki i eksport zamówień w panelu.
+5. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, kopie zapasowe, osłony operacji, izolacja
+   sekretów i sieci.
 
-Tam, gdzie istnieje dojrzałe rozwiązanie zewnętrzne (operator płatności, przewoźnik albo broker, system faktur,
-dostawca poczty), specyfikacja epiku zaczyna od porównania integracji z własną budową. Wymagania wydajności i dużych
-wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są w backlogu.
+Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
+w backlogu.
 
 ## Środowisko wdrożeniowe
 
-Pierwsze wdrożenie poza komputerem dewelopera: jeden serwer, jeden klaster, jeden pipeline. Na start działa jako
-demonstracja (sklep publiczny z paskiem o symulowanych płatnościach, `noindex`, panel za Cloudflare Access, rejestracja
-klientów wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te ograniczenia są wartościami konfiguracji
-(`infra/k8s/environments/prod/values.yaml`), więc przejście na publiczny sklep nie wymaga przebudowy obrazów.
+Pierwsze wdrożenie poza komputerem dewelopera: jeden serwer, jeden klaster, jeden pipeline. Działa jako publiczne
+demo (sklep z paskiem o symulowanych płatnościach, `noindex`, panel za Cloudflare Access dla osób zaproszonych przez
+właściciela, rejestracja klientów wyłączona, potwierdzenia zamówień trafiają do Mailpit w klastrze). Te ustawienia są
+wartościami konfiguracji (`infra/k8s/environments/prod/values.yaml`); włączenie kont klientów to zmiana wartości po
+spełnieniu warunków z CUSTOMER-ACCOUNT (#776).
 Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra/k8s/README.md`.
 
 - **Serwer**: jeden VPS (8 vCore, 24 GB RAM, OVH) z Ubuntu 26.04 LTS, przygotowany po SSH przez `make -C infra/k8s bootstrap`.
@@ -426,14 +430,13 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
 - **Poczta**: Brevo SMTP dla Keycloaka i (za przełącznikiem) potwierdzeń zamówień; SPF, DKIM, DMARC w Cloudflare.
 - **Świadomie bez Ranchera**: przy jednym klastrze to narzut bez korzyści.
 
-Kolejne kroki, osobne zgłoszenia:
+## Poza zakresem
 
-- **Tryb publicznego demo** (#179): publiczny dostęp i konta demo podane na stronie logowania, limity uploadów; bez
-  nocnego resetu danych.
-
-## Poza zakresem (na razie)
-
-Wiele walut, wiele języków, funkcje marketplace.
+- Rzeczywista sprzedaż i wszystko, czego wymaga tylko ona: prawdziwy operator płatności i zwroty przez jego API,
+  integracje przewoźników (Paczkomaty z mapą, etykiety, statusy przesyłek), faktury i KSeF, prawdziwa poczta
+  zamówień, regulamin sprzedaży i pouczenia konsumenckie, pełna zgodność prawna sprzedawcy, dane GPSR.
+- Publiczny panel z kontami demo: wymagałby resetu albo izolacji danych; panel pokazujemy osobom zaproszonym.
+- Wiele walut, wiele języków, funkcje marketplace.
 
 ## Decyzje architektoniczne (docs/adr/)
 

@@ -39,15 +39,14 @@ W zakresie:
    `sku` i `gtin` (`gtin` tylko dla globalnego numeru towaru, D7).
 5. Dane demo: seed (191 produktów) i generator (do 10 mln) wypełniają wszystkie pięć pól.
 
-Poza etapem 1 (zostaje w #772):
+Poza etapem 1:
 
-- dane producenta i osoby odpowiedzialnej (GPSR), ostrzeżenia i informacje o bezpieczeństwie: wymagają potwierdzenia
-  prawnika i słownika producentów (nowy agregat);
-- waga i gabaryt jako pola: nie mają dziś odbiorcy (dostawa nie liczy kosztu z wagi); do tego czasu waga jest
-  parametrem tekstowym;
-- import i eksport CSV produktów, cen i stanów;
+- import i eksport CSV produktów, cen i stanów: #772;
+- marka i parametry w wyszukiwarce: filtr marki, fasety parametrów: SEARCH-COMPLETENESS (#1213);
+- dane producenta i osoby odpowiedzialnej (GPSR), waga i gabaryt jako pola: poza celem demo (`docs/vision.md`,
+  „Poza zakresem”); waga zostaje parametrem tekstowym;
 - wyszukiwanie po SKU i EAN w panelu, kody na listach cen i stanów, na pozycjach zamówienia i w e-mailach;
-- marka i parametry w wyszukiwarce: filtr marki, fasety parametrów, marka na kafelku listy, opis w indeksie;
+- marka na kafelku listy, opis w indeksie;
 - słownik marek i słownik parametrów z typami i jednostkami;
 - flaga „wyłączone z prawa odstąpienia”, duplikowanie produktu, pola SEO, zdjęcia per wariant.
 
