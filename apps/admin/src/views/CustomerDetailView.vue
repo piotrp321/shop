@@ -269,7 +269,7 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
         >
           <h2
             :id="ordersHeading"
-            class="px-5 pt-5 pb-4 text-base font-bold text-heading"
+            class="px-5 pt-5 pb-4 text-base font-semibold text-heading"
           >
             Zamówienia
           </h2>

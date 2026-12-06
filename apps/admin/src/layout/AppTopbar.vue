@@ -53,7 +53,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
 </script>
 
 <template>
-  <header class="sticky top-0 z-30 flex h-17.5 shrink-0 items-center gap-3 bg-card px-4 shadow-sm lg:px-6">
+  <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 bg-card px-4 lg:px-5">
     <Button
       v-if="menu"
       ref="menuButton"
@@ -120,7 +120,7 @@ defineExpose({ focusMenuButton: () => (menuButton.value?.$el as HTMLElement | un
         >
           <span
             data-testid="initials"
-            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-linear-to-br from-primary to-primary-hover text-sm font-bold text-primary-foreground"
+            class="flex size-10 shrink-0 items-center justify-center rounded-full bg-interface-soft text-sm font-bold text-interface-hover"
             aria-hidden="true"
           >
             {{ auth.staff ? initialsOf(auth.staff.username) : "?" }}

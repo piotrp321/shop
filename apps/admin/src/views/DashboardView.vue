@@ -35,7 +35,7 @@ const rows = computed(() => todoFor(auth.staff, data.value?.queues ?? null));
       <AlertDescription>Nie masz dostępu do tej strony.</AlertDescription>
     </Alert>
 
-    <h1 class="text-xl font-bold text-heading">
+    <h1 class="rounded-lg bg-page-title px-3 py-2 text-base font-bold text-heading">
       Pulpit
     </h1>
     <FreshnessBar

@@ -55,7 +55,11 @@ const PAIRS: Pair[] = [
   pair("muted-foreground", "background", TEXT),
   pair("muted-foreground", "card", TEXT),
   pair("muted-foreground", "table-head", TEXT),
-  // Interface blue: links, the selected page, the action button.
+  // The grey bar of the page title: the H1, the breadcrumbs and their links.
+  pair("heading", "page-title", TEXT),
+  pair("muted-foreground", "page-title", TEXT),
+  pair("interface", "page-title", TEXT),
+  // Navy: links, the selected page, the buttons.
   pair("interface", "card", TEXT),
   pair("interface", "background", TEXT),
   pair("interface-foreground", "interface", TEXT),
@@ -86,6 +90,7 @@ const PAIRS: Pair[] = [
   pair("focus-ring", "card", GRAPHIC),
   pair("focus-ring", "background", GRAPHIC),
   pair("focus-ring", "table-head", GRAPHIC),
+  pair("focus-ring", "page-title", GRAPHIC),
   pair("focus-ring-dark", "sidebar", GRAPHIC),
   pair("focus-ring-dark", "sidebar-accent", GRAPHIC),
   // The icons of the KPI tiles and the dots of their footers.

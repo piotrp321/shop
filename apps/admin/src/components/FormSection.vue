@@ -23,7 +23,7 @@ defineExpose({ heading, focusHeading: () => heading.value?.focus() });
       :id="headingId"
       ref="heading"
       tabindex="-1"
-      class="text-base font-bold text-heading focus:outline-none"
+      class="text-base font-semibold text-heading focus:outline-none"
       v-text="title"
     />
     <slot />

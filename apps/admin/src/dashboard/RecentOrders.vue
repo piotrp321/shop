@@ -55,7 +55,7 @@ async function retryAndRefocus() {
       <h2
         ref="heading"
         tabindex="-1"
-        class="text-base font-bold text-heading focus:outline-none"
+        class="text-base font-semibold text-heading focus:outline-none"
       >
         Ostatnie zamówienia
       </h2>

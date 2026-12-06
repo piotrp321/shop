@@ -104,7 +104,7 @@ const mainKey = computed(() => (props.columns.find((column) => column.main) ?? p
 const hiddenColumns = computed(() => props.columns.filter((column) => column.hideBelow !== undefined));
 
 const cellClass = (column: ListColumn<Row>) =>
-  cn("px-2.5 py-3", column.align === "right" && "text-right", column.hideBelow && HIDDEN_CELL[column.hideBelow], column.key === mainKey.value && "whitespace-normal");
+  cn("px-2.5 py-3 first:pl-4.5 last:pr-4.5", column.align === "right" && "text-right", column.hideBelow && HIDDEN_CELL[column.hideBelow], column.key === mainKey.value && "whitespace-normal");
 
 const alertElement = ref<HTMLElement | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
@@ -203,7 +203,7 @@ const { edges, measure } = useScrollEdges(region, table);
                   :aria-sort="column.sort"
                   :class="
                     cn(
-                      'px-2.5 text-xs font-bold whitespace-normal text-heading uppercase',
+                      'px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-foreground uppercase first:pl-4.5 last:pr-4.5',
                       column.align === 'right' && 'text-right',
                       column.hideBelow && HIDDEN_CELL[column.hideBelow],
                     )
