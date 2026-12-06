@@ -20,7 +20,8 @@ use Doctrine\ORM\Mapping as ORM;
  * only with them) only with a refund, the copy of the discount code (code, kind, value, amount) together or not at all,
  * and (added NOT VALID, validated by a later migration, apps/api/CLAUDE.md) the delivery: the id and the name of the
  * method together, the tracking template only with a method, delivery_net + delivery_vat = delivery_gross (none
- * negative), a cost only with a method, the tracking number only from the shipping on.
+ * negative), a cost only with a method, the tracking number only from the shipping on, the return restock (moment,
+ * staff member and lines together, the note only with them) only for returned.
  * No foreign key to the tables of other modules: the order keeps copies
  * (payment_id too).
  */
@@ -189,6 +190,28 @@ class OrderRecord
 
     #[ORM\Column(length: 500, nullable: true)]
     public ?string $refundNote = null;
+
+    /** When the goods of the return were put back on the stock; with the staff member and the lines, for returned only. */
+    #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE, nullable: true)]
+    public ?\DateTimeImmutable $restockedAt = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $restockedByStaffId = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    public ?string $restockedByUsername = null;
+
+    #[ORM\Column(length: 500, nullable: true)]
+    public ?string $restockNote = null;
+
+    /**
+     * The pieces put back of the lines that took any, in the order of the lines; empty when none was fit for sale. In
+     * the row of the order, not in the lines, so the lines stay as placed (DoctrineOrderRepository::lock()).
+     *
+     * @var list<array{variantId: string, quantity: int}>|null
+     */
+    #[ORM\Column(type: Types::JSONB, nullable: true)]
+    public ?array $restockLines = null;
 
     #[ORM\Version]
     #[ORM\Column(type: Types::INTEGER)]

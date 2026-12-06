@@ -22,9 +22,10 @@ final class BackofficeOrderJson
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber): array
+    public static function order(BackofficeOrderView $order, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
     {
         $refund = $order->refund;
+        $restock = $order->restock;
 
         return [
             'orderId' => $order->orderId,
@@ -43,6 +44,7 @@ final class BackofficeOrderJson
             ],
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
+                'restockedQuantity' => null === $restock ? null : $restock->quantities[$line->variantId] ?? 0,
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,
@@ -89,6 +91,13 @@ final class BackofficeOrderJson
             'allowedTransitions' => $allowedTransitions,
             'canCompleteRefund' => $canCompleteRefund,
             'canChangeTrackingNumber' => $canChangeTrackingNumber,
+            'restock' => null === $restock ? null : [
+                'restockedAt' => self::utc($restock->restockedAt),
+                'staffId' => $restock->staffId,
+                'staffUsername' => $restock->staffUsername,
+                'note' => $restock->note,
+            ],
+            'canRestockReturn' => $canRestockReturn,
         ];
     }
 

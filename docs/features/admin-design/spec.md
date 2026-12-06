@@ -193,7 +193,7 @@ Tryb ciemny poza zakresem; tokeny semantyczne są nazwane tak, żeby dało się 
   |---|---|---|---|
   | Główne | Pulpit (`/`) | — | wszyscy |
   | Sklep | Katalog | Produkty (Lista produktów `/products`, Dodaj produkt `/products/new`), Ceny `/prices`, Stany magazynowe `/inventory` | wszyscy; „Dodaj produkt” tylko `admin` i `marketing` |
-  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` (`admin`, `support`: tylko oni wykonują zwroty) | `admin`, `support`, `warehouse` |
+  | Sklep | Zamówienia | Lista zamówień `/orders` (`admin`, `support`, `warehouse`), Zwroty do wykonania `/orders?refund=pending` i Zwroty płatności `/payment-refunds` (`admin`, `support`: tylko oni wykonują zwroty) | `admin`, `support`, `warehouse` |
   | Sklep | Klienci `/customers` | — | `admin`, `support` |
   | Sklep | Dostawa `/delivery` | — | `admin` |
   | Marketing | Promocje `/promotions`, Kody rabatowe `/discount-codes` | — | wszyscy |

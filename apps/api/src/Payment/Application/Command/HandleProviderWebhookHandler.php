@@ -78,7 +78,7 @@ final readonly class HandleProviderWebhookHandler
         if ($succeeded) {
             $refund = $this->orders->markPaid($payment->orderId(), $payment->id(), $payment->amount(), $executedAt)->refundReason();
             if (null !== $refund) {
-                $payment->requireRefund($refund);
+                $payment->requireRefund($refund, $now);
                 $this->logger->error('Payment webhook: the payment cannot pay its order and requires a manual refund.', [
                     'provider' => $command->provider->value,
                     'paymentId' => $payment->id()->toString(),

@@ -29,6 +29,7 @@ use App\Shared\Infrastructure\Health\ServiceProbe;
 use App\Tests\Support\MessengerRows;
 use App\Tests\Support\Monotonic;
 use App\Tests\Unit\Backoffice\Application\RecordingOrderQueues;
+use App\Tests\Unit\Backoffice\Application\RecordingPaymentRefundQueue;
 use App\Tests\Unit\Backoffice\Application\RecordingSalesSummary;
 use App\Tests\Unit\Backoffice\Application\RecordingStockQueues;
 use Doctrine\DBAL\Connection;
@@ -81,6 +82,7 @@ final class DashboardTimingTest extends KernelTestCase
             new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)),
             new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))),
             new RecordingSalesSummary(),
+            new RecordingPaymentRefundQueue(),
         );
 
         $started = Monotonic::seconds();
@@ -159,7 +161,7 @@ final class DashboardTimingTest extends KernelTestCase
         };
 
         $started = Monotonic::seconds();
-        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary()))(new GetDashboard(true, QueueAccess::none()));
+        $dashboard = (new GetDashboardHandler($slowCatalog, $health, $messaging, new MessagingHealth($messaging, 600), new RecordingOrderQueues(new OrderQueueCounts(null, null, null, null)), new RecordingStockQueues(new StockQueueCounts(new BoundedCount(0, false), new BoundedCount(0, false))), new RecordingSalesSummary(), new RecordingPaymentRefundQueue()))(new GetDashboard(true, QueueAccess::none()));
         $elapsed = Monotonic::seconds() - $started;
 
         self::assertNotNull($dashboard->system);

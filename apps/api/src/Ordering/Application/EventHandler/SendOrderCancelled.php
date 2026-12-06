@@ -14,7 +14,7 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
  * Sends the email "Zamówienie … anulowane" of a cancelled order once (NotificationSender). The text follows the
- * reason of the order: for want of a payment, or by staff (the refund is promised). One kind of notification for
+ * reason of the order: for want of a payment, or by staff (the refund is promised when the order has one). One kind of notification for
  * both: an order is cancelled once.
  * Only the copy of the event in `notifications` (docs/features/async-indexing/spec.md, D14).
  */
@@ -30,7 +30,7 @@ final readonly class SendOrderCancelled
     public function __invoke(OrderCancelled $event): void
     {
         $this->notifications->sendOnce($event, NotificationKind::Cancelled, fn (Order $order) => CancellationReason::Staff === $order->cancellationReason()
-            ? $this->mailer->sendOrderCancelledByStaff(OrderView::of($order))
+            ? $this->mailer->sendOrderCancelledByStaff(OrderView::of($order), null !== $order->refund())
             : $this->mailer->sendOrderCancelled(OrderView::of($order)));
     }
 }

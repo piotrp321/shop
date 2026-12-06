@@ -6,7 +6,7 @@ namespace App\Tests\Functional\Shared\InputContract;
 
 /**
  * Rows of the contract of texts of the operations of Ordering (TextRow): the contact and the address of an order of
- * a guest and of a customer, the note of a staff member to a change of the status and to the completion of a refund,
+ * a guest and of a customer, the note of a staff member to a change of the status and to the completion of a refund and of the restock of a return,
  * and the phrases of the lists of orders and of customers of the panel.
  */
 final class OrderingTextRows
@@ -175,7 +175,7 @@ final class OrderingTextRows
 
     /**
      * The note of a change of the status (optional for a shipment, required for a cancellation and for a return) and of
-     * the completion of a refund (optional), each read from the row it is stored in. The two required notes of one
+     * the completion of a refund and of the restock of a return (optional), each read from the row it is stored in. The two required notes of one
      * operation and field differ by the variant of the row.
      *
      * @return iterable<TextRow>
@@ -196,6 +196,9 @@ final class OrderingTextRows
         yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'cancelledOrder', 'note', 'Przelew wysłany', ['version' => 3, 'note' => null],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT refund_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'note' => null, 'lines' => []],
+            noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT restock_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
     }
 
     /**

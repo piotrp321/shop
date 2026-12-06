@@ -17,6 +17,11 @@ interface PaymentRepository
     public function findByIdempotencyKey(IdempotencyKey $key): ?Payment;
 
     /**
+     * The payment, read anew under the lock of its row, or null.
+     */
+    public function lock(PaymentId $id): ?Payment;
+
+    /**
      * The pending payment of the order (at most one), read under the lock of its row, or null.
      */
     public function lockPendingOfOrder(OrderId $orderId): ?Payment;

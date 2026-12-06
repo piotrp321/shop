@@ -190,7 +190,9 @@ po jednym wpisie historii na linię. Powtórzenie tej samej operacji: sukces bez
 
 ### Przyjęcie (`ReceiveStock`)
 
-- Klucz przyjęcia jest wymagany (z panelu nagłówek `Idempotency-Key`).
+- Klucz przyjęcia jest wymagany (z panelu nagłówek `Idempotency-Key`). Klucz z panelu nie może zaczynać się od
+  `seed:`, `opening:` ani `return:` (400, jak zły format): te przedrostki mają klucze, które zakłada serwer (dane
+  demo, generator danych demo, zwrot zamówienia), a klucz zajęty wcześniej przez panel zablokowałby na stałe ich przyjęcie (409).
 - Handler zakłada (jeśli trzeba) i blokuje wiersz `StockItem`, potem szuka klucza w historii (`type = 'receipt'`).
   Równoległe przyjęcia tego samego wariantu szereguje blokada wiersza.
 - Klucz istnieje z tym samym wariantem, ilością i notatką (po przycięciu regułą tekstu): zwracany jest bieżący stan bez zmiany (HTTP 200 zamiast
@@ -236,7 +238,8 @@ wiersz, a stan nie zmienia się dwa razy.
 ## Warstwa aplikacji
 
 Komendy (`command.bus`):
-- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu,
+- `ReceiveStock` (`byStaff(variantId, quantity, receiptKey, note, actorId, actorName)` z panelu i z przyjęcia zwrotu
+  zamówienia na stan w Ordering, klucz `return:<orderId>:<variantId>`,
   `bySeed(variantId, quantity, receiptKey)` dla seeda) → `StockView` (z `variantId`) i znacznik, czy to powtórzenie.
   Nieznany wariant (port `VariantCatalog`, Catalog `GetVariant`; także identyfikator produktu i wariant usunięty
   w panelu): `VariantNotFound` (404, „Wariant produktu nie istnieje.”). Wariant szkicu jest znany (`GetVariant` widzi

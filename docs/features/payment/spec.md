@@ -24,8 +24,9 @@ o kluczu `orderId` (Inventory `ReserveStock`). Inventory zwalnia ją przez `Rele
 - Nieudana albo przerwana płatność może być ponowiona (ten sam albo drugi dostawca) do terminu płatności.
 
 Poza zakresem:
-- prawdziwi dostawcy płatności (`docs/vision.md`, „Poza zakresem”), zwroty pieniędzy (także za płatność, która
-  przyszła po anulowaniu albo drugi raz za to samo zamówienie: ryzyko, obsługa ręczna);
+- prawdziwi dostawcy płatności (`docs/vision.md`, „Poza zakresem”), wykonanie zwrotu pieniędzy u dostawcy (zwrot
+  za płatność, która przyszła po anulowaniu, po terminie albo drugi raz za to samo zamówienie, pracownik wykonuje
+  ręcznie i oznacza w panelu: „Zwroty płatności w panelu”), zwroty częściowe;
 - statusy po opłaceniu (wysłane, dostarczone), anulowanie i zwrot z panelu, zatwierdzenie rezerwacji
   (`CommitReservation`) przy wysyłce, historia zamówień (ORDER-MANAGEMENT #92);
 - płatność z historii zamówień albo z linku w e-mailu: gość płaci w sesji kasy (ciasteczko potwierdzenia),
@@ -71,8 +72,8 @@ PaymentSimulator, a PaymentSimulator od żadnego contextu):
 |---|---|
 | `Payment_Domain` | `Native`, `Shared_Domain` |
 | `Payment_Application` | `Native`, `Payment_Domain`, `Shared_Domain`, `Vendor` |
-| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application` |
-| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application` |
+| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application`, `Backoffice_Application` |
+| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application`, `Backoffice_Application` |
 | `PaymentSimulator` (jedna warstwa, płaski moduł: atrapa systemu zewnętrznego, nie domena sklepu) | `Native`, `Vendor`, `Shared_Infrastructure` |
 
 - Ordering nie zależy od Payment. Od Ordering zależy tylko Payment (komentarz w `deptrac.yaml`, jak Ordering → Cart).
@@ -203,7 +204,7 @@ PaymentSimulator, a PaymentSimulator od żadnego contextu):
 Pola: `id`, `orderId`, `provider`, `amount`, `status`, `providerPaymentId` (null do odpowiedzi dostawcy),
 `redirectUrl`, `idempotencyKey`, `requestFingerprint` (SHA-256 `orderId` i `provider`), `createdAt`,
 `completedAt`, `executedAt` (czas wykonania u dostawcy, przy `succeeded`), `refundRequiredReason` (null albo
-`RefundReason`). Bez pola wersji: istniejącą płatność zmieniają webhook, anulowanie przy nowej próbie i zamknięcie
+`RefundReason`), `refundRequiredAt`, `refundCompletion` (null albo czas, pracownik i notatka wykonania zwrotu). Bez pola wersji: istniejącą płatność zmieniają webhook, anulowanie przy nowej próbie i zamknięcie
 porzuconej płatności, wszystkie pod blokadą wiersza płatności; `attachProviderSession` działa w transakcji, która
 płatność tworzy.
 
@@ -214,7 +215,8 @@ płatność tworzy.
 | `succeed(amount, executedAt, now): bool` | `pending`, `failed` albo `cancelled` → `succeeded` (pieniądze ważniejsze niż wcześniejsza odmowa albo anulowanie), `true`; `succeeded` → `false` bez zmian; kwota inna niż `amount`: `PaymentAmountMismatch` |
 | `fail(now)` | `pending` → `failed`; inne → bez zmian |
 | `cancel(now)` | `pending` → `cancelled` (sesja skutecznie anulowana u dostawcy); inne → bez zmian |
-| `requireRefund(reason)` | tylko `succeeded`; ustawia powód raz (powtórzenie bez zmian) |
+| `requireRefund(reason, now)` | tylko `succeeded`; ustawia powód i `refundRequiredAt` raz (powtórzenie bez zmian) |
+| `completeRefund(staffId, staffUsername, note, now)` | tylko zwrot oczekujący (powód ustawiony, bez wykonania), inaczej `PaymentRefundNotPending`; zapisuje czas, pracownika i notatkę |
 | `isReplayOf(fingerprint)` | to samo rozpoczęcie z tym samym kluczem |
 | `resumeUrl(orderPayable)` | `redirectUrl`, gdy `pending` i zamówienie płatne (przed terminem); inaczej `null` |
 
@@ -377,15 +379,75 @@ formularz płatności i przestaje odświeżać).
 - `payment_payment`: `id uuid` PK, `order_id uuid`, `provider varchar(20)`, `amount bigint` (`CHECK > 0`),
   `currency char(3)`, `status varchar(20)`, `provider_payment_id varchar(100) NULL`, `redirect_url varchar(500) NULL`,
   `idempotency_key varchar(100)` unikalny, `request_fingerprint char(64)`, `created_at`, `completed_at NULL`,
-  `executed_at NULL`, `refund_required_reason varchar(30) NULL`; unikalne `(provider, provider_payment_id)`; indeks
-  `(order_id, created_at)`; częściowy unikalny indeks `(order_id) WHERE status = 'pending'`;
-  `CHECK (refund_required_reason IS NULL OR status = 'succeeded')`,
-  `CHECK ((status = 'succeeded') = (executed_at IS NOT NULL))`. Płatności do zwrotu da się wylistować zapytaniem
-  po `refund_required_reason IS NOT NULL` (bez ekranu w panelu).
+  `executed_at NULL`, `refund_required_reason varchar(30) NULL`, `refund_required_at NULL`, `refund_completed_at NULL`,
+  `refund_completed_by_staff_id varchar(255) NULL`, `refund_completed_by_username varchar(255) NULL`, `refund_note
+  varchar(500) NULL`; unikalne `(provider, provider_payment_id)`; indeks `(order_id, created_at)`; częściowy unikalny
+  indeks `(order_id) WHERE status = 'pending'`; częściowe indeksy kolejek zwrotów `(refund_required_at, id) WHERE
+  refund_required_reason IS NOT NULL AND refund_completed_at IS NULL` i `(refund_completed_at, id) WHERE
+  refund_completed_at IS NOT NULL`; `CHECK (refund_required_reason IS NULL OR status = 'succeeded')`,
+  `CHECK ((refund_required_reason IS NULL) = (refund_required_at IS NULL))`, `CHECK (refund_completed_at IS NULL OR
+  refund_required_reason IS NOT NULL)`, `CHECK ((refund_completed_at IS NULL) = (refund_completed_by_staff_id IS NULL)
+  AND (refund_completed_at IS NULL) = (refund_completed_by_username IS NULL) AND (refund_note IS NULL OR
+  refund_completed_at IS NOT NULL))`, `CHECK ((status = 'succeeded') = (executed_at IS NOT NULL))`. Migracja
+  uzupełnia `refund_required_at` istniejących oznaczeń czasem `completed_at`.
 - `payment_webhook_event`: `provider varchar(20)`, `event_id varchar(100)`, `payment_id uuid`, `received_at`;
   PK `(provider, event_id)`. Przechowywane na zawsze.
 - Bez kluczy obcych do tabel Ordering. Rekordy Doctrine w `Payment/Infrastructure/Persistence/Doctrine/Record`,
   mapowanie w `DoctrinePaymentRepository`.
+
+## Zwroty płatności w panelu
+
+Payment prowadzi własne zwroty, osobno od Ordering (#586 pkt 2, #221): Ordering ma zwroty, które wywołał pracownik
+(anulowanie opłaconego zamówienia, rejestracja zwrotu towaru), Payment zwroty płatności oznaczonych
+`refund_required_reason` (zapłacono po anulowaniu, po terminie, drugi raz). Trzeciego rejestru nie ma. Zwrot wykonuje
+pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
+
+- Role (`PaymentVoter` w `Payment_Infrastructure`, na rolach `AuthenticatedStaffMember` z Backoffice, jak
+  `DeliveryVoter`): `MANAGE_PAYMENT_REFUNDS` (lista i wykonanie) `admin`, `support`; `VIEW_ORDER_PAYMENTS`
+  (płatności w szczegółach zamówienia) `admin`, `support`, `warehouse` (jak `VIEW_ORDERS`).
+- `ListPaymentRefunds(state: pending|completed, after, perPage ≤ 100)`: kursor po `(refund_required_at, id)` rosnąco
+  dla `pending` i `(refund_completed_at, id)` malejąco dla `completed`, na częściowych indeksach; licznik
+  `BoundedCount` tylko na pierwszej stronie. Wiersz: `paymentId`, `orderId`, `orderNumber`, `provider`, `amount`,
+  `executedAt`, `reason`, `requiredAt`, `completion {completedAt, staffUsername, note} | null`. Numery zamówień jedną
+  partią przez port `OrderNumbers` (adapter `QueryBusOrderNumbers` → `GetOrderNumbers(orderIds ≤ 100)` w Ordering).
+  Handlery odczytu (`ListPaymentRefundsHandler`, `ListOrderPaymentsHandler`) tylko czytają wiersze, więc są
+  w `Payment_Infrastructure` (test integracyjny `PaymentRefundReadersTest` z testem planów bez `Seq Scan` i `Sort`).
+- `CompletePaymentRefund(paymentId, note, staffId, staffUsername)` (`command.bus`): płatność pod blokadą wiersza
+  (`PaymentRepository::lock`), `completeRefund`; brak płatności 404, płatność bez oczekującego zwrotu (też drugie wykonanie)
+  409 `TypedProblem` `payment-refund-not-pending` („Ta płatność nie ma zwrotu do wykonania.”). Zwraca zapisane
+  wykonanie (`paymentId`, `completedAt`, `staffUsername`, `note`). Notatka opcjonalna,
+  jedna linia do 500 znaków (`RefundNote`, reguła `Text`), zły tekst 422. Bez wersji: wykonanie zmienia tylko pola
+  zwrotu, a jego powtórzenie odrzuca stan.
+- `ListOrderPayments(orderId)`: płatności zamówienia (najwyżej 100, indeks `(order_id, created_at)`), od najnowszej:
+  `paymentId`, `provider`, `status`, `amount`, `createdAt`, `executedAt`, `refund {reason, requiredAt, completion}
+  | null`.
+- Kolejka „Zwroty płatności” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
+  `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
+  `DbalPaymentRefundQueue` w `Payment_Infrastructure` (wzorzec kolejek A1 `docs/features/admin-features/spec.md`, ale
+  z adapterem po stronie Payment, żeby żaden context nie zależał od Payment).
+
+| Endpoint | Uprawnienie | Sukces | Błędy |
+|---|---|---|---|
+| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundList` | 400 (kursor, `state`, `perPage`), 401, 403 |
+| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundCompletion` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
+| `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
+
+Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`,
+port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
+Payment.
+
+Panel: ekran „Zwroty płatności” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
+„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, dostawca, kwota, powód, od kiedy; po wykonaniu kto, kiedy,
+notatka) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
+`order_cancelled` „Zapłacono po anulowaniu”, `paid_after_deadline` „Zapłacono po terminie”, `duplicate` „Podwójna
+płatność”. Wiersz „Zwroty płatności do wykonania” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
+„Płatności” (dostawca, status, kwota, daty, oznaczenie zwrotu i jego wykonanie) ze stanami ładowania, pustym
+i błędu.
+
+Kryteria: płatność potwierdzona po anulowaniu (także po anulowaniu nieopłaconego zamówienia przez pracownika)
+pojawia się w „Do wykonania” i w płatnościach zamówienia; `support` oznacza ją jako wykonaną, drugi raz 409;
+`warehouse` widzi płatności zamówienia, a listy zwrotów nie (403); płatność bez oznaczenia 409; kolejka pulpitu
+liczy oczekujące.
 
 ## Shared: marker `Unavailable`
 
@@ -704,9 +766,10 @@ przekierowanie, link „Opłać zamówienie” przy pustym koszyku i ciasteczku)
 
 ## Ryzyka i ograniczenia
 
-- Płatność wykonana po terminie, potwierdzona po anulowaniu albo druga udana płatność zamówienia wymagają ręcznego
-  zwrotu (poza zakresem): są oznaczone w `payment_payment.refund_required_reason` i w logu, bez ekranu w panelu.
-  Klient takiego zamówienia widzi „anulowane” i dostaje e-mail o anulowaniu.
+- Płatność wykonana po terminie, potwierdzona po anulowaniu albo druga udana płatność zamówienia wymagają zwrotu
+  wykonanego ręcznie poza sklepem: są oznaczone w `payment_payment.refund_required_reason` i w logu, a pracownik
+  widzi je i oznacza jako wykonane w panelu („Zwroty płatności w panelu”). Klient takiego zamówienia widzi
+  „anulowane” i dostaje e-mail o anulowaniu; e-maila o wykonaniu zwrotu nie ma.
 - Drugi e-mail (o płatności, o anulowaniu) jest możliwy, gdy wysyłka się udała, a znacznik nie został zapisany:
   awaria procesu albo bazy przed zapisem (e-mail wychodzi ponownie po wygaśnięciu zajęcia wysyłki, 5 min) albo błąd
   SMTP zgłoszony po przyjęciu wiadomości przez serwer (zwolnienie zajęcia i ponowienie transportu); także gdy wysyłka

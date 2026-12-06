@@ -9,6 +9,7 @@ use App\Backoffice\Application\Port\CatalogStatistics;
 use App\Backoffice\Application\Port\MessagingStatistics;
 use App\Backoffice\Application\Port\OrderQueueCounts;
 use App\Backoffice\Application\Port\OrderQueues;
+use App\Backoffice\Application\Port\PaymentRefundQueue;
 use App\Backoffice\Application\Port\SalesFigures;
 use App\Backoffice\Application\Port\SalesSummary;
 use App\Backoffice\Application\Port\StockQueues;
@@ -30,6 +31,7 @@ final readonly class GetDashboardHandler
         private OrderQueues $orderQueues,
         private StockQueues $stockQueues,
         private SalesSummary $sales,
+        private PaymentRefundQueue $paymentRefunds,
     ) {
     }
 
@@ -89,6 +91,7 @@ final readonly class GetDashboardHandler
             $stock?->outOfStockVariants,
             $stock?->lowStockVariants,
             $access->manageProducts ? $catalog->productsWithoutImages : null,
+            $access->managePaymentRefunds ? $this->paymentRefunds->pending() : null,
         );
     }
 

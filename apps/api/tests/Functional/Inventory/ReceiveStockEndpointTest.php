@@ -216,6 +216,10 @@ final class ReceiveStockEndpointTest extends WebTestCase
         yield 'a key with a slash' => [['HTTP_IDEMPOTENCY_KEY' => 'key/1']];
         yield 'a key of 101 characters' => [['HTTP_IDEMPOTENCY_KEY' => str_repeat('k', 101)]];
         yield 'a key with a letter outside ASCII' => [['HTTP_IDEMPOTENCY_KEY' => 'klucz-ż']];
+        // The keys the API makes itself (the return of an order, the demo data): one taken by hand would make the real
+        // receipt a conflict on every retry.
+        yield 'a key of the return of an order' => [['HTTP_IDEMPOTENCY_KEY' => 'return:0190a8f2-0000-7000-8000-000000000001:0190a8f2-0000-7000-8000-000000000002']];
+        yield 'a key of the demo data' => [['HTTP_IDEMPOTENCY_KEY' => 'seed:0190a8f2-0000-7000-8000-000000000002']];
     }
 
     /**

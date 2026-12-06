@@ -46,8 +46,9 @@ final class ChangeOrderStatusController
     #[OA\Post(
         operationId: 'changeOrderStatus',
         summary: 'Change the status of an order',
-        description: 'Ships (the reserved units leave the stock), delivers, cancels (a paid order only; the reservation is released and '
-            .'a refund of the gross total is due in 14 days) or registers the return of an order (shipped or delivered; a refund is '
+        description: 'Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, '
+            .'for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is '
+            .'released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is '
             .'due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel '
             .'and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: '
             .'an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The '

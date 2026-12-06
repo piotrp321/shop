@@ -10,7 +10,8 @@ namespace App\Payment\Domain;
  * at a new attempt change an existing payment only under the lock of its row.
  *
  * Money weighs more than an earlier refusal or cancellation: a failed or cancelled payment the provider reports as
- * paid becomes succeeded. A succeeded payment that cannot pay its order keeps the reason of its refund (by hand).
+ * paid becomes succeeded. A succeeded payment that cannot pay its order keeps the reason of its refund and the moment
+ * it was marked; a staff member transfers the money outside the shop and records it once (the completion).
  */
 final class Payment
 {
@@ -30,12 +31,14 @@ final class Payment
         private ?\DateTimeImmutable $completedAt,
         private ?\DateTimeImmutable $executedAt,
         private ?RefundReason $refundRequiredReason,
+        private ?\DateTimeImmutable $refundRequiredAt,
+        private ?RefundCompletion $refundCompletion,
     ) {
     }
 
     public static function start(PaymentId $id, OrderId $orderId, ProviderCode $provider, Amount $amount, IdempotencyKey $key, RequestFingerprint $fingerprint, \DateTimeImmutable $now): self
     {
-        return new self($id, $orderId, $provider, $amount, PaymentStatus::Pending, null, null, $key, $fingerprint, $now, null, null, null);
+        return new self($id, $orderId, $provider, $amount, PaymentStatus::Pending, null, null, $key, $fingerprint, $now, null, null, null, null, null);
     }
 
     /**
@@ -55,8 +58,10 @@ final class Payment
         ?\DateTimeImmutable $completedAt,
         ?\DateTimeImmutable $executedAt,
         ?RefundReason $refundRequiredReason,
+        ?\DateTimeImmutable $refundRequiredAt,
+        ?RefundCompletion $refundCompletion,
     ): self {
-        return new self($id, $orderId, $provider, $amount, $status, $providerPaymentId, $redirectUrl, $idempotencyKey, $requestFingerprint, $createdAt, $completedAt, $executedAt, $refundRequiredReason);
+        return new self($id, $orderId, $provider, $amount, $status, $providerPaymentId, $redirectUrl, $idempotencyKey, $requestFingerprint, $createdAt, $completedAt, $executedAt, $refundRequiredReason, $refundRequiredAt, $refundCompletion);
     }
 
     /**
@@ -119,16 +124,34 @@ final class Payment
     }
 
     /**
-     * Marks a succeeded payment for a refund by hand; the first reason stays.
+     * Marks a succeeded payment for a refund by hand; the first reason and its moment stay.
      *
      * @throws InvalidPayment the payment did not succeed
      */
-    public function requireRefund(RefundReason $reason): void
+    public function requireRefund(RefundReason $reason, \DateTimeImmutable $now): void
     {
         if (PaymentStatus::Succeeded !== $this->status) {
             throw new InvalidPayment('Only a succeeded payment is refunded.');
         }
-        $this->refundRequiredReason ??= $reason;
+        if (null !== $this->refundRequiredReason) {
+            return;
+        }
+        $this->refundRequiredReason = $reason;
+        $this->refundRequiredAt = $now;
+    }
+
+    /**
+     * A staff member transferred the pending refund outside the shop. Once; the status and the reason stay.
+     *
+     * @throws PaymentRefundNotPending no refund, or it is completed already
+     * @throws InvalidPaymentInput     the note breaks the rules of RefundNote
+     */
+    public function completeRefund(string $staffId, string $staffUsername, ?string $note, \DateTimeImmutable $now): void
+    {
+        if (null === $this->refundRequiredReason || null !== $this->refundCompletion) {
+            throw new PaymentRefundNotPending();
+        }
+        $this->refundCompletion = new RefundCompletion($now, $staffId, $staffUsername, RefundNote::optional($note));
     }
 
     public function isReplayOf(RequestFingerprint $fingerprint): bool
@@ -208,6 +231,16 @@ final class Payment
     public function refundRequiredReason(): ?RefundReason
     {
         return $this->refundRequiredReason;
+    }
+
+    public function refundRequiredAt(): ?\DateTimeImmutable
+    {
+        return $this->refundRequiredAt;
+    }
+
+    public function refundCompletion(): ?RefundCompletion
+    {
+        return $this->refundCompletion;
     }
 
     private function end(PaymentStatus $status, \DateTimeImmutable $now): void
