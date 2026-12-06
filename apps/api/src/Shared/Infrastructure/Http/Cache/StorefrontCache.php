@@ -34,7 +34,7 @@ interface StorefrontCache
      * Purges the tags in Varnish only, with one request per 100 tags: the second purge of an invalidation and the
      * purge of the listings (docs/features/frontend-cache/spec.md, F6, F7).
      *
-     * @param list<string> $tags           built by CacheTags, at least one
+     * @param list<string> $tags            built by CacheTags, at least one
      * @param bool         $revalidateFirst revalidate the tags in the store before each purge
      *
      * @throws \InvalidArgumentException when no tag is given or a tag does not have the form of CacheTags

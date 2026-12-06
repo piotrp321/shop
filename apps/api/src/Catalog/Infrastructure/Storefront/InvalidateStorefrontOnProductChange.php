@@ -13,9 +13,9 @@ use App\Shared\Infrastructure\Http\Cache\StorefrontCache;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Messenger\Stamp\HandledStamp;
-use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 /**
  * An edited, published or unpublished product makes its cached responses and pages stale (decisions A2, A4): purges
