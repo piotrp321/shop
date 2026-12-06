@@ -4,6 +4,7 @@ import { History, Pencil, TriangleAlert } from "lucide-vue-next";
 import { computed, nextTick, onMounted, ref } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -110,6 +111,14 @@ function onAction(key: string, row: PriceRow, trigger: HTMLElement): void {
             deselectable
             :disabled="categories.nodes.value.length === 0"
             @update:model-value="list.selectCategory(($event as string | null) ?? null)"
+          />
+        </template>
+        <template #actions>
+          <CsvExportButton
+            v-if="!forbidden"
+            :download="list.exportCsv"
+            file-name="ceny.csv"
+            :total="total"
           />
         </template>
       </ListToolbar>
