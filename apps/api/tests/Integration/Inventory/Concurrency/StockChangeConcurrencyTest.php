@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Inventory\Concurrency;
 
+use App\Inventory\Application\Command\CommitReservation;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Command\InsufficientStock;
 use App\Inventory\Application\Command\ReceiveStock;
+use App\Inventory\Application\Command\ReleaseReservation;
 use App\Inventory\Application\Command\ReserveStock;
 use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Domain\Stock\CorrectionBelowReserved;
@@ -21,11 +23,12 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * Scenarios C4 and C6 of the Inventory specification ("Testy – Współbieżność") on PostgreSQL: every participant is a
+ * Scenarios C4 and C6 of the Inventory specification and C7, C8 of the warehouses specification ("Testy – Współbieżność") on PostgreSQL: every participant is a
  * process of its own dispatching on command.bus (see ConcurrentCommands), all start at once. Each scenario runs 5
  * rounds on fresh Catalog variants; after every round reserved is the sum of the lines of the active reservations,
  * physical is the sum of the physical deltas of the history, and nothing available is negative. The rows commit, so
- * they are deleted after the test.
+ * they are deleted after the test. In every round the units of the warehouses of a variant sum up to its physical stock
+ * (docs/features/warehouses/spec.md, S1) and none is negative.
  */
 final class StockChangeConcurrencyTest extends KernelTestCase
 {
@@ -151,6 +154,82 @@ final class StockChangeConcurrencyTest extends KernelTestCase
     }
 
     /**
+     * Corrections of different warehouses of one variant, based on the version the staff member saw, at the same time
+     * as reservations of it: at most one correction per version is saved, the sum never goes below what is reserved.
+     */
+    public function testC7CorrectionsOfDifferentWarehousesAtTheSameTimeAsReservationsSaveAtMostOne(): void
+    {
+        $other = $this->warehouse(2);
+        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+            $variant = $this->catalogVariant();
+            StockFixture::stock($this->control, 10, variantId: $variant, warehouses: [Warehouse::MAIN_ID => 6, $other => 4]);
+            self::assertSame([Outcome::SUCCESS => 1], self::kinds(ConcurrentCommands::run($this->control, [new ReserveStock($this->reservationKey('c7-base'), [new ReserveStockLine($variant, 4)])])));
+            $version = $this->stockRow($variant)['version'];
+            $commands = [
+                CorrectStock::byStaff($variant, Warehouse::MAIN_ID, 3, $version, 'inventory_count', null, 'sub-1', 'Wanda Magazyn'),
+                CorrectStock::byStaff($variant, $other, 1, $version, 'inventory_count', null, 'sub-2', 'Wiesław Magazyn'),
+                CorrectStock::byStaff($variant, Warehouse::MAIN_ID, 0, $version, 'damage', null, 'sub-1', 'Wanda Magazyn'),
+                CorrectStock::byStaff($variant, $other, 0, $version, 'damage', null, 'sub-2', 'Wiesław Magazyn'),
+            ];
+            for ($i = 0; $i < 6; ++$i) {
+                $commands[] = new ReserveStock($this->reservationKey('c7'), [new ReserveStockLine($variant, 1)]);
+            }
+
+            $outcomes = ConcurrentCommands::run($this->control, $commands);
+
+            $message = 'C7 round '.$round;
+            $corrections = \array_slice($outcomes, 0, 4);
+            $reservations = \array_slice($outcomes, 4);
+            foreach ($corrections as $outcome) {
+                self::assertContains($outcome->kind, [Outcome::SUCCESS, StockModifiedConcurrently::class, CorrectionBelowReserved::class], $message.': '.$outcome->message);
+            }
+            foreach ($reservations as $outcome) {
+                self::assertContains($outcome->kind, [Outcome::SUCCESS, InsufficientStock::class], $message.': '.$outcome->message);
+            }
+            self::assertLessThanOrEqual(1, self::kinds($corrections)[Outcome::SUCCESS] ?? 0, $message);
+            self::assertSame(4 + (self::kinds($reservations)[Outcome::SUCCESS] ?? 0), $this->stockRow($variant)['reserved'], $message);
+            self::assertSame(self::kinds($corrections)[Outcome::SUCCESS] ?? 0, $this->movementCount($variant, 'correction'), $message);
+            $this->assertEveryStateInTheHistoryKeepsTheInvariant($variant, $message);
+            $this->assertInvariant([$variant], $message);
+        }
+    }
+
+    /**
+     * Receipts into different warehouses at the same time as commits and releases of reservations of the same
+     * variants: no deadlock, every command succeeds, and the warehouses keep the sums.
+     */
+    public function testC8ReceiptsIntoDifferentWarehousesAtTheSameTimeAsCommitsAndReleasesNeverDeadlock(): void
+    {
+        $second = $this->warehouse(2);
+        $third = $this->warehouse(3);
+        for ($round = 1; $round <= self::ROUNDS; ++$round) {
+            $a = $this->catalogVariant();
+            $b = $this->catalogVariant();
+            StockFixture::stock($this->control, 6, variantId: $a, warehouses: [Warehouse::MAIN_ID => 3, $second => 3]);
+            StockFixture::stock($this->control, 6, variantId: $b, warehouses: [$second => 2, $third => 4]);
+            $keys = [];
+            for ($i = 0; $i < 4; ++$i) {
+                $keys[] = $key = $this->reservationKey('c8');
+                $lines = 0 === $i % 2 ? [new ReserveStockLine($a, 1), new ReserveStockLine($b, 1)] : [new ReserveStockLine($b, 1), new ReserveStockLine($a, 1)];
+                self::assertSame([Outcome::SUCCESS => 1], self::kinds(ConcurrentCommands::run($this->control, [new ReserveStock($key, $lines)])));
+            }
+            $commands = [new CommitReservation($keys[0]), new CommitReservation($keys[1]), new ReleaseReservation($keys[2]), new ReleaseReservation($keys[3])];
+            foreach ([[$a, $third], [$a, Warehouse::MAIN_ID], [$b, Warehouse::MAIN_ID], [$b, $second], [$a, $second], [$b, $third]] as [$variant, $warehouse]) {
+                $commands[] = ReceiveStock::byStaff($variant, $warehouse, 2, $this->receiptKey('c8'), null, 'sub-1', 'Wanda Magazyn');
+            }
+
+            $outcomes = ConcurrentCommands::run($this->control, $commands);
+
+            $message = 'C8 round '.$round;
+            self::assertSame([Outcome::SUCCESS => 10], self::kinds($outcomes), $message.': '.self::messages($outcomes));
+            foreach ([$a, $b] as $variant) {
+                self::assertSame(['physical' => 6 - 2 + 6, 'reserved' => 0], array_intersect_key($this->stockRow($variant), ['physical' => 0, 'reserved' => 0]), $message);
+            }
+            $this->assertInvariant([$a, $b], $message);
+        }
+    }
+
+    /**
      * @param list<string> $variantIds
      */
     private function assertInvariant(array $variantIds, string $message): void
@@ -166,6 +245,10 @@ final class StockChangeConcurrencyTest extends KernelTestCase
             self::assertSame($activeLines, $row['reserved'], $message.': reserved = the lines of the active reservations');
             self::assertSame($physicalDeltas, $row['physical'], $message.': physical = the physical deltas of the history');
             self::assertGreaterThanOrEqual(0, $row['physical'] - $row['reserved'], $message.': available ≥ 0');
+            $warehouses = $this->control->fetchAssociative('SELECT COALESCE(SUM(physical), 0) AS units, COALESCE(MIN(physical), 0) AS least FROM inventory_warehouse_stock WHERE variant_id = ?', [$id]);
+            self::assertIsArray($warehouses);
+            self::assertSame($row['physical'], $warehouses['units'], $message.': the warehouses sum up to physical (S1)');
+            self::assertGreaterThanOrEqual(0, $warehouses['least'], $message.': no warehouse is negative');
         }
     }
 
@@ -229,6 +312,21 @@ final class StockChangeConcurrencyTest extends KernelTestCase
         $this->committedVariantIds[] = $variantId;
 
         return $variantId;
+    }
+
+    /**
+     * @return string the id of a new warehouse, deleted after the test
+     */
+    private function warehouse(int $priority): string
+    {
+        $id = (string) Uuid::v7();
+        $this->control->executeStatement(
+            'INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, ?, ?, ?, 1)',
+            [$id, 'C-'.strtoupper(bin2hex(random_bytes(6))), 'Magazyn testu', $priority],
+        );
+        $this->committedWarehouseIds[] = $id;
+
+        return $id;
     }
 
     private function stock(string $variantId, int $physical): void

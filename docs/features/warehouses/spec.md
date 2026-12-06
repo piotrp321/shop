@@ -195,7 +195,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 | S5 | `GET /api/v1/admin/variants/{variantId}/stock/warehouses` zwraca magazyny z wierszem stanu wariantu `{warehouseId, code, name, physical}` po `(priority, code)`. Nieznany wariant: 404. Wariant bez stanu: pusta lista. | `VariantWarehouseStockEndpointTest` |
 | S6 | Historia (`…/stock-history`) ma przy każdym wpisie `warehouse {warehouseId, code, name} \| null`. `null` mają rezerwacje, zwolnienia i ruchy sprzed migracji. | `StockHistoryEndpointTest`, test migracji |
 | S8 | Rezerwacja (`ReserveStock`) i zwolnienie (`ReleaseReservation`) wysyłają do bazy dokładnie te same instrukcje co przed zmianą: nie czytają ani nie piszą wierszy magazynów. | test listy zapytań obu handlerów (`RecordingConnection`) |
-| S7 | Usunięcie wariantu (`SyncStockRecords`) usuwa jego wiersze magazynów z `physical = 0` razem z pustym rekordem sumy. Wiersz magazynu ze stanem blokuje usunięcie jak dziś (fakty z sum). | `SyncStockRecordsTest` |
+| S7 | Usunięcie wariantu (`SyncStockRecords`) usuwa jego wiersze magazynów z `physical = 0` razem z pustym rekordem sumy. Wiersz magazynu ze stanem blokuje usunięcie jak dziś (fakty z sum). | `StockRecordsOfProductsTest` |
 
 ### Zatwierdzenie (D3)
 
