@@ -14,6 +14,7 @@ const ROWS = {
   new: "Czekają na płatność",
   refunds: "Zwroty do wykonania",
   overdue: "Zwroty po terminie",
+  paymentRefunds: "Zwroty płatności do wykonania",
   inventory: "Stany magazynowe",
   low: "Niski stan",
   images: "Produkty bez zdjęć",
@@ -93,8 +94,8 @@ test("support sees the tasks of the orders and the latest orders, and no system 
   await loginStaff(page, staff.support);
 
   await expect(page.getByTestId("product-count")).toHaveText(/^[\d\s ]+$/);
-  await expect(page.getByTestId("todo-label")).toHaveText([ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue]);
-  await expectCounts(page, [ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue]);
+  await expect(page.getByTestId("todo-label")).toHaveText([ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue, ROWS.paymentRefunds]);
+  await expectCounts(page, [ROWS.paid, ROWS.new, ROWS.refunds, ROWS.overdue, ROWS.paymentRefunds]);
   // The queues of the others are null for support: no tile of the products without images, no footer of „Produkty”.
   await expect(page.getByTestId("kpi-tile")).toHaveCount(2);
   await expect(page.getByTestId("products-without-images")).toHaveCount(0);
@@ -168,6 +169,7 @@ test("every queue of the administrator opens its filtered list", async ({ page }
     { label: ROWS.new, url: "/orders?status=new", heading: "Zamówienia" },
     { label: ROWS.refunds, url: "/orders?refund=pending", heading: "Zwroty do wykonania" },
     { label: ROWS.overdue, url: "/orders?refund=overdue", heading: "Zwroty do wykonania" },
+    { label: ROWS.paymentRefunds, url: "/payment-refunds", heading: "Zwroty płatności" },
     { label: ROWS.inventory, url: "/inventory?level=out_of_stock", heading: "Stany magazynowe" },
     { label: ROWS.low, url: "/inventory?level=low_stock", heading: "Stany magazynowe" },
     { label: ROWS.images, url: "/products?images=none", heading: "Produkty" },
