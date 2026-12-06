@@ -298,7 +298,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
    `root`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`); cofnięcie wersji
    po zmianie niezgodnej to starszy snapshot
    `deploy-images` i odtworzenie kopii z czasu tej wersji (`make -C infra/k8s restore`, zgoda użytkownika; kopii nowszej
-   niż wdrożony kod odtworzenie odmawia) albo pełne ponowne wczytanie danych (`reinitialize`, zgoda użytkownika).
+   niż wdrożony kod odtworzenie odmawia) albo pełne ponowne wczytanie danych (`generate PROFILE=seed`, zgoda użytkownika).
 
 Zasady dla zmian w repo (dokumentacja w `apps/api/CLAUDE.md` i `CLAUDE.md`): zmiana schematu albo wiadomości
 Messengera niezgodna z poprzednią wersją jest dopuszczalna na etapie demo i ma opisany sposób przejścia przy
@@ -320,7 +320,7 @@ w chartcie w tym samym PR.
 - Wyłączany wartością `initialize.enabled: false`. Odtworzenie kopii go nie potrzebuje: na nowym klastrze `initialize`
   wczytuje dane demo, a `make -C infra/k8s restore` zastępuje je danymi snapshotu.
 - Inicjalizacja przerwana w połowie: kolejne uruchomienie kończy się błędem stanu mieszanego; runbook opisuje ponowne
-  wymuszone wczytanie (`make -C infra/k8s reinitialize`), które kasuje dane i wymaga zgody użytkownika.
+  wymuszone wczytanie (`make -C infra/k8s generate PROFILE=seed`), które kasuje dane i wymaga zgody użytkownika.
 
 ## Keycloak i konta
 
@@ -461,8 +461,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   - `rerun JOB=…`: ponowienie Joba wersji (D11).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, po potwierdzeniu słowem `tak`; agent uruchamia
     go tylko po zgodzie użytkownika w rozmowie (`docs/features/search/spec.md`, „Infrastruktura”).
-  - `create-admin`, `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa przez `bin/seed-demo` w podzie api):
-    wypisują, co zrobią, i wymagają potwierdzenia słowem `tak`; agent uruchamia je tylko po zgodzie użytkownika w rozmowie.
+  - `create-admin`: wypisuje, co zrobi, i wymaga potwierdzenia słowem `tak`; agent uruchamia go tylko po zgodzie użytkownika w rozmowie.
   - `seal-secrets` (Sekrety) i `cloudflare-ips` (zakresy Cloudflare w `ipAllowList` z opublikowanych list; `CHECK=1`
     tylko raportuje).
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
@@ -604,6 +603,6 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 - **AppArmor containerd na Ubuntu 26.04.** k3s v1.36 oficjalnie wspiera Ubuntu 26.04 (matryca SUSE), ale przy nakładaniu
   profili (profile stacking) profil `cri-containerd.apparmor.d` blokuje sygnały między
   procesami uruchomionymi przez exec (containerd/containerd#12886, otwarte). Dotyczy exec probe usług
-  i `kubectl exec` w `reinitialize` i `create-admin`: oczekiwany jest szum `DENIED` w logach jądra, a zgłoszone awarie
+  i `kubectl exec` w `create-admin`: oczekiwany jest szum `DENIED` w logach jądra, a zgłoszone awarie
   dotyczą procesu zabijającego własne dziecko w sesji exec. Runbook (sekcja 6) sprawdza to na serwerze. Gdyby coś
   przestało działać, obejściem jest `securityContext.appArmorProfile: Unconfined` dla dotkniętego podu.

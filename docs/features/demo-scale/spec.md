@@ -458,9 +458,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
    `close` i `open` zamykają i otwierają sklep. `SMOKE_BREAK=demo-data` (nieudany generator): `generate` kończy się
    kodem 1 i zostawia sklep otwarty, `close` go zamyka, `generate PROFILE=seed` kończy się kodem 0 i zostawia go
    zamkniętym, a `open` otwiera sklep na seedzie. Raport zawiera wynik obu ścieżek.
-8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`); `reinitialize` nie sprawdza stanu
-   sklepu i nie odmawia przy regule `shop-closed`, ale przed pytaniem odmawia (kod 1, „nothing was changed”), gdy Job
-   `demo-data-run` jest aktywny (generator i seed zapisywałyby te same dane) albo nie da się go odczytać (testy).
+8. `rerun` odmawia Joba generatora (kod 3, komunikat wskazuje `make generate`).
 9. `status` pokazuje, czy sklep jest zamknięty, Job `demo-data-run` i jego stan, aktywne Joby, pozostawiony sekret puli
    zdjęć i linię `initialize`.
 10. `load` z `LOAD_DATA` działa jak przed wydzieleniem wspólnego pliku (istniejące testy `test_load_script.py`
@@ -468,7 +466,7 @@ Kroki sesji prowadzącej po zmergowaniu epiku; każdy krok ze zgodą jest osobn�
 11. `make -C infra/k8s check` przechodzi; nowe przypadki selftestu kończą `check` błędem (wynik obu uruchomień
     w raporcie zadania).
 12. Dokumentacja z sekcji „Dokumentacja” opisuje stan po epiku, bez historii zmian; obie wersje `CLAUDE.md` mówią, że
-    `generate` (a także `reinitialize` i `restore`) wymaga zgody użytkownika w rozmowie, która nazywa operację, host
+    `generate` (a także `restore`) wymaga zgody użytkownika w rozmowie, która nazywa operację, host
     i (dla `generate`) profil, `open` i `close` wymagają zwykłego polecenia, które nazywa operację i host, a `rerun` nie
     ponawia Joba generatora; runbook podaje pełne polecenia celów `generate`, `open` i `close` i sprawdzenie
     wdrożenia po generowaniu. Żaden tekst nie przedstawia pełnej skali (10 mln produktów, 50 mln zamówień) jako

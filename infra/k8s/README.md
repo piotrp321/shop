@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -131,9 +131,9 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
    AppArmor na Ubuntu 26.04: profil `cri-containerd.apparmor.d` blokuje sygnały między procesami uruchomionymi przez
    exec (otwarty błąd containerd/containerd#12886). Spodziewane są wpisy `apparmor="DENIED"` z `cri-containerd`
-   (zwykle `signal`) w `sudo dmesg` przy exec probe usług i przy `kubectl exec` (`reinitialize`, `create-admin`); same
+   (zwykle `signal`) w `sudo dmesg` przy exec probe usług i przy `kubectl exec` (`create-admin`); same
    wpisy to szum. Sprawdzenie jest w sekcji 6. Gdy sonda podu faktycznie zawodzi (pod `NotReady` albo restartuje się,
-   a `kubectl describe` pokazuje nieudaną sondę) albo `reinitialize` lub `create-admin` kończą się błędem z takimi
+   a `kubectl describe` pokazuje nieudaną sondę) albo `create-admin` kończy się błędem z takimi
    wpisami, obejściem jest `securityContext.appArmorProfile: { type: Unconfined }` dla kontenera tej usługi w chartcie
    (zmiana przez PR, razem z testem `AppArmorTest` w `infra/k8s/tests/test_workloads.py`, który dziś wymaga profilu
    domyślnego dla każdego kontenera). Sonda RabbitMQ to `tcpSocket`, więc nie wykonuje procesów w kontenerze.
@@ -229,7 +229,7 @@ Wszystko **użytkownik**.
    `rerun` służy tylko Jobom wersji (`<job>-<hash>`): Joba `restore-run-*` nie ponawia się nim nigdy, bo powtórzyłby
    odtworzenie bez pytania o `tak` i bez kopii `pre-restore` (odtworzenie ponawia `make restore`, sekcja 8). Job
    `initialize` z błędem „mixed state” (przerwane wczytanie): **zgoda użytkownika**, potem
-   `make -C infra/k8s reinitialize HOST=<user>@<adres>` (kasuje dane sklepu i wczytuje dane demo od nowa; wymaga słowa `tak`; odmawia bez zmian, gdy Job `demo-data-run` generatora jest aktywny albo nie da się go odczytać).
+   `make -C infra/k8s generate PROFILE=seed KUBE_DIR=<katalog>` (kasuje dane sklepu i wczytuje seed od nowa; wymaga słowa `tak`; `KUBE_DIR` jak w 2.6, opis w sekcji 11).
    Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2, krok 3), poprawka przez PR; po niej
    zwykle trzeba przerwać zawieszoną synchronizację i usunąć stary pod (sekcja 7, dwa ostatnie punkty).
 3. **zgoda użytkownika** – pierwszy administrator panelu (Keycloak, realm `backoffice`):
@@ -287,7 +287,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 | Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | dwanaście reguł zarządzanych przez Grafanę w folderze `agent/shop/…` (osiem przy wyłączonych kopiach), alert z reguły dochodzi e-mailem; `BackupMissing` i `BackupVerifyMissing` odpalają do pierwszej kopii i weryfikacji (oczekiwane) |
 | Grafana Cloud (9.) | agent | metryki klastra i logi `namespace="shop"` są, logów `mailpit` nie ma, przegląd próbki logów bez sekretów i danych klientów |
 | Sentry (10.): po wpisaniu DSN-ów i wdrożeniu | użytkownik | zdarzenia i trace'y w projektach `api`, `store` i `admin` z wersją (rewizja obrazu) i środowiskiem `demo`; przegląd próbki zdarzeń bez danych osobowych |
-| AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `reinitialize` i `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); oba cele kończą się sukcesem, a pody nie restartują się przez sondy |
+| AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); cel kończy się sukcesem, a pody nie restartują się przez sondy |
 
 ## 7. Eksploatacja
 
@@ -302,7 +302,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   wypychane i `deploy` się nie przesuwa.
 - **Cofnięcie wersji**: revert na `main` i nowe uruchomienie wdrożenia. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`);
   cofnięcie wersji po zmianie niezgodnej to synchronizacja `shop` ze starszym snapshotem `deploy-images` (jak niżej) i odtworzenie kopii
-  z czasu tej wersji (8.; `restore` odmawia kopii nowszej niż wdrożony kod) albo `reinitialize`. Awaryjnie **użytkownik** wyłącza w Argo CD
+  z czasu tej wersji (8.; `restore` odmawia kopii nowszej niż wdrożony kod) albo `generate PROFILE=seed`. Awaryjnie **użytkownik** wyłącza w Argo CD
   automatyczną synchronizację aplikacji `root`, a potem aplikacji `shop` (kolejność ma znaczenie: `root` z `selfHeal`
   przywraca z gita `syncPolicy` aplikacji `shop`, a Argo CD nie synchronizuje do innej rewizji aplikacji z automatyczną
   synchronizacją) i synchronizuje `shop` z poprzednim snapshotem `deploy-images` (jego obrazy są w GHCR). Potem robi revert

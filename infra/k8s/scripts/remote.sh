@@ -1,5 +1,5 @@
 #!/bin/sh
-# Sourced by the scripts that talk to the server over SSH (bootstrap, kubeconfig, status, reinitialize). The host is
+# Sourced by the scripts that talk to the server over SSH (bootstrap, kubeconfig, status and the other targets with HOST). The host is
 # user@address (HOST of the Makefile); SSH_OPTS may add options for ssh (e.g. "-i ~/.ssh/shop -p 2222"). ssh never asks
 # anything (BatchMode) and checks the host key against the known_hosts of the user: connect to a new server once by hand,
 # and compare the fingerprint with the one the provider shows, before the first bootstrap.
