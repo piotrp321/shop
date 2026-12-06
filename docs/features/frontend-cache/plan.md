@@ -13,8 +13,8 @@ Tak. Varnish, xkey, PURGE z tokenem, zdarzenia, outbox, RabbitMQ i ponowienia ju
   wiadomość Messengera (`DelayStamp` na istniejącym transporcie);
 - ruch stron: compose (k6) i ingress (chart) kierują strony katalogu do Varnisha.
 
-Wariant B to C z przełącznikiem `STORE_ISR_CACHE=off` w `cache-handler.mjs` (handler nic nie czyta ani nie zapisuje).
-Wariant A to obecny `develop`.
+Wariant B to ten sam commit co C z `STORE_ISR_CACHE=off` (`cache-handler.mjs` bez handlerów: nic nie czyta ani nie
+zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny `develop`.
 
 ## Etapy
 
@@ -34,6 +34,12 @@ Wariant A to obecny `develop`.
 - Zmiana drzewa kategorii unieważnia cały HTML (`catalog`), jak dziś cały ISR i Varnish. Tag `category-<id>` na stronie
   produktu (okruszki) wymagałby odczytu kategorii produktu w `proxy.ts`; zmiany drzewa są rzadkie (W18).
 - Strona 404 produktu i przekierowania nie trafiają do Varnisha (tylko 200).
+- Zmiana sluga albo przypisania do kategorii: poprzedni slug i poprzednie kategorie nie są znane w zdarzeniu
+  `ProductChanged`, więc ich HTML schodzi dopiero z TTL albo `catalog`. Przed wyborem wariantu: pola poprzedniego sluga
+  i kategorii w zdarzeniu (etap 4).
+- Odczyt sluga i kategorii produktów (`GetProductPageKeys`) w każdej partii zdarzeń ceny i stanu: jedno zapytanie na
+  partię do 100 produktów; koszt mierzy benchmark unieważniania.
+- Strona R3 przy awarii API zastąpiona stroną błędu na adresach z cache (spec F12).
 
 ## Benchmark
 

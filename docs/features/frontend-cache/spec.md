@@ -21,31 +21,34 @@ wariancie: przy awarii API render RSC potrafi dać 200 z błędem w treści (PoC
 | ID | Wymaganie |
 |---|---|
 | F1 | Varnish trzyma tylko HTML `GET`/`HEAD` stron `/`, `/p/<slug>`, `/c/<ścieżka>` i `/szukaj` ze statusem 200, bez `Set-Cookie`, z `x-nextjs-cache` równym `HIT` albo `MISS` (odpowiedź z wpisu ISR albo świeży render zapisany do ISR). `STALE`, brak nagłówka (render dynamiczny), inny status i każde żądanie RSC (`RSC`, `Next-Router-Prefetch`, `Next-Router-State-Tree`, parametr `_rsc`) idą do sklepu bez zapisu. |
-| F2 | Klucz: host, ścieżka i parametry z listy strony (`LIST_PARAMS`/`SEARCH_PARAMS` z `apps/store/src/catalog/listing-cache.ts`; strona produktu bez parametrów) posortowane `std.querysort`. Parametry marketingowe (`utm_*`, `gclid`, `fbclid`, `msclkid`, `_ga`) są usuwane przed kluczem i nie dochodzą do sklepu; `page=1` jest usuwane. Adres z innym parametrem idzie do sklepu bez zapisu (jak dziś renderuje się bez cache). Sklep dostaje adres znormalizowany. |
+| F2 | Klucz: host, ścieżka i parametry z listy strony (`LIST_PARAMS`/`SEARCH_PARAMS` z `apps/store/src/catalog/listing-cache.ts`; strona produktu bez parametrów) posortowane `std.querysort`; host nie wchodzi do klucza (strony biorą adresy z `STORE_URL`), więc dowolny nagłówek `Host` nie mnoży obiektów. Parametry marketingowe (`utm_*`, `gclid`, `fbclid`, `msclkid`, `_ga`) są usuwane przed kluczem i nie dochodzą do sklepu; `page=1` jest usuwane. Adres z innym parametrem idzie do sklepu bez zapisu (jak dziś renderuje się bez cache). Sklep dostaje adres znormalizowany. |
 | F3 | Ochrona przed zatruciem: na tych ścieżkach Varnish usuwa `Cookie` i `Authorization` żądania (strony ich nie czytają, trasy listingu są `force-static`), zapisuje obiekt bez `Vary` (żądanie RSC nigdy nie trafia do cache), a klientowi wysyła `Cache-Control: no-cache` i bez `xkey`. Nagłówki `X-Forwarded-Host` i `Host` nie zmieniają treści strony (adresy z `STORE_URL`). |
 | F4 | TTL w Varnishu: strona produktu i listing kategorii 24 h; `/` i `/szukaj` 30 s z grace 2 s. Strona produktu i listing kategorii mają grace 10 s (tylko po wygaśnięciu TTL, nigdy po PURGE, który jest twardy). |
-| F5 | Tagi xkey obiektu HTML liczy Varnish z adresu i nagłówka `x-store-xkey` sklepu: każdy ma `catalog` (purge-all, zmiany drzewa kategorii, wdrożenie); strona produktu `product-slug-<slug>`; listing kategorii `category-<id>` (id z drzewa, które `proxy.ts` i tak czyta w `isCurrentCategoryAddress`); `/` `home`, `/szukaj` `search` (tylko do ręcznego unieważnienia). Listing nie ma tagów produktów. |
-| F6 | Zmiana produktu (edycja, publikacja, wycofanie, cena, poziom dostępności, promocja) unieważnia od razu tagi `product-<id>` i `product-slug-<slug>` w Varnishu (API i HTML), potem w ISR (jak dziś), a po `STOREFRONT_SECOND_PURGE_DELAY` (15 s) drugi raz w Varnishu. |
-| F7 | Ta sama zmiana dopisuje tagi `category-<id>` kategorii produktu i ich przodków (przy zmianie przypisania także kategorii poprzednich) do zbioru oczekujących w Redisie liczników API; pierwszy wpis planuje opróżnienie za 30 s (`SET NX EX`), więc w oknie 30 s jedna kategoria jest unieważniana raz. Opróżnienie robi PURGE w Varnishu i drugi po 15 s. Zbiór dopisuje się po zapisie dokumentu do indeksu, więc opóźnienie 30 s pokrywa odświeżenie Elasticsearch (1 s) bez `refresh=wait_for`. |
+| F5 | Tagi xkey obiektu HTML liczy Varnish z adresu i nagłówka `x-store-xkey` sklepu: każdy ma `catalog` (purge-all, zmiany drzewa kategorii, wdrożenie); strona produktu `product-slug-<slug>`; listing kategorii `category-<id>` (id z drzewa, które `proxy.ts` i tak czyta w `isCurrentCategoryAddress`); `/` `home`, `/szukaj` `search` (tylko do ręcznego unieważnienia). Listing kategorii bez nagłówka z tagiem nie trafia do cache. Listing nie ma tagów produktów. Odpowiedź API listy z filtrem `category` ma tag `category-<id>`, więc jeden PURGE usuwa listę z Varnisha API i HTML listingu. |
+| F6 | Zmiana produktu (edycja, publikacja, wycofanie, cena, poziom dostępności, promocja) unieważnia od razu tagi `product-<id>` i `product-slug-<slug>` w Varnishu (API i HTML), potem w ISR (jak dziś), a po `STOREFRONT_SECOND_PURGE_DELAY_MS` (30 s) drugi raz: najpierw ISR, potem Varnish (wiadomość `PurgeStorefrontTags` z opóźnieniem na transporcie `scheduled`). |
+| F7 | Ta sama zmiana dopisuje tagi `category-<id>` kategorii produktu i ich przodków (przy zmianie przypisania także kategorii poprzednich) do zbioru oczekujących w Redisie liczników API; pierwszy wpis planuje opróżnienie za 30 s (`SET NX EX`), więc w oknie 30 s jedna kategoria jest unieważniana raz. Opróżnienie robi PURGE w Varnishu i drugi po 30 s; zbiór jest przejmowany atomowo, więc tag dopisany w trakcie trafia do następnego okna. Zbiór dopisuje się po zapisie dokumentu do indeksu, więc opóźnienie 30 s pokrywa odświeżenie Elasticsearch (1 s) bez `refresh=wait_for`. |
 | F8 | Zmiana poziomu dostępności, która nie zmienia poziomu pokazywanego w sklepie, nie unieważnia niczego (zdarzenie `StockLevelChanged` powstaje tylko przy zmianie poziomu). |
 | F9 | Zmiana drzewa kategorii unieważnia tag `catalog` (jak dziś), więc także cały HTML w Varnishu. Zmiana kategorii nie dotyka produktów osobno. |
 | F10 | PURGE: ten sam token `X-Purge-Token`, ACL i nagłówek `xkey-purge` z wieloma tagami. W klastrze osobny port PURGE z NetworkPolicy (tylko pody API i workerów) jest krokiem planu przed wdrożeniem (`plan.md`, etap 4). |
 | F11 | Wdrożenie: Job `purge-caches` po rolloucie unieważnia `catalog`, więc stary HTML (odwołujący się do starych zasobów `/_next/static`) znika z Varnisha; do tego czasu stare zasoby serwują stare pody (rolling update `maxUnavailable: 0`). |
-| F12 | Awaria API: Varnish nie zapisuje strony błędu ani pustego listingu (F1); obiekt zapisany wcześniej jest serwowany do końca TTL. |
+| F12 | Awaria API: Varnish nie zapisuje strony błędu ani pustego listingu (F1); obiekt zapisany wcześniej jest serwowany do końca TTL. Trasy listingu w cache (`app/listing-cache/`) przy liście nieosiągalnej albo bez ofert rzucają wyjątek (`src/catalog/cached-render.ts`), więc ani ISR, ani Varnish nie zapisuje takiego renderu; klient dostaje stronę błędu 500 zamiast strony R3 (`docs/features/overload-protection/spec.md`, R3: 200 z komunikatem). Odstępstwo od R3 do decyzji przy wyborze wariantu. |
 
 ## Świeżość
 
 - Strona produktu (HTML): Varnish i ISR unieważnione w tej samej obsłudze zdarzenia co dziś, więc W16 dla strony
   produktu się nie zmienia; drugi PURGE usuwa obiekt pobrany z ISR między PURGE a rewalidacją albo pobierany w chwili
   PURGE (`xkey.purge` nie widzi obiektu w trakcie pobierania).
-- Listing kategorii: zmiana widoczna najpóźniej ok. 30 s od zapisu do indeksu, plus czas drugiego PURGE (15 s) dla
-  obiektu pobranego z ISR w tym oknie. To zmienia W16 dla listingów (p95 10 s dotyczy strony produktu; listing: do 30 s
-  od widoczności w indeksie plus 15 s) i S4 w `docs/features/search/spec.md` (HTML listingu kategorii do 24 h,
+- Listing kategorii: zmiana widoczna najpóźniej ok. 30 s od zapisu do indeksu, plus drugi PURGE (30 s) dla obiektu pobranego
+  w tym oknie; zmierzone na stosie lokalnym: strona produktu ok. 3 s, listing kategorii ok. 33 s od zapisu ceny. To zmienia W16 dla listingów (p95 10 s dotyczy strony produktu; listing: do 30 s
+  od widoczności w indeksie plus 30 s) i S4 w `docs/features/search/spec.md` (HTML listingu kategorii do 24 h,
   unieważniany zdarzeniem). Zmiana wymagań wchodzi razem z wariantem wybranym po benchmarku.
-- `/` i `/szukaj`: do 30 s (+2 s grace) bez unieważniania zdarzeniem; zmiany produktów zostają przy TTL.
+- `/` i `/szukaj`: do 30 s (+2 s grace) bez unieważniania zdarzeniem, plus wiek listy w Varnishu API (`max-age=60`, bez
+  tagu kategorii przy wyszukiwaniu), czyli do ok. 90 s; zmiany produktów zostają przy TTL.
 - Kolejność warstw: Varnish (API i HTML jednym PURGE), ISR, drugi PURGE Varnisha. Drugi PURGE wypada po wieku wpisu
-  ISR listingu (najwyżej 6 s) i po limicie odpowiedzi backendu `store` w Varnishu (`first_byte_timeout` 5 s), więc obiekt
-  zapisany po nim pochodzi z renderu po zmianie.
+  ISR listingu (najwyżej 6 s) i po limitach backendu `store` w Varnishu (`first_byte_timeout` 15 s,
+  `between_bytes_timeout` 5 s), a przed PURGE rewaliduje ISR jeszcze raz (render zaczęty przed pierwszą rewalidacją,
+  dłuższy niż `RENDER_WINDOW_MS`, mógł zapisać stary wpis), więc obiekt zapisany po nim pochodzi z renderu po zmianie.
+- Ryzyko: wyczerpane ponowienia unieważnienia (ok. 26 min) zostawiają stary HTML do 24 h (dziś do 1 h w ISR).
 
 ## Benchmark
 
