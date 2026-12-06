@@ -27,6 +27,11 @@ final class SpyStorefrontCache implements StorefrontCache
         $this->record('tags:'.implode(' ', $tags));
     }
 
+    public function purgeTags(array $tags, bool $revalidateFirst = false): void
+    {
+        $this->record(($revalidateFirst ? 'revalidate+purge:' : 'purge:').implode(' ', $tags));
+    }
+
     public function purgeAll(): void
     {
         $this->record('purgeAll');

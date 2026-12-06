@@ -379,6 +379,11 @@ services:
       garage:
         condition: service_started
         restart: true
+      # The HTML of the catalog pages (docs/features/frontend-cache/spec.md); k6 reaches the store through Varnish at
+      # http://varnish for the variants B and C.
+      store:
+        condition: service_started
+        restart: true
     env_file:
       - path: ./.env.local
         required: true

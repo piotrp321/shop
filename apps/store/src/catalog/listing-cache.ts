@@ -69,19 +69,19 @@ export function categorySlugs(pathname: string): string[] | null {
   return slugs.some((slug) => slug === "") ? null : slugs;
 }
 
-/** The slug paths (`bieganie/buty`) of every category of the tree, the way `resolveCategoryPath` walks it. */
-function categoryPaths(categories: CategoryNode[], parent = "", into = new Set<string>()): Set<string> {
+/** The slug paths (`bieganie/buty`) of every category of the tree, the way `resolveCategoryPath` walks it, with their ids. */
+function categoryPaths(categories: CategoryNode[], parent = "", into = new Map<string, string>()): Map<string, string> {
   for (const category of categories) {
     const path = parent === "" ? category.slug : `${parent}/${category.slug}`;
-    into.add(path);
+    into.set(path, category.id);
     categoryPaths(category.children, path, into);
   }
   return into;
 }
 
 /** The paths of the last read, and the read that replaces them once it ends. */
-let currentPaths: { readAt: number; paths: Set<string> | null } | null = null;
-let pendingRead: Promise<Set<string> | null> | null = null;
+let currentPaths: { readAt: number; paths: Map<string, string> | null } | null = null;
+let pendingRead: Promise<Map<string, string> | null> | null = null;
 
 /**
  * Whether a category address leads to a category of the current tree, so its listing may go to the HTML cache. An old
@@ -95,8 +95,16 @@ let pendingRead: Promise<Set<string> | null> | null = null;
  * on the request as before.
  */
 export async function isCurrentCategoryAddress(pathname: string, now = Date.now()): Promise<boolean> {
+  return (await currentCategoryId(pathname, now)) !== null;
+}
+
+/**
+ * The id of the category of a current category address, or `null` like `isCurrentCategoryAddress`: the proxy sends it
+ * to Varnish as the tag of the listing's HTML (docs/features/frontend-cache/spec.md, F5).
+ */
+export async function currentCategoryId(pathname: string, now = Date.now()): Promise<string | null> {
   const slugs = categorySlugs(pathname);
-  if (slugs === null) return false;
+  if (slugs === null) return null;
   if (pendingRead === null && (currentPaths === null || now - currentPaths.readAt >= LISTING_HTML_REVALIDATE_SECONDS * 1000)) {
     const read = readCategoryPaths();
     pendingRead = read;
@@ -106,10 +114,10 @@ export async function isCurrentCategoryAddress(pathname: string, now = Date.now(
     });
   }
   const paths = currentPaths === null ? await pendingRead : currentPaths.paths;
-  return paths?.has(slugs.join("/")) ?? false;
+  return paths?.get(slugs.join("/")) ?? null;
 }
 
-async function readCategoryPaths(): Promise<Set<string> | null> {
+async function readCategoryPaths(): Promise<Map<string, string> | null> {
   try {
     const baseUrl = process.env.API_CATALOG_URL;
     if (!baseUrl) throw new Error("API_CATALOG_URL is not set.");

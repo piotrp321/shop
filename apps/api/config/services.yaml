@@ -13,6 +13,10 @@ parameters:
     # environment, 1s without it; a whole number with ms or s (ProductIndexDefinition refuses another value). setup
     # sets it on the index of the alias without a rebuild.
     env(SEARCH_REFRESH_INTERVAL): '1s'
+    # The delay of the second purge of the store pages in Varnish and the window of the grouped purges of the category
+    # listings (docs/features/frontend-cache/spec.md, F6, F7).
+    env(STOREFRONT_SECOND_PURGE_DELAY_MS): '30000'
+    env(STOREFRONT_LISTING_PURGE_WINDOW_MS): '30000'
     app.search.refresh_interval: '%env(SEARCH_REFRESH_INTERVAL)%'
     # Keycloak realms: tokens carry the public URL as issuer, keys are discovered through the internal URL
     # (the trailing slash is needed, discovery paths are resolved relative to it).
@@ -408,7 +412,17 @@ services:
             $purgeSecret: '%env(VARNISH_PURGE_SECRET)%'
             $storeUrl: '%env(STORE_INTERNAL_URL)%'
             $revalidateSecret: '%env(STORE_REVALIDATE_SECRET)%'
+            $bus: '@indexing.bus'
+            $secondPurgeDelayMs: '%env(int:STOREFRONT_SECOND_PURGE_DELAY_MS)%'
     App\Shared\Infrastructure\Http\Cache\StorefrontCache: '@App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache'
+
+    # The grouped purges of the category listings and their second purge (docs/features/frontend-cache/spec.md, F6, F7).
+    App\Shared\Infrastructure\Http\Cache\ListingPurges:
+        arguments:
+            $windowMs: '%env(int:STOREFRONT_LISTING_PURGE_WINDOW_MS)%'
+    App\Shared\Infrastructure\Http\Cache\FlushListingPurgesHandler:
+        arguments:
+            $secondPurgeDelayMs: '%env(int:STOREFRONT_SECOND_PURGE_DELAY_MS)%'
 
     # The payment simulator: two fake providers inside the API (src/PaymentSimulator), which the demo adapters of Payment
     # call in the process. Its webhook secrets (PAYMENT_DEMO_*, .env.local, written by infra/scripts/init-env.sh) and

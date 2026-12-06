@@ -1,4 +1,4 @@
-varnishtest "Authorization, Cookie, POST and paths outside the allowlist always go to the API"
+varnishtest "Authorization, Cookie, POST and API paths outside the allowlist always go to the API"
 
 server s1 -listen 127.0.0.1:80 {
 	loop 2 {
@@ -38,11 +38,6 @@ server s1 -listen 127.0.0.1:80 {
 		rxreq
 		expect req.url == "/api/v1/categories/x"
 		txresp -hdr "Cache-Control: max-age=60, public" -body "under categories"
-	}
-	loop 2 {
-		rxreq
-		expect req.url == "/health"
-		txresp -hdr "Cache-Control: max-age=60, public" -body "health"
 	}
 } -start
 
@@ -95,13 +90,7 @@ client c1 {
 		expect resp.body == "under categories"
 		expect resp.http.X-Cache == "MISS"
 	}
-	loop 2 {
-		txreq -url "/health"
-		rxresp
-		expect resp.body == "health"
-		expect resp.http.X-Cache == "MISS"
-	}
 } -run
 
 varnish v1 -expect cache_hit == 0
-varnish v1 -expect backend_req == 16
+varnish v1 -expect backend_req == 14

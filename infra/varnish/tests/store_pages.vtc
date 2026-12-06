@@ -1,0 +1,143 @@
+varnishtest "The HTML of the catalog pages of the store: kept only whole from the ISR cache, one key per page, tags, no RSC"
+
+server s1 -listen 127.0.0.1:3000 {
+	# A product page from the ISR cache: kept, marketing parameters dropped, cookie never sent.
+	rxreq
+	expect req.url == "/p/buty-szosowe"
+	expect req.http.Cookie == <undef>
+	txresp -hdr "Content-Type: text/html; charset=utf-8" -hdr "x-nextjs-cache: HIT" -hdr "Vary: RSC, Next-Router-State-Tree" -hdr "Cache-Control: s-maxage=3600" -body "product1"
+	# RSC of the same page: always the store.
+	loop 2 {
+		rxreq
+		expect req.url == "/p/buty-szosowe"
+		expect req.http.RSC == "1"
+		txresp -hdr "Content-Type: text/x-component" -hdr "x-nextjs-cache: HIT" -body "rsc"
+	}
+	loop 2 {
+		rxreq
+		expect req.url == "/p/buty-szosowe?x=1&_rsc=abc"
+		txresp -hdr "Content-Type: text/x-component" -body "rsc2"
+	}
+	# A listing: parameters sorted, page=1 and utm dropped; tag of the category from the store, which the client never sees.
+	rxreq
+	expect req.url == "/c/bieganie/buty?o=rozmiar%3A42&sort=price_asc"
+	txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: MISS" -hdr "x-store-xkey: category-0192f0c4-7c1a-7c4e-9a6e-000000000001" -body "listing1"
+	# A parameter the page does not read: the store, every time.
+	loop 2 {
+		rxreq
+		expect req.url == "/c/bieganie/buty?foo=1"
+		txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: MISS" -body "foo"
+	}
+	# STALE, a dynamic render and an error are not kept.
+	loop 2 {
+		rxreq
+		expect req.url == "/szukaj?q=buty"
+		txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: STALE" -body "stale"
+	}
+	loop 2 {
+		rxreq
+		expect req.url == "/"
+		txresp -hdr "Content-Type: text/html" -body "dynamic"
+	}
+	loop 2 {
+		rxreq
+		expect req.url == "/p/brak"
+		txresp -status 404 -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: HIT" -body "404"
+	}
+	loop 2 {
+		rxreq
+		expect req.url == "/c/a"
+		txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: MISS" -hdr "Set-Cookie: a=b" -body "cookie"
+	}
+	# Other paths of the store: as they are.
+	loop 2 {
+		rxreq
+		expect req.url == "/cart"
+		expect req.http.Cookie == "store_cart=x"
+		txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: HIT" -body "cart"
+	}
+	# After the purge of the slug and of the category.
+	rxreq
+	expect req.url == "/p/buty-szosowe"
+	txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: MISS" -body "product2"
+	rxreq
+	expect req.url == "/c/bieganie/buty?o=rozmiar%3A42&sort=price_asc"
+	txresp -hdr "Content-Type: text/html" -hdr "x-nextjs-cache: MISS" -hdr "x-store-xkey: category-0192f0c4-7c1a-7c4e-9a6e-000000000001" -body "listing2"
+} -start
+
+setenv VARNISH_PURGE_SECRET "s3cret"
+varnish v1 -arg "-t 0" -cliok "vcl.load main /etc/varnish/default.vcl" -cliok "vcl.use main" -start
+
+client c1 {
+	txreq -url "/p/buty-szosowe?utm_source=x&gclid=y" -hdr "Cookie: store_session=abc"
+	rxresp
+	expect resp.body == "product1"
+	expect resp.http.Cache-Control == "no-cache"
+	expect resp.http.Vary == <undef>
+	txreq -url "/p/buty-szosowe"
+	rxresp
+	expect resp.body == "product1"
+	expect resp.http.X-Cache == "HIT"
+	txreq -url "/p/buty-szosowe" -hdr "RSC: 1"
+	rxresp
+	expect resp.body == "rsc"
+	txreq -url "/p/buty-szosowe" -hdr "RSC: 1"
+	rxresp
+	expect resp.body == "rsc"
+	txreq -url "/p/buty-szosowe?x=1&_rsc=abc"
+	rxresp
+	txreq -url "/p/buty-szosowe?x=1&_rsc=abc"
+	rxresp
+	expect resp.body == "rsc2"
+
+	txreq -url "/c/bieganie/buty?sort=price_asc&page=1&utm_medium=m&o=rozmiar%3A42"
+	rxresp
+	expect resp.body == "listing1"
+	expect resp.http.x-store-xkey == <undef>
+	expect resp.http.xkey == <undef>
+	txreq -url "/c/bieganie/buty?o=rozmiar%3A42&sort=price_asc"
+	rxresp
+	expect resp.http.X-Cache == "HIT"
+	expect resp.body == "listing1"
+
+	loop 2 {
+		txreq -url "/c/bieganie/buty?foo=1"
+		rxresp
+		expect resp.body == "foo"
+	}
+	loop 2 {
+		txreq -url "/szukaj?q=buty"
+		rxresp
+		expect resp.body == "stale"
+	}
+	loop 2 {
+		txreq -url "/"
+		rxresp
+		expect resp.body == "dynamic"
+	}
+	loop 2 {
+		txreq -url "/p/brak"
+		rxresp
+		expect resp.status == 404
+	}
+	loop 2 {
+		txreq -url "/c/a"
+		rxresp
+		expect resp.body == "cookie"
+	}
+	loop 2 {
+		txreq -url "/cart" -hdr "Cookie: store_cart=x"
+		rxresp
+		expect resp.body == "cart"
+	}
+
+	txreq -req PURGE -url "/" -hdr "xkey-purge: product-slug-buty-szosowe category-0192f0c4-7c1a-7c4e-9a6e-000000000001" -hdr "X-Purge-Token: s3cret"
+	rxresp
+	expect resp.reason == "Purged 2"
+	txreq -url "/p/buty-szosowe"
+	rxresp
+	expect resp.body == "product2"
+	txreq -url "/c/bieganie/buty?o=rozmiar%3A42&sort=price_asc"
+	rxresp
+	expect resp.body == "listing2"
+} -run

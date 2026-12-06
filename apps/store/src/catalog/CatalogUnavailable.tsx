@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { type BreadcrumbItem, Breadcrumbs } from "./Breadcrumbs";
+import { refuseDegradedCachedListing } from "./cached-render";
 
 export const CATALOG_UNAVAILABLE_MESSAGE = "Nie udało się teraz wczytać produktów. Spróbuj ponownie za chwilę.";
 
@@ -12,6 +13,7 @@ export const CATALOG_UNAVAILABLE_MESSAGE = "Nie udało się teraz wczytać produ
  * its parameters. `intro` is the hero of the home page, which does not need the products.
  */
 export function CatalogUnavailable({ title, crumbs, retryHref, intro }: { title: string; crumbs?: BreadcrumbItem[]; retryHref: string; intro?: ReactNode }) {
+  refuseDegradedCachedListing("its products cannot be loaded");
   const Title = intro === undefined ? "h1" : "h2";
   const body = (
     <div data-catalog-state="unavailable" className="flex flex-col items-start gap-1.5">

@@ -37,6 +37,20 @@ final class CacheTags
     }
 
     /**
+     * The HTML of the listing of the category in Varnish (docs/features/frontend-cache/spec.md, F5).
+     *
+     * @throws \InvalidArgumentException when the id is not a UUID
+     */
+    public static function category(string $categoryId): string
+    {
+        if (1 !== preg_match(self::UUID, $categoryId)) {
+            throw new \InvalidArgumentException('A category tag needs the UUID of the category.');
+        }
+
+        return 'category-'.strtolower($categoryId);
+    }
+
+    /**
      * The 404 of a product page whose slug names no published product, so that the publication of a product with
      * the slug can drop it (decision A4).
      *

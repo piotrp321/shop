@@ -1,3 +1,4 @@
+import { markCachedListingRender } from "@/catalog/cached-render";
 import type { Metadata } from "next";
 import { readListingCacheQuery } from "@/catalog/listing-cache";
 import Home, { generateMetadata as homeMetadata } from "../../page";
@@ -21,5 +22,6 @@ export async function generateMetadata(props: PageProps<"/listing-cache/[query]"
 }
 
 export default async function CachedHome(props: PageProps<"/listing-cache/[query]">) {
+  markCachedListingRender();
   return Home(await homeProps(props));
 }

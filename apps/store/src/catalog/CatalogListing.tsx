@@ -10,6 +10,7 @@ import type { CatalogResult } from "./load-catalog";
 import { CatalogPagination } from "./Pagination";
 import { formatProductCount } from "./product-count";
 import { ProductGrid } from "./ProductGrid";
+import { refuseDegradedCachedListing } from "./cached-render";
 import { SortSelect } from "./SortSelect";
 
 /**
@@ -40,6 +41,7 @@ export function CatalogListing({
   intro?: ReactNode;
 }) {
   const { products, offers, offersFailed } = listing;
+  if (offersFailed) refuseDegradedCachedListing("its offers cannot be loaded");
   const Title = intro === undefined ? "h1" : "h2";
   // `data-catalog-state` tells the measurements a listing with products (`ok`), the same listing without its offers
   // (`degraded`: shown alike, a failure for the measurements) and the page of `CatalogUnavailable`

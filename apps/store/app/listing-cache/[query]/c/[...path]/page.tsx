@@ -1,3 +1,4 @@
+import { markCachedListingRender } from "@/catalog/cached-render";
 import type { Metadata } from "next";
 import { resolveCategoryPath } from "@/catalog/category-path";
 import { loadCategoryTreeForRequest } from "@/catalog/category-tree";
@@ -32,5 +33,6 @@ export async function generateMetadata(props: PageProps<"/listing-cache/[query]/
 }
 
 export default async function CachedCategoryPage(props: PageProps<"/listing-cache/[query]/c/[...path]">) {
+  markCachedListingRender();
   return CategoryPage(await categoryProps(props));
 }

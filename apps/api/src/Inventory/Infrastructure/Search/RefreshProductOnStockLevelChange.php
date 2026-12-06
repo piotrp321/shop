@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Inventory\Infrastructure\Search;
 
+use App\Catalog\Application\Query\GetProductPageKeys;
 use App\Catalog\Application\Query\GetVariants;
+use App\Catalog\Application\Query\ProductPageKeys;
 use App\Catalog\Application\Query\VariantInfo;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
 use App\Catalog\Application\Search\ProductIndexing;
@@ -12,6 +14,7 @@ use App\Catalog\Application\Search\SearchUnavailable;
 use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockLevelChanged;
 use App\Shared\Infrastructure\Http\Cache\CacheTags;
+use App\Shared\Infrastructure\Http\Cache\ListingPurges;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCache;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
 use App\Shared\Infrastructure\Messaging\BoundedWaitBatch;
@@ -50,6 +53,7 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
         #[Autowire(service: 'query.bus')] private readonly MessageBusInterface $queryBus,
         private readonly ProductIndexing $indexing,
         private readonly StorefrontCache $cache,
+        private readonly ListingPurges $listings,
     ) {
     }
 
@@ -107,7 +111,7 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
             }
         }
         if ([] !== $productIds) {
-            $this->cache->invalidateTags(array_map(CacheTags::product(...), $productIds));
+            $this->invalidatePages($productIds);
         }
         if (null !== $transient) {
             throw $transient;
@@ -122,5 +126,30 @@ final class RefreshProductOnStockLevelChange implements BatchHandlerInterface
                 $ack->nack(new UnrecoverableMessageHandlingException($failure->getMessage(), previous: $failure));
             }
         }
+    }
+
+    /**
+     * The tags of the products and of their pages, purged and revalidated now; the listings of their categories in
+     * the next window of ListingPurges (docs/features/frontend-cache/spec.md, F6, F7).
+     *
+     * @param list<string> $productIds
+     */
+    private function invalidatePages(array $productIds): void
+    {
+        $keys = $this->queryBus->dispatch(new GetProductPageKeys($productIds))->last(HandledStamp::class)?->getResult();
+        \assert(\is_array($keys));
+        /** @var array<string, ProductPageKeys> $keys */
+        $tags = [];
+        $categoryIds = [];
+        foreach ($productIds as $productId) {
+            $tags[] = CacheTags::product($productId);
+            $key = $keys[strtolower($productId)] ?? null;
+            if (null !== $key) {
+                $tags[] = CacheTags::productSlug($key->slug);
+                array_push($categoryIds, ...$key->categoryIds);
+            }
+        }
+        $this->cache->invalidateTags($tags);
+        $this->listings->add(array_values(array_unique($categoryIds)));
     }
 }

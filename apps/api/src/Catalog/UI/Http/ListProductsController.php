@@ -120,8 +120,10 @@ final class ListProductsController
         $response = new JsonResponse($page);
         $response->setPublic();
         $response->setMaxAge(60);
+        // The tag of the category drops the list together with the HTML of its listing (docs/features/frontend-cache/spec.md, F7).
         $this->cacheTagger->tag($response, [
             CacheTags::CATALOG,
+            ...(null === $query->category ? [] : [CacheTags::category($query->category)]),
             ...array_map(static fn (ProductListItem $item): string => CacheTags::product($item->id), $page->items),
         ]);
 

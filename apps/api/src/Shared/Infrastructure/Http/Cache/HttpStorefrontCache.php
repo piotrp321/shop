@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Shared\Infrastructure\Http\Cache;
 
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -12,6 +14,13 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * `X-Purge-Token` secret. The store: POST /api/revalidate with the tags and the bearer secret. Each request has its
  * own limits instead of the short defaults of the application's client: Varnish answers at once, the store may first
  * compile the route (`next dev`).
+ *
+ * With a bus, every invalidation schedules a second purge of the same tags in Varnish after $secondPurgeDelayMs
+ * (PurgeStorefrontTags on the Doctrine transport `scheduled`): Varnish also keeps the HTML of the store pages
+ * (docs/features/frontend-cache/spec.md, F6), and a page fetched from the ISR cache between the purge and the
+ * revalidation, or being fetched while the purge ran, is stored stale; the second purge comes after the longest such
+ * fetch and the age of a listing ISR entry, and revalidates the store first, so an ISR entry written by a render that
+ * began before the first revalidation is not fetched again.
  */
 final readonly class HttpStorefrontCache implements StorefrontCache
 {
@@ -26,6 +35,8 @@ final readonly class HttpStorefrontCache implements StorefrontCache
         #[\SensitiveParameter] private string $revalidateSecret,
         private float $varnishTimeout = 5.0,
         private float $storeTimeout = 30.0,
+        private ?MessageBusInterface $bus = null,
+        private int $secondPurgeDelayMs = 30000,
     ) {
     }
 
@@ -45,9 +56,29 @@ final readonly class HttpStorefrontCache implements StorefrontCache
             }
         }
 
-        foreach (array_chunk(array_values(array_unique($tags)), self::MAX_TAGS_PER_REQUEST) as $part) {
+        $tags = array_values(array_unique($tags));
+        foreach (array_chunk($tags, self::MAX_TAGS_PER_REQUEST) as $part) {
             $this->purge($part);
             $this->revalidate($part);
+        }
+        $this->bus?->dispatch(new PurgeStorefrontTags($tags, true), [new DelayStamp($this->secondPurgeDelayMs)]);
+    }
+
+    public function purgeTags(array $tags, bool $revalidateFirst = false): void
+    {
+        if ([] === $tags) {
+            throw new \InvalidArgumentException('At least one tag must be purged.');
+        }
+        foreach ($tags as $tag) {
+            if (!CacheTags::isTag($tag)) {
+                throw new \InvalidArgumentException('A tag to purge must come from CacheTags.');
+            }
+        }
+        foreach (array_chunk(array_values(array_unique($tags)), self::MAX_TAGS_PER_REQUEST) as $part) {
+            if ($revalidateFirst) {
+                $this->revalidate($part);
+            }
+            $this->purge($part);
         }
     }
 

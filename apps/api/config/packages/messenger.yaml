@@ -186,6 +186,9 @@ framework:
             App\Ordering\Domain\OrderCancelled: notifications
             App\Ordering\Domain\OrderReturned: notifications
             App\Ordering\Application\Command\ExpireUnpaidOrder: scheduled
+            # The delayed purges of the store pages in Varnish (docs/features/frontend-cache/spec.md, F6, F7).
+            App\Shared\Infrastructure\Http\Cache\PurgeStorefrontTags: scheduled
+            App\Shared\Infrastructure\Http\Cache\FlushListingPurges: scheduled
             App\PaymentSimulator\DeliverSimulatedWebhook: payment_simulator
             App\Pricing\Application\Command\PromotionBoundaryReached: promotions
             App\Pricing\Application\Command\RefreshPromotionProducts: promotions
