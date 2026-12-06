@@ -110,6 +110,7 @@
       "firstName": "Jan",
       "lastName": "Kowalski",
       "enabled": true,
+      "realmRoles": ["default-roles-shop"],
       "credentials": [
         { "type": "password", "value": "Klient-Demo-1", "temporary": false }
       ]
@@ -121,6 +122,7 @@
       "firstName": "Anna",
       "lastName": "Nowak",
       "enabled": true,
+      "realmRoles": ["default-roles-shop"],
       "credentials": [
         { "type": "password", "value": "Klient-Demo-1", "temporary": false }
       ]
