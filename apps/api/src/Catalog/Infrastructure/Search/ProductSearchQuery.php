@@ -201,7 +201,7 @@ final readonly class ProductSearchQuery
         foreach ($attributes as $index) {
             $attribute = $this->attributes[$index];
             $aggregations = match ($attribute->kind) {
-                AttributeFacet::PARAMETERS => ['names' => self::terms('parameters', self::MAX_AXES + \count($this->criteria->parameters), ProductFacetTokens::axesPattern())],
+                AttributeFacet::PARAMETERS => ['names' => self::terms('parameters', self::MAX_AXES + \count($this->criteria->parameters), ProductFacetTokens::selectableNamesPattern())],
                 AttributeFacet::BRAND => ['top' => self::terms('brand', self::MAX_VALUES_PER_AXIS, null)],
                 default => ['top' => self::terms('parameters', self::MAX_VALUES_PER_AXIS, ProductFacetTokens::optionsOfAxisPattern($attribute->name))],
             };

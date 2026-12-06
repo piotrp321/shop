@@ -218,6 +218,16 @@ final readonly class ProductFacetTokens
     }
 
     /**
+     * The `include` that selects the parameter name tokens (`@<name>`) of the names that can be selected: a name with a
+     * colon cannot be named by the filter (`<name>:<value>`, split on the first colon), so it is never listed and must
+     * not take the place of one that is.
+     */
+    public static function selectableNamesPattern(): string
+    {
+        return self::escapeForRegexp(self::AXIS).'[^\\'.VariantDocument::OPTION_SEPARATOR.':]*';
+    }
+
+    /**
      * The `include` that selects the tokens of `pair_*` that pair one option with an axis (`x` U+001E `@<axis>`): the
      * axes on the variants with the option, not the options of an axis whose name begins with `@`.
      */

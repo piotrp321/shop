@@ -534,7 +534,8 @@ final class EdgeCaseCatalog
     /**
      * The 39 products of the overflow in the order of {@see overflow()}: 33 brands M01-M33 by turns (M01 to M06 on two
      * products, a tie at the thirtieth), the parameter Seria with a value of its own on every product (39 values) and
-     * the parameters P01-P12 by turns (12 names, P01 to P03 on four products, the others on three: a tie at the tenth).
+     * the parameters P01-P12 by turns (12 names, P01 to P03 on four products, the others on three: a tie at the tenth),
+     * and on every product a parameter with a colon in its name, which ranks among the ten names but is never listed.
      *
      * @return array{string, list<array{string, string}>, int|null}
      */
@@ -554,7 +555,7 @@ final class EdgeCaseCatalog
 
         return [
             \sprintf('M%02d', $position % 33 + 1),
-            [[self::SERIA, \sprintf('s%02d', $position)], [\sprintf('P%02d', $position % 12 + 1), 'v']],
+            [[self::SERIA, \sprintf('s%02d', $position)], [\sprintf('P%02d', $position % 12 + 1), 'v'], ['Skala: zestawu', 'v']],
             0 === $position % 5 ? null : 100 + $position,
         ];
     }
