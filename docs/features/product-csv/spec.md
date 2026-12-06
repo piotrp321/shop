@@ -1,26 +1,28 @@
-# PRODUCT-CSV: eksport i import CSV produktów, cen i stanów
+# PRODUCT-CSV: eksport CSV produktów, cen i stanów
 
 Issue: #772 (PRODUCT-DATA, etap 2; etap 1: `docs/features/product-data/spec.md`).
-Zakres: `apps/api` (Shared, Catalog, Pricing, Inventory, Backoffice), `apps/admin`, `e2e`, ta specyfikacja.
+Zakres: `apps/api` (Shared, Catalog, Pricing, Inventory), `apps/admin`, `e2e`, ta specyfikacja. Import plików CSV
+(ceny, stany, teksty produktów) jest drugim etapem #772 i nie jest jeszcze częścią panelu.
 
 ## Cel
 
 Pracownik pobiera listę produktów, cen albo stanów panelu do pliku CSV z tymi samymi filtrami i sortem, które widzi
-na liście, poprawia plik w arkuszu i wczytuje go z powrotem: ceny i stany hurtowo, teksty produktów hurtowo. Skala
-katalogu demo to 10 mln produktów (`docs/vision.md`), więc ani eksport, ani import nie trzyma całego zbioru w pamięci.
+na liście. Skala katalogu demo to 10 mln produktów (`docs/vision.md`), więc eksport nie trzyma całego zbioru
+w pamięci.
 
 ## Format pliku (jeden mechanizm)
 
-Jeden mechanizm zapisu i odczytu, wspólny dla eksportu i importu tej funkcji i dla eksportu list zamówień (#586):
-`App\Shared\Infrastructure\Csv\CsvFormat` (zapis wiersza), `CsvFile` (odczyt pliku importu),
+Jeden mechanizm zapisu i odczytu, wspólny dla eksportów list panelu (także list zamówień, #586) i odczytu plików CSV
+(dziś test kontraktu tekstów czyta nim pliki eksportu): `App\Shared\Infrastructure\Csv\CsvFormat` (zapis wiersza),
+`CsvFile` (odczyt pliku),
 `App\Shared\UI\Http\Csv\CsvDownload` (strumień eksportu). Natywne `fputcsv`/`fgetcsv` PHP, bez biblioteki.
 
 | # | Reguła | Sprawdza |
 |---|---|---|
 | F1 | UTF-8 z BOM (Excel rozpoznaje kodowanie), separator `;` (polski Excel), cudzysłów `"` podwajany wewnątrz pola, bez znaku ucieczki, koniec wiersza CRLF. Pole z separatorem, cudzysłowem, spacją albo końcem wiersza jest w cudzysłowie, więc opis wielowierszowy zostaje jedną komórką. | `CsvFormatTest`, `ExportProductsEndpointTest` |
-| F2 | Ochrona przed wstrzyknięciem formuły: tekst zaczynający się od `=`, `+`, `-`, `@`, tabulatora, CR albo ich odpowiedników pełnej szerokości dostaje na początku apostrof. Liczby (cena, stan) są zapisywane jako liczby, bez apostrofu. Odczyt importu zdejmuje ten apostrof, więc plik z eksportu wraca bez zmian. | `CsvFormatTest`, `CsvFileTest` |
-| F3 | Import czyta kolumny po nazwie (bez względu na wielkość liter i spacje na brzegach, w dowolnej kolejności); inne kolumny pomija, więc plik eksportu z kolumnami opisowymi wczytuje się bez zmian. Brak wymaganej kolumny, kolumna dwa razy w nagłówku, wiersz o innej liczbie komórek niż nagłówek, tekst spoza UTF-8 i pusty plik odrzucają plik z polskim komunikatem; plik z przecinkami zamiast średników dostaje podpowiedź separatora. | `CsvFileTest` |
-| F4 | Wiersz ma numer jak w arkuszu: nagłówek to wiersz 1, pusty wiersz też ma numer (i jest pomijany), komórka z końcem wiersza nie zmienia numeracji. Ten numer podają błędy importu. | `CsvFileTest` |
+| F2 | Ochrona przed wstrzyknięciem formuły: tekst zaczynający się od `=`, `+`, `-`, `@`, tabulatora, CR albo ich odpowiedników pełnej szerokości dostaje na początku apostrof. Liczby (cena, stan) są zapisywane jako liczby, bez apostrofu. Odczyt (`CsvFile`) zdejmuje ten apostrof, więc plik z eksportu wraca bez zmian. | `CsvFormatTest`, `CsvFileTest` |
+| F3 | Odczyt bierze kolumny po nazwie (bez względu na wielkość liter i spacje na brzegach, w dowolnej kolejności); inne kolumny pomija, więc plik eksportu z kolumnami opisowymi wczytuje się bez zmian. Brak wymaganej kolumny, kolumna dwa razy w nagłówku, wiersz o innej liczbie komórek niż nagłówek, tekst spoza UTF-8 i pusty plik odrzucają plik z polskim komunikatem; plik z przecinkami zamiast średników dostaje podpowiedź separatora. | `CsvFileTest` |
+| F4 | Wiersz ma numer jak w arkuszu: nagłówek to wiersz 1, pusty wiersz też ma numer (i jest pomijany), komórka z końcem wiersza nie zmienia numeracji. Ten numer podają błędy odczytu. | `CsvFileTest` |
 
 ## Eksport
 
@@ -43,15 +45,3 @@ i stanów (`PriceListVariant::$sku`, `StockListVariant::$sku`) bez zmiany odpowi
 Czas zapytań: strona eksportu to to samo zapytanie co strona listy (indeks albo ścieżka awaryjna z limitem miejsc
 i `statement_timeout` 3 s na zapytanie), więc eksport nie trafia do `long_routes`. Pobranie 10 000 produktów to
 100 stron, każda w jednym żądaniu HTTP.
-
-## Import
-
-Projekt czeka na decyzje właściciela (zgłoszone 2026-12-06 z rekomendacjami):
-
-| # | Propozycja (rekomendacja) | Alternatywa |
-|---|---|---|
-| D1 | Import produktów zmienia istniejące produkty po `id`: `nazwa`, `marka`, `krotki_opis`, `opis` (tylko kolumny obecne w pliku) komendą `EditProduct`. Zakładanie produktów zostaje w formularzu. | Zakładanie produktów z pliku: warianty, osie, kategorie i zdjęcia w jednym wierszu CSV, rozmiar L. |
-| D2 | Import należy do Backoffice (tabele `backoffice_import`, `backoffice_import_row`): żądanie sprawdza i zapisuje wiersze, łańcuch partii na `jobs` stosuje je istniejącymi komendami (`SetVariantPrice`, `CorrectStock`, `EditProduct`) z wersją odczytaną tuż przed zapisem. | Nowy agregat importu w każdym module albo osobna usługa: więcej kodu bez korzyści. |
-| D3 | Limity: plik do 5 MB i 20 000 wierszy; eksport do 10 000 produktów (E3); ten sam limit eksportu zamówień w #586. | — |
-| D4 | Klucz wiersza cen i stanów to SKU; cena nadpisuje bieżącą (ostatni zapis wygrywa, historia jako zmiana pracownika, który wczytał plik), stan to korekta `inventory_count`; błąd wiersza nie zatrzymuje innych, panel pokazuje błędy z numerem wiersza. | Klucz `id_wariantu`: nieczytelny w arkuszu; zostaje w eksporcie jako kolumna opisowa. |
-| D5 | Zastosowane wiersze są usuwane partiami, zostają tylko wiersze z błędem i podsumowanie; plik nie jest przechowywany. | Przechowywanie pliku w Garage: retencja bez potrzeby. |
