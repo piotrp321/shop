@@ -195,7 +195,7 @@ final class InMemoryProducts implements ProductCatalog, CartPrices, StockAvailab
             }
         }
 
-        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::zero(Currency::PLN), Money::of($subtotal, Currency::PLN), null);
+        return new CartQuoteResult($quoted, Money::of($subtotal, Currency::PLN), Money::of(0, Currency::PLN), Money::of($subtotal, Currency::PLN), null);
     }
 
     public function of(array $ids): array

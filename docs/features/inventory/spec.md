@@ -104,13 +104,11 @@ z tabelami Catalog.
   synchronizacja czyta warianty od nowa, więc rekordy kończą tak, jak warianty w Catalog.
 - Rekord bez `product_id` (przyjęcie przed zdarzeniem albo dane sprzed kolumny) nie należy do list ani liczników
   poziomów. Rekord wariantu usuniętego przed wprowadzeniem kolumny zostaje bez `product_id`.
-- `inventory:stock-records:sync` (krok `app:backfill` o nazwie `inventory:stock-records:sync`, `apps/api/CLAUDE.md`)
-  przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
+- Krok `app:backfill` o nazwie `inventory:stock-records:sync` (`apps/api/CLAUDE.md`) przechodzi wszystkie produkty Catalog (szkice też) stronami po 100 z `ProductDirectory::page` (Catalog
   `SearchBackofficeProducts`, kursor po `(name, id)`) i każdą stronę synchronizuje jak zdarzenie (`ofCatalog`), w osobnej
   transakcji. Idempotentna: drugi przebieg zapisuje 0 rekordów. Produkt przemianowany w trakcie może zostać pominięty
-  albo odwiedzony dwa razy; jego `ProductChanged` i tak go synchronizuje. Wypisuje liczbę produktów, zapisanych
-  rekordów i usuniętych pustych rekordów (`-v`: postęp po każdej stronie). Kod wyjścia: 0 – gotowe, 1 – przerwane
-  błędem (zapisane wcześniej partie zostają).
+  albo odwiedzony dwa razy; jego `ProductChanged` i tak go synchronizuje. Raportuje liczbę produktów, zapisanych
+  rekordów i usuniętych pustych rekordów; błąd przerywa krok, a zapisane wcześniej partie zostają.
 - Indeksy częściowe po produkcie na wyrażeniu `physical - reserved`: `inventory_stock_item_out_of_stock_idx
   (product_id) WHERE physical - reserved = 0` i `inventory_stock_item_low_stock_idx (product_id) WHERE physical -
   reserved BETWEEN 1 AND 5` (5 to `AvailabilityLevel::LOW_STOCK_THRESHOLD`; `InventorySchemaTest` nie przechodzi,

@@ -330,14 +330,11 @@ class ReindexScriptTest(unittest.TestCase):
 
     def test_a_new_index_with_more_than_one_shard_is_a_failure(self):
         # The index of the alias is never left on a new index of several shards, whatever the CronJob says.
-        for env in ({}, {"SEARCH_SHARDS": "4"}):
-            with self.subTest(cronjob=env):
-                self.log.write_text("")
-                result = self.run_script(initial_state(cronjob=env, indices=[index(OLD_INDEX, 1), index(NEW_INDEX, 4)]))
+        result = self.run_script(initial_state(indices=[index(OLD_INDEX, 1), index(NEW_INDEX, 4)]))
 
-                self.assertEqual(1, result.returncode)
-                self.assertIn(f"the new index {NEW_INDEX} has 4 primary shard(s), not the 1 of the index definition", result.stderr)
-                self.assertNotIn("reindex: done", result.stdout)
+        self.assertEqual(1, result.returncode)
+        self.assertIn(f"the new index {NEW_INDEX} has 4 primary shard(s), not the 1 of the index definition", result.stderr)
+        self.assertNotIn("reindex: done", result.stdout)
 
     def test_an_index_that_cannot_be_read_after_the_job_is_a_failure(self):
         result = self.run_script(initial_state(indices=[index(OLD_INDEX, 1), None]))

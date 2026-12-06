@@ -7,22 +7,21 @@ namespace App\Tests\Integration\Inventory;
 use App\Catalog\Domain\Product\ProductVariant;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
+use App\Inventory\Application\StockRecords\StockRecordsSynced;
+use App\Inventory\Application\StockRecords\StockRecordSync;
 use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Console\Command\Command;
-use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * inventory:stock-records:sync on PostgreSQL (shop_test, rolled back after each test), on data from before the stock
- * record of every variant: variants without a record and records without the product.
+ * StockRecordSync::ofCatalog (the step inventory:stock-records:sync of app:backfill) on PostgreSQL (shop_test, rolled
+ * back after each test), on data from before the stock record of every variant: variants without a record and records without the product.
  */
-final class SyncStockRecordsCommandTest extends KernelTestCase
+final class StockRecordSyncTest extends KernelTestCase
 {
     use Factories;
 
@@ -47,10 +46,7 @@ final class SyncStockRecordsCommandTest extends KernelTestCase
         $this->connection->executeStatement('INSERT INTO inventory_stock_item (variant_id, physical, reserved, version, updated_at) VALUES (?, 0, 0, 0, now())', [$orange]);
         $movements = $this->connection->fetchOne('SELECT count(*) FROM inventory_stock_movement');
 
-        $tester = $this->sync();
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('records written: 5', $tester->getDisplay());
+        self::assertStringContainsString('records written: 5', $this->sync()->summary());
         self::assertSame(0, $this->variantsWithoutARecord());
         self::assertSame(0, $this->recordsOfVariantsWithoutTheProduct());
         self::assertSame(
@@ -74,20 +70,16 @@ final class SyncStockRecordsCommandTest extends KernelTestCase
         $this->sync();
         $before = $this->connection->fetchAllAssociative('SELECT * FROM inventory_stock_item ORDER BY variant_id');
 
-        $tester = $this->sync();
-
-        self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
-        self::assertStringContainsString('records written: 0', $tester->getDisplay());
+        self::assertStringContainsString('records written: 0', $this->sync()->summary());
         self::assertSame($before, $this->connection->fetchAllAssociative('SELECT * FROM inventory_stock_item ORDER BY variant_id'));
     }
 
-    private function sync(): CommandTester
+    private function sync(): StockRecordsSynced
     {
-        self::assertNotNull(self::$kernel);
-        $tester = new CommandTester(new Application(self::$kernel)->find('inventory:stock-records:sync'));
-        $tester->execute([]);
+        $records = self::getContainer()->get(StockRecordSync::class);
+        self::assertInstanceOf(StockRecordSync::class, $records);
 
-        return $tester;
+        return $records->ofCatalog();
     }
 
     /**
