@@ -154,6 +154,25 @@ class KeycloakConfigTest(unittest.TestCase):
                 updates = [i for i, call in enumerate(calls) if call.startswith(f"update realms/{realm} ")]
                 self.assertGreater(updates[0], index, f"{realms} {realm}")
 
+    def test_the_texts_of_the_realm_are_set_on_every_run_also_in_an_existing_realm(self):
+        # docs/features/legal-content/spec.md, L7: an import never changes the texts of an existing realm.
+        files = realm_files("ci")
+        store_url = json.loads(files["shop.client.store.json"])["redirectUris"][0].removesuffix("/auth/callback")
+        texts = json.loads(files["shop.localization.pl.json"])
+        self.assertEqual(json.loads(files["shop.json"])["localizationTexts"]["pl"], texts)
+        self.assertIn(f"Polityka prywatności: {store_url}/polityka-prywatnosci", texts["requiredFields"])
+        self.assertNotIn("${", files["shop.localization.pl.json"])
+        self.assertEqual([], [key for key in files if key.startswith("backoffice.localization.")])
+        for realms in ("master", "master,shop,backoffice"):
+            result, calls, bodies, _ = self.run_job(realms=realms)
+            self.assertEqual(0, result.returncode, result.stderr)
+            self.assertEqual(texts, self.body(bodies, "create localization/pl -r shop "), realms)
+            self.assertEqual([], [call for call in calls if call.startswith("create localization/") and "-r backoffice" in call])
+            made = next(i for i, call in enumerate(calls) if call.startswith(("create realms -f", "create partialImport -r shop")))
+            localized = next(i for i, call in enumerate(calls) if call.startswith("create localization/pl -r shop "))
+            self.assertGreater(localized, made, realms)
+            self.assertIn("realm shop: the texts pl set", result.stdout)
+
     def test_the_password_policy_of_the_realm_files_is_set_in_every_run_also_in_an_existing_realm(self):
         for case in ("ci", "prod"):
             files = realm_files(case)
