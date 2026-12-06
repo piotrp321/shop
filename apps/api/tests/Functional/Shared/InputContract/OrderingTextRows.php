@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Ordering\Domain\OrderNote;
+
 /**
  * Rows of the contract of texts of the operations of Ordering (TextRow): the contact and the address of an order of
  * a guest and of a customer, the note of a staff member to a change of the status and to the completion of a refund and of the restock of a return,
@@ -175,7 +177,7 @@ final class OrderingTextRows
 
     /**
      * The note of a change of the status (optional for a shipment, required for a cancellation and for a return) and of
-     * the completion of a refund and of the restock of a return (optional), each read from the row it is stored in. The two required notes of one
+     * the completion of a refund and of the restock of a return (optional) and the internal note of an order (required), each read from the row it is stored in. The two required notes of one
      * operation and field differ by the variant of the row.
      *
      * @return iterable<TextRow>
@@ -199,6 +201,11 @@ final class OrderingTextRows
         yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'note' => null, 'lines' => []],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT restock_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
+        // An internal note, several lines allowed (docs/features/admin-tools/spec.md, N2); the last one added.
+        yield TextRow::required('POST /api/v1/admin/orders/{orderId}/notes', $staff, 'paidOrder', 'text', 'Klient dzwonił', ['text' => null],
+            empty: 'Notatka jest wymagana.', forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
+            stored: TextRow::column('SELECT text FROM ordering_order_note WHERE order_id = :id ORDER BY created_at DESC, id DESC LIMIT 1', ['id' => '{orderId}']),
+            allowed: OrderNote::ALLOWED);
     }
 
     /**

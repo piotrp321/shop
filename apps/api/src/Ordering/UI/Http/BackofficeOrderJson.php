@@ -8,6 +8,7 @@ use App\Ordering\Application\Query\BackofficeOrderList;
 use App\Ordering\Application\Query\BackofficeOrderListItem;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Application\View\OrderLineView;
+use App\Ordering\Application\View\OrderNoteView;
 use App\Ordering\Application\View\StatusChangeView;
 use App\Shared\UI\Http\BoundedCountResponse;
 
@@ -18,11 +19,12 @@ use App\Shared\UI\Http\BoundedCountResponse;
 final class BackofficeOrderJson
 {
     /**
-     * @param list<string> $allowedTransitions the transitions of the status the staff member may make
+     * @param list<StatusChangeView|OrderNoteView> $timeline           the history and the internal notes, oldest first
+     * @param list<string>                         $allowedTransitions the transitions of the status the staff member may make
      *
      * @return array<string, mixed>
      */
-    public static function order(BackofficeOrderView $order, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
+    public static function order(BackofficeOrderView $order, array $timeline, array $allowedTransitions, bool $canCompleteRefund, bool $canChangeTrackingNumber, bool $canRestockReturn): array
     {
         $refund = $order->refund;
         $restock = $order->restock;
@@ -69,15 +71,7 @@ final class BackofficeOrderJson
             'cancelledAt' => self::utc($order->cancelledAt),
             'cancellationReason' => $order->cancellationReason,
             'returnedAt' => self::utc($order->returnedAt),
-            'history' => array_map(static fn (StatusChangeView $change): array => [
-                'from' => $change->from,
-                'to' => $change->to,
-                'occurredAt' => self::utc($change->occurredAt),
-                'actorType' => $change->actorType,
-                'staffId' => $change->staffId,
-                'staffUsername' => $change->staffUsername,
-                'note' => $change->note,
-            ], $order->history),
+            'history' => array_map(self::change(...), $order->history),
             'refund' => null === $refund ? null : [
                 'amount' => $refund->amount,
                 'currency' => $refund->currency,
@@ -98,6 +92,14 @@ final class BackofficeOrderJson
                 'note' => $restock->note,
             ],
             'canRestockReturn' => $canRestockReturn,
+            'timeline' => array_map(static fn (StatusChangeView|OrderNoteView $entry): array => $entry instanceof OrderNoteView ? [
+                'type' => 'note',
+                'noteId' => $entry->noteId,
+                'text' => $entry->text,
+                'occurredAt' => self::utc($entry->occurredAt),
+                'staffId' => $entry->staffId,
+                'staffUsername' => $entry->staffUsername,
+            ] : ['type' => 'status', ...self::change($entry)], $timeline),
         ];
     }
 
@@ -132,6 +134,22 @@ final class BackofficeOrderJson
     /**
      * @return ($moment is null ? null : string)
      */
+    /**
+     * @return array<string, mixed>
+     */
+    private static function change(StatusChangeView $change): array
+    {
+        return [
+            'from' => $change->from,
+            'to' => $change->to,
+            'occurredAt' => self::utc($change->occurredAt),
+            'actorType' => $change->actorType,
+            'staffId' => $change->staffId,
+            'staffUsername' => $change->staffUsername,
+            'note' => $change->note,
+        ];
+    }
+
     private static function utc(?\DateTimeImmutable $moment): ?string
     {
         return $moment?->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM);

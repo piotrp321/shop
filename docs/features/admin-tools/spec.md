@@ -11,7 +11,7 @@ prosi o dostawę po 16”). Notatki widać tylko w panelu, na osi czasu zamówie
 | # | Wymaganie | Sprawdza |
 |---|---|---|
 | N1 | `POST /api/v1/admin/orders/{orderId}/notes` z treścią `{"text": …}` dopisuje notatkę i odpowiada 201 zamówieniem (jak `GET /api/v1/admin/orders/{orderId}`). Dodaje każdy z `VIEW_ORDERS` (administrator, obsługa, magazyn); notatka zapisuje identyfikator i nazwę pracownika z tokena oraz chwilę dodania. | `AddOrderNoteEndpointTest`, `AdminRouteAccessTest` |
-| N2 | Tekst: reguła tekstów (`Text`) z dozwolonym końcem wiersza `\n` (inne znaki sterujące, `\r`, separatory U+2028/U+2029 dają 422), brzegi przycięte, 1–2000 znaków po przycięciu; pusty albo bez widocznego znaku to 422 „Notatka jest wymagana.”. Brak klucza, zły typ: 422 z polskim naruszeniem przy `text`. | `OrderNoteTextTest`, `AddOrderNoteEndpointTest`, `OrderingTextRows` |
+| N2 | Tekst: reguła tekstów (`Text`) z dozwolonymi znakami tabulatora i końca wiersza (`\t`, `\n`, `\r`; inne znaki sterujące i separatory U+2028/U+2029 dają 422 „Notatka zawiera niedozwolone znaki.”), brzegi przycięte, 1–2000 znaków po przycięciu; pusty albo bez widocznego znaku to 422 „Notatka jest wymagana.”. Brak klucza, zły typ: 422 z polskim naruszeniem przy `text`. | `OrderNoteTest`, `AddOrderNoteEndpointTest`, `OrderingTextRows` |
 | N3 | Notatki tylko się dopisuje: nie ma edycji ani usuwania. Notatka jest poza agregatem `Order` (tabela `ordering_order_note`): jej dodanie nie zmienia wersji zamówienia, więc nie unieważnia widoku innego pracownika, który zmienia status. | `AddOrderNoteEndpointTest` |
 | N4 | Najwyżej 500 notatek na zamówienie. Kolejna to 409 z typem `…/order-note-limit` i polskim `detail`, nic się nie zapisuje. Dwa równoczesne dopisania przy 499 dają jedną notatkę i jedno 409 (liczenie i zapis pod blokadą doradczą transakcji zamówienia). Nieznane zamówienie albo id spoza UUID: 404. | `AddOrderNoteEndpointTest`, `OrderNoteLimitConcurrencyTest` |
 | N5 | Szczegóły zamówienia w panelu (`GET /api/v1/admin/orders/{orderId}` i odpowiedzi komend pracownika) mają `timeline`: zmiany statusu (`type: status`) i notatki (`type: note`) od najstarszych, przy równej chwili zmiana statusu przed notatką, a notatki w kolejności dodania. `history` zostaje bez zmian. | `GetBackofficeOrderEndpointTest`, `BackofficeOrderTimelineTest` |
@@ -24,15 +24,16 @@ traktuje tak samo (zostają).
 
 ### Zapis
 
-`AddOrderNote` (command.bus): `OrderNoteText` (Domain) sprawdza tekst, `OrderNoteRepository::append` w jednej
-transakcji bierze blokadę doradczą zamówienia (`pg_advisory_xact_lock(0x4F4E, crc32(id))`, jawny wyjątek z listy
-`apps/api/CLAUDE.md`), sprawdza istnienie zamówienia i liczbę notatek zapytaniem przez ORM i zapisuje rekord
-`OrderNoteRecord`. Blokada nie dotyka wiersza zamówienia, więc dopisanie nie czeka na zmianę statusu ani jej nie
-blokuje. Klucz obcy do `ordering_order` bez `ON DELETE CASCADE` (zamówień się nie usuwa), indeks
-`(order_id, created_at, id)` obsługuje odczyt osi czasu i liczenie.
+`AddOrderNote` (command.bus) w jednej transakcji: port `OrderNotes` (`DoctrineOrderNotes`) bierze blokadę doradczą
+notatek zamówienia (`pg_advisory_xact_lock(0x4F4E, crc32(id))`, jawny wyjątek z listy `apps/api/CLAUDE.md`), handler
+sprawdza istnienie zamówienia (odczyt bez blokady wiersza), port liczy notatki zapytaniem przez ORM, `OrderNote::write`
+(Domain) sprawdza tekst i limit, a port zapisuje rekord `OrderNoteRecord`. Blokada nie dotyka wiersza zamówienia, więc
+dopisanie nie czeka na zmianę statusu ani jej nie blokuje. Klucz obcy do `ordering_order` bez `ON DELETE CASCADE`
+(zamówień się nie usuwa), indeks `(order_id, created_at, id)` obsługuje odczyt osi czasu i liczenie.
 
-Odczyt: szczegóły zamówienia czytają notatki zamówienia jednym zapytaniem po indeksie (najwyżej 500 wierszy po
-najwyżej 2000 znaków, czyli do ok. 1 MB odpowiedzi w najgorszym przypadku).
+Odczyt: szczegóły zamówienia (`BackofficeOrderResponder`, zapytanie `ListOrderNotes`) czytają notatki zamówienia jednym
+zapytaniem po indeksie: najwyżej 500 wierszy po najwyżej 2000 znaków, czyli do 1 mln znaków (ok. 1 MB polskiego tekstu,
+do 4 MB w najgorszym przypadku) w odpowiedzi.
 
 ## Eksport CSV zamówień
 

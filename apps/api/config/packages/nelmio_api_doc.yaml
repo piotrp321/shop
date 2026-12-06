@@ -1214,7 +1214,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn, timeline]
                             properties:
                                 orderId:
                                     type: string
@@ -1337,6 +1337,20 @@ nelmio_api_doc:
                                 canRestockReturn:
                                     type: boolean
                                     description: The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.
+                                timeline:
+                                    type: array
+                                    description: >-
+                                        The changes of the status (`history`) and the internal notes of staff, oldest first; at the same
+                                        moment the change of the status comes before the note, and the notes keep the order they were added in.
+                                    items:
+                                        oneOf:
+                                            - $ref: '#/components/schemas/BackofficeOrderTimelineStatus'
+                                            - $ref: '#/components/schemas/BackofficeOrderTimelineNote'
+                                        discriminator:
+                                            propertyName: type
+                                            mapping:
+                                                status: '#/components/schemas/BackofficeOrderTimelineStatus'
+                                                note: '#/components/schemas/BackofficeOrderTimelineNote'
                         BackofficeOrderAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -1511,6 +1525,40 @@ nelmio_api_doc:
                                     type: string
                                     nullable: true
                                     example: Kurier DPD
+                        BackofficeOrderTimelineStatus:
+                            description: A change of the status in the timeline, the entry of `history` it is.
+                            allOf:
+                                - $ref: '#/components/schemas/BackofficeOrderStatusChange'
+                                - type: object
+                                  required: [type]
+                                  properties:
+                                      type:
+                                          type: string
+                                          enum: [status]
+                        BackofficeOrderTimelineNote:
+                            type: object
+                            description: An internal note of a staff member, seen only in the panel.
+                            required: [type, noteId, text, occurredAt, staffId, staffUsername]
+                            properties:
+                                type:
+                                    type: string
+                                    enum: [note]
+                                noteId:
+                                    type: string
+                                    format: uuid
+                                text:
+                                    type: string
+                                    description: The note, its lines kept.
+                                    example: "Klient dzwonił.\nProsi o dostawę po 16."
+                                occurredAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-05T12:40:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: anna
                         BackofficeOrderRefund:
                             type: object
                             description: The money the order owes the customer back; made by hand outside the system, then marked made.
@@ -1571,7 +1619,7 @@ nelmio_api_doc:
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
                                 people and may change): the status of the order does not allow the change, the order has no
-                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change
+                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -1582,6 +1630,7 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/refund-not-pending'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/return-not-restockable'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/order-note-limit'
                                         - about:blank
                                 title:
                                     type: string
