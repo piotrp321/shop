@@ -6,6 +6,7 @@ namespace App\Pricing\UI\Http;
 
 use App\Pricing\Application\Query\ListBackofficePrices;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -31,7 +32,7 @@ final readonly class BackofficePricesQuery
         // parameter: the driver would cut the term there and search for something else), then the length of the trimmed
         // phrase.
         #[Assert\Sequentially([
-            new Assert\Callback([self::class, 'validateTermCharacters']),
+            new TextCharacters(message: self::BAD_TERM),
             new Assert\Length(min: 2, max: 100, normalizer: [Text::class, 'normalize']),
         ])]
         public ?string $q = null,
@@ -57,17 +58,6 @@ final readonly class BackofficePricesQuery
     public function term(): ?string
     {
         return null === $this->q ? null : Text::normalize($this->q);
-    }
-
-    /**
-     * A phrase with a forbidden character of the rule of texts is refused; a phrase that is not valid UTF-8 is left to
-     * the length check, which names the charset.
-     */
-    public static function validateTermCharacters(mixed $term, ExecutionContextInterface $context): void
-    {
-        if (\is_string($term) && mb_check_encoding($term, 'UTF-8') && Text::hasForbiddenCharacters($term)) {
-            $context->buildViolation(self::BAD_TERM)->addViolation();
-        }
     }
 
     /**
