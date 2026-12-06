@@ -33,10 +33,6 @@ final readonly class BackofficeOrderResponder
         $canChangeTrackingNumber = $order->trackingNumberChangeable
             && $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_TRACKING_NUMBER);
 
-        $response = new JsonResponse(BackofficeOrderJson::order($order, $allowed, $canCompleteRefund, $canChangeTrackingNumber));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(BackofficeOrderJson::order($order, $allowed, $canCompleteRefund, $canChangeTrackingNumber));
     }
 }

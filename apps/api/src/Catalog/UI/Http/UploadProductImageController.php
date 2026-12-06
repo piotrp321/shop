@@ -91,10 +91,6 @@ final class UploadProductImageController
             throw new ServiceUnavailableHttpException(previous: $cause);
         }
 
-        $response = new JsonResponse(ImageUploadResponse::of($image), Response::HTTP_CREATED);
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ImageUploadResponse::of($image), Response::HTTP_CREATED);
     }
 }

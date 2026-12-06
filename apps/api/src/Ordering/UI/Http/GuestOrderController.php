@@ -17,7 +17,7 @@ use Symfony\Component\Routing\Attribute\Route;
 /**
  * A guest places an order of the guest cart named in the body, without a token: the random cart id (from the signed
  * cookie of the store) is the key to the cart. A valid token changes nothing here; a customer uses /api/v1/me/orders.
- * Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final readonly class GuestOrderController
 {

@@ -71,10 +71,6 @@ final class StockHistoryController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(StockHistoryQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        $response = new JsonResponse(StockHistoryResponse::of($page));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(StockHistoryResponse::of($page));
     }
 }

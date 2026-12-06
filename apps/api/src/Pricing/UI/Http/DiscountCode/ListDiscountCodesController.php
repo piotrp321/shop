@@ -9,7 +9,6 @@ use App\Pricing\Application\Query\InvalidDiscountCodeCursor;
 use App\Pricing\Application\Query\ListDiscountCodes;
 use App\Pricing\Domain\DiscountCode\DiscountCodeStatus;
 use App\Pricing\Domain\DiscountCode\DiscountCodeValue;
-use App\Pricing\UI\Http\Promotion\PromotionResponder;
 use App\Shared\UI\Http\ProblemResponse;
 use Nelmio\ApiDocBundle\Attribute\Model;
 use Nelmio\ApiDocBundle\Attribute\Security;
@@ -71,6 +70,6 @@ final class ListDiscountCodesController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(DiscountCodeListQuery::CURSOR_MESSAGE, null, [], $query, 'after', null)]));
         }
 
-        return PromotionResponder::private(new JsonResponse(DiscountCodeListResponse::of($list)));
+        return new JsonResponse(DiscountCodeListResponse::of($list));
     }
 }

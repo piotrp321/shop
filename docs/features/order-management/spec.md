@@ -315,7 +315,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 
 ## API
 
-Błędy RFC 9457. Odpowiedzi `private, no-store` (`OrderResponseCacheSubscriber` obejmuje nowe ścieżki). 409 panelu
+Błędy RFC 9457. Odpowiedzi `private, no-store` (`PrivateResponseCacheSubscriber`: każda odpowiedź pod `/api/v1` bez `public`). 409 panelu
 mają osobny schemat `BackofficeOrderConflictProblem` w obszarze `admin` (`nelmio_api_doc.yaml`) z `enum` typów
 `order-transition-not-allowed`, `refund-not-pending` i `about:blank` (konflikt wersji); `OrderConflictProblem`
 sklepu się nie zmienia.

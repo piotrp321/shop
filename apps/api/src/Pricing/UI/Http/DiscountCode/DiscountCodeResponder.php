@@ -6,7 +6,6 @@ namespace App\Pricing\UI\Http\DiscountCode;
 
 use App\Pricing\Application\Query\DiscountCodeView;
 use App\Pricing\Application\Query\GetDiscountCode;
-use App\Pricing\UI\Http\Promotion\PromotionResponder;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Messenger\HandleTrait;
@@ -26,7 +25,7 @@ final class DiscountCodeResponder
 
     public function respond(string $id, int $status = JsonResponse::HTTP_OK): JsonResponse
     {
-        return PromotionResponder::private(new JsonResponse(DiscountCodeResponse::of($this->find($id)), $status));
+        return new JsonResponse(DiscountCodeResponse::of($this->find($id)), $status);
     }
 
     /**

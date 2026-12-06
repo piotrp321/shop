@@ -84,10 +84,6 @@ final class ChangePriceController
         /** @var ListedPrice $price */
         $price = $this->handle(SetVariantPrice::byStaff($variantId, $change->gross, $change->version, $staffMember->id(), $staffMember->username()));
 
-        $response = new JsonResponse(ListedPriceResponse::of($price));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ListedPriceResponse::of($price));
     }
 }
