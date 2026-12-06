@@ -569,6 +569,7 @@ describe("useStockList", () => {
       level: "in_stock",
       version: 4,
       updatedAt: "2026-11-02T13:00:00+00:00",
+      warehouse: null,
       ...overrides,
     });
 
@@ -661,6 +662,7 @@ describe("useStockList: receipts and corrections", () => {
       level: "in_stock",
       version: 4,
       updatedAt: "2026-11-02T13:00:00+00:00",
+      warehouse: null,
       ...overrides,
     };
   }
@@ -682,7 +684,7 @@ describe("useStockList: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, {
         params: { path: { variantId: "var-A" }, header: { "Idempotency-Key": "key-1" } },
-        body: { quantity: 5, note: "Dostawa" },
+        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: "Dostawa" },
       });
       expect(result).toEqual({ status: "saved" });
       expect(list.rows.value[0]!.stock).toEqual({
@@ -749,7 +751,7 @@ describe("useStockList: receipts and corrections", () => {
 
       await list.receiveStock("var-A", { ...receipt, note: "   " });
 
-      expect(mocks.post.mock.calls[0]![1].body).toEqual({ quantity: 5, note: null });
+      expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: null });
     });
 
     it("shows the violations of a 422 at their fields", async () => {
@@ -844,7 +846,7 @@ describe("useStockList: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "var-A" } },
-        body: { physical: 15, reason: "other", note: "Policzone ręcznie", version: 3 },
+        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", physical: 15, reason: "other", note: "Policzone ręcznie", version: 3 },
       });
       expect(result).toEqual({ status: "saved" });
       expect(list.rows.value[0]!.stock).toMatchObject({ physical: 15, version: 4 });

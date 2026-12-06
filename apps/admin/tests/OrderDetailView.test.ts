@@ -1627,7 +1627,7 @@ describe("OrderDetailView", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RETURN_RESTOCK, {
         params: { path: { orderId: "o-1" } },
-        body: { version: 4, note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
+        body: { version: 4, warehouseId: "0193a000-0000-7000-8000-000000000001", note: "Jedna para zniszczona", lines: [{ variantId: "v-1", quantity: 1 }, { variantId: "v-2", quantity: 0 }] },
       });
       expect(successToast).toHaveBeenCalledWith("Towar przyjęty na stan.");
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);

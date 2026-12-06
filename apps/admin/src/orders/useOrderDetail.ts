@@ -3,6 +3,7 @@ import { getApiClient } from "@/api/client";
 import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { settleWrite, UNKNOWN_RESULT_MESSAGE } from "@/composables/formRequests";
+import { MAIN_WAREHOUSE_ID } from "@/inventory/warehouses";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
 export type BackofficeOrder = components["schemas"]["BackofficeOrder"];
@@ -261,7 +262,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     return change(RESTOCK_TEXTS, (shown) =>
       getApiClient().POST("/api/v1/admin/orders/{orderId}/return-restock", {
         params: { path: { orderId: shown.orderId } },
-        body: { version: shown.version, note: sent, lines },
+        body: { version: shown.version, warehouseId: MAIN_WAREHOUSE_ID, note: sent, lines },
       }),
     );
   }
