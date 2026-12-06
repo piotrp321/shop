@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -37,9 +38,10 @@ describe("the privacy policy", () => {
   });
 
   it("names as necessary every cookie the code of the store declares, so a new cookie cannot be left out", () => {
-    const declared = readdirSync("src", { recursive: true, encoding: "utf8" })
+    const src = fileURLToPath(new URL("../../src", import.meta.url));
+    const declared = readdirSync(src, { recursive: true, encoding: "utf8" })
       .filter((file) => /\.tsx?$/.test(file) && !/\.test\.tsx?$/.test(file))
-      .flatMap((file) => [...readFileSync(join("src", file), "utf8").matchAll(/_COOKIE = "([^"]+)"/g)].map((match) => match[1]));
+      .flatMap((file) => [...readFileSync(join(src, file), "utf8").matchAll(/_COOKIE = "([^"]+)"/g)].map((match) => match[1]));
     expect(declared.length).toBeGreaterThan(0);
     const content = text(html());
     for (const cookie of declared) {
