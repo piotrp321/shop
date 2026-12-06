@@ -187,6 +187,15 @@ final class DbalCustomerReaderTest extends KernelTestCase
         self::assertSame([], $this->reader->addresses('kc-c', 50, 10));
     }
 
+    public function testTheAddressOfAnAnonymizedOrderIsNotOneOfTheAddresses(): void
+    {
+        OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-01 10:00:00+00:00', street: 'Długa 1');
+        $anonymized = OrderingFixture::order($this->connection, customerId: 'kc-a', placedAt: '2026-11-02 10:00:00+00:00', street: 'Krótka 2');
+        $this->connection->executeStatement("UPDATE ordering_order SET email = '', full_name = '', phone = '', street = '', postal_code = '', city = '' WHERE id = ?", [$anonymized]);
+
+        self::assertEquals([self::address('Długa 1')], $this->reader->addresses('kc-a', 2, 10));
+    }
+
     private static function address(string $street): ShippingAddressView
     {
         return new ShippingAddressView($street, '00-950', 'Warszawa', 'PL');

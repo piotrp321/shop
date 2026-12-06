@@ -221,6 +221,23 @@ final class SendOrderEmailsTest extends TestCase
         self::assertFalse($this->notifications->touched($unknown));
     }
 
+    /**
+     * An order whose personal data the retention removed (docs/features/privacy/spec.md, P4) has no address to write to:
+     * a later event of it (e.g. staff ship it after 30 days) sends nothing and claims nothing, and the message ends.
+     */
+    #[DataProvider('kinds')]
+    public function testAnOrderWithoutPersonalDataSendsNothingAndClaimsNothing(NotificationKind $kind): void
+    {
+        $this->orders = new VersionedOrders();
+        $this->orders->add(OrderExamples::placed(anonymized: true));
+        $this->changeTheOrderFor($kind);
+
+        $this->handle($kind);
+
+        self::assertSame([], $this->sentKinds());
+        self::assertFalse($this->notifications->touched(OrderExamples::ORDER));
+    }
+
     public function testACancellationByStaffSendsItsOwnEmailOnce(): void
     {
         $this->changeTheOrderFor(NotificationKind::PaymentReceived);

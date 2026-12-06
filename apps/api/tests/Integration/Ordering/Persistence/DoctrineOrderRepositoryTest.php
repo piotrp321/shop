@@ -41,6 +41,7 @@ use App\Ordering\Domain\TrackingNumber;
 use App\Ordering\Domain\TrackingNumberNotChangeable;
 use App\Ordering\Domain\VariantId;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderNumbers;
+use App\Ordering\Infrastructure\Persistence\Doctrine\DbalOrderPersonalData;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DoctrineOrderRepository;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Unit\Ordering\OrderExamples;
@@ -100,6 +101,18 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         self::assertSame(['owner_type' => 'customer', 'total_net' => 63_626, 'total_vat' => 14_174, 'total_gross' => 77_800, 'currency' => 'PLN', 'country' => 'PL', 'request_fingerprint' => $order->requestFingerprint()->toString()], $row);
         $line = $this->connection->fetchAssociative('SELECT position, quantity, unit_net, unit_vat, unit_gross, vat_rate_bp, tax_class, line_net, line_vat, line_gross FROM ordering_order_line WHERE order_id = ? ORDER BY position LIMIT 1', [$order->id()->toString()]);
         self::assertSame(['position' => 0, 'quantity' => 2, 'unit_net' => 30_000, 'unit_vat' => 6_900, 'unit_gross' => 36_900, 'vat_rate_bp' => 2300, 'tax_class' => 'standard', 'line_net' => 60_000, 'line_vat' => 13_800, 'line_gross' => 73_800], $line);
+    }
+
+    public function testAnAnonymizedOrderIsReadBackWithAnEmptyPostalCodeNotThePaddingOfTheColumn(): void
+    {
+        $order = $this->order('key-anonymized', OrderOwner::guest());
+        $this->orders->add($order);
+        $this->entityManager->clear();
+        new DbalOrderPersonalData($this->connection)->anonymizePlacedBefore(new \DateTimeImmutable('2100-01-01 00:00:00+00:00'), 999_999);
+
+        $stored = $this->orders->get($order->id());
+
+        self::assertSame(['', '', ''], [$stored->shippingAddress()->street(), $stored->shippingAddress()->postalCode(), $stored->shippingAddress()->city()]);
     }
 
     public function testAnOrderWithACodeAndAPromotionIsStoredAndReadBackWithTheirCopies(): void

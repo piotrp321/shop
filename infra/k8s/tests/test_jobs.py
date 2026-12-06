@@ -138,7 +138,7 @@ class SitemapGenerateCronJobTest(unittest.TestCase):
 
 class MessagingCronJobsTest(unittest.TestCase):
     """W9 (docs/features/async-reliability/spec.md): the CronJobs queue-check (app:messaging:check) and order-expiry
-    (ordering:expire-overdue, then payment:close-abandoned), whose failed Jobs and missing successes the alerts of the group
+    (ordering:expire-overdue, payment:close-abandoned, then ordering:anonymize-expired), whose failed Jobs and missing successes the alerts of the group
     shop-messaging count."""
 
     CASES = ("prod", "prod-backup", "prod-nobackup", "prod-noinit", "ci", "load")
@@ -182,7 +182,7 @@ class MessagingCronJobsTest(unittest.TestCase):
 
 
 class OrderExpiryScriptTest(unittest.TestCase):
-    """The container of order-expiry runs both commands, always both, and fails when either did: the script of the rendered
+    """The container of order-expiry runs the three commands in order, always all of them, and fails when any did: the script of the rendered
     CronJob runs against a stub of bin/console that logs its calls and fails the commands it is told to."""
 
     STUB = """#!/bin/sh
@@ -204,18 +204,16 @@ exit 0
                                     env={"PATH": "/usr/bin:/bin", "STUB_LOG": str(log), "STUB_FAIL": fail})
             return result.returncode, (log.read_text().split() if log.exists() else [])
 
-    def test_both_commands_run_in_order_and_success_is_exit_0(self):
-        self.assertEqual((0, ["ordering:expire-overdue", "payment:close-abandoned"]), self.run_script())
+    ALL = ["ordering:expire-overdue", "payment:close-abandoned", "ordering:anonymize-expired"]
 
-    def test_when_the_first_fails_the_second_still_runs_and_the_container_fails(self):
-        code, calls = self.run_script("ordering:expire-overdue")
-        self.assertNotEqual(0, code)
-        self.assertEqual(["ordering:expire-overdue", "payment:close-abandoned"], calls)
+    def test_the_commands_run_in_order_and_success_is_exit_0(self):
+        self.assertEqual((0, self.ALL), self.run_script())
 
-    def test_when_the_second_fails_the_container_fails(self):
-        code, calls = self.run_script("payment:close-abandoned")
-        self.assertNotEqual(0, code)
-        self.assertEqual(["ordering:expire-overdue", "payment:close-abandoned"], calls)
+    def test_when_any_fails_the_others_still_run_and_the_container_fails(self):
+        for failing in self.ALL:
+            code, calls = self.run_script(failing)
+            self.assertNotEqual(0, code, failing)
+            self.assertEqual(self.ALL, calls, failing)
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nameOrRemoved, REMOVED_NAME, valueOrDash } from "@/lib/personalData";
 import { utf16MaxLength } from "@/lib/textLimit";
 import { Copy } from "lucide-vue-next";
 import { computed, nextTick, ref, watch } from "vue";
@@ -665,22 +666,26 @@ function statusName(status: string | undefined): string {
               Imię i nazwisko
             </dt>
             <dd class="min-w-0 break-words">
-              {{ order.fullName }}
+              {{ nameOrRemoved(order.fullName) }}
             </dd>
             <dt class="text-muted-foreground">
               E-mail
             </dt>
             <dd class="min-w-0">
               <a
+                v-if="order.email"
                 :href="`mailto:${order.email}`"
                 class="rounded-sm break-all text-interface underline underline-offset-4"
               >{{ order.email }}</a>
+              <template v-else>
+                {{ valueOrDash(order.email) }}
+              </template>
             </dd>
             <dt class="text-muted-foreground">
               Telefon
             </dt>
             <dd class="min-w-0 break-words">
-              {{ order.phone }}
+              {{ valueOrDash(order.phone) }}
             </dd>
           </dl>
           <div class="flex flex-wrap gap-x-4 gap-y-1.5">
@@ -693,6 +698,7 @@ function statusName(status: string | undefined): string {
               Karta klienta
             </RouterLink>
             <RouterLink
+              v-if="order.email"
               data-testid="other-orders"
               class="w-fit rounded-sm text-sm text-interface underline underline-offset-4"
               :to="{ name: 'orders', query: { q: order.email } }"
@@ -707,8 +713,13 @@ function statusName(status: string | undefined): string {
             data-testid="address"
             class="text-sm not-italic"
           >
-            {{ order.shippingAddress.street }}<br>
-            {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
+            <template v-if="order.shippingAddress.street">
+              {{ order.shippingAddress.street }}<br>
+              {{ order.shippingAddress.postalCode }} {{ order.shippingAddress.city }}<br>
+            </template>
+            <template v-else>
+              {{ REMOVED_NAME }}<br>
+            </template>
             {{ order.shippingAddress.country }}
           </address>
         </FormSection>
