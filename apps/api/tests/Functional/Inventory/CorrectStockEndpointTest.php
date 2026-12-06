@@ -344,6 +344,7 @@ final class CorrectStockEndpointTest extends WebTestCase
         yield 'an empty object' => ['{}', ['warehouseId', 'physical', 'version', 'reason', 'note']];
         yield 'an empty body' => ['', ['warehouseId', 'physical', 'version', 'reason', 'note']];
         yield 'a list' => ['[5, 1, "loss", null]', ['warehouseId', 'physical', 'version', 'reason', 'note']];
+        yield 'an unknown warehouse' => ['{"warehouseId": "0193a000-0000-7000-8000-0000000000ff", "physical": 5, "version": 1, "reason": "loss", "note": null}', ['warehouseId']];
     }
 
     /**

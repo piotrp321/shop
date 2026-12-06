@@ -15,6 +15,7 @@ use Nelmio\ApiDocBundle\Attribute\Security;
 use OpenApi\Attributes as OA;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -95,7 +96,7 @@ final class CorrectStockController
             ));
         } catch (UnknownWarehouse $unknown) {
             // The warehouse is a field of the body, so its absence is a violation there, not a 404 of the route.
-            throw new ValidationFailedException($correction, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $correction, 'warehouseId', $correction->warehouseId)]));
+            throw new UnprocessableEntityHttpException(previous: new ValidationFailedException($correction, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $correction, 'warehouseId', $correction->warehouseId)])));
         }
         \assert($stock instanceof StockView);
 

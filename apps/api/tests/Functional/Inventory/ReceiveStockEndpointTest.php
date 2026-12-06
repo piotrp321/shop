@@ -431,6 +431,7 @@ final class ReceiveStockEndpointTest extends WebTestCase
         yield 'an empty body' => ['', ['warehouseId', 'quantity', 'note']];
         yield 'a list' => ['[5, null]', ['warehouseId', 'quantity', 'note']];
         yield 'a bare number' => ['5', ['warehouseId', 'quantity', 'note']];
+        yield 'an unknown warehouse' => ['{"warehouseId": "0193a000-0000-7000-8000-0000000000ff", "quantity": 5, "note": null}', ['warehouseId']];
     }
 
     /**

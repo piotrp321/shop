@@ -20,6 +20,7 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Messenger\HandleTrait;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -122,9 +123,9 @@ final class ReceiveStockController
     /**
      * The warehouse is a field of the body, so its absence is a violation there, not a 404 of the route.
      */
-    private static function unknownWarehouse(ReceiveStockRequest $receipt, UnknownWarehouse $unknown): ValidationFailedException
+    private static function unknownWarehouse(ReceiveStockRequest $receipt, UnknownWarehouse $unknown): UnprocessableEntityHttpException
     {
-        return new ValidationFailedException($receipt, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $receipt, 'warehouseId', $receipt->warehouseId)]));
+        return new UnprocessableEntityHttpException(previous: new ValidationFailedException($receipt, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $receipt, 'warehouseId', $receipt->warehouseId)])));
     }
 
     private static function badKey(?string $key, string $message): BadRequestHttpException
