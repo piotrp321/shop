@@ -392,7 +392,7 @@ services:
     command: ["-t", "0"]
     environment:
       # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
-      VARNISH_SIZE: 256M
+      VARNISH_SIZE: ${VARNISH_SIZE:-256M}
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
     healthcheck:
@@ -566,6 +566,8 @@ services:
       # The shared incremental cache of the production server (cache-handler.mjs); `next dev` does not use it, the
       # store's integration tests do.
       REDIS_CACHE_URL: redis://redis-cache:6379
+      # `off`: variant B of docs/features/frontend-cache/spec.md (benchmark only), no ISR cache at all.
+      STORE_ISR_CACHE: ${STORE_ISR_CACHE:-on}
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"

@@ -67,6 +67,11 @@ export function bounded(name, call) {
  */
 export function createCacheHandlers({ env, phase, buildId, createClient = createRedisClient }) {
   if (phase === PHASE_PRODUCTION_BUILD || env.NODE_ENV !== "production") return [];
+  // Variant B of docs/features/frontend-cache/spec.md (benchmark only): the HTML lives in Varnish, nothing in the ISR cache.
+  if (env.STORE_ISR_CACHE === "off") {
+    console.warn("STORE_ISR_CACHE is off: the store renders every page without the shared cache.");
+    return [];
+  }
   const url = env.REDIS_CACHE_URL;
   if (!url) {
     console.error("REDIS_CACHE_URL is not set: the store renders every page without the shared cache.");
