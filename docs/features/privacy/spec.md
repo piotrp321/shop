@@ -66,8 +66,11 @@ Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci),
 - Poczta: w klastrze e-maile trafiają do Mailpita w klastrze (`orderMail: mailpit`), który trzyma ograniczoną liczbę
   ostatnich wiadomości i nic nie wysyła na zewnątrz. Przy prawdziwej poczcie (`brevo`) treść wysłanych e-maili jest
   poza sklepem.
-- Konta klientów (Keycloak) usuwa sam klient w konsoli konta (`docs/vision.md`, „Uwierzytelnianie”); eksport danych
-  i usuwanie na żądanie przed upływem okresu nie są częścią tej funkcji.
+- Konta klientów (Keycloak) usuwa sam klient w konsoli konta realmu `shop` („Delete account”, link „Dane konta
+  i usunięcie konta” na `/konto/zamowienia`; `docs/vision.md`, „Uwierzytelnianie”). API nie trzyma profilu klienta:
+  zamówienia usuniętego konta i ich kopie w `ordering_customer` tracą dane osobowe tą samą retencją, 30 dni od złożenia
+  (P1), a do tego czasu widzi je tylko personel. Eksport danych i usuwanie na żądanie przed upływem okresu nie są
+  częścią tej funkcji.
 - Wiadomości outboxa i powiadomień niosą tylko identyfikatory, bez danych osobowych.
 - Notatki personelu w historii zamówienia (zmiana statusu, zwrot) i nazwisko pracownika zostają: to tekst personelu,
   nie dane odwiedzającego, a panel nie prosi w nich o dane klienta.
