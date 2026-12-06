@@ -1,0 +1,16 @@
+
+ ! [NOTE] orders of the load scenario: 25861 (cancelled 25861)                  
+
+ [ERROR] 1 violation(s):                                                        
+
+ * The profile server has 10000000 orders of the generator, 5025861 of them exist.
+
+##VERIFY exit=1
+failed: 0
+outbox: ready 0
+scheduled: ready 0
+payment_simulator: ready 0
+promotions: ready 0
+jobs: ready 0
+indexing_finalize: ready 0
+##MESSAGES exit=0
