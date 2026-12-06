@@ -5,7 +5,7 @@ import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, sortParam } from "@/composa
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import { type PriceChange, requestPriceChange } from "./priceChange";
-import { fetchPricePage, type ListedPrice, type PriceListItem, priceRows } from "./pricePage";
+import { exportPrices, fetchPricePage, type ListedPrice, type PriceListItem, priceRows } from "./pricePage";
 
 export { CONFLICT_MESSAGE, type PriceChange } from "./priceChange";
 export type { PriceListItem, PriceRow } from "./pricePage";
@@ -142,5 +142,6 @@ export function usePriceList(categories?: CategoryLookup) {
     goPrevious: pager.goPrevious,
     retry: pager.retry,
     changePrice,
+    exportCsv: () => exportPrices(url.query.value),
   };
 }

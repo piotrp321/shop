@@ -160,6 +160,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/products/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Product list as CSV
+         * @description The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportProducts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/tax-classes": {
         parameters: {
             query?: never;
@@ -362,6 +382,26 @@ export interface paths {
          * @description Sets the physical stock to the counted units, with a reason (a note is required for `other`). Administrators and the warehouse only. Send the `version` of the stock you saw (null for a variant without a stock record): a stock changed since then is a 409 and nothing is overwritten, so repeating a correction that succeeded is a 409 too. Counting what the stock has changes nothing: the version stays and no history entry is recorded. The history entry names the staff member of the token.
          */
         post: operations["correctStock"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stock/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock list as CSV
+         * @description The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportStock"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -709,6 +749,26 @@ export interface paths {
          * @description Sends the whole code as it should be (its text never changes), based on the `version` seen. Administrators and marketing only. Until its start a code changes everything. Once started (also disabled or expired) only its end, `enabled` and an existing limit change: another kind, value, minimum or start, or a limit for a code without one, is a 409 `discount-code-not-editable`. A limit is never below the active usages, and a changed end is after the time of the server (422; stopping a code at once is disabling it). An unknown code is a 404 before the body is read.
          */
         put: operations["reviseDiscountCode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/prices/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Price list as CSV
+         * @description The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.
+         */
+        get: operations["exportPrices"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -1606,6 +1666,27 @@ export interface components {
                 ean: string;
             }[] | null;
         };
+        ProductExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            status: "draft" | "published" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            images: "none" | null;
+        };
         BackofficeProductsQuery: {
             /** @default null */
             q: string | null;
@@ -1774,6 +1855,22 @@ export interface components {
              * @example Inwentaryzacja roczna
              */
             note: string | null;
+        };
+        StockExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            level: "out_of_stock" | "low_stock" | null;
         };
         /** @description Delivered units of a product variant. */
         ReceiveStockRequest: {
@@ -1976,6 +2073,17 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        PriceExportQuery: {
+            /** @default null */
+            q: string | null;
+            /** @default null */
+            category: string | null;
+            /**
+             * @default null
+             * @enum {string|null}
+             */
+            sort: "name" | "-name" | "-updatedAt" | "updatedAt" | null;
         };
         PriceHistoryQuery: {
             /** @default null */
@@ -4074,6 +4182,73 @@ export interface operations {
             };
         };
     };
+    exportProducts: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description Only drafts or only published products. */
+                status?: "draft" | "published";
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description `none`: only the products without images. */
+                images?: "none";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     listTaxClasses: {
         parameters: {
             query?: never;
@@ -4944,6 +5119,71 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportStock: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+                /** @description Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400). */
+                level?: "out_of_stock" | "low_stock";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -6478,6 +6718,69 @@ export interface operations {
                 };
             };
             /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    exportPrices: {
+        parameters: {
+            query?: {
+                /** @description A part of the product name, 2 to 100 characters. */
+                q?: string;
+                /** @description Category id (UUID). */
+                category?: string;
+                /** @description The order of the products, as in the list. */
+                sort?: "name" | "-name" | "-updatedAt" | "updatedAt";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description Invalid query parameters or paging cursor (problem details with `violations`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The `category` filter names a category that does not exist (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
             503: {
                 headers: {
                     [name: string]: unknown;

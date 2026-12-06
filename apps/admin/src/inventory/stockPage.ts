@@ -2,6 +2,7 @@ import { getApiClient } from "@/api/client";
 import type { components, operations } from "@/api/schema";
 import type { ProductSort } from "@/composables/listSort";
 import type { PageRequest, PageResult } from "@/composables/useCursorPager";
+import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
 
 export type StockListItem = components["schemas"]["StockListItemResponse"];
 export type ListedStock = components["schemas"]["ListedStockResponse"];
@@ -52,26 +53,45 @@ function failureMessage(status: number): string {
   }
 }
 
+interface StockFilters {
+  q?: string;
+  category?: string;
+  sort?: ProductSort;
+  level?: StockLevelFilter;
+}
+
+/** The filters and the order of the list as the API takes them: a level alone, the default order not sent. */
+function stockFilters(query: StockQuery): StockFilters {
+  const filters: StockFilters = {};
+  if (query.level) {
+    filters.level = query.level;
+    return filters;
+  }
+  if (query.q !== null) {
+    filters.q = query.q;
+  }
+  if (query.category !== null) {
+    filters.category = query.category;
+  }
+  if (query.sort !== undefined && query.sort !== "name") {
+    filters.sort = query.sort;
+  }
+  return filters;
+}
+
+/** The CSV file of the stock list with the filters and the order of `query` (docs/features/product-csv/spec.md, E1). */
+export function exportStock(query: StockQuery): Promise<CsvExportResult> {
+  const filters = stockFilters(query);
+  return requestCsv(() => getApiClient().GET("/api/v1/admin/stock/export", { params: { query: filters }, parseAs: "blob" }));
+}
+
 /**
  * One page of the stock list (`GET /api/v1/admin/stock`): products, each with all its variants, `perPage` counting
  * products. The page size is always sent: the default of the API is 25, the lists of the panel start at 10. It is the
  * page source of `useCursorPager` for the stock list.
  */
 export async function fetchStockPage({ query, after, signal }: PageRequest<StockQuery>): Promise<PageResult<StockListItem>> {
-  const apiQuery: { q?: string; category?: string; sort?: ProductSort; level?: StockLevelFilter; after?: string; perPage: number } = { perPage: query.perPage };
-  if (query.level) {
-    apiQuery.level = query.level;
-  } else {
-    if (query.q !== null) {
-      apiQuery.q = query.q;
-    }
-    if (query.category !== null) {
-      apiQuery.category = query.category;
-    }
-    if (query.sort !== undefined && query.sort !== "name") {
-      apiQuery.sort = query.sort;
-    }
-  }
+  const apiQuery: StockFilters & { after?: string; perPage: number } = { ...stockFilters(query), perPage: query.perPage };
   if (after) {
     apiQuery.after = after;
   }

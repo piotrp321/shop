@@ -2,6 +2,7 @@ import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { ProductSort } from "@/composables/listSort";
 import type { PageRequest, PageResult } from "@/composables/useCursorPager";
+import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
 
 export type PriceListItem = components["schemas"]["PriceListItemResponse"];
 export type ListedPrice = components["schemas"]["ListedPriceResponse"];
@@ -47,22 +48,40 @@ function failureMessage(status: number): string {
   }
 }
 
+interface PriceFilters {
+  q?: string;
+  category?: string;
+  sort?: ProductSort;
+}
+
+/** The search, the category and the order of the list as the API takes them: the default order is not sent. */
+function priceFilters(query: PriceQuery): PriceFilters {
+  const filters: PriceFilters = {};
+  if (query.q !== null) {
+    filters.q = query.q;
+  }
+  if (query.category !== null) {
+    filters.category = query.category;
+  }
+  if (query.sort !== undefined && query.sort !== "name") {
+    filters.sort = query.sort;
+  }
+  return filters;
+}
+
+/** The CSV file of the price list with the search, the category and the order of `query` (docs/features/product-csv/spec.md, E1). */
+export function exportPrices(query: PriceQuery): Promise<CsvExportResult> {
+  const filters = priceFilters(query);
+  return requestCsv(() => getApiClient().GET("/api/v1/admin/prices/export", { params: { query: filters }, parseAs: "blob" }));
+}
+
 /**
  * One page of the price list (`GET /api/v1/admin/prices`): products, each with all its variants, `perPage` counting
  * products. The page size is always sent: the default of the API is 25, the lists of the panel start at 10. It is the
  * page source of `useCursorPager` for the price list and for the choice of variants of a promotion.
  */
 export async function fetchPricePage({ query, after, signal }: PageRequest<PriceQuery>): Promise<PageResult<PriceListItem>> {
-  const apiQuery: { q?: string; category?: string; sort?: ProductSort; after?: string; perPage: number } = { perPage: query.perPage };
-  if (query.q !== null) {
-    apiQuery.q = query.q;
-  }
-  if (query.category !== null) {
-    apiQuery.category = query.category;
-  }
-  if (query.sort !== undefined && query.sort !== "name") {
-    apiQuery.sort = query.sort;
-  }
+  const apiQuery: PriceFilters & { after?: string; perPage: number } = { ...priceFilters(query), perPage: query.perPage };
   if (after) {
     apiQuery.after = after;
   }
