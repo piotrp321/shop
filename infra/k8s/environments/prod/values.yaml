@@ -192,7 +192,7 @@ resources:
   # worker-commands. The CPU is a weight: the replicas are idle outside a rebuild, and in one they yield to the shop.
   workerIndexing: { requests: { cpu: 50m, memory: 192Mi }, limits: { memory: 384Mi } }
   # ephemeral-storage guards the disk of the node against writes to the writable layer (the ISR cache stays in memory);
-  # over the limit the pod is evicted (small-fixes spec, D4).
+  # over the limit the pod is evicted (docs/features/product-page/spec.md, „Cache ISR”).
   # store renders the catalog; store-checkout serves the cart, the checkout, the login and the JS chunks (docs/features/overload-protection/spec.md,
   # R6, E10: 107-109 MiB idle, 201-218 MiB at about 45 orders/s; its limit is twice the request, because its OOM stops a purchase).
   # A replica of store renders on one event loop: it uses up to about one core, and 0.75-0.9 under the mixed load with

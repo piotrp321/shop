@@ -321,8 +321,9 @@ test.describe("the columns of lower priority", () => {
 });
 
 /**
- * K4 (ADMIN-UX-FIXES): the region „Warianty do wyboru” has a height of its own, so the search and the pager of the choice
- * stay in the window together with it, between the top bar and the save bar. Every number is read from the layout.
+ * docs/features/admin-screens/spec.md, „Warianty do wyboru”: the region „Warianty do wyboru” has a height of its own,
+ * so the search and the pager of the choice stay in the window together with it, between the top bar and the save bar.
+ * Every number is read from the layout.
  */
 const PICKER_WINDOWS = [viewports.desktop, viewports.phone] as const;
 

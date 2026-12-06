@@ -9,8 +9,9 @@ import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInP
 // payment id, and the shipment of a shipped order (the card „Przesyłka”, the field of the number in the window of a
 // shipment, the window of the number). The orders of the tests are the ones the stack has: a stack without a paid order,
 // without a refund to do or without a shipped order with a number gets one from the customer and the panel. The tests change
-// nothing, except the two of „a change in flight” (docs/features/admin-ux-fixes/spec.md, K3): each changes the status of an
-// order it places itself; the other changes of an order are in order-management.spec.ts and delivery-tracking.spec.ts.
+// nothing, except the two of „a change in flight” (docs/features/admin-screens/spec.md, „Okna zamówienia w trakcie
+// zapisu”): each changes the status of an order it places itself; the other changes of an order are in
+// order-management.spec.ts and delivery-tracking.spec.ts.
 
 const SEARCH = "Szukaj po numerze zamówienia lub e-mailu";
 

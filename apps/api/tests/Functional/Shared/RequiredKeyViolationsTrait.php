@@ -6,7 +6,8 @@ namespace App\Tests\Functional\Shared;
 
 /**
  * What the tests of the panel's endpoints with required body keys share: the bodies with a key omitted and the
- * violations that must answer them, one Polish "required" at each omitted key (spec docs/features/quality-fixes, #257).
+ * violations that must answer them, one Polish "required" at each omitted key
+ * (docs/features/api-input-contract/spec.md, „Treść żądań z wymaganymi kluczami”).
  */
 trait RequiredKeyViolationsTrait
 {

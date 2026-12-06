@@ -153,7 +153,7 @@ operacji pytaj o każdą z tych dróg:
 
 Cel `audit` każdej aplikacji w `check`; wyjątek tylko w Composerze (`config.audit.ignore` z identyfikatorem i powodem:
 `apps/api/CLAUDE.md`, „Komendy”), npm bez wyjątków. Digesty obrazów bazowych: `make/base-images.mk`; obrazy usług
-i ich digesty w chartcie: `docs/features/security-patching/spec.md`. Brak wyniku w bazie podatności nie dowodzi braku
+i ich digesty w chartcie: `infra/k8s/CLAUDE.md`, „Chart a compose”. Brak wyniku w bazie podatności nie dowodzi braku
 podatności (opóźnienie OSV, audyt sekcja 11): przy aktualizacji komponentu z własną powierzchnią publiczną (Keycloak,
 imgproxy, Next.js, FrankenPHP) czytaj noty wydania.
 

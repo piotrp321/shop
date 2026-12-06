@@ -186,9 +186,10 @@ test("every queue of the administrator opens its filtered list", async ({ page }
   await expect(page.getByTestId("images-filter")).toHaveText("Bez zdjęć");
 });
 
-// „Ostatnie zamówienia” in the card (docs/features/admin-ux-fixes/spec.md, K5; #509). The demo data has no orders, so the
-// answer of the list is a stub: five orders, the first with the longest label of a status („Czeka na płatność”). The
-// checks measure the layout in the browser: the width of the scrolling region, the boxes of the labels and of the shadows.
+// „Ostatnie zamówienia” in the card (docs/features/admin-design/spec.md, „Pulpit i Stan systemu”; #509). The demo data
+// has no orders, so the answer of the list is a stub: five orders, the first with the longest label of a status („Czeka
+// na płatność”). The checks measure the layout in the browser: the width of the scrolling region, the boxes of the
+// labels and of the shadows.
 test.describe("„Ostatnie zamówienia” in the card", () => {
   const PLACED = ["2026-11-05T12:30:00+00:00", "2026-11-04T09:05:00+00:00", "2026-11-03T18:45:00+00:00", "2026-11-02T07:15:00+00:00", "2026-11-01T21:00:00+00:00"];
   const NAMES = ["Anna Nowak", "Jan Kowalski-Wiśniewski", "Maria Zielińska", "Piotr Lewandowski", "Ewa Dąbrowska-Kaczmarek"];

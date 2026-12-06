@@ -396,8 +396,8 @@ i `marketing`, pozostali 403):
   i pokaż stan z serwera” (stan z serwera zastępuje szkic dopiero po odpowiedzi 200). Zapis bez odpowiedzi w 10 s, błąd
   sieci i odpowiedź 5xx to nieznany wynik: „Nie wiemy, czy zapis się powiódł. Twoje zmiany zostają w formularzu.”
   z przyciskiem „Sprawdź stan” (dla nowego kodu „Odblokuj formularz” i link do listy); szczegóły i reguły:
-  `docs/features/admin-ux-fixes/spec.md`, „Etap 2”. Kod, który nie istnieje: komunikat „Ten kod rabatowy nie istnieje.”
-  z linkiem do listy.
+  `docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”. Kod, który nie istnieje: komunikat „Ten kod
+  rabatowy nie istnieje.” z linkiem do listy.
 - Szczegóły zamówienia (`OrderDetailView`): wartość pozycji przed rabatem, kopia promocji przy pozycji, linia kodu,
   sumy po rabacie.
 
