@@ -46,7 +46,7 @@ for (const key of ["Enter", "Space"] as const) {
     await page.goto(PRODUCT_PATH);
     await expect(page.getByTestId("cart-count")).toHaveText("0");
     const choose = (name: string) => page.getByRole("main").getByRole("button", { name, exact: true });
-    await choose("czarne").click();
+    await choose("czarny").click();
     await choose("42").click();
     const add = page.getByRole("button", { name: "Do koszyka" });
     await expect(add).toBeEnabled();

@@ -525,7 +525,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   w limicie), ponowienia `purge-all` i kod 2 po ostatniej próbie.
 - E2E (`make e2e`; w CI na buildzie produkcyjnym):
   - `product-page.spec.ts`: z listy do strony „Buty szosowe Tarvik Asfalt 200”, ścieżka, zdjęcie, JSON-LD, wybór
-    „czarne” i „42”, cena i poziom wariantu, dodanie do koszyka jako gość, linia z etykietą; to samo jako zalogowany
+    „czarny” i „42”, cena i poziom wariantu, dodanie do koszyka jako gość, linia z etykietą; to samo jako zalogowany
     klient; nieznany slug → 404; drugie wejście
     na stronę z `x-nextjs-cache: HIT` (tylko przy `STORE_MODE=production`);
   - `product-gallery.spec.ts`: galeria i powiększenie (patrz „Galeria i powiększenie”);
