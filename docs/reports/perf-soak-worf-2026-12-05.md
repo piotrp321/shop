@@ -154,7 +154,7 @@ przebiegiem przy 70% przepustowości, więc nie rozstrzyga W14 dla serwera.
 
 ## Otwarte
 
-1. Dlaczego scrape `shop/varnish` ma `up=0` (osobne zgłoszenie; nowe serie Varnisha są potrzebne do oceny jego cache).
+1. Dlaczego scrape `shop/varnish` ma `up=0` (zgłoszenie #1217; nowe serie Varnisha są potrzebne do oceny jego cache).
    Weryfikacja #1194 jest więc częściowa: Caddy i Node działają, Varnish nie.
 2. Plateau pamięci Varnisha (magazyn 256M niewypełniony po 2 h) i `api_listing` +5% p95: oba wymagają dłuższego albo
    powtórzonego przebiegu.
