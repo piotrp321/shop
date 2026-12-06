@@ -23,7 +23,7 @@ function countText(count: number, capped: boolean): string {
     >
       <h2
         id="services-heading"
-        class="text-base font-bold text-heading"
+        class="text-base font-semibold text-heading"
       >
         Usługi
       </h2>
@@ -55,7 +55,7 @@ function countText(count: number, capped: boolean): string {
     </section>
 
     <Card class="gap-3 p-5">
-      <h2 class="text-base font-bold text-heading">
+      <h2 class="text-base font-semibold text-heading">
         Zdarzenia czekające na wysłanie
       </h2>
       <p class="text-2xl font-bold text-heading tabular-nums">
@@ -71,7 +71,7 @@ function countText(count: number, capped: boolean): string {
         <div class="flex flex-wrap items-center gap-3">
           <h2
             id="messages-heading"
-            class="text-base font-bold text-heading"
+            class="text-base font-semibold text-heading"
           >
             Wiadomości
           </h2>
@@ -119,16 +119,16 @@ function countText(count: number, capped: boolean): string {
           >
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Kolejka
                 </TableHead>
-                <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Gotowe
                 </TableHead>
-                <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Najstarsza gotowa
                 </TableHead>
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Stan
                 </TableHead>
               </TableRow>
@@ -183,7 +183,7 @@ function countText(count: number, capped: boolean): string {
     </section>
 
     <Card class="gap-4 p-5">
-      <h2 class="text-base font-bold text-heading">
+      <h2 class="text-base font-semibold text-heading">
         Kolejki
       </h2>
       <div
@@ -199,13 +199,13 @@ function countText(count: number, capped: boolean): string {
         >
           <TableHeader>
             <TableRow class="hover:bg-transparent">
-              <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Nazwa
               </TableHead>
-              <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Wiadomości
               </TableHead>
-              <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Konsumenci
               </TableHead>
             </TableRow>
@@ -248,7 +248,7 @@ function countText(count: number, capped: boolean): string {
     </Card>
 
     <Card class="gap-3 p-5">
-      <h2 class="text-base font-bold text-heading">
+      <h2 class="text-base font-semibold text-heading">
         Indeks wyszukiwania
       </h2>
       <p

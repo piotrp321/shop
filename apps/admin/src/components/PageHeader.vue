@@ -35,12 +35,12 @@ defineExpose({ heading, focus: () => heading.value?.focus() });
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+  <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 rounded-lg bg-page-title px-3 py-2">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <h1
         ref="heading"
         tabindex="-1"
-        class="text-xl font-bold text-heading focus:outline-none"
+        class="text-base font-bold text-heading focus:outline-none"
       >
         {{ title }}
       </h1>

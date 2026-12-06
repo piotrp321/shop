@@ -15,7 +15,7 @@ import SheetOverlay from "./SheetOverlay.vue"
 interface SheetContentProps extends DialogContentProps {
   class?: HTMLAttributes["class"]
   side?: "top" | "right" | "bottom" | "left"
-  /** Classes of the close button, for a surface where the default colours do not read (the graphite sidebar). */
+  /** Classes of the close button, for a surface where the default colours do not read (the dark sidebar). */
   closeClass?: HTMLAttributes["class"]
 }
 

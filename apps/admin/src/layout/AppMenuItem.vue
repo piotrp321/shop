@@ -31,19 +31,30 @@ function choose(event: MouseEvent, navigate: (event?: MouseEvent) => Promise<unk
   menu.chosen();
 }
 
-// Indentation by level: the items of the second and the third level are set in under their group.
-const INDENT = ["pl-3", "pl-10", "pl-14"];
+// Indentation by level: the items of the second and the third level are set in under their group, the second level
+// in line with the label of its group.
+const INDENT = ["pl-3", "pl-10", "pl-13"];
 const indent = (depth: number) => INDENT[Math.min(depth, INDENT.length - 1)];
 const ITEM =
-  "flex w-full items-center gap-3 rounded-md py-2.5 pr-3 text-left text-sm font-semibold text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-active";
+  "flex w-full items-center gap-2.5 rounded-sm text-left text-sm text-sidebar-foreground transition-colors hover:text-sidebar-active";
+// A top-level item is a bar; an item inside a group is plain text.
+const LEVEL = ["py-2 pr-3 font-medium", "py-1.75 pr-2.5 font-normal"];
+const level = (depth: number) => LEVEL[Math.min(depth, LEVEL.length - 1)];
+// The current item and an open group: a top-level one gets the lighter bar, one inside a group only the light text.
+const CURRENT = [
+  "aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-active",
+  "aria-[current=page]:font-medium aria-[current=page]:text-sidebar-active",
+];
+const OPEN = ["aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-active", "aria-expanded:text-sidebar-active"];
+const byLevel = (classes: string[], depth: number) => classes[Math.min(depth, classes.length - 1)];
 </script>
 
 <template>
   <li v-if="entry.kind === 'group'">
-    <div :class="cn('rounded-md', menu.isOpen(entry.id) && 'bg-sidebar-accent')">
+    <div>
       <button
         type="button"
-        :class="cn(ITEM, indent(depth), 'hover:bg-sidebar-accent')"
+        :class="cn(ITEM, indent(depth), level(depth), byLevel(OPEN, depth))"
         :aria-expanded="menu.isOpen(entry.id)"
         :aria-controls="menu.regionId(entry.id)"
         @click="menu.toggle(entry.id)"
@@ -51,7 +62,7 @@ const ITEM =
         <component
           :is="entry.icon"
           v-if="entry.icon"
-          class="size-5 shrink-0"
+          class="size-4.5 shrink-0"
           aria-hidden="true"
         />
         <span class="flex-1">{{ entry.label }}</span>
@@ -63,7 +74,7 @@ const ITEM =
       <ul
         v-show="menu.isOpen(entry.id)"
         :id="menu.regionId(entry.id)"
-        class="flex flex-col gap-1 pb-1"
+        class="mt-1 flex flex-col gap-1"
       >
         <AppMenuItem
           v-for="child in entry.children"
@@ -83,13 +94,13 @@ const ITEM =
       <a
         :href="href"
         :aria-current="menu.currentId.value === entry.id ? 'page' : undefined"
-        :class="cn(ITEM, indent(depth), 'aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-bold aria-[current=page]:text-sidebar-active')"
+        :class="cn(ITEM, indent(depth), level(depth), byLevel(CURRENT, depth))"
         @click="choose($event, navigate)"
       >
         <component
           :is="entry.icon"
           v-if="entry.icon"
-          class="size-5 shrink-0"
+          class="size-4.5 shrink-0"
           aria-hidden="true"
         />
         <span>{{ entry.label }}</span>

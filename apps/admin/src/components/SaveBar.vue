@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
  * and a press while it is off emits nothing.
  * While it is shown, `scroll-padding-bottom` of the page equals its height, so that a field the focus moves to is never
  * under the bar (WCAG 2.4.11).
+ * Its negative margins (`-mx-4 -mb-5`) cancel the padding of `<main>` in `AppLayout` (`px-4 pb-5`), so the bar spans the
+ * content area edge to edge; a change of one is a change of the other.
  */
 const props = withDefaults(
   defineProps<{
@@ -54,7 +56,7 @@ onBeforeUnmount(() => {
   <section
     ref="bar"
     aria-label="Zapis formularza"
-    class="sticky bottom-0 z-20 -mx-4 -mb-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-separator bg-card px-4 py-3 shadow-lg sm:-mx-6 sm:-mb-6 sm:px-6"
+    class="sticky bottom-0 z-20 -mx-4 -mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-separator bg-card px-4 py-3 shadow-lg"
   >
     <p class="text-sm font-semibold text-heading">
       {{ creating ? newLabel : "Niezapisane zmiany" }}

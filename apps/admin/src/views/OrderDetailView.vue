@@ -883,28 +883,28 @@ function statusName(status: string | undefined): string {
             >
               <TableHeader>
                 <TableRow class="hover:bg-transparent">
-                  <TableHead class="px-2 text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     Produkt
                   </TableHead>
-                  <TableHead class="px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     Ilość
                   </TableHead>
-                  <TableHead class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell">
+                  <TableHead class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell">
                     Cena brutto
                   </TableHead>
                   <TableHead
                     v-if="order.discount"
-                    class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell"
+                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Wartość przed rabatem
                   </TableHead>
                   <TableHead
                     v-if="order.discount"
-                    class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell"
+                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Rabat
                   </TableHead>
-                  <TableHead class="px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     {{ order.discount ? "Wartość po rabacie" : "Wartość brutto" }}
                   </TableHead>
                 </TableRow>
