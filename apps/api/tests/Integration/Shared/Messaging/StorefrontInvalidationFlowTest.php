@@ -45,7 +45,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
 
     public function testAPriceChangeAndALevelChangeInvalidateTheProductOfTheVariant(): void
     {
-        [$productId, $variantId] = $this->catalogProduct();
+        [$productId, $variantId, $slug] = $this->catalogProduct();
         $this->publisher()->publish(
             new VariantPriceChanged($variantId, PriceChangeSource::Staff, new \DateTimeImmutable()),
             new StockLevelChanged($variantId, AvailabilityLevel::LowStock, StockChangeSource::System, new \DateTimeImmutable(), AvailabilityLevel::OutOfStock),
@@ -53,7 +53,8 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
 
         $this->consumeOutboxAndEvents(4);
 
-        self::assertSame(['tags:product-'.$productId, 'tags:product-'.$productId], $this->cache->calls);
+        $tags = 'tags:product-'.$productId.' product-slug-'.$slug;
+        self::assertSame([$tags, $tags], $this->cache->calls);
         self::assertSame(0, $this->rows('failed'));
     }
 
@@ -125,7 +126,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
     }
 
     /**
-     * @return array{string, string} the product id and the id of its first variant
+     * @return array{string, string, string} the product id, the id of its first variant and its slug
      */
     private function catalogProduct(): array
     {
@@ -136,7 +137,7 @@ final class StorefrontInvalidationFlowTest extends MessagingKernelTestCase
         $product = ProductFactory::createOne(['mainCategory' => $category]);
         new DoctrineProductRepository($entityManager)->save($product, null, null, new \DateTimeImmutable());
 
-        return [$product->id()->toString(), $product->variants()->toList()[0]->id()->toString()];
+        return [$product->id()->toString(), $product->variants()->toList()[0]->id()->toString(), $product->slug()->value()];
     }
 
     private function commandBus(): MessageBusInterface

@@ -5,14 +5,19 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Catalog\Infrastructure;
 
 use App\Catalog\Application\Event\ProductChanged;
+use App\Catalog\Application\Query\ProductPageKeys;
 use App\Catalog\Infrastructure\Storefront\InvalidateStorefrontOnProductChange;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
+use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
+use App\Tests\Support\ListingPurgesDouble;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Messenger\Exception\UnrecoverableMessageHandlingException;
 
 final class InvalidateStorefrontOnProductChangeTest extends TestCase
 {
+    use ListingPurgesDouble;
+
     private const string PRODUCT = '0192F0C4-7C1A-7C4E-9A6E-000000000001';
 
     private SpyStorefrontCache $cache;
@@ -31,6 +36,13 @@ final class InvalidateStorefrontOnProductChangeTest extends TestCase
         $this->consumer()($this->event('kurtka-puchowa'));
 
         self::assertSame(['tags:product-0192f0c4-7c1a-7c4e-9a6e-000000000001 product-slug-kurtka-puchowa'], $this->cache->calls);
+    }
+
+    public function testTheListingsOfTheCategoriesOfTheProductWaitForTheNextWindow(): void
+    {
+        $this->consumer(['0192f0c4-7c1a-7c4e-9a6e-000000000001' => new ProductPageKeys('0192f0c4-7c1a-7c4e-9a6e-000000000001', 'kurtka-puchowa', ['0192f0c4-7c1a-7c4e-9a6e-0000000000c1', '0192f0c4-7c1a-7c4e-9a6e-0000000000c2'])])($this->event('kurtka-puchowa'));
+
+        self::assertSame(['category-0192f0c4-7c1a-7c4e-9a6e-0000000000c1', 'category-0192f0c4-7c1a-7c4e-9a6e-0000000000c2'], $this->listed);
     }
 
     public function testTheSameEventAgainInvalidatesTheSameTagsAgain(): void
@@ -67,9 +79,12 @@ final class InvalidateStorefrontOnProductChangeTest extends TestCase
         self::assertSame([], $this->cache->calls);
     }
 
-    private function consumer(): InvalidateStorefrontOnProductChange
+    /**
+     * @param array<string, ProductPageKeys> $pageKeys
+     */
+    private function consumer(array $pageKeys = []): InvalidateStorefrontOnProductChange
     {
-        return new InvalidateStorefrontOnProductChange($this->cache);
+        return new InvalidateStorefrontOnProductChange((new InMemoryCatalogVariants(pageKeys: $pageKeys))->queryBus(), $this->cache, $this->listingPurges());
     }
 
     private function event(string $slug): ProductChanged

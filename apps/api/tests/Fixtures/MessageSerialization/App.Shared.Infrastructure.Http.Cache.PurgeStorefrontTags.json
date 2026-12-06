@@ -1,0 +1,12 @@
+{
+    "class": "App\\Shared\\Infrastructure\\Http\\Cache\\PurgeStorefrontTags",
+    "records": [
+        {
+            "serializer": "php",
+            "variant": "delayed",
+            "encoded": {
+                "body": "O:36:\\\"Symfony\\\\Component\\\\Messenger\\\\Envelope\\\":2:{s:44:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Envelope\\0stamps\\\";a:3:{s:46:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\\";a:1:{i:0;O:46:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\\":1:{s:55:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\BusNameStamp\\0busName\\\";s:12:\\\"indexing.bus\\\";}}s:58:\\\"App\\\\Shared\\\\Infrastructure\\\\Observability\\\\CorrelationIdStamp\\\";a:1:{i:0;O:58:\\\"App\\\\Shared\\\\Infrastructure\\\\Observability\\\\CorrelationIdStamp\\\":1:{s:2:\\\"id\\\";s:36:\\\"0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a99\\\";}}s:44:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\DelayStamp\\\";a:1:{i:0;O:44:\\\"Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\DelayStamp\\\":1:{s:51:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Stamp\\\\DelayStamp\\0delay\\\";i:30000;}}}s:45:\\\"\\0Symfony\\\\Component\\\\Messenger\\\\Envelope\\0message\\\";O:56:\\\"App\\\\Shared\\\\Infrastructure\\\\Http\\\\Cache\\\\PurgeStorefrontTags\\\":2:{s:4:\\\"tags\\\";a:2:{i:0;s:44:\\\"product-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60\\\";i:1;s:45:\\\"category-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61\\\";}s:10:\\\"revalidate\\\";b:1;}}"
+            }
+        }
+    ]
+}

@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared\Cache;
 
 use App\Shared\Infrastructure\Http\Cache\HttpStorefrontCache;
+use App\Shared\Infrastructure\Http\Cache\PurgeStorefrontTags;
 use App\Shared\Infrastructure\Http\Cache\StorefrontCacheFailure;
+use App\Tests\Support\InMemory\RecordingMessageBus;
 use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpClient\HttpClient;
+use Symfony\Component\Messenger\Stamp\DelayStamp;
 
 /**
  * HttpStorefrontCache against a real HTTP double for Varnish and the store: the requests, their order, and every
@@ -80,6 +83,38 @@ final class HttpStorefrontCacheTest extends TestCase
         self::assertSame(['tags' => \array_slice($tags, 0, 100)], json_decode($requests[1]['body'], true));
         self::assertSame(implode(' ', \array_slice($tags, 100)), $requests[2]['headers']['xkey-purge']);
         self::assertSame(['tags' => \array_slice($tags, 100)], json_decode($requests[3]['body'], true));
+    }
+
+    /**
+     * The second purge is one delayed message with the tags that were purged, revalidated first by its handler.
+     */
+    public function testInvalidatingTagsSchedulesTheSecondPurgeOfTheSameTags(): void
+    {
+        $this->double = HttpDouble::start();
+        $bus = new RecordingMessageBus();
+
+        (new HttpStorefrontCache(HttpClient::create(), $this->double->url, self::PURGE_SECRET, $this->double->url, self::REVALIDATE_SECRET, bus: $bus, secondPurgeDelayMs: 12000))
+            ->invalidateTags(['product-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'product-slug-buty-puls']);
+
+        self::assertCount(1, $bus->dispatched);
+        $message = $bus->dispatched[0];
+        self::assertInstanceOf(PurgeStorefrontTags::class, $message);
+        self::assertSame(['product-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', 'product-slug-buty-puls'], $message->tags);
+        self::assertTrue($message->revalidate);
+        self::assertSame(12000, $bus->envelopes[0]->last(DelayStamp::class)?->getDelay());
+    }
+
+    public function testPurgingTagsOnlyPurgesVarnishAndRevalidatesFirstWhenAsked(): void
+    {
+        $this->double = HttpDouble::start();
+        $cache = $this->cache($this->double->url, $this->double->url);
+
+        $cache->purgeTags(['category-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61']);
+        self::assertSame(['varnish'], $this->double->sides());
+
+        $cache->purgeTags(['category-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61'], true);
+        self::assertSame(['varnish', 'store', 'varnish'], $this->double->sides());
+        self::assertSame(['tags' => ['category-0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61']], json_decode($this->double->requests()[1]['body'], true));
     }
 
     public function testAFailedPurgeOfTagsStopsTheRevalidation(): void

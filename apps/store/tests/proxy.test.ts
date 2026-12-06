@@ -33,6 +33,15 @@ describe("the proxy of the listings", () => {
     }
   });
 
+  // Varnish puts the tag of the category on the HTML it keeps (docs/features/frontend-cache/spec.md, F5).
+  it("tags the rewrite of a current category address with its category in x-store-xkey, and no other address", async () => {
+    expect((await run("/c/bieganie/buty/trailowe?page=2")).headers.get("x-store-xkey")).toBe("category-trailowe");
+    expect((await run("/c/rower")).headers.get("x-store-xkey")).toBe("category-rower");
+    expect((await run("/szukaj?q=buty")).headers.get("x-store-xkey")).toBeNull();
+    expect((await run("/")).headers.get("x-store-xkey")).toBeNull();
+    expect((await run("/c/nieznana")).headers.get("x-store-xkey")).toBeNull();
+  });
+
   // The router's `_rsc` stays on the request (Next.js checks it), out of the entry.
   it("keeps only the router's _rsc on the rewritten request", async () => {
     expect(await rewriteOf("/?page=2&_rsc=abc")).toBe(`http://store.test${listingCachePath("/", new URLSearchParams("page=2"))}?_rsc=abc`);

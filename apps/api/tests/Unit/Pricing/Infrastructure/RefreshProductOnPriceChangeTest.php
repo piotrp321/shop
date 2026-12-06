@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\Pricing\Infrastructure;
 
+use App\Catalog\Application\Query\ProductPageKeys;
 use App\Catalog\Application\Search\IndexOutcome;
 use App\Catalog\Application\Search\OfferFactsUnavailable;
 use App\Catalog\Application\Search\ProductDocumentBuilder;
@@ -23,6 +24,7 @@ use App\Tests\Support\InMemory\InMemoryCatalogVariants;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
 use App\Tests\Support\InMemory\RecordingProductIndexer;
 use App\Tests\Support\InMemory\SpyStorefrontCache;
+use App\Tests\Support\ListingPurgesDouble;
 use App\Tests\Unit\Catalog\Search\InMemoryProductSearchSource;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -35,6 +37,8 @@ use Symfony\Component\Messenger\Handler\Acknowledger;
  */
 final class RefreshProductOnPriceChangeTest extends TestCase
 {
+    use ListingPurgesDouble;
+
     private const string VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000011';
     private const string PRODUCT = '0192f0c4-7c1a-7c4e-9a6e-000000000001';
     private const string SECOND_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-000000000012';
@@ -183,6 +187,26 @@ final class RefreshProductOnPriceChangeTest extends TestCase
         self::assertSame(['tags:product-'.self::PRODUCT.' product-'.self::OTHER_PRODUCT], $this->cache->calls);
     }
 
+    /**
+     * The tags of the products and of their slugs are invalidated at once; the listings of their categories, each once,
+     * wait for the next window of ListingPurges.
+     */
+    public function testInvalidatesTheSlugsAndQueuesTheCategoriesOfTheProductsOnce(): void
+    {
+        $this->catalog = new InMemoryCatalogVariants(
+            [self::VARIANT => self::PRODUCT, self::OTHER_VARIANT => self::OTHER_PRODUCT],
+            [
+                self::PRODUCT => new ProductPageKeys(self::PRODUCT, 'kurtka', [self::CATEGORY, '0192f0c4-7c1a-7c4e-9a6e-0000000000c2']),
+                self::OTHER_PRODUCT => new ProductPageKeys(self::OTHER_PRODUCT, 'czapka', [self::CATEGORY]),
+            ],
+        );
+
+        $this->inOneBatch([self::priceChange(self::VARIANT), self::priceChange(self::OTHER_VARIANT)]);
+
+        self::assertSame(['tags:product-'.self::PRODUCT.' product-slug-kurtka product-'.self::OTHER_PRODUCT.' product-slug-czapka'], $this->cache->calls);
+        self::assertSame(['category-'.self::CATEGORY, 'category-0192f0c4-7c1a-7c4e-9a6e-0000000000c2'], $this->listed);
+    }
+
     public function testAPermanentFailureOfOneProductFailsOnlyTheEventsOfThatProduct(): void
     {
         $failure = new SearchIndexError('Mapping rejected.');
@@ -263,6 +287,7 @@ final class RefreshProductOnPriceChangeTest extends TestCase
             $this->catalog->queryBus(),
             new ProductIndexing($source, $this->offers, $this->indexer, new ProductDocumentBuilder(), new FixedCatalogClock()),
             $this->cache,
+            $this->listingPurges(),
         );
     }
 }

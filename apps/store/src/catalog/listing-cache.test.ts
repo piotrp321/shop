@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TREE } from "./fixtures";
-import { type isCurrentCategoryAddress, LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath, readListingCacheQuery } from "./listing-cache";
+import { type currentCategoryId, type isCurrentCategoryAddress, LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath, readListingCacheQuery } from "./listing-cache";
 
 const pathOf = (pathname: string, search = "") => listingCachePath(pathname, new URLSearchParams(search));
 
@@ -94,6 +94,7 @@ describe("a category address in the HTML cache", () => {
   const requests: Request[] = [];
   // A fresh module per test: the paths of the tree live in it.
   let isCurrent: typeof isCurrentCategoryAddress;
+  let categoryId: typeof currentCategoryId;
   const treeOf = (categories: typeof TREE) => () => new Response(JSON.stringify(categories), { headers: { "Content-Type": "application/json" } });
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
   const LIFETIME = LISTING_HTML_REVALIDATE_SECONDS * 1000;
@@ -113,7 +114,7 @@ describe("a category address in the HTML cache", () => {
     );
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.resetModules();
-    ({ isCurrentCategoryAddress: isCurrent } = await import("./listing-cache"));
+    ({ isCurrentCategoryAddress: isCurrent, currentCategoryId: categoryId } = await import("./listing-cache"));
   });
 
   afterEach(() => {
@@ -131,6 +132,13 @@ describe("a category address in the HTML cache", () => {
       expect(await isCurrent(pathname, 0)).toBe(false);
     }
     expect(reads).toBe(1);
+  });
+
+  it("gives the id of the category of the path, from any depth of the tree, and null for an address that is not current", async () => {
+    expect(await categoryId("/c/bieganie", 0)).toBe("bieganie");
+    expect(await categoryId("/c/bieganie/buty/trailowe", 0)).toBe("trailowe");
+    expect(await categoryId("/c/bieganie/kaski", 0)).toBeNull();
+    expect(await categoryId("/szukaj", 0)).toBeNull();
   });
 
   it("reads the tree once for the requests that come before the first read ends", async () => {

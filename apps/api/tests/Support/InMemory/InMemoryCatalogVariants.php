@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\InMemory;
 
+use App\Catalog\Application\Query\GetProductPageKeys;
 use App\Catalog\Application\Query\GetVariants;
+use App\Catalog\Application\Query\ProductPageKeys;
 use App\Catalog\Application\Query\VariantInfo;
 use Symfony\Component\Messenger\Handler\HandlersLocator;
 use Symfony\Component\Messenger\MessageBus;
 use Symfony\Component\Messenger\Middleware\HandleMessageMiddleware;
 
 /**
- * A query bus that answers Catalog's GetVariants from a map of variant id => product id, and records the queries.
+ * A query bus that answers Catalog's GetVariants from a map of variant id => product id, and GetProductPageKeys from a map of product id =>
+ * ProductPageKeys (an unknown product is left out), and records the queries.
  */
 final class InMemoryCatalogVariants
 {
@@ -19,9 +22,10 @@ final class InMemoryCatalogVariants
     public array $asked = [];
 
     /**
-     * @param array<string, string> $productOfVariant
+     * @param array<string, string>          $productOfVariant
+     * @param array<string, ProductPageKeys> $pageKeys
      */
-    public function __construct(private readonly array $productOfVariant = [])
+    public function __construct(private readonly array $productOfVariant = [], private readonly array $pageKeys = [])
     {
     }
 
@@ -40,6 +44,7 @@ final class InMemoryCatalogVariants
 
                 return $variants;
             }],
+            GetProductPageKeys::class => [fn (GetProductPageKeys $query): array => array_intersect_key($this->pageKeys, array_flip(array_map(strtolower(...), $query->productIds)))],
         ]))], unwrapExceptions: true);
     }
 }

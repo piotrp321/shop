@@ -702,12 +702,15 @@ final class ProductsEndpointTest extends WebTestCase
         self::assertSame('max-age=60, public', $this->client->getResponse()->headers->get('Cache-Control'));
     }
 
-    public function testAnEmptyPageIsTaggedWithTheCatalogOnly(): void
+    /**
+     * The tag of the category drops the HTML of the listing in Varnish, empty or not (docs/features/frontend-cache/spec.md, F7).
+     */
+    public function testAnEmptyPageOfACategoryIsTaggedWithTheCatalogAndTheCategory(): void
     {
         $this->get('/api/v1/products?category='.self::OTHER);
 
         self::assertResponseStatusCodeSame(200);
-        self::assertSame('catalog', $this->client->getResponse()->headers->get('xkey'));
+        self::assertSame('catalog category-'.self::OTHER, $this->client->getResponse()->headers->get('xkey'));
     }
 
     public function testUnavailableSearchGivesProblemDetailsWithoutTechnicalDetails(): void
