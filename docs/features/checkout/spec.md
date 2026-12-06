@@ -29,7 +29,8 @@ Poza zakresem:
 - statusy po opłaceniu, anulowanie z panelu, zamówienia w panelu, historia zamówień klienta (ORDER-MANAGEMENT #92);
 - paczkomaty, punkty odbioru i integracja z przewoźnikiem (etap 2 dostawy, `docs/features/delivery/spec.md`), adresy
   zapisane na koncie klienta (decyzja P5, #117), faktury i dane firmy, kraje inne niż Polska;
-- powiązanie zamówienia gościa z kontem o tym samym adresie e-mail (#118), anonimizacja danych zamówień (RODO, #119).
+- powiązanie zamówienia gościa z kontem o tym samym adresie e-mail (poza celem demo), anonimizacja danych osobowych
+  zamówień po okresie przechowywania (#119).
 
 ## Decyzje
 

@@ -33,10 +33,12 @@ Poza zakresem:
   numer przesyłki wpisuje pracownik ręcznie (sekcja „Numer przesyłki”, `docs/features/delivery/spec.md`);
 - zwrot pieniędzy u dostawcy płatności (dostawcy są udawani); system tylko śledzi zwrot ręczny (P3);
 - zwroty płatności oznaczane przez Payment (`payment_payment.refund_required_reason`: po terminie, po anulowaniu,
-  podwójne) w panelu i wspólny przegląd wszystkich zwrotów: #221;
+  podwójne) w panelu i wspólny przegląd wszystkich zwrotów: #221 w ORDER-PROCESS (#1212);
 - zwroty częściowe (części pozycji) i edycja pozycji, adresu albo danych kontaktowych zamówienia;
-- anulowanie zamówienia przez klienta w sklepie; anulowanie zamówienia `new` z panelu (P2);
-- historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10, #118);
+- anulowanie zamówienia przez klienta w sklepie; anulowanie zamówienia `new` z panelu (P2;
+  ORDER-PROCESS #1212);
+- historia zamówień gościa (zamówienie gościa nie jest wiązane z kontem, CHECKOUT P10);
+  status zamówienia gościa pod trwałym linkiem: CUSTOMER-ACCOUNT (#776);
 - płatność zamówienia z historii (P8);
 - zamówienia w danych demo (P11).
 
