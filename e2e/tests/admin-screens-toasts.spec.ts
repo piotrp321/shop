@@ -128,10 +128,10 @@ for (const form of forms) {
         await settle(page);
         await expect(toasts.first(), "the toast is still there with the save bar").toBeVisible();
 
-        // Below 640 px the toast spans the screen with a margin of 16 px; from 640 px it is a card 24 px from the right edge.
+        // The right edge of the toast is 16 px from the edge of the screen, as the content (`px-4` of `<main>`). Below 640 px
+        // the toast spans the screen with the same margin; from 640 px it is a card.
         const toast = (await boxesOf(toasts.first()))[0]!;
-        const margin = size.width < 640 ? 16 : 24;
-        expect(Math.abs(toast.x + toast.width - (size.width - margin)), `the right edge of the toast is ${margin} px from the edge of the screen (toast ${JSON.stringify(toast)})`).toBeLessThanOrEqual(1);
+        expect(Math.abs(toast.x + toast.width - (size.width - 16)), `the right edge of the toast is 16 px from the edge of the screen (toast ${JSON.stringify(toast)})`).toBeLessThanOrEqual(1);
         if (size.width < 640) {
           expect(Math.abs(toast.x - 16), `the toast starts 16 px from the left edge (toast ${JSON.stringify(toast)})`).toBeLessThanOrEqual(1);
         } else {
