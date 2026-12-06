@@ -42,13 +42,13 @@ import exec from 'k6/execution';
 import { check, sleep } from 'k6';
 import { Counter, Trend } from 'k6/metrics';
 import { number, text, apiUrl } from './lib/config.js';
-import { discover, pick, pickWeighted } from './lib/data.js';
+import { categoryFacets, discover, pick, pickWeighted } from './lib/data.js';
 import { cart, category, checkout, PAGE_FLOWS, product, search } from './lib/flows.js';
 import { apiParams, PanelSession } from './lib/admin.js';
 import { baseOptions, expectBusinessStatuses, newContext, nextIp } from './lib/http.js';
 import { iterationsDone, record } from './lib/metrics.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
-import { checkPool, listingPage, pickCategory, searchFiltered, searchPhrase } from './lib/mix.js';
+import { checkPool, listingPage, pickCategory, searchPhrase, uniformPriceWindow } from './lib/mix.js';
 import { iterationRandom, seeded, shuffled } from './lib/random.js';
 import { findSync } from './lib/variant-query.js';
 import { RESULT_WINDOW } from './lib/write-state.js';
@@ -200,7 +200,7 @@ const LIMITS = {
   W6: ['med<150', 'p(95)<500', 'p(99)<1000'],
 };
 const FLOW_LIMITS = {
-  category: 'W1', search: 'W1', search_filtered: 'W1', api_listing: 'W1',
+  category: 'W1', category_filtered: 'W1', search: 'W1', search_filtered: 'W1', api_listing: 'W1',
   product: 'W3',
   cart_add: 'W5', cart_read: 'W5', cart_page: 'W5', checkout_cart: 'W5',
   checkout: 'W6',
@@ -292,7 +292,7 @@ export function browse(data) {
       category(ctx, data);
       break;
     case 'search':
-      search(ctx, data, searchFiltered(ctx.random));
+      search(ctx, data);
       break;
     case 'product':
       product(ctx, data);
@@ -323,16 +323,22 @@ function params(flow, kind, extra) {
 const SORTS = ['relevance', 'name', 'price_asc', 'price_desc', 'newest'];
 
 // A listing of the API from the mix: a category of any level of the tree, a page size of 24 or 48, and at random a phrase
-// of the mix (lib/mix.js), an option, a price window, only the available ones, a sort and a page, deep ones included.
+// of the mix (lib/mix.js), an option and a price window of the facets of the category (lib/facets.js), only the available ones,
+// a sort and a page, deep ones included.
 function listingPath(data) {
   const random = iterationRandom();
   const perPage = random() < 0.8 ? 24 : 48;
-  let query = `category=${pickCategory(data.categoryLevels, random).id}&perPage=${perPage}`;
+  const category = pickCategory(data.categoryLevels, random);
+  const facets = categoryFacets(data, category);
+  let query = `category=${category.id}&perPage=${perPage}`;
   const phrase = random() < 0.3;
   if (phrase) query += `&q=${encodeURIComponent(searchPhrase(data, random))}`;
-  if (data.options.length > 0 && random() < 0.3) query += `&option=${encodeURIComponent(pick(data.options, random))}`;
-  if (data.prices.length > 0 && random() < 0.2) {
-    const [from, to] = pick(data.prices, random);
+  if (facets !== null && facets.options.length > 0 && random() < 0.3) {
+    const [axis, values] = pick(facets.options, random);
+    query += `&option=${encodeURIComponent(`${axis}:${pick(values, random)}`)}`;
+  }
+  if (facets !== null && facets.price !== null && random() < 0.2) {
+    const [from, to] = uniformPriceWindow(facets.price, random);
     query += `&priceMin=${from * 100}&priceMax=${to * 100}`;
   }
   if (random() < 0.2) query += '&available=true';

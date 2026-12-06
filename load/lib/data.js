@@ -1,5 +1,6 @@
 import { SharedArray } from 'k6/data';
 import { number, storeHost, storeUrl, text } from './config.js';
+import { readFacets } from './facets.js';
 import { apiGet, apiGetOrNull } from './http.js';
 import { below, LOAD_SEED, seeded, shuffled } from './random.js';
 import { sitemapChunkKeys, sitemapChunkSlugs } from './sitemap.js';
@@ -32,30 +33,12 @@ export function rankedPhrases(names, limit) {
     .map(([phrase]) => phrase);
 }
 
-// Windows of the price filter (whole zloty), inside the range the API reports for the catalog.
-function priceWindows(range) {
-  if (!range || range.max <= range.min) {
-    return [];
-  }
-  const zloty = (grosze) => Math.max(0, Math.round(grosze / 100));
-  const span = range.max - range.min;
-  return [
-    [zloty(range.min), zloty(range.min + span * 0.1)],
-    [zloty(range.min), zloty(range.min + span * 0.4)],
-    [zloty(range.min + span * 0.05), zloty(range.min + span * 0.25)],
-  ];
-}
-
-// The facets are read from the listing of this many categories (the ones that have products), not from the whole catalog.
-const FACET_CATEGORIES = 3;
-const FACET_ATTEMPTS = 20;
-
 // Up to `count` items of the list, chosen at random (the generator `random`), in random order.
 function sample(list, count, random) {
   return shuffled(list, random).slice(0, count);
 }
 
-function categoryNodes(nodes) {
+export function categoryNodes(nodes) {
   return nodes.flatMap((node) => [{ id: node.id, path: node.path, leaf: (node.children || []).length === 0, root: !node.path.includes('/') }, ...categoryNodes(node.children || [])]);
 }
 
@@ -117,9 +100,18 @@ export function readPagePool(wanted, maxChunks, keysOf = () => sitemapChunkKeys(
 // (one copy in the process of k6, whatever the number of virtual users).
 const PAGE_CHUNKS = 50;
 const PAGE_PHRASES = 2000;
+// The setup without POOL_FILE reads the facets of this many phrases, the broad ones first (load/pool.js: FACET_PHRASES).
+const SETUP_FACET_PHRASES = 100;
 
 const POOL_FILE = text('POOL_FILE', '');
 let poolContent = null;
+function facetsOfFile(key) {
+  const facets = poolFile()[key];
+  if (!Array.isArray(facets)) {
+    throw new Error(`POOL_FILE ${POOL_FILE} has no facets of the listings (${key}): read the pool again with load/pool.js`);
+  }
+  return facets;
+}
 function poolFile() {
   if (poolContent === null) {
     poolContent = JSON.parse(open(POOL_FILE));
@@ -132,6 +124,8 @@ const filePool = POOL_FILE === ''
     meta: new SharedArray('pool-meta', () => [poolFile().meta])[0],
     slugs: new SharedArray('pool-slugs', () => poolFile().slugs),
     phrases: new SharedArray('pool-phrases', () => poolFile().phrases),
+    phraseFacets: new SharedArray('pool-phrase-facets', () => facetsOfFile('phraseFacets')),
+    categoryFacets: new SharedArray('pool-category-facets', () => facetsOfFile('categoryFacets')),
   };
 poolContent = null;
 if (filePool !== null && filePool.meta.seed !== LOAD_SEED) {
@@ -161,6 +155,23 @@ export function phraseCount(data) {
 
 export function phraseAt(data, i) {
   return pagePhrases(data)[i];
+}
+
+// The facets of the search of the first phrases (lib/facets.js): phraseFacetCount of them, the phrase of the same place.
+export function phraseFacetCount(data) {
+  return (filePool === null ? data.phraseFacets : filePool.phraseFacets).length;
+}
+
+export function phraseFacetsAt(data, i) {
+  return (filePool === null ? data.phraseFacets : filePool.phraseFacets)[i];
+}
+
+// The facets of the listing of a category of data.categoryLevels, or null when they were not read.
+export function categoryFacets(data, category) {
+  if (category.facets === undefined) {
+    return null;
+  }
+  return (filePool === null ? data.categoryFacets : filePool.categoryFacets)[category.facets];
 }
 
 // The products of the chunks: DISCOVER_PRODUCTS of them in all (the share of every chunk is equal), chosen at random from
@@ -194,37 +205,11 @@ function readProducts(keys) {
   return products;
 }
 
-// The options and the price range of the listings of a few categories that have products: the facets of the filters of
-// the search, without reading the listing of the whole catalog.
-function readFacets(categories) {
-  const options = new Set();
-  let price = null;
-  let found = 0;
-  for (const category of sample(categories, FACET_ATTEMPTS, seeded('setup', 'facets'))) {
-    const listing = apiGet(`/api/v1/products?category=${category.id}&perPage=1`);
-    if (listing.total === 0) {
-      continue;
-    }
-    for (const axis of listing.facets.options || []) {
-      for (const value of axis.values) {
-        options.add(`${axis.axis}:${value.value}`);
-      }
-    }
-    if (listing.facets.price) {
-      price = price === null ? { ...listing.facets.price } : { min: Math.min(price.min, listing.facets.price.min), max: Math.max(price.max, listing.facets.price.max) };
-    }
-    found += 1;
-    if (found >= FACET_CATEGORIES) {
-      break;
-    }
-  }
-  return { options: [...options], price };
-}
-
 // The input of a run, read from the public API: the paths of the categories, the slugs of the products, the phrases and
-// the filters of the search and the variants that can be bought now. The products come from a few chunks of the sitemap chosen
+// the facets of the listings and the variants that can be bought now. The products come from a few chunks of the sitemap chosen
 // at random (the whole catalog is never listed), the pool of the pages from POOL_FILE or from readPagePool, the phrases from the
-// pool, the filters from the facets of a few categories. Every draw is seeded with LOAD_SEED (lib/random.js). The options of the
+// pool, the facets of the listings from POOL_FILE or read here (lib/facets.js: the first SETUP_FACET_PHRASES phrases and every
+// category). Every draw is seeded with LOAD_SEED (lib/random.js). The options of the
 // run (the environment of k6): DISCOVER_CHUNKS (the keys of the chunks, separated with commas, instead of the random ones),
 // DISCOVER_CHUNK_COUNT (3), DISCOVER_PRODUCTS (60), DISCOVER_PAGE_PRODUCTS (5000, the pool of the pages without POOL_FILE),
 // POOL_FILE. Nothing is listed here by hand; an empty catalog stops the run.
@@ -264,29 +249,38 @@ export function discover() {
     }
   }
 
-  const facets = readFacets(nodes);
-
   const setupPool = filePool === null ? readPagePool(Math.max(0, Math.floor(number('DISCOVER_PAGE_PRODUCTS', 5000))), PAGE_CHUNKS) : null;
   const slugs = setupPool === null ? [] : setupPool.slugs.length > 0 ? setupPool.slugs : products.map((product) => product.slug);
   const phrases = filePool === null ? rankedPhrases(slugs.map((slug) => slug.replace(/-/g, ' ')), PAGE_PHRASES) : [];
+  const facets = filePool === null ? readFacets(phrases.slice(0, SETUP_FACET_PHRASES), nodes.map((node) => node.id)) : null;
+  // The place of the facets of every category: in the file by its path, else in the order of the tree.
+  const facetsOf = new Map();
+  if (filePool === null) {
+    nodes.forEach((node, i) => facetsOf.set(node.path, i));
+  } else {
+    for (let i = 0; i < filePool.categoryFacets.length; i += 1) {
+      facetsOf.set(filePool.categoryFacets[i].path, i);
+    }
+  }
+  const withFacets = (category) => (facetsOf.has(category.path) ? { ...category, facets: facetsOf.get(category.path) } : category);
   const pool = filePool !== null
     ? { source: POOL_FILE, size: filePool.slugs.length, catalog: filePool.meta.catalog, complete: filePool.meta.complete, phrases: filePool.phrases.length }
     : { source: 'setup', size: slugs.length, catalog: setupPool.catalog, complete: setupPool.complete, phrases: phrases.length };
-  // The order of the categories in a level and of the options is the rank of their popularity in lib/mix.js.
+  // The order of the categories in a level is the rank of their popularity in lib/mix.js.
   const order = seeded('setup', 'order');
   const data = {
     categories,
-    categoryLevels: categoryLevels(nodes).map((level) => shuffled(level, order)),
+    categoryLevels: categoryLevels(nodes).map((level) => shuffled(level, order).map(withFacets)),
     slugs,
     phrases,
     pool,
-    options: shuffled(facets.options, order),
-    prices: priceWindows(facets.price),
+    phraseFacets: facets === null ? [] : facets.phrases,
+    categoryFacets: facets === null ? [] : facets.categories,
     variants,
     providers,
     counts: { categories: categories.length, chunks: keys.length, products: products.length, pageProducts: pool.size, variants: variantCount, purchasable: variants.length },
   };
-  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, a pool of ${pool.size} pages (${pool.source}; ${pool.complete ? 'the whole catalog' : `of a catalog of about ${pool.catalog}`}), ${pool.phrases} search phrases, ${data.counts.purchasable} purchasable variants, ${data.options.length} options, ${data.prices.length} price windows, LOAD_SEED ${LOAD_SEED}`);
+  console.log(`setup: ${data.counts.products} products from ${data.counts.chunks} chunks of the sitemap, a pool of ${pool.size} pages (${pool.source}; ${pool.complete ? 'the whole catalog' : `of a catalog of about ${pool.catalog}`}), ${pool.phrases} search phrases, ${data.counts.purchasable} purchasable variants, the facets of ${phraseFacetCount(data)} phrases and ${facetsOf.size} categories, LOAD_SEED ${LOAD_SEED}`);
   for (const [what, size] of [['categories', data.categories.length], ['products', pool.size], ['search phrases', pool.phrases], ['purchasable variants', data.variants.length], ['payment providers', data.providers.length]]) {
     if (size === 0) {
       throw new Error(`setup: the API returned no ${what}; is the demo data loaded?`);

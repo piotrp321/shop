@@ -242,7 +242,7 @@ params="$MEASURE_OUT/run-parameters.txt"
   echo "job=$job namespace=$namespace"
   echo "revision=$(git -C "$repo" rev-parse HEAD 2> /dev/null || echo unknown)"
   echo "dirty_tools=$(git -C "$repo" status --porcelain -- load infra/k8s/scripts 2> /dev/null | wc -l | tr -d ' ') (files of load/ or infra/k8s/scripts changed against the revision)"
-  for f in load/baseline.py load/pool.js load/saturate.js load/shop.js load/lib/config.js load/lib/data.js load/lib/mix.js load/lib/random.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
+  for f in load/baseline.py load/pool.js load/saturate.js load/shop.js load/lib/config.js load/lib/data.js load/lib/facets.js load/lib/mix.js load/lib/random.js infra/k8s/scripts/measure.sh infra/k8s/scripts/measure-lib.sh; do
     echo "sha1 $f=$(git -C "$repo" hash-object "$f" 2> /dev/null || echo unknown)"
   done
   echo "python_image=$PYTHON_IMAGE"

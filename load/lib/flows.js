@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { categoryVisit, productSlug, searchFiltered, searchQuery } from './mix.js';
+import { categoryVisit, productSlug, searchVisit } from './mix.js';
 import { storeGet, storeGetAll, storePost } from './http.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
@@ -43,19 +43,21 @@ export function home(ctx) {
   visit(ctx, '/', 'home');
 }
 
-// A category of the tree and a page of its listing, from the model of the traffic (lib/mix.js).
-export function category(ctx, data) {
-  const { path, page } = categoryVisit(data, ctx.random);
-  visit(ctx, `/c/${path}${page === null ? '' : `?page=${page}`}`, 'category');
+// A category of the tree and a page of its listing, filtered or sorted now and then, from the model of the traffic (lib/mix.js);
+// `filter` true or false decides that instead of the model.
+export function category(ctx, data, filter = undefined) {
+  const { path, query, filtered } = categoryVisit(data, ctx.random, filter);
+  visit(ctx, `/c/${path}${query}`, filtered ? 'category_filtered' : 'category');
 }
 
 export function product(ctx, data) {
   visit(ctx, `/p/${productSlug(data, ctx.random)}`, 'product');
 }
 
-// The search with a phrase and, when filtered, filters from the model of the traffic (lib/mix.js).
-export function search(ctx, data, filtered) {
-  visit(ctx, `/szukaj?${searchQuery(data, filtered, ctx.random)}`, filtered ? 'search_filtered' : 'search');
+// The search with a phrase, filtered or sorted now and then, from the model of the traffic (lib/mix.js); `filter` as in category.
+export function search(ctx, data, filter = undefined) {
+  const { query, filtered } = searchVisit(data, ctx.random, filter);
+  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {
@@ -166,7 +168,7 @@ export function browse(ctx, data) {
       product(ctx, data);
       break;
     case 'search':
-      search(ctx, data, searchFiltered(ctx.random));
+      search(ctx, data);
       break;
     default:
       cart(ctx, data);
