@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Catalog\UI\Http;
 
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\Validation\TextCharacters;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
@@ -30,7 +31,7 @@ final class ListProductsQuery
         public readonly ?string $category = null,
         // The rule of texts (Text): the characters in the phrase as it came, then the length of the trimmed phrase.
         #[Assert\Sequentially([
-            new Assert\Callback([self::class, 'validatePhraseCharacters']),
+            new TextCharacters(message: self::BAD_PHRASE),
             new Assert\Length(min: 2, max: 100, normalizer: [Text::class, 'normalize']),
         ])]
         public readonly ?string $q = null,
@@ -61,17 +62,6 @@ final class ListProductsQuery
     public function phrase(): ?string
     {
         return null === $this->q ? null : Text::normalize($this->q);
-    }
-
-    /**
-     * A phrase with a forbidden character of the rule of texts is refused; a phrase that is not valid UTF-8 is left to
-     * the length check, which names the charset.
-     */
-    public static function validatePhraseCharacters(mixed $phrase, ExecutionContextInterface $context): void
-    {
-        if (\is_string($phrase) && mb_check_encoding($phrase, 'UTF-8') && Text::hasForbiddenCharacters($phrase)) {
-            $context->buildViolation(self::BAD_PHRASE)->addViolation();
-        }
     }
 
     public function priceMin(): ?int

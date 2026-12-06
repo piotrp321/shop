@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Ordering\UI\Http;
 
 use App\Ordering\Domain\StaffNote;
-use App\Ordering\UI\Http\Validation\TextCharacters;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 

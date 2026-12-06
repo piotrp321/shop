@@ -7,6 +7,7 @@ namespace App\Catalog\UI\Http;
 use App\Catalog\Application\Query\ListBackofficeProducts;
 use App\Catalog\Application\Query\SearchBackofficeProducts;
 use App\Shared\Domain\Text;
+use App\Shared\UI\Http\Validation\TextCharacters;
 use OpenApi\Attributes as OA;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
@@ -30,7 +31,7 @@ final readonly class BackofficeProductsQuery
         // The rule of texts (Text): the characters in the phrase as it came (also NUL, which PostgreSQL cannot take in a
         // parameter), then the length of the trimmed phrase.
         #[Assert\Sequentially([
-            new Assert\Callback([self::class, 'validateTermCharacters']),
+            new TextCharacters(message: self::BAD_TERM),
             new Assert\Length(min: SearchBackofficeProducts::MIN_TERM_LENGTH, max: SearchBackofficeProducts::MAX_TERM_LENGTH, normalizer: [Text::class, 'normalize']),
         ])]
         public ?string $q = null,
@@ -58,17 +59,6 @@ final readonly class BackofficeProductsQuery
     public function term(): ?string
     {
         return null === $this->q ? null : Text::normalize($this->q);
-    }
-
-    /**
-     * A phrase with a forbidden character of the rule of texts is refused; a phrase that is not valid UTF-8 is left to
-     * the length check, which names the charset.
-     */
-    public static function validateTermCharacters(mixed $term, ExecutionContextInterface $context): void
-    {
-        if (\is_string($term) && mb_check_encoding($term, 'UTF-8') && Text::hasForbiddenCharacters($term)) {
-            $context->buildViolation(self::BAD_TERM)->addViolation();
-        }
     }
 
     /**
