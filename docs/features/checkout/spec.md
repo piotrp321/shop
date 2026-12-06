@@ -30,7 +30,8 @@ Poza zakresem:
 - paczkomaty, punkty odbioru i integracja z przewoźnikiem (etap 2 dostawy, `docs/features/delivery/spec.md`), adresy
   zapisane na koncie klienta (decyzja P5, #117), faktury i dane firmy, kraje inne niż Polska;
 - powiązanie zamówienia gościa z kontem o tym samym adresie e-mail (poza celem demo), anonimizacja danych osobowych
-  zamówień po okresie przechowywania (#119).
+  zamówień rzeczywistych odwiedzających (`demo = false`) po 30 dniach (#119, `docs/features/demo-data/spec.md`,
+  „Flaga `demo`”).
 
 ## Decyzje
 
