@@ -41,6 +41,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     cancellationReason: null,
     returnedAt: null,
     history: [],
+    timeline: [],
     refund: null,
     shipment: null,
     allowedTransitions: ["ship", "cancel"],
@@ -747,4 +748,61 @@ describe("useOrderDetail", () => {
       expect(mocks.post).not.toHaveBeenCalled();
     });
   });
+
+  describe("adding a note", () => {
+    const NOTES = "/api/v1/admin/orders/{orderId}/notes";
+    const note = { type: "note" as const, noteId: "n-1", text: "Klient dzwonił.", occurredAt: "2026-11-05T13:00:00+00:00", staffId: "s1", staffUsername: "ewa" };
+
+    it("sends the text without the version and shows the order of the answer", async () => {
+      const detail = await start(order());
+      mocks.post.mockResolvedValue({ data: order({ timeline: [note] }), response: { status: 201 } });
+
+      const result = await detail.addNote("Klient dzwonił.");
+
+      expect(result).toEqual({ status: "saved" });
+      expect(posted().path).toBe(NOTES);
+      expect(posted().options).toEqual({ params: { path: { orderId: "o-1" } }, body: { text: "Klient dzwonił." } });
+      expect(detail.order.value?.timeline).toEqual([note]);
+      expect(detail.savingNote.value).toBe(false);
+    });
+
+    it("reads the order again when a newer version is shown, so the status saved meanwhile stays", async () => {
+      const detail = await start(order({ version: 3, status: "shipped" }));
+      mocks.post.mockResolvedValue({ data: order({ version: 2, timeline: [note] }), response: { status: 201 } });
+      mocks.get.mockResolvedValue({ data: order({ version: 3, status: "shipped", timeline: [note] }), response: { status: 200 } });
+
+      await detail.addNote("Klient dzwonił.");
+
+      expect(mocks.get).toHaveBeenCalledTimes(2);
+      expect(detail.order.value?.status).toBe("shipped");
+      expect(detail.order.value?.timeline).toEqual([note]);
+    });
+
+    it.each([
+      [422, { violations: [{ propertyPath: "text", title: "Notatka może mieć najwyżej 2000 znaków." }] }, { status: "invalid", message: "Notatka może mieć najwyżej 2000 znaków." }],
+      [409, { detail: "Zamówienie ma już 500 notatek, więcej nie można dodać." }, { status: "failed", message: "Zamówienie ma już 500 notatek, więcej nie można dodać." }],
+      [403, {}, { status: "failed", message: "Nie masz uprawnień do tej zmiany." }],
+      [404, {}, { status: "failed", message: "Nie znaleźliśmy zamówienia." }],
+    ] as const)("answers a %i with the message of the API, without reading the order again", async (status, body, expected) => {
+      const detail = await start(order());
+      mocks.post.mockResolvedValue({ data: undefined, error: body, response: { status } });
+
+      expect(await detail.addNote("x")).toEqual(expected);
+      expect(mocks.get).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["a 5xx", () => mocks.post.mockResolvedValue({ data: undefined, error: {}, response: { status: 502 } })],
+      ["no answer", () => mocks.post.mockRejectedValue(new TypeError("Failed to fetch"))],
+    ])("says after %s that it is not known whether the note was added", async (_, answer) => {
+      const detail = await start(order());
+      answer();
+
+      const result = await detail.addNote("x");
+
+      expect(result.status).toBe("unknown");
+      expect(result).toHaveProperty("message", expect.stringContaining("Nie wiemy, czy zapis się powiódł."));
+    });
+  });
 });
+

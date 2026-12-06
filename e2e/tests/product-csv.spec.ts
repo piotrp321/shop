@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
+import { downloadCsv } from "../support/csv";
 import { loginStaff } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -7,27 +8,12 @@ import { urls } from "../support/urls";
 // of the API with the search of the list through the panel's token, and the browser saves it under its name. The product
 // is a demo product without axes (apps/api/fixtures/catalog.yaml), so the list has its one row and nothing else.
 const PRODUCT = "Hantle regulowane Lumora Para 10";
-const BOM = "﻿";
 
-/**
- * Opens a list of the panel searched by the name of the product, exports it and gives the name and the lines of the file
- * the browser saved (read from the download's stream: the e2e project has no Node APIs, and the response body of the
- * browser's network log loses the byte order mark).
- */
+/** Opens a list of the panel searched by the name of the product and exports it. */
 async function exportList(page: Page, path: string): Promise<{ name: string; lines: string[] }> {
   await page.goto(`${urls.admin}${path}?q=${encodeURIComponent(PRODUCT)}`);
   await expect(page.getByRole("main").getByText(PRODUCT).first()).toBeVisible();
-  const download = page.waitForEvent("download");
-  await page.getByTestId("csv-export").click();
-  const file = await download;
-  await expect(page.getByTestId("csv-export-status")).toHaveText("Plik CSV jest gotowy.");
-  const chunks: BlobPart[] = [];
-  for await (const chunk of await file.createReadStream()) {
-    chunks.push(chunk);
-  }
-  const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(await new Blob(chunks).arrayBuffer());
-  expect(text.startsWith(BOM), "the file starts with the BOM").toBe(true);
-  return { name: file.suggestedFilename(), lines: text.slice(BOM.length).split("\r\n").filter((line: string) => line !== "") };
+  return downloadCsv(page);
 }
 
 test("„Eksportuj CSV” of the price list saves the prices of the products the list found", async ({ page }) => {

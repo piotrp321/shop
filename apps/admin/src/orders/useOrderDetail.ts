@@ -1,7 +1,8 @@
 import { computed, type MaybeRefOrGetter, onMounted, onUnmounted, ref, toValue, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { fieldMessages, splitViolations } from "@/api/problem";
+import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
+import { settleWrite, UNKNOWN_RESULT_MESSAGE } from "@/composables/formRequests";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
 export type BackofficeOrder = components["schemas"]["BackofficeOrder"];
@@ -17,6 +18,18 @@ export type OrderChange =
   | { status: "failed"; message: string }
   // The view moved to another order while the change was in flight: its answer is not for the order shown now.
   | { status: "ignored" };
+
+/** How adding an internal note ended (docs/features/admin-tools/spec.md, N7); `invalid` is the message at the field of the note. */
+export type NoteResult =
+  | { status: "saved" }
+  | { status: "invalid"; message: string }
+  | { status: "failed"; message: string }
+  // No answer, a 5xx or an answer without the order: the note may have been added or not.
+  | { status: "unknown"; message: string }
+  | { status: "ignored" };
+
+export const NOTE_LIMIT_MESSAGE = "Zamówienie ma już 500 notatek, więcej nie można dodać.";
+export const NOTE_UNKNOWN_MESSAGE = `${UNKNOWN_RESULT_MESSAGE} Sprawdź oś czasu przed ponownym dodaniem.`;
 
 export const CONFLICT_MESSAGE = "Zamówienie zostało w międzyczasie zmienione – sprawdź jego stan.";
 export const NOT_FOUND_MESSAGE = "Nie znaleźliśmy zamówienia.";
@@ -90,6 +103,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
   const forbidden = ref(false);
   const notFound = ref(false);
   const saving = ref(false);
+  const savingNote = ref(false);
 
   // Only the newest request may change the state; an older one that finishes late is ignored.
   let latest = 0;
@@ -253,6 +267,60 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     );
   }
 
+  /**
+   * Adds an internal note to the order that is shown. A note is no change of the order (its version stays), so it is
+   * sent without the version and may go while a change of the status is saved; a 409 is the limit of the notes, not a
+   * stale view. The order of the answer replaces the one shown unless a newer version is shown already (a change of
+   * the status saved meanwhile): then the order is read again, so the timeline has the note and the status stays new.
+   */
+  async function addNote(text: string): Promise<NoteResult> {
+    const current = order.value;
+    if (current === null || savingNote.value) {
+      return { status: "failed", message: current === null ? NOT_FOUND_MESSAGE : "Poprzednia notatka jest jeszcze zapisywana." };
+    }
+    savingNote.value = true;
+    const sentFor = toValue(orderId);
+    try {
+      const verdict = await settleWrite(
+        getApiClient().POST("/api/v1/admin/orders/{orderId}/notes", { params: { path: { orderId: current.orderId } }, body: { text } }),
+      );
+      if (toValue(orderId) !== sentFor) {
+        return { status: "ignored" };
+      }
+      if (verdict.kind === "success") {
+        if (order.value !== null && verdict.data.version < order.value.version) {
+          await load();
+        } else {
+          latest++;
+          loading.value = false;
+          order.value = verdict.data;
+          error.value = null;
+        }
+        return { status: "saved" };
+      }
+      if (verdict.kind === "unknown") {
+        return { status: "unknown", message: NOTE_UNKNOWN_MESSAGE };
+      }
+      switch (verdict.status) {
+        case 422: {
+          const { fields, message } = splitViolations(verdict.body, (path) => path === "text", "API odrzuciło notatkę (HTTP 422).");
+          const atField = fieldMessages(fields).text;
+          return atField !== undefined ? { status: "invalid", message: atField } : { status: "failed", message: message ?? "API odrzuciło notatkę (HTTP 422)." };
+        }
+        case 409:
+          return { status: "failed", message: problemDetail(verdict.body) ?? NOTE_LIMIT_MESSAGE };
+        case 403:
+          return { status: "failed", message: CHANGE_FORBIDDEN_MESSAGE };
+        case 404:
+          return { status: "failed", message: NOT_FOUND_MESSAGE };
+        default:
+          return { status: "failed", message: `Nie udało się dodać notatki (HTTP ${verdict.status}).` };
+      }
+    } finally {
+      savingNote.value = false;
+    }
+  }
+
   watch(
     () => toValue(orderId),
     () => {
@@ -279,6 +347,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     notFound,
     notFoundMessage: NOT_FOUND_MESSAGE,
     saving,
+    savingNote,
     actions,
     canCompleteRefund,
     canChangeTrackingNumber,
@@ -288,5 +357,6 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     completeRefund,
     changeTrackingNumber,
     restockReturn,
+    addNote,
   };
 }
