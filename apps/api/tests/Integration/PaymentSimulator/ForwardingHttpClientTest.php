@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\PaymentSimulator;
 
+use App\PaymentSimulator\Provider;
 use App\PaymentSimulator\Sessions;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use App\Tests\Support\KernelForwardingHttpClient;
@@ -21,7 +22,7 @@ final class ForwardingHttpClientTest extends MessagingKernelTestCase
 {
     public function testThePaymentPageAndTheDecisionWorkThroughTheClient(): void
     {
-        [$id] = $this->open(static fn (Sessions $sessions): array => $sessions->openCard('R-100078', 4_200, 'PLN', 'https://shop.test/ok', 'https://shop.test/cancel', new \DateTimeImmutable('2030-01-01T00:00:00Z')));
+        [$id] = $this->open(static fn (Sessions $sessions): array => $sessions->open(Provider::DemoCard, 'R-100078', 4_200, 'PLN', 'https://shop.test/ok', new \DateTimeImmutable('2030-01-01T00:00:00Z')));
 
         $page = $this->client()->request('GET', $this->base().'/payment-simulator/demo-card/pay/'.$id);
         self::assertSame(200, $page->getStatusCode());
@@ -48,7 +49,7 @@ final class ForwardingHttpClientTest extends MessagingKernelTestCase
 
             return $forwarding->request($method, $url, $options);
         }));
-        [$id] = $this->open(static fn (Sessions $sessions): array => $sessions->openTransfer('R-100079', 4_200, 'PLN', 'https://shop.test/back', new \DateTimeImmutable('2030-01-01T00:00:00Z')));
+        [$id] = $this->open(static fn (Sessions $sessions): array => $sessions->open(Provider::DemoTransfer, 'R-100079', 4_200, 'PLN', 'https://shop.test/back', new \DateTimeImmutable('2030-01-01T00:00:00Z')));
         $decision = $forwarding->request('POST', $this->base().'/payment-simulator/demo-transfer/pay/'.$id, [
             'body' => ['_token' => hash_hmac('sha256', $id, $this->env('PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET')), 'decision' => 'pay'],
             'max_redirects' => 0,

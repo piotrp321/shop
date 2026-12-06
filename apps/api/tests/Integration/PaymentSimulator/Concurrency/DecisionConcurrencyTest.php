@@ -4,17 +4,19 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\PaymentSimulator\Concurrency;
 
-use App\PaymentSimulator\CancelTransaction;
 use App\PaymentSimulator\DecideTransaction;
 use App\PaymentSimulator\Provider;
+use App\PaymentSimulator\Sessions;
 use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use Symfony\Component\DependencyInjection\ContainerInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -73,7 +75,7 @@ final class DecisionConcurrencyTest extends KernelTestCase
 
             $outcomes = ConcurrentCommands::run($this->control, [
                 new DecideTransaction($id, $provider, true),
-                new CancelTransaction($id, $provider),
+                self::cancellation($id, $provider),
             ], self::ENVIRONMENT);
 
             $message = $provider->value.' round '.$round.': '.json_encode($outcomes, \JSON_PARTIAL_OUTPUT_ON_ERROR);
@@ -114,13 +116,28 @@ final class DecisionConcurrencyTest extends KernelTestCase
         }
     }
 
+    /**
+     * Sessions::cancel() in a transaction of its own, as a command of Payment calls it.
+     *
+     * @return \Closure(ContainerInterface): array{result: ?string}
+     */
+    private static function cancellation(string $id, Provider $provider): \Closure
+    {
+        return static function (ContainerInterface $container) use ($id, $provider): array {
+            $entityManager = $container->get('doctrine.orm.entity_manager');
+            $sessions = $container->get(Sessions::class);
+            \assert($entityManager instanceof EntityManagerInterface && $sessions instanceof Sessions);
+
+            return ['result' => $entityManager->wrapInTransaction(static fn (): ?string => $sessions->cancel($id, $provider)?->value)];
+        };
+    }
+
     private function transaction(Provider $provider): string
     {
         $id = Uuid::v4()->toRfc4122();
-        $transfer = Provider::DemoTransfer === $provider;
         $this->control->executeStatement(
-            "INSERT INTO payment_simulator_transaction (id, provider, reference, amount, currency, return_url, success_url, cancel_url, expires_at, status, created_at) VALUES (?, ?, 'R-100001', 12345, 'PLN', ?, ?, ?, now() + interval '30 minutes', 'open', now())",
-            [$id, $provider->value, $transfer ? 'https://shop.test/back' : null, $transfer ? null : 'https://shop.test/ok', $transfer ? null : 'https://shop.test/cancel'],
+            "INSERT INTO payment_simulator_transaction (id, provider, reference, amount, currency, return_url, expires_at, status, created_at) VALUES (?, ?, 'R-100001', 12345, 'PLN', 'https://shop.test/back', now() + interval '30 minutes', 'open', now())",
+            [$id, $provider->value],
         );
         $this->transactions[] = $id;
 

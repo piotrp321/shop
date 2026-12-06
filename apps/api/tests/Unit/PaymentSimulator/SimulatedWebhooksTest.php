@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Unit\PaymentSimulator;
 
+use App\PaymentSimulator\Provider;
 use App\PaymentSimulator\ProviderCredentials;
 use App\PaymentSimulator\SimulatedWebhooks;
 use App\PaymentSimulator\Transaction;
@@ -120,12 +121,12 @@ final class SimulatedWebhooksTest extends TestCase
 
     private static function transfer(): Transaction
     {
-        return Transaction::openTransfer(Vector::TRANSACTION_ID, Vector::REFERENCE, Vector::AMOUNT, 'PLN', 'https://shop.test/return', self::at(Vector::EXECUTED_AT + 1_800), self::at(Vector::EXECUTED_AT - 60));
+        return Transaction::open(Vector::TRANSACTION_ID, Provider::DemoTransfer, Vector::REFERENCE, Vector::AMOUNT, 'PLN', 'https://shop.test/return', self::at(Vector::EXECUTED_AT + 1_800), self::at(Vector::EXECUTED_AT - 60));
     }
 
     private static function card(): Transaction
     {
-        return Transaction::openCard(Vector::TRANSACTION_ID, Vector::REFERENCE, Vector::AMOUNT, 'PLN', 'https://shop.test/success', 'https://shop.test/cancel', self::at(Vector::EXECUTED_AT + 1_800), self::at(Vector::EXECUTED_AT - 60));
+        return Transaction::open(Vector::TRANSACTION_ID, Provider::DemoCard, Vector::REFERENCE, Vector::AMOUNT, 'PLN', 'https://shop.test/return', self::at(Vector::EXECUTED_AT + 1_800), self::at(Vector::EXECUTED_AT - 60));
     }
 
     private static function at(int $timestamp): \DateTimeImmutable

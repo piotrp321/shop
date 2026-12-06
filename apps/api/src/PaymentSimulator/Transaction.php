@@ -11,8 +11,8 @@ use Doctrine\ORM\Mapping as ORM;
  * A payment session of a fake provider. The decision of the customer (pay, reject) and the cancellation by the shop
  * are both made under the row lock of the transaction (`SELECT … FOR UPDATE` through the ORM), so they happen one
  * after the other and a transaction ends in exactly one final state. `decided_at` is the time of the payment that
- * the webhook reports (`paidAt` / `completedAt`). demo-transfer has one return URL, demo-card a success and a cancel
- * URL (the migration checks the shape).
+ * the webhook reports (`paidAt` / `completedAt`). `returnUrl` is where the customer goes back to the shop, whatever
+ * the decision.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'payment_simulator_transaction')]
@@ -36,12 +36,8 @@ class Transaction
         public private(set) int $amount,
         #[ORM\Column(length: 3, options: ['fixed' => true])]
         public private(set) string $currency,
-        #[ORM\Column(type: Types::TEXT, nullable: true)]
-        private ?string $returnUrl,
-        #[ORM\Column(type: Types::TEXT, nullable: true)]
-        private ?string $successUrl,
-        #[ORM\Column(type: Types::TEXT, nullable: true)]
-        private ?string $cancelUrl,
+        #[ORM\Column(type: Types::TEXT)]
+        public private(set) string $returnUrl,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
         public private(set) \DateTimeImmutable $expiresAt,
         #[ORM\Column(type: Types::DATETIMETZ_IMMUTABLE)]
@@ -49,14 +45,9 @@ class Transaction
     ) {
     }
 
-    public static function openTransfer(string $id, string $reference, int $amount, string $currency, string $returnUrl, \DateTimeImmutable $expiresAt, \DateTimeImmutable $createdAt): self
+    public static function open(string $id, Provider $provider, string $reference, int $amount, string $currency, string $returnUrl, \DateTimeImmutable $expiresAt, \DateTimeImmutable $createdAt): self
     {
-        return new self($id, Provider::DemoTransfer, $reference, $amount, $currency, $returnUrl, null, null, $expiresAt, $createdAt);
-    }
-
-    public static function openCard(string $id, string $reference, int $amount, string $currency, string $successUrl, string $cancelUrl, \DateTimeImmutable $expiresAt, \DateTimeImmutable $createdAt): self
-    {
-        return new self($id, Provider::DemoCard, $reference, $amount, $currency, null, $successUrl, $cancelUrl, $expiresAt, $createdAt);
+        return new self($id, $provider, $reference, $amount, $currency, $returnUrl, $expiresAt, $createdAt);
     }
 
     /**
@@ -89,20 +80,6 @@ class Transaction
     public function isClosed(\DateTimeImmutable $now): bool
     {
         return TransactionStatus::Open !== $this->status || $now >= $this->expiresAt;
-    }
-
-    /**
-     * Where the customer goes back to the shop. demo-card: the success URL after a payment, the cancel URL otherwise
-     * (also without a decision).
-     */
-    public function returnUrl(): string
-    {
-        if (Provider::DemoTransfer === $this->provider) {
-            return $this->returnUrl ?? throw new \LogicException('A demo-transfer transaction has a return URL.');
-        }
-
-        return (TransactionStatus::Paid === $this->status ? $this->successUrl : $this->cancelUrl)
-            ?? throw new \LogicException('A demo-card transaction has a success and a cancel URL.');
     }
 
     private function cancelled(): CancelResult

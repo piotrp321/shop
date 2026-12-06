@@ -223,8 +223,7 @@ zmianą migracji, indeksu albo zapytania listy.
   Deptrac z dostępem tylko do `Native`, `Vendor` i `Shared_Infrastructure`; on nie zależy od żadnego contextu, a od
   niego zależą tylko adaptery demo Payment (`Payment_Infrastructure`). Te wołają go w procesie, nie przez HTTP: wywołanie
   HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i blokowało API przy równoległych rozpoczęciach
-  płatności. Sesję zakłada `Sessions` w transakcji wywołującego, anuluje komenda `CancelTransaction` (zagnieżdżony
-  dispatch). Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
+  płatności. Sesję zakłada i anuluje `Sessions` w transakcji wywołującego. Webhooki symulator wysyła przez HTTP (`app.payment_http_client`), jak zewnętrzny dostawca.
 - Sekrety webhooków symulatora generuje `infra/scripts/init-env.sh` do `.env.local` (test:
   `infra/scripts/test-init-env.sh`, `make init-env-test`, w CI).
 - `DemoData` (`src/DemoData`, `docs/features/demo-data/spec.md`, P1 i P1a): płaski moduł z jedną warstwą Deptrac, która

@@ -48,7 +48,7 @@ final class StartPaymentWithSimulatorTest extends KernelTestCase
         self::assertSame(['demo-card', $number, PaymentFixture::GROSS, 'open'], [$session['provider'], $session['reference'], $session['amount'], $session['status']]);
         self::assertSame($this->connection->fetchOne('SELECT payment_deadline FROM ordering_order WHERE id = ?', [$orderId]), $session['expires_at']);
         self::assertSame(self::pageUrl('demo-card', $session['id']), $started->payment->redirectUrl);
-        self::assertSame([self::returnUrl(), self::returnUrl(), null], [$session['success_url'], $session['cancel_url'], $session['return_url']]);
+        self::assertSame(self::returnUrl(), $session['return_url']);
     }
 
     public function testAStartOpensATransferAtTheSimulator(): void
@@ -60,7 +60,7 @@ final class StartPaymentWithSimulatorTest extends KernelTestCase
         $session = $this->sessionOf($started);
         self::assertSame(['demo-transfer', $number, PaymentFixture::GROSS, 'open'], [$session['provider'], $session['reference'], $session['amount'], $session['status']]);
         self::assertSame(self::pageUrl('demo-transfer', $session['id']), $started->payment->redirectUrl);
-        self::assertSame([self::returnUrl(), null], [$session['return_url'], $session['success_url']]);
+        self::assertSame(self::returnUrl(), $session['return_url']);
     }
 
     public function testASessionRejectedAtTheSimulatorFailsItsPaymentAndANewStartGoesOn(): void
