@@ -145,7 +145,7 @@ Operacje: `POST /orders`, `POST /me/orders`, `POST /orders/{orderId}/payments`, 
 2. **Teksty własne.** Komunikaty z tabel A–D są w kodzie, który je zwraca: `ProblemDetailsSubscriber` (sekcja A),
    stałe klas zapytań (`ListProductsQuery`, `BackofficeProductsQuery`, `BackofficeStockQuery`, `BackofficePricesQuery`,
    `BackofficeOrderListQuery`, `BackofficeCustomerListQuery`, `StockHistoryQuery`, `PriceHistoryQuery`,
-   `PromotionListQuery`, `DiscountCodeListQuery`: m.in. teksty kursorów i szukanej frazy), `OptionFilter`, kontrolery
+   `PromotionListQuery`, `DiscountCodeListQuery`: m.in. teksty kursorów i szukanej frazy), `PairFilter`, `BrandFilter`, kontrolery
    czytające parametr same (`BackofficeCategoryTreeController`,
    `CategoryRedirectController`, `DeletePromotionController`), trzy miejsca odczytu nagłówka (`OrderPlacement`,
    `PaymentEndpoints`, `ReceiveStockController`), `InvalidReceiptKey`, `StockModifiedConcurrently`,

@@ -894,6 +894,8 @@ Kryteria pomiarowe są w planie programu (PERF-2, „Kryteria etapu B”); tu na
   zależy od wprowadzających produkty.
 - Cena „od” na kafelku i sortowanie po cenie dotyczą całego produktu, a filtr i podpowiedzi ceny wariantów
   spełniających filtry: przy „Cena 100–150 zł” kafelek może pokazać „od 90 zł” (tańszy wariant poza filtrem osi).
+- Filtr `polish_stop` frazy pomija też przeczenia i przyimki („bez”, „nie”, „dla”): „kurtka bez kaptura” szuka
+  kurtek ze słowem „kaptur”, więc znajduje też kurtki z kapturem. Lista słów jest listą wtyczki, bez własnych wyjątków.
 - Fraza łącząca słowo bez polskich znaków z formą odmienioną innego słowa może nie dać wyniku (`cross_fields` grupuje
   pola po analizatorze); typowe przypadki są w testach.
 - Reindeksacja po każdej zmianie ceny i poziomu dostępności to jedno zapytanie oferty i jeden zapis ES na produkt;
