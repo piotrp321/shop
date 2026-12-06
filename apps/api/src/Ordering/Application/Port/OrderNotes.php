@@ -14,8 +14,8 @@ use App\Ordering\Domain\OrderNote;
 interface OrderNotes
 {
     /**
-     * Serialises the writers of notes of the order until the end of the transaction, without touching the row of the
-     * order (a change of its status does not wait for it).
+     * Serialises the writers of notes of the order until the end of the transaction, without locking the row of the
+     * order.
      */
     public function lock(OrderId $orderId): void;
 

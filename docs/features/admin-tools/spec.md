@@ -27,8 +27,10 @@ traktuje tak samo (zostają).
 `AddOrderNote` (command.bus) w jednej transakcji: port `OrderNotes` (`DoctrineOrderNotes`) bierze blokadę doradczą
 notatek zamówienia (`pg_advisory_xact_lock(0x4F4E, crc32(id))`, jawny wyjątek z listy `apps/api/CLAUDE.md`), handler
 sprawdza istnienie zamówienia (odczyt bez blokady wiersza), port liczy notatki zapytaniem przez ORM, `OrderNote::write`
-(Domain) sprawdza tekst i limit, a port zapisuje rekord `OrderNoteRecord`. Blokada nie dotyka wiersza zamówienia, więc
-dopisanie nie czeka na zmianę statusu ani jej nie blokuje. Klucz obcy do `ordering_order` bez `ON DELETE CASCADE`
+(Domain) sprawdza tekst i limit, a port zapisuje rekord `OrderNoteRecord`. Blokada doradcza nie dotyka wiersza
+zamówienia; czeka na siebie tylko sprawdzenie klucza obcego przy zapisie notatki (`FOR KEY SHARE`) i blokada wiersza
+komendy pracownika (`FOR UPDATE`), na czas krótszej z transakcji, bez zakleszczenia (zmiana statusu nie bierze blokady
+notatek). Klucz obcy do `ordering_order` bez `ON DELETE CASCADE`
 (zamówień się nie usuwa), indeks `(order_id, created_at, id)` obsługuje odczyt osi czasu i liczenie.
 
 Odczyt: szczegóły zamówienia (`BackofficeOrderResponder`, zapytanie `ListOrderNotes`) czytają notatki zamówienia jednym
@@ -57,5 +59,15 @@ z kwadratem liczby stron i nie mieści się w 30 s na danych serwera (10 mln zam
 
 ### Pomiar
 
-Do uzupełnienia przed PR: profil `small` generatora (5000 zamówień z pozycjami, adresami i rabatami), eksport bez
-filtra, z wyszukiwaniem fragmentu i po kwocie; czas żądania i szczyt pamięci.
+Lokalnie, 2026-12-06, profil `small` generatora (5000 zamówień), stos `dev` w trybie worker, konto support. Przebieg
+**porównawczy**: na hoście działało jednocześnie pięć innych stosów, więc liczby nie są wynikiem pomiaru wydajności.
+
+| Eksport | Wiersze | Plik | Czas żądania (curl, 3 przebiegi) | Szczyt pamięci (osobne jądro, pierwsze żądanie) |
+| --- | --- | --- | --- | --- |
+| bez filtra | 5000 | 762 kB | 71 / 33 / 33 ms | 30 MB |
+| `q=anna` (fragment) | 213 | 32 kB | 23 / 6 / 5 ms | 30 MB |
+| `sort=-total` | 5000 | 762 kB | 45 / 40 / 40 ms | 34 MB |
+
+Pamięć zależy od strony (1000 zamówień), nie od pliku: plik powstaje w `php://temp`, który powyżej 2 MB pisze na dysk.
+Plik 10 000 zamówień ma około 1,5 MB. Koszt jednej strony na 10 mln zamówień ogranicza `statement_timeout` (503
+z `Retry-After`) jak w liście; ten sam rodzaj zapytania czyta lista panelu.

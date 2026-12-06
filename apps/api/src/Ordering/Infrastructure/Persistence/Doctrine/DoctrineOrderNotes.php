@@ -16,8 +16,10 @@ use Doctrine\ORM\EntityManagerInterface;
  * The internal notes of orders through their record, in the transaction of AddOrderNote
  * (docs/features/admin-tools/spec.md, "Zapis"). The lock is a transaction-level advisory lock (the exception of
  * apps/api/CLAUDE.md): the first key is the namespace of the notes, the second a hash of the id of the order, so the
- * row of the order is not touched and a change of its status neither waits for a note nor holds one up. Two orders
- * with the same hash share the lock, which only makes their notes wait for each other.
+ * lock does not touch the row of the order. Only the check of the foreign key of a new note (FOR KEY SHARE) and the
+ * lock of the row by a command of the staff (FOR UPDATE) wait for each other, for the time of the other transaction;
+ * there is no deadlock, as a change of the status never takes the lock of the notes. Two orders with the same hash
+ * share the lock, which only makes their notes wait for each other.
  */
 final readonly class DoctrineOrderNotes implements OrderNotes
 {
