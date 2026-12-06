@@ -86,6 +86,16 @@ final class ExportStockEndpointTest extends WebTestCase
         self::assertSame('application/problem+json', $this->client->getResponse()->headers->get('Content-Type'));
     }
 
+    public function testAnUnknownCategoryIsA404WithAPolishDetailBeforeTheFileStarts(): void
+    {
+        $this->export('category=0192a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', ['admin']);
+
+        self::assertResponseStatusCodeSame(404);
+        $problem = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($problem);
+        self::assertSame('Kategoria nie istnieje.', $problem['detail'] ?? null);
+    }
+
     public function testWithoutATokenItIsA401(): void
     {
         $this->client->request('GET', '/api/v1/admin/stock/export');

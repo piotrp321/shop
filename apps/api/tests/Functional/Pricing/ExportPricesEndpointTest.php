@@ -89,6 +89,16 @@ final class ExportPricesEndpointTest extends WebTestCase
         self::assertStringContainsString('Sortowanie może mieć tylko wartość', json_encode(json_decode((string) $this->client->getResponse()->getContent(), true), \JSON_UNESCAPED_UNICODE | \JSON_THROW_ON_ERROR));
     }
 
+    public function testAnUnknownCategoryIsA404WithAPolishDetailBeforeTheFileStarts(): void
+    {
+        $this->client->request('GET', '/api/v1/admin/prices/export?category=0192a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b', server: ['HTTP_AUTHORIZATION' => 'Bearer '.TestTokenFactory::staff(['support'])]);
+
+        self::assertResponseStatusCodeSame(404);
+        $problem = json_decode((string) $this->client->getResponse()->getContent(), true, flags: \JSON_THROW_ON_ERROR);
+        self::assertIsArray($problem);
+        self::assertSame('Kategoria nie istnieje.', $problem['detail'] ?? null);
+    }
+
     public function testWithoutATokenItIsA401(): void
     {
         $this->client->request('GET', '/api/v1/admin/prices/export');
