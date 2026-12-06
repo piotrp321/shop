@@ -59,6 +59,9 @@ security:
         # docs/features/payment/spec.md); the providers deliver webhooks signed, without a token; the checkout lists
         # the providers. A customer uses /api/v1/me/orders/{id}/payment(s), which the rule below covers.
         - { path: ^/api/v1/orders/[^/]+/payments?$, roles: PUBLIC_ACCESS }
+        # A guest reads the order with its access token (header Order-Access-Token): the page of the order status (spec:
+        # docs/features/checkout/spec.md, P11); a customer uses /api/v1/me/orders/{id}.
+        - { path: ^/api/v1/orders/[^/]+$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payments/webhooks/, roles: PUBLIC_ACCESS }
         - { path: ^/api/v1/payment-providers$, methods: [GET, HEAD], roles: PUBLIC_ACCESS }
         - { path: ^/api/v1(/|$), roles: ROLE_CUSTOMER }

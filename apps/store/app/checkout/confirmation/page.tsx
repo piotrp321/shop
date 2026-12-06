@@ -48,8 +48,8 @@ async function loadPayment(confirmation: OrderConfirmation, sessionCookie: strin
 /**
  * The page after the checkout: what the signed `store_order_confirmation` cookie says of the order just placed and what
  * the API says of its payment (the guest reads it with the access token of the cookie, a customer with the session).
- * The access token and the order id stay on the server; the page of the browser gets only the number, the e-mail and
- * the total, the status and the providers.
+ * The page of the browser gets the number, the e-mail and the total, the status, the providers and the link of the
+ * status page of the order, the one place of the order id and of the access token of a guest (as in the e-mails).
  */
 export default async function OrderConfirmationPage() {
   const jar = await cookies();
@@ -67,6 +67,9 @@ export default async function OrderConfirmationPage() {
   }
 
   const { initial, providers } = await loadPayment(confirmation, jar.get(SESSION_COOKIE)?.value);
-  const { number, email, totalGross, currency } = confirmation;
-  return <PaymentConfirmation order={{ number, email, totalGross, currency }} initial={initial} providers={providers} />;
+  const { orderId, number, email, totalGross, currency, accessToken } = confirmation;
+  const id = encodeURIComponent(orderId);
+  // The link of the e-mails (OrderStatusLink of the API): the token of a guest in the fragment, never sent to a server.
+  const statusHref = accessToken === null ? `/konto/zamowienia/${id}` : `/zamowienie/${id}#${accessToken}`;
+  return <PaymentConfirmation order={{ number, email, totalGross, currency }} initial={initial} providers={providers} statusHref={statusHref} />;
 }

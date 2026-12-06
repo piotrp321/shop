@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { type AccountResult, type CustomerOrder, loadCustomerOrder } from "@/api/client";
 import { formatPrice } from "@/catalog/format-price";
-import { ScreenMain, ScreenTitle } from "@/components/ScreenLayout";
+import { ScreenMain } from "@/components/ScreenLayout";
+import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -77,7 +78,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
 
   return (
     <ScreenMain>
-      <ScreenTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</ScreenTitle>
+      <AccountTitle>{order ? `Zamówienie ${order.number}` : "Zamówienie"}</AccountTitle>
       {state.kind === "loading" ? <p className="text-muted-foreground">Wczytywanie…</p> : null}
       {state.kind === "signed_out" ? <SignedOut returnTo={here} /> : null}
       {state.kind === "not_found" ? (
@@ -86,12 +87,7 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
         </Alert>
       ) : null}
       {state.kind === "failed" ? (
-        <Alert variant="destructive" className="justify-items-start gap-3">
-          <AlertDescription>{LOAD_FAILED}</AlertDescription>
-          <Button type="button" variant="outline" onClick={retry}>
-            Spróbuj ponownie
-          </Button>
-        </Alert>
+        <LoadFailedAlert message={LOAD_FAILED} onRetry={retry} />
       ) : null}
       {order ? <OrderContent order={order} /> : null}
       {state.kind !== "loading" && state.kind !== "signed_out" ? (
@@ -103,7 +99,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   );
 }
 
-function OrderContent({ order }: { order: CustomerOrder }) {
+/**
+ * What the account page and the status page of a guest show of an order. An address the retention emptied (only the
+ * country stays, docs/features/privacy/spec.md) is told as removed.
+ */
+export function OrderContent({ order }: { order: CustomerOrder }) {
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -166,12 +166,16 @@ function OrderContent({ order }: { order: CustomerOrder }) {
 
       <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">Adres dostawy</h2>
-        <address className="not-italic">
-          <div>{order.shippingAddress.street}</div>
-          <div>
-            {order.shippingAddress.postalCode} {order.shippingAddress.city}
-          </div>
-        </address>
+        {order.shippingAddress.street === "" && order.shippingAddress.city === "" ? (
+          <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
+        ) : (
+          <address className="not-italic">
+            <div>{order.shippingAddress.street}</div>
+            <div>
+              {order.shippingAddress.postalCode} {order.shippingAddress.city}
+            </div>
+          </address>
+        )}
       </div>
 
       {order.shipment === null ? null : (

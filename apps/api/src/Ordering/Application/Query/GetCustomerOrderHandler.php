@@ -6,15 +6,15 @@ namespace App\Ordering\Application\Query;
 
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\View\CustomerOrderView;
-use App\Ordering\Domain\AccessClaim;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
- * Reads the order as stored, without a lock. An unknown order, an order of another customer, a guest order and an id
- * that is no UUID give the same answer (null), so the caller cannot tell them apart.
+ * Reads the order as stored, without a lock. An unknown order, an order the access does not reach (of another
+ * customer, a guest order for a customer, another or no token of a guest, any token for an order of a customer) and an
+ * id that is no UUID give the same answer (null), so the caller cannot tell them apart.
  */
 #[AsMessageHandler(bus: 'query.bus')]
 final readonly class GetCustomerOrderHandler
@@ -32,7 +32,7 @@ final readonly class GetCustomerOrderHandler
         } catch (\InvalidArgumentException|OrderNotFound) {
             return null;
         }
-        if ('' === $query->customerId || !$order->grantsAccess(AccessClaim::customer($query->customerId))) {
+        if (!$order->grantsAccess($query->access->claim())) {
             return null;
         }
 

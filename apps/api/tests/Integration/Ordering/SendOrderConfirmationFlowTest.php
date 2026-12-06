@@ -8,6 +8,7 @@ use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\OrderConfirmationText;
+use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\Port\NotificationKind;
 use App\Ordering\Application\View\OrderView;
 use App\Ordering\Domain\OrderId;
@@ -204,7 +205,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
      */
     private function smtpSwitch(): ToggleableOrderConfirmationMailer
     {
-        $down = new SymfonyOrderConfirmationMailer(new Mailer(Transport::fromDsn('smtp://127.0.0.1:1')), new OrderConfirmationText(), self::FROM);
+        $down = new SymfonyOrderConfirmationMailer(new Mailer(Transport::fromDsn('smtp://127.0.0.1:1')), new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
         $mailer = new ToggleableOrderConfirmationMailer($down, $this->adapter());
         self::getContainer()->set(SymfonyOrderConfirmationMailer::class, $mailer);
 
@@ -216,7 +217,7 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
         $mailer = self::getContainer()->get('mailer.mailer');
         self::assertInstanceOf(MailerInterface::class, $mailer);
 
-        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), self::FROM);
+        return new SymfonyOrderConfirmationMailer($mailer, new OrderConfirmationText(), new OrderStatusLink('http://localhost:3000'), self::FROM);
     }
 
     private function place(): OrderView

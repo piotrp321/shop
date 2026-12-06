@@ -70,7 +70,18 @@ function viewOf(result: PaymentStatusReadResult): StatusView | null {
  * back to the payment of the provider or pay another way. All texts and states follow the API; the browser's clock is
  * not used.
  */
-export function PaymentConfirmation({ order, initial, providers }: { order: PlacedOrder; initial: StatusView; providers: PaymentProvider[] | null }) {
+export function PaymentConfirmation({
+  order,
+  initial,
+  providers,
+  statusHref,
+}: {
+  order: PlacedOrder;
+  initial: StatusView;
+  providers: PaymentProvider[] | null;
+  /** The status page of the order: `/zamowienie/<id>#<accessToken>` of a guest, the order page of the account of a customer. */
+  statusHref: string;
+}) {
   const [view, setView] = useState<StatusView>(initial);
   // The 30 seconds of refreshing: closed when they pass, opened again (new `windowId`) by an action that waits for the
   // payment once more.
@@ -302,6 +313,11 @@ export function PaymentConfirmation({ order, initial, providers }: { order: Plac
           <p>
             Kwota brutto: <strong data-testid="order-total">{formatPrice(total.gross, total.currency)}</strong>
           </p>
+          <p>Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem.</p>
+          {/* A full load: the status page reads the token of the fragment when it starts. */}
+          <Button asChild variant="link" className="-mt-2 px-0 underline">
+            <a href={statusHref}>Status zamówienia</a>
+          </Button>
         </>
       ) : null}
       {message ? (
