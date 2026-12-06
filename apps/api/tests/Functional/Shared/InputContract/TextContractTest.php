@@ -115,7 +115,7 @@ final class TextContractTest extends WebTestCase
         self::assertSame(200, $response->getStatusCode(), (string) $response->getContent());
         if (str_starts_with((string) $response->headers->get('Content-Type'), 'text/csv')) {
             // A CSV export: the items are the rows of the file, the id is a column named by the row; no count.
-            return ['ids' => array_column(self::csvRows((string) $this->client->getInternalResponse()->getContent()), $row->result['id']), 'count' => null];
+            return ['ids' => array_column(self::csvRows((string) $this->client->getInternalResponse()->getContent(), $row->result['id']), $row->result['id']), 'count' => null];
         }
         $answer = json_decode((string) $response->getContent(), true, flags: \JSON_THROW_ON_ERROR);
         self::assertIsArray($answer);
@@ -131,17 +131,17 @@ final class TextContractTest extends WebTestCase
     }
 
     /**
-     * The data rows of a CSV file by the names of the header.
+     * The data rows of a CSV file with the column of the id.
      *
      * @return list<array<string, string>>
      */
-    private static function csvRows(string $file): array
+    private static function csvRows(string $file, string $column): array
     {
         $handle = fopen('php://memory', 'w+');
         self::assertNotFalse($handle);
         fwrite($handle, $file);
         rewind($handle);
-        $file = CsvFile::fromStream($handle, [], ['id', 'produkt'], 10_000);
+        $file = CsvFile::fromStream($handle, [$column], [], 10_000);
 
         return array_values(iterator_to_array($file->rows()));
     }

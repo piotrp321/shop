@@ -40,6 +40,25 @@ final class CsvFormat
     }
 
     /**
+     * An amount in minor units (grosze) as a decimal with a comma and two decimals, without a thousands separator, as
+     * a Polish spreadsheet reads a number: 12999 is "129,99", -5 is "-0,05".
+     */
+    public static function amount(int $minorUnits): string
+    {
+        $absolute = abs($minorUnits);
+
+        return \sprintf('%s%d,%02d', $minorUnits < 0 ? '-' : '', intdiv($absolute, 100), $absolute % 100);
+    }
+
+    /**
+     * A moment in Polish time (Europe/Warsaw), to the second: "2026-12-02 00:15:00".
+     */
+    public static function polishTime(\DateTimeImmutable $moment): string
+    {
+        return $moment->setTimezone(new \DateTimeZone('Europe/Warsaw'))->format('Y-m-d H:i:s');
+    }
+
+    /**
      * The text as the export wrote it before its guard: an apostrophe before a formula start is taken off.
      */
     public static function unguard(string $cell): string

@@ -23,7 +23,7 @@ final class CsvDownload
 {
     public const int LIMIT = 10_000;
     public const string CONTENT_TYPE = 'text/csv; charset=utf-8';
-    /** The most objects asked of one page: the largest page of the panel's lists. */
+    /** The most objects asked of one page by default: the largest page of the panel's lists. */
     public const int PAGE = 100;
 
     /**
@@ -32,8 +32,10 @@ final class CsvDownload
      * @param \Closure(?string, int): CsvPage $page     reads the page after the cursor (null for the first) with at
      *                                                  most the given number of objects (1 or more)
      * @param int                             $limit    the most objects of the list the file holds
+     * @param positive-int                    $pageSize the most objects asked of one page: PAGE, or more for a list whose
+     *                                                  pages are cheap rows read by one query (the orders)
      */
-    public static function of(string $fileName, array $header, \Closure $page, int $limit = self::LIMIT): StreamedResponse
+    public static function of(string $fileName, array $header, \Closure $page, int $limit = self::LIMIT, int $pageSize = self::PAGE): StreamedResponse
     {
         $file = fopen('php://temp', 'w+');
         \assert(false !== $file);
@@ -43,7 +45,7 @@ final class CsvDownload
             $after = null;
             $objects = 0;
             do {
-                $current = $page($after, min(self::PAGE, $limit - $objects));
+                $current = $page($after, min($pageSize, $limit - $objects));
                 foreach ($current->rows as $row) {
                     CsvFormat::writeRow($file, $row);
                 }

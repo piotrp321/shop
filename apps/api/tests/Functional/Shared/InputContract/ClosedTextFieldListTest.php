@@ -26,7 +26,7 @@ final class ClosedTextFieldListTest extends KernelTestCase
         $documents = $this->documents();
 
         $described = ClosedTextFieldList::describedFields($documents);
-        self::assertCount(10, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
+        self::assertCount(11, array_filter($described, static fn (string $field): bool => str_contains($field, ', query q')));
         self::assertCount(63, array_filter($described, static fn (string $field): bool => !str_contains($field, ', query q')));
         self::assertContains('POST /api/v1/orders, email', $described, 'a format outside the closed list is a text');
         self::assertNotContains('POST /api/v1/admin/discount-codes, startsAt', $described, 'date-time is outside the guard');

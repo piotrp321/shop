@@ -47,6 +47,20 @@ final class CsvDownloadTest extends TestCase
         self::assertSame('249', $lines[250]);
     }
 
+    public function testAListWithLargerPagesIsReadInPagesOfItsSize(): void
+    {
+        $asked = [];
+        $response = CsvDownload::of('x.csv', ['n'], static function (?string $after, int $max) use (&$asked): CsvPage {
+            $asked[] = $max;
+            $from = (int) ($after ?? 0);
+
+            return new CsvPage(array_map(static fn (int $n): array => [$n], range($from, $from + $max - 1)), $max, (string) ($from + $max));
+        }, 2_500, pageSize: 1_000);
+
+        self::assertCount(2_501, explode("\r\n", rtrim(self::body($response), "\r\n")));
+        self::assertSame([1_000, 1_000, 500], $asked);
+    }
+
     public function testAFailureOfALaterPageIsAnErrorOfTheRequestNotACutFile(): void
     {
         $this->expectExceptionObject(new \RuntimeException('page 2'));
