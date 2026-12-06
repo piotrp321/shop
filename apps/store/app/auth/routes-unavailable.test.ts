@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getAuthDeps } from "@/auth/deps";
+import { GET as account } from "./account/route";
 import { GET as callback } from "./callback/route";
 import { GET as login } from "./login/route";
 import { POST as logout } from "./logout/route";
@@ -18,6 +19,7 @@ const request = (path: string, method = "GET") => new NextRequest(`http://0.0.0.
 
 describe("/auth/* without their dependencies", () => {
   it.each([
+    ["GET /auth/account", () => account(request("/auth/account"))],
     ["GET /auth/login", () => login(request("/auth/login"))],
     ["GET /auth/callback", () => callback(request("/auth/callback?code=a&state=b"))],
     ["GET /auth/session", () => session(request("/auth/session"))],

@@ -131,6 +131,12 @@ export function OrdersPage() {
           Pokaż więcej
         </Button>
       ) : null}
+      {state.signedOut ? null : (
+        // A full load: /auth/account sends the browser on to the account console of Keycloak.
+        <Button asChild variant="link" className="self-start px-0 underline">
+          <a href="/auth/account">Dane konta i usunięcie konta</a>
+        </Button>
+      )}
     </ScreenMain>
   );
 }

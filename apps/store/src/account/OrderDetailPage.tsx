@@ -103,7 +103,11 @@ export function OrderDetailPage({ orderId }: { orderId: string }) {
   );
 }
 
-function OrderContent({ order }: { order: CustomerOrder }) {
+/**
+ * What the account page and the status page of a guest show of an order. An address the retention emptied (only the
+ * country stays, docs/features/privacy/spec.md) is told as removed.
+ */
+export function OrderContent({ order }: { order: CustomerOrder }) {
   return (
     <>
       <div className="flex flex-col gap-1">
@@ -166,12 +170,16 @@ function OrderContent({ order }: { order: CustomerOrder }) {
 
       <div role="group" aria-label="Adres dostawy" className="flex flex-col gap-1">
         <h2 className="text-lg font-semibold">Adres dostawy</h2>
-        <address className="not-italic">
-          <div>{order.shippingAddress.street}</div>
-          <div>
-            {order.shippingAddress.postalCode} {order.shippingAddress.city}
-          </div>
-        </address>
+        {order.shippingAddress.street === "" && order.shippingAddress.city === "" ? (
+          <p className="text-muted-foreground">Dane usunięte po okresie przechowywania.</p>
+        ) : (
+          <address className="not-italic">
+            <div>{order.shippingAddress.street}</div>
+            <div>
+              {order.shippingAddress.postalCode} {order.shippingAddress.city}
+            </div>
+          </address>
+        )}
       </div>
 
       {order.shipment === null ? null : (

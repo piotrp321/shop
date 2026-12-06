@@ -33,7 +33,7 @@ async function renderPage() {
 }
 
 const click = (name: string | RegExp) => act(async () => void fireEvent.click(screen.getByRole("button", { name })));
-const numbers = () => screen.getAllByRole("link").map((link) => link.textContent);
+const numbers = () => within(screen.getByRole("list")).getAllByRole("link").map((link) => link.textContent);
 
 describe("the order history", () => {
   it("shows what is loading and then every order with its number, date, status, amount and units", async () => {
@@ -51,6 +51,13 @@ describe("the order history", () => {
     expect(within(row).getByText("4 szt.")).toBeTruthy();
     expect(loadCustomerOrders).toHaveBeenCalledWith();
     expect(screen.queryByRole("button", { name: "Pokaż więcej" })).toBeNull();
+  });
+
+  it("links the account console of Keycloak, where the customer changes the data of the account and deletes it", async () => {
+    vi.mocked(loadCustomerOrders).mockResolvedValue(ok(page([])));
+    await renderPage();
+
+    expect(screen.getByRole("link", { name: "Dane konta i usunięcie konta" }).getAttribute("href")).toBe("/auth/account");
   });
 
   it("says there are no orders yet", async () => {
