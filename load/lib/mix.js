@@ -86,7 +86,8 @@ export function searchFiltered(random) {
   return random() < (TRAFFIC === 'uniform' ? 0.5 : 0.2);
 }
 
-const STORE_SORTS = ['trafnosc', 'nazwa', 'cena-rosnaco', 'cena-malejaco'];
+// Every sort the store offers (apps/store/src/catalog/listing-query.ts, SORTS); the first one is the default of the search.
+const STORE_SORTS = ['trafnosc', 'nazwa', 'cena-rosnaco', 'cena-malejaco', 'najnowsze'];
 
 // The query of the search page of the store (/szukaj?<query>): the phrase and, when filtered, the filters.
 export function searchQuery(data, filtered, random) {

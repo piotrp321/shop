@@ -319,7 +319,8 @@ function params(flow, kind, extra) {
   return { ...base, tags: { ...base.tags, ...tagsOf(flow, kind) } };
 }
 
-const SORTS = ['relevance', 'name', 'price_asc', 'price_desc'];
+// Every sort of the listing of the API (its OpenAPI enum).
+const SORTS = ['relevance', 'name', 'price_asc', 'price_desc', 'newest'];
 
 // A listing of the API from the mix: a category of any level of the tree, a page size of 24 or 48, and at random a phrase
 // of the mix (lib/mix.js), an option, a price window, only the available ones, a sort and a page, deep ones included.

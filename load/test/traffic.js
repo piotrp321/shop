@@ -144,6 +144,30 @@ export default function () {
     },
   });
 
+  // The worst case of a generator: the products of a chunk are one category (c<chunk>) made one after another (p<n>, the order of
+  // generation). The rank of popularity (the place in the pool) must depend on neither, or the popular products would be a
+  // hotspot of one category or of the first products made.
+  const chunkOf = (slug) => slug.split('-')[0];
+  const indexOf = (slug) => Number(slug.split('-p')[1]);
+  const head = pool.slugs.slice(0, 962);
+  const headChunks = shares((i) => chunkOf(head[i]), head.length);
+  const catalogShare = (chunk) => (chunk === 'c19' ? 120 : 500) / 9620;
+  const fullChunks = head.filter((slug) => chunkOf(slug) !== 'c19');
+  const meanIndex = fullChunks.reduce((sum, slug) => sum + indexOf(slug), 0) / fullChunks.length;
+  verify({
+    'the top tenth of the ranks comes from every category in proportion to its size': () =>
+      headChunks.size === 20 && [...headChunks.entries()].every(([chunk, share]) => share > catalogShare(chunk) / 2 && share < catalogShare(chunk) * 2),
+    'the top tenth of the ranks does not favour the first products made': () => Math.abs(meanIndex - 249.5) < 25,
+  });
+  if (TRAFFIC === 'realistic' && !__ENV.POOL_FILE) {
+    // The visits of the products by category: the head of Zipf adds the share of a few products to their categories, nothing more.
+    const visits = shares((i) => chunkOf(productSlug(data, iteration(i))), N);
+    verify({
+      'no category gets more than three times its share of the product visits': () =>
+        visits.size === 20 && [...visits.entries()].every(([chunk, share]) => share > catalogShare(chunk) / 3 && share < catalogShare(chunk) * 3),
+    });
+  }
+
   // The products of N iterations of the scenario browse, by the place of the slug in the pool.
   const size = poolSize(data);
   const place = new Map(Array.from({ length: size }, (_, i) => [slugAt(data, i), i]));
@@ -209,6 +233,8 @@ export default function () {
           return count >= 1 && count <= 3;
         }),
       'a filtered search is sorted otherwise than by relevance about once in four': () => sorted > 0.15 && sorted < 0.35 && !queries.some((query) => query.includes('sort=trafnosc')),
+      'every sort the store offers besides the default is asked for': () =>
+        ['nazwa', 'cena-rosnaco', 'cena-malejaco', 'najnowsze'].every((sort) => queries.some((query) => query.includes(`&sort=${sort}`))),
     });
   }
 }
