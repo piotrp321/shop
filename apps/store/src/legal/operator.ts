@@ -4,7 +4,7 @@
  */
 export const OPERATOR = "Piotr Pluta";
 
-export const CONTACT_EMAIL = "kontakt@worf.pl";
+export const CONTACT_EMAIL = "piotrp321@gmail.com";
 
 /** The public repository of the project, where the code of the service can be read. */
 export const REPOSITORY_URL = "https://github.com/piotrp321/shop";
