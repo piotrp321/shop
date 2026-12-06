@@ -191,7 +191,7 @@ onBeforeUnmount(() => idle?.stop());
           <h1
             ref="noRoleHeading"
             tabindex="-1"
-            class="text-base font-bold text-heading focus:outline-none"
+            class="rounded-lg bg-page-title px-3 py-2 text-base font-bold text-heading focus:outline-none"
           >
             Brak dostępu do panelu
           </h1>

@@ -57,6 +57,7 @@ const PAIRS: Pair[] = [
   pair("muted-foreground", "table-head", TEXT),
   // The grey bar of the page title: the H1, the breadcrumbs and their links.
   pair("heading", "page-title", TEXT),
+  pair("foreground", "page-title", TEXT),
   pair("muted-foreground", "page-title", TEXT),
   pair("interface", "page-title", TEXT),
   // Navy: links, the selected page, the buttons.

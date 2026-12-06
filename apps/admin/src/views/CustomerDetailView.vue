@@ -265,7 +265,7 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
       >
         <section
           :aria-labelledby="ordersHeading"
-          class="flex flex-col rounded-lg border border-separator bg-card text-card-foreground shadow-sm"
+          class="flex flex-col rounded-lg bg-card text-card-foreground"
         >
           <h2
             :id="ordersHeading"

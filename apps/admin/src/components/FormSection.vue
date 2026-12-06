@@ -17,7 +17,7 @@ defineExpose({ heading, focusHeading: () => heading.value?.focus() });
 <template>
   <section
     :aria-labelledby="headingId"
-    class="flex flex-col gap-4 rounded-lg border border-separator bg-card p-5 text-card-foreground shadow-sm"
+    class="flex flex-col gap-4 rounded-lg bg-card p-5 text-card-foreground"
   >
     <h2
       :id="headingId"
