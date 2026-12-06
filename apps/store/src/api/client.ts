@@ -259,9 +259,9 @@ export type CustomerOrderStatus = components["schemas"]["CustomerOrderStatus"];
 /** Why a call to the store's order history endpoints did not give data: `unauthorized` is a session that is over. */
 export type AccountResult<T> = { status: "ok"; data: T } | { status: "unauthorized" | "not_found" | "failed" };
 
-async function callAccount<T>(path: string, headers: Record<string, string> = {}): Promise<AccountResult<T>> {
+async function callAccount<T>(path: string, headers?: Record<string, string>): Promise<AccountResult<T>> {
   try {
-    const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", headers });
+    const response = await fetch(path, { method: "GET", credentials: "same-origin", cache: "no-store", ...(headers ? { headers } : {}) });
     switch (response.status) {
       case 200:
         return { status: "ok", data: (await response.json()) as T };
