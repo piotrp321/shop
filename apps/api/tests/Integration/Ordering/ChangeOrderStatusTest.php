@@ -10,6 +10,9 @@ use App\Ordering\Application\Command\CompleteRefund;
 use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
+use App\Ordering\Application\Command\RestockReturn;
+use App\Ordering\Application\Command\RestockReturnLine;
+use App\Ordering\Application\Port\ReturnedVariantMissing;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderModifiedConcurrently;
@@ -17,10 +20,12 @@ use App\Ordering\Domain\OrderReturned;
 use App\Ordering\Domain\OrderShipped;
 use App\Ordering\Domain\OrderTransitionNotAllowed;
 use App\Ordering\Domain\RefundNotPending;
+use App\Ordering\Domain\ReturnNotRestockable;
 use App\Ordering\Domain\StaffTransition;
 use App\Pricing\Infrastructure\Persistence\Doctrine\DoctrineDiscountCodeRepository;
 use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Integration\Cart\CartFixture;
+use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -30,7 +35,7 @@ use Symfony\Component\Uid\Uuid;
 use Zenstruck\Foundry\Test\Factories;
 
 /**
- * ChangeOrderStatus and CompleteRefund on shop_test with the Doctrine transports (the `test_messaging` kernel; rolled
+ * ChangeOrderStatus, CompleteRefund and RestockReturn on shop_test with the Doctrine transports (the `test_messaging` kernel; rolled
  * back after each test): a shipment commits the reservation of the order (Inventory, nested), a cancellation releases
  * it, each with its history entry and its event in the outbox in one transaction; a stale version changes nothing.
  */
@@ -166,32 +171,106 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         self::assertSame(2, $this->events(OrderCancelled::class, $orderId));
     }
 
-    /**
-     * @return array{string, string} the variant (5 units, 2 reserved by the order) and the id of the order, placed and
-     *                               paid (version 2), with the discount code if one is given (10 %)
-     */
-    private function paidOrder(?string $discountCode = null): array
+    public function testRestockReturnReceivesTheFitPiecesOnTheStockOfTheStaffMemberWithTheOrderInTheMovement(): void
     {
-        [$shoes, $orderId, $total] = $this->placedOrder($discountCode);
-        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), $total, 'PLN', new \DateTimeImmutable()));
-        self::assertSame([5, 2], OrderingFixture::stock($this->db, $shoes));
+        [$shoes, $orderId] = $this->returnedOrder();
+        $outbox = $this->rows('outbox');
 
-        return [$shoes, $orderId];
+        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], 'Jedna para zniszczona');
+
+        self::assertSame(5, $view->version);
+        self::assertSame('returned', $view->status);
+        self::assertSame([4, 0], OrderingFixture::stock($this->db, $shoes), 'one of the two shipped pieces is back');
+        self::assertSame(
+            ['receipt', 1, 'Zwrot zamówienia '.$view->number, 'return:'.$orderId.':'.$shoes, 'staff', 'kc-staff-1', 'anna'],
+            $this->db->fetchNumeric("SELECT type, physical_delta, note, reference, source, actor_id, actor_name FROM inventory_stock_movement WHERE variant_id = ? AND source = 'staff'", [$shoes]),
+        );
+        self::assertSame(['Jedna para zniszczona', 'kc-staff-1', 'anna'], $this->db->fetchNumeric('SELECT restock_note, restocked_by_staff_id, restocked_by_username FROM ordering_order WHERE id = ?', [$orderId]));
+        self::assertSame(4, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM ordering_order_status_change WHERE order_id = ?', [$orderId]), 'no history entry of a status');
+        self::assertSame($outbox, $this->rows('outbox'), 'no event');
+    }
+
+    public function testRestockOfNothingReceivesNoStockAndASecondRestockOrAStaleVersionChangesNothing(): void
+    {
+        [$shoes, $orderId] = $this->returnedOrder();
+        $movements = OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id = ?', [$shoes]);
+
+        $this->expectFailure(OrderModifiedConcurrently::class, fn () => $this->restock($orderId, 3, [new RestockReturnLine($shoes, 2)], null));
+        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 0)], null);
+        $after = $this->state($orderId, $shoes);
+        $this->expectFailure(ReturnNotRestockable::class, fn () => $this->restock($orderId, 5, [new RestockReturnLine($shoes, 2)], null));
+
+        self::assertSame(5, $view->version);
+        self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes));
+        self::assertSame($movements, OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id = ?', [$shoes]));
+        self::assertSame($after, $this->state($orderId, $shoes));
+    }
+
+    public function testRestockOfAVariantDeletedFromTheCatalogueIsRefusedBeforeAnyReceipt(): void
+    {
+        [$shoes, $orderId, $product] = $this->returnedOrder();
+        CatalogFixture::delete($this->db, [$product]);
+        $before = $this->state($orderId, $shoes);
+
+        $this->expectFailure(ReturnedVariantMissing::class, fn () => $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], null));
+        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 0)], null);
+
+        self::assertSame($before['stock'], OrderingFixture::stock($this->db, $shoes));
+        self::assertSame(5, $view->version, 'a restock of 0 pieces of it closes the return');
     }
 
     /**
-     * @return array{string, string, int} the variant (5 units, 2 reserved by the order), the id of the new order
-     *                                    (version 1) and its gross total, with the discount code if one is given (10 %)
+     * @return array{string, string, string} the variant (5 units, 2 shipped by the order, so 3 on the stock), the id of
+     *                                       the order, shipped and returned (version 4), and the id of the product
+     */
+    private function returnedOrder(): array
+    {
+        [$shoes, $orderId, $product] = $this->paidOrder();
+        $this->change($orderId, StaffTransition::Ship, 2, null);
+        $this->change($orderId, StaffTransition::Return, 3, 'Paczka wróciła');
+        self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes));
+
+        return [$shoes, $orderId, $product];
+    }
+
+    /**
+     * @param list<RestockReturnLine> $lines
+     */
+    private function restock(string $orderId, int $version, array $lines, ?string $note): BackofficeOrderView
+    {
+        $view = $this->dispatch(new RestockReturn($orderId, $version, $lines, $note, 'kc-staff-1', 'anna'));
+        self::assertInstanceOf(BackofficeOrderView::class, $view);
+
+        return $view;
+    }
+
+    /**
+     * @return array{string, string, string} the variant (5 units, 2 reserved by the order), the id of the order, placed and
+     *                                       paid (version 2), and the id of the product, with the discount code if one is given (10 %)
+     */
+    private function paidOrder(?string $discountCode = null): array
+    {
+        [$shoes, $orderId, $total, $product] = $this->placedOrder($discountCode);
+        $this->dispatch(new MarkOrderPaid($orderId, Uuid::v7()->toRfc4122(), $total, 'PLN', new \DateTimeImmutable()));
+        self::assertSame([5, 2], OrderingFixture::stock($this->db, $shoes));
+
+        return [$shoes, $orderId, $product];
+    }
+
+    /**
+     * @return array{string, string, int, string} the variant (5 units, 2 reserved by the order), the id of the new
+     *                                            order (version 1), its gross total and the id of the product, with
+     *                                            the discount code if one is given (10 %)
      */
     private function placedOrder(?string $discountCode = null): array
     {
-        [$shoes] = OrderingFixture::variant($this->db, 10_000, 5);
+        [$shoes, $product] = OrderingFixture::variant($this->db, 10_000, 5);
         $cart = CartFixture::cart($this->db, expiresAt: '+3 days', lines: [[$shoes, 2]]);
         $total = null === $discountCode ? 2 * 12_300 : 2 * 12_300 - 2_460;
         $placed = $this->dispatch(new PlaceOrder(CartReference::guest($cart), 'jan@example.com', 'Jan Kowalski', '600100200', 'Długa 1', '00-950', 'Warszawa', OrderingFixture::freeDeliveryMethod($this->db), $total, OrderingFixture::expectedOfCart($this->db, $cart), 'key-'.$cart, $discountCode));
         self::assertInstanceOf(PlacedOrder::class, $placed);
 
-        return [$shoes, $placed->order->orderId, $total];
+        return [$shoes, $placed->order->orderId, $total, $product];
     }
 
     private function change(string $orderId, StaffTransition $transition, int $version, ?string $note): BackofficeOrderView

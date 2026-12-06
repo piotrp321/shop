@@ -128,6 +128,7 @@ final class OrderExamples
             history: $order->history(),
             version: $version ?? $order->version(),
             trackingNumber: $order->trackingNumber(),
+            restock: $order->restock(),
         );
     }
 }

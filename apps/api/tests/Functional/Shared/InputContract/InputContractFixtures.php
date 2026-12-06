@@ -86,6 +86,7 @@ final readonly class InputContractFixtures
             'paidOrder' => ['orderId' => $this->paidOrder()],
             'cancelledOrder' => ['orderId' => $this->cancelledOrder()],
             'shippedOrder' => ['orderId' => $this->shippedOrder()],
+            'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
             'searchedCustomer' => $this->searchedCustomer(),
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -318,6 +319,18 @@ final readonly class InputContractFixtures
     {
         $orderId = $this->paidOrder();
         $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'anna'));
+        $this->entityManager->clear();
+
+        return $orderId;
+    }
+
+    /**
+     * A shipped order returned by a staff member (version 4), its goods waiting to be restocked.
+     */
+    private function returnedOrder(): string
+    {
+        $orderId = $this->shippedOrder();
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Return, 3, 'Paczka wróciła', 'kc-staff-1', 'anna'));
         $this->entityManager->clear();
 
         return $orderId;

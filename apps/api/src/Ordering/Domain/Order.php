@@ -68,6 +68,7 @@ final class Order
         private array $history,
         private readonly int $version,
         private ?TrackingNumber $trackingNumber,
+        private ?ReturnRestock $restock,
     ) {
     }
 
@@ -104,7 +105,7 @@ final class Order
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -117,6 +118,7 @@ final class Order
      * @param ?OrderDelivery          $delivery       null for an order placed before the delivery (P17)
      * @param list<OrderStatusChange> $history        oldest first
      * @param ?TrackingNumber         $trackingNumber the number of the shipment, if staff wrote one
+     * @param ?ReturnRestock          $restock        the goods of the return put back on the stock, if they were
      */
     public static function reconstitute(
         OrderId $id,
@@ -144,8 +146,9 @@ final class Order
         array $history,
         int $version,
         ?TrackingNumber $trackingNumber = null,
+        ?ReturnRestock $restock = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock);
     }
 
     /**
@@ -361,6 +364,49 @@ final class Order
     }
 
     /**
+     * A staff member put the goods of the returned order back on the stock: how many pieces of each line are fit for
+     * sale (a line left out takes none; none at all closes the return too). Once per order; the status, the history
+     * and the lines stay, and no event is recorded (the stock itself is received by the caller).
+     *
+     * @param list<ReturnedQuantity> $quantities
+     *
+     * @throws ReturnNotRestockable the order is not returned, or its goods were put back already
+     * @throws InvalidOrderInput    a variant of no line or twice, a quantity below 0 or over the line, a note breaking
+     *                              the rules of StaffNote
+     */
+    public function restockReturn(StaffActor $staff, array $quantities, ?string $note, \DateTimeImmutable $now): void
+    {
+        if (OrderStatus::Returned !== $this->status || null !== $this->restock) {
+            throw new ReturnNotRestockable();
+        }
+        $note = StaffNote::optional($note);
+        $ordered = [];
+        foreach ($this->lines as $line) {
+            $ordered[$line->variantId()->toString()] = $line->quantity();
+        }
+        $given = [];
+        foreach ($quantities as $quantity) {
+            $variantId = $quantity->variantId->toString();
+            if (!\array_key_exists($variantId, $ordered) || \array_key_exists($variantId, $given)) {
+                throw InvalidOrderInput::restockVariant();
+            }
+            if ($quantity->quantity < 0 || $quantity->quantity > $ordered[$variantId]) {
+                throw InvalidOrderInput::restockQuantity();
+            }
+            $given[$variantId] = $quantity->quantity;
+        }
+        $taken = [];
+        foreach (array_keys($ordered) as $variantId) {
+            $pieces = $given[$variantId] ?? 0;
+            if ($pieces > 0) {
+                $taken[$variantId] = $pieces;
+            }
+        }
+
+        $this->restock = ReturnRestock::of($now, $staff, $note, $taken);
+    }
+
+    /**
      * From when an unpaid order is cancelled: the deadline and the window for the webhooks after it.
      */
     public function expiryDueAt(): \DateTimeImmutable
@@ -508,6 +554,11 @@ final class Order
     public function history(): array
     {
         return $this->history;
+    }
+
+    public function restock(): ?ReturnRestock
+    {
+        return $this->restock;
     }
 
     public function version(): int

@@ -345,7 +345,7 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
     (`cancellation_reason IS NOT DISTINCT FROM 'staff'` i `paid_at IS NOT NULL`));
   - przyjęcie zwrotu na stan: `restocked_at`, `restocked_by_staff_id`, `restocked_by_username`, `restock_lines`
     razem null albo razem ustawione, tylko przy `status = 'returned'`; `restock_note` tylko przy przyjęciu.
-    `restock_lines jsonb` to obiekt `{variantId: liczba > 0}` w wierszu zamówienia, nie kolumna linii: linie zostają
+    `restock_lines jsonb` to lista `[{variantId, quantity > 0}]` (pusta, gdy nic nie nadaje się do sprzedaży) w wierszu zamówienia, nie kolumna linii: linie zostają
     niezmienne (blokada odświeża pod blokadą tylko wiersz zamówienia, `DoctrineOrderRepository::lock()`), a przyjęcie
     zapisuje się jednym wersjonowanym `UPDATE`. Zakres liczb względem linii pilnuje agregat; `refund_completed_at`, `refund_completed_by_staff_id`,
     `refund_completed_by_username` razem null albo razem ustawione, tylko przy `refund_amount`; `refund_note` tylko
@@ -383,7 +383,7 @@ sklepu się nie zmienia.
   dla przejścia z treści (`CHANGE_ORDER_STATUS`), 404 zamówienia, 409. Wykonanie zwrotu: 403 `COMPLETE_REFUND`
   przed treścią, potem 404, 409. Przyjęcie zwrotu na stan: 403 `RESTOCK_RETURN` przed treścią, potem 404, 409, 422
   agregatu. Treść przyjęcia: wszystkie klucze wymagane (`RequiredKeysBody`), `lines` lista do 50 elementów
-  `{variantId: uuid, quantity: int 0–100 000}` (zły typ, brak klucza, za długa lista: 422 przy polu).
+  `{variantId: uuid, quantity: int 0–99}` (zły typ, brak klucza, za długa lista: 422 przy polu).
 - `BackofficeOrder` ma przy każdej pozycji `restockedQuantity` (`null` przed przyjęciem), pole `restock:
   {restockedAt, staffUsername, note} | null` i `canRestockReturn` (`returned` bez przyjęcia i `isGranted(RESTOCK_RETURN)`).
 - Deptrac: `Ordering_UI → Backoffice_Application` (`AuthenticatedStaffMember`) i

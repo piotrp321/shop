@@ -3048,7 +3048,7 @@
                     "Ordering"
                 ],
                 "summary": "Change the status of an order",
-                "description": "Ships (the reserved units leave the stock), delivers, cancels (a paid order only; the reservation is released and a refund of the gross total is due in 14 days) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
+                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
                 "operationId": "changeOrderStatus",
                 "parameters": [
                     {
@@ -3406,6 +3406,136 @@
                     },
                     "422": {
                         "description": "The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/orders/{orderId}/return-restock": {
+            "post": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Put the goods of a returned order back on the stock",
+                "description": "Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note \"Zwrot zam\u00f3wienia <number>\" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.",
+                "operationId": "restockOrderReturn",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Order id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/RestockReturnRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The order as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrder"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such order, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The order changed since the given version, or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -5066,7 +5196,9 @@
                     "refund",
                     "allowedTransitions",
                     "canCompleteRefund",
-                    "canChangeTrackingNumber"
+                    "canChangeTrackingNumber",
+                    "restock",
+                    "canRestockReturn"
                 ],
                 "properties": {
                     "orderId": {
@@ -5087,7 +5219,7 @@
                         "$ref": "#/components/schemas/BackofficeOrderStatus"
                     },
                     "version": {
-                        "description": "The version to send with the next change of the status or the completion of the refund.",
+                        "description": "The version to send with the next change of the status or the completion of the refund, the tracking number or the restock of the return.",
                         "type": "integer",
                         "example": 2,
                         "minimum": 1
@@ -5228,6 +5360,19 @@
                     "canChangeTrackingNumber": {
                         "description": "The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number.",
                         "type": "boolean"
+                    },
+                    "restock": {
+                        "description": "The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderRestock"
+                            }
+                        ]
+                    },
+                    "canRestockReturn": {
+                        "description": "The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.",
+                        "type": "boolean"
                     }
                 },
                 "type": "object"
@@ -5271,7 +5416,8 @@
                     "grossBeforeDiscount",
                     "discountGross",
                     "lineGross",
-                    "promotion"
+                    "promotion",
+                    "restockedQuantity"
                 ],
                 "properties": {
                     "variantId": {
@@ -5320,6 +5466,12 @@
                                 "$ref": "#/components/schemas/BackofficeOrderLinePromotion"
                             }
                         ]
+                    },
+                    "restockedQuantity": {
+                        "description": "The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
                     }
                 },
                 "type": "object"
@@ -5571,8 +5723,37 @@
                 },
                 "type": "object"
             },
+            "BackofficeOrderRestock": {
+                "description": "The goods of a returned order fit for sale, received on the stock by a staff member, once per order.",
+                "required": [
+                    "restockedAt",
+                    "staffId",
+                    "staffUsername",
+                    "note"
+                ],
+                "properties": {
+                    "restockedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "example": "2026-11-20T09:15:00+00:00"
+                    },
+                    "staffId": {
+                        "type": "string"
+                    },
+                    "staffUsername": {
+                        "type": "string",
+                        "example": "marek"
+                    },
+                    "note": {
+                        "type": "string",
+                        "example": "Jedna para zniszczona",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderConflictProblem": {
-                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
+                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -5586,6 +5767,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed",
                             "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending",
                             "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable",
+                            "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable",
                             "about:blank"
                         ]
                     },
@@ -6832,6 +7014,56 @@
                         "example": "Przelew wys\u0142any",
                         "nullable": true,
                         "maxLength": 500
+                    }
+                },
+                "type": "object"
+            },
+            "RestockReturnRequest": {
+                "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
+                "required": [
+                    "version",
+                    "note",
+                    "lines"
+                ],
+                "properties": {
+                    "version": {
+                        "description": "The `version` of the order the restock is based on.",
+                        "type": "integer",
+                        "example": 4,
+                        "minimum": 0,
+                        "exclusiveMinimum": true
+                    },
+                    "note": {
+                        "description": "One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
+                        "type": "string",
+                        "example": "Jedna para zniszczona",
+                        "nullable": true,
+                        "maxLength": 500
+                    },
+                    "lines": {
+                        "description": "The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the order (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Pieces fit for sale, at most the quantity of the line.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "maxItems": 50
                     }
                 },
                 "type": "object"

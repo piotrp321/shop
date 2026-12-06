@@ -32,6 +32,8 @@ use App\Ordering\Domain\PriceCopy;
 use App\Ordering\Domain\ProductId;
 use App\Ordering\Domain\PromotionCopy;
 use App\Ordering\Domain\RequestFingerprint;
+use App\Ordering\Domain\ReturnedQuantity;
+use App\Ordering\Domain\ReturnRestock;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StatusActor;
@@ -398,6 +400,38 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         );
     }
 
+    public function testTheReturnRestockIsStoredInTheRowOfTheOrderAndReadBack(): void
+    {
+        $order = $this->returnedOrder();
+        $lines = $order->lines();
+        $at = $order->placedAt()->modify('+1 day');
+        $anna = StaffActor::of('kc-staff-1', 'anna');
+
+        $this->change($order->id(), static fn (Order $o) => $o->restockReturn($anna, [new ReturnedQuantity($lines[2]->variantId(), 1), new ReturnedQuantity($lines[0]->variantId(), 2)], 'Mapa zniszczona', $at));
+        $this->entityManager->clear();
+
+        $restock = $this->orders->get($order->id())->restock();
+        self::assertEquals(ReturnRestock::of($at, $anna, 'Mapa zniszczona', [$lines[0]->variantId()->toString() => 2, $lines[2]->variantId()->toString() => 1]), $restock);
+        $stored = $this->connection->fetchNumeric('SELECT restock_lines, restocked_by_staff_id, restocked_by_username FROM ordering_order WHERE id = ?', [$order->id()->toString()]);
+        self::assertIsArray($stored);
+        self::assertIsString($stored[0]);
+        self::assertSame(
+            [[['quantity' => 2, 'variantId' => $lines[0]->variantId()->toString()], ['quantity' => 1, 'variantId' => $lines[2]->variantId()->toString()]], 'kc-staff-1', 'anna'],
+            [json_decode($stored[0], true), $stored[1], $stored[2]],
+        );
+    }
+
+    public function testARestockOfNothingIsStoredAsAnEmptyListAndReadBack(): void
+    {
+        $order = $this->returnedOrder();
+
+        $this->change($order->id(), static fn (Order $o) => $o->restockReturn(StaffActor::of('kc-staff-1', 'anna'), [], null, $o->placedAt()->modify('+1 day')));
+        $this->entityManager->clear();
+
+        self::assertSame([], $this->orders->get($order->id())->restock()?->quantities());
+        self::assertSame(['[]', null], $this->connection->fetchNumeric('SELECT restock_lines, restock_note FROM ordering_order WHERE id = ?', [$order->id()->toString()]));
+    }
+
     public function testLockReadsTheOrderAsCommittedAlsoWhenItsRecordIsInTheIdentityMap(): void
     {
         $order = $this->order('key-1');
@@ -540,6 +574,12 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'a line without a discount value' => ['UPDATE ordering_order_line SET discount_gross = NULL WHERE order_id = :id', '23502'];
         yield 'a promotion without its name' => ['UPDATE ordering_order_line SET promotion_id = gen_random_uuid(), promotion_percent_off = 20, regular_unit_gross = 100 WHERE order_id = :id', '23514'];
         yield 'a promotion name without the promotion' => ["UPDATE ordering_order_line SET promotion_name = 'Jesień' WHERE order_id = :id", '23514'];
+        yield 'paid with a refund' => ["UPDATE ordering_order SET status = 'paid', paid_at = now(), payment_id = gen_random_uuid(), refund_amount = 1230, refund_due_at = now() WHERE id = :id", '23514'];
+        yield 'a restock of an order that is not returned' => ["UPDATE ordering_order SET restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_lines = '[]' WHERE id = :id", '23514'];
+        yield 'a restock without its staff member' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restock_lines = '[]' WHERE id = :id", '23514'];
+        yield 'a restock without its lines' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna' WHERE id = :id", '23514'];
+        yield 'restock lines that are not a list' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_lines = '{}' WHERE id = :id", '23514'];
+        yield 'a restock note without a restock' => ["UPDATE ordering_order SET restock_note = 'x' WHERE id = :id", '23514'];
     }
 
     /**
@@ -551,6 +591,7 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         yield 'returned from shipped with a completed refund' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), refund_completed_at = now(), refund_completed_by_staff_id = 'kc', refund_completed_by_username = 'anna', refund_note = 'Przelew' WHERE id = :id"];
         yield 'cancelled by staff before the payment, without a refund' => ["UPDATE ordering_order SET status = 'cancelled', cancelled_at = now(), cancellation_reason = 'staff' WHERE id = :id"];
         yield 'delivered' => ["UPDATE ordering_order SET status = 'delivered', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), delivered_at = now() WHERE id = :id"];
+        yield 'returned with its goods restocked' => ["UPDATE ordering_order SET status = 'returned', paid_at = now(), payment_id = gen_random_uuid(), shipped_at = now(), returned_at = now(), refund_amount = 1230, refund_due_at = now(), restocked_at = now(), restocked_by_staff_id = 'kc', restocked_by_username = 'anna', restock_note = 'Ok', restock_lines = '[{\"variantId\": \"0192f0c4-7c1a-7c4e-9a6e-000000000001\", \"quantity\": 1}]' WHERE id = :id"];
         yield 'a copy of a discount code' => ["UPDATE ordering_order SET discount_code = 'MINUS50', discount_kind = 'amount', discount_value = 5000, discount_gross = 5000 WHERE id = :id"];
     }
 
@@ -576,6 +617,21 @@ final class DoctrineOrderRepositoryTest extends KernelTestCase
         } catch (DriverException $refused) {
             self::assertSame($sqlState, $refused->getSQLState(), $refused->getMessage());
         }
+    }
+
+    /**
+     * A stored order brought to returned through the domain (paid, shipped, returned).
+     */
+    private function returnedOrder(): Order
+    {
+        $order = $this->order('key-1');
+        $this->orders->add($order);
+        $anna = StaffActor::of('kc-staff-1', 'anna');
+        $this->change($order->id(), static fn (Order $o) => $o->markPaid(PaymentId::fromString(Uuid::v7()->toRfc4122()), 77_800, 'PLN', $o->placedAt(), $o->placedAt()));
+        $this->change($order->id(), static fn (Order $o) => $o->ship($anna, null, null, $o->placedAt()->modify('+1 hour')));
+        $this->change($order->id(), static fn (Order $o) => $o->registerReturn($anna, 'Paczka wróciła', $o->placedAt()->modify('+2 hours')));
+
+        return $order;
     }
 
     /**

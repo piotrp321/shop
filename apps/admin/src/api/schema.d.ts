@@ -499,7 +499,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a paid order only; the reservation is released and a refund of the gross total is due in 14 days) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -542,6 +542,26 @@ export interface paths {
          * @description Marks the refund to do of an order (cancelled by staff or returned) as made, with the staff member of the token, the moment and an optional note; the money itself is transferred by hand, outside the system. The status of the order stays and no history entry is added. Administrators and support only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a completion that succeeded is a 409 too.
          */
         post: operations["completeOrderRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/return-restock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put the goods of a returned order back on the stock
+         * @description Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot zamówienia <number>" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
+         */
+        post: operations["restockOrderReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -848,7 +868,7 @@ export interface components {
             number: string;
             status: components["schemas"]["BackofficeOrderStatus"];
             /**
-             * @description The version to send with the next change of the status or the completion of the refund.
+             * @description The version to send with the next change of the status or the completion of the refund, the tracking number or the restock of the return.
              * @example 2
              */
             version: number;
@@ -917,6 +937,10 @@ export interface components {
             canCompleteRefund: boolean;
             /** @description The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number. */
             canChangeTrackingNumber: boolean;
+            /** @description The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then. */
+            restock: components["schemas"]["BackofficeOrderRestock"] | null;
+            /** @description The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them. */
+            canRestockReturn: boolean;
         };
         BackofficeOrderAddress: {
             /** @example ul. Długa 5/3 */
@@ -962,6 +986,8 @@ export interface components {
             lineGross: number;
             /** @description The promotion that gave the unit price when the order was placed; null without one. */
             promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
+            /** @description The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock. */
+            restockedQuantity: number | null;
         };
         /** @description The copy of a promotion in a line of an order. */
         BackofficeOrderLinePromotion: {
@@ -1080,10 +1106,23 @@ export interface components {
             /** @example Przelew wysłany */
             note: string | null;
         };
-        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
+        /** @description The goods of a returned order fit for sale, received on the stock by a staff member, once per order. */
+        BackofficeOrderRestock: {
+            /**
+             * Format: date-time
+             * @example 2026-11-20T09:15:00+00:00
+             */
+            restockedAt: string;
+            staffId: string;
+            /** @example marek */
+            staffUsername: string;
+            /** @example Jedna para zniszczona */
+            note: string | null;
+        };
+        /** @description A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed. */
         BackofficeOrderConflictProblem: {
             /** @enum {string} */
-            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "about:blank";
+            type: "tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed" | "tag:piotrp321.github.io,2026:shop/problems/refund-not-pending" | "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable" | "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable" | "about:blank";
             /** @example Conflict */
             title: string;
             /** @enum {integer} */
@@ -1688,6 +1727,29 @@ export interface components {
              * @example Przelew wysłany
              */
             note: string | null;
+        };
+        /** @description The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw. */
+        RestockReturnRequest: {
+            /**
+             * @description The `version` of the order the restock is based on.
+             * @example 4
+             */
+            version: number;
+            /**
+             * @description One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
+             * @example Jedna para zniszczona
+             */
+            note: string | null;
+            /** @description The pieces fit for sale of the lines of the order: each variant of the order at most once, 0 up to the quantity of its line; a line left out is 0. An empty list records that nothing is fit for sale. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Pieces fit for sale, at most the quantity of the line. */
+                quantity: number;
+            }[];
         };
         BackofficePricesQuery: {
             /** @default null */
@@ -5422,6 +5484,105 @@ export interface operations {
                 };
             };
             /** @description The version is not an integer of at least 1, the note breaks its rules, or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    restockOrderReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestockReturnRequest"];
+            };
+        };
+        responses: {
+            /** @description The order as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackofficeOrder"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The order changed since the given version, or its goods do not wait to be restocked (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

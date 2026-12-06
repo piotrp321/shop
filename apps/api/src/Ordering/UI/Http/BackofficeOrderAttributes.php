@@ -15,5 +15,6 @@ final class BackofficeOrderAttributes
     public const string CHANGE_ORDER_STATUS = 'CHANGE_ORDER_STATUS';
     public const string COMPLETE_REFUND = 'COMPLETE_REFUND';
     public const string CHANGE_TRACKING_NUMBER = 'CHANGE_TRACKING_NUMBER';
+    public const string RESTOCK_RETURN = 'RESTOCK_RETURN';
     public const string VIEW_CUSTOMERS = 'VIEW_CUSTOMERS';
 }

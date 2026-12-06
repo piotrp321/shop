@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ordering\Infrastructure\Inventory;
+
+use App\Catalog\Application\Query\GetVariant;
+use App\Inventory\Application\Command\ReceiveStock;
+use App\Ordering\Application\Port\ReturnedStock;
+use App\Ordering\Application\Port\ReturnedVariantMissing;
+use App\Ordering\Domain\OrderId;
+use App\Ordering\Domain\OrderNumber;
+use App\Ordering\Domain\ReturnedQuantity;
+use App\Ordering\Domain\StaffActor;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Messenger\MessageBusInterface;
+use Symfony\Component\Messenger\Stamp\HandledStamp;
+
+/**
+ * The return received through Inventory's ReceiveStock on command.bus, nested in the transaction of RestockReturn.
+ * Catalog is asked first (GetVariant on query.bus) whether every variant still exists: Inventory refuses a deleted one
+ * with its own VariantNotFound (404, in its domain, which Ordering cannot catch), so the restock is refused before any
+ * receipt. The receipts go in the ascending order of the variants (the order Inventory locks stock in), each keyed
+ * return:<order>:<variant> with the note "Zwrot zamówienia <number>"; any failure of Inventory is thrown as it is.
+ */
+final readonly class CommandBusReturnedStock implements ReturnedStock
+{
+    public function __construct(
+        #[Autowire(service: 'command.bus')] private MessageBusInterface $commandBus,
+        #[Autowire(service: 'query.bus')] private MessageBusInterface $queryBus,
+    ) {
+    }
+
+    public function receive(OrderId $orderId, OrderNumber $number, array $lines, StaffActor $staff): void
+    {
+        usort($lines, static fn (ReturnedQuantity $a, ReturnedQuantity $b): int => strcmp($a->variantId->toString(), $b->variantId->toString()));
+        foreach ($lines as $line) {
+            $variant = $this->queryBus->dispatch(new GetVariant($line->variantId->toString()))->last(HandledStamp::class)?->getResult();
+            if (null === $variant) {
+                throw new ReturnedVariantMissing();
+            }
+        }
+        foreach ($lines as $line) {
+            $this->commandBus->dispatch(ReceiveStock::byStaff(
+                $line->variantId->toString(),
+                $line->quantity,
+                \sprintf('return:%s:%s', $orderId->toString(), $line->variantId->toString()),
+                \sprintf('Zwrot zamówienia %s', $number->toString()),
+                $staff->staffId(),
+                $staff->username(),
+            ));
+        }
+    }
+}
