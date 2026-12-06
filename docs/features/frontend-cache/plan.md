@@ -1,0 +1,42 @@
+# Plan: cache HTML sklepu w Varnishu
+
+Specyfikacja: `spec.md`. Dokument roboczy, usuwany po wyborze wariantu i jego wdrożeniu.
+
+## Ocena: czy wariant C to niewielka zmiana
+
+Tak. Varnish, xkey, PURGE z tokenem, zdarzenia, outbox, RabbitMQ i ponowienia już są. Nowe są:
+
+- backend `store` i reguły stron katalogu w `infra/varnish/default.vcl` (oraz kopii w chartcie): normalizacja klucza,
+  warunek zapisu z `x-nextjs-cache`, TTL i tagi;
+- nagłówek `x-store-xkey` z `proxy.ts` (id kategorii listingu);
+- w API: tag `category-<id>`, zbiór oczekujących tagów listingów z opróżnianiem co 30 s i drugi PURGE jako opóźniona
+  wiadomość Messengera (`DelayStamp` na istniejącym transporcie);
+- ruch stron: compose (k6) i ingress (chart) kierują strony katalogu do Varnisha.
+
+Wariant B to C z przełącznikiem `STORE_ISR_CACHE=off` w `cache-handler.mjs` (handler nic nie czyta ani nie zapisuje).
+Wariant A to obecny `develop`.
+
+## Etapy
+
+1. **C do benchmarku** (gałąź `perf/frontend-cache-c`): VCL, `proxy.ts`, compose (Varnish przed sklepem dla k6),
+   unieważnianie w API (F6, F7). Testy: VTC (normalizacja, warunek zapisu, RSC, tagi, zatrucie), testy jednostkowe
+   i integracyjne API, `make check`. Weryfikacja na stosie `STORE_MODE=production`: unieważnienie wszystkich warstw,
+   świeżość, awaria API, bezpieczeństwo cache (skill `qa`).
+2. **B do benchmarku** (gałąź `perf/frontend-cache-b` z C): przełącznik w `cache-handler.mjs`, budżet RAM w compose.
+3. **Benchmark** w sesji pomiarowej (niżej), raport w `docs/reports/`.
+4. **Wariant wybrany do `develop`**: ingress i NetworkPolicy (osobny port PURGE), chart zgodny z compose, zmiana W16,
+   S4, `apps/store/CLAUDE.md` (listing), `docs/features/product-page/spec.md`, ADR `storefront-framework.md`; usunięcie
+   kodu niepotrzebnego w wybranym wariancie (przy B: `cache-handler.mjs`, `redis-cache`, trasy `listing-cache`).
+5. Wdrożenie na worf.pl tylko na polecenie właściciela.
+
+## Uproszczenia do akceptacji
+
+- Zmiana drzewa kategorii unieważnia cały HTML (`catalog`), jak dziś cały ISR i Varnish. Tag `category-<id>` na stronie
+  produktu (okruszki) wymagałby odczytu kategorii produktu w `proxy.ts`; zmiany drzewa są rzadkie (W18).
+- Strona 404 produktu i przekierowania nie trafiają do Varnisha (tylko 200).
+
+## Benchmark
+
+Sesja pomiarowa dostaje commity A, B i C. Przełączanie wariantu: checkout commitu, `STORE_MODE=production make up`
+(build), ten sam `make seed`/profil danych, k6 z `STORE_BASE=http://varnish` dla B i C (A: `http://store:3000`).
+Szczegóły uruchomienia są w wiadomości do sesji i w opisie PR wariantu.
