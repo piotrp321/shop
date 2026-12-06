@@ -1,6 +1,6 @@
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { confirmWithNote, ensurePaidOrder, listHasRows, ORDERED_PRODUCT, placeOrderAsJan } from "../support/panel-orders";
-import { documentWidths, expectControlsReachable, expectWithinWidth, viewports, WCAG_TAGS } from "../support/panel-layout";
+import { documentWidths, expectControlsReachable, expectWithinWidth, lineCount, viewports, WCAG_TAGS } from "../support/panel-layout";
 import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInPanelRoles, violationsOf } from "../support/panel-states";
 
 // The list and the detail of the orders of the panel (docs/features/admin-screens/spec.md, „Zamówienia”): the look and the
@@ -350,6 +350,7 @@ test.describe("the detail", () => {
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(paymentId);
 
       const email = await page.getByTestId("contact").getByRole("link").innerText();
+      expect(await lineCount(page.getByTestId("contact").getByRole("link")), `the e-mail ${email} is not broken inside the card „Klient” at 1280 px`).toBe(1);
       await page.getByRole("link", { name: "Inne zamówienia klienta" }).click();
       await expect.poll(() => new URL(page.url()).pathname).toBe("/orders");
       expect(new URL(page.url()).searchParams.get("q")).toBe(email.trim());

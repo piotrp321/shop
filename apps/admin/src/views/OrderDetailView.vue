@@ -674,33 +674,39 @@ function statusName(status: string | undefined): string {
         <FormSection title="Klient">
           <dl
             data-testid="contact"
-            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+            class="flex flex-col gap-3 text-sm"
           >
-            <dt class="text-muted-foreground">
-              Imię i nazwisko
-            </dt>
-            <dd class="min-w-0 break-words">
-              {{ nameOrRemoved(order.fullName) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              E-mail
-            </dt>
-            <dd class="min-w-0">
-              <a
-                v-if="order.email"
-                :href="`mailto:${order.email}`"
-                class="rounded-sm break-all text-interface underline underline-offset-4"
-              >{{ order.email }}</a>
-              <template v-else>
-                {{ valueOrDash(order.email) }}
-              </template>
-            </dd>
-            <dt class="text-muted-foreground">
-              Telefon
-            </dt>
-            <dd class="min-w-0 break-words">
-              {{ valueOrDash(order.phone) }}
-            </dd>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Imię i nazwisko
+              </dt>
+              <dd class="min-w-0 break-words">
+                {{ nameOrRemoved(order.fullName) }}
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                E-mail
+              </dt>
+              <dd class="min-w-0">
+                <a
+                  v-if="order.email"
+                  :href="`mailto:${order.email}`"
+                  class="rounded-sm break-words text-interface underline underline-offset-4"
+                >{{ order.email }}</a>
+                <template v-else>
+                  {{ valueOrDash(order.email) }}
+                </template>
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Telefon
+              </dt>
+              <dd class="min-w-0 break-words">
+                {{ valueOrDash(order.phone) }}
+              </dd>
+            </div>
           </dl>
           <div class="flex flex-wrap gap-x-4 gap-y-1.5">
             <RouterLink

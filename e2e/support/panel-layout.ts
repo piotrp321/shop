@@ -155,3 +155,7 @@ export async function textContrast(locator: Locator): Promise<number> {
     return (light! + 0.05) / (dark! + 0.05);
   });
 }
+
+/** The number of lines an inline element (a link in a sentence or a cell) takes: one box per line it is broken into. */
+export const lineCount = (locator: Locator): Promise<number> =>
+  locator.evaluate((element) => new Set([...element.getClientRects()].map((rect) => Math.round(rect.top))).size);
