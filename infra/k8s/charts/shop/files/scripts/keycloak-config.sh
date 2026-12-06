@@ -6,7 +6,10 @@
 #   2. then, on every run, the values of the configuration are set: <realm>.settings.json (registration, e-mail
 #      verification, password policy, SMTP, the login flow), <realm>.client.<clientId>.json (addresses of the domain, the
 #      secret of the store), <realm>.otp-form.json (the requirement of the OTP form of the flow browser-otp) and
-#      <realm>.localization.<locale>.json (the texts of the realm in that language: added or replaced, the others kept).
+#      <realm>.localization.<locale>.json (the texts of the realm in that language: added or replaced, the others kept);
+#   3. in the realm shop, on every run: the account console deletes the account (CUSTOMER-ACCOUNT), so the required
+#      action delete_account is enabled and the role delete-account of the client account is in the default roles
+#      (partialImport sets neither in an existing realm; the realm file has them for a new one).
 # Nothing is ever deleted: no user, password or resource. The secrets (the password of the administrator, the secret of
 # the store client, the SMTP login and key) are never arguments of a command and never printed: the bodies go to kcadm
 # on its standard input (-f -) and the password in KC_CLI_PASSWORD.
@@ -142,6 +145,11 @@ for realm in shop backoffice; do
     "$kcadm" create "localization/$locale" -r "$realm" -f - < "$file"
     echo "keycloak-config: realm $realm: the texts $locale set"
   done
+  if [ "$realm" = shop ]; then
+    "$kcadm" update authentication/required-actions/delete_account -r "$realm" --merge -s enabled=true
+    "$kcadm" add-roles -r "$realm" --rname "default-roles-$realm" --cclientid account --rolename delete-account
+    echo "keycloak-config: realm $realm: the deletion of the account in the account console is enabled"
+  fi
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"
 done
 echo "keycloak-config: done"

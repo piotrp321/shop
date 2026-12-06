@@ -210,6 +210,26 @@ class KeycloakConfigTest(unittest.TestCase):
                     self.assertNotIn(secret, call)
                 self.assertNotIn(secret, result.stdout + result.stderr)
 
+    def test_the_deletion_of_the_account_is_enabled_in_the_realm_shop_on_every_run(self):
+        """The account console of the realm shop deletes the account (CUSTOMER-ACCOUNT): the required action
+        delete_account and the role delete-account of the client account in the default roles, which partialImport
+        does not set in an existing realm."""
+        shop = json.loads(realm_files("ci")["shop.json"])
+        self.assertTrue(next(a for a in shop["requiredActions"] if a["alias"] == "delete_account")["enabled"])
+        default = next(r for r in shop["roles"]["realm"] if r["name"] == "default-roles-shop")
+        self.assertIn("delete-account", default["composites"]["client"]["account"])
+        for realms in ("master", "master,shop,backoffice"):
+            result, calls, _, _ = self.run_job(realms=realms)
+            self.assertEqual(0, result.returncode, result.stderr)
+            deletion = [
+                "update authentication/required-actions/delete_account -r shop --merge -s enabled=true",
+                "add-roles -r shop --rname default-roles-shop --cclientid account --rolename delete-account",
+            ]
+            self.assertEqual(deletion, [call for call in calls if "delete_account" in call or "delete-account" in call], realms)
+            settings = next(i for i, call in enumerate(calls) if call.startswith("update realms/shop "))
+            self.assertGreater(calls.index(deletion[0]), settings, realms)
+            self.assertIn("realm shop: the deletion of the account in the account console is enabled", result.stdout)
+
     def test_nothing_is_deleted_or_overwritten(self):
         for realms in ("master", "master,shop,backoffice"):
             _, calls, _, _ = self.run_job(realms=realms)
@@ -244,7 +264,9 @@ class KeycloakConfigTest(unittest.TestCase):
         result, calls, _, _ = self.run_job(realms="master,shop,backoffice", STUB_EXECUTIONS="ex-cookie,auth-cookie,10\\n")
         self.assertNotEqual(0, result.returncode)
         self.assertIn("has no OTP form", result.stderr)
-        self.assertFalse([call for call in calls if call.startswith("update authentication")])
+        # No flow is changed; the settings of the realm shop, set before the realm backoffice (its required action
+        # delete_account among them), are not part of the flow.
+        self.assertFalse([call for call in calls if call.startswith("update authentication/flows")])
 
     def test_an_otp_form_file_without_a_known_requirement_stops_before_any_change(self):
         for text in ('{"requirement": "OPTIONAL"}', '{"requirement": ""}', "{}", '{"requirement": "REQUIRED", "x": 1}'):
