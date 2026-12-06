@@ -119,16 +119,16 @@ function countText(count: number, capped: boolean): string {
           >
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Kolejka
                 </TableHead>
-                <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Gotowe
                 </TableHead>
-                <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Najstarsza gotowa
                 </TableHead>
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Stan
                 </TableHead>
               </TableRow>
@@ -199,13 +199,13 @@ function countText(count: number, capped: boolean): string {
         >
           <TableHeader>
             <TableRow class="hover:bg-transparent">
-              <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Nazwa
               </TableHead>
-              <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Wiadomości
               </TableHead>
-              <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+              <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                 Konsumenci
               </TableHead>
             </TableRow>

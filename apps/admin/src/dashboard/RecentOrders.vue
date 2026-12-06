@@ -116,19 +116,19 @@ async function retryAndRefocus() {
           >
             <TableHeader>
               <TableRow class="hover:bg-transparent">
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Numer
                 </TableHead>
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Klient
                 </TableHead>
-                <TableHead class="hidden px-3 text-right text-xs font-bold text-muted-foreground uppercase @min-[40rem]:table-cell">
+                <TableHead class="hidden px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase @min-[40rem]:table-cell">
                   Pozycje
                 </TableHead>
-                <TableHead class="px-3 text-right text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-right text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Kwota
                 </TableHead>
-                <TableHead class="px-3 text-xs font-bold text-muted-foreground uppercase">
+                <TableHead class="px-3 text-2xs font-bold tracking-wide text-muted-foreground uppercase">
                   Status
                 </TableHead>
               </TableRow>

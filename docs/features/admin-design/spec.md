@@ -54,7 +54,7 @@ Układ ekranu przy szerokości od 1024 px:
   czerwona spadek) i stopka: kolorowa kropka 10 px, etykieta i wartość.
 - **Tabela**: nagłówki wielkimi literami (12 px, 700, lekko rozstrzelone) na bardzo jasnym tle, wiersze 14 px
   z poziomymi liniami (komórki 12 px w pionie, 10 px w poziomie, 18 px przy krawędziach karty), podświetlenie wiersza
-  pod kursorem, miniatura 42 px z promieniem 6 px, nazwa pogrubiona z drugą linią 13 px pod spodem, status jako
+  pod kursorem, miniatura 42 px z promieniem 8 px, nazwa pogrubiona z drugą linią 13 px pod spodem, status jako
   pastelowa etykieta, akcje jako kwadratowe przyciski 34 px z ikoną i ramką.
 - **Stopka strony**: „© 2026 Worf · Panel administracyjny” (bieżący rok) i link „Sklep”, bez linii nad nią.
 - **Przycisk główny**: granatowy z białym tekstem (ciemniejszy granat pod kursorem), 40 px, promień 8 px, etykieta

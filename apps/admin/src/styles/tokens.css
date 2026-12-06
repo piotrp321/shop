@@ -277,6 +277,13 @@
     font-family: var(--font-sans);
     color: var(--foreground);
   }
+  /* A border without a colour of its own (e.g. `border-b` of a table row) is the light `separator`, not the text colour
+     that Tailwind 4 gives it by default. */
+  *,
+  ::before,
+  ::after {
+    border-color: var(--separator);
+  }
   /* A visible focus ring on every interactive element: 2 px, `interface`, 2 px away (6.7:1 on white). */
   :focus-visible {
     outline: 2px solid var(--focus-ring);

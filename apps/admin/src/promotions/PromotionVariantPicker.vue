@@ -202,25 +202,25 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
             <TableRow class="bg-muted hover:bg-muted">
               <TableHead
                 scope="col"
-                class="px-2.5 text-xs font-bold whitespace-normal text-heading uppercase"
+                class="px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase"
               >
                 Produkt
               </TableHead>
               <TableHead
                 scope="col"
-                class="px-2.5 text-xs font-bold whitespace-normal text-heading uppercase"
+                class="px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase"
               >
                 Wariant
               </TableHead>
               <TableHead
                 scope="col"
-                class="px-2.5 text-right text-xs font-bold whitespace-normal text-heading uppercase"
+                class="px-2.5 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase"
               >
                 Cena katalogowa
               </TableHead>
               <TableHead
                 scope="col"
-                class="px-2.5 text-xs font-bold whitespace-normal text-heading uppercase"
+                class="px-2.5 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase"
               >
                 Dodaj
               </TableHead>
