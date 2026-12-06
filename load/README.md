@@ -64,6 +64,10 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
   i `flow=page_*`. Próg `http_req_failed` (`rate==0`) w `shop.js` też je obejmuje: to prawdziwe żądania przeglądarki, a 503
   to realny błąd. Żądania `page_*` wchodzą do p95 i odsetka błędów kroku, więc punktu nasycenia i `steady-rate` nie porównuje
   się z przebiegami sprzed tej zmiany.
+- Nawigacja RSC: `RSC_NAVIGATION_SHARE` (0–1, domyślnie 0) to udział odsłon katalogu, które są nawigacją routera klienta
+  (jedno żądanie RSC strony z nagłówkami `RSC` i `Next-Router-State-Tree` oraz parametrem `_rsc` liczonym jak w Next.js),
+  zamiast wczytania strony z `page_*`. Tag `kind=rsc`, przepływ jak strona. Losowanie z osobnego strumienia, więc odwiedzane
+  strony nie zależą od udziału. Używa go benchmark wariantów cache HTML (`docs/features/frontend-cache/plan.md`).
 - Checkout: dodanie losowego wariantu możliwego do kupienia (ilość 1), odczyt koszyka i `POST /api/checkout` z losowym
   dostawcą płatności. Zamówienie z rozpoczętą płatnością (`redirectUrl`) to sukces.
   Zamówienie dostaje listę pozycji odczytanego koszyka i kupującego `buyer: "guest"` (jak kasa gościa); odpowiedź 422

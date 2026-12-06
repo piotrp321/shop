@@ -31,7 +31,7 @@ for (let step = 0; step < steps; step++) {
 }
 
 const thresholds = {};
-const selectors = ['kind:read', 'kind:cart', 'kind:page', 'scenario:ramp'];
+const selectors = ['kind:read', 'kind:cart', 'kind:page', 'kind:rsc', 'scenario:ramp'];
 for (let step = 0; step < steps; step++) {
   const delayAbortEval = `${step * stepSeconds + Math.min(10, Math.ceil(stepSeconds / 2))}s`;
   thresholds[`http_req_duration{step:${step}}`] = [{ threshold: `p(95)<=${SATURATION_P95_MS}`, abortOnFail: true, delayAbortEval }];
@@ -105,7 +105,7 @@ export function handleSummary(summary) {
     steps: perStep,
     dropped_iterations: counter(summary, 'dropped_iterations', 'scenario:ramp'),
     scenario: figures(summary, 'scenario:ramp', seconds),
-    kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds) },
+    kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds), rsc: figures(summary, 'kind:rsc', seconds) },
     flows: Object.fromEntries(
       ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS].map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)]),
     ),
@@ -113,7 +113,7 @@ export function handleSummary(summary) {
   const stepRows = perStep.map((s) => [`step ${s.step} (${s.target_iterations_per_second}/s)`, s]);
   const text =
     table('Ramp: by step', stepRows) +
-    table('Ramp: reads and carts', [['read', result.kinds.read], ['cart', result.kinds.cart], ...Object.entries(result.flows)]) +
+    table('Ramp: reads and carts', [['read', result.kinds.read], ['rsc', result.kinds.rsc], ['cart', result.kinds.cart], ...Object.entries(result.flows)]) +
     `\nsaturated: ${saturatedAt === null ? 'no, the ramp ended first' : `step ${saturatedAt.step} (${saturatedAt.reason})`}; ` +
     `max sustained ${result.max_sustained_iterations_per_second} iterations/s; steady rate ${steadyRate}; dropped iterations ${result.dropped_iterations}\n`;
   return { stdout: text, '/out/ramp.json': JSON.stringify(result, null, 2), '/out/steady-rate': `${steadyRate}\n` };
