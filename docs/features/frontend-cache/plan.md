@@ -22,7 +22,7 @@ zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny 
    unieważnianie w API (F6, F7). Testy: VTC (normalizacja, warunek zapisu, RSC, tagi, zatrucie), testy jednostkowe
    i integracyjne API, `make check`. Weryfikacja na stosie `STORE_MODE=production`: unieważnienie wszystkich warstw,
    świeżość, awaria API, bezpieczeństwo cache (skill `qa`).
-2. **B do benchmarku** (gałąź `perf/frontend-cache-b` z C): przełącznik w `cache-handler.mjs`, budżet RAM w compose.
+2. **B do benchmarku** (ten sam commit): przełącznik `STORE_ISR_CACHE` w `cache-handler.mjs`, `VARNISH_SIZE` w compose.
 3. **Benchmark** w sesji pomiarowej (niżej), raport w `docs/reports/`.
 4. **Wariant wybrany do `develop`**: ingress i NetworkPolicy (osobny port PURGE), chart zgodny z compose, zmiana W16,
    S4, `apps/store/CLAUDE.md` (listing), `docs/features/product-page/spec.md`, ADR `storefront-framework.md`; usunięcie
@@ -44,5 +44,5 @@ zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny 
 ## Benchmark
 
 Sesja pomiarowa dostaje commity A, B i C. Przełączanie wariantu: checkout commitu, `STORE_MODE=production make up`
-(build), ten sam `make seed`/profil danych, k6 z `STORE_BASE=http://varnish` dla B i C (A: `http://store:3000`).
+(build), ten sam `make seed`/profil danych, k6 z `STORE_URL=http://varnish` dla B i C (A: `http://store:3000`).
 Szczegóły uruchomienia są w wiadomości do sesji i w opisie PR wariantu.
