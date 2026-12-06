@@ -236,7 +236,8 @@ describe("OrderDetailView", () => {
     expect(text("contact")).toContain("+48600100200");
     const mail = wrapper.get("[data-testid=contact] a[href^='mailto:']");
     expect(mail.attributes("href")).toBe("mailto:anna.nowak@example.com");
-    expect(mail.classes()).toContain("break-all");
+    // A long address wraps only where it does not fit (`break-words`), not at any letter (`break-all`).
+    expect(mail.classes()).toContain("break-words");
     const others = wrapper.get("[data-testid=other-orders]");
     expect(others.text()).toBe("Inne zamówienia klienta");
     expect(decodeURIComponent(others.attributes("href")!)).toBe("/orders?q=anna.nowak@example.com");
