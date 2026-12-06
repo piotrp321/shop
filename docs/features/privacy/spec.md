@@ -6,7 +6,7 @@ Dane rzeczywiste od wygenerowanych odróżnia wyłącznie flaga `demo` zamówien
 „Flaga `demo`”).
 
 Issue: #119
-Zakres: `apps/api/src/Ordering`, `apps/api/src/DemoData/Orders`, `apps/api/migrations`, `apps/api/tests`,
+Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci), `apps/api/src/DemoData/Orders`, `apps/api/migrations`, `apps/api/tests`,
 `infra/k8s/charts/shop/templates/order-expiry.yaml`, `infra/k8s/tests/test_jobs.py`
 
 ## Decyzje właściciela (2026-12-06)
@@ -41,6 +41,9 @@ Zakres: `apps/api/src/Ordering`, `apps/api/src/DemoData/Orders`, `apps/api/migra
 - Pusty e-mail jest znacznikiem anonimizacji: złożone zamówienie zawsze ma poprawny adres, więc pusty pojawia się tylko
   po retencji. Kod pocztowy (`CHAR(6)`) przechowuje pusty tekst jako spacje; odczyt zamówienia zwraca pusty tekst.
   Lista adresów na karcie klienta w panelu pomija zamówienia zanonimizowane.
+- Panel (listy i szczegóły zamówień i klientów) pokazuje puste imię jako „Dane usunięte”, pusty e-mail i telefon jako
+  „—” bez linku, adres jako „Dane usunięte” z krajem i nie podaje linku „Inne zamówienia klienta”
+  (`apps/admin/src/lib/personalData.ts`).
 - Lokalnie (compose) harmonogramów nie ma, jak dla `cart-purge-expired`; komendę uruchamia się ręcznie
   (`docker compose exec api bin/console ordering:anonymize-expired`).
 

@@ -148,6 +148,20 @@ describe("OrdersView", () => {
     expect(row.find("[data-testid=refund-due]").exists()).toBe(false);
   });
 
+  it("names the customer of an order whose data the retention removed „Dane usunięte” with „—” for the e-mail, in the table and in the cards", async () => {
+    for (const wide of [true, false]) {
+      screen(wide);
+      serve({ items: [order("R-100001", { email: "", fullName: "" })], nextCursor: null });
+      wrapper = await mountView();
+
+      const row = wrapper.get("[data-testid=order-row]");
+      expect(row.get("[data-testid=full-name]").text()).toBe("Dane usunięte");
+      expect(row.get("[data-testid=email]").text()).toBe("—");
+      wrapper.unmount();
+      wrapper = undefined;
+    }
+  });
+
   it("has the columns Numer, Data, Klient, Pozycje, Kwota and Status, and the date and the items as lines of the cell Numer below 1024 px", async () => {
     serve({ items: [order("R-100001")], nextCursor: null });
     wrapper = await mountView();

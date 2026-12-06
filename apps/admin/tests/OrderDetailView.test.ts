@@ -237,6 +237,16 @@ describe("OrderDetailView", () => {
     expect(decodeURIComponent(others.attributes("href")!)).toBe("/orders?q=anna.nowak@example.com");
   });
 
+  it("shows „Dane usunięte” and „—” without links when the retention removed the contact and the address", async () => {
+    serve(order({ email: "", fullName: "", phone: "", shippingAddress: { street: "", postalCode: "", city: "", country: "PL" } }));
+    wrapper = await mountView();
+
+    expect(text("contact")).toBe("Imię i nazwisko Dane usunięte E-mail — Telefon —");
+    expect(wrapper.find("[data-testid=contact] a").exists()).toBe(false);
+    expect(wrapper.find("[data-testid=other-orders]").exists()).toBe(false);
+    expect(text("address")).toBe("Dane usunięte PL");
+  });
+
   it("shows the address, the dates of the payment and the payment id in a monospace font", async () => {
     serve(order({ status: "cancelled", cancelledAt: "2026-11-06T10:00:00+00:00", cancellationReason: "staff", allowedTransitions: [] }));
     wrapper = await mountView();
