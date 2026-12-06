@@ -1346,7 +1346,7 @@ export interface components {
              * @default null
              * @enum {string|null}
              */
-            sort: "relevance" | "name" | "price_asc" | "price_desc" | null;
+            sort: "relevance" | "name" | "price_asc" | "price_desc" | "newest" | null;
             /** @default 1 */
             page: number;
             /** @default 24 */
@@ -2620,8 +2620,8 @@ export interface operations {
                 priceMax?: number;
                 /** @description Only products with a variant that can be bought now. The only accepted value is `true`. */
                 available?: true;
-                /** @description Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last). Ties break by name, then by id. */
-                sort?: "relevance" | "name" | "price_asc" | "price_desc";
+                /** @description Order: `relevance` (only with `q`; the default with `q`), `name` (the default without `q`), `price_asc`, `price_desc` (by the lowest price of a buyable variant, products without one last), `newest` (by the first publication, latest first). Ties break by name, then by id. */
+                sort?: "relevance" | "name" | "price_asc" | "price_desc" | "newest";
                 /** @description Page number, from 1. */
                 page?: number;
                 /** @description Page size. */

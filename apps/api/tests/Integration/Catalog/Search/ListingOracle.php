@@ -181,6 +181,10 @@ final readonly class ListingOracle
 
                 return (ProductSort::PriceAsc === $sort ? $a->fromGross <=> $b->fromGross : $b->fromGross <=> $a->fromGross) ?: $byName($a, $b);
             },
+            // The newest publication first, the products never published last.
+            ProductSort::Newest => static fn (ProductDocument $a, ProductDocument $b): int => (null === $a->publishedAt) <=> (null === $b->publishedAt)
+                ?: ($b->publishedAt ?? 0) <=> ($a->publishedAt ?? 0)
+                ?: $byName($a, $b),
         });
         $from = ($criteria->page - 1) * $criteria->perPage;
 

@@ -109,7 +109,8 @@ describe("toApiQuery", () => {
     });
   });
 
-  it("maps all four sorts", () => {
+  it("maps all five sorts", () => {
+    expect(toApiQuery(state({ sort: "najnowsze" }))?.sort).toBe("newest");
     expect(toApiQuery(state({ sort: "trafnosc" }))?.sort).toBe("relevance");
     expect(toApiQuery(state({ sort: "nazwa" }))?.sort).toBe("name");
     expect(toApiQuery(state({ sort: "cena-rosnaco" }))?.sort).toBe("price_asc");

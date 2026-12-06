@@ -34,12 +34,16 @@ final readonly class ProductIndexDefinition
      * _source of each version. It is not part of the hash: an index without _meta.document_version was created before
      * the field existed and holds the documents of version 1, so it is current only for code of version 1.
      * Version 2: the fields of the admin list (name_order, updated_at, has_images, product_version).
+     * Version 3: the first publication (published_at).
      */
-    public const int DOCUMENT_VERSION = 2;
+    public const int DOCUMENT_VERSION = 3;
 
     private const string SORT_NORMALIZER = 'sort_normalizer';
     private const string POLISH_TEXT = 'polish_text';
     private const string FOLDED_TEXT = 'folded_text';
+    // The analyzers of a phrase: as those of the index, without the Polish stop words ("buty do biegania").
+    private const string POLISH_SEARCH = 'polish_search';
+    private const string FOLDED_SEARCH = 'folded_search';
     // The substring of a name (docs/features/admin-queries/spec.md, D15): every character is a gram of its own.
     private const string NAME_NGRAM = 'name_ngram';
     // Documents of one category lie next to each other in the segments (spec M3).
@@ -166,6 +170,7 @@ final readonly class ProductIndexDefinition
             ...(null === $tokens->maxGross ? [] : ['max_gross' => $tokens->maxGross]),
             ...(null === $document->fromGross ? [] : ['from_gross' => $document->fromGross]),
             'status' => $document->status->value,
+            ...(null === $document->publishedAt ? [] : ['published_at' => $document->publishedAt]),
         ];
     }
 
@@ -192,6 +197,7 @@ final readonly class ProductIndexDefinition
         $updatedAt = $source['updated_at'] ?? 0;
         $productVersion = $source['product_version'] ?? 0;
         $image = $source['main_image'] ?? null;
+        $publishedAt = $source['published_at'] ?? null;
         $mainImage = \is_array($image) && \is_string($image['key'] ?? null) && \is_string($image['alt'] ?? null)
             ? ['key' => $image['key'], 'alt' => $image['alt']]
             : null;
@@ -213,6 +219,7 @@ final readonly class ProductIndexDefinition
             $status,
             \is_int($updatedAt) ? $updatedAt : 0,
             \is_int($productVersion) ? $productVersion : 0,
+            \is_int($publishedAt) ? $publishedAt : null,
         );
     }
 
@@ -288,6 +295,9 @@ final readonly class ProductIndexDefinition
                 // Without the stemmer: a phrase typed without Polish characters ("spiwor"), and forms the stemmer
                 // does not reduce.
                 self::FOLDED_TEXT => ['type' => 'custom', 'tokenizer' => 'standard', 'filter' => ['lowercase', 'asciifolding']],
+                // The stop words are dropped before the stemmer and the folding, which could turn one into a word not on the list.
+                self::POLISH_SEARCH => ['type' => 'custom', 'tokenizer' => 'standard', 'filter' => ['lowercase', 'polish_stop', 'polish_stem', 'asciifolding']],
+                self::FOLDED_SEARCH => ['type' => 'custom', 'tokenizer' => 'standard', 'filter' => ['lowercase', 'polish_stop', 'asciifolding']],
             ],
             'tokenizer' => [
                 // Every character of the name is a gram of 2 and of 3 characters (token_chars [] keeps letters, digits,
@@ -307,7 +317,8 @@ final readonly class ProductIndexDefinition
     private static function mappings(): array
     {
         $keyword = ['type' => 'keyword'];
-        $folded = ['folded' => ['type' => 'text', 'analyzer' => self::FOLDED_TEXT]];
+        $folded = ['folded' => ['type' => 'text', 'analyzer' => self::FOLDED_TEXT, 'search_analyzer' => self::FOLDED_SEARCH]];
+        $polish = ['type' => 'text', 'analyzer' => self::POLISH_TEXT, 'search_analyzer' => self::POLISH_SEARCH];
 
         return [
             'dynamic' => 'strict',
@@ -321,8 +332,7 @@ final readonly class ProductIndexDefinition
                 'id_lo' => ['type' => 'long', 'index' => false],
                 'version' => ['type' => 'long'],
                 'name' => [
-                    'type' => 'text',
-                    'analyzer' => self::POLISH_TEXT,
+                    ...$polish,
                     'fields' => [
                         'sort' => ['type' => 'keyword', 'normalizer' => self::SORT_NORMALIZER],
                         // Positions are needed by the phrase, the lengths of the names are not.
@@ -341,7 +351,7 @@ final readonly class ProductIndexDefinition
                 // document holds a given write of the product (spec admin-queries, D12); never searched.
                 'product_version' => ['type' => 'long', 'index' => false],
                 'slug' => $keyword,
-                'short_description' => ['type' => 'text', 'analyzer' => self::POLISH_TEXT, 'fields' => $folded],
+                'short_description' => [...$polish, 'fields' => $folded],
                 'main_category_id' => $keyword,
                 // The ids of the main category's path from the root joined with "/": the sort key of the index, never
                 // searched.
@@ -353,7 +363,7 @@ final readonly class ProductIndexDefinition
                 // Stored for display only: {key, alt}.
                 'main_image' => ['type' => 'object', 'enabled' => false],
                 // The names of the product's categories and all their ancestors.
-                'category_names' => ['type' => 'text', 'analyzer' => self::POLISH_TEXT, 'fields' => $folded],
+                'category_names' => [...$polish, 'fields' => $folded],
                 // Nested, so conditions on axes, price and availability hold for one and the same variant.
                 'variants' => [
                     'type' => 'nested',
@@ -385,6 +395,8 @@ final readonly class ProductIndexDefinition
                 // `published` or `draft`: every query of the store matches `published` only, a draft stays as a
                 // tombstone with its version.
                 'status' => $keyword,
+                // catalog_product.first_published_at in microseconds: the sort "newest"; absent for a product never published.
+                'published_at' => ['type' => 'long'],
             ],
         ];
     }

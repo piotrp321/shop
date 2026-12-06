@@ -69,6 +69,19 @@ test("from the menu to a category: subcategories, a colour and then a size narro
   expect(await shownCount(page)).toBe(afterSize);
 });
 
+test("„Najnowsze” lists the products in the order of the API's newest sort", async ({ page, request }) => {
+  await page.goto(SHOES);
+  await sortList(page).selectOption("najnowsze");
+  await expect(page).toHaveURL(new RegExp(`${SHOES}\\?sort=najnowsze$`));
+  await expect(sortList(page)).toHaveValue("najnowsze");
+  const tree = (await (await request.get(`${urls.api}/api/v1/categories`)).json()) as CategoryNode[];
+  const shoes = tree.flatMap((node) => [node, ...node.children]).find((node) => node.path === "bieganie/buty")!;
+  const response = await request.get(`${urls.api}/api/v1/products?category=${shoes.id}&sort=newest`);
+  expect(response.status()).toBe(200);
+  const names = ((await response.json()) as { items: { name: string }[] }).items.map((item) => item.name);
+  await expect.poll(() => tileNames(page)).toEqual(names);
+});
+
 test("every change of a filter or of the sort leaves the page behind", async ({ page }) => {
   await page.goto("/c/bieganie?page=2");
   await expect(page.getByText(/^Strona 2 z \d+$/)).toBeVisible();
@@ -234,6 +247,7 @@ test("a sort or a filter makes the page noindex, follow with the plain listing a
     ["/c/bieganie?cena-od=100", `${store}/c/bieganie`],
     ["/c/bieganie?cena-do=900", `${store}/c/bieganie`],
     ["/c/bieganie?dostepne=1", `${store}/c/bieganie`],
+    ["/c/bieganie?sort=najnowsze", `${store}/c/bieganie`],
     ["/?sort=nazwa", `${store}/`],
     ["/?o=Kolor%3Aczarny&page=3", `${store}/`],
   ] as const) {

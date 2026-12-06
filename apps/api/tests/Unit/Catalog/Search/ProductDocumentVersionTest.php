@@ -34,6 +34,7 @@ final class ProductDocumentVersionTest extends TestCase
     private const array RELEASED = [
         1 => '27336bbf58df276ec257b68b715da714cf666f008409437b27a31a1e2908be6e',
         2 => '5e5e0426e4904a8b3a7cb14205c3dfed43c5e6ee1af63c5b2c5e0874b80f204d',
+        3 => '735837db71d52f84fec342ca081dd25612224db42a8f328be2f86fb624ad7a41',
     ];
 
     public function testTheSourceOfTheReferenceProductIsTheGoldenDocumentOfTheCurrentVersion(): void
@@ -95,6 +96,8 @@ final class ProductDocumentVersionTest extends TestCase
             // catalog_product.updated_at (2025-11-05 00:26:40 UTC) and catalog_product.version, as ProductDocumentGoldenTest stores them.
             1_762_302_400_000_000,
             1,
+            // catalog_product.first_published_at (2025-11-05 00:00:00 UTC), as ProductDocumentGoldenTest stores it.
+            1_762_300_800_000_000,
         );
         $facts = new ProductFacts(19_900, [
             '10000000-0000-4000-8000-000000000001' => new VariantFacts(19_900, true),
