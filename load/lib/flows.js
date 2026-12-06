@@ -2,7 +2,7 @@ import { check } from 'k6';
 import exec from 'k6/execution';
 import { MIX } from './config.js';
 import { pick, pickWeighted } from './data.js';
-import { listingPage, pickCategory, searchPhrase } from './mix.js';
+import { categoryVisit, productSlug, searchFiltered, searchQuery } from './mix.js';
 import { storeGet, storeGetAll, storePost } from './http.js';
 import { iterationsDone, ordersPlaced, paymentsStarted } from './metrics.js';
 
@@ -43,60 +43,23 @@ export function home(ctx) {
   visit(ctx, '/', 'home');
 }
 
-// A category of the tree at any level (lib/mix.js), on its first page or deeper.
+// A category of the tree and a page of its listing, from the model of the traffic (lib/mix.js).
 export function category(ctx, data) {
-  const page = listingPage(24);
-  visit(ctx, `/c/${pickCategory(data.categoryLevels).path}${page === null ? '' : `?page=${page}`}`, 'category');
+  const { path, page } = categoryVisit(data, ctx.random);
+  visit(ctx, `/c/${path}${page === null ? '' : `?page=${page}`}`, 'category');
 }
 
 export function product(ctx, data) {
-  visit(ctx, `/p/${pick(data.slugs)}`, 'product');
+  visit(ctx, `/p/${productSlug(data, ctx.random)}`, 'product');
 }
 
-const SORTS = ['trafnosc', 'nazwa', 'cena-rosnaco', 'cena-malejaco'];
-
-// The search with a phrase of the mix (popular, rare, misspelt or without results; lib/mix.js) and, when filtered, one to
-// three different filters at once: an option from the facets, a price window, only the available ones, a sort, a page.
+// The search with a phrase and, when filtered, filters from the model of the traffic (lib/mix.js).
 export function search(ctx, data, filtered) {
-  let query = `q=${encodeURIComponent(searchPhrase(data.phrases))}`;
-  if (filtered) {
-    const filters = ['available', 'sort', 'page'];
-    if (data.options.length > 0) {
-      filters.push('option');
-    }
-    if (data.prices.length > 0) {
-      filters.push('price');
-    }
-    const chosen = [];
-    for (let count = 1 + Math.floor(Math.random() * 3); count > 0 && filters.length > 0; count -= 1) {
-      chosen.push(filters.splice(Math.floor(Math.random() * filters.length), 1)[0]);
-    }
-    for (const filter of chosen) {
-      switch (filter) {
-        case 'option':
-          query += `&o=${encodeURIComponent(pick(data.options))}`;
-          break;
-        case 'price': {
-          const [from, to] = pick(data.prices);
-          query += `&cena-od=${from}&cena-do=${to}`;
-          break;
-        }
-        case 'available':
-          query += '&dostepne=1';
-          break;
-        case 'sort':
-          query += `&sort=${pick(SORTS)}`;
-          break;
-        default:
-          query += `&page=${listingPage(24) || 2}`;
-      }
-    }
-  }
-  visit(ctx, `/szukaj?${query}`, filtered ? 'search_filtered' : 'search');
+  visit(ctx, `/szukaj?${searchQuery(data, filtered, ctx.random)}`, filtered ? 'search_filtered' : 'search');
 }
 
 function addToCart(ctx, data, flow, kind) {
-  const res = storePost(ctx, '/api/cart/items', flow, kind, { variantId: pick(data.variants).variantId, quantity: 1 });
+  const res = storePost(ctx, '/api/cart/items', flow, kind, { variantId: pick(data.variants, ctx.random).variantId, quantity: 1 });
   return ok(res, flow, kind, [200, 201]);
 }
 
@@ -172,7 +135,7 @@ export function checkout(ctx, data) {
       deliveryMethodId: option.methodId,
       expectedLines: lines,
       expectedTotalGross: option.totalGross,
-      provider: pick(data.providers),
+      provider: pick(data.providers, ctx.random),
       // The buyer the checkout of the store shows a guest: without a session the store places only a guest order for it.
       buyer: 'guest',
     },
@@ -192,7 +155,7 @@ export function checkout(ctx, data) {
 
 // One iteration of the read and cart scenarios: one kind of the MIX by its weight.
 export function browse(ctx, data) {
-  switch (pickWeighted(MIX)) {
+  switch (pickWeighted(MIX, ctx.random)) {
     case 'home':
       home(ctx);
       break;
@@ -203,7 +166,7 @@ export function browse(ctx, data) {
       product(ctx, data);
       break;
     case 'search':
-      search(ctx, data, Math.random() < 0.5);
+      search(ctx, data, searchFiltered(ctx.random));
       break;
     default:
       cart(ctx, data);

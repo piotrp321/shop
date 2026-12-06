@@ -55,7 +55,7 @@ scenariusze z tagiem `scenario`. Udział ruchu i tempa wynikają z wymagań:
 
 | Scenariusz | Ruch |
 |---|---|
-| `browse` | W10: listing 60% (z mieszanki W1), strona produktu 30%, koszyk 10%; strony sklepu |
+| `browse` | W10: listing 60% (z mieszanki W1), strona produktu 30%, koszyk 10%; strony sklepu; który produkt, kategoria, strona i fraza: model ruchu `TRAFFIC` (`realistic` z rozkładem Zipfa i robotami albo `uniform`) na puli z `load/pool.js` i ziarnie `LOAD_SEED` (`load/README.md`, „Model ruchu”) |
 | `api_listing` | zimne listingi API z mieszanki (W1, W9) |
 | `checkout` | zamówienia gości (W6, W11) |
 | `writes` | zmiany cen i przyjęcia stanu przez API panelu (W11, W16) |

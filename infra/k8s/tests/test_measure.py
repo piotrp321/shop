@@ -74,7 +74,8 @@ class Validation(unittest.TestCase):
 
 class ShopSettings(unittest.TestCase):
     def test_the_settings_of_shop_js_are_accepted(self):
-        for env in ("", "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600", "CAPACITY_SCALES=0.5,1,1.5 SHOP_SCENARIOS=browse,api_listing", "DISCOVER_CHUNKS=a-1:b_2"):
+        for env in ("", "CAPACITY_SCALE=0.8 DISCOVER_PRODUCTS=600", "CAPACITY_SCALES=0.5,1,1.5 SHOP_SCENARIOS=browse,api_listing", "DISCOVER_CHUNKS=a-1:b_2",
+                    "TRAFFIC=uniform ZIPF_S=1.2 BOT_SHARE=0 POOL_PRODUCTS=200000 POOL_CHUNKS=50 POOL_PHRASES=1000"):
             with self.subTest(env=env):
                 result = lib('shop_env_valid "$1"', env)
                 self.assertEqual(0, result.returncode, result.stderr)
@@ -84,6 +85,8 @@ class ShopSettings(unittest.TestCase):
             "ADMIN_REFRESH_TOKEN=abc",  # the token comes from the environment only
             "STORE_URL=http://elsewhere", "CHECKOUT_URL=http://x", "API_URL=http://x", "KEYCLOAK_URL=http://x", "STORE_ORIGIN=https://x",
             "SHOP_PROFILE=soak", "SHOP_RESULT=/tmp/x", "HOME=/", "K6_PROMETHEUS_RW_SERVER_URL=http://x", "K6_NO_THRESHOLDS=true",
+            # the seed and the pool of the stage: LOAD_SEED from the environment, the file the Job reads itself
+            "LOAD_SEED=2", "POOL_FILE=/tmp/pool.json", "DISCOVER_PAGE_PRODUCTS=5000",
             "CAPACITY_SCALE", "=1", "lower=1", "1ABC=1", "CAPACITY_SCALE=",
             'CAPACITY_SCALE="1"', "CAPACITY_SCALE=1}", "CAPACITY_SCALE=$(id)", "CAPACITY_SCALE=1#x", "CAPACITY_SCALE=a\\nb",
             # only the settings load/shop.js reads: never a variable of the process of the Job
@@ -411,8 +414,11 @@ class Results(unittest.TestCase):
                      '{name: CAPACITY_SCALES, value: "0.5,1"}', '{name: DISCOVER_PRODUCTS, value: "600"}', '{name: API_URL, value: "http://api"}',
                      "secretKeyRef: {name: perf-measure-", "monitoring-alloy.monitoring.svc.cluster.local:9091/api/v1/metrics/write"):
             self.assertIn(line, job)
+        self.assertIn('{name: LOAD_SEED, value: "1"}', job)
+        self.assertNotIn("name: POOL_FILE", job)  # pool.js must not read the file it writes
         script = (out / "measure-shop-job.sh").read_text()
-        self.assertIn("k6 run --quiet --out experimental-prometheus-rw --tag testid=perf-measure-", script)
+        # The pool of the pages first, then shop.js on it; a pool that could not be read is the failure of the stage.
+        self.assertIn("k6 run --quiet pool.js > /tmp/k6.out 2>&1 &&\n  POOL_FILE=/out/pool.json k6 run --quiet --out experimental-prometheus-rw --tag testid=perf-measure-", script)
         self.assertIn("k6_outcome shop $rc /out/shop.json", script)
         self.assertEqual(0, subprocess.run(["sh", "-n", str(out / "measure-shop-job.sh")]).returncode)
         deleted = [line for line in (out.parent / "docker.log").read_text().splitlines() if " delete " in line]

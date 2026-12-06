@@ -24,7 +24,7 @@ origin="$(docker compose exec -T store printenv STORE_URL | tr -d '\r\n')"
 # The options of the choice of data (load/README.md) and the address of the second store server (CHECKOUT_URL, the service
 # store-checkout of the profile `checkout`) that the caller set are passed on to k6.
 discover_options=""
-for name in DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS CHECKOUT_URL; do
+for name in DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS LOAD_SEED TRAFFIC CHECKOUT_URL; do
   value="$(printenv "$name" || true)"
   [ -z "$value" ] || discover_options="$discover_options -e $name=$value"
 done

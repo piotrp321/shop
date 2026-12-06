@@ -32,9 +32,9 @@ k6_runs_valid() {
 
 # The settings of load/shop.js and its libraries a run may give (its header); the stage sets the addresses, the token, the profile and
 # the result itself, and no variable of the process of the Job (PATH, K6_* and the like) is a setting.
-SHOP_SETTINGS="CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS FRESHNESS_POLL_MS \
-FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE SPIKE_AT WRITE_PRICE_SHARE \
-WRITE_VARIANTS"
+SHOP_SETTINGS="BOT_SHARE CAPACITY_SCALE CAPACITY_SCALES CAPACITY_STEP_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS FRESHNESS_POLL_MS \
+FRESHNESS_RATE FRESHNESS_TIMEOUT_SECONDS FRESHNESS_VARIANTS POOL_CHUNKS POOL_PHRASES POOL_PRODUCTS SHOP_SCENARIOS SHOP_SECONDS SHOP_VUS_PER_RATE \
+SPIKE_AT TRAFFIC WRITE_PRICE_SHARE WRITE_VARIANTS ZIPF_S"
 # The ramp between two parts of a profile in load/shop.js (RAMP_SECONDS): a step of the capacity is longer.
 SHOP_RAMP_SECONDS=10
 
@@ -49,8 +49,8 @@ shop_env_valid() {
     [ "$name" != "$setting" ] || { echo "measure: a setting of MEASURE_SHOP_ENV looks like NAME=value, got '$setting'" >&2; return 1; }
     case "$name" in "" | [!A-Z]* | *[!A-Z0-9_]*) echo "measure: not a name of a setting in MEASURE_SHOP_ENV: '$setting'" >&2; return 1 ;; esac
     case "$name" in
-      STORE_URL | CHECKOUT_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | K6_*)
-        echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, ADMIN_REFRESH_TOKEN from the environment): '$setting'" >&2
+      STORE_URL | CHECKOUT_URL | API_URL | KEYCLOAK_URL | STORE_ORIGIN | ADMIN_REFRESH_TOKEN | SHOP_PROFILE | SHOP_RESULT | HOME | LOAD_SEED | POOL_FILE | K6_*)
+        echo "measure: $name is set by the stage shop itself (MEASURE_SHOP_PROFILE for the profile, ADMIN_REFRESH_TOKEN and LOAD_SEED from the environment): '$setting'" >&2
         return 1
         ;;
     esac
