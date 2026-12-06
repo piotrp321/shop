@@ -176,6 +176,11 @@ final class ReceiveStockEndpointTest extends WebTestCase
                 return $this->inner->lockMany($ids);
             }
 
+            public function lockManyWithWarehouses(array $ids): array
+            {
+                return $this->inner->lockManyWithWarehouses($ids);
+            }
+
             public function lockOrCreate(\App\Inventory\Domain\Stock\VariantId $id): \App\Inventory\Domain\Stock\StockItem
             {
                 return $this->inner->lockOrCreate($id);

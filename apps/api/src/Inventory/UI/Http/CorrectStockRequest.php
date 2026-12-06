@@ -17,13 +17,20 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * JSON gives them and validated, never cast. The messages a staff member sees at a field are in Polish. The actor is
  * never part of the body, it comes from the token.
  */
-#[OA\Schema(description: 'The counted physical stock of a product variant, based on the version of the stock the staff member saw.', required: ['physical', 'version', 'reason', 'note'])]
+#[OA\Schema(description: 'The counted physical stock of a product variant, based on the version of the stock the staff member saw.', required: ['warehouseId', 'physical', 'version', 'reason', 'note'])]
 final readonly class CorrectStockRequest
 {
     private const string REASON_MESSAGE = 'Wybierz powód korekty: inwentaryzacja, uszkodzenie, zaginięcie albo inne.';
 
     public function __construct(
-        #[OA\Property(type: 'integer', description: 'Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.', minimum: 0, maximum: StockItem::MAX_PHYSICAL, example: 18)]
+        #[OA\Property(type: 'string', description: 'The warehouse that was counted (UUID).', format: 'uuid', example: '0193a000-0000-7000-8000-000000000001')]
+        #[Assert\Sequentially([
+            new Assert\NotNull(message: 'Wybierz magazyn.'),
+            new Assert\Type('string', message: 'Wybierz magazyn.'),
+            new Assert\Regex(pattern: '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/Di', message: 'Wybierz magazyn.'),
+        ])]
+        public mixed $warehouseId,
+        #[OA\Property(type: 'integer', description: 'Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.', minimum: 0, maximum: StockItem::MAX_PHYSICAL, example: 18)]
         #[Assert\Sequentially([
             new Assert\NotNull(message: 'Stan policzony jest wymagany.'),
             new Assert\Type('integer', message: 'Stan policzony musi być liczbą całkowitą.'),

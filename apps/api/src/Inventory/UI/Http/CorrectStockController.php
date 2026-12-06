@@ -7,6 +7,7 @@ namespace App\Inventory\UI\Http;
 use App\Backoffice\Application\Security\AuthenticatedStaffMember;
 use App\Inventory\Application\Command\CorrectStock;
 use App\Inventory\Application\Command\StockView;
+use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -19,6 +20,9 @@ use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
+use Symfony\Component\Validator\ConstraintViolation;
+use Symfony\Component\Validator\ConstraintViolationList;
+use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 final class CorrectStockController
 {
@@ -61,7 +65,7 @@ final class CorrectStockController
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The stock was changed since the given version, or created since the null version; or less was counted than is reserved, `detail` names the reserved units (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).'),
+            new ProblemResponse(422, 'The count is out of range, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
@@ -76,15 +80,23 @@ final class CorrectStockController
         \assert(\is_int($correction->physical) && (null === $correction->version || \is_int($correction->version)));
         \assert(\is_string($correction->reason) && (null === $correction->note || \is_string($correction->note)));
 
-        $stock = $this->handle(CorrectStock::byStaff(
-            $variantId,
-            $correction->physical,
-            $correction->version,
-            $correction->reason,
-            $correction->note,
-            $staffMember->id(),
-            $staffMember->username(),
-        ));
+        \assert(\is_string($correction->warehouseId));
+
+        try {
+            $stock = $this->handle(CorrectStock::byStaff(
+                $variantId,
+                $correction->warehouseId,
+                $correction->physical,
+                $correction->version,
+                $correction->reason,
+                $correction->note,
+                $staffMember->id(),
+                $staffMember->username(),
+            ));
+        } catch (UnknownWarehouse $unknown) {
+            // The warehouse is a field of the body, so its absence is a violation there, not a 404 of the route.
+            throw new ValidationFailedException($correction, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $correction, 'warehouseId', $correction->warehouseId)]));
+        }
         \assert($stock instanceof StockView);
 
         return new JsonResponse(StockStateResponse::of($stock));

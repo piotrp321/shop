@@ -15,10 +15,15 @@ use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockModifiedConcurrently;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\VariantNotFound;
+use App\Inventory\Domain\Stock\WarehouseStock;
+use App\Inventory\Domain\Warehouse\UnknownWarehouse;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
 use App\Tests\Unit\Inventory\InMemoryVariantCatalog;
+use App\Tests\Unit\Inventory\InMemoryWarehouseRepository;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -37,7 +42,7 @@ final class CorrectStockHandlerTest extends TestCase
         $this->catalog = new InMemoryVariantCatalog();
         $this->catalog->add(self::A);
         $this->transaction = new InMemoryTransaction($this->stock, new InMemoryReservationRepository());
-        $this->handler = new CorrectStockHandler($this->stock, $this->catalog);
+        $this->handler = new CorrectStockHandler($this->stock, $this->catalog, new InMemoryWarehouseRepository());
     }
 
     public function testSetsTheCountedPhysicalOfTheVersionSeenAndRecordsTheStaffMember(): void
@@ -275,9 +280,43 @@ final class CorrectStockHandlerTest extends TestCase
         }
     }
 
-    private function correct(string $variantId, int $counted, ?int $version, string $reason, ?string $note): StockView
+    public function testCountingOneWarehouseToZeroKeepsTheOthersAndTheReservation(): void
     {
-        $command = CorrectStock::byStaff($variantId, $counted, $version, $reason, $note, 'sub-1', 'Wanda Magazyn');
+        $this->stock->store(self::A, 10, 4, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 6), new WarehouseStock(TestWarehouses::second(), 4)]);
+
+        $view = $this->correct(self::A, 0, 2, 'loss', null, TestWarehouses::MAIN);
+
+        $this->assertView([self::A, 4, 4, 0, 'out_of_stock', 3], $view);
+        self::assertEquals(new WarehouseStock(TestWarehouses::main(), 0), $view->warehouse);
+        self::assertEquals([new WarehouseStock(TestWarehouses::main(), 0), new WarehouseStock(TestWarehouses::second(), 4)], $this->stock->stored(self::A)?->warehouses());
+    }
+
+    public function testCountingAWarehouseBelowWhatTheSumMustKeepForTheReservationIsAConflict(): void
+    {
+        $this->stock->store(self::A, 10, 5, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 6), new WarehouseStock(TestWarehouses::second(), 4)]);
+
+        $this->expectException(CorrectionBelowReserved::class);
+
+        $this->correct(self::A, 0, 2, 'loss', null, TestWarehouses::MAIN);
+    }
+
+    public function testAnUnknownWarehouseIsRefusedBeforeAnyLock(): void
+    {
+        $this->stock->store(self::A, 10, version: 2);
+
+        try {
+            $this->correct(self::A, 5, 2, 'loss', null, '0193a000-0000-7000-8000-0000000000ff');
+            self::fail('Expected UnknownWarehouse.');
+        } catch (UnknownWarehouse) {
+        }
+
+        self::assertSame([10, 0, 2], $this->state(self::A));
+        self::assertSame([], $this->stock->locks);
+    }
+
+    private function correct(string $variantId, int $counted, ?int $version, string $reason, ?string $note, string $warehouseId = Warehouse::MAIN_ID): StockView
+    {
+        $command = CorrectStock::byStaff($variantId, $warehouseId, $counted, $version, $reason, $note, 'sub-1', 'Wanda Magazyn');
 
         return $this->transaction->run(fn (): StockView => ($this->handler)($command));
     }

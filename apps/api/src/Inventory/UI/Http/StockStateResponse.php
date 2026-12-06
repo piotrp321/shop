@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Inventory\UI\Http;
 
 use App\Inventory\Application\Command\StockView;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'The stock of a product variant after a receipt or a correction, in whole units; all computed by the API.', required: ['variantId', 'physical', 'reserved', 'available', 'level', 'version', 'updatedAt'])]
+#[OA\Schema(description: 'The stock of a product variant after a receipt or a correction, in whole units; all computed by the API.', required: ['variantId', 'physical', 'reserved', 'available', 'level', 'version', 'updatedAt', 'warehouse'])]
 final readonly class StockStateResponse
 {
     public function __construct(
@@ -25,6 +26,8 @@ final readonly class StockStateResponse
         public ?int $version,
         #[OA\Property(description: 'When the stock last changed (RFC 3339, UTC); null when the variant has no stock record.', nullable: true, example: '2026-11-02T12:30:00+00:00')]
         public ?string $updatedAt,
+        #[OA\Property(description: 'The units of the variant in the warehouse of the receipt or the correction.', nullable: true, oneOf: [new OA\Schema(ref: new Model(type: WarehouseStockResponse::class))])]
+        public ?WarehouseStockResponse $warehouse,
     ) {
     }
 
@@ -38,6 +41,7 @@ final readonly class StockStateResponse
             $stock->level,
             $stock->version,
             $stock->updatedAt?->setTimezone(new \DateTimeZone('UTC'))->format(\DATE_ATOM),
+            null === $stock->warehouse ? null : WarehouseStockResponse::of($stock->warehouse),
         );
     }
 }

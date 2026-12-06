@@ -5,12 +5,18 @@ declare(strict_types=1);
 namespace App\Inventory\Domain\Stock;
 
 use App\Inventory\Domain\Reservation\ReservationKey;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 
 /**
- * The stock of one variant in the one warehouse, in whole units: physical (on the shelf) and reserved (promised to
- * active reservations). Available = physical − reserved is computed, never stored.
+ * The stock of one variant in whole units: physical (on the shelves of all warehouses) and reserved (promised to
+ * active reservations, not to a warehouse). Available = physical − reserved is computed, never stored.
  *
- * Invariant: 0 ≤ reserved ≤ physical ≤ 1 000 000. Every change records one movement with the state after it. The
+ * The physical units of each warehouse are part of the stock, read only by the operations that change them: a receipt
+ * and a correction (into one warehouse) and a commit (out of the warehouses in their order, WarehouseAllocation).
+ * A reservation and a release change no shelf, so they run on the sums alone and read no warehouse
+ * (docs/features/warehouses/spec.md, S8).
+ *
+ * Invariant: 0 ≤ reserved ≤ physical ≤ 1 000 000; with the warehouses read, physical is their sum and each is ≥ 0. Every change records one movement with the state after it. The
  * version is the one the state will have once saved: the changes made before the next save share one version step,
  * as they are saved by one write. Version 0 is a stock that no change was saved for yet. An operation that changes
  * the availability level records StockLevelChanged; the changes before the next save share one event, with the level
@@ -29,42 +35,77 @@ final class StockItem
 
     private ?StockLevelChanged $unsavedLevelChange = null;
 
+    /** @var array<string, WarehouseStock>|null the warehouses in the order they are taken from; null when not read */
+    private ?array $warehouses;
+
+    /** @var array<string, true> the warehouses changed since the last releaseWarehouseChanges() */
+    private array $changedWarehouses = [];
+
+    /**
+     * @param list<WarehouseStock>|null $warehouses
+     */
     private function __construct(
         private readonly VariantId $id,
         private int $physical,
         private int $reserved,
         private int $version,
         private \DateTimeImmutable $updatedAt,
+        ?array $warehouses,
     ) {
         self::guard($physical, $reserved);
+        if (null === $warehouses) {
+            $this->warehouses = null;
+
+            return;
+        }
+
+        $this->warehouses = [];
+        $sum = 0;
+        foreach ($warehouses as $stock) {
+            if ($stock->physical < 0) {
+                throw new StockInvariantViolation('The physical units of a warehouse cannot be negative.');
+            }
+            $this->warehouses[$stock->warehouseId->toString()] = $stock;
+            $sum += $stock->physical;
+        }
+        if ($sum !== $physical) {
+            // Never healed here: a stock whose warehouses disagree with its sum was written around this aggregate.
+            throw new StockInvariantViolation(\sprintf('The warehouses of variant %s hold %d units, its stock says %d.', $id->toString(), $sum, $physical));
+        }
     }
 
     /**
-     * Restores a stored stock without recording movements.
+     * Restores a stored stock without recording movements: with its warehouses (in the order they are taken from)
+     * for an operation that changes the shelf, or without them (null) for a reservation and a release.
      *
-     * @throws StockInvariantViolation
+     * @param list<WarehouseStock>|null $warehouses
+     *
+     * @throws StockInvariantViolation when the state breaks the invariant, also when the warehouses do not sum up to
+     *                                 physical
      */
-    public static function reconstitute(VariantId $id, int $physical, int $reserved, int $version, \DateTimeImmutable $updatedAt): self
+    public static function reconstitute(VariantId $id, int $physical, int $reserved, int $version, \DateTimeImmutable $updatedAt, ?array $warehouses = null): self
     {
-        return new self($id, $physical, $reserved, $version, $updatedAt);
+        return new self($id, $physical, $reserved, $version, $updatedAt, $warehouses);
     }
 
     /**
-     * The stock of a variant that has no stored stock: nothing on the shelf, nothing reserved, version 0.
+     * The stock of a variant that has no stored stock: nothing on the shelf of any warehouse, nothing reserved,
+     * version 0.
      */
     public static function unstored(VariantId $id): self
     {
-        return new self($id, 0, 0, 0, new \DateTimeImmutable());
+        return new self($id, 0, 0, 0, new \DateTimeImmutable(), []);
     }
 
     /**
-     * Puts a delivered quantity on the shelf.
+     * Puts a delivered quantity on the shelf of the warehouse.
      *
      * @throws InvalidStockQuantity       when the quantity is not 1 to 100 000
      * @throws PhysicalStockLimitExceeded when physical would exceed 1 000 000; nothing changes
      */
-    public function receive(int $quantity, ReceiptKey $key, StockNote $note, StockChangeOrigin $origin): void
+    public function receive(WarehouseId $warehouse, int $quantity, ReceiptKey $key, StockNote $note, StockChangeOrigin $origin): void
     {
+        $this->requireWarehouses();
         if ($quantity < 1 || $quantity > self::MAX_RECEIPT) {
             throw InvalidStockQuantity::receipt();
         }
@@ -72,37 +113,77 @@ final class StockItem
             throw new PhysicalStockLimitExceeded();
         }
 
-        $this->record(StockMovementType::Receipt, $quantity, 0, null, $note, $key->toString(), $origin);
+        $this->record(StockMovementType::Receipt, $quantity, 0, null, $note, $key->toString(), $origin, $warehouse);
     }
 
     /**
-     * Sets physical to what was counted on the shelf. Counting what the stock already has changes nothing: no
-     * movement, no new version.
+     * Sets the physical units of the warehouse to what was counted on its shelf. Counting what the warehouse already
+     * has changes nothing: no movement, no new version.
      *
      * @return bool whether the stock changed
      *
-     * @throws InvalidStockQuantity    when the count is not 0 to 1 000 000
-     * @throws InvalidStockNote        when the reason needs a note and there is none
-     * @throws CorrectionBelowReserved when less than is reserved was counted; nothing changes
+     * @throws InvalidStockQuantity       when the count is not 0 to 1 000 000
+     * @throws InvalidStockNote           when the reason needs a note and there is none
+     * @throws CorrectionBelowReserved    when all warehouses would hold less than is reserved; nothing changes
+     * @throws PhysicalStockLimitExceeded when physical would exceed 1 000 000; nothing changes
      */
-    public function correct(int $counted, CorrectionReason $reason, StockNote $note, StockChangeOrigin $origin): bool
+    public function correct(WarehouseId $warehouse, int $counted, CorrectionReason $reason, StockNote $note, StockChangeOrigin $origin): bool
     {
+        $before = $this->physicalIn($warehouse);
         if ($counted < 0 || $counted > self::MAX_PHYSICAL) {
             throw InvalidStockQuantity::count();
         }
         if ($reason->requiresNote() && $note->isEmpty()) {
             throw InvalidStockNote::requiredForOtherReason();
         }
-        if ($counted === $this->physical) {
+        if ($counted === $before) {
             return false;
         }
-        if ($counted < $this->reserved) {
+        $physical = $this->physical + $counted - $before;
+        if ($physical < $this->reserved) {
             throw new CorrectionBelowReserved($this->reserved);
         }
+        if ($physical > self::MAX_PHYSICAL) {
+            throw new PhysicalStockLimitExceeded();
+        }
 
-        $this->record(StockMovementType::Correction, $counted - $this->physical, 0, $reason->value, $note, null, $origin);
+        $this->record(StockMovementType::Correction, $counted - $before, 0, $reason->value, $note, null, $origin, $warehouse);
 
         return true;
+    }
+
+    /**
+     * The physical units of the warehouse; 0 for a warehouse the variant has no units in.
+     */
+    public function physicalIn(WarehouseId $warehouse): int
+    {
+        $this->requireWarehouses();
+
+        return isset($this->warehouses[$warehouse->toString()]) ? $this->warehouses[$warehouse->toString()]->physical : 0;
+    }
+
+    /**
+     * @return list<WarehouseStock> the warehouses the variant has a row in, in the order they are taken from
+     */
+    public function warehouses(): array
+    {
+        $this->requireWarehouses();
+
+        return array_values($this->warehouses ?? []);
+    }
+
+    /**
+     * @return list<WarehouseStock> the warehouses changed since the last call, with their units now
+     */
+    public function releaseWarehouseChanges(): array
+    {
+        $changed = [];
+        foreach (array_keys($this->changedWarehouses) as $id) {
+            $changed[] = $this->warehouses[$id] ?? throw new \LogicException('A changed warehouse is not read.');
+        }
+        $this->changedWarehouses = [];
+
+        return $changed;
     }
 
     /**
@@ -131,15 +212,22 @@ final class StockItem
     }
 
     /**
-     * Takes a reserved quantity off the shelf: it leaves both physical and reserved.
+     * Takes a reserved quantity off the shelves: it leaves both physical and reserved, and the warehouses in their
+     * order (WarehouseAllocation), one movement for each warehouse it leaves.
      *
      * @throws StockInvariantViolation when less than the quantity is reserved
      */
     public function commit(int $quantity, ReservationKey $key): void
     {
         self::requirePositive($quantity);
+        $this->requireWarehouses();
+        if ($quantity > $this->reserved) {
+            throw new StockInvariantViolation('A commit cannot take more than is reserved.');
+        }
 
-        $this->apply(StockMovementType::Commit, -$quantity, -$quantity, $key);
+        foreach (WarehouseAllocation::take($quantity, array_values($this->warehouses ?? [])) as $taken) {
+            $this->record(StockMovementType::Commit, -$taken->physical, -$taken->physical, null, StockNote::none(), $key->toString(), StockChangeOrigin::system(), $taken->warehouseId);
+        }
     }
 
     public function available(): int
@@ -203,11 +291,19 @@ final class StockItem
         $this->record($type, $physicalDelta, $reservedDelta, null, StockNote::none(), $key->toString(), StockChangeOrigin::system());
     }
 
-    private function record(StockMovementType $type, int $physicalDelta, int $reservedDelta, ?string $reason, StockNote $note, ?string $reference, StockChangeOrigin $origin): void
+    private function record(StockMovementType $type, int $physicalDelta, int $reservedDelta, ?string $reason, StockNote $note, ?string $reference, StockChangeOrigin $origin, ?WarehouseId $warehouse = null): void
     {
         $physical = $this->physical + $physicalDelta;
         $reserved = $this->reserved + $reservedDelta;
         self::guard($physical, $reserved);
+        if (null !== $warehouse) {
+            $units = $this->physicalIn($warehouse) + $physicalDelta;
+            if ($units < 0) {
+                throw new StockInvariantViolation('The physical units of a warehouse cannot be negative.');
+            }
+            $this->warehouses[$warehouse->toString()] = new WarehouseStock($warehouse, $units);
+            $this->changedWarehouses[$warehouse->toString()] = true;
+        }
         $levelBefore = AvailabilityLevel::of($this->available());
 
         if ([] === $this->unsavedMovements) {
@@ -228,6 +324,7 @@ final class StockItem
             $reference,
             $origin,
             $this->updatedAt,
+            $warehouse,
         );
 
         $level = AvailabilityLevel::of($this->available());
@@ -235,6 +332,13 @@ final class StockItem
             // Several changes before the next save are one event from the saved level, none when they return to it.
             $saved = $this->unsavedLevelChange->previousLevel ?? $levelBefore;
             $this->unsavedLevelChange = $level === $saved ? null : new StockLevelChanged($this->id->toString(), $level, $origin->source(), $this->updatedAt, $saved);
+        }
+    }
+
+    private function requireWarehouses(): void
+    {
+        if (null === $this->warehouses) {
+            throw new \LogicException('The operation changes the shelf: read the stock with its warehouses.');
         }
     }
 

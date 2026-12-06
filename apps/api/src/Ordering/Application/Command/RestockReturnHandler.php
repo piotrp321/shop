@@ -7,6 +7,7 @@ namespace App\Ordering\Application\Command;
 use App\Ordering\Application\Port\Clock;
 use App\Ordering\Application\Port\ReturnedStock;
 use App\Ordering\Application\Port\ReturnedVariantMissing;
+use App\Ordering\Application\Port\ReturnedWarehouseMissing;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\OrderModifiedConcurrently;
@@ -41,6 +42,7 @@ final readonly class RestockReturnHandler
      * @throws ReturnNotRestockable
      * @throws InvalidOrderInput         the quantities or the note break their rules
      * @throws ReturnedVariantMissing    a variant to restock is no longer in the catalogue
+     * @throws ReturnedWarehouseMissing  the warehouse does not exist
      */
     public function __invoke(RestockReturn $command): BackofficeOrderView
     {
@@ -62,7 +64,7 @@ final readonly class RestockReturnHandler
         }
         if ([] !== $taken) {
             try {
-                $this->stock->receive($order->id(), $order->number(), $taken, $staff);
+                $this->stock->receive($order->id(), $order->number(), $command->warehouseId, $taken, $staff);
             } catch (ReturnedVariantMissing $missing) {
                 // Nothing was received; the refusal names the lines for the staff member to set to 0.
                 $names = [];

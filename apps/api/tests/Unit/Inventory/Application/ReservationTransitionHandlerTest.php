@@ -16,9 +16,11 @@ use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Domain\Reservation\InvalidReservation;
 use App\Inventory\Domain\Reservation\ReservationStateConflict;
 use App\Inventory\Domain\Stock\StockMovement;
+use App\Inventory\Domain\Stock\WarehouseStock;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\TestCase;
 
 final class ReservationTransitionHandlerTest extends TestCase
@@ -73,6 +75,28 @@ final class ReservationTransitionHandlerTest extends TestCase
             array_map($this->movementRow(...), $this->stock->movements),
         );
         self::assertSame('committed', $this->reservations->stored('order-1')?->status()->value);
+    }
+
+    public function testReleaseReadsNoWarehouse(): void
+    {
+        $this->release('order-1');
+
+        self::assertSame([], $this->stock->warehouseReads);
+    }
+
+    public function testCommitTakesTheUnitsFromTheWarehousesByTheirOrderAndRecordsEachPart(): void
+    {
+        $this->stock->store(self::B, 4, 3, version: 2, warehouses: [new WarehouseStock(TestWarehouses::main(), 1), new WarehouseStock(TestWarehouses::second(), 3)]);
+
+        $this->commit('order-1');
+
+        self::assertEquals([new WarehouseStock(TestWarehouses::main(), 0), new WarehouseStock(TestWarehouses::second(), 1)], $this->stock->stored(self::B)?->warehouses());
+        $ofB = array_values(array_filter($this->stock->movements, static fn (StockMovement $m): bool => self::B === $m->variantId()->toString()));
+        self::assertSame(
+            [[TestWarehouses::MAIN, -1, -1, 3, 2], [TestWarehouses::SECOND, -2, -2, 1, 0]],
+            array_map(static fn (StockMovement $m): array => [$m->warehouseId()?->toString(), $m->physicalDelta(), $m->reservedDelta(), $m->physicalAfter(), $m->reservedAfter()], $ofB),
+        );
+        self::assertSame([[self::A, self::B]], $this->stock->warehouseReads);
     }
 
     public function testRepeatedReleaseSucceedsWithoutChanges(): void

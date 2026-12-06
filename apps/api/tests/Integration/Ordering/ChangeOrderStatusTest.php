@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\CartReference;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Application\Command\CompleteRefund;
@@ -258,7 +259,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
      */
     private function restock(string $orderId, int $version, array $lines, ?string $note): BackofficeOrderView
     {
-        $view = $this->dispatch(new RestockReturn($orderId, $version, $lines, $note, 'kc-staff-1', 'anna'));
+        $view = $this->dispatch(new RestockReturn($orderId, $version, Warehouse::MAIN_ID, $lines, $note, 'kc-staff-1', 'anna'));
         self::assertInstanceOf(BackofficeOrderView::class, $view);
 
         return $view;

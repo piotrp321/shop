@@ -12,6 +12,7 @@ use App\Inventory\Application\Command\ReserveStockLine;
 use App\Inventory\Domain\Stock\CorrectionBelowReserved;
 use App\Inventory\Domain\Stock\ReceiptKeyReused;
 use App\Inventory\Domain\Stock\StockModifiedConcurrently;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Integration\Inventory\CatalogFixture;
 use App\Tests\Integration\Inventory\IndependentConnections;
 use App\Tests\Integration\Inventory\StockFixture;
@@ -53,7 +54,7 @@ final class StockChangeConcurrencyTest extends KernelTestCase
                 $this->stock($variant, $initial);
             }
             $key = $this->receiptKey('c4');
-            $commands = array_fill(0, 10, ReceiveStock::byStaff($variant, 5, $key, 'Dostawa', 'sub-1', 'Wanda Magazyn'));
+            $commands = array_fill(0, 10, ReceiveStock::byStaff($variant, Warehouse::MAIN_ID, 5, $key, 'Dostawa', 'sub-1', 'Wanda Magazyn'));
 
             $outcomes = ConcurrentCommands::run($this->control, $commands);
 
@@ -84,7 +85,7 @@ final class StockChangeConcurrencyTest extends KernelTestCase
             $key = $this->receiptKey('c4b');
             $commands = [];
             for ($i = 0; $i < 10; ++$i) {
-                $commands[] = ReceiveStock::byStaff(0 === $i % 2 ? $a : $b, 5, $key, null, 'sub-1', 'Wanda Magazyn');
+                $commands[] = ReceiveStock::byStaff(0 === $i % 2 ? $a : $b, Warehouse::MAIN_ID, 5, $key, null, 'sub-1', 'Wanda Magazyn');
             }
 
             $outcomes = ConcurrentCommands::run($this->control, $commands);
@@ -118,7 +119,7 @@ final class StockChangeConcurrencyTest extends KernelTestCase
             $version = $this->stockRow($variant)['version'];
             $commands = [];
             foreach ([6, 5, 3, 2] as $counted) {
-                $commands[] = CorrectStock::byStaff($variant, $counted, $version, 'inventory_count', null, 'sub-1', 'Wanda Magazyn');
+                $commands[] = CorrectStock::byStaff($variant, Warehouse::MAIN_ID, $counted, $version, 'inventory_count', null, 'sub-1', 'Wanda Magazyn');
             }
             for ($i = 0; $i < 6; ++$i) {
                 $commands[] = new ReserveStock($this->reservationKey('c6'), [new ReserveStockLine($variant, 1)]);

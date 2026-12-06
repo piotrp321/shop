@@ -8,6 +8,7 @@ use App\Inventory\Application\Command\CreateEmptyStock;
 use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Port\CatalogVariant;
 use App\Inventory\Application\Port\VariantsForInventory;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
@@ -56,7 +57,7 @@ final readonly class DemoStockSeeder
             $variantId = $variant->id->toString();
             $this->commandBus->dispatch(
                 $quantity > 0
-                    ? ReceiveStock::bySeed($variantId, $quantity, 'seed:'.$variantId)
+                    ? ReceiveStock::bySeed($variantId, Warehouse::MAIN_ID, $quantity, 'seed:'.$variantId)
                     : new CreateEmptyStock($variantId),
             );
             ++$count;

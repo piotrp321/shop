@@ -9,6 +9,7 @@ use App\Inventory\Application\Command\ReceiveStock;
 use App\Inventory\Application\Command\ReceiveStockResult;
 use App\Inventory\Domain\Stock\InvalidReceiptKey;
 use App\Inventory\Domain\Stock\ReceiptKey;
+use App\Inventory\Domain\Warehouse\UnknownWarehouse;
 use App\Shared\UI\Http\ProblemResponse;
 use App\Shared\UI\Http\RequiredKeysBody;
 use Nelmio\ApiDocBundle\Attribute\Model;
@@ -51,7 +52,7 @@ final class ReceiveStockController
         operationId: 'receiveStock',
         summary: 'Receive stock of a product variant',
         description: 'Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` '
-            .'identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with '
+            .'identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with '
             .'the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. '
             .'The history entry names the staff member of the token.',
         tags: ['Inventory'],
@@ -76,7 +77,7 @@ final class ReceiveStockController
             new ProblemResponse(404, 'No such variant, or the id is not a UUID (problem details).'),
             new ProblemResponse(409, 'The key was used for a receipt with other content or of another variant (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).'),
+            new ProblemResponse(422, 'The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
@@ -89,10 +90,14 @@ final class ReceiveStockController
         ReceiveStockRequest $receipt,
     ): JsonResponse {
         // Validated by the payload mapping: an integer, and a string or null.
-        \assert(\is_int($receipt->quantity) && (null === $receipt->note || \is_string($receipt->note)));
+        \assert(\is_string($receipt->warehouseId) && \is_int($receipt->quantity) && (null === $receipt->note || \is_string($receipt->note)));
         $key = self::idempotencyKey($request);
 
-        $result = $this->handle(ReceiveStock::byStaff($variantId, $receipt->quantity, $key, $receipt->note, $staffMember->id(), $staffMember->username()));
+        try {
+            $result = $this->handle(ReceiveStock::byStaff($variantId, $receipt->warehouseId, $receipt->quantity, $key, $receipt->note, $staffMember->id(), $staffMember->username()));
+        } catch (UnknownWarehouse $unknown) {
+            throw self::unknownWarehouse($receipt, $unknown);
+        }
         \assert($result instanceof ReceiveStockResult);
 
         return new JsonResponse(StockStateResponse::of($result->stock), $result->repeated ? Response::HTTP_OK : Response::HTTP_CREATED);
@@ -112,6 +117,14 @@ final class ReceiveStockController
         } catch (InvalidReceiptKey $invalid) {
             throw self::badKey($key, $invalid->getMessage());
         }
+    }
+
+    /**
+     * The warehouse is a field of the body, so its absence is a violation there, not a 404 of the route.
+     */
+    private static function unknownWarehouse(ReceiveStockRequest $receipt, UnknownWarehouse $unknown): ValidationFailedException
+    {
+        return new ValidationFailedException($receipt, new ConstraintViolationList([new ConstraintViolation($unknown->getMessage(), null, [], $receipt, 'warehouseId', $receipt->warehouseId)]));
     }
 
     private static function badKey(?string $key, string $message): BadRequestHttpException
