@@ -435,7 +435,8 @@ sklepu się nie zmienia.
   Okno zmiany na `Dialog` z jednowierszowym polem notatki (wymagane przy anulowaniu i zwrocie); po zmianie toast ze
   statusem z odpowiedzi API i fokus na karcie „Akcje” (a gdy zniknęła, na „Historii”). Wysyła `version` widoku.
   Okno anulowania zamówienia `new` pokazuje ostrzeżenie, gdy karta „Płatności” ma płatność `pending` albo
-  `succeeded` („Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.”): anulowanie przez pracownika
+  `succeeded` albo płatności nie są znane (wczytywanie, błąd odczytu) („Klient mógł już zapłacić. Po anulowaniu wpłatę
+  trzeba będzie zwrócić.”): anulowanie przez pracownika
   nie czeka na spóźniony webhook tak jak wygaśnięcie, więc pracownik widzi ryzyko przed decyzją.
 - 409 (wersja, przejście, zwrot): zamknięcie okna, odświeżenie szczegółów i komunikat „Zamówienie zostało w międzyczasie
   zmienione – sprawdź jego stan.” z fokusem; 422 przy polu notatki; 403 komunikat w oknie. 404 szczegółów: „Nie
@@ -444,8 +445,10 @@ sklepu się nie zmienia.
   (0–N, domyślnie 0, żeby pracownik świadomie wpisał to, co sprawdził) oraz opcjonalną notatką; wysyła `version`
   widoku i wszystkie pozycje. Po przyjęciu pozycje pokazują „Przyjęto na stan: X z N”, a historia ma wpis przyjęcia.
   Błędy jak przy zmianie statusu (409 odświeżenie z komunikatem, 422 przy polu).
-- Karta „Płatności” zamówienia (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) pokazuje płatności
-  zamówienia z oznaczeniem zwrotu Payment.
+- Karta „Płatności” zamówienia (`docs/features/payment/spec.md`, „Zwroty płatności w panelu”) w kolumnie głównej
+  pokazuje płatności zamówienia z oznaczeniem zwrotu Payment (powód, od kiedy albo wykonanie) i, dla ról, które
+  wykonują zwroty płatności, link do ekranu „Zwroty płatności”. Płatności są czytane po wczytaniu zamówienia i ponownie
+  przy każdej nowej `version` zamówienia (zmiana z panelu, odświeżenie po 409).
 - Kod w `src/orders/` (`useOrderList`, `useOrderDetail`, `OrderTimeline`, `format.ts` z etykietami statusów i aktorów).
 
 ## Sklep (`apps/store`)
