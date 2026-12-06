@@ -1028,6 +1028,13 @@ function CheckoutContent({
             Potwierdzenie wyślemy na adres <span data-testid="account-email">{session.email}</span>
           </p>
         )}
+        <p data-testid="checkout-privacy-notice" className="text-sm text-muted-foreground">
+          To demo: nie podawaj prawdziwych danych.{" "}
+          {/* A new tab, so what was typed into the form stays here. */}
+          <a href="/polityka-prywatnosci" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4">
+            Polityka prywatności<span className="sr-only"> (otwiera się w nowej karcie)</span>
+          </a>
+        </p>
         {FIELDS.filter((field) => field.name !== "email" || session === null).map((field) => (
           <FormField
             key={field.name}

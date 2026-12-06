@@ -245,6 +245,25 @@ stanu zgodnego z tabelą: ich RED pokazuje próba obejścia w teście (zmieniona
   modułów) wymagałaby osobnego rejestru dla strażnika zamkniętej listy.
 - Założenia techniczne: `title` problemu zostaje frazą statusu HTTP; błąd typu ma jeden ogólny tekst bez nazwy typu.
 
+## Treść żądań z wymaganymi kluczami
+
+Żądania zapisu panelu, w których każdy klucz treści jest wymagany, przyjmują ją przez `#[RequiredKeysBody]`
+(`Shared\UI\Http`), a nie przez `#[MapRequestPayload]` z `REQUIRE_ALL_PROPERTIES` (którego naruszenie brakującego
+klucza jest angielskim tekstem serializera). Kluczami są parametry konstruktora klasy żądania.
+
+- Brak klucza, także takiego, który przyjmuje `null`, to jedno naruszenie „To pole jest wymagane.” przy tym kluczu;
+  `{}` daje po jednym naruszeniu na każdy klucz. Przy brakującym kluczu klasa żądania nie powstaje, więc brak nigdy
+  nie dociera do niej jako `null`. Klucz podany jako `null` jest wartością, którą ocenia klasa żądania. Wartości są
+  brane tak, jak podaje je JSON, bez rzutowania; klucze spoza parametrów są pomijane.
+- Treść jest czytana późno, jak w `#[MapRequestPayload]` (`kernel.controller_arguments`, po sprawdzeniu atrybutów takich
+  jak `#[IsGranted]`), więc 403 poprzedza 400, 415 i 422.
+- JSON, który się nie parsuje: 400; inny format albo brak `Content-Type`: 415. JSON niebędący obiektem i puste ciało
+  nie mają żadnego klucza.
+- Pola klasy żądania sprawdza `Assert\Sequentially`, więc pole daje najwyżej jedno naruszenie, po polsku.
+- Wyjątki od kolejności: kod rabatowy czyta treść sam (`DiscountCodeBodyReader`), żeby nieznany kod dał 404 przed
+  naruszeniami treści, a zmiana metody dostawy sprawdza istnienie metody (`#[ExistingDeliveryMethod]`) przed treścią.
+- OpenAPI oznacza wszystkie klucze jako `required`.
+
 ## Etap 2: reguła tekstu
 
 Jedna reguła dla tekstów wpisywanych przez ludzi: co jest tekstem pustym, które znaki są niedozwolone i co jest
@@ -256,7 +275,7 @@ Zakres: `apps/api/src/Shared`, `apps/api/src/Catalog`, `apps/api/src/Delivery`, 
 `apps/api/src/Ordering`, `apps/api/src/Pricing`, `apps/api/tests`, `apps/api/openapi.json`,
 `apps/api/openapi-admin.json`, `apps/store/src/api/schema.d.ts`, `apps/admin/src/api/schema.d.ts`,
 `apps/api/CLAUDE.md`, `docs/features/api-input-contract` i zdania o tekstach w specyfikacjach `catalog-admin`,
-`search`, `admin-features`, `delivery`, `inventory`, `checkout`, `order-management`, `promotions`, `quality-fixes`.
+`search`, `admin-features`, `delivery`, `inventory`, `checkout`, `order-management`, `promotions`.
 
 **Dowody.** Rewizja `db954a20`, lokalny stos z danymi demo. Raport
 `docs/reports/api-input-contract-probe-2026-11-24.md`: ponowna próba etapu 1 (6191 żądań do 72 operacji: zero 5xx,
@@ -642,8 +661,8 @@ tabeli albo listy wyjątków).
   objecty zostają własne); w „API” zasada, że nowe pole tekstowe treści żądania albo parametr `q` dostaje wiersz
   w tabeli testu kontraktu tekstów albo wpis z powodem na liście wyjątków; w „Architektura” zasada, że odczyt z bazy
   nie waliduje tekstów.
-- Specyfikacje modułów: zdania, które po zmianie są nieprawdziwe (`checkout` o przycinaniu `trim()`, `quality-fixes`
-  o kopiach wzorców w modułach, `catalog-admin`, `search`, `admin-features`, `delivery`, `inventory`,
+- Specyfikacje modułów: zdania, które po zmianie są nieprawdziwe (`checkout` o przycinaniu `trim()`,
+  `catalog-admin`, `search`, `admin-features`, `delivery`, `inventory`,
   `order-management`, `promotions` o przycinaniu i znakach), w zadaniu, które zmienia dane zachowanie.
 - Ta sekcja opisuje stan obecny; zmiana reguły albo tabeli tekstów aktualizuje ją w tym samym commicie co kod.
 
@@ -671,12 +690,12 @@ Stan na 2026-11-24: oba epiki są na `main`, nie ma otwartych PR.
   zmienia `expectedLines`, składu odcisku ani `openapi.json` poza opisami. Skrypt próby etapu 1 nie zna
   `expectedLines`, więc jego żądania złożenia kończą się 422 przy tym polu; próba etapu 2 ma własny skrypt. Otwarte
   zgłoszenia po tamtym epiku (#898–#903) nie dotyczą pól tekstowych; #903 jest w „Poza etapem 2”.
-- **ADMIN-UX-FIXES etap 2 (#896, `07be3bed`).** Zmienił tylko `apps/admin`, E2E i specyfikacje; formularze panelu
-  czytają `violations[].propertyPath` i blokują pola na czas zapisu. Etap 2 nie zmienia `propertyPath`, liczby
-  naruszeń ani `detail`, których te formularze i ich testy używają; `schema.d.ts` obu aplikacji zmieniły się tylko
-  o opisy pól. #897 dotyczy samego panelu.
-- **STORE-UX-FIXES.** Pozostała część #345 czeka na ten etap („o tym, które pole jest puste, rozstrzyga API”); etap
-  jej nie realizuje.
+- **Bezpieczeństwo formularzy panelu (#896, `07be3bed`).** Zmienił tylko `apps/admin`, E2E i specyfikacje; formularze
+  panelu czytają `violations[].propertyPath` i blokują pola na czas zapisu. Etap 2 nie zmienia `propertyPath`, liczby
+  naruszeń ani `detail`, których te formularze i ich testy używają; `schema.d.ts` obu aplikacji zmieniły się tylko o
+  opisy pól. #897 dotyczy samego panelu.
+- **Walidacja pustych pól w sklepie.** Pozostała część #345 czeka na ten etap („o tym, które pole jest puste, rozstrzyga
+  API”); etap jej nie realizuje.
 
 ### Ryzyka i założenia
 

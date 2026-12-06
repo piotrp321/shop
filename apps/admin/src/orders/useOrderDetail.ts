@@ -1,6 +1,6 @@
 import { computed, type MaybeRefOrGetter, onMounted, onUnmounted, ref, toValue, watch } from "vue";
 import { getApiClient } from "@/api/client";
-import { problemDetail, violationsOf } from "@/api/problem";
+import { fieldMessages, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import { noteRequired, type OrderTransition, transitionLabel } from "./format";
 
@@ -9,7 +9,7 @@ export type BackofficeOrder = components["schemas"]["BackofficeOrder"];
 /** The fields of the windows of a change that a 422 of the API can point at: the note and the tracking number. */
 export type ChangeField = "note" | "trackingNumber";
 
-/** How a change of the status, the completion of the refund or the change of the tracking number ended; the messages are for the staff member. */
+/** How a change of the status, the completion of the refund, the change of the tracking number or the restock ended; the messages are for the staff member. */
 export type OrderChange =
   | { status: "saved" }
   | { status: "invalid"; fields: Partial<Record<ChangeField, string>>; message: string | null }
@@ -45,6 +45,10 @@ const REFUND_TEXTS: ChangeTexts = {
   rejected: "API odrzuciło wykonanie zwrotu (HTTP 422).",
   failed: "Nie udało się oznaczyć zwrotu jako wykonanego",
 };
+const RESTOCK_TEXTS: ChangeTexts = {
+  rejected: "API odrzuciło przyjęcie towaru na stan (HTTP 422).",
+  failed: "Nie udało się przyjąć towaru na stan",
+};
 const TRACKING_TEXTS: ChangeTexts = {
   rejected: "API odrzuciło zmianę numeru przesyłki (HTTP 422).",
   failed: "Nie udało się zapisać numeru przesyłki",
@@ -55,24 +59,8 @@ const TRACKING_TEXTS: ChangeTexts = {
  * violation of any other path and the `detail` of a 422 without violations are the dialog's message.
  */
 function invalidChange(body: unknown, rejected: string): OrderChange {
-  const fields: Partial<Record<ChangeField, string[]>> = {};
-  const rest: string[] = [];
-  for (const { propertyPath, title } of violationsOf(body)) {
-    if (propertyPath === "note" || propertyPath === "trackingNumber") {
-      (fields[propertyPath] ??= []).push(title);
-    } else {
-      rest.push(title);
-    }
-  }
-  const hasViolations = fields.note !== undefined || fields.trackingNumber !== undefined || rest.length > 0;
-  return {
-    status: "invalid",
-    fields: {
-      ...(fields.note ? { note: fields.note.join(" ") } : {}),
-      ...(fields.trackingNumber ? { trackingNumber: fields.trackingNumber.join(" ") } : {}),
-    },
-    message: hasViolations ? (rest.length > 0 ? rest.join(" ") : null) : (problemDetail(body) ?? rejected),
-  };
+  const { fields, message } = splitViolations(body, (path) => path === "note" || path === "trackingNumber", rejected);
+  return { status: "invalid", fields: fieldMessages(fields), message };
 }
 
 function loadFailureMessage(status: number): string {
@@ -85,9 +73,9 @@ function blankToNull(note: string | null): string | null {
 
 /**
  * One order of the panel. The buttons are what the API allows the staff member now (`allowedTransitions`,
- * `canCompleteRefund`, `canChangeTrackingNumber`); the panel decides nothing about statuses or roles.
+ * `canCompleteRefund`, `canChangeTrackingNumber`, `canRestockReturn`); the panel decides nothing about statuses or roles.
  *
- * `changeStatus`, `completeRefund` and `changeTrackingNumber` send the `version` of the order that is shown and put the
+ * `changeStatus`, `completeRefund`, `changeTrackingNumber` and `restockReturn` send the `version` of the order that is shown and put the
  * order the API answers with in its place. A shipment may carry the tracking number the staff member typed; the other
  * transitions send none. A 409 (the order changed, the status does not allow the change, no refund to do) reloads the
  * order, so the next attempt is based on its current state, and reports the conflict. A note is required to cancel and
@@ -115,6 +103,7 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
   );
   const canCompleteRefund = computed(() => order.value?.canCompleteRefund ?? false);
   const canChangeTrackingNumber = computed(() => order.value?.canChangeTrackingNumber ?? false);
+  const canRestockReturn = computed(() => order.value?.canRestockReturn ?? false);
 
   async function load(): Promise<void> {
     const request = ++latest;
@@ -250,6 +239,20 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     );
   }
 
+  /** Puts the pieces fit for sale of the lines of the returned order that is shown back on the stock. */
+  function restockReturn(lines: { variantId: string; quantity: number }[], note: string | null): Promise<OrderChange> {
+    if (order.value !== null && !order.value.canRestockReturn) {
+      return Promise.resolve({ status: "failed", message: "Ta zmiana nie jest teraz dostępna dla tego zamówienia." });
+    }
+    const sent = blankToNull(note);
+    return change(RESTOCK_TEXTS, (shown) =>
+      getApiClient().POST("/api/v1/admin/orders/{orderId}/return-restock", {
+        params: { path: { orderId: shown.orderId } },
+        body: { version: shown.version, note: sent, lines },
+      }),
+    );
+  }
+
   watch(
     () => toValue(orderId),
     () => {
@@ -279,9 +282,11 @@ export function useOrderDetail(orderId: MaybeRefOrGetter<string>) {
     actions,
     canCompleteRefund,
     canChangeTrackingNumber,
+    canRestockReturn,
     retry: load,
     changeStatus,
     completeRefund,
     changeTrackingNumber,
+    restockReturn,
   };
 }

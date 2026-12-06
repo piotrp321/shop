@@ -16,6 +16,7 @@ use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -243,9 +244,9 @@ final class ExpireOverdueConcurrencyTest extends KernelTestCase
      */
     private static function await(\Closure $condition): bool
     {
-        $deadline = microtime(true) + 10.0;
+        $deadline = Monotonic::seconds() + 10.0;
         while (!$condition()) {
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 return false;
             }
             usleep(5000);

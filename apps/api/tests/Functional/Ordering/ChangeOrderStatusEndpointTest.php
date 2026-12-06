@@ -177,12 +177,17 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame([5, 2], OrderingFixture::stock($this->connection, $variant));
     }
 
-    public function testCancellingANewOrderIsNotAllowed(): void
+    public function testSupportCancelsANewOrderWithANoteWithoutARefund(): void
     {
-        [$orderId] = $this->paidOrder();
-        $this->connection->executeStatement("UPDATE ordering_order SET status = 'new', paid_at = NULL, payment_id = NULL WHERE id = ?", [$orderId]);
+        [$orderId, $variant] = $this->newOrder();
 
-        $this->assertConflict(self::CONFLICT_PREFIX.'order-transition-not-allowed', 'Tej zmiany nie można wykonać w obecnym statusie zamówienia.', $this->change($orderId, ['transition' => 'cancel', 'version' => 2, 'note' => 'Brak'], self::staff(['support'])));
+        $order = $this->change($orderId, ['transition' => 'cancel', 'version' => 1, 'note' => 'Klient prosi o anulowanie'], self::staff(['support']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertMatchesSchema('BackofficeOrder', $order);
+        self::assertSame(['cancelled', 'staff', 2, [], false, null, null], [$order['status'], $order['cancellationReason'], $order['version'], $order['allowedTransitions'], $order['canCompleteRefund'], $order['refund'], $order['paidAt']]);
+        self::assertSame([5, 0], OrderingFixture::stock($this->connection, $variant), 'the reservation is released');
+        self::assertSame(['cancelled', 2], $this->stored($orderId));
     }
 
     /**

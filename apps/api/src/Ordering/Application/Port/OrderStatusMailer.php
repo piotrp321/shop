@@ -25,11 +25,11 @@ interface OrderStatusMailer
     public function sendOrderCancelled(OrderView $order): void;
 
     /**
-     * The cancellation of a paid order by staff.
+     * The cancellation of an order by staff; the refund is promised when it is due (the order was paid).
      *
      * @throws \Throwable the mail transport refused or could not be reached
      */
-    public function sendOrderCancelledByStaff(OrderView $order): void;
+    public function sendOrderCancelledByStaff(OrderView $order, bool $refundDue): void;
 
     /**
      * @throws \Throwable the mail transport refused or could not be reached

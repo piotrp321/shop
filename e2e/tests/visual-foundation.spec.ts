@@ -400,7 +400,7 @@ test.describe("the footer", () => {
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByRole("navigation", { name: "Linki w stopce" }).getByRole("link")).toHaveText(DEPARTMENTS);
     const brand = (await footer.getByRole("link", { name: "Worf" }).boundingBox())!;
-    const links = await footer.getByRole("navigation").getByRole("link").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
+    const links = await footer.getByRole("navigation", { name: "Linki w stopce" }).getByRole("link").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
     expect(await footer.getByRole("link", { name: "Worf" }).evaluate((link) => getComputedStyle(link).fontSize)).toBe("28px");
     expect(brand.x).toBeLessThan(DESKTOP.width / 4);
     expect(Math.min(...links.map((rect) => rect.x))).toBeGreaterThan(DESKTOP.width / 2);
@@ -415,11 +415,14 @@ test.describe("the footer", () => {
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByRole("navigation", { name: "Linki w stopce" }).getByRole("link")).toHaveText(DEPARTMENTS);
     const brand = (await footer.getByRole("link", { name: "Worf" }).boundingBox())!;
-    const links = await footer.getByRole("navigation").getByRole("link").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
+    const links = await footer.getByRole("navigation", { name: "Linki w stopce" }).getByRole("link").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
     expect(await footer.getByRole("link", { name: "Worf" }).evaluate((link) => getComputedStyle(link).fontSize)).toBe("24px");
     expect(brand.y + brand.height).toBeLessThanOrEqual(Math.min(...links.map((rect) => rect.y)));
     expect(new Set(links.map((rect) => Math.round(rect.x))).size).toBe(2);
     for (const rect of links) expect(rect.height).toBeGreaterThanOrEqual(44);
+    const info = await footer.getByRole("navigation", { name: "Informacje" }).getByRole("link").evaluateAll((items) => items.map((item) => item.getBoundingClientRect()));
+    expect(info).toHaveLength(2);
+    for (const rect of info) expect(rect.height).toBeGreaterThanOrEqual(44);
     await expect(footer).toContainText("Zdjęcia: Unsplash");
     expect(await scrollWidth(page)).toBeLessThanOrEqual(PHONE.width);
   });

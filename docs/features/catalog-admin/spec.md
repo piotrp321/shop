@@ -380,7 +380,11 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   te, które mieszczą się w wolnych miejscach, reszta ma błąd „Produkt może mieć najwyżej 10 zdjęć.”). Usunięcie zdjęcia z formularza nie usuwa
   oryginału (K7). Po usunięciu zdjęcia fokus trafia na przycisk usuwania następnego zdjęcia, a bez niego na „Dodaj
   zdjęcia”; po ukryciu wyniku wysyłania na następny wynik albo „Dodaj zdjęcia”; błąd wysyłania pliku jest ogłaszany
-  (`role="alert"`).
+  (`role="alert"`). Wysyłka w toku albo w kolejce jest dla strażnika niezapisaną zmianą: przejście do innej trasy pyta
+  „Masz niezapisane zmiany”, a „Opuść bez zapisu” porzuca wysyłki. Przejście formularza do innego produktu albo do
+  nowego (trasy `product` i `product-new` dzielą instancję widoku) porzuca kolejkę i wyniki wcześniejszych wysyłek, więc
+  zdjęcie trafia wyłącznie do produktu, dla którego je wysłano; przejście na trasę właśnie utworzonego produktu niczego
+  nie porzuca.
 - Warianty: osie (0–2, dodanie, zmiana nazwy, usunięcie) i tabela wierszy: wartość dla każdej osi, pola „SKU”
   (`maxlength` 40, litery ASCII zamieniane na wielkie już przy wpisywaniu, żaden znak nie znika) i „EAN” (`maxlength`
   14), dodanie i usunięcie wiersza. Każdy wiersz ma oba pola, także jedyny wiersz „Wariant domyślny” produktu bez osi
@@ -413,13 +417,13 @@ bez roli personelu nie ma `ROLE_STAFF`, więc dostaje 403 na każdej trasie pane
   musi mieć co najmniej jedno zdjęcie.”), `variant-locked` i `variant-in-use` z `detail` API przy sekcji
   „Warianty”; 403 i inne błędy 4xx jako komunikat
   bez utraty danych formularza. Brak odpowiedzi przez 10 s, błąd sieci i 5xx zapisu, publikacji albo wycofania to
-  nieznany wynik (`docs/features/admin-ux-fixes/spec.md`, „B4: nieznany wynik zapisu”): szkic zostaje, pracownik
+  nieznany wynik (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”): szkic zostaje, pracownik
   sprawdza stan („Sprawdź stan”) albo odrzuca zmiany. Porównanie „Sprawdź stan” dla marki, opisu i parametrów
   przepuszcza szkic przez kopię reguły tekstu T1–T3 (API przycina te teksty, więc zapis, który serwer wykonał, ma je bez
   brzegów; szkic ze znakiem T1 nie jest zgodny z żadnym stanem serwera), nie zmieniając pól, żądania ani wykrywania
-  zmian (`docs/features/admin-ux-fixes/spec.md`, B4); to samo robi z SKU (po T1–T3 litery ASCII wielkie) i EAN (T1–T3)
-  każdego wiersza wariantów, także nowego, bez identyfikatora. Na czas tych żądań i odczytu stanu z serwera pola, kategorie,
-  warianty i zdjęcia są zablokowane (karta „Ceny i stany” nie).
+  zmian (`docs/features/admin-design/spec.md`, „Bezpieczeństwo formularza”, „Sprawdź stan”); to samo robi z SKU (po
+  T1–T3 litery ASCII wielkie) i EAN (T1–T3) każdego wiersza wariantów, także nowego, bez identyfikatora. Na czas tych
+  żądań i odczytu stanu z serwera pola, kategorie, warianty i zdjęcia są zablokowane (karta „Ceny i stany” nie).
 - Panel niczego nie liczy: slug wylicza API, stan `slugLocked` i status pochodzą z odpowiedzi.
 
 ## Dane demo

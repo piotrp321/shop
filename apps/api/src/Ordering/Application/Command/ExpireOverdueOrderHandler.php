@@ -4,15 +4,7 @@ declare(strict_types=1);
 
 namespace App\Ordering\Application\Command;
 
-use App\Ordering\Application\Port\Clock;
-use App\Ordering\Application\Port\DiscountCodeRedemptions;
-use App\Ordering\Application\Port\StockReservations;
-use App\Ordering\Application\Port\UnpaidOrderClaims;
-use App\Ordering\Application\Port\UnpaidOrderExpiry;
 use App\Ordering\Domain\OrderModifiedConcurrently;
-use App\Ordering\Domain\OrderRepository;
-use App\Shared\Domain\Event\DomainEventPublisher;
-use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 /**
@@ -23,19 +15,8 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ExpireOverdueOrderHandler
 {
-    private UnpaidOrderExpiration $expiration;
-
-    public function __construct(
-        OrderRepository $orders,
-        StockReservations $reservations,
-        DiscountCodeRedemptions $redemptions,
-        UnpaidOrderExpiry $expiry,
-        DomainEventPublisher $events,
-        Clock $clock,
-        LoggerInterface $logger,
-        UnpaidOrderClaims $unpaidClaims,
-    ) {
-        $this->expiration = new UnpaidOrderExpiration($orders, $reservations, $redemptions, $expiry, $events, $clock, $logger, $unpaidClaims);
+    public function __construct(private UnpaidOrderExpiration $expiration)
+    {
     }
 
     /**

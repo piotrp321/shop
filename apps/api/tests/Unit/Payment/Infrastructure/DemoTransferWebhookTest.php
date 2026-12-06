@@ -14,7 +14,6 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
-use Symfony\Component\Messenger\MessageBus;
 
 /**
  * The webhooks of demo-transfer: `X-Signature` is the hex HMAC-SHA256 of the raw body with the webhook secret,
@@ -167,7 +166,7 @@ final class DemoTransferWebhookTest extends TestCase
      */
     private function parse(array $headers, string $body, string $secret = Vector::TRANSFER_SECRET): ProviderEvent
     {
-        $adapter = new DemoTransferProvider($this->simulator(), new MessageBus(), $secret);
+        $adapter = new DemoTransferProvider($this->simulator(), $secret);
 
         return $adapter->parseWebhook($headers, $body, new \DateTimeImmutable(self::NOW));
     }

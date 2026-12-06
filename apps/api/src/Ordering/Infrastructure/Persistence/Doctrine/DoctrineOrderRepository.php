@@ -33,6 +33,7 @@ use App\Ordering\Domain\ProductId;
 use App\Ordering\Domain\PromotionCopy;
 use App\Ordering\Domain\Refund;
 use App\Ordering\Domain\RequestFingerprint;
+use App\Ordering\Domain\ReturnRestock;
 use App\Ordering\Domain\ShippingAddress;
 use App\Ordering\Domain\StaffActor;
 use App\Ordering\Domain\StatusActor;
@@ -255,6 +256,16 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->refundCompletedByStaffId = $refund?->completedBy()?->staffId();
         $record->refundCompletedByUsername = $refund?->completedBy()?->username();
         $record->refundNote = $refund?->note();
+        $restock = $order->restock();
+        $record->restockedAt = $restock?->restockedAt();
+        $record->restockedByStaffId = $restock?->staff()->staffId();
+        $record->restockedByUsername = $restock?->staff()->username();
+        $record->restockNote = $restock?->note();
+        $record->restockLines = null === $restock ? null : array_map(
+            static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity],
+            array_keys($restock->quantities()),
+            array_values($restock->quantities()),
+        );
     }
 
     /**
@@ -310,7 +321,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             accessToken: null === $record->accessToken ? null : AccessToken::fromString($record->accessToken),
             // As stored, without the rule of texts: an order stored before a stricter rule is still read and processed.
             contact: Contact::stored(EmailAddress::stored($record->email), $record->fullName, $record->phone),
-            shippingAddress: ShippingAddress::stored($record->street, $record->postalCode, $record->city),
+            // CHAR(6) pads the empty code of an anonymized order (spec privacy, P1) with spaces.
+            shippingAddress: ShippingAddress::stored($record->street, rtrim($record->postalCode, ' '), $record->city),
             lines: $lines,
             discount: null === $record->discountCode ? null : OrderDiscount::of($record->discountCode, OrderDiscountKind::from($record->discountKind ?? ''), $record->discountValue ?? 0, Money::of($record->discountGross ?? 0, $currency)),
             delivery: self::delivery($record, $currency),
@@ -330,7 +342,21 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             history: array_values(array_map(self::statusChange(...), $record->statusChanges->toArray())),
             version: $record->version,
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
+            restock: self::restock($record),
         );
+    }
+
+    private static function restock(OrderRecord $record): ?ReturnRestock
+    {
+        if (null === $record->restockedAt || null === $record->restockLines) {
+            return null;
+        }
+        $quantities = [];
+        foreach ($record->restockLines as $line) {
+            $quantities[$line['variantId']] = $line['quantity'];
+        }
+
+        return ReturnRestock::of($record->restockedAt, StaffActor::of($record->restockedByStaffId ?? '', $record->restockedByUsername ?? ''), $record->restockNote, $quantities);
     }
 
     /**

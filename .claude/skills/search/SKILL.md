@@ -28,7 +28,7 @@ asynchroniczna). Kod: `src/Catalog/Application/Search`, `src/Catalog/Infrastruct
 - Tokeny i ich składnię buduje tylko `ProductFacetTokens`, wspólny dla zapisu i zapytań. Separatory U+001F (oś–wartość)
   i U+001E (para) są jednoznaczne, bo reguła `Text` odrzuca znaki sterujące; zapytania z prefiksem ucieczkują każdy
   znak poza literą i cyfrą, więc oś „Kolor” nie łapie „Kolor ramy”.
-- Indeks ma zawsze jeden shard (`ProductIndexDefinition::SHARDS`); `SEARCH_SHARDS` różne od 1 jest odrzucane.
+- Indeks ma zawsze jeden shard (`ProductIndexDefinition::SHARDS`).
   Przy kilku shardach tracą dokładność ścieżka przepełnienia faset i ranking „Trafność”. Powrót do wielu shardów to
   decyzja właściciela z warunkami w specyfikacji („Ryzyka i ograniczenia”), nie zmiana wartości.
 - Indeks jest posortowany po `sort_path`; `refresh_interval` z `SEARCH_REFRESH_INTERVAL` jest dynamiczny (nadaje go

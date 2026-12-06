@@ -35,7 +35,7 @@ użytkownika. Szczegóły: `docs/features/deploy/spec.md`, uruchomienie: `infra/
   (`compress: false` w `apps/store/next.config.ts`); rezygnacja z Cloudflare wymaga ponownego włączenia kompresji po
   stronie serwera. Serwer przyjmuje HTTP(S) tylko od Cloudflare (middleware `ipAllowList` z zakresami
   Cloudflare, lista aktualizowana skryptem); firewall hosta (ufw) chroni porty hosta (SSH, API k3s).
-- **Serwer przygotowuje `make -C infra/k8s bootstrap HOST=…`** (idempotentny skrypt po SSH); `status`, `reinitialize`,
+- **Serwer przygotowuje `make -C infra/k8s bootstrap HOST=…`** (idempotentny skrypt po SSH); `status`, `generate`,
   `rerun` i `create-admin` to pozostałe operacje. Agent wykonuje operacje na serwerze tylko tymi celami; kroki „zgoda
   użytkownika” i „użytkownik” z runbooka nie są jego decyzją.
 

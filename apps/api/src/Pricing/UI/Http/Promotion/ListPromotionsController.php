@@ -67,6 +67,6 @@ final class ListPromotionsController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(PromotionListQuery::CURSOR_MESSAGE, null, [], $query, 'after', null)]));
         }
 
-        return PromotionResponder::private(new JsonResponse(PromotionListResponse::of($list)));
+        return new JsonResponse(PromotionListResponse::of($list));
     }
 }

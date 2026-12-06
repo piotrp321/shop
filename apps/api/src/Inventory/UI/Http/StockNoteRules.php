@@ -6,12 +6,10 @@ namespace App\Inventory\UI\Http;
 
 use App\Inventory\Domain\Stock\StockNote;
 use App\Shared\Domain\Text;
-use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 /**
- * The note of a correction and of a receipt as a field of a request: the characters of the rule of texts looked for in
- * the note as it came (the trim of the length check would drop some of them at the ends), with the one message of the
- * field.
+ * The note of a correction and of a receipt as a field of a request: the one message of its characters (TextCharacters
+ * with StockNote::ALLOWED) and whether it is no note.
  */
 final class StockNoteRules
 {
@@ -19,17 +17,6 @@ final class StockNoteRules
 
     private function __construct()
     {
-    }
-
-    /**
-     * A note with a character the rule of texts forbids is refused; a value that is no text is left to the constraint
-     * of the type.
-     */
-    public static function validateCharacters(mixed $note, ExecutionContextInterface $context): void
-    {
-        if (\is_string($note) && Text::hasForbiddenCharacters($note, StockNote::ALLOWED)) {
-            $context->buildViolation(self::BAD_CHARACTERS)->addViolation();
-        }
     }
 
     /**

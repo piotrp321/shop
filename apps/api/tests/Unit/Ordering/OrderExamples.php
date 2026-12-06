@@ -41,12 +41,15 @@ final class OrderExamples
 
     /**
      * A placed order of two lines (one with a variant label) that has no confirmation marker, with a free delivery
-     * (so its total is the one of its lines) unless another is given: of a guest with the TOKEN, or of the CUSTOMER.
+     * (so its total is the one of its lines) unless another is given: of a guest with the TOKEN, or of the CUSTOMER;
+     * with the contact and the address after the retention (Contact::isAnonymized) when $anonymized.
      */
-    public static function placed(bool $byCustomer = false, ?OrderDelivery $delivery = null): Order
+    public static function placed(bool $byCustomer = false, ?OrderDelivery $delivery = null, bool $anonymized = false): Order
     {
-        $address = ShippingAddress::inPoland('Długa 1', '00-950', 'Warszawa');
-        $contact = Contact::of(EmailAddress::fromString('jan@example.com'), 'Jan Kowalski', '600100200');
+        $address = $anonymized ? ShippingAddress::stored('', '', '') : ShippingAddress::inPoland('Długa 1', '00-950', 'Warszawa');
+        $contact = $anonymized
+            ? Contact::stored(EmailAddress::stored(Contact::ANONYMIZED), Contact::ANONYMIZED, Contact::ANONYMIZED)
+            : Contact::of(EmailAddress::fromString('jan@example.com'), 'Jan Kowalski', '600100200');
         $price = static fn (int $gross): PriceCopy => PriceCopy::of($gross, 0, $gross, 0, 'zero', Currency::PLN);
         $product = ProductId::fromString('c0ffee00-7c1a-7c4e-9a6e-000000000042');
 
@@ -128,6 +131,7 @@ final class OrderExamples
             history: $order->history(),
             version: $version ?? $order->version(),
             trackingNumber: $order->trackingNumber(),
+            restock: $order->restock(),
         );
     }
 }

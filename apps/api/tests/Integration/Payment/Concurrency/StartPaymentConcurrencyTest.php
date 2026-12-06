@@ -14,6 +14,7 @@ use App\Tests\Integration\Inventory\Concurrency\ConcurrentCommands;
 use App\Tests\Integration\Inventory\Concurrency\Outcome;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Payment\PaymentFixture;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
@@ -166,9 +167,9 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
                 for ($index = 1; $index < self::CONCURRENT_STARTS; ++$index) {
                     $commands[] = new StartPayment($orderId, $access, 0 === $index % 2 ? 'demo-transfer' : 'demo-card', 'l7-'.$index.'-'.Uuid::v7()->toRfc4122());
                 }
-                $started = microtime(true);
+                $started = Monotonic::seconds();
                 $outcomes = ConcurrentCommands::run($this->control, $commands);
-                $elapsed = microtime(true) - $started;
+                $elapsed = Monotonic::seconds() - $started;
                 $firstStillAtTheOperator = 1 === $this->startsWaitingAtTheOperator() && !self::finishedInBackground($first);
             } finally {
                 $resumed = $this->resumedOperator($operator);
@@ -294,9 +295,9 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
             $this->holdTheLock($orderId, $paymentId, $directory);
         }
 
-        $deadline = microtime(true) + self::WEBHOOK_TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::WEBHOOK_TIMEOUT_SECONDS;
         while (!is_file($directory.'/locked') && !is_file($directory.'/outcome')) {
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 posix_kill($pid, \SIGKILL);
                 pcntl_waitpid($pid, $status);
                 throw new \RuntimeException('The webhook did not lock the payment in time.');
@@ -327,10 +328,10 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
             file_put_contents($directory.'/locked', '');
 
             $backend = $connection->fetchOne('SELECT pg_backend_pid()');
-            $deadline = microtime(true) + self::WEBHOOK_TIMEOUT_SECONDS;
+            $deadline = Monotonic::seconds() + self::WEBHOOK_TIMEOUT_SECONDS;
             $waited = false;
             // pg_locks is read live on every query (pg_stat_activity would be a snapshot of the transaction).
-            while (!$waited && microtime(true) < $deadline) {
+            while (!$waited && Monotonic::seconds() < $deadline) {
                 $waited = 0 < $connection->fetchOne('SELECT COUNT(*) FROM pg_locks WHERE NOT granted AND CAST(? AS int) = ANY(pg_blocking_pids(pid))', [$backend]);
                 if (!$waited) {
                     usleep(5000);
@@ -386,9 +387,9 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
             $this->pauseTheOperator($directory);
         }
 
-        $deadline = microtime(true) + self::WEBHOOK_TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::WEBHOOK_TIMEOUT_SECONDS;
         while (!is_file($directory.'/locked') && !is_file($directory.'/outcome')) {
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 posix_kill($pid, \SIGKILL);
                 pcntl_waitpid($pid, $status);
                 throw new \RuntimeException('The operator did not pause in time.');
@@ -416,8 +417,8 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
             $connection->executeStatement('LOCK TABLE payment_simulator_transaction IN EXCLUSIVE MODE');
             file_put_contents($directory.'/locked', '');
 
-            $deadline = microtime(true) + self::OPERATOR_TIMEOUT_SECONDS;
-            while (!is_file($directory.'/resume') && microtime(true) < $deadline) {
+            $deadline = Monotonic::seconds() + self::OPERATOR_TIMEOUT_SECONDS;
+            while (!is_file($directory.'/resume') && Monotonic::seconds() < $deadline) {
                 usleep(5000);
             }
             $outcome = is_file($directory.'/resume') ? 'resumed by the test' : 'answered after the time limit of the operator';
@@ -506,9 +507,9 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
     private static function outcomeInBackground(array $start): Outcome
     {
         [$pid, $directory] = $start;
-        $deadline = microtime(true) + self::BACKGROUND_TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::BACKGROUND_TIMEOUT_SECONDS;
         while (0 === pcntl_waitpid($pid, $status, \WNOHANG)) {
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 posix_kill($pid, \SIGKILL);
                 pcntl_waitpid($pid, $status);
                 break;
@@ -528,12 +529,12 @@ final class StartPaymentConcurrencyTest extends KernelTestCase
      */
     private function waitUntilStartsWaitAtTheOperator(int $count, array $latest): void
     {
-        $deadline = microtime(true) + self::WEBHOOK_TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::WEBHOOK_TIMEOUT_SECONDS;
         while ($this->startsWaitingAtTheOperator() < $count) {
             if (self::finishedInBackground($latest)) {
                 throw new \RuntimeException('The start ended instead of waiting for the operator: '.(string) file_get_contents($latest[1].'/outcome'));
             }
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 throw new \RuntimeException(\sprintf('%d starts did not reach the operator in time.', $count));
             }
             usleep(5000);

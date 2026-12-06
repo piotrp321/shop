@@ -2,7 +2,7 @@
 
 Pierwsze wdrożenie sklepu i panelu poza komputerem dewelopera: jeden serwer, jeden klaster k3s, jeden pipeline,
 GitOps przez Argo CD. Na start działa jako demonstracja (sklep publiczny z informacją o symulowanych płatnościach,
-`noindex`, panel za Cloudflare Access, rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
+`noindex`, panel z logowaniem Keycloaka (Cloudflare Access opcjonalny, domyślnie wyłączony), rejestracja wyłączona, potwierdzenia zamówień nie wychodzą na zewnątrz). Te
 ograniczenia są wartościami konfiguracji, więc przejście na publiczny sklep nie wymaga przebudowy obrazów ani
 architektury. Nocne kopie zapasowe, ich weryfikacja i odtwarzanie (`make -C infra/k8s restore`) są częścią chartu (sekcja
 „Kopie zapasowe”); logi i metryki klastra trafiają do Grafana Cloud przez Grafana Alloy (aplikacja Argo CD `monitoring`,
@@ -28,7 +28,7 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - Poczta przez Brevo SMTP dla Symfony Mailera i Keycloaka (SPF, DKIM, DMARC w Cloudflare); wysyłka potwierdzeń
   zamówień przez Brevo za przełącznikiem, na start wyłączonym.
 - Ograniczenia startowe sterowane konfiguracją: pasek demonstracji, `X-Robots-Tag: noindex`, rejestracja
-  i logowanie klientów, poczta zamówień; Cloudflare Access przed panelem.
+  i logowanie klientów, poczta zamówień; opcjonalny Cloudflare Access przed panelem (domyślnie wyłączony).
 - Brzeg sieci: Cloudflare; origin przyjmuje HTTP(S) tylko od Cloudflare.
 - Weryfikacja bez serwera: statyczny check chartu w wymaganym CI (przy zmianie `infra/k8s/**`, workflowów albo `infra/docker-compose.yml`) i przed każdym
   wdrożeniem oraz smoke test na k3d na standardowym runnerze.
@@ -40,10 +40,11 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
 - Alerty z treści logów i automatyczne wyciszanie alertów. Tu nocna kopia (restic), jej weryfikacja, odtwarzanie, logi,
   metryki i alerty w Grafana Cloud (Alloy, `PrometheusRule`) i włączenie backupu VPS-a od OVH (runbook).
 - Osobne środowiska demo i produkcji, wiele węzłów, autoskalowanie, Rancher, własny Prometheus i Loki.
-- Tryb publicznego demo (nocny reset danych, publiczne konta demo, limity uploadów) – #179.
+- Publiczny panel z kontami demo i nocny reset danych: poza celem (`docs/vision.md`, „Poza zakresem”).
 - Sentry (SDK w api, store i admin) oraz trace'y i Sentry Performance – #180.
-- Włączenie publicznej rejestracji i wysyłki zamówień przez Brevo: wymaga polityki prywatności i zabezpieczeń przed
-  nadużyciami (#181); środowisko ma przełączniki i działającą weryfikację e-mail.
+- Włączenie publicznej rejestracji: CUSTOMER-ACCOUNT (#776), po polityce prywatności (#770) i limicie żądań do
+  Keycloaka; środowisko ma przełącznik i działającą weryfikację e-mail. Wysyłka zamówień przez Brevo jest poza celem
+  demo (Mailpit).
 - Testy obciążeniowe.
 - Zakup serwera, domeny, założenie kont zewnętrznych (Cloudflare, Brevo), ruleset,
   środowiska `production` i `sentry` oraz deploy key na GitHubie oraz samo uruchomienie na serwerze – według runbooka (agent prowadzi kroki oznaczone
@@ -107,13 +108,15 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
   i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP oraz przepływ logowania
-  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp`. Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp` oraz teksty realmu z `localizationTexts`
+  pliku realmu (dodane albo zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). Nie usuwa użytkowników, haseł ani zasobów. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
   `customerAccounts` (rejestracja w realmie `shop` i link logowania w sklepie), `orderMail` (`brevo` albo `mailpit`).
   Zmiana to commit z wartością, który przechodzi zwykły pipeline (build z cache, smoke, a na życzenie wdrożenie); kod i obrazy się
-  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook).
+  nie zmieniają. Cloudflare Access jest konfiguracją Cloudflare (runbook): aplikacja z polityką listy e-maili zostaje,
+  a polityka Bypass dla wszystkich wyłącza ją bez usuwania (domyślnie jest). Panel, API i Keycloak od Access nie zależą.
 - **D11. Joby wersji nazwane sumą kontrolną** rewizji i konfiguracji Joba (`<job>-<hash>`): nowa rewizja albo zmiana
   wartości dotyczących Joba daje nowy Job, a ten sam stan nie uruchamia go ponownie. Bez `ttlSecondsAfterFinished`.
   Ponowienie nieudanego Joba bez nowej rewizji: cel `make -C infra/k8s rerun JOB=<nazwa>` (runbook).
@@ -125,7 +128,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | Host | Usługa | Dostęp |
 |---|---|---|
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
-| `admin.<domena>` | admin | Cloudflare Access (lista uprawnionych e-maili) |
+| `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
 | `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
@@ -244,7 +247,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
 - CronJob `reindex` (każdy profil): zawieszony, obraz, środowisko i sekrety API, Job uruchamia `catalog:reindex` (limit
   czasu `reindex.activeDeadlineSeconds`). Jego Joby tworzy wyłącznie `make -C infra/k8s reindex` po zgodzie
   użytkownika. Indeks ma zawsze jeden shard (stała w kodzie API; chart nie ma wartości ani zmiennej na shardy, schemat
-  odrzuca `elasticsearch.shards`, a kontener API z `SEARCH_SHARDS` innym niż 1 odmawia zbudowania definicji indeksu), a interwał odświeżania indeksu `elasticsearch.refreshInterval`
+  odrzuca `elasticsearch.shards`), a interwał odświeżania indeksu `elasticsearch.refreshInterval`
   (`SEARCH_REFRESH_INTERVAL`; `prod` `5s`, pozostałe profile `1s`; zmianę stosuje `setup` w Jobie `migrate`, bez
   przebudowy). Opis: `docs/features/search/spec.md`, „Infrastruktura”.
 - `rabbitmq-init` (vhost testów) nie istnieje.
@@ -296,7 +299,7 @@ Cztery obrazy `ghcr.io/piotrp321/shop/<app>:<sha commita>` (`api`, `store`, `adm
    `root`. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`); cofnięcie wersji
    po zmianie niezgodnej to starszy snapshot
    `deploy-images` i odtworzenie kopii z czasu tej wersji (`make -C infra/k8s restore`, zgoda użytkownika; kopii nowszej
-   niż wdrożony kod odtworzenie odmawia) albo pełne ponowne wczytanie danych (`reinitialize`, zgoda użytkownika).
+   niż wdrożony kod odtworzenie odmawia) albo pełne ponowne wczytanie danych (`generate PROFILE=seed`, zgoda użytkownika).
 
 Zasady dla zmian w repo (dokumentacja w `apps/api/CLAUDE.md` i `CLAUDE.md`): zmiana schematu albo wiadomości
 Messengera niezgodna z poprzednią wersją jest dopuszczalna na etapie demo i ma opisany sposób przejścia przy
@@ -318,7 +321,7 @@ w chartcie w tym samym PR.
 - Wyłączany wartością `initialize.enabled: false`. Odtworzenie kopii go nie potrzebuje: na nowym klastrze `initialize`
   wczytuje dane demo, a `make -C infra/k8s restore` zastępuje je danymi snapshotu.
 - Inicjalizacja przerwana w połowie: kolejne uruchomienie kończy się błędem stanu mieszanego; runbook opisuje ponowne
-  wymuszone wczytanie (`make -C infra/k8s reinitialize`), które kasuje dane i wymaga zgody użytkownika.
+  wymuszone wczytanie (`make -C infra/k8s generate PROFILE=seed`), które kasuje dane i wymaga zgody użytkownika.
 
 ## Keycloak i konta
 
@@ -459,14 +462,13 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
   - `rerun JOB=…`: ponowienie Joba wersji (D11).
   - `reindex`: przebudowa indeksu wyszukiwarki Jobem z CronJoba `reindex`, po potwierdzeniu słowem `tak`; agent uruchamia
     go tylko po zgodzie użytkownika w rozmowie (`docs/features/search/spec.md`, „Infrastruktura”).
-  - `create-admin`, `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa przez `bin/seed-demo` w podzie api):
-    wypisują, co zrobią, i wymagają potwierdzenia słowem `tak`; agent uruchamia je tylko po zgodzie użytkownika w rozmowie.
+  - `create-admin`: wypisuje, co zrobi, i wymaga potwierdzenia słowem `tak`; agent uruchamia go tylko po zgodzie użytkownika w rozmowie.
   - `seal-secrets` (Sekrety) i `cloudflare-ips` (zakresy Cloudflare w `ipAllowList` z opublikowanych list; `CHECK=1`
     tylko raportuje).
 - Runbook `infra/k8s/README.md` jest sekwencją tych celów i kroków w Cloudflare, Brevo i GitHubie, oznaczonych:
   „agent”, „zgoda użytkownika” (firewall, operacje kasujące dane, konta), „użytkownik” (zakupy, konta zewnętrzne,
   wartości sekretów, Cloudflare Access, ruleset, środowiska `production` i `sentry`, deploy key, backup VPS-a w OVH). Zawiera sprawdzenia po uruchomieniu: żądanie na IP
-  serwera spoza Cloudflare odrzucone, logowanie do panelu przez Access, e-mail z `create-admin` dotarł, próby
+  serwera spoza Cloudflare odrzucone, logowanie do panelu (przez Access, gdy włączony), e-mail z `create-admin` dotarł, próby
   rulesetów `deploy` i `deploy-push` na obu gałęziach (`deploy`, `deploy-images`).
 
 ## Weryfikacja bez serwera
@@ -602,6 +604,6 @@ Specyfikacja: `docs/features/deploy-ops/spec.md` (O1, O2, O3, O4); decyzja: `doc
 - **AppArmor containerd na Ubuntu 26.04.** k3s v1.36 oficjalnie wspiera Ubuntu 26.04 (matryca SUSE), ale przy nakładaniu
   profili (profile stacking) profil `cri-containerd.apparmor.d` blokuje sygnały między
   procesami uruchomionymi przez exec (containerd/containerd#12886, otwarte). Dotyczy exec probe usług
-  i `kubectl exec` w `reinitialize` i `create-admin`: oczekiwany jest szum `DENIED` w logach jądra, a zgłoszone awarie
+  i `kubectl exec` w `create-admin`: oczekiwany jest szum `DENIED` w logach jądra, a zgłoszone awarie
   dotyczą procesu zabijającego własne dziecko w sesji exec. Runbook (sekcja 6) sprawdza to na serwerze. Gdyby coś
   przestało działać, obejściem jest `securityContext.appArmorProfile: Unconfined` dla dotkniętego podu.

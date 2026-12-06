@@ -16,6 +16,7 @@ use App\Payment\Domain\PaymentStatus;
 use App\Payment\Domain\ProviderCode;
 use App\Payment\Domain\ProviderEventId;
 use App\Payment\Domain\ProviderPaymentId;
+use App\Payment\Domain\RefundCompletion;
 use App\Payment\Domain\RefundReason;
 use App\Payment\Domain\RequestFingerprint;
 use App\Payment\Infrastructure\Persistence\Doctrine\Record\PaymentRecord;
@@ -35,7 +36,7 @@ use Doctrine\ORM\Query;
  * The pending payment of an order is read under the lock of its row (`SELECT … FOR UPDATE`), and read anew even when
  * its record is in the identity map (a hint to refresh): PostgreSQL checks the condition again once the lock is
  * granted, so a payment a concurrent transaction ended meanwhile is not returned. The payment of a session of its
- * provider (the webhook) is locked the same way.
+ * provider (the webhook) and a payment by its id (the completion of a refund) are locked the same way.
  *
  * A handled webhook event is written by DBAL with `INSERT … ON CONFLICT DO NOTHING` (its record only defines the
  * schema): a repeat is reported without a unique violation that would close the EntityManager, and a row of a
@@ -84,6 +85,22 @@ final readonly class DoctrinePaymentRepository implements PaymentRepository
     public function findByIdempotencyKey(IdempotencyKey $key): ?Payment
     {
         $record = $this->entityManager->getRepository(PaymentRecord::class)->findOneBy(['idempotencyKey' => $key->toString()]);
+
+        return null === $record ? null : self::toDomain($record);
+    }
+
+    public function lock(PaymentId $id): ?Payment
+    {
+        $record = $this->entityManager->createQueryBuilder()
+            ->select('p')
+            ->from(PaymentRecord::class, 'p')
+            ->where('p.id = :id')
+            ->setParameter('id', $id->toString())
+            ->getQuery()
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
+            ->setHint(Query::HINT_REFRESH, true)
+            ->getOneOrNullResult();
+        \assert(null === $record || $record instanceof PaymentRecord);
 
         return null === $record ? null : self::toDomain($record);
     }
@@ -149,6 +166,12 @@ final readonly class DoctrinePaymentRepository implements PaymentRepository
         $record->completedAt = $payment->completedAt();
         $record->executedAt = $payment->executedAt();
         $record->refundRequiredReason = $payment->refundRequiredReason()?->value;
+        $record->refundRequiredAt = $payment->refundRequiredAt();
+        $completion = $payment->refundCompletion();
+        $record->refundCompletedAt = $completion?->completedAt;
+        $record->refundCompletedByStaffId = $completion?->staffId;
+        $record->refundCompletedByUsername = $completion?->staffUsername;
+        $record->refundNote = $completion?->note;
     }
 
     private static function toDomain(PaymentRecord $record): Payment
@@ -167,6 +190,10 @@ final readonly class DoctrinePaymentRepository implements PaymentRepository
             completedAt: $record->completedAt,
             executedAt: $record->executedAt,
             refundRequiredReason: null === $record->refundRequiredReason ? null : RefundReason::from($record->refundRequiredReason),
+            refundRequiredAt: $record->refundRequiredAt,
+            refundCompletion: null === $record->refundCompletedAt || null === $record->refundCompletedByStaffId || null === $record->refundCompletedByUsername
+                ? null
+                : new RefundCompletion($record->refundCompletedAt, $record->refundCompletedByStaffId, $record->refundCompletedByUsername, $record->refundNote),
         );
     }
 }

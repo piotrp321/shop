@@ -1,4 +1,4 @@
-import { problemDetail, problemType, violationsOf } from "@/api/problem";
+import { problemDetail, problemType, splitViolations } from "@/api/problem";
 
 export const MODIFIED_MESSAGE = "Kategoria została w międzyczasie zmieniona – odśwież";
 
@@ -38,17 +38,12 @@ function conflict(body: unknown, status: number): CategoryProblem {
 }
 
 function invalid(body: unknown, status: number): CategoryProblem {
+  const split = splitViolations(body, (path) => path === "name" || path === "slug", `API odrzuciło dane kategorii (HTTP ${status}).`);
   const fields: { name?: string[]; slug?: string[] } = {};
-  const general: string[] = [];
-  for (const { propertyPath, title } of violationsOf(body)) {
-    if (propertyPath === "name" || propertyPath === "slug") {
-      (fields[propertyPath] ??= []).push(title);
-    } else {
-      general.push(title);
-    }
+  for (const { propertyPath, title } of split.fields) {
+    (fields[propertyPath as "name" | "slug"] ??= []).push(title);
   }
-  const message = general.length > 0 ? general.join(" ") : Object.keys(fields).length > 0 ? null : `API odrzuciło dane kategorii (HTTP ${status}).`;
-  return { kind: "invalid", fields, message };
+  return { kind: "invalid", fields, message: split.message };
 }
 
 /** The reason of a refused request of the category endpoints, from its status and its problem details body. The API decides; the panel only says it. */

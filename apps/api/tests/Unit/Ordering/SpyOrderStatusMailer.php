@@ -11,7 +11,8 @@ final class SpyOrderStatusMailer implements OrderStatusMailer
 {
     /**
      * @var list<array{string, OrderView}> the kind of email (`payment_received`, `order_cancelled`,
-     *                                     `order_cancelled_by_staff`, `shipped`, `return_received`) and its order
+     *                                     `order_cancelled_by_staff`,
+     *                                     `order_cancelled_by_staff_without_refund`, `shipped`, `return_received`) and its order
      */
     public array $sent = [];
 
@@ -30,9 +31,9 @@ final class SpyOrderStatusMailer implements OrderStatusMailer
         $this->send('order_cancelled', $order);
     }
 
-    public function sendOrderCancelledByStaff(OrderView $order): void
+    public function sendOrderCancelledByStaff(OrderView $order, bool $refundDue): void
     {
-        $this->send('order_cancelled_by_staff', $order);
+        $this->send($refundDue ? 'order_cancelled_by_staff' : 'order_cancelled_by_staff_without_refund', $order);
     }
 
     public function sendOrderShipped(OrderView $order): void

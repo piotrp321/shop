@@ -40,11 +40,6 @@ final readonly class GrossPrice
         return self::of(Money::of($amount, Currency::PLN));
     }
 
-    public function money(): Money
-    {
-        return $this->money;
-    }
-
     public function amount(): int
     {
         return $this->money->amount();

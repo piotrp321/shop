@@ -29,7 +29,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * The cart of the customer of the token (`sub` of the `shop` realm); its id is never in the path. The first change
- * or merge creates it; reads never do. Every response is `private, no-store` (CartResponseCacheSubscriber).
+ * or merge creates it; reads never do. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 #[Security(name: 'shop')]
 final readonly class CustomerCartController

@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 import { cartLineOf } from "../support/variants";
 
 // A demo product with sizes (apps/api/fixtures/catalog.yaml: axes "Kolor" and "Rozmiar") whose sizes 41 and 42 in
-// "czarne" are in stock (apps/api/fixtures/stock.yaml). It is in the category "Bieganie" > "Buty biegowe" > "Buty szosowe".
+// "czarny" are in stock (apps/api/fixtures/stock.yaml). It is in the category "Bieganie" > "Buty biegowe" > "Buty szosowe".
 const PRODUCT_NAME = "Buty szosowe Tarvik Asfalt 200";
-const VARIANT_LABELS = ["czarne, 41", "czarne, 42"];
+const VARIANT_LABELS = ["czarny, 41", "czarny, 42"];
 
 test("a guest chooses two sizes of one product on the tile and the cart has two lines with the variant labels", async ({ page }) => {
   await page.goto("/c/bieganie/buty/szosowe");

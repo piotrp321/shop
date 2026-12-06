@@ -2,9 +2,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { tileNamed } from "../support/shop";
 import { chooseFirstVariant } from "../support/variants";
 
-// „Do koszyka” keeps the keyboard focus while the add request runs (STORE-UX-FIXES, S7; #390). It guards behaviour
-// that already works: the button blocks with aria-disabled, not disabled. Every test starts in a new browser context,
-// so the guest cart is empty and the items added here do not reach other files.
+// „Do koszyka” keeps the keyboard focus while the add request runs (docs/features/cart/spec.md, „UI”; #390). It guards
+// behaviour that already works: the button blocks with aria-disabled, not disabled. Every test starts in a new browser
+// context, so the guest cart is empty and the items added here do not reach other files.
 const PRODUCT = "Buty szosowe Tarvik Asfalt 200";
 const LISTING_PATH = "/c/bieganie/buty/szosowe";
 const PRODUCT_PATH = "/p/buty-szosowe-tarvik-asfalt-200";
@@ -46,7 +46,7 @@ for (const key of ["Enter", "Space"] as const) {
     await page.goto(PRODUCT_PATH);
     await expect(page.getByTestId("cart-count")).toHaveText("0");
     const choose = (name: string) => page.getByRole("main").getByRole("button", { name, exact: true });
-    await choose("czarne").click();
+    await choose("czarny").click();
     await choose("42").click();
     const add = page.getByRole("button", { name: "Do koszyka" });
     await expect(add).toBeEnabled();

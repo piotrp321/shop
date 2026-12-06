@@ -47,10 +47,6 @@ final readonly class ProductImageLimitsController
     #[IsGranted(self::MANAGE_PRODUCTS)]
     public function __invoke(): JsonResponse
     {
-        $response = new JsonResponse(new ImageUploadLimitsResponse($this->maxBytes));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(new ImageUploadLimitsResponse($this->maxBytes));
     }
 }

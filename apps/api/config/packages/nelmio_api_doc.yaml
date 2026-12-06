@@ -1214,7 +1214,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn]
                             properties:
                                 orderId:
                                     type: string
@@ -1232,7 +1232,7 @@ nelmio_api_doc:
                                 version:
                                     type: integer
                                     minimum: 1
-                                    description: The version to send with the next change of the status or the completion of the refund.
+                                    description: The version to send with the next change of the status or the completion of the refund, the tracking number or the restock of the return.
                                     example: 2
                                 email:
                                     type: string
@@ -1329,6 +1329,14 @@ nelmio_api_doc:
                                 canChangeTrackingNumber:
                                     type: boolean
                                     description: The order is shipped or delivered and the staff member of the token (an administrator or the warehouse) may add, correct or remove its tracking number.
+                                restock:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderRestock'
+                                    nullable: true
+                                    description: The goods of the return put back on the stock (the pieces are `restockedQuantity` of each line); null until then.
+                                canRestockReturn:
+                                    type: boolean
+                                    description: The order is returned, its goods are not restocked yet and the staff member of the token (an administrator or the warehouse) may restock them.
                         BackofficeOrderAddress:
                             type: object
                             required: [street, postalCode, city, country]
@@ -1347,7 +1355,7 @@ nelmio_api_doc:
                                     enum: [PL]
                         BackofficeOrderLine:
                             type: object
-                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion]
+                            required: [variantId, productName, variantLabel, quantity, unitGross, grossBeforeDiscount, discountGross, lineGross, promotion, restockedQuantity]
                             properties:
                                 variantId:
                                     type: string
@@ -1384,6 +1392,11 @@ nelmio_api_doc:
                                         - $ref: '#/components/schemas/BackofficeOrderLinePromotion'
                                     nullable: true
                                     description: The promotion that gave the unit price when the order was placed; null without one.
+                                restockedQuantity:
+                                    type: integer
+                                    minimum: 0
+                                    nullable: true
+                                    description: The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock.
                         BackofficeOrderLinePromotion:
                             type: object
                             description: The copy of a promotion in a line of an order.
@@ -1534,13 +1547,31 @@ nelmio_api_doc:
                                     type: string
                                     nullable: true
                                     example: Przelew wysłany
+                        BackofficeOrderRestock:
+                            type: object
+                            description: The goods of a returned order fit for sale, received on the stock by a staff member, once per order.
+                            required: [restockedAt, staffId, staffUsername, note]
+                            properties:
+                                restockedAt:
+                                    type: string
+                                    format: date-time
+                                    example: '2026-11-20T09:15:00+00:00'
+                                staffId:
+                                    type: string
+                                staffUsername:
+                                    type: string
+                                    example: marek
+                                note:
+                                    type: string
+                                    nullable: true
+                                    example: Jedna para zniszczona
                         # A separate schema from OrderConflictProblem of the store (default area), which stays as it is.
                         BackofficeOrderConflictProblem:
                             type: object
                             description: >-
                                 A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for
                                 people and may change): the status of the order does not allow the change, the order has no
-                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, or (`about:blank`) the order changed since the `version` sent, also when a change
+                                refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), or (`about:blank`) the order changed since the `version` sent, also when a change
                                 that succeeded is sent again. Nothing is changed.
                             required: [type, title, status, detail]
                             properties:
@@ -1550,7 +1581,167 @@ nelmio_api_doc:
                                         - 'tag:piotrp321.github.io,2026:shop/problems/order-transition-not-allowed'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/refund-not-pending'
                                         - 'tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable'
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/return-not-restockable'
                                         - about:blank
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the staff member.
+                        # Response schemas of the payments of the panel (Payment\UI\Http\Backoffice\PaymentJson), checked
+                        # against real responses by the functional tests of the payment endpoints of the panel.
+                        PaymentRefundList:
+                            type: object
+                            description: A page of the refunds of payments.
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/PaymentRefundListItem'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: Opaque cursor of the next page (send it as `after` with the same `state`), null on the last page.
+                                total:
+                                    nullable: true
+                                    description: How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        PaymentRefundListItem:
+                            type: object
+                            description: A payment to refund, or refunded. Amounts in grosze.
+                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund]
+                            properties:
+                                paymentId:
+                                    type: string
+                                    format: uuid
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    nullable: true
+                                    description: Null only when the order is no longer known.
+                                    example: '100001'
+                                provider:
+                                    $ref: '#/components/schemas/BackofficePaymentProvider'
+                                amount:
+                                    type: integer
+                                    example: 39998
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                executedAt:
+                                    type: string
+                                    format: date-time
+                                    description: When the provider executed the payment. RFC 3339, UTC.
+                                refund:
+                                    $ref: '#/components/schemas/PaymentRefund'
+                        PaymentRefund:
+                            type: object
+                            description: The refund a payment needs, by hand outside the shop, and its completion.
+                            required: [reason, requiredAt, completion]
+                            properties:
+                                reason:
+                                    type: string
+                                    enum: [order_cancelled, paid_after_deadline, duplicate]
+                                    description: '`order_cancelled`: paid after the order was cancelled; `paid_after_deadline`: paid after the payment deadline; `duplicate`: a second payment of a paid order.'
+                                requiredAt:
+                                    type: string
+                                    format: date-time
+                                    description: Since when the refund is to do. RFC 3339, UTC.
+                                completion:
+                                    nullable: true
+                                    description: Null while the refund is to do.
+                                    allOf:
+                                        - $ref: '#/components/schemas/PaymentRefundCompletionFields'
+                        PaymentRefundCompletionFields:
+                            type: object
+                            description: Who marked the refund as done, when, and the note.
+                            required: [completedAt, staffUsername, note]
+                            properties:
+                                completedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                note:
+                                    type: string
+                                    nullable: true
+                                    example: Przelew zwrotny 2026-11-06
+                        PaymentRefundCompletion:
+                            description: The completion of the refund of a payment as saved.
+                            allOf:
+                                - type: object
+                                  required: [paymentId]
+                                  properties:
+                                      paymentId:
+                                          type: string
+                                          format: uuid
+                                - $ref: '#/components/schemas/PaymentRefundCompletionFields'
+                        OrderPayments:
+                            type: object
+                            description: The payment attempts of an order, newest first.
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/OrderPayment'
+                        OrderPayment:
+                            type: object
+                            description: A payment attempt of an order. Amounts in grosze.
+                            required: [paymentId, provider, status, amount, currency, createdAt, executedAt, refund]
+                            properties:
+                                paymentId:
+                                    type: string
+                                    format: uuid
+                                provider:
+                                    $ref: '#/components/schemas/BackofficePaymentProvider'
+                                status:
+                                    type: string
+                                    enum: [pending, succeeded, failed, cancelled]
+                                amount:
+                                    type: integer
+                                    example: 39998
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                createdAt:
+                                    type: string
+                                    format: date-time
+                                    description: When the payment was started. RFC 3339, UTC.
+                                executedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                    description: When the provider executed a succeeded payment; null for the others. RFC 3339, UTC.
+                                refund:
+                                    nullable: true
+                                    description: Null when the payment needs no refund.
+                                    allOf:
+                                        - $ref: '#/components/schemas/PaymentRefund'
+                        BackofficePaymentProvider:
+                            type: string
+                            enum: [demo-transfer, demo-card]
+                        PaymentRefundConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the refunds of payments of the panel: the payment needs no refund, or its refund is done
+                                already. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/payment-refund-not-pending'
                                 title:
                                     type: string
                                     example: Conflict

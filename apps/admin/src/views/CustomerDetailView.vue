@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink, useRoute } from "vue-router";
@@ -35,14 +36,14 @@ const ERROR_ALERT = "border-status-danger text-status-danger *:data-[slot=alert-
 
 const title = computed(() => {
   if (customer.value) {
-    return customer.value.contact.fullName;
+    return nameOrRemoved(customer.value.contact.fullName);
   }
   if (notFound.value) {
     return "Nie znaleziono klienta";
   }
   return error.value ? "Nie udało się wczytać klienta" : "Klient";
 });
-const crumbs = computed(() => [{ label: "Klienci", to: { name: "customers" } }, { label: customer.value?.contact.fullName ?? "Klient" }]);
+const crumbs = computed(() => [{ label: "Klienci", to: { name: "customers" } }, { label: customer.value ? nameOrRemoved(customer.value.contact.fullName) : "Klient" }]);
 const showSkeleton = computed(() => customer.value === null && loading.value && error.value === null && !notFound.value);
 
 function elementOf(target: { $el: unknown } | null): HTMLElement | undefined {
@@ -145,27 +146,35 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
               Imię i nazwisko
             </dt>
             <dd class="min-w-0 break-words">
-              {{ customer.contact.fullName }}
+              {{ nameOrRemoved(customer.contact.fullName) }}
             </dd>
             <dt class="text-muted-foreground">
               E-mail
             </dt>
             <dd class="min-w-0">
               <a
+                v-if="customer.contact.email"
                 data-testid="contact-email"
                 :href="`mailto:${customer.contact.email}`"
                 class="rounded-sm break-all text-interface underline underline-offset-4"
               >{{ customer.contact.email }}</a>
+              <template v-else>
+                {{ valueOrDash(customer.contact.email) }}
+              </template>
             </dd>
             <dt class="text-muted-foreground">
               Telefon
             </dt>
             <dd class="min-w-0 break-words">
               <a
+                v-if="customer.contact.phone"
                 data-testid="contact-phone"
                 :href="`tel:${customer.contact.phone}`"
                 class="rounded-sm text-interface underline underline-offset-4"
               >{{ customer.contact.phone }}</a>
+              <template v-else>
+                {{ valueOrDash(customer.contact.phone) }}
+              </template>
             </dd>
           </dl>
         </FormSection>

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Shared\Messaging;
 
 use App\Shared\Domain\Event\DomainEventPublisher;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -86,8 +87,8 @@ abstract class MessagingKernelTestCase extends KernelTestCase
      */
     protected function awaitEventsInQueue(int $expected, float $timeout = 3.0, string $transport = 'events'): void
     {
-        $deadline = microtime(true) + $timeout;
-        while ($this->inQueue($transport) !== $expected && microtime(true) < $deadline) {
+        $deadline = Monotonic::seconds() + $timeout;
+        while ($this->inQueue($transport) !== $expected && Monotonic::seconds() < $deadline) {
             usleep(20_000);
         }
     }

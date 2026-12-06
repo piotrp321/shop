@@ -354,9 +354,16 @@ panel → API: edycja / publikacja / wycofanie produktu (ProductChanged) → out
   linia `/api/revalidate` o odpowiedzi 503. Taką rewalidację API ponawia (patrz „Rewalidacja”).
 - Build (`next build`) i `next dev` nie używają Redisa cache (handler bez wpisów). Strony prerenderowane w buildzie
   (`/cart`, 404) nie trafiają do Redisa przy starcie: renderują się przy pierwszym wejściu i od tego czasu są w cache.
+- Menu na stronach prerenderowanych w buildzie (`/cart`, `/konto/zamowienia`, 404): build obrazu `prod` ma
+  `API_CATALOG_URL` z adresem, który od razu odmawia połączenia (`http://127.0.0.1:9`, tylko na czas `next build`),
+  więc otagowany `fetch` drzewa się odbywa i zawodzi, a strona dostaje tag `catalog` i po jego rewalidacji (Job
+  `purge-caches` po wdrożeniu) ma menu i linki stopki. Te strony same ustawiają `revalidate = 3600` (nie layout, który
+  skróciłby rewalidację innych tras), więc po restarcie poda menu wraca najpóźniej po godzinie. Pilnuje tego test dymny
+  klastra (nawigacja „Działy” i link `/c/` w HTML tych stron).
 - Poza cache przyrostowym sklep nie ma rosnących zapisów na dysk: optymalizator obrazów Next (`/_next/image`) nie
   działa przy własnym loaderze (`forbidden-loader`), a logi idą na stdout. Limit `ephemeral-storage` kontenera `store`
-  (`docs/features/small-fixes/spec.md`, D4: 2 GiB w `prod`) zostaje zabezpieczeniem dysku węzła.
+  w profilach `prod` i `load` (żądanie 256 MiB, limit 2 GiB; bez wpisu w wartościach domyślnych chartu i w `ci`) zostaje
+  zabezpieczeniem dysku węzła: przekroczenie to eksmisja poda sklepu i nowy pod z pustym cache.
 - **Pamięć podu sklepu.** Cache nie zajmuje sterty procesu sklepu; pamięć podu to renderowania w toku, ograniczone
   liczbą równoległych żądań. Request i limit `store` w `prod` zostają (768 MiB i 1 GiB na replikę), a CPU sklepu
   katalogu to dwie repliki po 500m (`environments/prod/values.yaml`).
@@ -518,7 +525,7 @@ zdjęcia w kolejności z API; zdjęcie bez wariantu WebP jest pomijane razem ze 
   w limicie), ponowienia `purge-all` i kod 2 po ostatniej próbie.
 - E2E (`make e2e`; w CI na buildzie produkcyjnym):
   - `product-page.spec.ts`: z listy do strony „Buty szosowe Tarvik Asfalt 200”, ścieżka, zdjęcie, JSON-LD, wybór
-    „czarne” i „42”, cena i poziom wariantu, dodanie do koszyka jako gość, linia z etykietą; to samo jako zalogowany
+    „czarny” i „42”, cena i poziom wariantu, dodanie do koszyka jako gość, linia z etykietą; to samo jako zalogowany
     klient; nieznany slug → 404; drugie wejście
     na stronę z `x-nextjs-cache: HIT` (tylko przy `STORE_MODE=production`);
   - `product-gallery.spec.ts`: galeria i powiększenie (patrz „Galeria i powiększenie”);

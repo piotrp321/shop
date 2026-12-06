@@ -1,4 +1,4 @@
-"""bootstrap.sh, kubeconfig.sh, status.sh and reinitialize.sh (the Makefile targets that talk to the server over SSH)
+"""bootstrap.sh, kubeconfig.sh and status.sh (the Makefile targets that talk to the server over SSH)
 against a stub of ssh: what is sent, what is refused before anything runs, what is written to the repository, and that
 neither a key nor a credential is printed or put on a command line."""
 
@@ -249,38 +249,6 @@ class Status(ServerScripts):
         self.assertEqual(1, result.returncode)
         self.assertIn("unexpected name", result.stderr)
         self.assertEqual(4 + self.DEMO_READS, len(self.calls()))
-
-
-class Reinitialize(ServerScripts):
-    def execs(self):
-        return [call for call in self.calls() if "exec deploy/api" in call]
-
-    def test_without_the_word_tak_nothing_runs(self):
-        for answer in ("", "nie\n", "TAK\n", "tak tak\n", "yes\n"):
-            with self.subTest(answer=answer):
-                result = self.run_script("reinitialize.sh", "deploy@203.0.113.7", stdin=answer)
-                self.assertEqual(1, result.returncode)
-                self.assertIn("nothing changed", result.stderr)
-                self.assertEqual([], self.execs())
-                self.assertIn("WIPES", result.stdout)
-
-    def test_with_tak_it_runs_the_seed_in_the_api_pod_once(self):
-        result = self.run_script("reinitialize.sh", "deploy@203.0.113.7", stdin="tak\n")
-        self.assertEqual(0, result.returncode, result.stderr)
-        calls = self.execs()
-        self.assertEqual(1, len(calls))
-        self.assertIn("kubectl -n shop exec deploy/api -- bin/seed-demo", calls[0])
-
-    def test_a_failing_seed_fails_the_target(self):
-        result = self.run_script("reinitialize.sh", "deploy@203.0.113.7", stdin="tak\n", STUB_FAIL_MATCH="exec")
-        self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("reinitialize: done", result.stdout)
-
-    def test_bad_hosts_are_refused_before_the_question(self):
-        for host in self.BAD_HOSTS:
-            result = self.run_script("reinitialize.sh", host, stdin="tak\n")
-            self.assertEqual(2, result.returncode)
-        self.assertEqual([], self.calls())
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 # ONCALL: hypercare po wdrożeniu
 
 Issues: #669
+Status: planowany (backlog). Nic z tej specyfikacji nie jest wdrożone: skill `/oncall` i jego skrypt nie istnieją.
 Zakres: .claude/skills/oncall, infra/k8s/tests/test_oncall_cluster.py, CLAUDE.md
 
 ## Cel

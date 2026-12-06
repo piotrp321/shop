@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `reinitialize`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-remove`, `restore`, `backups`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -131,9 +131,9 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
    AppArmor na Ubuntu 26.04: profil `cri-containerd.apparmor.d` blokuje sygnały między procesami uruchomionymi przez
    exec (otwarty błąd containerd/containerd#12886). Spodziewane są wpisy `apparmor="DENIED"` z `cri-containerd`
-   (zwykle `signal`) w `sudo dmesg` przy exec probe usług i przy `kubectl exec` (`reinitialize`, `create-admin`); same
+   (zwykle `signal`) w `sudo dmesg` przy exec probe usług i przy `kubectl exec` (`create-admin`); same
    wpisy to szum. Sprawdzenie jest w sekcji 6. Gdy sonda podu faktycznie zawodzi (pod `NotReady` albo restartuje się,
-   a `kubectl describe` pokazuje nieudaną sondę) albo `reinitialize` lub `create-admin` kończą się błędem z takimi
+   a `kubectl describe` pokazuje nieudaną sondę) albo `create-admin` kończy się błędem z takimi
    wpisami, obejściem jest `securityContext.appArmorProfile: { type: Unconfined }` dla kontenera tej usługi w chartcie
    (zmiana przez PR, razem z testem `AppArmorTest` w `infra/k8s/tests/test_workloads.py`, który dziś wymaga profilu
    domyślnego dla każdego kontenera). Sonda RabbitMQ to `tcpSocket`, więc nie wykonuje procesów w kontenerze.
@@ -207,7 +207,10 @@ Wszystko **użytkownik**.
 
 1. DNS: rekordy `<domena>`, `admin`, `api`, `auth`, `img` na adres serwera, **proxy włączone**. SSL/TLS: tryb **Full (strict)**.
    Reguła cache dla całego hosta `img.<domena>`.
-2. Cloudflare Access: aplikacja dla `admin.<domena>` z listą uprawnionych adresów e-mail. `auth.<domena>` zostaje bez Access
+2. Cloudflare Access (opcjonalny, domyślnie wyłączony): aplikacja dla `admin.<domena>` z polityką Allow dla listy
+   uprawnionych adresów e-mail i, nad nią, polityką Bypass dla Everyone. Polityka Bypass jest flagą: jest = Access
+   wyłączony (domyślnie), usunięta = Access działa według listy; aplikacji i listy się nie usuwa. Logowanie do panelu
+   (realm `backoffice`) działa tak samo w obu stanach. `auth.<domena>` zostaje bez Access
    (panel wymienia kod na token zapytaniem z innego originu); realm `backoffice` chronią hasło, TOTP i blokada brute force.
 3. Brevo: domena nadawcy dodana i zweryfikowana; rekordy SPF i DKIM (z panelu Brevo) oraz DMARC w Cloudflare, np.
    `_dmarc` TXT `v=DMARC1; p=quarantine; rua=mailto:<adres użytkownika>`.
@@ -226,7 +229,7 @@ Wszystko **użytkownik**.
    `rerun` służy tylko Jobom wersji (`<job>-<hash>`): Joba `restore-run-*` nie ponawia się nim nigdy, bo powtórzyłby
    odtworzenie bez pytania o `tak` i bez kopii `pre-restore` (odtworzenie ponawia `make restore`, sekcja 8). Job
    `initialize` z błędem „mixed state” (przerwane wczytanie): **zgoda użytkownika**, potem
-   `make -C infra/k8s reinitialize HOST=<user>@<adres>` (kasuje dane sklepu i wczytuje dane demo od nowa; wymaga słowa `tak`; odmawia bez zmian, gdy Job `demo-data-run` generatora jest aktywny albo nie da się go odczytać).
+   `make -C infra/k8s generate PROFILE=seed KUBE_DIR=<katalog>` (kasuje dane sklepu i wczytuje seed od nowa; wymaga słowa `tak`; `KUBE_DIR` jak w 2.6, opis w sekcji 11).
    Pod usługi stale `0/1` mimo działającej usługi: sonda (np. AppArmor, sekcja 2, krok 3), poprawka przez PR; po niej
    zwykle trzeba przerwać zawieszoną synchronizację i usunąć stary pod (sekcja 7, dwa ostatnie punkty).
 3. **zgoda użytkownika** – pierwszy administrator panelu (Keycloak, realm `backoffice`):
@@ -264,8 +267,8 @@ Wszystko **użytkownik**.
 
    Oczekiwane: pierwsza pętla tylko `403` albo `000`; żądanie z podrobionym nagłówkiem `403` z `error code: 1000`;
    ostatnia pętla dziesięć razy `422`, potem `429`. Inny wynik (origin odpowiada z pominięciem Cloudflare, podrobiony
-   nagłówek dociera do API albo 11. żądanie przechodzi) to błąd do naprawy przed publicznym demo:
-   do tego czasu ten krok jest blokerem trybu publicznego demo (#179). Wynik zapisz w komentarzu do #179. Po teście adres
+   nagłówek dociera do API albo 11. żądanie przechodzi) to błąd do naprawy na publicznym demo
+   (`docs/features/hardening/spec.md`, D19). Wynik zapisz w zgłoszeniu naprawy. Po teście adres
    nadawcy ma wyczerpany limit zamówień na 15 minut.
 
 ## 6. Sprawdzenia po uruchomieniu
@@ -276,7 +279,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 |---|---|---|
 | Żądanie na IP serwera spoza Cloudflare: `curl -sk -o /dev/null -w '%{http_code}\n' --resolve <domena>:443:<IP> https://<domena>/` | użytkownik (z komputera spoza Cloudflare) | `403` (`ipAllowList`) |
 | `https://<domena>/` przez Cloudflare | użytkownik | sklep z paskiem „Sklep demonstracyjny…”, bez linku „Zaloguj się”, nagłówek `X-Robots-Tag: noindex, nofollow` |
-| `https://admin.<domena>/` | użytkownik | najpierw logowanie Cloudflare Access (adres z listy), potem logowanie do panelu (Keycloak, hasło i TOTP) |
+| `https://admin.<domena>/` | użytkownik | logowanie do panelu (Keycloak, hasło i TOTP); przy włączonym Access najpierw logowanie Cloudflare Access (adres z listy) |
 | E-mail z `create-admin` | użytkownik | dotarł (SPF/DKIM/DMARC bez ostrzeżeń), link działa |
 | `https://auth.<domena>/realms/master/` | użytkownik | niedostępny (404); dostępne tylko `/realms/shop/`, `/realms/backoffice/`, `/resources/` |
 | Próby rulesetów (1.5) | użytkownik | zgodnie z tabelą |
@@ -284,7 +287,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 | Reguły alertów w Grafana Cloud i punkt kontaktowy e-mail (9.) | agent, konto serwisowe i punkt kontaktowy: użytkownik | dwanaście reguł zarządzanych przez Grafanę w folderze `agent/shop/…` (osiem przy wyłączonych kopiach), alert z reguły dochodzi e-mailem; `BackupMissing` i `BackupVerifyMissing` odpalają do pierwszej kopii i weryfikacji (oczekiwane) |
 | Grafana Cloud (9.) | agent | metryki klastra i logi `namespace="shop"` są, logów `mailpit` nie ma, przegląd próbki logów bez sekretów i danych klientów |
 | Sentry (10.): po wpisaniu DSN-ów i wdrożeniu | użytkownik | zdarzenia i trace'y w projektach `api`, `store` i `admin` z wersją (rewizja obrazu) i środowiskiem `demo`; przegląd próbki zdarzeń bez danych osobowych |
-| AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `reinitialize` i `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); oba cele kończą się sukcesem, a pody nie restartują się przez sondy |
+| AppArmor (sekcja 2, krok 3): na serwerze `sudo dmesg \| grep 'apparmor="DENIED"' \| grep -c cri-containerd` po `create-admin` | użytkownik | wpisy `signal` są oczekiwane (szum); cel kończy się sukcesem, a pody nie restartują się przez sondy |
 
 ## 7. Eksploatacja
 
@@ -299,7 +302,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   wypychane i `deploy` się nie przesuwa.
 - **Cofnięcie wersji**: revert na `main` i nowe uruchomienie wdrożenia. Schemat bazy nie musi być zgodny z poprzednią wersją kodu (etap demo, `docs/vision.md`);
   cofnięcie wersji po zmianie niezgodnej to synchronizacja `shop` ze starszym snapshotem `deploy-images` (jak niżej) i odtworzenie kopii
-  z czasu tej wersji (8.; `restore` odmawia kopii nowszej niż wdrożony kod) albo `reinitialize`. Awaryjnie **użytkownik** wyłącza w Argo CD
+  z czasu tej wersji (8.; `restore` odmawia kopii nowszej niż wdrożony kod) albo `generate PROFILE=seed`. Awaryjnie **użytkownik** wyłącza w Argo CD
   automatyczną synchronizację aplikacji `root`, a potem aplikacji `shop` (kolejność ma znaczenie: `root` z `selfHeal`
   przywraca z gita `syncPolicy` aplikacji `shop`, a Argo CD nie synchronizuje do innej rewizji aplikacji z automatyczną
   synchronizacją) i synchronizuje `shop` z poprzednim snapshotem `deploy-images` (jego obrazy są w GHCR). Potem robi revert
@@ -434,8 +437,9 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
     `order_cancelled`, `paid_after_deadline` albo `duplicate`). Ten sam powód zapisuje kolumna `refund_required_reason`
     płatności `succeeded` w bazie (do odczytu zleca **użytkownikowi**, agent nie sięga do bazy). Zgłasza zamówienia
     użytkownikowi do zwrotu (rejestru zwrotów nie ma); sam zwrotów nie wykonuje. Wiadomości z webhookami płatności ze stojącej kolejki się nie usuwa.
-- **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie i zamykania
-  porzuconych płatności (`ordering:expire-overdue`, potem `payment:close-abandoned`, zawsze obie) kończy się błędem.
+- **`OrderExpiryFailed`** (`critical`, CronJob `order-expiry`; do ok. 15 minut): Job wygaszania zamówień po terminie, zamykania
+  porzuconych płatności i retencji danych osobowych (`ordering:expire-overdue`, `payment:close-abandoned`, potem
+  `ordering:anonymize-expired`, zawsze wszystkie) kończy się błędem.
   **Agent** czyta log nieudanego Joba `order-expiry` w sekcji „logs of the failed jobs” wyniku `status`: log wskazuje
   identyfikator zamówienia albo płatności, której przebieg nie obsłużył (błąd stanu rezerwacji, niedostępny dostawca płatności,
   baza), albo przekroczony limit czasu (duża zaległość: kolejne przebiegi ją nadrabiają i kończą pracę, bo komendy są
@@ -516,10 +520,10 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
   dociera do wszystkich. Gdy `redis-cache` nie działa, sklep renderuje strony bez cache (log `The cache Redis is
   unavailable` w kontenerach sklepu).
 
-### Panel bez TOTP i bez Cloudflare Access (testy i pomiary)
+### Panel bez TOTP (testy i pomiary) i przełączanie Cloudflare Access
 
-Tryb wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji); po nich wszystko wraca do
-stanu domyślnego.
+Tryby TOTP (punkty 1, 2 i 4) są wyłącznie na czas testów i pomiarów (np. token sesji panelu do profilowania operacji);
+po nich wszystko wraca do stanu domyślnego. Cloudflare Access (punkt 3) jest opcjonalny, a domyślnie wyłączony.
 
 1. TOTP (**zgoda użytkownika** na wdrożenie, które to zmienia): wartość `keycloak.backofficeOtp` w
    `environments/prod/values.yaml` (PR do `develop`, promocja, wdrożenie). Job `keycloak-config` ustawia ją przy każdym
@@ -534,10 +538,10 @@ stanu domyślnego.
    (kod 4), przy braku konta też (kod 3). Ponowne włączenie: powrót do `required` (punkt 1); konto bez TOTP konfiguruje
    je przy następnym logowaniu.
 3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
-   aplikacja `admin.<domena>`. Wyłączenie: usunięcie aplikacji (przed tym zapisz jej ustawienia: domenę, politykę
-   i listę adresów e-mail) albo dopisanie polityki z akcją Bypass dla wybranego adresu IP. Włączenie: odtworzenie
-   aplikacji z zapisanymi ustawieniami albo usunięcie polityki Bypass, a potem sprawdzenie, że `https://admin.<domena>/`
-   w oknie prywatnym pokazuje logowanie Access (6.).
+   aplikacja `admin.<domena>` → Policies. Wyłączenie (stan domyślny): polityka z akcją Bypass i regułą Include
+   „Everyone” na pierwszym miejscu. Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail.
+   Aplikacji, domeny i listy się nie usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`: przy
+   włączonym Access logowanie Access, przy wyłączonym od razu logowanie panelu (6.).
 4. Sesje testowe (**agent** albo **użytkownik**, ten, kto się logował): powrót do `required` nie kończy sesji zalogowanych
    bez kodu. Po wdrożeniu powrotu każdą z nich kończy „Wyloguj” w panelu (kończy też sesję SSO Keycloaka), a w skryptach
    i przeglądarce testów usunięcie ich ciasteczek i tokenów. Sesja, której nikt nie zakończył, wygasa sama po 15 min

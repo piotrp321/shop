@@ -29,7 +29,8 @@ Poza zakresem:
 - statusy po opłaceniu, anulowanie z panelu, zamówienia w panelu, historia zamówień klienta (ORDER-MANAGEMENT #92);
 - paczkomaty, punkty odbioru i integracja z przewoźnikiem (etap 2 dostawy, `docs/features/delivery/spec.md`), adresy
   zapisane na koncie klienta (decyzja P5, #117), faktury i dane firmy, kraje inne niż Polska;
-- powiązanie zamówienia gościa z kontem o tym samym adresie e-mail (#118), anonimizacja danych zamówień (RODO, #119).
+- powiązanie zamówienia gościa z kontem o tym samym adresie e-mail (poza celem demo); anonimizację danych osobowych
+  zamówień rzeczywistych po 30 dniach opisuje `docs/features/privacy/spec.md`.
 
 ## Decyzje
 
@@ -993,7 +994,8 @@ i `*_Infrastructure` innych contextów, `Ordering_UI` → `Customer_Infrastructu
 - Drugi e-mail jest możliwy, gdy wysyłka się udała, a znacznik nie został zapisany: awaria procesu albo bazy przed
   zapisem (po wygaśnięciu zajęcia wysyłki, 5 min) albo błąd SMTP zgłoszony po przyjęciu wiadomości (zwolnienie
   zajęcia i ponowienie); także gdy wysyłka trwa dłużej niż zajęcie. Outbox daje „co najmniej raz”.
-- Dane osobowe gościa (e-mail, telefon, adres) są w zamówieniu bez anonimizacji (RODO później).
+- Dane osobowe gościa (e-mail, telefon, adres) są w zamówieniu przez 30 dni od złożenia, potem retencja je usuwa
+  (`docs/features/privacy/spec.md`).
 - Gość nie czyta zamówienia, tylko status jego płatności, i tylko dopóki ma ciasteczko potwierdzenia (1 godzina,
   P7); szczegóły ma w e-mailu. `accessToken` z odpowiedzi złożenia jest w ciasteczku `HttpOnly` i nie trafia do skryptów
   strony (`docs/features/payment/spec.md`, decyzja A5).

@@ -13,7 +13,8 @@ use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
  * The answer of the detail, the status change and the refund completion: the order with what the staff member of the
  * token may do with it now. The transitions are the ones the status allows (statusTransitions) that the voter grants,
  * the refund may be completed when it is to do and the voter grants it, the tracking number may be changed while the
- * order is shipped or delivered and the voter grants it; the rule of the roles stays in the voter.
+ * order is shipped or delivered and the voter grants it, the goods of a return may be put back on the stock while
+ * they wait for it and the voter grants it; the rule of the roles stays in the voter.
  */
 final readonly class BackofficeOrderResponder
 {
@@ -33,10 +34,9 @@ final readonly class BackofficeOrderResponder
         $canChangeTrackingNumber = $order->trackingNumberChangeable
             && $this->authorization->isGranted(BackofficeOrderAttributes::CHANGE_TRACKING_NUMBER);
 
-        $response = new JsonResponse(BackofficeOrderJson::order($order, $allowed, $canCompleteRefund, $canChangeTrackingNumber));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
+        $canRestockReturn = $order->restockPending
+            && $this->authorization->isGranted(BackofficeOrderAttributes::RESTOCK_RETURN);
 
-        return $response;
+        return new JsonResponse(BackofficeOrderJson::order($order, $allowed, $canCompleteRefund, $canChangeTrackingNumber, $canRestockReturn));
     }
 }

@@ -25,6 +25,9 @@ use App\Catalog\Domain\Product\VariantValues;
  * The tree: Sport > Turystyka > Plecaki, Sport > Rower, Dom > Kuchnia, and Duże > Węzeł, Duże > Inne with the
  * products of the overflow of the facets (more than 10 axes and 30 values of an axis, ties at both limits).
  *
+ * The first publication comes from the key of the product (see {@see publishedAt()}): ties, and products never
+ * published, which the newest sort puts last.
+ *
  * The phrase matches the products described as "Zestaw testowy" and only them, in one field and with the same text,
  * so the relevance of every match is the same and the order is by name and id.
  */
@@ -210,6 +213,10 @@ final class EdgeCaseCatalog
                 $criteria[] = self::criterion($options, $price, $available, $category, $withPhrase, $n++);
             }
         }
+        foreach ([null, self::TURYSTYKA, self::DUZE] as $category) {
+            $criteria[] = new ProductSearchCriteria(1, 6, $category, sort: ProductSort::Newest, facetCategoryIds: self::facetCategories($category));
+        }
+        $criteria[] = new ProductSearchCriteria(2, 5, phrase: self::PHRASE, sort: ProductSort::Newest, facetCategoryIds: self::facetCategories(null));
         $criteria[] = new ProductSearchCriteria(2, 4, options: [self::KOLOR => ['czarny', 'biały']], sort: ProductSort::PriceAsc, facetCategoryIds: self::facetCategories(null));
         $criteria[] = new ProductSearchCriteria(3, 7, categoryId: self::DUZE, sort: ProductSort::PriceDesc, facetCategoryIds: self::facetCategories(self::DUZE));
         $criteria[] = new ProductSearchCriteria(40, 4, phrase: self::PHRASE, facetCategoryIds: self::facetCategories(null));
@@ -246,7 +253,9 @@ final class EdgeCaseCatalog
      */
     private static function criterion(array $options, array $price, bool $available, ?string $category, bool $withPhrase, int $n): ProductSearchCriteria
     {
-        $sorts = $withPhrase ? [null, ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc] : [ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc];
+        $sorts = $withPhrase
+            ? [null, ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Newest]
+            : [ProductSort::Name, ProductSort::PriceAsc, ProductSort::PriceDesc, ProductSort::Newest];
 
         return new ProductSearchCriteria(
             1,
@@ -445,7 +454,19 @@ final class EdgeCaseCatalog
             $documents,
             $fromGross,
             $status,
+            publishedAt: self::publishedAt($key),
         );
+    }
+
+    /**
+     * The first publication in microseconds, one of seven times (ties), or null (never published) for about every fifth
+     * product.
+     */
+    private static function publishedAt(string $key): ?int
+    {
+        $hash = crc32($key);
+
+        return 0 === $hash % 5 ? null : (1_767_225_600 + $hash % 7 * 3600) * 1_000_000;
     }
 
     /**

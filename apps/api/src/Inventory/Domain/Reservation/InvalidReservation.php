@@ -11,6 +11,11 @@ use App\Shared\Domain\Exception\InvalidInput;
  */
 final class InvalidReservation extends \DomainException implements InvalidInput
 {
+    public static function notAVariantId(): self
+    {
+        return new self('A variant id must be a UUID.');
+    }
+
     public static function malformedKey(): self
     {
         return new self(\sprintf('A reservation key must have 1 to %d characters: letters, digits, ".", "_", ":" or "-".', ReservationKey::MAX_LENGTH));

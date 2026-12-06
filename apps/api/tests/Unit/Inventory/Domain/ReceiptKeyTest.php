@@ -60,4 +60,38 @@ final class ReceiptKeyTest extends TestCase
     {
         self::assertFalse(ReceiptKey::fromString('key')->equals(ReceiptKey::fromString('KEY')));
     }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function clientKeys(): iterable
+    {
+        yield 'a uuid' => ['0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', true];
+        yield 'the key of the demo data' => ['seed:0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', false];
+        yield 'the key of the opening balance of the generator' => ['opening:0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60', false];
+        yield 'the key of a return' => ['return:0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a60:0192f0c4-7c1a-7c4e-9a6e-3f1d2b4c5a61', false];
+        yield 'only the prefix of a return' => ['return:', false];
+        yield 'the prefix without its colon' => ['return', true];
+        yield 'the prefix inside the key' => ['key-seed:1', true];
+        yield 'the prefix in other letter case, another key' => ['SEED:1', true];
+    }
+
+    #[DataProvider('clientKeys')]
+    public function testAKeyOfAClientCannotTakeAKeyTheServerMakes(string $value, bool $accepted): void
+    {
+        try {
+            self::assertSame($value, ReceiptKey::fromClient($value)->toString());
+            self::assertTrue($accepted, 'the key of the server is refused');
+        } catch (InvalidReceiptKey $invalid) {
+            self::assertFalse($accepted, 'the key of the client is accepted');
+            self::assertSame('Nieprawidłowy klucz żądania.', $invalid->getMessage());
+        }
+    }
+
+    public function testAMalformedKeyOfAClientIsRefusedToo(): void
+    {
+        $this->expectException(InvalidReceiptKey::class);
+
+        ReceiptKey::fromClient('key 1');
+    }
 }

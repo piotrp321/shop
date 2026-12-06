@@ -428,6 +428,23 @@ describe("CheckoutPage content", () => {
     expect(screen.queryByRole("link", { name: "Zaloguj się" })).toBeNull();
   });
 
+  it.each([
+    ["a guest", null],
+    ["a customer", JAN],
+  ])("tells %s not to give real data, linking the privacy policy in a new tab", async (_who, session) => {
+    await renderCheckout(cart(), session);
+
+    const notice = screen.getByTestId("checkout-privacy-notice");
+    expect(notice.textContent).toContain("To demo: nie podawaj prawdziwych danych.");
+    const link = within(notice).getByRole("link", { name: /^Polityka prywatności\s*\(otwiera się w nowej karcie\)$/ });
+    expect(link.getAttribute("href")).toBe("/polityka-prywatnosci");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // Above the personal data: before the first field of the form.
+    const firstField = field("Imię i nazwisko");
+    expect(notice.compareDocumentPosition(firstField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("does not fill the name in with the e-mail of an account without a name", async () => {
     await renderCheckout(cart(), { ...JAN, name: JAN.email });
 

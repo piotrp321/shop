@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\DemoData\Accounts\KeycloakAdminFactory;
+use App\Tests\Support\Monotonic;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
@@ -37,12 +38,12 @@ final class KeycloakImportDurationTest extends KernelTestCase
         self::assertInstanceOf(KeycloakAdminFactory::class, $factory);
         $admin = $factory->connect('http://127.0.0.1:'.$port, 'admin', 'secret');
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $response = $admin->request('POST', '/shop/partialImport', ['json' => ['ifResourceExists' => 'SKIP', 'users' => []]]);
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(['added' => 0, 'results' => []], $response->toArray());
-        self::assertGreaterThan(6.0, microtime(true) - $started, 'The answer must have taken longer than the 5 s of the shared client.');
+        self::assertGreaterThan(6.0, Monotonic::seconds() - $started, 'The answer must have taken longer than the 5 s of the shared client.');
     }
 
     public function testAHangingKeycloakStillEndsTheRequestWithinMinutes(): void

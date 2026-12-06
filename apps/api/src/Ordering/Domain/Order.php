@@ -23,9 +23,9 @@ use App\Shared\Domain\Event\DomainEvent;
  * deadline, and only then is an order still unpaid cancelled. A cancelled order is never paid. A guest reaches the
  * order by its access token, a customer by the id.
  *
- * Staff take a paid order on (ship, deliver, cancel, registerReturn) only as the table of OrderStatus allows. A
- * cancellation by staff and a return create the refund of the gross total with the delivery (P13), due REFUND_TIME later, which staff then
- * mark completed. Every change of the status appends an entry to the history, which is never rewritten.
+ * Staff take an order on (cancel, ship, deliver, registerReturn) only as the table of OrderStatus allows. A
+ * cancellation of a paid order by staff and a return create the refund of the gross total with the delivery (P13), due
+ * REFUND_TIME later, which staff then mark completed. Every change of the status appends an entry to the history, which is never rewritten.
  */
 final class Order
 {
@@ -68,6 +68,7 @@ final class Order
         private array $history,
         private readonly int $version,
         private ?TrackingNumber $trackingNumber,
+        private ?ReturnRestock $restock,
     ) {
     }
 
@@ -104,7 +105,7 @@ final class Order
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -117,6 +118,7 @@ final class Order
      * @param ?OrderDelivery          $delivery       null for an order placed before the delivery (P17)
      * @param list<OrderStatusChange> $history        oldest first
      * @param ?TrackingNumber         $trackingNumber the number of the shipment, if staff wrote one
+     * @param ?ReturnRestock          $restock        the goods of the return put back on the stock, if they were
      */
     public static function reconstitute(
         OrderId $id,
@@ -144,8 +146,9 @@ final class Order
         array $history,
         int $version,
         ?TrackingNumber $trackingNumber = null,
+        ?ReturnRestock $restock = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock);
     }
 
     /**
@@ -299,22 +302,31 @@ final class Order
     }
 
     /**
-     * A staff member cancelled the paid order before shipping it, with a note; the payment stays recorded and its
-     * refund is due. Records OrderCancelled. The caller releases its reservation.
+     * A staff member cancelled the new or the paid order before shipping it, with a note (P2). The payment of a paid
+     * order stays recorded and its refund is due; a new order has nothing to refund (a payment arriving later is
+     * flagged for a refund by Payment). Records OrderCancelled. The caller releases its reservation, and for a new
+     * order also what its expiry releases.
+     *
+     * @return bool whether the order was paid, so its refund is due
      *
      * @throws InvalidOrderInput         no note, or one breaking the rules of StaffNote
      * @throws OrderTransitionNotAllowed
      */
-    public function cancel(StaffActor $staff, ?string $note, \DateTimeImmutable $now): void
+    public function cancel(StaffActor $staff, ?string $note, \DateTimeImmutable $now): bool
     {
         $note = StaffNote::required($note);
         $this->assertAllowed(StaffTransition::Cancel);
+        $paid = $this->status->isPaidFor();
 
         $this->changeStatus(OrderStatus::Cancelled, $now, StatusActor::staff($staff), $note);
         $this->cancelledAt = $now;
         $this->cancellationReason = CancellationReason::Staff;
-        $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
+        if ($paid) {
+            $this->refund = Refund::due($this->totals->gross(), $now->modify(self::REFUND_TIME));
+        }
         $this->events[] = new OrderCancelled($this->id->toString(), CancellationReason::Staff->value, $now);
+
+        return $paid;
     }
 
     /**
@@ -349,6 +361,49 @@ final class Order
         }
 
         $this->refund = $this->refund->complete($staff, $note, $now);
+    }
+
+    /**
+     * A staff member put the goods of the returned order back on the stock: how many pieces of each line are fit for
+     * sale (a line left out takes none; none at all closes the return too). Once per order; the status, the history
+     * and the lines stay, and no event is recorded (the stock itself is received by the caller).
+     *
+     * @param list<ReturnedQuantity> $quantities
+     *
+     * @throws ReturnNotRestockable the order is not returned, or its goods were put back already
+     * @throws InvalidOrderInput    a variant of no line or twice, a quantity below 0 or over the line, a note breaking
+     *                              the rules of StaffNote
+     */
+    public function restockReturn(StaffActor $staff, array $quantities, ?string $note, \DateTimeImmutable $now): void
+    {
+        if (OrderStatus::Returned !== $this->status || null !== $this->restock) {
+            throw new ReturnNotRestockable();
+        }
+        $note = StaffNote::optional($note);
+        $ordered = [];
+        foreach ($this->lines as $line) {
+            $ordered[$line->variantId()->toString()] = $line->quantity();
+        }
+        $given = [];
+        foreach ($quantities as $quantity) {
+            $variantId = $quantity->variantId->toString();
+            if (!\array_key_exists($variantId, $ordered) || \array_key_exists($variantId, $given)) {
+                throw InvalidOrderInput::restockVariant();
+            }
+            if ($quantity->quantity < 0 || $quantity->quantity > $ordered[$variantId]) {
+                throw InvalidOrderInput::restockQuantity();
+            }
+            $given[$variantId] = $quantity->quantity;
+        }
+        $taken = [];
+        foreach (array_keys($ordered) as $variantId) {
+            $pieces = $given[$variantId] ?? 0;
+            if ($pieces > 0) {
+                $taken[$variantId] = $pieces;
+            }
+        }
+
+        $this->restock = ReturnRestock::of($now, $staff, $note, $taken);
     }
 
     /**
@@ -499,6 +554,11 @@ final class Order
     public function history(): array
     {
         return $this->history;
+    }
+
+    public function restock(): ?ReturnRestock
+    {
+        return $this->restock;
     }
 
     public function version(): int

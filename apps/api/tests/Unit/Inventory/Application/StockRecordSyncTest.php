@@ -42,16 +42,11 @@ final class StockRecordSyncTest extends TestCase
 
     public function testTheCatalogIsSyncedPageByPageInTransactionsOfOnePageAndTheResultsAddUp(): void
     {
-        $progress = [];
-
-        $synced = new StockRecordSync($this->directory, $this->bus)->ofCatalog(static function (StockRecordsSynced $sofar) use (&$progress): void {
-            $progress[] = $sofar;
-        });
+        $synced = new StockRecordSync($this->directory, $this->bus)->ofCatalog();
 
         self::assertSame([[null, null, null, StockRecordSync::BATCH_SIZE], [null, null, 'page-1', StockRecordSync::BATCH_SIZE]], $this->directory->requests);
         self::assertEquals([new SyncStockRecords([self::TENT, self::KAYAK]), new SyncStockRecords([self::MAP])], $this->bus->dispatched);
         self::assertEquals(new StockRecordsSynced(3, 3, 0), $synced);
-        self::assertEquals([new StockRecordsSynced(2, 2, 0), new StockRecordsSynced(3, 3, 0)], $progress);
     }
 
     public function testAnEmptyCatalogDispatchesNothing(): void

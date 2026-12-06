@@ -126,7 +126,8 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   przepuszczają ruch przy nieużywalnym Redisie, którego ani sonda `ping`, ani `/health` nie widzą; `restore` wstrzymuje ten CronJob.
   Grupa `shop-messaging` (docs/features/async-reliability/spec.md, W9, D4) widzi to, czego nie widzą metryki klastra: CronJob
   `queue-check` (co 5 minut, `app:messaging:check`: wiadomość w `failed` albo kolejka stojąca ponad 10 minut kończy Job błędem)
-  daje `MessagingUnhealthy`, a CronJob `order-expiry` (`ordering:expire-overdue`, potem `payment:close-abandoned`, obie zawsze)
+  daje `MessagingUnhealthy`, a CronJob `order-expiry` (`ordering:expire-overdue`, `payment:close-abandoned`, potem
+  `ordering:anonymize-expired`, wszystkie zawsze)
   daje `OrderExpiryFailed` i `OrderExpiryMissing` (30 minut bez udanego przebiegu). Alerty o nieudanym Jobie mają jedną instancję
   na CronJob bez względu na liczbę nieudanych Jobów, a gasną po następnym udanym; `restore` wstrzymuje oba CronJoby i czeka na ich Joby.
   Alerty kopii patrzą na Job z `kube_job_owner` o dokładnej nazwie CronJoba (`backup` nie łapie

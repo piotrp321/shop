@@ -55,9 +55,11 @@ Klienta API generuje `make api-client` z katalogu głównego.
   publikacja, wycofanie) zapisuje id i wersję z odpowiedzi w `ownWrites`, a widok listy czeka na indeks
   (`useIndexingConfirmation`, `docs/features/admin-queries/spec.md`, D12). Nowa akcja zmieniająca produkt robi to samo.
 - `src/orders/` – zamówienia (`OrdersView`, `OrderDetailView`). `useOrderDetail(orderId)`: szczegóły z
-  `GET /api/v1/admin/orders/{id}`; przyciski to wyłącznie `allowedTransitions` (`actions`), `canCompleteRefund`
-  i `canChangeTrackingNumber` z API, panel nie liczy statusów ani ról.
+  `GET /api/v1/admin/orders/{id}`; przyciski to wyłącznie `allowedTransitions` (`actions`), `canCompleteRefund`,
+  `canChangeTrackingNumber` i `canRestockReturn` z API, panel nie liczy statusów ani ról.
   Opis: `docs/features/admin-screens/spec.md` („Zamówienia”) i `docs/features/order-management/spec.md`.
+- `src/payment-refunds/` – zwroty płatności Payment (`/payment-refunds`, menu Zamówienia › Zwroty płatności). Opis:
+  `docs/features/payment/spec.md`, „Zwroty płatności w panelu”.
 - `src/customers/` – klienci. Klient to konto sklepu z co najmniej jednym
   zamówieniem (docs/features/admin-features/spec.md, sekcja 5).
 - `src/promotions/` – promocje (menu „Promocje”). Czasy są wpisywane i pokazywane w `Europe/Warsaw` (pole

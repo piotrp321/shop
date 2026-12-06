@@ -295,7 +295,7 @@ test("an old category address follows the renamed category: 308 to the new addre
   const newSlug = `e2e-nowa-${suffix}`;
   const oldPath = `${parent.path}/${oldSlug}`;
   const newPath = `${parent.path}/${newSlug}`;
-  const query = "?sort=cena-malejaco&o=Kolor%3Aczarne&o=Rozmiar%3A42&page=2";
+  const query = "?sort=cena-malejaco&o=Kolor%3Aczarny&o=Rozmiar%3A42&page=2";
 
   const created = await request.post(`${urls.api}/api/v1/admin/categories`, { headers, data: { name: `E2E kategoria ${suffix}`, slug: oldSlug, parentId: parent.id } });
   expect(created.status(), await created.text()).toBe(201);
@@ -762,9 +762,10 @@ test.describe("categories screen", () => {
   }
 });
 
-// ADMIN-UX-FIXES stage 2 (B2, B3): the form of a product does not lose what the staff member types while a request runs.
-// The answers of the save and of the reads are given by the test (`page.route`), so no product is written; a request the
-// test holds is always answered or aborted at the end, so that it never reaches the API after the test.
+// docs/features/admin-design/spec.md, „Bezpieczeństwo formularza”: the form of a product does not lose what the staff
+// member types while a request runs. The answers of the save and of the reads are given by the test (`page.route`), so
+// no product is written; a request the test holds is always answered or aborted at the end, so that it never reaches
+// the API after the test.
 test.describe("the requests of the product form (stage 2)", () => {
   let productId = "";
   const PRODUCT_URL = () => `**/api/v1/admin/products/${productId}`;

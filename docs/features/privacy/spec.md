@@ -1,0 +1,73 @@
+# PRIVACY: retencja danych osobowych zamówień rzeczywistych
+
+Publiczne demo przyjmuje zamówienia prawdziwych odwiedzających. Ich dane osobowe (kontakt i adres dostawy) sklep
+trzyma 30 dni od złożenia zamówienia, potem je usuwa. Dane wygenerowane przez generator danych demo zostają bez zmian.
+Dane rzeczywiste od wygenerowanych odróżnia wyłącznie flaga `demo` zamówienia (`docs/features/demo-data/spec.md`,
+„Flaga `demo`”).
+
+Issue: #119
+Zakres: `apps/api/src/Ordering`, `apps/admin/src/views` (zamówienia i klienci), `apps/api/src/DemoData/Orders`, `apps/api/migrations`, `apps/api/tests`,
+`infra/k8s/charts/shop/templates/order-expiry.yaml`, `infra/k8s/tests/test_jobs.py`
+
+## Decyzje właściciela (2026-12-06)
+
+- Okres przechowywania: 30 dni od złożenia zamówienia, tylko zamówienia z `demo = false`. Retencja obejmuje też kopie
+  danych osobowych w modelu odczytu klientów panelu (`ordering_customer`) według flagi zamówień, z których powstały.
+- Flaga `demo` i migracja, która ją wprowadza: `docs/features/demo-data/spec.md`, „Flaga `demo`”. Po migracji flaga jest
+  jedynym kryterium; retencja nie patrzy na numer zamówienia, domenę adresu e-mail ani tabelę powiadomień.
+- Bez osobnego `app:backfill`, osobnej komendy oznaczania ani blokad retencji.
+
+## Wymagania
+
+| Id | Wymaganie | Sprawdzenie |
+|---|---|---|
+| P1 | Zamówienie z `demo = false` złożone ponad 30 dni temu (`placed_at` przed chwilą „teraz minus 30 dni”) traci e-mail, imię i nazwisko, telefon, ulicę, kod pocztowy i miasto: każde z tych pól dostaje pusty tekst, a odcisk żądania złożenia (SHA-256 kontaktu i adresu) stałą wartość z samych zer, więc powtórzenie złożenia z tym kluczem daje konflikt klucza z inną treścią. Okres liczy się od złożenia, bez względu na status: zamówienie opłacone, którego nikt nie wysłał przez 30 dni, też traci adres. Zostaje reszta: numer, status, kwoty, pozycje, dostawa, historia, kraj, właściciel (`customer_id`), token dostępu gościa. Wersja zamówienia rośnie, więc zapis zamówienia przeczytanego przed anonimizacją (pracownik w panelu) kończy się konfliktem wersji, a nie przywróceniem danych. | `DbalOrderPersonalDataTest`, `AnonymizeExpiredPersonalDataCommandTest`, `DoctrineOrderRepositoryTest` |
+| P2 | Zamówienie z `demo = true` nie traci danych nigdy; zamówienie złożone dokładnie 30 dni temu jeszcze nie. Ponowne uruchomienie nic nie zmienia. | `DbalOrderPersonalDataTest` |
+| P3 | Kopia kontaktu klienta w `ordering_customer` pochodzi z najnowszego zamówienia klienta (`last_order_id`), więc traci dane razem z nim; liczniki i sumy klienta zostają. Kopia z nowszego zamówienia zostaje. Przebudowa modelu odczytu kopiuje wartości już zanonimizowane. Adresy klienta w panelu nie obejmują zamówień zanonimizowanych. | `DbalOrderPersonalDataTest`, `DbalCustomerReaderTest` |
+| P4 | Zamówienie bez danych osobowych (pusty e-mail, `Contact::isAnonymized`) nie dostaje e-maila o późniejszej zmianie statusu i nie zajmuje wysyłki: nie ma do kogo pisać. | `SendOrderEmailsTest` |
+| P5 | Żadne API HTTP nie ustawia, nie zmienia ani nie pokazuje flagi `demo`: nie ma jej w `openapi.json` ani `openapi-admin.json`, a `"demo": true` w treści złożenia zamówienia daje zamówienie z `false`. Flagę `true` zapisuje wyłącznie generator (`OrdersLoader`). | `DemoFlagOutsideTheApiContractTest`, `GuestOrderEndpointTest`, `OrderStepsTest`, `OrderDemoFlagMigrationTest` |
+| P6 | Retencję wykonuje `ordering:anonymize-expired [--batch-size=1..999999, domyślnie 500]` w CronJobie `order-expiry` (co 5 minut, po `ordering:expire-overdue` i `payment:close-abandoned`, zawsze wszystkie). Błędny rozmiar partii: kod 1, bez zmian. Błąd w trakcie (np. niedostępna baza): kod 2, partie wykonane do tej chwili zostają, Job kończy się błędem i daje alert `OrderExpiryFailed`; brak udanego przebiegu przez 30 minut daje `OrderExpiryMissing`. | `AnonymizeExpiredPersonalDataCommandTest`, `infra/k8s/tests/test_jobs.py` |
+| P7 | Partia czyta częściowy indeks `ordering_order_retention_idx (placed_at, id) WHERE NOT demo AND email <> ''`, nigdy całej tabeli: przy 10 mln zamówień demo koszt zależy od liczby zamówień rzeczywistych do anonimizacji, nie od rozmiaru tabeli. | test planu w `DbalOrderPersonalDataTest` (100 000 zamówień demo, `ANALYZE`) |
+
+## Działanie
+
+- `PersonalDataRetention::anonymizeExpired()` ustala granicę raz (teraz minus 30 dni) i woła partie, dopóki partia jest
+  pełna. Granica nie przesuwa się w trakcie, więc przebieg się kończy.
+- Partia (`DbalOrderPersonalData`) to jedno polecenie SQL w jednej transakcji: wybiera najstarsze zamówienia
+  z `demo = false`, niepustym e-mailem i `placed_at` przed granicą (`FOR UPDATE SKIP LOCKED`: zamówienie zablokowane
+  przez równoległą zmianę zostaje do następnego przebiegu), czyści ich dane osobowe, podnosi wersję i czyści kopie
+  w `ordering_customer`, których `last_order_id` jest w partii. To jawny wyjątek od persystencji przez rekordy ORM
+  (`apps/api/CLAUDE.md`, „Architektura”): masowa zmiana bez wczytywania agregatów.
+- Pusty e-mail jest znacznikiem anonimizacji: złożone zamówienie zawsze ma poprawny adres, więc pusty pojawia się tylko
+  po retencji. Kod pocztowy (`CHAR(6)`) przechowuje pusty tekst jako spacje; odczyt zamówienia zwraca pusty tekst.
+  Lista adresów na karcie klienta w panelu pomija zamówienia zanonimizowane.
+- Panel (listy i szczegóły zamówień i klientów) pokazuje puste imię jako „Dane usunięte”, pusty e-mail i telefon jako
+  „—” bez linku, adres jako „Dane usunięte” z krajem i nie podaje linku „Inne zamówienia klienta”
+  (`apps/admin/src/lib/personalData.ts`).
+- Lokalnie (compose) harmonogramów nie ma, jak dla `cart-purge-expired`; komendę uruchamia się ręcznie
+  (`docker compose exec api bin/console ordering:anonymize-expired`).
+
+## Indeks i wdrożenie
+
+- Migracje: `Version20261206130000AddOrderDemoFlag` (flaga, trzy kroki w jednej transakcji) i
+  `Version20261206130100IndexOrderRetention` (indeks częściowy, zwykłe `CREATE INDEX` w transakcji). Indeks blokuje
+  zapisy zamówień na czas budowy; na etapie demo przestój jest dopuszczalny, a indeks zawiera tylko zamówienia
+  rzeczywiste, więc budowa czyta tabelę raz i zapisuje niewiele.
+- Koszt migracji flagi przy 10 mln zamówień: `ADD COLUMN … DEFAULT true` i `SET DEFAULT` zmieniają tylko katalog;
+  sprawdzenie kompletności zakresu i `UPDATE` czytają tabelę po jednym razie, a `UPDATE` przepisuje tylko zamówienia
+  spoza zakresu generatora (rzeczywiste). Wdrożenie nie potrzebuje kroku poza zwykłym Jobem `migrate`; pierwszy przebieg
+  `order-expiry` po wdrożeniu anonimizuje zaległe zamówienia rzeczywiste starsze niż 30 dni.
+
+## Poza zakresem i kopie poza bazą
+
+- Kopie zapasowe (restic, retencja 7 dni, `docs/adr/backups-observability.md`): dane usunięte z bazy zostają w kopiach
+  do 7 dni, czyli łącznie najwyżej ok. 37 dni od złożenia zamówienia. Odtworzenie kopii przywraca je do następnego
+  przebiegu `order-expiry`.
+- Poczta: w klastrze e-maile trafiają do Mailpita w klastrze (`orderMail: mailpit`), który trzyma ograniczoną liczbę
+  ostatnich wiadomości i nic nie wysyła na zewnątrz. Przy prawdziwej poczcie (`brevo`) treść wysłanych e-maili jest
+  poza sklepem.
+- Konta klientów (Keycloak) usuwa sam klient w konsoli konta (`docs/vision.md`, „Uwierzytelnianie”); eksport danych
+  i usuwanie na żądanie przed upływem okresu nie są częścią tej funkcji.
+- Wiadomości outboxa i powiadomień niosą tylko identyfikatory, bez danych osobowych.
+- Notatki personelu w historii zamówienia (zmiana statusu, zwrot) i nazwisko pracownika zostają: to tekst personelu,
+  nie dane odwiedzającego, a panel nie prosi w nich o dane klienta.

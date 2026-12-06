@@ -15,7 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDateTime } from "@/prices/format";
 import { STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/promotions/format";
-import { canManagePromotions } from "@/promotions/permissions";
+import { canManagePromotions } from "@/auth/permissions";
 import { EMPTY_MESSAGE, type PromotionListItem, type PromotionStatus, usePromotionList } from "@/promotions/usePromotionList";
 import { useAuthStore } from "@/stores/auth";
 

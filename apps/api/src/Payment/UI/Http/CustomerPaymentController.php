@@ -19,7 +19,7 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 /**
  * The customer of the token (`sub` of the `shop` realm) reaches the payment of own orders only; an order of somebody
- * else or of a guest is not found. Every response is `private, no-store` (PaymentResponseCacheSubscriber).
+ * else or of a guest is not found. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 #[Security(name: 'shop')]
 final readonly class CustomerPaymentController

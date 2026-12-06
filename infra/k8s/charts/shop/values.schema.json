@@ -845,418 +845,73 @@
       ],
       "properties": {
         "postgres": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "redis": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "elasticsearch": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "rabbitmq": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "garage": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "keycloak": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "mailpit": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "api": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "worker": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "workerRelay": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "workerNotifications": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "workerCommands": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "store": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "storeCheckout": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "admin": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "imgproxy": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "varnish": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "backup": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "job": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "check": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "init": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "demoData": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "k6": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         },
         "apiProfiler": {
           "type": "object",
@@ -1282,22 +937,7 @@
           }
         },
         "workerIndexing": {
-          "type": "object",
-          "required": [
-            "requests"
-          ],
-          "properties": {
-            "requests": {
-              "type": "object",
-              "required": [
-                "cpu",
-                "memory"
-              ]
-            },
-            "limits": {
-              "type": "object"
-            }
-          }
+          "$ref": "#/definitions/resources"
         }
       }
     },
@@ -1634,5 +1274,25 @@
         }
       }
     }
-  ]
+  ],
+  "definitions": {
+    "resources": {
+      "type": "object",
+      "required": [
+        "requests"
+      ],
+      "properties": {
+        "requests": {
+          "type": "object",
+          "required": [
+            "cpu",
+            "memory"
+          ]
+        },
+        "limits": {
+          "type": "object"
+        }
+      }
+    }
+  }
 }

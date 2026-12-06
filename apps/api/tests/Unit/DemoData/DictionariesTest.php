@@ -127,6 +127,19 @@ final class DictionariesTest extends TestCase
         }
     }
 
+    public function testEveryColourHasTheOneFormThatAgreesWithTheAxisSoTheFacetHasOneValuePerColour(): void
+    {
+        foreach (self::dictionaries()->types() as $type) {
+            foreach ($type->axes as $axis) {
+                if ('Kolor' === $axis->name) {
+                    foreach ($axis->values as $value) {
+                        self::assertMatchesRegularExpression('/[yi]$/u', $value, $type->name.': „czarny”, not „czarne” or „czarna”');
+                    }
+                }
+            }
+        }
+    }
+
     public function testEveryTypeHasAPriceRangeAWeightFeaturesAndAKnownPhotoGroup(): void
     {
         $dictionaries = self::dictionaries();

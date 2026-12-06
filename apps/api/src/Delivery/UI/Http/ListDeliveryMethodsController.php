@@ -47,6 +47,6 @@ final class ListDeliveryMethodsController
         /** @var list<DeliveryMethodView> $methods */
         $methods = $this->handle(new ListDeliveryMethods());
 
-        return DeliveryMethodResponder::private(new JsonResponse(DeliveryMethodListResponse::of($methods)));
+        return new JsonResponse(DeliveryMethodListResponse::of($methods));
     }
 }

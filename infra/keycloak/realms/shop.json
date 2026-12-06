@@ -19,6 +19,11 @@
   "internationalizationEnabled": true,
   "supportedLocales": ["pl"],
   "defaultLocale": "pl",
+  "localizationTexts": {
+    "pl": {
+      "requiredFields": "Pola wymagane. To demo: nie podawaj prawdziwych danych. Polityka prywatności: ${STORE_URL}/polityka-prywatnosci"
+    }
+  },
   "smtpServer": {
     "host": "mailpit",
     "port": "1025",

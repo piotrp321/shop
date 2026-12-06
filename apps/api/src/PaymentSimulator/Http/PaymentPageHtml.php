@@ -61,7 +61,7 @@ final class PaymentPageHtml
 
     private static function backLink(Transaction $transaction): string
     {
-        return \sprintf('<p><a href="%s">Wróć do sklepu</a></p>', self::e($transaction->returnUrl()));
+        return \sprintf('<p><a href="%s">Wróć do sklepu</a></p>', self::e($transaction->returnUrl));
     }
 
     private static function page(int $status, string $title, string $content): Response

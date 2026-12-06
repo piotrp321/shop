@@ -44,13 +44,13 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 ## Serwer, GitHub i bezpieczeństwo agentów
 
 - Agent wykonuje operacje na serwerze wyłącznie celami `infra/k8s/Makefile`. Cele, które kasują albo zastępują dane,
-  zakładają konto albo zmieniają serwer (`reinitialize`, `restore`, `generate`, `reindex`, `create-admin`, `bootstrap`),
+  zakładają konto albo zmieniają serwer (`restore`, `generate`, `reindex`, `create-admin`, `bootstrap`),
   uruchamia tylko po zgodzie użytkownika w rozmowie, która nazywa tę operację, host i (dla `generate`) profil danych.
   `open` i `close` (otwierają i zamykają sklep, nie ruszając danych) uruchamia po zwykłym poleceniu użytkownika
   w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). W trybie nocnym (23:00–10:00, skill
   `night`) zgodę na cele za zgodą, okno pomiarowe i kroki runbooka „zgoda użytkownika” zastępuje potrzeba pracy sesji;
-  bez zgody w rozmowie zostają `reinitialize`, `restore`, `generate`, `accounts`, `create-admin`, `otp-remove` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
+  bez zgody w rozmowie zostają `restore`, `generate`, `accounts`, `create-admin`, `otp-remove` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
   która potrzebuje swojej zmiany albo operacji na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta
@@ -209,11 +209,9 @@ Decyzje i ich uzasadnienie: `docs/adr/agentic-software-house.md`; opis całości
   i odstępstwa; bez pełnych logów.
 - Chart `infra/k8s/charts/shop` odzwierciedla compose. Zmiana usług, obrazów i ich wersji, zmiennych środowiska,
   transportów workera, sekretów w compose (`infra/scripts/init-env.sh`) i zmiana realmów Keycloaka
-  (`infra/keycloak/realms`: nowy klient, rola, adres) wymaga tej samej zmiany w chartcie w tym samym PR. Zmiana
-  `infra/docker-compose.yml` uruchamia `make -C infra/k8s check` w CI kandydata, więc obraz zmieniony tylko w compose nie przechodzi
-  `checks` (PR do `develop` ma tylko `quick`) ani lokalnego `make check`; zmianę realmów, która nie dotyka `infra/k8s/**` ani workflowów, wyłapuje dopiero lokalny `make check` albo
-  kontrola przed wdrożeniem. Szczegóły (co tego pilnuje, sekrety, digesty, kopie zapasowe, logi, realmy w klastrze,
-  PR-y Dependabota): `infra/k8s/CLAUDE.md`, „Chart a compose”.
+  (`infra/keycloak/realms`: nowy klient, rola, adres) wymaga tej samej zmiany w chartcie w tym samym PR. Co tego
+  pilnuje i kiedy (CI, lokalny `make check`, kontrola przed wdrożeniem), sekrety, digesty, kopie zapasowe, logi, realmy
+  w klastrze i PR-y Dependabota: `infra/k8s/CLAUDE.md`, „Chart a compose”.
 - Nie dodawaj nowych zależności bez pytania. Po `composer require` z Fleksem przejrzyj zmiany wprowadzone przez
   przepisy i usuń zbędne: sekrety w `.env`, `AGENTS.md`, pliki konfiguracji, których zadanie nie potrzebuje.
 - Jeśli zasada z tego pliku koliduje z tym, czego wymaga zadanie, zatrzymaj się i zapytaj, zamiast ją obchodzić.

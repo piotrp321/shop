@@ -35,3 +35,30 @@ export function violationsOf(body: unknown): Violation[] {
     return typeof title === "string" && title !== "" ? [{ propertyPath: typeof propertyPath === "string" ? propertyPath : "", title }] : [];
   });
 }
+
+/** The violations of a 422 split for a form or a dialog. */
+export type SplitViolations = {
+  /** The violations whose path the caller places at a field, in their order. */
+  fields: Violation[];
+  /** The titles of the other violations; with no violation at all, the `detail` of the body or the fallback; null when every violation is a field's. */
+  message: string | null;
+};
+
+export function splitViolations(body: unknown, isField: (propertyPath: string) => boolean, fallback: string): SplitViolations {
+  const violations = violationsOf(body);
+  const fields = violations.filter((violation) => isField(violation.propertyPath));
+  const rest = violations.filter((violation) => !isField(violation.propertyPath)).map((violation) => violation.title);
+  if (violations.length === 0) {
+    return { fields, message: problemDetail(body) ?? fallback };
+  }
+  return { fields, message: rest.length > 0 ? rest.join(" ") : null };
+}
+
+/** The titles of the violations joined per path, for a field that shows one message. */
+export function fieldMessages(violations: Violation[]): Record<string, string> {
+  const titles: Record<string, string[]> = {};
+  for (const { propertyPath, title } of violations) {
+    (titles[propertyPath] ??= []).push(title);
+  }
+  return Object.fromEntries(Object.entries(titles).map(([path, joined]) => [path, joined.join(" ")]));
+}

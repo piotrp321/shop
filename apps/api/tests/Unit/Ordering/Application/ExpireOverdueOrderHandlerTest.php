@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Ordering\Application;
 
 use App\Ordering\Application\Command\ExpireOverdueOrder;
 use App\Ordering\Application\Command\ExpireOverdueOrderHandler;
+use App\Ordering\Application\Command\UnpaidOrderExpiration;
 use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderCancelled;
 use App\Ordering\Domain\OrderId;
@@ -147,7 +148,7 @@ final class ExpireOverdueOrderHandlerTest extends TestCase
 
     private function handler(): ExpireOverdueOrderHandler
     {
-        return new ExpireOverdueOrderHandler($this->orders, $this->stock, $this->redemptions, $this->expiry, $this->events, $this->clock, $this->logger, $this->claims);
+        return new ExpireOverdueOrderHandler(new UnpaidOrderExpiration($this->orders, $this->stock, $this->redemptions, $this->expiry, $this->events, $this->clock, $this->logger, $this->claims));
     }
 
     private function order(): Order

@@ -24,8 +24,9 @@ o kluczu `orderId` (Inventory `ReserveStock`). Inventory zwalnia ją przez `Rele
 - Nieudana albo przerwana płatność może być ponowiona (ten sam albo drugi dostawca) do terminu płatności.
 
 Poza zakresem:
-- prawdziwi dostawcy płatności (`docs/vision.md`, „Poza zakresem”), zwroty pieniędzy (także za płatność, która
-  przyszła po anulowaniu albo drugi raz za to samo zamówienie: ryzyko, obsługa ręczna);
+- prawdziwi dostawcy płatności (`docs/vision.md`, „Poza zakresem”), wykonanie zwrotu pieniędzy u dostawcy (zwrot
+  za płatność, która przyszła po anulowaniu, po terminie albo drugi raz za to samo zamówienie, pracownik wykonuje
+  ręcznie i oznacza w panelu: „Zwroty płatności w panelu”), zwroty częściowe;
 - statusy po opłaceniu (wysłane, dostarczone), anulowanie i zwrot z panelu, zatwierdzenie rezerwacji
   (`CommitReservation`) przy wysyłce, historia zamówień (ORDER-MANAGEMENT #92);
 - płatność z historii zamówień albo z linku w e-mailu: gość płaci w sesji kasy (ciasteczko potwierdzenia),
@@ -46,7 +47,7 @@ Decyzje użytkownika:
 | P7 | Powrót ze strony dostawcy bez decyzji: link „Wróć do sklepu” na stronie symulatora, a pusta kasa z ciasteczkiem potwierdzenia pokazuje link „Opłać zamówienie R-…” na stronę potwierdzenia. |
 | A1 | Nowy bounded context Payment z agregatem `Payment` (jedna próba płatności zamówienia), zapis przez rekordy Doctrine według ogólnej zasady. Ordering pozostaje właścicielem statusu zamówienia. |
 | A2 | Payment zależy od Ordering przez jawne porty w jednym kierunku: zapytanie `GetOrderForPayment` przy rozpoczęciu płatności i odczycie statusu, zapytanie `GetOrderPayability` przy zamykaniu porzuconych płatności (`payment:close-abandoned`) oraz komenda `MarkOrderPaid` w transakcji webhooka (zagnieżdżony dispatch, jak `PlaceOrder` → Cart i Inventory). Bez zdarzeń między Payment i Ordering: opłacenie i zmiana statusu zamówienia są atomowe. Opłacenie i anulowanie szereguje wersja agregatu `Order` (optimistic locking, przegrany jest ponawiany): nie ma przejścia `cancelled → paid` ani zwolnienia rezerwacji opłaconego zamówienia. Potwierdzona płatność anulowanego zamówienia jest zapisana z oznaczeniem do zwrotu i kończy dostawę webhooka (bez ponowień). |
-| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów). Adaptery demo Payment wołają go w procesie, bez HTTP (decyzja właściciela 2026-12-04: wywołanie HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i przy równoległych rozpoczęciach płatności blokowało API): założenie sesji to serwis `Sessions`, anulowanie to komenda `CancelTransaction` zagnieżdżona w transakcji wywołującego. Webhooki symulator wysyła dalej przez HTTP (`worker-commands`), jak zewnętrzny dostawca. Integracja z prawdziwym operatorem to nowy adapter portu `PaymentProvider`, który woła go przez HTTP (`app.payment_http_client`). |
+| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów). Adaptery demo Payment wołają go w procesie, bez HTTP (decyzja właściciela 2026-12-04: wywołanie HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i przy równoległych rozpoczęciach płatności blokowało API): założenie i anulowanie sesji to zwykłe wywołania serwisu `Sessions` w transakcji wywołującego. Webhooki symulator wysyła dalej przez HTTP (`worker-commands`), jak zewnętrzny dostawca. Integracja z prawdziwym operatorem to nowy adapter portu `PaymentProvider`, który woła go przez HTTP (`app.payment_http_client`). |
 | A4 | Anulowanie nieopłaconego zamówienia przez opóźnioną wiadomość `ExpireUnpaidOrder` (`DelayStamp`) na nowym transporcie Doctrine `scheduled`, zapisaną atomowo z zamówieniem w transakcji złożenia, na tym samym połączeniu. Handler jest idempotentny i zawsze sprawdza aktualny stan i termin zamówienia. Bez nowej zależności (Symfony Scheduler) i bez crona. Dostawy webhooków symulatora idą osobnym transportem Doctrine `payment_simulator`. |
 | A5 | Gość ma dostęp do swojego zamówienia (rozpoczęcie płatności, odczyt statusu) przez losowy token dostępu zwracany przy złożeniu (`accessToken`), jak id koszyka gościa; klient zalogowany przez `sub` z tokena. Regułę dostępu sprawdza Ordering (`GetOrderForPayment` z danymi dostępu zwraca `null` przy braku dostępu); token nie opuszcza Ordering. |
 | A6 | Przejścia statusu zamówienia (`new → paid`, `new → cancelled` i przejścia pracownika z ORDER-MANAGEMENT) jako metody agregatu `Order` z tabelą dozwolonych przejść w czystym PHP, bez Symfony Workflow (`docs/features/order-management/spec.md`, A1). |
@@ -60,7 +61,7 @@ Decyzje użytkownika:
 | Payment | agregat `Payment`, rozpoczęcie płatności, webhooki (podpis, deduplikacja, kwota), port `PaymentProvider` i dwa adaptery, status płatności dla sklepu |
 | Ordering | statusy `paid` i `cancelled`, termin płatności, token dostępu gościa i reguła dostępu, `GetOrderForPayment`, `GetOrderPayability`, `MarkOrderPaid`, `ExpireUnpaidOrder`, `ExpireOverdueOrder`, e-maile o płatności i anulowaniu |
 | Inventory | `ReleaseReservation(orderId)` przy anulowaniu |
-| PaymentSimulator (poza contextami) | dwa udawane API dostawców, strona płatności, wysyłka podpisanych webhooków z ponowieniami |
+| PaymentSimulator (poza contextami) | sesje dwóch udawanych dostawców (wywoływane w procesie), strona płatności, wysyłka podpisanych webhooków z ponowieniami |
 | Shared | marker `Unavailable` (503, ogólna odpowiedź bez `detail`) w `Shared\Domain\Exception` i jego mapowanie w `ProblemDetailsSubscriber` |
 | Sklep | wybór dostawcy, przekierowanie, strona potwierdzenia ze statusem płatności, ponowienie; żadnych obliczeń |
 
@@ -71,8 +72,8 @@ PaymentSimulator, a PaymentSimulator od żadnego contextu):
 |---|---|
 | `Payment_Domain` | `Native`, `Shared_Domain` |
 | `Payment_Application` | `Native`, `Payment_Domain`, `Shared_Domain`, `Vendor` |
-| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application` |
-| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application` |
+| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application`, `Backoffice_Application` |
+| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application`, `Backoffice_Application` |
 | `PaymentSimulator` (jedna warstwa, płaski moduł: atrapa systemu zewnętrznego, nie domena sklepu) | `Native`, `Vendor`, `Shared_Infrastructure` |
 
 - Ordering nie zależy od Payment. Od Ordering zależy tylko Payment (komentarz w `deptrac.yaml`, jak Ordering → Cart).
@@ -203,7 +204,7 @@ PaymentSimulator, a PaymentSimulator od żadnego contextu):
 Pola: `id`, `orderId`, `provider`, `amount`, `status`, `providerPaymentId` (null do odpowiedzi dostawcy),
 `redirectUrl`, `idempotencyKey`, `requestFingerprint` (SHA-256 `orderId` i `provider`), `createdAt`,
 `completedAt`, `executedAt` (czas wykonania u dostawcy, przy `succeeded`), `refundRequiredReason` (null albo
-`RefundReason`). Bez pola wersji: istniejącą płatność zmieniają webhook, anulowanie przy nowej próbie i zamknięcie
+`RefundReason`), `refundRequiredAt`, `refundCompletion` (null albo czas, pracownik i notatka wykonania zwrotu). Bez pola wersji: istniejącą płatność zmieniają webhook, anulowanie przy nowej próbie i zamknięcie
 porzuconej płatności, wszystkie pod blokadą wiersza płatności; `attachProviderSession` działa w transakcji, która
 płatność tworzy.
 
@@ -214,7 +215,8 @@ płatność tworzy.
 | `succeed(amount, executedAt, now): bool` | `pending`, `failed` albo `cancelled` → `succeeded` (pieniądze ważniejsze niż wcześniejsza odmowa albo anulowanie), `true`; `succeeded` → `false` bez zmian; kwota inna niż `amount`: `PaymentAmountMismatch` |
 | `fail(now)` | `pending` → `failed`; inne → bez zmian |
 | `cancel(now)` | `pending` → `cancelled` (sesja skutecznie anulowana u dostawcy); inne → bez zmian |
-| `requireRefund(reason)` | tylko `succeeded`; ustawia powód raz (powtórzenie bez zmian) |
+| `requireRefund(reason, now)` | tylko `succeeded`; ustawia powód i `refundRequiredAt` raz (powtórzenie bez zmian) |
+| `completeRefund(staffId, staffUsername, note, now)` | tylko zwrot oczekujący (powód ustawiony, bez wykonania), inaczej `PaymentRefundNotPending`; zapisuje czas, pracownika i notatkę |
 | `isReplayOf(fingerprint)` | to samo rozpoczęcie z tym samym kluczem |
 | `resumeUrl(orderPayable)` | `redirectUrl`, gdy `pending` i zamówienie płatne (przed terminem); inaczej `null` |
 
@@ -240,8 +242,8 @@ płatność bez zmian.
 
 | | `demo-transfer` (Szybki przelew) | `demo-card` (Karta płatnicza) |
 |---|---|---|
-| Utworzenie | `Sessions::openTransfer(reference, grosze, waluta, returnUrl, expiresAt)` → id transakcji i adres strony płatności | `Sessions::openCard(reference, grosze, waluta, successUrl, cancelUrl, expiresAt)` → id sesji i adres strony płatności |
-| Anulowanie sesji | komenda `CancelTransaction(id, provider)`: `Cancelled` (także drugi raz), zamknięta: `Paid` \| `Rejected` | jak `demo-transfer` |
+| Utworzenie | `Sessions::open(provider, reference, grosze, waluta, returnUrl, expiresAt)` → id transakcji i adres strony płatności | jak `demo-transfer` |
+| Anulowanie sesji | `Sessions::cancel(id, provider)`: `Cancelled` (także drugi raz), zamknięta: `Paid` \| `Rejected`, nieznana: `null` | jak `demo-transfer` |
 | Podpis webhooka | `X-Signature: <hex HMAC-SHA256(sekret, surowa treść)>` | `Card-Signature: t=<unix>,v1=<hex HMAC-SHA256(sekret, "<t>.<surowa treść>")>`, tolerancja 300 s |
 | Treść webhooka | `{eventId, transactionId, merchantRef, status: "PAID" \| "REJECTED", amount, currency, paidAt: <RFC 3339, przy PAID>}` | `{id, type: "checkout.completed" \| "checkout.failed", data: {sessionId, reference, amount: "123.45", currency, completedAt: <unix, przy completed>}}` |
 | Inne typy zdarzeń | — | ignorowane (204) |
@@ -256,7 +258,7 @@ płatność bez zmian.
     z którego symulator buduje adres zwracany przy założeniu sesji;
   - `PAYMENT_WEBHOOK_BASE_URL=http://api`: dokąd symulator (`worker-commands`) wysyła webhooki
     (`<base>/api/v1/payments/webhooks/<provider>`).
-- `returnUrl` (i `successUrl`, `cancelUrl`) buduje API: `STORE_URL` + `/checkout/confirmation`. Sklep nie podaje
+- `returnUrl` (jeden dla obu dostawców i każdego wyniku) buduje API: `STORE_URL` + `/checkout/confirmation`. Sklep nie podaje
   adresu powrotu (brak open redirect).
 - Anulowanie sesji, której symulator nie zna, i u prawdziwego dostawcy błąd HTTP, przekroczenie czasu (5 s) albo zła
   odpowiedź: `PaymentProviderUnavailable` (marker `Unavailable`, 503).
@@ -377,15 +379,75 @@ formularz płatności i przestaje odświeżać).
 - `payment_payment`: `id uuid` PK, `order_id uuid`, `provider varchar(20)`, `amount bigint` (`CHECK > 0`),
   `currency char(3)`, `status varchar(20)`, `provider_payment_id varchar(100) NULL`, `redirect_url varchar(500) NULL`,
   `idempotency_key varchar(100)` unikalny, `request_fingerprint char(64)`, `created_at`, `completed_at NULL`,
-  `executed_at NULL`, `refund_required_reason varchar(30) NULL`; unikalne `(provider, provider_payment_id)`; indeks
-  `(order_id, created_at)`; częściowy unikalny indeks `(order_id) WHERE status = 'pending'`;
-  `CHECK (refund_required_reason IS NULL OR status = 'succeeded')`,
-  `CHECK ((status = 'succeeded') = (executed_at IS NOT NULL))`. Płatności do zwrotu da się wylistować zapytaniem
-  po `refund_required_reason IS NOT NULL` (bez ekranu w panelu).
+  `executed_at NULL`, `refund_required_reason varchar(30) NULL`, `refund_required_at NULL`, `refund_completed_at NULL`,
+  `refund_completed_by_staff_id varchar(255) NULL`, `refund_completed_by_username varchar(255) NULL`, `refund_note
+  varchar(500) NULL`; unikalne `(provider, provider_payment_id)`; indeks `(order_id, created_at)`; częściowy unikalny
+  indeks `(order_id) WHERE status = 'pending'`; częściowe indeksy kolejek zwrotów `(refund_required_at, id) WHERE
+  refund_required_reason IS NOT NULL AND refund_completed_at IS NULL` i `(refund_completed_at, id) WHERE
+  refund_completed_at IS NOT NULL`; `CHECK (refund_required_reason IS NULL OR status = 'succeeded')`,
+  `CHECK ((refund_required_reason IS NULL) = (refund_required_at IS NULL))`, `CHECK (refund_completed_at IS NULL OR
+  refund_required_reason IS NOT NULL)`, `CHECK ((refund_completed_at IS NULL) = (refund_completed_by_staff_id IS NULL)
+  AND (refund_completed_at IS NULL) = (refund_completed_by_username IS NULL) AND (refund_note IS NULL OR
+  refund_completed_at IS NOT NULL))`, `CHECK ((status = 'succeeded') = (executed_at IS NOT NULL))`. Migracja
+  uzupełnia `refund_required_at` istniejących oznaczeń czasem `completed_at`.
 - `payment_webhook_event`: `provider varchar(20)`, `event_id varchar(100)`, `payment_id uuid`, `received_at`;
   PK `(provider, event_id)`. Przechowywane na zawsze.
 - Bez kluczy obcych do tabel Ordering. Rekordy Doctrine w `Payment/Infrastructure/Persistence/Doctrine/Record`,
   mapowanie w `DoctrinePaymentRepository`.
+
+## Zwroty płatności w panelu
+
+Payment prowadzi własne zwroty, osobno od Ordering (#586 pkt 2, #221): Ordering ma zwroty, które wywołał pracownik
+(anulowanie opłaconego zamówienia, rejestracja zwrotu towaru), Payment zwroty płatności oznaczonych
+`refund_required_reason` (zapłacono po anulowaniu, po terminie, drugi raz). Trzeciego rejestru nie ma. Zwrot wykonuje
+pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
+
+- Role (`PaymentVoter` w `Payment_Infrastructure`, na rolach `AuthenticatedStaffMember` z Backoffice, jak
+  `DeliveryVoter`): `MANAGE_PAYMENT_REFUNDS` (lista i wykonanie) `admin`, `support`; `VIEW_ORDER_PAYMENTS`
+  (płatności w szczegółach zamówienia) `admin`, `support`, `warehouse` (jak `VIEW_ORDERS`).
+- `ListPaymentRefunds(state: pending|completed, after, perPage ≤ 100)`: kursor po `(refund_required_at, id)` rosnąco
+  dla `pending` i `(refund_completed_at, id)` malejąco dla `completed`, na częściowych indeksach; licznik
+  `BoundedCount` tylko na pierwszej stronie. Wiersz: `paymentId`, `orderId`, `orderNumber`, `provider`, `amount`,
+  `executedAt`, `reason`, `requiredAt`, `completion {completedAt, staffUsername, note} | null`. Numery zamówień jedną
+  partią przez port `OrderNumbers` (adapter `QueryBusOrderNumbers` → `GetOrderNumbers(orderIds ≤ 100)` w Ordering).
+  Handlery odczytu (`ListPaymentRefundsHandler`, `ListOrderPaymentsHandler`) tylko czytają wiersze, więc są
+  w `Payment_Infrastructure` (test integracyjny `PaymentRefundReadersTest` z testem planów bez `Seq Scan` i `Sort`).
+- `CompletePaymentRefund(paymentId, note, staffId, staffUsername)` (`command.bus`): płatność pod blokadą wiersza
+  (`PaymentRepository::lock`), `completeRefund`; brak płatności 404, płatność bez oczekującego zwrotu (też drugie wykonanie)
+  409 `TypedProblem` `payment-refund-not-pending` („Ta płatność nie ma zwrotu do wykonania.”). Zwraca zapisane
+  wykonanie (`paymentId`, `completedAt`, `staffUsername`, `note`). Notatka opcjonalna,
+  jedna linia do 500 znaków (`RefundNote`, reguła `Text`), zły tekst 422. Bez wersji: wykonanie zmienia tylko pola
+  zwrotu, a jego powtórzenie odrzuca stan.
+- `ListOrderPayments(orderId)`: płatności zamówienia (najwyżej 100, indeks `(order_id, created_at)`), od najnowszej:
+  `paymentId`, `provider`, `status`, `amount`, `createdAt`, `executedAt`, `refund {reason, requiredAt, completion}
+  | null`.
+- Kolejka „Zwroty płatności” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
+  `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
+  `DbalPaymentRefundQueue` w `Payment_Infrastructure` (wzorzec kolejek A1 `docs/features/admin-features/spec.md`, ale
+  z adapterem po stronie Payment, żeby żaden context nie zależał od Payment).
+
+| Endpoint | Uprawnienie | Sukces | Błędy |
+|---|---|---|---|
+| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundList` | 400 (kursor, `state`, `perPage`), 401, 403 |
+| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundCompletion` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
+| `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
+
+Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`,
+port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
+Payment.
+
+Panel: ekran „Zwroty płatności” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
+„Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, dostawca, kwota, powód, od kiedy; po wykonaniu kto, kiedy,
+notatka) i „Oznacz jako wykonany” (okno z notatką; 409 odświeża listę z komunikatem). Etykiety powodów:
+`order_cancelled` „Zapłacono po anulowaniu”, `paid_after_deadline` „Zapłacono po terminie”, `duplicate` „Podwójna
+płatność”. Wiersz „Zwroty płatności do wykonania” w „Do zrobienia” pulpitu. Szczegóły zamówienia mają kartę
+„Płatności” (dostawca, status, kwota, daty, oznaczenie zwrotu i jego wykonanie) ze stanami ładowania, pustym
+i błędu.
+
+Kryteria: płatność potwierdzona po anulowaniu (także po anulowaniu nieopłaconego zamówienia przez pracownika)
+pojawia się w „Do wykonania” i w płatnościach zamówienia; `support` oznacza ją jako wykonaną, drugi raz 409;
+`warehouse` widzi płatności zamówienia, a listy zwrotów nie (403); płatność bez oznaczenia 409; kolejka pulpitu
+liczy oczekujące.
 
 ## Shared: marker `Unavailable`
 
@@ -399,22 +461,21 @@ formularz płatności i przestaje odświeżać).
 - Moduł `apps/api/src/PaymentSimulator` udaje dwóch zewnętrznych dostawców: założenie i anulowanie sesji z tabeli
   adapterów, strona płatności i wysyłka webhooków. Płaska struktura bez warstw DDD (`Sessions`, kontrolery strony, rekord Doctrine z blokadą przez
   ORM, handler `DeliverSimulatedWebhook`, podpisy), jedna warstwa Deptrac. Tabela `payment_simulator_transaction` (`id` losowy UUID v4, `provider`,
-  `reference`, `amount`, `currency`, `return_url` (`demo-card`: `success_url`, `cancel_url`), `expires_at`,
+  `reference`, `amount`, `currency`, `return_url`, `expires_at`,
   `status`: `open` | `paid` | `rejected` | `cancelled`, `decided_at NULL`, `created_at`). `decided_at` to czas
   wykonania płatności (`paidAt` / `completedAt` w webhooku).
-- Anulowanie (`CancelTransaction`) blokuje wiersz transakcji (`SELECT … FOR UPDATE` przez ORM, jak decyzja
+- Anulowanie (`Sessions::cancel`) blokuje wiersz transakcji (`SELECT … FOR UPDATE` przez ORM, jak decyzja
   na stronie płatności): `open` → `cancelled`; `cancelled` → znów sukces; `paid`, `rejected` → wynik ze statusem. Decyzja
   i anulowanie tej samej transakcji wykonują się po kolei, więc anulowana sesja nigdy nie zostanie opłacona.
 - Strona płatności `GET /payment-simulator/{provider}/pay/{transactionId}` (HTML bez JS, bez nowych zależności,
   wartości escapowane): nazwa dostawcy, „To symulacja: żadne pieniądze nie zostaną pobrane.”, numer zamówienia,
-  kwota, przyciski „Zapłać” i „Odrzuć płatność” oraz link „Wróć do sklepu” na adres powrotu (bez decyzji;
-  `demo-card`: `cancelUrl`). Nieznane `transactionId`: strona HTML 404 „Nie znaleźliśmy tej płatności.”.
+  kwota, przyciski „Zapłać” i „Odrzuć płatność” oraz link „Wróć do sklepu” na adres powrotu (bez decyzji). Nieznane `transactionId`: strona HTML 404 „Nie znaleźliśmy tej płatności.”.
   Formularz `POST` z tokenem CSRF w ukrytym polu
   (HMAC-SHA256 id transakcji sekretem webhooków tego dostawcy). Transakcja zamknięta (opłacona, odrzucona,
   anulowana) albo po `expiresAt`: komunikat „Ta płatność jest już zamknięta.” bez przycisków i link powrotu.
 - `POST` decyzji: pod blokadą wiersza transakcji status (raz, tylko z `open` i przed `expiresAt`; inaczej tylko
   przekierowanie), `decided_at`, wiadomość `DeliverSimulatedWebhook` na transport `payment_simulator` w tej samej
-  transakcji, przekierowanie 303 na `returnUrl` (`demo-card`: `successUrl` albo `cancelUrl`).
+  transakcji, przekierowanie 303 na `returnUrl`.
 - `DeliverSimulatedWebhook`: podpisany `POST` na `PAYMENT_WEBHOOK_BASE_URL` + ścieżka webhooka dostawcy; 2xx i 4xx
   poza 429 kończą dostawę (4xx z logiem), 429 (limit webhooków sklepu, D9), 5xx i błąd sieci → wyjątek i ponowienie
   według strategii transportu (po pięciu ponowieniach `failed`). Identyfikator
@@ -539,7 +600,7 @@ zamówienia.”. 422 pola `provider`: „Wybierz sposób płatności.” (brak, 
 Odświeżanie co 2 s przez 30 s pomija odczyt, gdy karta jest ukryta (`document.hidden`), a po jej pokazaniu
 (`visibilitychange`) sklep od razu czyta status, także po upływie 30 s, jeśli płatność jest nadal oczekiwana.
 
-- Region statusu i „Sprawdź ponownie” (S6 STORE-UX-FIXES): zdania statusu płatności z tabeli („Płatność przyjęta. …”,
+- Region statusu i „Sprawdź ponownie”: zdania statusu płatności z tabeli („Płatność przyjęta. …”,
   „Zamówienie zostało anulowane.”, „Opłać do …”, „Czekamy na potwierdzenie płatności…”, „Nie mamy jeszcze potwierdzenia
   płatności.”, „Minął termin płatności. …”, „Płatność nie powiodła się.”) są w jednym regionie `role="status"`
   (`data-testid="payment-status"`), który istnieje od pierwszego renderu przez wszystkie zmiany statusu (bez statusu jest
@@ -705,9 +766,10 @@ przekierowanie, link „Opłać zamówienie” przy pustym koszyku i ciasteczku)
 
 ## Ryzyka i ograniczenia
 
-- Płatność wykonana po terminie, potwierdzona po anulowaniu albo druga udana płatność zamówienia wymagają ręcznego
-  zwrotu (poza zakresem): są oznaczone w `payment_payment.refund_required_reason` i w logu, bez ekranu w panelu.
-  Klient takiego zamówienia widzi „anulowane” i dostaje e-mail o anulowaniu.
+- Płatność wykonana po terminie, potwierdzona po anulowaniu albo druga udana płatność zamówienia wymagają zwrotu
+  wykonanego ręcznie poza sklepem: są oznaczone w `payment_payment.refund_required_reason` i w logu, a pracownik
+  widzi je i oznacza jako wykonane w panelu („Zwroty płatności w panelu”). Klient takiego zamówienia widzi
+  „anulowane” i dostaje e-mail o anulowaniu; e-maila o wykonaniu zwrotu nie ma.
 - Drugi e-mail (o płatności, o anulowaniu) jest możliwy, gdy wysyłka się udała, a znacznik nie został zapisany:
   awaria procesu albo bazy przed zapisem (e-mail wychodzi ponownie po wygaśnięciu zajęcia wysyłki, 5 min) albo błąd
   SMTP zgłoszony po przyjęciu wiadomości przez serwer (zwolnienie zajęcia i ponowienie transportu); także gdy wysyłka

@@ -5,7 +5,8 @@
 #      ifResourceExists=SKIP adds the clients, roles and groups that are missing and leaves the existing ones as they are;
 #   2. then, on every run, the values of the configuration are set: <realm>.settings.json (registration, e-mail
 #      verification, password policy, SMTP, the login flow), <realm>.client.<clientId>.json (addresses of the domain, the
-#      secret of the store) and <realm>.otp-form.json (the requirement of the OTP form of the flow browser-otp).
+#      secret of the store), <realm>.otp-form.json (the requirement of the OTP form of the flow browser-otp) and
+#      <realm>.localization.<locale>.json (the texts of the realm in that language: added or replaced, the others kept).
 # Nothing is ever deleted: no user, password or resource. The secrets (the password of the administrator, the secret of
 # the store client, the SMTP login and key) are never arguments of a command and never printed: the bodies go to kcadm
 # on its standard input (-f -) and the password in KC_CLI_PASSWORD.
@@ -134,6 +135,13 @@ for realm in shop backoffice; do
       | "$kcadm" update authentication/flows/browser-otp/executions -r "$realm" -f -
     echo "keycloak-config: realm $realm: the OTP form of the flow browser-otp is $requirement"
   fi
+  for file in "$work/$realm".localization.*.json; do
+    [ -e "$file" ] || continue
+    locale="${file#"$work/$realm.localization."}"
+    locale="${locale%.json}"
+    "$kcadm" create "localization/$locale" -r "$realm" -f - < "$file"
+    echo "keycloak-config: realm $realm: the texts $locale set"
+  done
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"
 done
 echo "keycloak-config: done"

@@ -34,10 +34,6 @@ final class MeController
     )]
     public function __invoke(#[CurrentUser] AuthenticatedCustomer $customer): JsonResponse
     {
-        $response = new JsonResponse(MeResponse::of($customer));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(MeResponse::of($customer));
     }
 }

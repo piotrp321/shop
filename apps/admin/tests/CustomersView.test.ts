@@ -112,6 +112,21 @@ describe("CustomersView", () => {
     expect(rows[1]!.get("[data-testid=full-name]").attributes("href")).toBe("/customers/c2");
   });
 
+  it("names a customer whose data the retention removed „Dane usunięte” with „—” for the e-mail, in the table and in the cards", async () => {
+    for (const wide of [true, false]) {
+      screen(wide);
+      serve({ items: [customer("c1", { email: "", fullName: "" })], nextCursor: null });
+      wrapper = await mountView();
+
+      const row = wrapper.get("[data-testid=customer-row]");
+      expect(row.get("[data-testid=full-name]").text()).toBe("Dane usunięte");
+      expect(row.get("[data-testid=full-name]").attributes("href")).toBe("/customers/c1");
+      expect(row.get("[data-testid=email]").text()).toBe("—");
+      wrapper.unmount();
+      wrapper = undefined;
+    }
+  });
+
   it("marks the column of the sort with aria-sort, none for the others, and follows the sort of the address", async () => {
     serve({ items: [customer("c1")], nextCursor: null });
     wrapper = await mountView();

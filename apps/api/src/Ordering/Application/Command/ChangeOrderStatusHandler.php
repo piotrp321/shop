@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Ordering\Application\Command;
 
 use App\Ordering\Application\Port\Clock;
+use App\Ordering\Application\Port\DiscountCodeRedemptions;
 use App\Ordering\Application\Port\StockReservations;
+use App\Ordering\Application\Port\UnpaidOrderClaims;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\InvalidOrderInput;
 use App\Ordering\Domain\OrderModifiedConcurrently;
@@ -26,6 +28,11 @@ use Symfony\Component\Messenger\Attribute\AsMessageHandler;
  * concurrent changes with the same version run one after another and the later one is a version conflict, never a
  * reservation in an unexpected state. A failure of Inventory (ReservationNotFound, ReservationStateConflict) is
  * a logic error and is thrown as it is.
+ *
+ * A cancellation of an unpaid order does what its expiry does (UnpaidOrderExpiration), in the same order: the
+ * reservation and the usage of its discount code (Pricing, nested) before the save, the claim of the limit of unpaid
+ * orders after it. A payment executed concurrently waits for the lock of the order and finds it cancelled (Payment
+ * flags it for a refund); one that came first makes this change a version conflict.
  */
 #[AsMessageHandler(bus: 'command.bus')]
 final readonly class ChangeOrderStatusHandler
@@ -35,6 +42,8 @@ final readonly class ChangeOrderStatusHandler
         private StockReservations $reservations,
         private DomainEventPublisher $events,
         private Clock $clock,
+        private DiscountCodeRedemptions $redemptions,
+        private UnpaidOrderClaims $unpaidClaims,
     ) {
     }
 
@@ -49,6 +58,7 @@ final readonly class ChangeOrderStatusHandler
         $order = StaffOrderLock::lock($this->orders, $command->orderId, $command->expectedVersion);
         $staff = StaffActor::of($command->staffId, $command->staffUsername);
         $now = $this->clock->now();
+        $unpaidCancellation = false;
 
         switch ($command->transition) {
             case StaffTransition::Ship:
@@ -59,14 +69,20 @@ final readonly class ChangeOrderStatusHandler
                 $order->deliver($staff, $command->note, $now);
                 break;
             case StaffTransition::Cancel:
-                $order->cancel($staff, $command->note, $now);
+                $unpaidCancellation = !$order->cancel($staff, $command->note, $now);
                 $this->reservations->release($order->id());
+                if ($unpaidCancellation) {
+                    $this->redemptions->release($order->id());
+                }
                 break;
             case StaffTransition::Return:
                 $order->registerReturn($staff, $command->note, $now);
                 break;
         }
         $this->orders->save($order);
+        if ($unpaidCancellation) {
+            $this->unpaidClaims->remove($order->id());
+        }
         $events = $order->releaseEvents();
         if ([] !== $events) {
             $this->events->publish(...$events);

@@ -42,8 +42,7 @@ Ustalone z użytkownikiem 2026-11-13 przed przygotowaniem epiku:
 - **U5. Zdjęcia.** Większa pula prawdziwych zdjęć z Wikimedia Commons (CC0 1.0 i domena publiczna) poza gitem
   (w repo lista plików z autorami, licencjami i sumami kontrolnymi), obiekty w Garage współdzielone między produktami (oryginały nigdy nie są usuwane, decyzja K7
   w `docs/features/catalog-admin/spec.md`).
-- **U6. Bez nocnego resetu.** Dane demo nie są resetowane co noc (zmiana #179 należy do osobnego epiku dostępu do
-  demo); przywrócenie danych to świadome uruchomienie generatora.
+- **U6. Bez nocnego resetu.** Dane demo nie są resetowane co noc; przywrócenie danych to świadome uruchomienie generatora.
 
 Decyzje użytkownika z 2026-12-05 (wariant D generatora):
 
@@ -136,8 +135,9 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 
 ## Poza zakresem
 
-- Dostęp do demo (rezygnacja z nocnego resetu w #179, rola tylko do odczytu, konta dla rekruterów, Cloudflare
-  Access przed panelem, #119, #332): osobny epik.
+- Dostęp do panelu demo: osoby zaproszone przez Cloudflare Access, bez publicznych kont, roli tylko do odczytu
+  i resetu danych (`docs/vision.md`, „Poza zakresem”); anonimizacja danych osobowych zamówień z `demo = false`: #119
+  (sekcja „Flaga `demo`”).
 - Poprawki wąskich gardeł wykrytych pomiarami (P2, krok 3): osobne epiki z raportów.
 - Generowanie danych w skali na serwerze demo i sekret odczytu puli zdjęć w klastrze serwera: DEMO-SCALE
   (`docs/features/demo-scale/spec.md`). Pomiar k6 na serwerze i kopie zapasowe przy dużej bazie: #484.
@@ -150,6 +150,39 @@ Wymagania dodatkowe użytkownika (2026-11-13):
 - Rozdzielenie sekretu administratora Keycloaka od sekretu aplikacji: #485 (stan obecny w „Modelu zagrożeń”).
 
 ## Dane
+
+### Flaga `demo`
+
+Decyzja właściciela z 2026-12-06: dane wygenerowane odróżnia od danych rzeczywistych odwiedzających wyłącznie jawna
+flaga, nie numer zamówienia ani domena adresu e-mail. Retencja 30 dni (`docs/features/privacy/spec.md`) obejmuje
+tylko dane z `demo = false`.
+
+- Zamówienie (`ordering_order`) ma kolumnę `demo BOOLEAN NOT NULL DEFAULT false`.
+- Poza migracją z ostatniego punktu wartość `true` ustawia wyłącznie generator przy ładowaniu `COPY` (`OrdersLoader`). Każda inna droga zapisu, czyli
+  kasa gościa i klienta, seed `bin/seed-demo` i testy obciążeniowe przez kasę, zapisuje `false`.
+- Żadne API HTTP, ani publiczne, ani panelu, nie ustawia ani nie zmienia flagi. Nie ma jej w żadnym schemacie żądania
+  w `openapi.json` ani `openapi-admin.json`, domena zamówienia jej nie zna (nowy rekord ma `false`, zapis
+  istniejącego jej nie zmienia), a pole `demo` wysłane w żądaniu nie
+  zmienia wyniku. Test kontraktu sprawdza brak pola w schematach żądań, a test kasy zamówienie z `"demo": true`
+  w treści żądania. Odpowiedzi API flagi nie pokazują.
+- Modele odczytu z kopiami danych osobowych zamówień (`ordering_customer`) podlegają retencji według flagi zamówień,
+  z których powstały. Własnej flagi nie mają.
+- Jedna migracja, w jednej transakcji, wprowadza flagę i oznacza istniejące dane (decyzja właściciela z 2026-12-06):
+  1. `ALTER TABLE ordering_order ADD COLUMN demo BOOLEAN NOT NULL DEFAULT true`: stała wartość domyślna zmienia tylko
+     katalog PostgreSQL, bez przepisywania tabeli, więc wszystkie istniejące zamówienia mają `true` bez masowego
+     `UPDATE`.
+  2. `ALTER TABLE ordering_order ALTER COLUMN demo SET DEFAULT false`: każde nowe zamówienie ma `false`.
+  3. `UPDATE ordering_order SET demo = false` dla zamówień spoza zweryfikowanego zakresu generatora. Zakres ma tę samą
+     definicję co `demo-data:verify` (`OrdersVerifier`): indeks numeru (numer minus `OrderNumber::FIRST`) od 0 do
+     liczby zamówień profilu. Profil to największy profil z `profiles.yaml`, którego cały zakres istnieje (tyle
+     zamówień w zakresie, ile zamówień profilu, czyli warunek kompletności z `demo-data:verify`). Gdy żaden profil nie
+     ma pełnego zakresu (brak wygenerowanych danych: seed, testy, puste środowisko), wszystkie istniejące zamówienia
+     dostają `false`. Zamówienie odwiedzającego nigdy nie ma numeru z zakresu, bo generator przesuwa sekwencję za zakres
+     (krok 7). Tabela powiadomień nie jest kryterium, bo nie gwarantuje kompletności.
+
+  Zakres numerów służy wyłącznie tej migracji. Po niej jedynym kryterium, także w retencji i w każdym kolejnym kodzie,
+  jest flaga. Bez osobnego kroku `app:backfill`, komendy i blokady retencji; przestój na czas migracji jest na etapie
+  demo dopuszczalny.
 
 ### Profile
 
@@ -186,7 +219,7 @@ Rzeczywiste rozmiary `server` na serwerze demo poda raport z jego przebiegu (DEM
   działach, około 120 typów produktów (osie wariantów, klasa podatkowa, przedział cen, grupa zdjęć), około 300
   fikcyjnych marek, nazwy modeli i fragmenty opisów po polsku. Nazwa jak dziś: „<typ> <marka> <model>”, slug ze
   slugify nazwy z sufiksem z globalnego indeksu produktu, więc unikalny z konstrukcji, niezależnie od części i liczby
-  procesów, i rozłączny ze slugami `catalog.yaml` (sprawdza to `verify`). Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Około
+  procesów, i rozłączny ze slugami `catalog.yaml` (sprawdza to `verify`). Krótkie opisy z fragmentów cech typu, bez tekstu zastępczego; marka, długi opis, parametry i kody wariantów: „Treść produktów i kody wariantów”. Kolor (oś „Kolor”) ma w słownikach i w `catalog.yaml` jedną formę, zgodną z nazwą osi („czarny”, nie „czarne” ani „czarna”), więc faseta koloru ma jedną wartość na kolor. Około
   2% produktów to szkice, co 50. produkt bez zdjęcia (jak dziś), pozostałe 1–3 zdjęcia z grupy typu.
 - **Ceny.** Przedział brutto per typ, z drabinki cen detalicznych (końcówki ,99 i ,00), warianty jednego produktu
   w tej samej cenie albo z dopłatą za rozmiar; netto i VAT według reguły Pricing (`PriceBreakdown`), stawka z klasy

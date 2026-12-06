@@ -394,6 +394,22 @@ final class GuestOrderEndpointTest extends WebTestCase
         self::assertSame([$shoes => 2], OrderingFixture::reservation($this->connection, $order['orderId']));
     }
 
+    /**
+     * The flag `demo` belongs to the generator of demo data only (docs/features/privacy/spec.md, P5): sent by a
+     * visitor it changes nothing, the order is real and the view does not show it.
+     */
+    public function testADemoFlagInTheBodyIsIgnoredAndTheOrderIsReal(): void
+    {
+        $shoes = $this->variant(12_300, 10);
+        $cart = CartFixture::cart($this->connection, lines: [[$shoes, 1]]);
+
+        $order = $this->place(self::PATH, [...$this->body($cart, 12_300, [[$shoes, 1]]), 'demo' => true]);
+
+        self::assertResponseStatusCodeSame(201);
+        self::assertArrayNotHasKey('demo', $order);
+        self::assertFalse($this->connection->fetchOne('SELECT demo FROM ordering_order WHERE id = ?', [$order['orderId']]));
+    }
+
     public function testAValidCustomerTokenDoesNotChangeTheGuestEndpoint(): void
     {
         $shoes = $this->variant(12_300, 10);

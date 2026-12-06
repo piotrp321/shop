@@ -59,10 +59,6 @@ final class GetBackofficeProductController
         /** @var ProductEditView $view */
         $view = $this->handle(new GetProductEditView($id));
 
-        $response = new JsonResponse(ProductEditViewResponse::of($view));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(ProductEditViewResponse::of($view));
     }
 }

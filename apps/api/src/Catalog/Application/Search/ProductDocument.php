@@ -25,6 +25,8 @@ final readonly class ProductDocument
      *                                                                  list; 0 for a document read from an index built before the field existed
      * @param int                                  $productVersion      catalog_product.version: rises with every write of the product, so a document with a
      *                                                                  version not lower than that of a write contains it; 0 as for $updatedAt
+     * @param int|null                             $publishedAt         the first publication in microseconds since the epoch, the sort "newest"; null
+     *                                                                  for a product never published
      */
     public function __construct(
         public string $id,
@@ -43,6 +45,7 @@ final readonly class ProductDocument
         public ProductStatus $status,
         public int $updatedAt = 0,
         public int $productVersion = 0,
+        public ?int $publishedAt = null,
     ) {
     }
 }

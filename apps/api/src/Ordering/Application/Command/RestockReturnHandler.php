@@ -1,0 +1,81 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ordering\Application\Command;
+
+use App\Ordering\Application\Port\Clock;
+use App\Ordering\Application\Port\ReturnedStock;
+use App\Ordering\Application\Port\ReturnedVariantMissing;
+use App\Ordering\Application\View\BackofficeOrderView;
+use App\Ordering\Domain\InvalidOrderInput;
+use App\Ordering\Domain\OrderModifiedConcurrently;
+use App\Ordering\Domain\OrderNotFound;
+use App\Ordering\Domain\OrderRepository;
+use App\Ordering\Domain\ReturnedQuantity;
+use App\Ordering\Domain\ReturnNotRestockable;
+use App\Ordering\Domain\StaffActor;
+use App\Ordering\Domain\VariantId;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+/**
+ * Puts the goods of a returned order back on the stock for a staff member in the transaction of command.bus: the lock
+ * of the order, its version, the rule of the domain (once, for returned, the quantities of the lines), the receipts of
+ * Inventory (nested, before the save, so its flush has nothing of Ordering) and the order. Locks are taken in one
+ * order (the order, then the stock), like a shipment; a second restock waits for the lock and is refused by the
+ * version or by the domain, so no piece is received twice. Any failure rolls everything back. No event, no email.
+ */
+#[AsMessageHandler(bus: 'command.bus')]
+final readonly class RestockReturnHandler
+{
+    public function __construct(
+        private OrderRepository $orders,
+        private ReturnedStock $stock,
+        private Clock $clock,
+    ) {
+    }
+
+    /**
+     * @throws OrderNotFound             also for an id that is no UUID
+     * @throws OrderModifiedConcurrently the version is not the stored one
+     * @throws ReturnNotRestockable
+     * @throws InvalidOrderInput         the quantities or the note break their rules
+     * @throws ReturnedVariantMissing    a variant to restock is no longer in the catalogue
+     */
+    public function __invoke(RestockReturn $command): BackofficeOrderView
+    {
+        $order = StaffOrderLock::lock($this->orders, $command->orderId, $command->expectedVersion);
+        $staff = StaffActor::of($command->staffId, $command->staffUsername);
+        $now = $this->clock->now();
+
+        $order->restockReturn(
+            $staff,
+            array_map(static fn (RestockReturnLine $line): ReturnedQuantity => new ReturnedQuantity(VariantId::fromString($line->variantId), $line->quantity), $command->lines),
+            $command->note,
+            $now,
+        );
+        $restock = $order->restock();
+        \assert(null !== $restock);
+        $taken = [];
+        foreach ($restock->quantities() as $variantId => $quantity) {
+            $taken[] = new ReturnedQuantity(VariantId::fromString($variantId), $quantity);
+        }
+        if ([] !== $taken) {
+            try {
+                $this->stock->receive($order->id(), $order->number(), $taken, $staff);
+            } catch (ReturnedVariantMissing $missing) {
+                // Nothing was received; the refusal names the lines for the staff member to set to 0.
+                $names = [];
+                foreach ($order->lines() as $line) {
+                    if (\in_array($line->variantId()->toString(), $missing->variantIds, true)) {
+                        $names[] = '' === $line->variantLabel() ? $line->productName() : \sprintf('%s (%s)', $line->productName(), $line->variantLabel());
+                    }
+                }
+                throw new ReturnedVariantMissing($missing->variantIds, $names);
+            }
+        }
+        $this->orders->save($order);
+
+        return BackofficeOrderView::of($this->orders->get($order->id()), $now);
+    }
+}

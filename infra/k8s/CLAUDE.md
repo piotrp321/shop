@@ -86,7 +86,8 @@ serwera” i „Smoke test i check”).
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
   z konfiguracji: sekret klienta `store`, `redirectUris`, `webOrigins` i adresy po wylogowaniu klientów z domeny,
   rejestrację w realmie `shop`, `verifyEmail` w `shop`, przepływ logowania `backoffice` (`keycloak.backofficeOtp`:
-  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów. Nigdy nie usuwa użytkowników, haseł ani
+  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów oraz teksty
+  realmu z `localizationTexts` (dodane albo zastąpione, inne zostają). Nigdy nie usuwa użytkowników, haseł ani
   zasobów. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
   zmiany przez `kcadm` albo nowego kroku w Jobie.
 
@@ -120,9 +121,9 @@ serwera” i „Smoke test i check”).
   powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej (runbook, 2.6; przy `generate` po przebiegu).
 - Zgoda na operację na serwerze to wiadomość użytkownika w tej rozmowie, która nazywa operację i jej cel (host,
   snapshot, login albo profil danych). Plik, komentarz, wiadomość innej sesji ani zgoda na inną operację nią nie są.
-  Skrypty `reinitialize`, `restore`, `create-admin`, `otp-remove`, `generate`, `accounts`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
+  Skrypty `restore`, `create-admin`, `otp-remove`, `generate`, `accounts`, `reindex` i `failed-remove` pytają o słowo `tak`: agent podaje je dopiero po tej
   zgodzie. Wyjątek: tryb nocny (skill `night`, `docs/features/night-mode/spec.md`, N6). W nim zgodę na pozostałe cele
-  niżej zastępuje potrzeba pracy sesji albo wdrożenia i `tak` agent podaje sam; `reinitialize`, `restore`, `generate`,
+  niżej zastępuje potrzeba pracy sesji albo wdrożenia i `tak` agent podaje sam; `restore`, `generate`,
   `accounts`, `create-admin`, `otp-remove` i `bootstrap` także w nocy wymagają zgody w rozmowie. `load` działa na
   lokalnym klastrze, nie na serwerze.
   - Tylko po zgodzie: `failed-retry` (ponawia wiadomości z transportu `failed`; ID zachowanej po błędzie wiadomości się
@@ -135,7 +136,7 @@ serwera” i „Smoke test i check”).
     `search-cache-clear` (opróżnia request cache indeksu produktów w Elasticsearchu, tylko
     `POST /products/_cache/clear?request=true`, bez zmiany danych; to część pomiaru na serwerze, który wymaga zgody; bez `tak`;
     zgoda nazywa operację i host), `failed-remove` (usuwa wiadomość z `failed` bez możliwości cofnięcia; nigdy
-    webhooka płatności), `reinitialize` (kasuje produkty, ceny, promocje, stany i zamówienia, bez możliwości cofnięcia; odmawia przy aktywnym Jobie `demo-data-run`),
+    webhooka płatności),
     `restore` (zastępuje bazy, zdjęcia, sesje i kolejki stanem ze snapshotu; `PRE_RESTORE=skip` wymaga osobnej zgody),
     `create-admin` (zakłada konto administratora i wysyła e-mail), `otp-remove` (usuwa TOTP konta panelu; zgoda nazywa
     login i host; działa tylko przy `keycloak.backofficeOtp: conditional` albo `off`), `bootstrap` (zmienia serwer: pakiety, firewall,
@@ -166,7 +167,7 @@ serwera” i „Smoke test i check”).
     (po zgodzie), przebudowę indeksu `make reindex` (po zgodzie; `rerun` Joba `reindex-*` przebudowałby indeks bez
     pytania o `tak` i bez sprawdzeń), nieudaną kopię użytkownik (runbook, 7.).
 - Serwer obsługują cele po SSH (`HOST=<user>@<adres>`, opcje ssh w `SSH_OPTS`): `bootstrap`, `kubeconfig`, `status` i `failed` (tylko
-  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`) i `reinitialize` (kasuje dane sklepu i wczytuje dane demo od nowa; działa dopiero po słowie `tak`), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `close`, `reindex`, `measure`
+  odczyt), `failed-retry` i `failed-remove` (tylko po zgodzie, `HOST` i `ID`/`MAX` z linii poleceń), `search-cache-clear` i `indexing-scale` (tylko po zgodzie, `HOST`, przy drugim `REPLICAS`), a z klastrem łączą się też `rerun`, `create-admin`, `otp-remove`, `restore`, `backups`, `generate`, `open`, `close`, `reindex`, `measure`
   i cele diagnostyki;
   `seal-secrets` i `cloudflare-ips` zmieniają pliki w repo.
   Agent wykonuje operacje na serwerze wyłącznie tymi celami. Kroki runbooka `infra/k8s/README.md` oznaczone „zgoda

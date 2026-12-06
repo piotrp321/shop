@@ -22,6 +22,7 @@ const PAID = ["Opłacone do wysłania", "/orders?status=paid"];
 const NEW = ["Czekają na płatność", "/orders?status=new"];
 const REFUNDS = ["Zwroty do wykonania", "/orders?refund=pending"];
 const OVERDUE = ["Zwroty po terminie", "/orders?refund=overdue"];
+const PAYMENT_REFUNDS = ["Zwroty płatności do wykonania", "/payment-refunds"];
 const INVENTORY = ["Stany magazynowe", "/inventory?level=out_of_stock"];
 const LOW = ["Niski stan", "/inventory?level=low_stock"];
 const IMAGES = ["Produkty bez zdjęć", "/products?images=none"];
@@ -30,10 +31,10 @@ const CODES = ["Kody rabatowe", "/discount-codes?status=active"];
 
 /** The queues the API gives a role (the voters of the modules that own them): 1, 2, 3, ... in the order of the rows, null for the rest. */
 const QUEUES_OF: Record<Role, ReturnType<typeof queues>> = {
-  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), outOfStockVariants: count(5), lowStockVariants: count(6), productsWithoutImages: count(7) }),
-  support: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4) }),
-  warehouse: queues({ paidToShip: count(1), outOfStockVariants: count(5), lowStockVariants: count(6) }),
-  marketing: queues({ productsWithoutImages: count(7) }),
+  admin: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }),
+  support: queues({ paidToShip: count(1), awaitingPayment: count(2), pendingRefunds: count(3), overdueRefunds: count(4), paymentRefunds: count(5) }),
+  warehouse: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7) }),
+  marketing: queues({ productsWithoutImages: count(8) }),
 };
 
 describe("DashboardView", () => {
@@ -98,7 +99,7 @@ describe("DashboardView", () => {
       expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
       expect(wrapper.get("[data-testid=kpi-estimated]").text()).toBe("ok.");
       expect(wrapper.get("[data-testid=category-count]").text()).toBe("36");
-      expect(wrapper.get("[data-testid=products-without-images]").text()).toBe("7");
+      expect(wrapper.get("[data-testid=products-without-images]").text()).toBe("8");
     });
 
     it("formats a number of the API for Polish readers", async () => {
@@ -219,8 +220,8 @@ describe("DashboardView", () => {
 
   describe("„Do obsługi” by role", () => {
     it.each([
-      ["admin", [PAID, NEW, REFUNDS, OVERDUE, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
-      ["support", [PAID, NEW, REFUNDS, OVERDUE]],
+      ["admin", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]],
+      ["support", [PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS]],
       ["warehouse", [PAID, INVENTORY, LOW]],
       ["marketing", [IMAGES, PROMOTIONS, CODES]],
     ] as [Role, string[][]][])("shows %s the rows of their role, in order", async (role, rows) => {
@@ -232,7 +233,7 @@ describe("DashboardView", () => {
     });
 
     it("shows a member with several roles the rows of all of them once, in order", async () => {
-      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(5), lowStockVariants: count(6), productsWithoutImages: count(7) }), system: null }));
+      serve(dashboard({ queues: queues({ paidToShip: count(1), outOfStockVariants: count(6), lowStockVariants: count(7), productsWithoutImages: count(8) }), system: null }));
       wrapper = await mountDashboard(["warehouse", "marketing"]);
 
       expect(todo(wrapper)).toEqual([PAID, INVENTORY, LOW, IMAGES, PROMOTIONS, CODES]);
@@ -243,7 +244,7 @@ describe("DashboardView", () => {
       wrapper = await mountDashboard(["admin"]);
 
       const counts = wrapper.findAll("[data-testid=todo-item]").map((item) => item.find("[data-testid=todo-count]").exists() && item.get("[data-testid=todo-count]").text());
-      expect(counts).toEqual(["1", "2", "3", "4", "5", "6", "7", false, false]);
+      expect(counts).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", false, false]);
     });
 
     it("shows „1000+” for a capped queue and keeps a row with 0", async () => {
@@ -267,7 +268,7 @@ describe("DashboardView", () => {
       mocks.get.mockImplementation(async () => new Promise(() => {}));
       wrapper = await mountDashboard(["support"]);
 
-      expect(todo(wrapper)).toEqual([PAID, NEW, REFUNDS, OVERDUE]);
+      expect(todo(wrapper)).toEqual([PAID, NEW, REFUNDS, OVERDUE, PAYMENT_REFUNDS]);
       expect(wrapper.find("[data-testid=todo-count]").exists()).toBe(false);
     });
 
@@ -439,7 +440,7 @@ describe("DashboardView", () => {
         expect(card.get("[data-testid=orders-retry]").text()).toBe("Spróbuj ponownie");
         expect(wrapper.find("[data-testid=dashboard-error]").exists()).toBe(false);
         expect(wrapper.get("[data-testid=product-count]").text()).toBe("412");
-        expect(todo(wrapper)).toHaveLength(9);
+        expect(todo(wrapper)).toHaveLength(10);
       });
 
       it("explains a request that did not reach the API", async () => {

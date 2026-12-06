@@ -45,8 +45,8 @@ punkcie. Limity nie zatrzymują atakującego z wieloma adresami (botnet, własna
 | Wyrocznia kodu przez 409 złożenia zamówienia | Złożenie ma limit `order_placement` (10 na 15 min na adres) i L6; to wolniej niż L3. |
 | Limit wyszukiwarki i porcji mapy strony, katalog na hoście `api.` przez Varnish (SA-30, R2) | Varnish nie chroni przed unikalnymi frazami i parametrami, a ta sama droga istnieje przez stronę `/szukaj` sklepu, która czyta katalog przez Varnish bez adresu klienta. Skuteczny limit wymaga adresu klienta na odczytach katalogu za Varnishem i ISR, a koszt odczytu trzeba najpierw zmierzyć na skali (SA-30: Low, „do ponownej oceny”). Miejsce: PERFORMANCE (#781). Zamknięcie tras katalogu na hoście `api.` psuje test dymny i pomiar k6, które czytają przez nie dane. |
 | Maile zamówienia z treścią atakującego (SA-31) | Poczta zamówień w `prod` nie wychodzi z klastra (`orderMail: mailpit`). Do zamknięcia przed włączeniem Brevo, razem z prawdziwą pocztą (SA-36). L6 ogranicza nieopłacone zamówienia gościa na jeden e-mail do 3 naraz. |
-| Krótsza rezerwacja przed rozpoczęciem płatności, rozdzielenie użycia kodu „wstępnego” i „potwierdzonego” (SA-04 p. 3, R2) | Zmienia terminy płatności widoczne dla klienta, e-maile i cykl płatności (PAYMENT). Limity L5 i L6 ograniczają skutek bez tej zmiany. Do decyzji przy PAYMENT-OPERATOR (#769). |
-| Wywołanie operatora płatności poza transakcją bazy (SA-03 p. 1) i symulator poza procesem API | M–L, przebudowa `StartPayment`; epik robi szybką poprawkę SA-03 (L7). Miejsce: PAYMENT-OPERATOR (#769). |
+| Krótsza rezerwacja przed rozpoczęciem płatności, rozdzielenie użycia kodu „wstępnego” i „potwierdzonego” (SA-04 p. 3, R2) | Zmienia terminy płatności widoczne dla klienta, e-maile i cykl płatności (PAYMENT). Limity L5 i L6 ograniczają skutek bez tej zmiany. Poza celem demo: bez prawdziwego operatora płatności (`docs/vision.md`, „Poza zakresem”). |
+| Wywołanie operatora płatności poza transakcją bazy (SA-03 p. 1) i symulator poza procesem API | M–L, przebudowa `StartPayment`; epik robi szybką poprawkę SA-03 (L7). Przebudowa poza celem demo (`docs/vision.md`, „Poza zakresem”). |
 | Upload zdjęć z pominięciem API (podpisany adres Garage) | Trasa uploadu zostaje jedyną, która przyjmuje anonimowo treść do 70 MB przed firewallem (ryzyko resztkowe w „Modelu zagrożeń”); zmiana architektury uploadu to osobny epik. |
 | CAPTCHA (Turnstile) w kasie gościa, reguły rate limiting w Cloudflare, alert na odsetek stanu zablokowanego przez zamówienia `new`, alert z treści logów (pojedyncze błędy Redisa w limiterach) | Nowa usługa zewnętrzna albo konfiguracja konta poza repo; liczniki 429 i alerty z logów: OPS-GUARDS (#775). Alert wyłączonych limiterów jest w zakresie (L12). |
 | Limity prób logowania w Keycloaku na adres, ROPC `admin-cli`, zdarzenia logowania, lista zakazanych haseł (SA-09…SA-11) | IDENTITY-HARDENING (#774). Lista zakazanych haseł wymaga pliku w obrazie Keycloaka i w chartcie. |
@@ -157,8 +157,7 @@ Limity L2, L3 i L6 liczą po adresie z `ClientIp`, jak limity HARDENING (D2 i D3
 | 5 nieopłaconych zamówień (L6) | szósta osoba z adresu składa zamówienie, gdy pięć wcześniejszych czeka na płatność | komunikat w kasie; złożenie przechodzi po opłaceniu albo wygaśnięciu jednego z nich |
 
 Wartości są w konfiguracji API (`rate_limiter.yaml`, `ordering.yaml`), więc zmienia je commit bez zmiany kodu. Dla
-demo wystarczają. Przed sprzedażą z prawdziwym ruchem (wyjście z profilu demo, LEGAL-CONTENT #770) trzeba je
-porównać z liczbą odpowiedzi 429; liczniki 429 należą do OPS-GUARDS (#775).
+demo wystarczają. Gdy ruch na publicznym demo wzrośnie, trzeba je porównać z liczbą odpowiedzi 429; liczniki 429 należą do OPS-GUARDS (#775).
 
 ### Równoległość, repliki, ponowienia i awaria Redisa
 

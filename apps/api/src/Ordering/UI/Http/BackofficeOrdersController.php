@@ -25,7 +25,7 @@ use Symfony\Component\Validator\ConstraintViolationList;
 use Symfony\Component\Validator\Exception\ValidationFailedException;
 
 /**
- * The order list of the panel. Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * The order list of the panel. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class BackofficeOrdersController
 {
@@ -87,10 +87,6 @@ final class BackofficeOrdersController
             throw new ValidationFailedException($query, new ConstraintViolationList([new ConstraintViolation(BackofficeOrderListQuery::BAD_CURSOR, null, [], $query, 'after', $query->after)]));
         }
 
-        $response = new JsonResponse(BackofficeOrderJson::list($list));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(BackofficeOrderJson::list($list));
     }
 }

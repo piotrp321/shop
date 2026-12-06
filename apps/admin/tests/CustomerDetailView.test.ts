@@ -123,6 +123,16 @@ describe("CustomerDetailView", () => {
     expect(text("contact")).toContain("Anna Nowak");
   });
 
+  it("shows „Dane usunięte” as the H1 and the crumb and „—” without links when the retention removed the contact", async () => {
+    serve({ customer: customer({ contact: { email: "", fullName: "", phone: "" } }) });
+    wrapper = await mountView();
+
+    expect(wrapper.get("h1").text()).toBe("Dane usunięte");
+    expect(wrapper.get("nav[aria-label=Okruszki] [aria-current=page]").text()).toBe("Dane usunięte");
+    expect(text("contact")).toBe("Imię i nazwisko Dane usunięte E-mail — Telefon —");
+    expect(wrapper.find("[data-testid=contact] a").exists()).toBe(false);
+  });
+
   it("shows the summary as the API sent it", async () => {
     serve();
     wrapper = await mountView();

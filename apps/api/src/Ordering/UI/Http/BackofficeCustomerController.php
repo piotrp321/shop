@@ -18,7 +18,7 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
 /**
- * The card of a customer in the panel. Every response is `private, no-store` (OrderResponseCacheSubscriber).
+ * The card of a customer in the panel. Every response is `private, no-store` (PrivateResponseCacheSubscriber).
  */
 final class BackofficeCustomerController
 {
@@ -54,10 +54,6 @@ final class BackofficeCustomerController
         $customer = $this->handle(new GetBackofficeCustomer($customerId));
         \assert($customer instanceof BackofficeCustomerView);
 
-        $response = new JsonResponse(BackofficeCustomerResponse::of($customer));
-        $response->setPrivate();
-        $response->headers->addCacheControlDirective('no-store');
-
-        return $response;
+        return new JsonResponse(BackofficeCustomerResponse::of($customer));
     }
 }

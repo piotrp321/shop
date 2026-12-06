@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\DemoData;
 
+use App\Tests\Support\Monotonic;
 use League\Flysystem\FilesystemOperator;
 use PHPUnit\Framework\Attributes\Depends;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -54,11 +55,11 @@ final class DemoPhotosDownloadDurationTest extends KernelTestCase
         $reader = self::getContainer()->get('test.demo_photos.storage');
         self::assertInstanceOf(FilesystemOperator::class, $reader);
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $body = stream_get_contents($reader->readStream('demo-photos/v1/photos.tar'));
 
         self::assertSame(str_repeat('x', 7), $body);
-        self::assertGreaterThan(6.0, microtime(true) - $started, 'The body must have taken longer than the 5 s of the shared client.');
+        self::assertGreaterThan(6.0, Monotonic::seconds() - $started, 'The body must have taken longer than the 5 s of the shared client.');
     }
 
     #[Depends('testTheClientOfThePoolReadsABodyThatTakesLongerThanTheLimitOfTheSharedClient')]

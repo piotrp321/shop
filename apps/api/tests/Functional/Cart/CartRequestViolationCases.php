@@ -7,9 +7,9 @@ namespace App\Tests\Functional\Cart;
 use App\Tests\Support\InputConformance\InputValues;
 
 /**
- * The invalid bodies of the cart requests with the violations they must give (spec cart-fixes, section #82): every
- * message is Polish, never carries the input, and one field gives at most one violation. Data providers for the
- * guest and the customer tests, which share the requests.
+ * The invalid bodies of the cart requests with the violations they must give (docs/features/cart/spec.md, section
+ * „API”): every message is Polish, never carries the input, and one field gives at most one violation. Data providers
+ * for the guest and the customer tests, which share the requests.
  */
 trait CartRequestViolationCases
 {

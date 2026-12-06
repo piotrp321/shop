@@ -5,16 +5,15 @@ It measures three things: the wall time of the run (from the creation of its fir
 critical path (the job that ends last, and its longest steps) and the runner time (the sum of the durations of the
 jobs, which is what the CI costs when several runs overlap), with a lower bound of the wall time for 1, 2 and 3 runs at
 once (GitHub runs 20 jobs of this account at a time). The budgets and the median of the last runs of `main` are the
-reference. In mode `report` (the default of .github/ci-budget.json) an exceeded budget is only a ::warning::; in mode
-`enforce` it is an ::error:: and the exit status is 1. Without job data the script never fails: a GitHub API problem
-must not stop the work.
+reference. An exceeded budget is only a ::warning::, never a failure. Without job data the script reports nothing: a
+GitHub API problem must not stop the work.
 
 Usage: ci-budget.py --config <ci-budget.json> [--history <jobs.jsonl>]... <jobs.jsonl>
        ci-budget.py --config <ci-budget.json> --repo <owner/name> --run <id>
 A jobs file holds the jobs of one run, one JSON object per line (`gh api repos/<repo>/actions/runs/<id>/jobs
 --paginate --jq '.jobs[]'`). With --repo and --run the script fetches them with `gh` (needs GH_TOKEN), together with the
 jobs of the last full runs of `main`, up to `history_runs` of them.
-Exit status: 0 printed, 1 a budget exceeded in mode enforce, 2 a usage error or an unreadable config.
+Exit status: 0 printed, 2 a usage error or an unreadable config.
 """
 
 import json
@@ -153,12 +152,9 @@ def main(args):
     try:
         with open(config_path) as handle:
             config = json.load(handle)
-        mode = config["mode"]
         wall_budget = float(config["wall_minutes"]) * 60
         runner_budget = float(config["runner_minutes"]) * 60
         history_runs = int(config["history_runs"])
-        if mode not in ("report", "enforce"):
-            raise ValueError(f"mode must be report or enforce, got {mode}")
     except (OSError, ValueError, KeyError, TypeError) as error:
         print(f"ci-budget: cannot read config {config_path}: {error}", file=sys.stderr)
         return 2
@@ -194,10 +190,9 @@ def main(args):
         over.append(f"wall time {fmt(run['wall'])} is over the budget of {fmt(wall_budget)}")
     if run["runner"] > runner_budget:
         over.append(f"runner time {fmt(run['runner'])} is over the budget of {fmt(runner_budget)}")
-    level = "error" if mode == "enforce" else "warning"
     for message in over:
-        print(f"::{level}::CI {message}")
-    return 1 if over and mode == "enforce" else 0
+        print(f"::warning::CI {message}")
+    return 0
 
 
 if __name__ == "__main__":

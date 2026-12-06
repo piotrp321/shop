@@ -633,6 +633,8 @@ final readonly class ProductSearchQuery
             ProductSort::Name => $byName,
             ProductSort::PriceAsc => [['from_gross' => ['order' => 'asc', 'missing' => '_last']], ...$byName],
             ProductSort::PriceDesc => [['from_gross' => ['order' => 'desc', 'missing' => '_last']], ...$byName],
+            // unmapped_type: an index of the previous definition sorts by name until its rebuild.
+            ProductSort::Newest => [['published_at' => ['order' => 'desc', 'missing' => '_last', 'unmapped_type' => 'long']], ...$byName],
         };
     }
 

@@ -221,18 +221,45 @@ final class SendOrderEmailsTest extends TestCase
         self::assertFalse($this->notifications->touched($unknown));
     }
 
+    /**
+     * An order whose personal data the retention removed (docs/features/privacy/spec.md, P4) has no address to write to:
+     * a later event of it (e.g. staff ship it after 30 days) sends nothing and claims nothing, and the message ends.
+     */
+    #[DataProvider('kinds')]
+    public function testAnOrderWithoutPersonalDataSendsNothingAndClaimsNothing(NotificationKind $kind): void
+    {
+        $this->orders = new VersionedOrders();
+        $this->orders->add(OrderExamples::placed(anonymized: true));
+        $this->changeTheOrderFor($kind);
+
+        $this->handle($kind);
+
+        self::assertSame([], $this->sentKinds());
+        self::assertFalse($this->notifications->touched(OrderExamples::ORDER));
+    }
+
     public function testACancellationByStaffSendsItsOwnEmailOnce(): void
     {
         $this->changeTheOrderFor(NotificationKind::PaymentReceived);
         $this->orders->changeElsewhere(OrderId::fromString(OrderExamples::ORDER), static fn (Order $order) => $order->cancel(StaffActor::of('kc-staff-1', 'anna'), 'Brak towaru', new \DateTimeImmutable('2026-11-05 13:00:00+00:00')));
         $event = new OrderCancelled(OrderExamples::ORDER, 'staff', new \DateTimeImmutable('2026-11-05 13:00:00+00:00'));
-        $handler = new SendOrderCancelled($this->orders, new NotificationSender($this->notifications, $this->clock), $this->statusMailer);
+        $handler = new SendOrderCancelled(new NotificationSender($this->orders, $this->notifications, $this->clock), $this->statusMailer);
 
         $handler($event);
         $handler($event);
 
         self::assertSame(['order_cancelled_by_staff'], array_map(static fn (array $sent): string => $sent[0], $this->statusMailer->sent), 'one email, not the one about the payment');
         self::assertEquals($this->clock->now, $this->notifications->sentAt(OrderExamples::ORDER, NotificationKind::Cancelled));
+    }
+
+    public function testACancellationByStaffOfAnUnpaidOrderSendsTheEmailWithoutTheRefund(): void
+    {
+        $this->orders->changeElsewhere(OrderId::fromString(OrderExamples::ORDER), static fn (Order $order) => $order->cancel(StaffActor::of('kc-staff-1', 'anna'), 'Klient prosi o anulowanie', new \DateTimeImmutable('2026-11-05 12:20:00+00:00')));
+        $handler = new SendOrderCancelled(new NotificationSender($this->orders, $this->notifications, $this->clock), $this->statusMailer);
+
+        $handler(new OrderCancelled(OrderExamples::ORDER, 'staff', new \DateTimeImmutable('2026-11-05 12:20:00+00:00')));
+
+        self::assertSame(['order_cancelled_by_staff_without_refund'], array_map(static fn (array $sent): string => $sent[0], $this->statusMailer->sent));
     }
 
     private function changeTheOrderFor(NotificationKind $kind): void
@@ -260,13 +287,13 @@ final class SendOrderEmailsTest extends TestCase
 
     private function handle(NotificationKind $kind, string $orderId = OrderExamples::ORDER): void
     {
-        $sender = new NotificationSender($this->notifications, $this->clock);
+        $sender = new NotificationSender($this->orders, $this->notifications, $this->clock);
         match ($kind) {
-            NotificationKind::Confirmation => new SendOrderConfirmation($this->orders, $sender, $this->confirmationMailer)(new OrderPlaced($orderId, new \DateTimeImmutable('2026-11-05 12:00:00+00:00'))),
-            NotificationKind::PaymentReceived => new SendPaymentReceived($this->orders, $sender, $this->statusMailer)(new OrderPaid($orderId, new \DateTimeImmutable('2026-11-05 12:10:05+00:00'))),
-            NotificationKind::Cancelled => new SendOrderCancelled($this->orders, $sender, $this->statusMailer)(new OrderCancelled($orderId, 'payment_timeout', new \DateTimeImmutable('2026-11-05 12:35:00+00:00'))),
-            NotificationKind::Shipped => new SendOrderShipped($this->orders, $sender, $this->statusMailer)(new OrderShipped($orderId, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'))),
-            NotificationKind::ReturnReceived => new SendReturnReceived($this->orders, $sender, $this->statusMailer)(new OrderReturned($orderId, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'))),
+            NotificationKind::Confirmation => new SendOrderConfirmation($sender, $this->confirmationMailer)(new OrderPlaced($orderId, new \DateTimeImmutable('2026-11-05 12:00:00+00:00'))),
+            NotificationKind::PaymentReceived => new SendPaymentReceived($sender, $this->statusMailer)(new OrderPaid($orderId, new \DateTimeImmutable('2026-11-05 12:10:05+00:00'))),
+            NotificationKind::Cancelled => new SendOrderCancelled($sender, $this->statusMailer)(new OrderCancelled($orderId, 'payment_timeout', new \DateTimeImmutable('2026-11-05 12:35:00+00:00'))),
+            NotificationKind::Shipped => new SendOrderShipped($sender, $this->statusMailer)(new OrderShipped($orderId, new \DateTimeImmutable('2026-11-05 12:20:00+00:00'))),
+            NotificationKind::ReturnReceived => new SendReturnReceived($sender, $this->statusMailer)(new OrderReturned($orderId, new \DateTimeImmutable('2026-11-05 12:30:00+00:00'))),
         };
     }
 
