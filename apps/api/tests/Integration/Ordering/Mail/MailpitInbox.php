@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Ordering\Mail;
 
+use App\Tests\Support\Monotonic;
 use Symfony\Component\HttpClient\HttpClient;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
@@ -57,14 +58,14 @@ final readonly class MailpitInbox
      */
     public function awaitMessages(int $expected): array
     {
-        $deadline = microtime(true) + 5.0;
+        $deadline = Monotonic::seconds() + 5.0;
         do {
             $messages = $this->messages();
             if (\count($messages) >= $expected) {
                 return $messages;
             }
             usleep(100_000);
-        } while (microtime(true) < $deadline);
+        } while (Monotonic::seconds() < $deadline);
 
         return $this->messages();
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\DemoData;
 
 use App\Ordering\Domain\OrderNumber;
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Console\Command\Command;
@@ -293,12 +294,12 @@ final class OrderVerifyTest extends KernelTestCase
         $this->allSteps();
         $this->loadOrder();
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $tester = $this->verify(['--wait-load-orders' => 60]);
 
         self::assertSame(Command::SUCCESS, $tester->getStatusCode(), $tester->getDisplay());
         self::assertStringContainsString('orders of the load scenario: 1 (cancelled 1)', preg_replace('/\s+/', ' ', $tester->getDisplay()) ?? '');
-        self::assertLessThan(30, microtime(true) - $started);
+        self::assertLessThan(30, Monotonic::seconds() - $started);
     }
 
     /**

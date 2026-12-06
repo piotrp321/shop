@@ -546,6 +546,9 @@ Fakty potrzebne do oceny skutku:
   `StartPaymentConcurrencyTest`). Rodzic woła przed forkiem `gc_collect_cycles()`: niezebrane cykle (np. połączenie AMQP po
   teście z kernelem `test_messaging`) dziecko odziedziczyłoby, a `Kernel::shutdown()` w jego procesie uruchomiłby ich
   destruktory na gnieździe wspólnym z rodzicem i czekał ~30 s na odpowiedź brokera.
+- Limity czasu i mierzone czasy trwania w testach czytają `App\Tests\Support\Monotonic::seconds()`, nigdy `microtime()`
+  (pilnuje `MonotonicTimeInTestsTest`): zegar ścienny VM Dockera stoi, gdy host śpi, i po wybudzeniu skacze do przodu,
+  więc limit liczony nim mija od razu.
 - Testy kolejek na kernelu `test_messaging` (pomniejszone ponowienia `events`, `--sleep` workera, odpytywanie kolejki
   zamiast spania): skill `messaging`. Testy, które dowodzą limitów czasu z produkcji (sonda 1 s w
   `ProbesTest`, timeouty DSN Redisa, limity w `DashboardTimingTest` i podobne), czekają ich prawdziwy czas; test wolnego

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Catalog\Persistence;
 
 use App\Catalog\Infrastructure\Persistence\Doctrine\PostgresFallbackSlots;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Process\Process;
@@ -101,8 +102,8 @@ final class PostgresFallbackSlotsFrankenPhpTest extends KernelTestCase
 
     private function waitFor(\Closure $condition, string $what): void
     {
-        $deadline = microtime(true) + 10;
-        while (microtime(true) < $deadline) {
+        $deadline = Monotonic::seconds() + 10;
+        while (Monotonic::seconds() < $deadline) {
             if ($condition()) {
                 return;
             }

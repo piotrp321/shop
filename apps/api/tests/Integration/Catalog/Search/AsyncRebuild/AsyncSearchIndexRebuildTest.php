@@ -27,6 +27,7 @@ use App\Tests\Factory\CategoryFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Catalog\Search\IndexMeta;
 use App\Tests\Support\InMemory\FixedCatalogClock;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Elastic\Elasticsearch\Response\Elasticsearch;
@@ -145,9 +146,9 @@ final class AsyncSearchIndexRebuildTest extends KernelTestCase
         $previous = $this->maintenance->activeIndex();
         $wait = $this->command('catalog:reindex');
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         self::assertSame(Command::FAILURE, $wait->execute(['--async' => true, '--wait' => true]), $wait->getDisplay());
-        self::assertLessThan(30, microtime(true) - $started);
+        self::assertLessThan(30, Monotonic::seconds() - $started);
         self::assertStringContainsString('has not moved', $wait->getDisplay());
 
         $refused = $this->command('catalog:reindex');

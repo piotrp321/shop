@@ -7,6 +7,7 @@ namespace App\Tests\Integration\Payment\Persistence;
 use App\Payment\Domain\OrderId;
 use App\Payment\Infrastructure\Persistence\Doctrine\PostgresPaymentStartLock;
 use App\Tests\Integration\Pricing\Promotion\TestDatabase;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
 
@@ -45,9 +46,9 @@ final class PostgresPaymentStartLockTest extends TestCase
     {
         self::assertTrue(new PostgresPaymentStartLock($this->connection)->tryAcquire(OrderId::fromString(self::ORDER)));
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         self::assertFalse(new PostgresPaymentStartLock($this->other)->tryAcquire(OrderId::fromString(self::ORDER)));
-        self::assertLessThan(0.5, microtime(true) - $started, 'refused without waiting');
+        self::assertLessThan(0.5, Monotonic::seconds() - $started, 'refused without waiting');
     }
 
     public function testTheLockOfAnotherOrderIsFree(): void

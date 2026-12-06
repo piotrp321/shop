@@ -10,6 +10,7 @@ use App\Ordering\Application\ReadModel\SalesRebuild;
 use App\Ordering\Domain\OrderId;
 use App\Ordering\Infrastructure\Persistence\Doctrine\DbalSalesHours;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -247,8 +248,8 @@ final class SalesRebuildConcurrencyTest extends KernelTestCase
                 $summary = $rebuild->run(static function (): void {});
                 if ([] !== $untilFlags) {
                     $runs = 1;
-                    $deadline = microtime(true) + self::WAIT_SECONDS;
-                    while (\count(array_filter($untilFlags, is_file(...))) < \count($untilFlags) && microtime(true) < $deadline) {
+                    $deadline = Monotonic::seconds() + self::WAIT_SECONDS;
+                    while (\count(array_filter($untilFlags, is_file(...))) < \count($untilFlags) && Monotonic::seconds() < $deadline) {
                         $rebuild->run(static function (): void {});
                         ++$runs;
                     }
@@ -302,9 +303,9 @@ final class SalesRebuildConcurrencyTest extends KernelTestCase
      */
     private static function await(\Closure $condition): bool
     {
-        $deadline = microtime(true) + self::WAIT_SECONDS;
+        $deadline = Monotonic::seconds() + self::WAIT_SECONDS;
         while (!$condition()) {
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 return false;
             }
             usleep(5_000);

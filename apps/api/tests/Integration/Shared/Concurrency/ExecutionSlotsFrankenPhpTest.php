@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Shared\Concurrency;
 
+use App\Tests\Support\Monotonic;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\Process;
 
@@ -89,8 +90,8 @@ final class ExecutionSlotsFrankenPhpTest extends TestCase
 
     private function waitFor(\Closure $condition, string $what): void
     {
-        $deadline = microtime(true) + 10;
-        while (microtime(true) < $deadline) {
+        $deadline = Monotonic::seconds() + 10;
+        while (Monotonic::seconds() < $deadline) {
             if ($condition()) {
                 return;
             }

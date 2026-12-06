@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Shared\Persistence;
 
 use App\Shared\Infrastructure\Persistence\Timeout\DatabaseTimeouts;
 use App\Shared\Infrastructure\Persistence\Timeout\TimeoutMiddleware;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
@@ -84,14 +85,14 @@ final class DatabaseTimeoutsConnectionTest extends KernelTestCase
         $connection = $this->connection();
         $this->timeouts->startRequest('catalog_product_list');
 
-        $startedAt = microtime(true);
+        $startedAt = Monotonic::seconds();
         try {
             $connection->executeQuery('SELECT pg_sleep(5)');
             self::fail('Expected the statement to be cancelled.');
         } catch (DriverException $cancelled) {
             self::assertSame('57014', $cancelled->getSQLState());
         }
-        self::assertLessThan(2.5, microtime(true) - $startedAt);
+        self::assertLessThan(2.5, Monotonic::seconds() - $startedAt);
 
         self::assertSame(1, $connection->fetchOne('SELECT 1'));
     }
@@ -119,14 +120,14 @@ final class DatabaseTimeoutsConnectionTest extends KernelTestCase
         $migration = $this->connection();
         $this->timeouts->useBase(DatabaseTimeouts::MIGRATION);
 
-        $startedAt = microtime(true);
+        $startedAt = Monotonic::seconds();
         try {
             $migration->executeStatement(\sprintf('ALTER TABLE %s ADD COLUMN note text', self::TABLE));
             self::fail('Expected the wait for the lock to end with an error.');
         } catch (DriverException $refused) {
             self::assertSame('55P03', $refused->getSQLState());
         }
-        self::assertLessThan(3.0, microtime(true) - $startedAt);
+        self::assertLessThan(3.0, Monotonic::seconds() - $startedAt);
         $holder->rollBack();
 
         $migration->executeQuery('SELECT pg_sleep(1.5)');
@@ -143,10 +144,10 @@ final class DatabaseTimeoutsConnectionTest extends KernelTestCase
         $migration = $this->connection();
         $this->timeouts->useBase(DatabaseTimeouts::MIGRATION);
 
-        $startedAt = microtime(true);
+        $startedAt = Monotonic::seconds();
         $migration->executeStatement(\sprintf('CREATE INDEX CONCURRENTLY %s_idx ON %s (id)', self::TABLE, self::TABLE));
 
-        self::assertGreaterThan(1.5, microtime(true) - $startedAt, 'it waited for the older transaction, longer than the lock timeout of 1 s');
+        self::assertGreaterThan(1.5, Monotonic::seconds() - $startedAt, 'it waited for the older transaction, longer than the lock timeout of 1 s');
         self::assertSame(1, $migration->fetchOne('SELECT count(*) FROM pg_index WHERE indexrelid = CAST(? AS regclass) AND indisvalid', [self::TABLE.'_idx']));
         self::assertSame(['0', '0', '1000'], $this->limits($migration), 'the lock timeout is back for the next statement');
     }

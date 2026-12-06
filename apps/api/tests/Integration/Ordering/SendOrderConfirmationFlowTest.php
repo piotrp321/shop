@@ -19,6 +19,7 @@ use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
 use App\Tests\Integration\Ordering\Mail\ToggleableOrderConfirmationMailer;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
+use App\Tests\Support\Monotonic;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -187,10 +188,10 @@ final class SendOrderConfirmationFlowTest extends MessagingKernelTestCase
 
         // The message comes back one second after the end of the lease, 2 seconds after the first attempt.
         $clock->now = $clock->now->modify('+2 seconds');
-        $start = microtime(true);
+        $start = Monotonic::seconds();
         $this->consume('notifications', 15);
 
-        self::assertGreaterThanOrEqual(1.5, microtime(true) - $start, 'the retry waited for the end of the lease');
+        self::assertGreaterThanOrEqual(1.5, Monotonic::seconds() - $start, 'the retry waited for the end of the lease');
         self::assertCount(1, $this->inbox->awaitMessages(1));
         self::assertEquals($clock->now, $this->confirmationSentAt($order->orderId));
         self::assertSame(0, $this->rows('failed'));

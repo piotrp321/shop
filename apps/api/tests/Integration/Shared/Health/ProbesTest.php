@@ -15,6 +15,7 @@ use App\Shared\Infrastructure\Health\Probe\RabbitMqProbe;
 use App\Shared\Infrastructure\Health\Probe\RedisProbe;
 use App\Shared\Infrastructure\Health\ProbeResult;
 use App\Shared\Infrastructure\Health\ServiceProbe;
+use App\Tests\Support\Monotonic;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -93,12 +94,12 @@ final class ProbesTest extends KernelTestCase
     #[DataProvider('httpProbes')]
     public function testHttpProbeOfARefusingHostIsDownWithoutLatency(\Closure $create): void
     {
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $result = $create(HttpClient::create(), 'http://127.0.0.1:1')->probe();
 
         self::assertFalse($result->up);
         self::assertNull($result->latencyMs);
-        self::assertLessThan(1.5, microtime(true) - $started);
+        self::assertLessThan(1.5, Monotonic::seconds() - $started);
     }
 
     /**
@@ -108,9 +109,9 @@ final class ProbesTest extends KernelTestCase
     public function testHttpProbeOfAHostThatNeverAnswersIsDownWithinTheLimit(\Closure $create): void
     {
         // Even a client without any default timeout must not wait longer than the probe's own limit.
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $result = $create(HttpClient::create(), $this->silentServerUrl())->probe();
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         self::assertFalse($result->up);
         self::assertNull($result->latencyMs);
@@ -146,10 +147,10 @@ final class ProbesTest extends KernelTestCase
         $client = HttpClient::create();
         $probes = [new MailpitProbe($client, $url), new ImgproxyProbe($client, $url), new GarageProbe($client, $url)];
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $pending = array_map(static fn (ConcurrentServiceProbe $probe): \Closure => $probe->start(), $probes);
         $results = array_map(static fn (\Closure $await): ProbeResult => $await(), $pending);
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         foreach ($results as $result) {
             self::assertFalse($result->up);
@@ -160,12 +161,12 @@ final class ProbesTest extends KernelTestCase
 
     public function testRedisProbeOfARefusingHostIsDown(): void
     {
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $result = (new RedisProbe('127.0.0.1', 1))->probe();
 
         self::assertFalse($result->up);
         self::assertNull($result->latencyMs);
-        self::assertLessThan(1.5, microtime(true) - $started);
+        self::assertLessThan(1.5, Monotonic::seconds() - $started);
     }
 
     public function testRedisProbeOfAHostThatNeverAnswersIsDownWithinTheLimit(): void
@@ -173,9 +174,9 @@ final class ProbesTest extends KernelTestCase
         $url = $this->silentServerUrl();
         $port = (int) substr($url, (int) strrpos($url, ':') + 1);
 
-        $started = microtime(true);
+        $started = Monotonic::seconds();
         $result = (new RedisProbe('127.0.0.1', $port))->probe();
-        $elapsed = microtime(true) - $started;
+        $elapsed = Monotonic::seconds() - $started;
 
         self::assertFalse($result->up);
         self::assertNull($result->latencyMs);

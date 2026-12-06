@@ -14,6 +14,7 @@ use App\Catalog\Infrastructure\Search\ElasticsearchProductIndexer;
 use App\Catalog\Infrastructure\SystemClock;
 use App\Tests\Support\InMemory\CallbackProductSearchSource;
 use App\Tests\Support\InMemory\InMemoryProductOfferFacts;
+use App\Tests\Support\Monotonic;
 
 /**
  * A process of its own (pcntl_fork) that changes products and reindexes every change through the real indexer, in
@@ -128,11 +129,11 @@ final class ParallelSearchWriter
         touch($this->file('stop'));
         $outcome = ['writes' => 0, 'retries' => 0, 'failures' => ['The writer left no outcome.']];
         if (null !== $this->pid) {
-            $deadline = microtime(true) + self::TIMEOUT_SECONDS;
-            while (0 === pcntl_waitpid($this->pid, $status, \WNOHANG) && microtime(true) < $deadline) {
+            $deadline = Monotonic::seconds() + self::TIMEOUT_SECONDS;
+            while (0 === pcntl_waitpid($this->pid, $status, \WNOHANG) && Monotonic::seconds() < $deadline) {
                 usleep(5_000);
             }
-            if (microtime(true) >= $deadline) {
+            if (Monotonic::seconds() >= $deadline) {
                 posix_kill($this->pid, \SIGKILL);
                 pcntl_waitpid($this->pid, $status);
             }
@@ -214,14 +215,14 @@ final class ParallelSearchWriter
      */
     private function await(\Closure $done, string $what): void
     {
-        $deadline = microtime(true) + self::TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::TIMEOUT_SECONDS;
         while (!$done()) {
             if (null !== $this->pid && 0 !== pcntl_waitpid($this->pid, $status, \WNOHANG)) {
                 $this->pid = null;
                 $content = $this->exists($this->file('outcome')) ? file_get_contents($this->file('outcome')) : false;
                 throw new \RuntimeException(\sprintf('The writer ended while waiting for %s: %s', $what, \is_string($content) ? $content : 'no outcome'));
             }
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 throw new \RuntimeException(\sprintf('The writer did not reach %s in time.', $what));
             }
             usleep(1_000);

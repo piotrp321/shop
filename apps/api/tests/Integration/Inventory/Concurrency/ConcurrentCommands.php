@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Inventory\Concurrency;
 
 use App\Kernel;
+use App\Tests\Support\Monotonic;
 use DAMA\DoctrineTestBundle\Doctrine\DBAL\StaticDriver;
 use Doctrine\DBAL\Connection;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -60,7 +61,7 @@ final class ConcurrentCommands
         $control->executeStatement('SELECT pg_advisory_lock(CAST(? AS int), CAST(? AS int))', [self::BARRIER_NAMESPACE, $barrier]);
         $children = [];
         $problems = [];
-        $deadline = microtime(true) + self::TIMEOUT_SECONDS;
+        $deadline = Monotonic::seconds() + self::TIMEOUT_SECONDS;
         try {
             foreach ($commands as $index => $command) {
                 $pid = pcntl_fork();
@@ -177,7 +178,7 @@ final class ConcurrentCommands
                     return [];
                 }
             }
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 return [\sprintf('Only %s of %d participants reached the barrier in time.', var_export($waiting, true), \count($children))];
             }
             usleep(5000);
@@ -204,7 +205,7 @@ final class ConcurrentCommands
             if ([] === $remaining) {
                 break;
             }
-            if (microtime(true) > $deadline) {
+            if (Monotonic::seconds() > $deadline) {
                 foreach ($remaining as $index => $pid) {
                     posix_kill($pid, \SIGKILL);
                     pcntl_waitpid($pid, $status);
