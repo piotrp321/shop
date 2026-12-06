@@ -72,8 +72,8 @@ PaymentSimulator, a PaymentSimulator od żadnego contextu):
 |---|---|
 | `Payment_Domain` | `Native`, `Shared_Domain` |
 | `Payment_Application` | `Native`, `Payment_Domain`, `Shared_Domain`, `Vendor` |
-| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application` |
-| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application` |
+| `Payment_Infrastructure` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Ordering_Application`, `Backoffice_Application` |
+| `Payment_UI` | `Native`, `Payment_Application`, `Payment_Domain`, `Shared_Domain`, `Shared_Infrastructure`, `Vendor`, `Customer_Application`, `Backoffice_Application` |
 | `PaymentSimulator` (jedna warstwa, płaski moduł: atrapa systemu zewnętrznego, nie domena sklepu) | `Native`, `Vendor`, `Shared_Infrastructure` |
 
 - Ordering nie zależy od Payment. Od Ordering zależy tylko Payment (komentarz w `deptrac.yaml`, jak Ordering → Cart).
@@ -419,18 +419,19 @@ pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
   `paymentId`, `provider`, `status`, `amount`, `createdAt`, `executedAt`, `refund {reason, requiredAt, completion}
   | null`.
 - Kolejka „Zwroty płatności” na pulpicie (`paymentRefunds`, `BoundedCount` oczekujących, `null` bez
-  `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` i adapter `QueryBusPaymentRefundQueue`
-  (wzorzec kolejek A1 `docs/features/admin-features/spec.md`).
+  `MANAGE_PAYMENT_REFUNDS`) przez port Backoffice `PaymentRefundQueue` (`Backoffice_Application`) z adapterem
+  `DbalPaymentRefundQueue` w `Payment_Infrastructure` (wzorzec kolejek A1 `docs/features/admin-features/spec.md`, ale
+  z adapterem po stronie Payment, żeby żaden context nie zależał od Payment).
 
 | Endpoint | Uprawnienie | Sukces | Błędy |
 |---|---|---|---|
 | `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundPage` | 400 (kursor), 401, 403, 422 (`state`, `perPage`) |
 | `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefund` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
-| `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` | 401, 403 |
+| `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
 
-Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`), jak
-UI i votery innych contextów; `Backoffice_Infrastructure` zależy od `Payment_Application` tylko przez kolejkę pulpitu
-(jak od Ordering i Inventory). Ordering dalej nie zależy od Payment.
+Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`,
+port kolejki pulpitu), jak UI i votery innych contextów. Żaden context, także Backoffice i Ordering, nie zależy od
+Payment.
 
 Panel: ekran „Zwroty płatności” (`/payment-refunds`, w menu „Zamówienia”, przy `canCompleteRefunds`) z przełącznikiem
 „Do wykonania” / „Wykonane”, tabelą (zamówienie z linkiem, dostawca, kwota, powód, od kiedy; po wykonaniu kto, kiedy,

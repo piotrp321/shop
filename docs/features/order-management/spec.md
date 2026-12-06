@@ -309,17 +309,21 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   albo liczba poza zakresem: `InvalidOrderInput` (422, „Podaj liczbę sztuk od 0 do ilości z zamówienia.” albo „Ten
   wariant nie należy do zamówienia.”). Same zera są dozwolone: przyjęcie zapisuje, że nic nie nadaje się do sprzedaży,
   i zamyka proces. Notatka opcjonalna (`StaffNote`).
-- Skutek: `ReturnRestock {restockedAt, staff, note}` w zamówieniu i liczba przyjętych sztuk w każdej linii; wersja
-  rośnie, status i historia statusów bez zmian, bez zdarzenia i e-maila.
+- Skutek: `ReturnRestock {restockedAt, staff, note, quantities}` w zamówieniu (liczba przyjętych sztuk każdej linii,
+  pominięta linia to 0); linie zamówienia się nie zmieniają; wersja rośnie, status i historia statusów bez zmian, bez
+  zdarzenia i e-maila.
 - Komenda `RestockReturn(orderId, expectedVersion, lines: list<{variantId, quantity}>, note, staffId, staffUsername)`
   (`command.bus`, jedna transakcja): `StaffOrderLock` (blokada, wersja), metoda agregatu, potem port
   `ReturnedStock::receive(orderId, orderNumber, lines z liczbą > 0, staff)` przed zapisem zamówienia. Adapter
   `CommandBusReturnedStock` wysyła dla każdej linii, rosnąco po `variantId` (kolejność blokad Inventory), zagnieżdżone
   `ReceiveStock::byStaff(variantId, quantity, "return:<orderId>:<variantId>", "Zwrot zamówienia R-100001", staffId,
-  username)`. Klucz przyjęcia z zamówienia i wariantu: ponowienie po przerwanej transakcji nie dubluje przyjęcia,
-  a drugie przyjęcie tego samego zamówienia odrzuca agregat. Błędy Inventory (np. `PhysicalStockLimitExceeded`, 422)
-  wycofują całość; wariant usunięty z katalogu (`VariantNotFound`) adapter zamienia na 422 przy pozycji („Tego wariantu
-  nie ma już w katalogu. Wpisz 0.”). Kolejność blokad: zamówienie, potem stany (jak wysyłka).
+  username)`. Klucz przyjęcia z zamówienia i wariantu wiąże ruch stanu z zamówieniem; przed drugim przyjęciem chronią
+  blokada, wersja i reguła agregatu. Przed pierwszym `ReceiveStock` adapter pyta Catalog (`GetVariant`) o każdy wariant
+  z liczbą > 0: wariantu usuniętego z katalogu nie da się przyjąć na stan, więc adapter rzuca `ReturnedVariantMissing`
+  (`Ordering_Application`, 422, „Części produktów nie ma już w katalogu. Przy tych pozycjach wpisz 0.”) i nic nie
+  zapisuje (`VariantNotFound` z Inventory to 404, a Ordering nie może go złapać, bo leży w `Inventory_Domain`). Inne
+  błędy Inventory (np. `PhysicalStockLimitExceeded`, 422) przechodzą bez zmian i wycofują całość. Kolejność blokad:
+  zamówienie, potem stany (jak wysyłka).
 - Przyjęcie widać w historii ruchów stanu wariantu (ruch `receipt` z pracownikiem, notatką „Zwrot zamówienia …”
   i kluczem) i w historii zamówienia w panelu (wpis „Przyjęto na stan” z czasem, pracownikiem, liczbą sztuk
   i notatką po wpisach statusów).
@@ -333,15 +337,17 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
   pracownika, a `paid_at` i `payment_id` zostają):
   - `(paid_at IS NULL) = (payment_id IS NULL)`;
   - `status IN ('paid','shipped','delivered','returned')` ⇒ `paid_at IS NOT NULL`; `paid_at IS NOT NULL` ⇒ (ten
-    status albo `cancellation_reason = 'staff'`): anulowane przez pracownika może być opłacone albo nie (P2);
+    status albo `cancellation_reason IS NOT DISTINCT FROM 'staff'`; forma z `=` dałaby NULL dla zamówienia bez
+    anulowania i przepuściła wiersz): anulowane przez pracownika może być opłacone albo nie (P2);
   - `shipped_at IS NOT NULL` ⇔ `status IN ('shipped','delivered','returned')`; `delivered_at IS NOT NULL` ⇒ `status
     IN ('delivered','returned')`; `returned_at IS NOT NULL` ⇔ `status = 'returned'`;
   - `refund_amount IS NOT NULL` ⇔ `refund_due_at IS NOT NULL` ⇔ (`status = 'returned'` albo
-    (`cancellation_reason = 'staff'` i `paid_at IS NOT NULL`));
-  - przyjęcie zwrotu na stan: `restocked_at`, `restocked_by_staff_id`, `restocked_by_username` razem null albo razem
-    ustawione, tylko przy `status = 'returned'`; `restock_note` tylko przy przyjęciu; `ordering_order_line.restocked_quantity`
-    null albo 0–`quantity` (zgodność linii z zamówieniem pilnuje repozytorium: wszystkie linie przyjętego zamówienia mają
-    liczbę, linie innych zamówień nie); `refund_completed_at`, `refund_completed_by_staff_id`,
+    (`cancellation_reason IS NOT DISTINCT FROM 'staff'` i `paid_at IS NOT NULL`));
+  - przyjęcie zwrotu na stan: `restocked_at`, `restocked_by_staff_id`, `restocked_by_username`, `restock_lines`
+    razem null albo razem ustawione, tylko przy `status = 'returned'`; `restock_note` tylko przy przyjęciu.
+    `restock_lines jsonb` to obiekt `{variantId: liczba > 0}` w wierszu zamówienia, nie kolumna linii: linie zostają
+    niezmienne (blokada odświeża pod blokadą tylko wiersz zamówienia, `DoctrineOrderRepository::lock()`), a przyjęcie
+    zapisuje się jednym wersjonowanym `UPDATE`. Zakres liczb względem linii pilnuje agregat; `refund_completed_at`, `refund_completed_by_staff_id`,
     `refund_completed_by_username` razem null albo razem ustawione, tylko przy `refund_amount`; `refund_note` tylko
     przy wykonanym zwrocie.
 - Indeksy: `(placed_at DESC, id DESC)`, `(status, placed_at DESC, id DESC)`, `(total_gross, id)`,
@@ -428,6 +434,9 @@ sklepu się nie zmienia.
   „Inne zamówienia klienta”), „Adres dostawy” i „Płatność” (daty, termin płatności dla `new`, `paymentId` z kopiowaniem).
   Okno zmiany na `Dialog` z jednowierszowym polem notatki (wymagane przy anulowaniu i zwrocie); po zmianie toast ze
   statusem z odpowiedzi API i fokus na karcie „Akcje” (a gdy zniknęła, na „Historii”). Wysyła `version` widoku.
+  Okno anulowania zamówienia `new` pokazuje ostrzeżenie, gdy karta „Płatności” ma płatność `pending` albo
+  `succeeded` („Klient mógł już zapłacić. Po anulowaniu wpłatę trzeba będzie zwrócić.”): anulowanie przez pracownika
+  nie czeka na spóźniony webhook tak jak wygaśnięcie, więc pracownik widzi ryzyko przed decyzją.
 - 409 (wersja, przejście, zwrot): zamknięcie okna, odświeżenie szczegółów i komunikat „Zamówienie zostało w międzyczasie
   zmienione – sprawdź jego stan.” z fokusem; 422 przy polu notatki; 403 komunikat w oknie. 404 szczegółów: „Nie
   znaleźliśmy zamówienia.” z linkiem do listy; inny błąd odczytu: komunikat z „Spróbuj ponownie”.
