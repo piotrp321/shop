@@ -29,6 +29,7 @@ use App\Tests\Factory\DiscountCodeFactory;
 use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
+use App\Tests\Integration\Payment\StoredPaymentFixture;
 use App\Tests\Support\OriginalImages;
 use App\Tests\Support\Security\TestTokenFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -89,6 +90,8 @@ final readonly class InputContractFixtures
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
             'searchedCustomer' => $this->searchedCustomer(),
+            // A payment of an unknown order paid twice: its refund is to do.
+            'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
         };
     }

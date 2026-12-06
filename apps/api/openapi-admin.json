@@ -3562,6 +3562,322 @@
                 ]
             }
         },
+        "/api/v1/admin/orders/{orderId}/payments": {
+            "get": {
+                "tags": [
+                    "Payment"
+                ],
+                "summary": "Payments of an order",
+                "description": "The payment attempts of an order, newest first (at most 100), each with the refund it needs and its completion. An unknown order has none. Administrators, support and the warehouse.",
+                "operationId": "listOrderPayments",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Order id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The payments of the order. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/OrderPayments"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see orders (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "The id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/payment-refunds": {
+            "get": {
+                "tags": [
+                    "Payment"
+                ],
+                "summary": "Refunds of payments",
+                "description": "The payments the shop must refund by hand, outside the shop: paid after the order was cancelled, after its payment deadline, or a second time. `pending` (the default) lists the refunds to do, oldest first; `completed` the ones done, newest first, with who marked them and the note. Keyset pages: `after` is the `nextCursor` of the previous page of the same state. Administrators and support only.",
+                "operationId": "listPaymentRefunds",
+                "parameters": [
+                    {
+                        "name": "state",
+                        "in": "query",
+                        "description": "Which refunds: to do or done.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "pending",
+                            "enum": [
+                                "pending",
+                                "completed"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page of the same state.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentRefundList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor, also a cursor of the other state (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/payment-refunds/{paymentId}/completion": {
+            "post": {
+                "tags": [
+                    "Payment"
+                ],
+                "summary": "Mark the refund of a payment as done",
+                "description": "Records that the money of the payment was returned outside the shop: when, by whom (from the token) and an optional note. Once per payment: a payment that needs no refund, or whose refund is done already, is a 409. Administrators and support only.",
+                "operationId": "completePaymentRefund",
+                "parameters": [
+                    {
+                        "name": "paymentId",
+                        "in": "path",
+                        "description": "Payment id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CompletePaymentRefundRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The completion as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentRefundCompletion"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in support (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such payment, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The payment needs no refund, or its refund is done already (problem details with a stable `type`, see `PaymentRefundConflictProblem`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PaymentRefundConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The key is missing or of a wrong type, or the note breaks its rules (problem details with Polish `violations`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/prices": {
             "get": {
                 "tags": [
@@ -5788,6 +6104,283 @@
                 },
                 "type": "object"
             },
+            "PaymentRefundList": {
+                "description": "A page of the refunds of payments.",
+                "required": [
+                    "items",
+                    "nextCursor",
+                    "total"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PaymentRefundListItem"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "Opaque cursor of the next page (send it as `after` with the same `state`), null on the last page.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "total": {
+                        "description": "How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "PaymentRefundListItem": {
+                "description": "A payment to refund, or refunded. Amounts in grosze.",
+                "required": [
+                    "paymentId",
+                    "orderId",
+                    "orderNumber",
+                    "provider",
+                    "amount",
+                    "currency",
+                    "executedAt",
+                    "refund"
+                ],
+                "properties": {
+                    "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "orderNumber": {
+                        "description": "Null only when the order is no longer known.",
+                        "type": "string",
+                        "example": "100001",
+                        "nullable": true
+                    },
+                    "provider": {
+                        "$ref": "#/components/schemas/BackofficePaymentProvider"
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "example": 39998
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "executedAt": {
+                        "description": "When the provider executed the payment. RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "refund": {
+                        "$ref": "#/components/schemas/PaymentRefund"
+                    }
+                },
+                "type": "object"
+            },
+            "PaymentRefund": {
+                "description": "The refund a payment needs, by hand outside the shop, and its completion.",
+                "required": [
+                    "reason",
+                    "requiredAt",
+                    "completion"
+                ],
+                "properties": {
+                    "reason": {
+                        "description": "`order_cancelled`: paid after the order was cancelled; `paid_after_deadline`: paid after the payment deadline; `duplicate`: a second payment of a paid order.",
+                        "type": "string",
+                        "enum": [
+                            "order_cancelled",
+                            "paid_after_deadline",
+                            "duplicate"
+                        ]
+                    },
+                    "requiredAt": {
+                        "description": "Since when the refund is to do. RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "completion": {
+                        "description": "Null while the refund is to do.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PaymentRefundCompletionFields"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "PaymentRefundCompletionFields": {
+                "description": "Who marked the refund as done, when, and the note.",
+                "required": [
+                    "completedAt",
+                    "staffUsername",
+                    "note"
+                ],
+                "properties": {
+                    "completedAt": {
+                        "description": "RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "staffUsername": {
+                        "type": "string",
+                        "example": "anna"
+                    },
+                    "note": {
+                        "type": "string",
+                        "example": "Przelew zwrotny 2026-11-06",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "PaymentRefundCompletion": {
+                "description": "The completion of the refund of a payment as saved.",
+                "allOf": [
+                    {
+                        "required": [
+                            "paymentId"
+                        ],
+                        "properties": {
+                            "paymentId": {
+                                "type": "string",
+                                "format": "uuid"
+                            }
+                        },
+                        "type": "object"
+                    },
+                    {
+                        "$ref": "#/components/schemas/PaymentRefundCompletionFields"
+                    }
+                ]
+            },
+            "OrderPayments": {
+                "description": "The payment attempts of an order, newest first.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/OrderPayment"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "OrderPayment": {
+                "description": "A payment attempt of an order. Amounts in grosze.",
+                "required": [
+                    "paymentId",
+                    "provider",
+                    "status",
+                    "amount",
+                    "currency",
+                    "createdAt",
+                    "executedAt",
+                    "refund"
+                ],
+                "properties": {
+                    "paymentId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "provider": {
+                        "$ref": "#/components/schemas/BackofficePaymentProvider"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "succeeded",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "amount": {
+                        "type": "integer",
+                        "example": 39998
+                    },
+                    "currency": {
+                        "type": "string",
+                        "enum": [
+                            "PLN"
+                        ]
+                    },
+                    "createdAt": {
+                        "description": "When the payment was started. RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "executedAt": {
+                        "description": "When the provider executed a succeeded payment; null for the others. RFC 3339, UTC.",
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "refund": {
+                        "description": "Null when the payment needs no refund.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/PaymentRefund"
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficePaymentProvider": {
+                "type": "string",
+                "enum": [
+                    "demo-transfer",
+                    "demo-card"
+                ]
+            },
+            "PaymentRefundConflictProblem": {
+                "description": "A 409 of the refunds of payments of the panel: the payment needs no refund, or its refund is done already. Nothing is changed.",
+                "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "tag:piotrp321.github.io,2026:shop/problems/payment-refund-not-pending"
+                        ]
+                    },
+                    "title": {
+                        "type": "string",
+                        "example": "Conflict"
+                    },
+                    "status": {
+                        "type": "integer",
+                        "enum": [
+                            409
+                        ]
+                    },
+                    "detail": {
+                        "description": "Polish text for the staff member.",
+                        "type": "string"
+                    }
+                },
+                "type": "object"
+            },
             "PricingConflictProblem": {
                 "description": "A 409 of the prices, promotions and discount codes of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the price of a variant in an active promotion cannot change (end the promotion first), variants are in another promotion of an overlapping period (listed in `conflictingVariantIds`), the status of the promotion does not allow the change (after its start only the name and the end, an ended one not at all, only a planned one is deleted), another discount code has the same text, the change of a started discount code is not allowed (only its end, `enabled` and an existing limit change), or (`about:blank`) the price, the promotion or the discount code changed since the `version` sent. Nothing is changed.",
                 "required": [
@@ -7068,6 +7661,48 @@
                 },
                 "type": "object"
             },
+            "PaymentRefundListQuery": {
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "default": "pending",
+                        "enum": [
+                            "pending",
+                            "completed"
+                        ]
+                    },
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CompletePaymentRefundRequest": {
+                "description": "The refund of a payment done outside the shop, with an optional note.",
+                "required": [
+                    "note"
+                ],
+                "properties": {
+                    "note": {
+                        "description": "One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
+                        "type": "string",
+                        "example": "Przelew zwrotny 2026-11-06",
+                        "nullable": true,
+                        "maxLength": 500
+                    }
+                },
+                "type": "object"
+            },
             "BackofficePricesQuery": {
                 "properties": {
                     "q": {
@@ -7376,7 +8011,8 @@
                     "overdueRefunds",
                     "outOfStockVariants",
                     "lowStockVariants",
-                    "productsWithoutImages"
+                    "productsWithoutImages",
+                    "paymentRefunds"
                 ],
                 "properties": {
                     "paidToShip": {
@@ -7435,6 +8071,15 @@
                     },
                     "productsWithoutImages": {
                         "description": "Products with no image (`/products?images=none`). Administrators and marketing.",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BoundedCountResponse"
+                            }
+                        ]
+                    },
+                    "paymentRefunds": {
+                        "description": "Refunds of payments to do: paid after the order was cancelled, after its deadline, or twice (`/payment-refunds`). Administrators and support.",
                         "nullable": true,
                         "allOf": [
                             {
@@ -9707,6 +10352,10 @@
         {
             "name": "Ordering",
             "description": "Ordering"
+        },
+        {
+            "name": "Payment",
+            "description": "Payment"
         },
         {
             "name": "Pricing",

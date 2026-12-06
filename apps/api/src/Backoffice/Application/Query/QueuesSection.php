@@ -20,6 +20,7 @@ final readonly class QueuesSection
         public ?BoundedCount $outOfStockVariants,
         public ?BoundedCount $lowStockVariants,
         public ?BoundedCount $productsWithoutImages,
+        public ?BoundedCount $paymentRefunds,
     ) {
     }
 }

@@ -1592,6 +1592,165 @@ nelmio_api_doc:
                                 detail:
                                     type: string
                                     description: Polish text for the staff member.
+                        # Response schemas of the payments of the panel (Payment\UI\Http\Backoffice\PaymentJson), checked
+                        # against real responses by the functional tests of the payment endpoints of the panel.
+                        PaymentRefundList:
+                            type: object
+                            description: A page of the refunds of payments.
+                            required: [items, nextCursor, total]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/PaymentRefundListItem'
+                                nextCursor:
+                                    type: string
+                                    nullable: true
+                                    description: Opaque cursor of the next page (send it as `after` with the same `state`), null on the last page.
+                                total:
+                                    nullable: true
+                                    description: How many refunds the list has, up to 10 000; on the first page (no `after`) only, null on the next ones.
+                                    allOf:
+                                        - $ref: '#/components/schemas/BoundedCountResponse'
+                        PaymentRefundListItem:
+                            type: object
+                            description: A payment to refund, or refunded. Amounts in grosze.
+                            required: [paymentId, orderId, orderNumber, provider, amount, currency, executedAt, refund]
+                            properties:
+                                paymentId:
+                                    type: string
+                                    format: uuid
+                                orderId:
+                                    type: string
+                                    format: uuid
+                                orderNumber:
+                                    type: string
+                                    nullable: true
+                                    description: Null only when the order is no longer known.
+                                    example: '100001'
+                                provider:
+                                    $ref: '#/components/schemas/BackofficePaymentProvider'
+                                amount:
+                                    type: integer
+                                    example: 39998
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                executedAt:
+                                    type: string
+                                    format: date-time
+                                    description: When the provider executed the payment. RFC 3339, UTC.
+                                refund:
+                                    $ref: '#/components/schemas/PaymentRefund'
+                        PaymentRefund:
+                            type: object
+                            description: The refund a payment needs, by hand outside the shop, and its completion.
+                            required: [reason, requiredAt, completion]
+                            properties:
+                                reason:
+                                    type: string
+                                    enum: [order_cancelled, paid_after_deadline, duplicate]
+                                    description: '`order_cancelled`: paid after the order was cancelled; `paid_after_deadline`: paid after the payment deadline; `duplicate`: a second payment of a paid order.'
+                                requiredAt:
+                                    type: string
+                                    format: date-time
+                                    description: Since when the refund is to do. RFC 3339, UTC.
+                                completion:
+                                    nullable: true
+                                    description: Null while the refund is to do.
+                                    allOf:
+                                        - $ref: '#/components/schemas/PaymentRefundCompletionFields'
+                        PaymentRefundCompletionFields:
+                            type: object
+                            description: Who marked the refund as done, when, and the note.
+                            required: [completedAt, staffUsername, note]
+                            properties:
+                                completedAt:
+                                    type: string
+                                    format: date-time
+                                    description: RFC 3339, UTC.
+                                staffUsername:
+                                    type: string
+                                    example: anna
+                                note:
+                                    type: string
+                                    nullable: true
+                                    example: Przelew zwrotny 2026-11-06
+                        PaymentRefundCompletion:
+                            description: The completion of the refund of a payment as saved.
+                            allOf:
+                                - type: object
+                                  required: [paymentId]
+                                  properties:
+                                      paymentId:
+                                          type: string
+                                          format: uuid
+                                - $ref: '#/components/schemas/PaymentRefundCompletionFields'
+                        OrderPayments:
+                            type: object
+                            description: The payment attempts of an order, newest first.
+                            required: [items]
+                            properties:
+                                items:
+                                    type: array
+                                    items:
+                                        $ref: '#/components/schemas/OrderPayment'
+                        OrderPayment:
+                            type: object
+                            description: A payment attempt of an order. Amounts in grosze.
+                            required: [paymentId, provider, status, amount, currency, createdAt, executedAt, refund]
+                            properties:
+                                paymentId:
+                                    type: string
+                                    format: uuid
+                                provider:
+                                    $ref: '#/components/schemas/BackofficePaymentProvider'
+                                status:
+                                    type: string
+                                    enum: [pending, succeeded, failed, cancelled]
+                                amount:
+                                    type: integer
+                                    example: 39998
+                                currency:
+                                    type: string
+                                    enum: [PLN]
+                                createdAt:
+                                    type: string
+                                    format: date-time
+                                    description: When the payment was started. RFC 3339, UTC.
+                                executedAt:
+                                    type: string
+                                    format: date-time
+                                    nullable: true
+                                    description: When the provider executed a succeeded payment; null for the others. RFC 3339, UTC.
+                                refund:
+                                    nullable: true
+                                    description: Null when the payment needs no refund.
+                                    allOf:
+                                        - $ref: '#/components/schemas/PaymentRefund'
+                        BackofficePaymentProvider:
+                            type: string
+                            enum: [demo-transfer, demo-card]
+                        PaymentRefundConflictProblem:
+                            type: object
+                            description: >-
+                                A 409 of the refunds of payments of the panel: the payment needs no refund, or its refund is done
+                                already. Nothing is changed.
+                            required: [type, title, status, detail]
+                            properties:
+                                type:
+                                    type: string
+                                    enum:
+                                        - 'tag:piotrp321.github.io,2026:shop/problems/payment-refund-not-pending'
+                                title:
+                                    type: string
+                                    example: Conflict
+                                status:
+                                    type: integer
+                                    enum: [409]
+                                detail:
+                                    type: string
+                                    description: Polish text for the staff member.
                         PricingConflictProblem:
                             type: object
                             description: >-

@@ -380,7 +380,7 @@ formularz płatności i przestaje odświeżać).
   `currency char(3)`, `status varchar(20)`, `provider_payment_id varchar(100) NULL`, `redirect_url varchar(500) NULL`,
   `idempotency_key varchar(100)` unikalny, `request_fingerprint char(64)`, `created_at`, `completed_at NULL`,
   `executed_at NULL`, `refund_required_reason varchar(30) NULL`, `refund_required_at NULL`, `refund_completed_at NULL`,
-  `refund_completed_by_staff_id uuid NULL`, `refund_completed_by_username varchar(255) NULL`, `refund_note
+  `refund_completed_by_staff_id varchar(255) NULL`, `refund_completed_by_username varchar(255) NULL`, `refund_note
   varchar(500) NULL`; unikalne `(provider, provider_payment_id)`; indeks `(order_id, created_at)`; częściowy unikalny
   indeks `(order_id) WHERE status = 'pending'`; częściowe indeksy kolejek zwrotów `(refund_required_at, id) WHERE
   refund_required_reason IS NOT NULL AND refund_completed_at IS NULL` i `(refund_completed_at, id) WHERE
@@ -410,9 +410,12 @@ pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
   `BoundedCount` tylko na pierwszej stronie. Wiersz: `paymentId`, `orderId`, `orderNumber`, `provider`, `amount`,
   `executedAt`, `reason`, `requiredAt`, `completion {completedAt, staffUsername, note} | null`. Numery zamówień jedną
   partią przez port `OrderNumbers` (adapter `QueryBusOrderNumbers` → `GetOrderNumbers(orderIds ≤ 100)` w Ordering).
+  Handlery odczytu (`ListPaymentRefundsHandler`, `ListOrderPaymentsHandler`) tylko czytają wiersze, więc są
+  w `Payment_Infrastructure` (test integracyjny `PaymentRefundReadersTest` z testem planów bez `Seq Scan` i `Sort`).
 - `CompletePaymentRefund(paymentId, note, staffId, staffUsername)` (`command.bus`): płatność pod blokadą wiersza
-  (`getForUpdate`), `completeRefund`; brak płatności 404, płatność bez oczekującego zwrotu (też drugie wykonanie)
-  409 `TypedProblem` `payment-refund-not-pending` („Ta płatność nie ma zwrotu do wykonania.”). Notatka opcjonalna,
+  (`PaymentRepository::lock`), `completeRefund`; brak płatności 404, płatność bez oczekującego zwrotu (też drugie wykonanie)
+  409 `TypedProblem` `payment-refund-not-pending` („Ta płatność nie ma zwrotu do wykonania.”). Zwraca zapisane
+  wykonanie (`paymentId`, `completedAt`, `staffUsername`, `note`). Notatka opcjonalna,
   jedna linia do 500 znaków (`RefundNote`, reguła `Text`), zły tekst 422. Bez wersji: wykonanie zmienia tylko pola
   zwrotu, a jego powtórzenie odrzuca stan.
 - `ListOrderPayments(orderId)`: płatności zamówienia (najwyżej 100, indeks `(order_id, created_at)`), od najnowszej:
@@ -425,8 +428,8 @@ pracownik poza sklepem; panel pokazuje kolejkę i zapisuje wykonanie.
 
 | Endpoint | Uprawnienie | Sukces | Błędy |
 |---|---|---|---|
-| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundPage` | 400 (kursor), 401, 403, 422 (`state`, `perPage`) |
-| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefund` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
+| `GET /api/v1/admin/payment-refunds?state=&after=&perPage=` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundList` | 400 (kursor, `state`, `perPage`), 401, 403 |
+| `POST /api/v1/admin/payment-refunds/{paymentId}/completion`, body `{note}` | `MANAGE_PAYMENT_REFUNDS` | 200 `PaymentRefundCompletion` | 400, 401, 403, 404, 409 (`payment-refund-not-pending`), 415, 422 |
 | `GET /api/v1/admin/orders/{orderId}/payments` | `VIEW_ORDER_PAYMENTS` | 200 `OrderPayments` (pusta lista także dla nieznanego zamówienia) | 401, 403, 404 (`orderId` spoza UUID: wymaganie trasy) |
 
 Deptrac: `Payment_UI` i `Payment_Infrastructure` zależą od `Backoffice_Application` (`AuthenticatedStaffMember`,

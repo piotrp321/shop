@@ -428,9 +428,9 @@ deptrac:
       # AuthenticatedStaffMember, the security contract of Backoffice. Ordering_Domain and Ordering_Application stay
       # free of Backoffice.
       - Backoffice_Application
-    # Only Payment depends on Ordering, one way (Payment_Infrastructure → Ordering_Application: the query
-    # GetOrderForPayment, the query GetOrderPayability and the command MarkOrderPaid); Ordering depends on Payment in
-    # no layer, and no other module depends on Payment. Payment_Domain and Payment_Application never see another
+    # Only Payment depends on Ordering, one way (Payment_Infrastructure → Ordering_Application: the queries
+    # GetOrderForPayment, GetOrderPayability and GetOrderNumbers and the command MarkOrderPaid); Ordering depends on
+    # Payment in no layer, and no other module depends on Payment. Payment_Domain and Payment_Application never see another
     # module: the ports speak Payment's own OrderId, Amount and order data.
     Payment_Domain:
       - Native
@@ -452,6 +452,10 @@ deptrac:
       - Ordering_Application
       # The demo adapters open and cancel the sessions of the simulator in the process (no HTTP call back into the API).
       - PaymentSimulator
+      # PaymentVoter decides on the staff roles of AuthenticatedStaffMember, and DbalPaymentRefundQueue implements the
+      # port PaymentRefundQueue of the dashboard, so Backoffice does not depend on Payment. Only the Application layer
+      # of Backoffice, never StaffUser of Backoffice_Infrastructure.
+      - Backoffice_Application
     Payment_UI:
       - Native
       # Problem responses of the OpenAPI description (ProblemResponse, Shared_UI), as in every module.
@@ -464,6 +468,9 @@ deptrac:
       # The controllers of a customer's payment take the customer from AuthenticatedCustomer, the security contract
       # of Customer, never CustomerUser of Customer_Infrastructure.
       - Customer_Application
+      # The controllers of the panel take the staff member of a refund completion from AuthenticatedStaffMember, the
+      # security contract of Backoffice.
+      - Backoffice_Application
     # Delivery (docs/features/delivery/spec.md, A1) depends on no other context: its layers see only Shared and the
     # vendors, and only Cart_Infrastructure and Ordering_Infrastructure depend on it, on its Application layer (the
     # query QuoteDelivery on query.bus). The one exception is DeliveryVoter, which decides on the staff roles of
