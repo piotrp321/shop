@@ -186,7 +186,7 @@ modelu, parametrów, ziarna i puli.
 
 Specyfikacja: `docs/features/search/spec.md`, „Weryfikacja wydajności (PERF-2 etap B)”; kryterium 3 PERF-2
 w `docs/features/performance-program/plan.md`. Zmiany cen (`PUT /api/v1/admin/variants/{variantId}/price`) i przyjęcia stanu
-(`POST /api/v1/admin/variants/{variantId}/stock/receipts`) przez API panelu, czyli pełną ścieżką: transakcja, historia,
+(`POST /api/v1/admin/variants/{variantId}/stock/receipts`, do magazynu głównego) przez API panelu, czyli pełną ścieżką: transakcja, historia,
 zdarzenie, reindeksacja. Jeden użytkownik wirtualny k6 wysyła żądania asynchronicznie, więc stan każdego wariantu (wersja
 ceny, możliwe ceny i dostępność) jest w jednym miejscu; model otwarty wysyła zapis co `1/WRITE_RATE` s bez względu na
 odpowiedzi.
