@@ -7,6 +7,7 @@ import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type ProductSort, sortParam
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
+import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
 
 export type ProductListItem = components["schemas"]["ProductListItemResponse"];
 export type ProductStatus = ProductListItem["status"];
@@ -103,7 +104,8 @@ export function useProductList(categories?: CategoryLookup) {
 
   const name = useNameSearch({ initial: url.address.value.q, apply: (term) => url.set({ q: term }) });
 
-  async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ProductListItem>> {
+  /** The search, the filters and the order of the list as the API takes them: the default order is not sent. */
+  function filterParams(query: typeof url.query.value): ProductQuery {
     const apiQuery: ProductQuery = {};
     if (query.q !== null) {
       apiQuery.q = query.q;
@@ -120,6 +122,11 @@ export function useProductList(categories?: CategoryLookup) {
     if (query.sort !== DEFAULT_PRODUCT_SORT) {
       apiQuery.sort = query.sort;
     }
+    return apiQuery;
+  }
+
+  async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<ProductListItem>> {
+    const apiQuery = filterParams(query);
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
     }
@@ -164,6 +171,12 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ perPage: size });
   }
 
+  /** The CSV file of the list with the search, the filters and the order it has now (docs/features/product-csv/spec.md, E1). */
+  function exportCsv(): Promise<CsvExportResult> {
+    const query = filterParams(url.query.value);
+    return requestCsv(() => getApiClient().GET("/api/v1/admin/products/export", { params: { query }, parseAs: "blob" }));
+  }
+
   /** Drops the search, the filters, the order and the page size: the address is `/products` again. */
   function clearFilters(): void {
     name.reset();
@@ -198,5 +211,6 @@ export function useProductList(categories?: CategoryLookup) {
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,
     retry: pager.retry,
+    exportCsv,
   };
 }

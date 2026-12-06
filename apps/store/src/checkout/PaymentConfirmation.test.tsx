@@ -17,6 +17,7 @@ const PROVIDERS: PaymentProvider[] = [
 const RESUME_URL = "http://localhost:8000/payment-simulator/demo-transfer/pay/7d3f0a8e-4a1b-4c55-9f1e-2b3c4d5e6f70";
 const NEW_URL = "http://localhost:8000/payment-simulator/demo-card/pay/0a0a0a0a-4a1b-4c55-9f1e-2b3c4d5e6f70";
 const ORDER = { number: "R-100001", email: "anna.nowak@example.com", totalGross: 39998, currency: "PLN" };
+const STATUS_HREF = "/zamowienie/0199a0b0-0000-7000-8000-0000000000aa#token-of-the-guest";
 
 const view = (overrides: Partial<PaymentStatusView> = {}): PaymentStatusView => ({
   orderNumber: "R-100001",
@@ -57,7 +58,7 @@ afterEach(() => {
 });
 
 function renderPage(initial: Initial, providers: PaymentProvider[] | null = PROVIDERS) {
-  return render(<PaymentConfirmation order={ORDER} initial={initial} providers={providers} />);
+  return render(<PaymentConfirmation order={ORDER} initial={initial} providers={providers} statusHref={STATUS_HREF} />);
 }
 
 const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
@@ -81,6 +82,9 @@ describe("the order and its payment", () => {
     expect(screen.getByTestId("order-number").textContent).toBe("R-100001");
     expect(screen.getByTestId("order-total").textContent).toBe(formatPrice(39998, "PLN"));
     expect(screen.getByText("Płatność przyjęta. Potwierdzenie wysłaliśmy na adres anna.nowak@example.com.")).toBeTruthy();
+    // The way back to the order later: the status page (the token of a guest in its fragment), also sent by e-mail.
+    expect(screen.getByRole("link", { name: "Status zamówienia" }).getAttribute("href")).toBe(STATUS_HREF);
+    expect(screen.getByText("Zachowaj ten link: status zamówienia, numer przesyłki i historię sprawdzisz pod nim w każdej chwili. Wysłaliśmy go też e-mailem.")).toBeTruthy();
     expect(screen.queryByRole("radiogroup")).toBeNull();
     expect(screen.queryByRole("link", { name: "Wróć do płatności" })).toBeNull();
     expect(screen.getByRole("link", { name: "Wróć do sklepu" }).getAttribute("href")).toBe("/");
@@ -94,7 +98,7 @@ describe("the order and its payment", () => {
     expect(screen.getByTestId("order-total").textContent).toBe(formatPrice(39998, "PLN"));
 
     cleanup();
-    render(<PaymentConfirmation order={{ ...ORDER, number: "R-1", totalGross: 1 }} initial={ok(paid())} providers={PROVIDERS} />);
+    render(<PaymentConfirmation order={{ ...ORDER, number: "R-1", totalGross: 1 }} initial={ok(paid())} providers={PROVIDERS} statusHref={STATUS_HREF} />);
     expect(screen.getByTestId("order-number").textContent).toBe("R-100001");
     expect(screen.getByTestId("order-total").textContent).toBe(formatPrice(39998, "PLN"));
   });

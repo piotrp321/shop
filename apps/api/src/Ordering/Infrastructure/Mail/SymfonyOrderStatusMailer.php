@@ -7,6 +7,7 @@ namespace App\Ordering\Infrastructure\Mail;
 use App\Ordering\Application\OrderCancelledByStaffText;
 use App\Ordering\Application\OrderCancelledText;
 use App\Ordering\Application\OrderShippedText;
+use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\PaymentReceivedText;
 use App\Ordering\Application\Port\OrderStatusMailer;
 use App\Ordering\Application\ReturnReceivedText;
@@ -29,6 +30,7 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
         private OrderCancelledByStaffText $orderCancelledByStaff,
         private OrderShippedText $orderShipped,
         private ReturnReceivedText $returnReceived,
+        private OrderStatusLink $link,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
     ) {
@@ -66,7 +68,7 @@ final readonly class SymfonyOrderStatusMailer implements OrderStatusMailer
                 ->from(Address::create($this->from))
                 ->to($order->email)
                 ->subject($subject)
-                ->text($body),
+                ->text($body.$this->link->paragraph($order)),
         );
     }
 }

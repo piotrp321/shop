@@ -140,42 +140,48 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
         <FormSection title="Kontakt">
           <dl
             data-testid="contact"
-            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+            class="flex flex-col gap-3 text-sm"
           >
-            <dt class="text-muted-foreground">
-              Imię i nazwisko
-            </dt>
-            <dd class="min-w-0 break-words">
-              {{ nameOrRemoved(customer.contact.fullName) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              E-mail
-            </dt>
-            <dd class="min-w-0">
-              <a
-                v-if="customer.contact.email"
-                data-testid="contact-email"
-                :href="`mailto:${customer.contact.email}`"
-                class="rounded-sm break-all text-interface underline underline-offset-4"
-              >{{ customer.contact.email }}</a>
-              <template v-else>
-                {{ valueOrDash(customer.contact.email) }}
-              </template>
-            </dd>
-            <dt class="text-muted-foreground">
-              Telefon
-            </dt>
-            <dd class="min-w-0 break-words">
-              <a
-                v-if="customer.contact.phone"
-                data-testid="contact-phone"
-                :href="`tel:${customer.contact.phone}`"
-                class="rounded-sm text-interface underline underline-offset-4"
-              >{{ customer.contact.phone }}</a>
-              <template v-else>
-                {{ valueOrDash(customer.contact.phone) }}
-              </template>
-            </dd>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Imię i nazwisko
+              </dt>
+              <dd class="min-w-0 break-words">
+                {{ nameOrRemoved(customer.contact.fullName) }}
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                E-mail
+              </dt>
+              <dd class="min-w-0">
+                <a
+                  v-if="customer.contact.email"
+                  data-testid="contact-email"
+                  :href="`mailto:${customer.contact.email}`"
+                  class="rounded-sm break-words text-interface underline underline-offset-4"
+                >{{ customer.contact.email }}</a>
+                <template v-else>
+                  {{ valueOrDash(customer.contact.email) }}
+                </template>
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Telefon
+              </dt>
+              <dd class="min-w-0 break-words">
+                <a
+                  v-if="customer.contact.phone"
+                  data-testid="contact-phone"
+                  :href="`tel:${customer.contact.phone}`"
+                  class="rounded-sm text-interface underline underline-offset-4"
+                >{{ customer.contact.phone }}</a>
+                <template v-else>
+                  {{ valueOrDash(customer.contact.phone) }}
+                </template>
+              </dd>
+            </div>
           </dl>
         </FormSection>
 
@@ -265,11 +271,11 @@ const columns = computed<ListColumn<CustomerOrderItem>[]>(() => [
       >
         <section
           :aria-labelledby="ordersHeading"
-          class="flex flex-col rounded-lg border border-separator bg-card text-card-foreground shadow-sm"
+          class="flex flex-col rounded-lg bg-card text-card-foreground"
         >
           <h2
             :id="ordersHeading"
-            class="px-5 pt-5 pb-4 text-base font-bold text-heading"
+            class="px-5 pt-5 pb-4 text-base font-semibold text-heading"
           >
             Zamówienia
           </h2>

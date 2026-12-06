@@ -122,6 +122,11 @@ final class InvalidOrderInput extends \DomainException implements InvalidInput
         return new self(\sprintf('Notatka może mieć najwyżej %d znaków.', StaffNote::MAX_LENGTH));
     }
 
+    public static function orderNoteTooLong(): self
+    {
+        return new self(\sprintf('Notatka może mieć najwyżej %d znaków.', OrderNote::MAX_LENGTH));
+    }
+
     public static function noteCharacters(): self
     {
         return new self('Notatka zawiera niedozwolone znaki.');

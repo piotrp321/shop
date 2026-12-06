@@ -16,7 +16,7 @@ mogą dzielić rodzaj komponentów i tokenów. Specyfikacja: `docs/features/admi
 - Wygląd definiuje jeden plik `apps/admin/src/styles/tokens.css` (`@theme` z `--color-*: initial`, więc klas domyślnej
   palety Tailwinda nie ma). Kolor „na sztywno”, statyczny `style` i bloki `<style>` blokuje ESLint w każdym pliku `src/`, bez wyjątków. Kontrast każdej pary tokenów sprawdza
   `tests/tokens.test.ts`.
-- Krój **Nunito** jest w repo jako pliki WOFF2 (licencja SIL OFL 1.1, wpis w `apps/admin/THIRD_PARTY_NOTICES.md`), nie jako
+- Krój **Hanken Grotesk** jest w repo jako pliki WOFF2 (licencja SIL OFL 1.1, wpis w `apps/admin/THIRD_PARTY_NOTICES.md`), nie jako
   pakiet npm i nie z hosta zewnętrznego.
 - PrimeVue, `@primeuix/themes` i `primeicons` są usunięte z panelu (`package.json`, kod i testy); `no-restricted-imports`
   blokuje ich import w każdym pliku `src/`, więc nie wrócą przypadkiem.

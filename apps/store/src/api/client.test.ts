@@ -9,6 +9,7 @@ import {
   loadCart,
   loadCustomerOrder,
   loadCustomerOrders,
+  loadGuestOrder,
   loadCartSummary,
   loadSiteSwitches,
   placeOrder,
@@ -700,6 +701,18 @@ describe("the order history calls", () => {
     expect(fetch).toHaveBeenCalledWith(`/api/account/orders/${ORDER}`, { method: "GET", credentials: "same-origin", cache: "no-store" });
     await loadCustomerOrder("../me");
     expect(fetch).toHaveBeenLastCalledWith("/api/account/orders/..%2Fme", expect.anything());
+  });
+
+  it("loads an order of a guest from /api/orders/<id> with its access token in a header, never in the address", async () => {
+    const fetch = stubFetch(async () => Response.json({ orderId: ORDER }));
+
+    expect(await loadGuestOrder(ORDER, "token-1")).toEqual({ status: "ok", data: { orderId: ORDER } });
+    expect(fetch).toHaveBeenCalledWith(`/api/orders/${ORDER}`, {
+      method: "GET",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Order-Access-Token": "token-1" },
+    });
   });
 
   it.each([

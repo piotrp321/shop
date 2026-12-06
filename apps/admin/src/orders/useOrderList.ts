@@ -1,6 +1,7 @@
 import { computed, ref, watch } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components, operations } from "@/api/schema";
+import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type SortOption, sortParam } from "@/composables/listSort";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
@@ -157,7 +158,8 @@ export function useOrderList() {
     }),
   );
 
-  async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<OrderListItem>> {
+  /** The search, the filters and the order of the list as the API takes them, the same for a page and for the export. */
+  function filterQuery(query: typeof url.query.value): OrderQuery {
     const apiQuery: OrderQuery = {};
     if (query.status !== null) {
       apiQuery.status = query.status;
@@ -179,6 +181,11 @@ export function useOrderList() {
     if (effective !== null && effective !== DEFAULT_ORDER_SORT) {
       apiQuery.sort = effective;
     }
+    return apiQuery;
+  }
+
+  async function fetchPage({ query, after, signal }: PageRequest<typeof url.query.value>): Promise<PageResult<OrderListItem>> {
+    const apiQuery = filterQuery(query);
     if (query.perPage !== DEFAULT_PER_PAGE) {
       apiQuery.perPage = query.perPage;
     }
@@ -318,7 +325,14 @@ export function useOrderList() {
     url.clear();
   }
 
+  /** The CSV file of the list with the search, the filters and the order it has now (docs/features/admin-tools/spec.md, X1, X5). */
+  function exportCsv(): Promise<CsvExportResult> {
+    const query = filterQuery(url.query.value);
+    return requestCsv(() => getApiClient().GET("/api/v1/admin/orders/export", { params: { query }, parseAs: "blob" }));
+  }
+
   return {
+    exportCsv,
     search,
     searchHint,
     placedFromField,

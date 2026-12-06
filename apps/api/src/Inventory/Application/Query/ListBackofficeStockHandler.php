@@ -174,7 +174,7 @@ final readonly class ListBackofficeStockHandler
                     $item = $stored[$variant->id->toString()] ?? null;
                     $listed = null === $item ? null : ListedStock::of($item);
 
-                    return new StockListVariant($variant->id->toString(), $variant->label, $listed, null !== $level && $listed?->level === $level->value);
+                    return new StockListVariant($variant->id->toString(), $variant->label, $listed, null !== $level && $listed?->level === $level->value, $variant->sku);
                 },
                 $described->variants,
             ),

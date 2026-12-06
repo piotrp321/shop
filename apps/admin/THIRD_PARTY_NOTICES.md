@@ -1,22 +1,22 @@
 # Third-party notices (apps/admin)
 
-## Nunito (font)
+## Hanken Grotesk (font)
 
-The panel serves the Nunito variable font (weights 400-800, version 3.602 of the font) from files in the repository
-(`src/assets/fonts/`, declared in `src/styles/tokens.css`); nothing is fetched from a font host. The files come from
-the Google Fonts CSS API, requested at
-`https://fonts.googleapis.com/css2?family=Nunito:wght@400..800` (download from `fonts.gstatic.com`, release `v32`),
-and are renamed:
+The panel serves the Hanken Grotesk variable font (weights 400-700, version 3.013 of the font) from files in the
+repository (`src/assets/fonts/`, declared in `src/styles/tokens.css`); nothing is fetched from a font host. The files
+come from the Google Fonts CSS API, requested at
+`https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400..700` (download from `fonts.gstatic.com`, release
+`v12`), and are renamed:
 
 | File | Subset | Source address | SHA-256 | Use |
 |---|---|---|---|---|
-| `src/assets/fonts/nunito-latin-wght.woff2` | `latin` | `https://fonts.gstatic.com/s/nunito/v32/XRXV3I6Li01BKofINeaB.woff2` | `ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793` | Basic Latin and punctuation (including „ó” and digits) |
-| `src/assets/fonts/nunito-latin-ext-wght.woff2` | `latin-ext` | `https://fonts.gstatic.com/s/nunito/v32/XRXV3I6Li01BKofIO-aBXso.woff2` | `2c8d792869818ecb253a46bc3c63c7013df7aac2f69291c3c85e5cdc94160960` | Polish letters „ąćęłńśźż” and other Latin Extended |
+| `src/assets/fonts/hanken-grotesk-latin-wght.woff2` | `latin` | `https://fonts.gstatic.com/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpd59CxCis4.woff2` | `1f21c6eaa0000f3329cfcfac966b43d5bebf5aa610303e33294ac31bc6f4bb59` | Basic Latin and punctuation (including „ó” and digits) |
+| `src/assets/fonts/hanken-grotesk-latin-ext-wght.woff2` | `latin-ext` | `https://fonts.gstatic.com/s/hankengrotesk/v12/ieVn2YZDLWuGJpnzaiwFXS9tYtpT59CxCis4UvI.woff2` | `a1376a563717f1efa2f5286ab23da2b61ae8dec827a77b97adfa01cad4ec4ee2` | Polish letters „ąćęłńśźż” and other Latin Extended |
 
 Licence: SIL Open Font License 1.1, full text below.
 
 ```text
-Copyright 2014 The Nunito Project Authors (https://github.com/googlefonts/nunito)
+Copyright 2021 The Hanken Grotesk Project Authors (https://github.com/marcologous/hanken-grotesk)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

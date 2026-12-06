@@ -76,7 +76,9 @@
 #   LOAD_PROFILES_FILE    the profiles of the generator (default apps/api/fixtures/demo-data/profiles.yaml)
 #   LOAD_DATA_ANCHOR      the reference moment of the generated data (--anchor of bin/generate-demo, e.g. 2026-11-01), so
 #                         that two measurements have the same data; by default the start of the current UTC day
-#   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60, DISCOVER_PAGE_PRODUCTS=5000   the choice of the products of k6 (load/README.md)
+#   DISCOVER_CHUNKS, DISCOVER_CHUNK_COUNT=3, DISCOVER_PRODUCTS=60   the choice of the products of the cart and the checkout of k6 (load/README.md)
+#   LOAD_SEED=1, TRAFFIC=realistic, ZIPF_S, BOT_SHARE, POOL_PRODUCTS, POOL_CHUNKS, POOL_PHRASES   the draws, the model of the traffic and
+#                         the pool of the pages, read once by load/pool.js into LOAD_OUT/pool.json before the warm-up (load/README.md)
 #   LOAD_BUILD=0          use the images shop-load-<cluster>/<app>:r1 that are already there
 #   LOAD_TIMEOUT=1200     seconds to wait for the cluster to settle
 #   LOAD_MIN_CPUS=10, LOAD_MIN_MEM_GIB=20   what the Docker VM must have (the requests of the pods of prod are about 5.3 vCPU and 11.1 GiB; the limits and the budget: docs/adr/runtime-resources.md);
@@ -298,7 +300,7 @@ repo_real="$(cd "$TOOLS_REPO" && pwd -P)"
 case "$out/" in
   "$repo_real"/*) fail "LOAD_OUT '$LOAD_OUT' is inside the repository; it must be a directory outside the repository (the results are not committed)" ;;
 esac
-for name in RAMP_START_RATE RAMP_RATE_STEP WARMUP_RATE CHECKOUT_THINK_SECONDS; do
+for name in RAMP_START_RATE RAMP_RATE_STEP WARMUP_RATE CHECKOUT_THINK_SECONDS ZIPF_S BOT_SHARE; do
   value="$(printenv "$name" || true)"
   case "$value" in
     *[!0-9.]*) fail "$name must be a number, got '$value'" ;;
@@ -306,13 +308,16 @@ for name in RAMP_START_RATE RAMP_RATE_STEP WARMUP_RATE CHECKOUT_THINK_SECONDS; d
 done
 for name in RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS WARMUP_SECONDS WARMUP_CHECKOUTS \
   LOAD_CHECKOUT_VUS LOAD_STEADY_RATE LOAD_TIMEOUT LOAD_POLL LOAD_COOLDOWN LOAD_MIN_CPUS LOAD_MIN_MEM_GIB \
-  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS LOAD_DATA_TIMEOUT LOAD_DATA_POLL LOAD_SPACE_POLL; do
+  DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS LOAD_SEED POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES LOAD_DATA_TIMEOUT LOAD_DATA_POLL LOAD_SPACE_POLL; do
   value="$(printenv "$name" || true)"
   case "$value" in
     *[!0-9]*) fail "$name must be a whole number, got '$value'" ;;
   esac
 done
 [ "$LOAD_SPACE_POLL" -ge 1 ] || fail "LOAD_SPACE_POLL must be at least 1 second, got '$LOAD_SPACE_POLL'"
+case "${TRAFFIC:-realistic}" in realistic | uniform) ;; *) fail "TRAFFIC must be realistic or uniform, got '$TRAFFIC'" ;; esac
+[ -z "${ZIPF_S:-}" ] || awk -v v="$ZIPF_S" 'BEGIN { exit !(v + 0 > 0) }' || fail "ZIPF_S must be above 0, got '$ZIPF_S'"
+[ -z "${BOT_SHARE:-}" ] || awk -v v="$BOT_SHARE" 'BEGIN { exit !(v + 0 <= 1) }' || fail "BOT_SHARE must be between 0 and 1, got '$BOT_SHARE'"
 # The keys of the chunks are base64url text (they go into the SQL of the stocks and to k6 as they are).
 case "${DISCOVER_CHUNKS:-}" in
   *[!A-Za-z0-9_,-]*) fail "DISCOVER_CHUNKS must be keys of the chunk files of the sitemap, /sitemaps/products/<key>.xml (base64url) separated with commas, got '$DISCOVER_CHUNKS'" ;;
@@ -565,7 +570,8 @@ wait_for_traefik() {
 script_settings() {
   settings=""
   for name in RAMP_START_RATE RAMP_RATE_STEP RAMP_STEPS RAMP_STEP_SECONDS RAMP_VUS RAMP_MAX_VUS STEADY_SECONDS STEADY_VUS STEADY_MAX_VUS \
-    WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS DISCOVER_PAGE_PRODUCTS; do
+    WARMUP_RATE WARMUP_SECONDS WARMUP_CHECKOUTS CHECKOUT_THINK_SECONDS DISCOVER_CHUNKS DISCOVER_CHUNK_COUNT DISCOVER_PRODUCTS \
+    LOAD_SEED TRAFFIC ZIPF_S BOT_SHARE POOL_PRODUCTS POOL_CHUNKS POOL_PHRASES; do
     value="$(printenv "$name" || true)"
     [ -z "$value" ] || settings="$settings -e $name=$value"
   done
@@ -689,7 +695,7 @@ run_generator() {
 }
 
 # The keys of the chunks of the sitemap whose stocks are raised and that k6 reads: those of DISCOVER_CHUNKS, or
-# DISCOVER_CHUNK_COUNT (3) chosen at random from the index of the sitemap of the store (/sitemap.xml, which Varnish serves from Garage;
+# DISCOVER_CHUNK_COUNT (3) chosen at random (LOAD_SEED) from the index of the sitemap of the store (/sitemap.xml, which Varnish serves from Garage;
 # curl --compressed unpacks the gzip). The files are those the generator writes at its end, so they name the chunks of the data it generated.
 choose_chunks() {
   chunks="$(printf '%s' "${DISCOVER_CHUNKS:-}" | tr ',' '\n' | awk 'NF && !seen[$0]++ { printf "%s%s", (n++ ? "," : ""), $0 }')"
@@ -700,7 +706,8 @@ choose_chunks() {
   [ -n "$chunk_keys" ] || fail "the index of the sitemap names no chunks of the products (GET /sitemap.xml answered '$(printf '%s' "$chunks_answer" | head -c 300)')"
   chunk_count="${DISCOVER_CHUNK_COUNT:-3}"
   [ "$chunk_count" -ge 1 ] || chunk_count=1
-  chunks="$(printf '%s\n' "$chunk_keys" | awk 'BEGIN { srand() } { print rand() "\t" $0 }' | sort -n | cut -f2- | head -n "$chunk_count" \
+  # Seeded with LOAD_SEED, as the draws of k6: the same seed and the same data raise the same stocks.
+  chunks="$(printf '%s\n' "$chunk_keys" | awk -v seed="${LOAD_SEED:-1}" 'BEGIN { srand(seed) } { print rand() "\t" $0 }' | sort -n | cut -f2- | head -n "$chunk_count" \
     | awk '{ printf "%s%s", (NR > 1 ? "," : ""), $0 }')"
 }
 
@@ -829,7 +836,8 @@ checkout_vus="${LOAD_CHECKOUT_VUS:-$(( api_threads / 4 ))}"
     echo "LOAD_DATA: $LOAD_DATA (bin/generate-demo --profile=$LOAD_DATA, anchor ${LOAD_DATA_ANCHOR:-the start of the UTC day}; the Job took $data_seconds s, its steps in demo-data-steps.txt)"
   fi
   echo "products: $products; stock items raised by 100000: $raised ($stock_scope)"
-  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}; pool of the pages: ${DISCOVER_PAGE_PRODUCTS:-5000}"
+  echo "chunks of the sitemap read by k6 (DISCOVER_CHUNKS): ${DISCOVER_CHUNKS:-chosen at random by k6 (DISCOVER_CHUNK_COUNT ${DISCOVER_CHUNK_COUNT:-3})}; products: ${DISCOVER_PRODUCTS:-60}"
+  echo "traffic: ${TRAFFIC:-realistic} (ZIPF_S ${ZIPF_S:-0.9}, BOT_SHARE ${BOT_SHARE:-0.3}), LOAD_SEED ${LOAD_SEED:-1}; pool of the pages: pool.json (POOL_PRODUCTS ${POOL_PRODUCTS:-1000000})"
   echo "sizes of the data: sizes.txt"
   echo "api threads (FrankenPHP): $api_threads; checkout virtual users: $checkout_vus"
   echo "k6 image: $K6_IMAGE"
@@ -841,14 +849,24 @@ checkout_vus="${LOAD_CHECKOUT_VUS:-$(( api_threads / 4 ))}"
   kc get pods -o jsonpath='{range .items[*]}{range .spec.containers[*]}  {.name} {.resources}{"\n"}{end}{end}' | sort -u
 } > "$out/environment.txt"
 
+# The pool of the pages (load/pool.js), read once: the warm-up, the ramp and the steady run load it (POOL_FILE), so the warm-up warms
+# the products the measurement asks for, with the same popularity (LOAD_SEED).
+log "pool of the pages"
+run_k6 pool.js pool
+[ "$k6_status" -ne 125 ] || fail "the pool of the pages could not be read: $docker_not_started"
+[ "$k6_status" -eq 0 ] || fail "the pool of the pages could not be read (k6 exit $k6_status; above)"
+pool_file="-e POOL_FILE=/out/pool.json"
+
 log "warm-up"
-run_k6 warmup.js warmup
+# shellcheck disable=SC2086 # pool_file is an option and its value
+run_k6 warmup.js warmup $pool_file
 [ "$k6_status" -ne 125 ] || fail "the warm-up failed: $docker_not_started"
 [ "$k6_status" -eq 0 ] || fail "the warm-up failed (k6 exit $k6_status; above): the shop does not answer as the scripts expect"
 
 log "ramp to saturation (reads and carts)"
 rm -f "$out/steady-rate"
-run_k6 saturate.js ramp
+# shellcheck disable=SC2086
+run_k6 saturate.js ramp $pool_file
 # 99 is the end on saturation (a threshold of a step with abortOnFail); anything else is a run that did not happen.
 case "$k6_status" in
   0 | 99) ;;
@@ -862,7 +880,8 @@ echo "load: cooling down for ${LOAD_COOLDOWN} s; steady run: $steady_rate iterat
 nap "$LOAD_COOLDOWN"
 
 log "steady run (70% of the saturation, with the checkout)"
-run_k6 steady.js steady -e "STEADY_RATE=$steady_rate" -e "CHECKOUT_VUS=$checkout_vus"
+# shellcheck disable=SC2086
+run_k6 steady.js steady -e "STEADY_RATE=$steady_rate" -e "CHECKOUT_VUS=$checkout_vus" $pool_file
 # 99 is the threshold on the dropped iterations (load/steady.js): the run happened, but not at the rate, so it is no
 # measurement; any other exit code but 0 is a run that did not happen.
 [ "$k6_status" -ne 125 ] || { echo "load: the steady run failed: $docker_not_started" >&2; exit 1; }

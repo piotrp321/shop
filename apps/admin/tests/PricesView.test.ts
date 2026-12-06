@@ -22,6 +22,10 @@ const mocks = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn() }));
 
 vi.mock("@/api/client", () => ({ getApiClient: () => ({ GET: mocks.get, PUT: mocks.put }) }));
 
+const csv = vi.hoisted(() => ({ saveFile: vi.fn() }));
+
+vi.mock("@/csv/csvExport", async (original) => ({ ...(await original<typeof import("@/csv/csvExport")>()), saveFile: csv.saveFile }));
+
 const PRICES = "/api/v1/admin/prices";
 const CATEGORIES = "/api/v1/admin/categories";
 const TAX_CLASSES = "/api/v1/admin/tax-classes";
@@ -140,6 +144,7 @@ describe("PricesView", () => {
   let wrapper: Mounted | undefined;
 
   beforeEach(() => {
+    csv.saveFile.mockReset();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     mocks.get.mockReset();
     mocks.put.mockReset();
@@ -150,6 +155,19 @@ describe("PricesView", () => {
     wrapper = undefined;
     document.body.innerHTML = "";
     vi.useRealTimers();
+  });
+
+  describe("„Eksportuj CSV”", () => {
+    it("downloads the export of the API with the search, the filters and the order of the list, without paging", async () => {
+      serve({ pages: { "": { items: [item("Przewodnik Tatry")], next: null } } });
+      wrapper = await mountView(["admin"], "/prices?q=tatry&category=c-sport&sort=-name&perPage=25");
+
+      await wrapper.get("[data-testid=csv-export]").trigger("click");
+      await settle();
+
+      expect(mocks.get).toHaveBeenCalledWith("/api/v1/admin/prices/export", { params: { query: { q: "tatry", category: "c-sport", sort: "-name" } }, parseAs: "blob" });
+      expect(csv.saveFile).toHaveBeenCalledWith(expect.anything(), "ceny.csv");
+    });
   });
 
   it("loads the first page and shows a row with the price formatted from grosze by the API's numbers", async () => {

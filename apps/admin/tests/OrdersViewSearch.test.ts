@@ -1,4 +1,5 @@
 import { flushPromises, mount } from "@vue/test-utils";
+import { createPinia } from "pinia";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMemoryHistory, createRouter } from "vue-router";
 import OrdersView from "@/views/OrdersView.vue";
@@ -22,7 +23,7 @@ async function mountView(path = "/orders") {
     ],
   });
   await router.push(path);
-  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [router] } });
+  const wrapper = mount(OrdersView, { attachTo: document.body, global: { plugins: [createPinia(), router] } });
   await flushPromises();
   return Object.assign(wrapper, { router });
 }

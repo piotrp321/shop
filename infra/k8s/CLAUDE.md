@@ -86,8 +86,9 @@ serwera” i „Smoke test i check”).
   dodaje tylko brakujące klienty, role i grupy i niczego nie nadpisuje. Potem przy każdym uruchomieniu ustawia wartości
   z konfiguracji: sekret klienta `store`, `redirectUris`, `webOrigins` i adresy po wylogowaniu klientów z domeny,
   rejestrację w realmie `shop`, `verifyEmail` w `shop`, przepływ logowania `backoffice` (`keycloak.backofficeOtp`:
-  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów oraz teksty
-  realmu z `localizationTexts` (dodane albo zastąpione, inne zostają). Nigdy nie usuwa użytkowników, haseł ani
+  `required` albo, tylko na czas testów, `conditional` lub `off`), politykę haseł i SMTP obu realmów, teksty realmu
+  z `localizationTexts` (dodane albo zastąpione, inne zostają) oraz w `shop` usuwanie konta w konsoli konta (akcja
+  `delete_account` włączona, rola `account/delete-account` w roli domyślnej). Nigdy nie usuwa użytkowników, haseł ani
   zasobów. Inna zmiana istniejącego klienta, roli albo ustawienia realmu w pliku do klastra nie trafi: wymaga ręcznej
   zmiany przez `kcadm` albo nowego kroku w Jobie.
 

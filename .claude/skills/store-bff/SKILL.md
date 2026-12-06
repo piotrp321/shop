@@ -67,3 +67,6 @@ pola kontraktu, `buyer` nigdy do API, przyczyna 409 tylko z `type`) są w `apps/
   potem `GET /api/v1/me/orders` albo `/api/v1/me/orders/{orderId}`. Strony `/konto/zamowienia` (`OrdersPage`)
   i `/konto/zamowienia/[orderId]` (`OrderDetailPage`) ładują dane w przeglądarce przez `loadCustomerOrders`
   i `loadCustomerOrder` z `src/api/client.ts`.
+- Zamówienie gościa: `GET /api/orders/[orderId]` (`runGuestOrderRead`, bez sesji) przekazuje nagłówek
+  `Order-Access-Token` do `GET /api/v1/orders/{orderId}`. Strona `/zamowienie/[orderId]` (`GuestOrderPage`) czyta
+  token z fragmentu adresu i woła BFF przez `loadGuestOrder`; treść pokazuje wspólny `OrderContent`.

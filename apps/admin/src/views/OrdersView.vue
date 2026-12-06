@@ -3,6 +3,7 @@ import { nameOrRemoved, valueOrDash } from "@/lib/personalData";
 import { useMediaQuery } from "@vueuse/core";
 import { computed, nextTick, ref, useId } from "vue";
 import { RouterLink } from "vue-router";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -14,12 +15,17 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { canExportOrders } from "@/auth/permissions";
 import { ariaSortOf } from "@/composables/listSort";
+import { useAuthStore } from "@/stores/auth";
 import { type OrderStatus, STATUS_OPTIONS, statusLabel } from "@/orders/format";
 import { EMPTY_MESSAGE, MAX_SEARCH_LENGTH, type OrderListItem, useOrderList } from "@/orders/useOrderList";
 import { formatDateTime, formatMoney } from "@/prices/format";
 
 const list = useOrderList();
+const auth = useAuthStore();
+// The export is for the roles that may have it (the API checks it again); the warehouse sees the list without it.
+const canExport = computed(() => canExportOrders(auth.staff));
 const { search, query, sort, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
 // One layout at a time: a table from 640 px, cards below it (the rows and their test ids are never in the DOM twice).
@@ -212,6 +218,15 @@ async function clearFilters() {
               Tylko po terminie
             </Label>
           </div>
+        </template>
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport && !forbidden"
+            :download="list.exportCsv"
+            file-name="zamowienia.csv"
+            items="zamówień"
+            :total="total"
+          />
         </template>
       </ListToolbar>
 

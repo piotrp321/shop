@@ -20,7 +20,7 @@ final readonly class DbalOrderingReset implements OrderingReset
 
     public function reset(): void
     {
-        $this->connection->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, ordering_sales_hour, ordering_customer');
+        $this->connection->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, ordering_sales_hour, ordering_customer');
         $this->connection->executeStatement("DELETE FROM messenger_messages WHERE queue_name = 'scheduled'");
         // The record of a full verification (demo-data:verify) is about data that is gone now.
         $this->connection->executeStatement('DELETE FROM demo_data_verification');

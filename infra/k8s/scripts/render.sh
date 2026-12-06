@@ -45,7 +45,7 @@ render() {
   render prod-noalerts prod --set image.tag=$rev1 $digests --set alerts.enabled=false
   render prod-verify-schedule prod --set image.tag=$rev1 $digests --set backup.enabled=true --set backup.verifySchedule='30 6 * * 1'
   # The switches of D10, one at a time against the profile (tests/test_switches.py).
-  render prod-accounts prod --set image.tag=$rev1 $digests --set customerAccounts=true
+  render prod-noaccounts prod --set image.tag=$rev1 $digests --set customerAccounts=false
   render prod-nodemo prod --set image.tag=$rev1 $digests --set demoNotice=false
   render prod-order-brevo prod --set image.tag=$rev1 $digests --set orderMail=brevo
   # The way back to the first step of the generator on the server (tests/test_demo_data.py): the profile medium, its time limit.

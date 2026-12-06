@@ -14,6 +14,7 @@
 import { sleep } from 'k6';
 import { number } from './lib/config.js';
 import { discover } from './lib/data.js';
+import { checkPool } from './lib/mix.js';
 import { browse, checkout, PAGE_FLOWS } from './lib/flows.js';
 import { baseOptions, expectBusinessStatuses, newContext } from './lib/http.js';
 import { iterationsDone } from './lib/metrics.js';
@@ -24,7 +25,7 @@ const checkoutVus = number('CHECKOUT_VUS');
 const seconds = number('STEADY_SECONDS', 300);
 const think = number('CHECKOUT_THINK_SECONDS', 0);
 
-const FLOWS = ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout', ...PAGE_FLOWS];
+const FLOWS = ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', 'checkout_cart', 'checkout', ...PAGE_FLOWS];
 const thresholds = {};
 reportOn(thresholds, ['scenario:read_steady', 'scenario:checkout', 'kind:read', 'kind:cart', 'kind:checkout', 'kind:page', ...FLOWS.map((flow) => `flow:${flow}`)]);
 thresholds['dropped_iterations{scenario:read_steady}'] = ['count==0'];
@@ -56,7 +57,9 @@ export const options = {
 
 export function setup() {
   expectBusinessStatuses();
-  return discover();
+  const data = discover();
+  checkPool(data);
+  return data;
 }
 
 export function readSteady(data) {

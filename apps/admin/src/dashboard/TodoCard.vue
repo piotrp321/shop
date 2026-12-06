@@ -20,7 +20,7 @@ const CIRCLES = {
     data-testid="todo"
     class="gap-4 p-5"
   >
-    <h2 class="text-base font-bold text-heading">
+    <h2 class="text-base font-semibold text-heading">
       Do obsługi
     </h2>
     <ul class="flex flex-col">

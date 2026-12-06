@@ -99,7 +99,7 @@ describe("the order confirmation page", () => {
     expect(setup.calls.find((call) => call.path === GUEST_STATUS)).toMatchObject({ orderAccessToken: ORDER_ACCESS_TOKEN, authorization: null });
   });
 
-  it("gives the page of the browser the providers and the status, but never the access token", async () => {
+  it("gives the page of the browser the providers, the status and the link of the status page, the only place of the access token", async () => {
     withConfirmation(signedConfirmationValue(guestConfirmation));
     const element = await OrderConfirmationPage();
 
@@ -108,8 +108,19 @@ describe("the order confirmation page", () => {
     expect(props.order).toEqual({ number: "R-100001", email: "anna.nowak@example.com", totalGross: 39998, currency: "PLN" });
     expect(props.initial).toEqual({ kind: "ok", status: statusView() });
     expect(props.providers).toHaveLength(2);
-    expect(JSON.stringify(props)).not.toContain(ORDER_ACCESS_TOKEN);
-    expect(JSON.stringify(props)).not.toContain(ORDER_ID);
+    // The guest's own key, as in the e-mail; in the fragment, which the browser never sends to a server.
+    expect(props.statusHref).toBe(`/zamowienie/${ORDER_ID}#${ORDER_ACCESS_TOKEN}`);
+    const { statusHref: _link, ...rest } = props;
+    expect(JSON.stringify(rest)).not.toContain(ORDER_ACCESS_TOKEN);
+    expect(JSON.stringify(rest)).not.toContain(ORDER_ID);
+  });
+
+  it("links a customer's order to its page in the account", async () => {
+    withConfirmation(signedConfirmationValue(customerConfirmation));
+    const element = await OrderConfirmationPage();
+
+    const props = (element as { props: Parameters<typeof PaymentConfirmation>[0] }).props;
+    expect(props.statusHref).toBe(`/konto/zamowienia/${customerConfirmation.orderId}`);
   });
 
   it("reads the status of a customer's order with the token of the session", async () => {

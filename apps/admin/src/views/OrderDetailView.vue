@@ -7,6 +7,7 @@ import { RouterLink, useRoute } from "vue-router";
 import { toast } from "vue-sonner";
 import FormSection from "@/components/FormSection.vue";
 import PageHeader from "@/components/PageHeader.vue";
+import UnsavedChangesDialog from "@/components/UnsavedChangesDialog.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,11 +19,13 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { focusAfterAction } from "@/lib/focus";
 import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
+import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
 import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";
 import { useOrderPayments } from "@/orders/useOrderPayments";
 import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import { useUnsavedChangesGuard } from "@/composables/useUnsavedChangesGuard";
 import { useAuthStore } from "@/stores/auth";
 
 const route = useRoute();
@@ -44,6 +47,7 @@ const {
   completeRefund,
   changeTrackingNumber,
   restockReturn,
+  addNote,
 } = useOrderDetail(() => String(route.params.orderId));
 const {
   payments,
@@ -60,6 +64,16 @@ const {
 const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
 const showCustomerCard = computed(() => order.value?.customerId != null && canViewCustomers(auth.staff));
+
+// The draft of an internal note is guarded like a form (docs/features/admin-tools/spec.md, N7); it belongs to one order.
+const noteDraft = ref("");
+const { open: leaveOpen, leave } = useUnsavedChangesGuard(() => noteDraft.value !== "");
+watch(
+  () => route.params.orderId,
+  () => {
+    noteDraft.value = "";
+  },
+);
 
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
@@ -660,33 +674,39 @@ function statusName(status: string | undefined): string {
         <FormSection title="Klient">
           <dl
             data-testid="contact"
-            class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-sm"
+            class="flex flex-col gap-3 text-sm"
           >
-            <dt class="text-muted-foreground">
-              Imię i nazwisko
-            </dt>
-            <dd class="min-w-0 break-words">
-              {{ nameOrRemoved(order.fullName) }}
-            </dd>
-            <dt class="text-muted-foreground">
-              E-mail
-            </dt>
-            <dd class="min-w-0">
-              <a
-                v-if="order.email"
-                :href="`mailto:${order.email}`"
-                class="rounded-sm break-all text-interface underline underline-offset-4"
-              >{{ order.email }}</a>
-              <template v-else>
-                {{ valueOrDash(order.email) }}
-              </template>
-            </dd>
-            <dt class="text-muted-foreground">
-              Telefon
-            </dt>
-            <dd class="min-w-0 break-words">
-              {{ valueOrDash(order.phone) }}
-            </dd>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Imię i nazwisko
+              </dt>
+              <dd class="min-w-0 break-words">
+                {{ nameOrRemoved(order.fullName) }}
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                E-mail
+              </dt>
+              <dd class="min-w-0">
+                <a
+                  v-if="order.email"
+                  :href="`mailto:${order.email}`"
+                  class="rounded-sm break-words text-interface underline underline-offset-4"
+                >{{ order.email }}</a>
+                <template v-else>
+                  {{ valueOrDash(order.email) }}
+                </template>
+              </dd>
+            </div>
+            <div class="flex flex-col gap-0.5">
+              <dt class="text-muted-foreground">
+                Telefon
+              </dt>
+              <dd class="min-w-0 break-words">
+                {{ valueOrDash(order.phone) }}
+              </dd>
+            </div>
           </dl>
           <div class="flex flex-wrap gap-x-4 gap-y-1.5">
             <RouterLink
@@ -869,28 +889,28 @@ function statusName(status: string | undefined): string {
             >
               <TableHeader>
                 <TableRow class="hover:bg-transparent">
-                  <TableHead class="px-2 text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     Produkt
                   </TableHead>
-                  <TableHead class="px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     Ilość
                   </TableHead>
-                  <TableHead class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell">
+                  <TableHead class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell">
                     Cena brutto
                   </TableHead>
                   <TableHead
                     v-if="order.discount"
-                    class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell"
+                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Wartość przed rabatem
                   </TableHead>
                   <TableHead
                     v-if="order.discount"
-                    class="hidden px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase sm:table-cell"
+                    class="hidden px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase sm:table-cell"
                   >
                     Rabat
                   </TableHead>
-                  <TableHead class="px-2 text-right text-xs font-bold whitespace-normal text-heading uppercase">
+                  <TableHead class="px-2 text-right text-2xs font-bold tracking-wide whitespace-normal text-heading uppercase">
                     {{ order.discount ? "Wartość po rabacie" : "Wartość brutto" }}
                   </TableHead>
                 </TableRow>
@@ -1005,9 +1025,14 @@ function statusName(status: string | undefined): string {
           title="Historia"
         >
           <OrderTimeline
-            :history="order.history"
-            :restock="order.restock"
+            :timeline="order.timeline"
             :lines="order.lines"
+          />
+          <OrderNoteForm
+            v-model="noteDraft"
+            class="mt-6"
+            :busy="saving"
+            :submit="addNote"
           />
         </FormSection>
 
@@ -1460,5 +1485,11 @@ function statusName(status: string | undefined): string {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+
+    <UnsavedChangesDialog
+      v-model:open="leaveOpen"
+      :fallback-focus="header?.heading ?? null"
+      @leave="leave"
+    />
   </div>
 </template>

@@ -5,7 +5,7 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 
 ## Uruchamianie
 
-- `make load-smoke` – jeden użytkownik, jedna iteracja każdego scenariusza (strony katalogu, wyszukiwarka z filtrem i bez,
+- `make load-smoke` – jeden użytkownik, jedna iteracja każdego scenariusza (strony katalogu, kategoria i wyszukiwarka z filtrem i bez,
   koszyk, checkout gościa na 1 sztukę) na działającym stosie compose (`make up`, `make seed`). Bez progów wydajności, ale
   niepowodzenie scenariusza (odpowiedź inna niż oczekiwana, żądanie z błędem, checkout bez zamówienia i rozpoczętej płatności)
   kończy się kodem niezerowym (99; 108 – odrzucone zamówienie przerywa przebieg; 2 – stos nie działa). k6 biegnie
@@ -34,7 +34,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 | Plik | Rola |
 |---|---|
 | `smoke.js` | jedna iteracja każdego scenariusza, progi: wszystkie sprawdzenia, brak błędów, 1 zamówienie z rozpoczętą płatnością |
-| `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem |
+| `pool.js` | pula stron pomiaru (slugi, frazy i fasety listingów) z mapy strony i API do pliku `/out/pool.json`, raz przed rozgrzewką („Pula i powtarzalność”) |
+| `warmup.js` | niskie stałe tempo odczytu i koszyka oraz kilka checkoutów przed pomiarem, na puli i modelu ruchu pomiaru |
 | `saturate.js` | tempo iteracji rośnie schodkami (`RAMP_*`) aż p95 odpowiedzi schodka przekroczy 2 s albo błędy 5xx i sieci 1%; wynik: `ramp.json` i `steady-rate` (70% przepustowości) |
 | `steady.js` | stałe tempo odczytu i koszyka (`STEADY_RATE`) oraz checkout o stałej, ograniczonej równoległości (`CHECKOUT_VUS`); wynik: `steady.json`; pominięte iteracje odczytu (generator nie zdążył w zadanym tempie) dają kod 99 i werdykt „nie jest pomiarem” |
 | `baseline.py` | pomiar zimnej i ciepłej ścieżki katalogu samymi GET (program wydajności, PERF-0: W1–W4, W8), także na worf.pl: mieszanka adresów z danych, tryby pojedynczy, otwarty (stałe tempo) i skok; czasy klienta, szacunek sieci, nagłówki cache, kontrakt odpowiedzi; dowodem zimnej ścieżki są tylko wiersze raportu `cache=miss` (chybienie warstwy własnego celu). Python i curl na hoście; w klastrze (sklep może być zamknięty) woła go `make -C infra/k8s measure`: Job w namespace sklepu, przez Servicey `varnish` i `store`, etapy single, open (tempo rośnie osobno dla stron produktów i listingów) i burst; użycie i kody wyjścia w nagłówku |
@@ -50,8 +51,8 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 ## Scenariusze i dane
 
 - Odczyt i koszyk (udziały w `lib/config.js`, `MIX`): lista `/` 10%, kategoria `/c/<ścieżka>` 20%, strona produktu
-  `/p/<slug>` 35%, wyszukiwarka `/szukaj?q=…` 25% (połowa z jednym filtrem: opcja z facetów, przedział ceny, dostępne,
-  sortowanie albo druga strona), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
+  `/p/<slug>` 35%, wyszukiwarka `/szukaj?q=…` 25% (część listingów z filtrami albo sortowaniem, przepływy `category_filtered`
+  i `search_filtered`; który produkt, kategoria, strona, fraza, filtr i sortowanie: „Model ruchu”), koszyk 10% (dodanie przez `/api/cart/items`, `/api/cart`, strona `/cart`). Skrypty pobierają
   dokumenty HTML i wywołania API sklepu, bez plików statycznych i zdjęć. Po dokumencie każdej strony katalogu (`/`, `/c/…`,
   `/p/…`, `/szukaj`) iteracja wykonuje dwa żądania, które przeglądarka wysyła sama po załadowaniu HTML z layoutu sklepu,
   bez kliknięcia: `/api/site` (`SiteSwitchesProvider`) i `/api/cart/summary` z sesją konta (`CartBadge`). Iteracja to
@@ -71,38 +72,109 @@ k6 działa w kontenerze, obraz jest przypięty tagiem i digestem w `k6.sh` (jedy
 - Dane wejściowe czyta `setup()` (`lib/data.js`) z publicznego API; pusty katalog przerywa przebieg. Katalog nie jest
   nigdy listowany w całości, więc liczba żądań w `setup()` nie zależy od jego rozmiaru:
   - kategorie: drzewo `GET /api/v1/categories` (ścieżki do stron `/c/<ścieżka>`) i dostawcy płatności;
-  - strony produktów i frazy wyszukiwania: `DISCOVER_PAGE_PRODUCTS` adresów `/p/<slug>` (5000) z mapy strony, równo z 50
-    losowych porcji wybranych ze wszystkich porcji mapy (bez szczegółów i stanów; poza tym `setup()` czyta porcje produktów koszyka z `DISCOVER_CHUNK_COUNT` albo `DISCOVER_CHUNKS` i dwa razy listę porcji);
-    do fraz dochodzą słowa ze slugów (do 2000);
-  - produkty koszyka i checkoutu: z losowych porcji mapy strony. Klucze porcji są w indeksie `/sitemap.xml` sklepu (`STORE_URL`, nagłówek
+  - strony produktów i frazy wyszukiwania: pula stron („Pula i powtarzalność”);
+  - produkty koszyka i checkoutu: z porcji mapy strony wybranych losowo (`LOAD_SEED`). Klucze porcji są w indeksie `/sitemap.xml` sklepu (`STORE_URL`, nagłówek
     `STORE_HOST`), a produkty porcji w pliku `/sitemaps/products/<klucz>.xml` (adresy `/p/<slug>`, tylko opublikowane); k6 sam rozpakowuje gzip. Z każdej wybranej porcji losowana jest równa część
     produktów; dla każdego `setup()` czyta `GET /api/v1/products/<slug>` (identyfikator i nazwa) i `product-offers`
     (warianty możliwe do kupienia, używane przez koszyk i checkout);
-  - frazy wyszukiwania: słowa i pary pierwszych słów z nazw wybranych produktów. Mieszanka (`lib/mix.js`, wspólna dla
-    stron sklepu i `api_listing`): 60% popularne (pierwsze 50 fraz puli, wracają, więc trafiają w cache), 25% rzadkie
-    (reszta puli), 10% z literówką (zamienione sąsiednie litery), 5% bez wyników (same spółgłoski);
-  - kategorie według poziomu drzewa: 20% główne (najwięcej produktów), 30% pośrednie, 50% liście; strona listingu: 70%
-    pierwsza, 20% druga do piątej, 10% głęboka (od 20. do końca okna 10 000 wyników, bez względu na liczbę wyników listingu, więc w małych
-    kategoriach i rzadkich frazach to pusta strona za ostatnią); `api_listing` ma 20% stron po 48;
-    wyszukiwanie z filtrem łączy od jednego do trzech różnych filtrów (opcja, cena, dostępne, sortowanie, strona);
-  - filtry wyszukiwarki (opcje i zakresy cen): z facetów listingu `GET /api/v1/products?category=<id>&perPage=1` kilku
-    losowych kategorii, które mają produkty (trzy, po najwyżej 20 próbach), nie z listingu całego katalogu.
+  - filtry listingów: fasety (`lib/facets.js`) wyszukiwania pierwszych fraz i listingu każdej kategorii, z pliku puli albo,
+    bez `POOL_FILE`, czytane przez `setup()` (100 pierwszych fraz i każda kategoria, `GET /api/v1/products?…&perPage=1`).
 - Opcje wyboru danych (zmienne środowiska k6; `make load-smoke` przekazuje te, które są ustawione):
 
   | Opcja | Domyślnie | Znaczenie |
   |---|---|---|
-  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji i indeks mapy strony; nie dotyczy puli stron (`readPageSlugs` losuje własne porcje), którą wyłącza `DISCOVER_PAGE_PRODUCTS=0` |
+  | `DISCOVER_CHUNKS` | brak (losowanie) | klucze porcji oddzielone przecinkami; zastępują losowanie porcji produktów koszyka i checkoutu; nie dotyczą puli stron |
   | `DISCOVER_CHUNK_COUNT` | 3 | ile porcji wylosować, gdy nie podano `DISCOVER_CHUNKS` (nie więcej, niż ma indeks mapy) |
   | `DISCOVER_PRODUCTS` | 60 | ile produktów w sumie (równo z każdej porcji); to liczba żądań szczegółów w `setup()` |
-  | `DISCOVER_PAGE_PRODUCTS` | 5000 | ile adresów stron produktów w puli odczytu (z 50 losowych porcji); 0: tylko produkty z `DISCOVER_PRODUCTS`. Każdy użytkownik wirtualny trzyma kopię puli (około 50 B na adres) |
+  | `DISCOVER_PAGE_PRODUCTS` | 5000 | pula stron czytana przez `setup()`, gdy nie podano `POOL_FILE` (z najwyżej 50 porcji); 0: tylko produkty z `DISCOVER_PRODUCTS`. Każdy użytkownik wirtualny trzyma jej kopię (około 50 B na adres) |
 
   Klucz, którego API nie wydało, albo wartość opcji, która nie jest liczbą nieujemną, kończy `setup()` czytelnym błędem
   (kod 107), a porcje bez opublikowanych produktów, tak jak pusty katalog, błędem „no products”. `setup()` loguje liczbę
-  produktów, porcji, wariantów do kupienia, opcji i przedziałów cen. Cel `make -C infra/k8s load` przekazuje k6 te
-  opcje, które ustawił wywołujący; z `LOAD_DATA` innym niż `seed` (dane z generatora) sam wybiera porcje
-  (`DISCOVER_CHUNKS` wywołującego albo `DISCOVER_CHUNK_COUNT` losowych z indeksu mapy strony klastra), podnosi stany tylko wariantów
+  produktów, porcji, wariantów do kupienia, fraz i kategorii z fasetami, wielkość i źródło puli oraz `LOAD_SEED`. Cel
+  `make -C infra/k8s load` przekazuje k6 te opcje, które ustawił wywołujący; z `LOAD_DATA` innym niż `seed` (dane z generatora) sam wybiera porcje
+  (`DISCOVER_CHUNKS` wywołującego albo `DISCOVER_CHUNK_COUNT` wylosowanych z `LOAD_SEED` z indeksu mapy strony klastra), podnosi stany tylko wariantów
   produktów z tych porcji i przekazuje k6 ich klucze w `DISCOVER_CHUNKS`, więc checkout kupuje warianty z podniesionym
   stanem.
+
+### Model ruchu
+
+Udziały typów stron (`MIX`, W10 w `shop.js`) są te same w obu modelach. `TRAFFIC` (`lib/mix.js`) wybiera, o co pytają
+odwiedzający na stronach sklepu:
+
+| | `realistic` (domyślny) | `uniform` |
+|---|---|---|
+| produkt | ranga z rozkładu Zipfa z wykładnikiem `ZIPF_S` po całym katalogu; ranga to miejsce w puli (pula jest w losowej kolejności), ranga spoza puli zawija się na nią | każdy produkt puli równie często |
+| kategoria | poziom drzewa 20/30/50% (główne, pośrednie, liście), w poziomie Zipf po kolejności wylosowanej w `setup()` | poziom 20/30/50%, w poziomie każda równie często |
+| strona listingu (kategoria i wyszukiwarka) | 1.: 80%, 2.: 10%, 3.–5.: 7%, 6.–20.: 3%, nigdy za ostatnią stroną listingu bez filtrów (wtedy 1.; z filtrami wynik bywa krótszy, więc dalsza strona może być pusta); fraza bez odczytanych faset, literówka i fraza bez wyników: 1. | kategoria: 1.: 70%, 2.–5.: 20%, od 20. do ostatniej strony listingu (najwyżej koniec okna 10 000 wyników): 10%; wyszukiwarka: strona jako jeden z filtrów |
+| fraza | 92% z Zipfa po frazach (najpierw te, które występują w największej liczbie nazw), 5% z literówką, 3% bez wyników | 60% jedna z 50 pierwszych fraz, 25% reszta, 10% literówka, 5% bez wyników |
+| listing z filtrami (kategoria i wyszukiwarka) | 15% wizyt ludzi; wyszukiwanie z filtrami to fraza z odczytanymi fasetami (Zipf po nich); jeden filtr (75%), dwa (20%) albo trzy (5%) z tych, które oferują fasety listingu: cena (40), opcja (40; wartość z Zipfa po wartościach osi, od najliczniejszej; najwyżej dwie osie naraz), dostępne (10), kategoria znalezionych produktów (10, tylko wyszukiwarka) | 50% listingów: fraza z fasetami albo kategoria, jeden do trzech filtrów oferowanych przez fasety (opcja, cena, dostępne, kategoria, sortowanie, w wyszukiwarce strona) równie często |
+| przedział ceny | oba końce (50%), tylko „do” (35%) albo tylko „od” (15%); koniec losowany równomiernie na skali logarytmu między najniższą a najwyższą ceną listingu, zaokrąglony do dwóch cyfr znaczących (np. 1234 → 1200 zł) | oba końce równomiernie między najniższą a najwyższą ceną listingu |
+| sortowanie | 5% wizyt listingów ludzi (z filtrami i bez): cena rosnąco 40, cena malejąco 25, najnowsze 25, nazwa 10 (nazwa tylko w wyszukiwarce, bo w kategorii jest domyślna; trafność jest domyślna wyszukiwarki) | jeden z filtrów: każde sortowanie listingu równie często |
+| roboty | `BOT_SHARE` wizyt produktów i kategorii: każdy produkt puli, każda kategoria i każda jej strona do ostatniej równie często, bez filtrów | brak |
+
+Filtry pochodzą z faset tego listingu, odczytanych przed przebiegiem (`lib/facets.js`): wartości, które sklep na tej
+stronie pokazuje (do 10 najliczniejszych wartości osi i 10 kategorii), zakres cen i liczba stron. Każdy filtr osobno daje
+więc wynik, a kilka naraz zawęża go razem i czasem do zera, jak u ludzi; na danych seed sondą 400 zapytań wyszło
+7% pustych wyszukiwań w modelu `realistic` (bez wyników, literówki i kombinacje filtrów) i 20% w `uniform`.
+
+Listingi API (`api_listing`, W9) mają w obu modelach mieszankę równomierną: to zimne listingi z definicji wymagania.
+
+Parametry nie są dobrane pod trafienia w cache. Opublikowanych pomiarów ruchu dużych sklepów jest mało, więc wartości są
+założeniami z zakresów niżej, a trafienia w cache są wynikiem pomiaru, nie celem:
+
+| Parametr | Wartość | Podstawa | Pewność |
+|---|---|---|---|
+| `ZIPF_S` (produkty, kategorie, frazy, opcje) | 0,9 | popularność w sieci zbliżona do Zipfa z wykładnikiem 0,64–0,83 (Breslau i in., 1999), popularność serwisów ok. 1,2 ([CMU](https://www.andrew.cmu.edu/user/alm3/papers/web%20trends.pdf)); dla odsłon produktów brak opublikowanej wartości; czysty Zipf często tylko przybliża ogon ([WWW 2007](https://www.www2007.cpsc.ucalgary.ca/papers/paper056.pdf)) | niska: przebiegi porównawcze z 0,8 i 1,2 |
+| głowa zapytań | Zipf po frazach z długim ogonem | 10% najczęstszych zapytań to ok. 87% ruchu wyszukiwarki, ponad połowa unikalnych zapytań to mniej niż 5% ruchu (patenty eBay [US 8954422](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/8954422), [US 9323811](https://image-ppubs.uspto.gov/dirsearch-public/print/downloadPdf/9323811)) | średnia dla kształtu |
+| bez wyników, literówki | 3%, 5% | średnio 6,3% wyszukiwań bez wyników (4,2–9,1% zależnie od branży) w ok. 4000 sklepów ([Luigi's Box](https://www.luigisbox.com/blog/searches-without-results-data/)), cel poniżej 2% ([awesome-search](https://frutik.github.io/awesome-search/Concepts/Zero-Results)); dla literówek brak źródła | średnia dla zakresu |
+| strona listingu | 80/10/7/3% | 97% kliknięć w pierwszej dziesiątce wyników Google ([Ahrefs](https://ahrefs.com/blog/almost-all-clicks-happen-in-the-top-10-results/)), 92% na pierwszej stronie w serwisach rządowych ([digital.gov](https://digital.gov/2014/11/12/follow-the-clicks-a-look-at-click-through-rates-on-government-websites)); w sklepie przyjęty dłuższy ogon | niska |
+| filtry, sortowanie | 15% wizyt listingów z filtrami, sortowanie 5% | strony filtrów to średnio 6,6% odsłon 21 sklepów ([Smashing Magazine](https://www.smashingmagazine.com/2015/04/the-current-state-of-e-commerce-filtering)), a listingi to 45% odsłon `MIX`, więc ok. 15% listingów; 57% kupujących często używa filtrów ([Forrester](https://www.forrester.com/report/product-search-filters-trump-recommendations-for-us-online-shoppers/RES181463), ankieta); udziału sortowań nie publikuje nikt, Baymard wymienia cenę, ocenę, bestsellery i nowości jako podstawowe ([Baymard](https://baymard.com/research-articles/essential-sort-types)) | niska |
+| liczba i rodzaj filtrów | 1/2/3: 75/20/5%; cena i opcje po 40, dostępne i kategoria po 10 | cena to najczęściej używany filtr w testach użyteczności (80% uczestników, [Baymard](https://baymard.com/research-articles/5-essential-filters)); rozkładu liczby filtrów nie opublikowano | niska |
+| przedział ceny | okrągłe kwoty, częściej tylko górna granica | 43% filtrów ceny w ok. 62 tys. sesji z zakupem nie obejmowało ceny kupionego produktu ([Walmart](https://arxiv.org/pdf/2002.08577)); kształtu przedziałów nie opublikowano | niska |
+| `BOT_SHARE` | 0,3 | boty to ok. 51% ruchu w sieci, złe boty 37% ([Imperva 2025](https://www.imperva.com/blog/2025-imperva-bad-bot-report-how-ai-is-supercharging-the-bot-threat/)); część z nich zatrzymuje ochrona przed nadużyciami, więc przyjęty dolny koniec zakresu 30–50% | niska: przebieg porównawczy z 0 i 0,5 |
+
+Wyniki sprzed wprowadzenia modeli i ziarna (pula 5000 z `setup()`, `Math.random`) i sprzed filtrów z faset listingu
+(filtry z faset trzech kategorii, kategorie bez filtrów, bez przepływu `category_filtered`) nie są porównywalne z żadnym
+z nich: punkt odniesienia mierzy się na nowo.
+
+Przebiegi porównawcze zmieniają jeden parametr (`ZIPF_S`, `BOT_SHARE`) albo cały model (`TRAFFIC=uniform`: równomierne
+obciążenie bez głowy dla cache, górna granica pracy na żądanie). Wynik porównuje się tylko z przebiegiem tego samego
+modelu, parametrów, ziarna i puli.
+
+### Pula i powtarzalność
+
+- Każde losowanie skryptów (`lib/random.js`) idzie z generatora z ziarnem `LOAD_SEED` (1) i miejscem losowania: krokiem
+  `setup()` albo nazwą scenariusza i numerem iteracji w teście (`exec.scenario.iterationInTest`). To samo ziarno na tym
+  samym katalogu daje tę samą pulę i te same żądania w iteracji o tym samym numerze, bez względu na użytkownika
+  wirtualnego i przeplot iteracji. Inne ziarno to inna próbka tych samych rozkładów. Powtarzalne nie są: kolejność żądań
+  w czasie, stany (warianty do kupienia po wcześniejszych zakupach) i adresy klienta.
+- Pula stron to adresy `/p/<slug>` z mapy strony w losowej kolejności (miejsce w puli to ranga popularności) i frazy ze
+  słów slugów, uporządkowane od występujących w największej liczbie nazw. `pool.js` czyta ją raz do pliku (`POOL_OUT`,
+  `/out/pool.json`): `POOL_PRODUCTS` (1 000 000) slugów, równo z najwyżej `POOL_CHUNKS` (200) porcji mapy strony
+  wylosowanych z `LOAD_SEED`, najwyżej `POOL_PHRASES` (100 000) fraz i fasety listingów: wyszukiwania 2000 pierwszych fraz
+  (przy Zipfie 0,9 po 100 000 frazach ok. połowa wyszukiwań) i każdej kategorii. Skrypty, które przeglądają sklep, wczytują plik
+  z `POOL_FILE` do `SharedArray`: jedna kopia w procesie k6, nie w każdym użytkowniku wirtualnym. Plik zapisany z innym
+  `LOAD_SEED` niż przebieg kończy start błędem. Bez `POOL_FILE` pulę czyta `setup()` (`DISCOVER_PAGE_PRODUCTS`, kopia
+  w każdym użytkowniku wirtualnym), co wystarcza na małym katalogu i w `make load-smoke`.
+- Rozgrzewanie i pomiar korzystają z tej samej puli i tego samego rozkładu: `make -C infra/k8s load` uruchamia `pool.js`
+  przed `warmup.js` i podaje plik `warmup.js`, `saturate.js` i `steady.js`; `make -C infra/k8s measure` robi to na początku
+  Joba k6 i Joba etapu `shop`. Scenariusze rozgrzewki i pomiaru mają inne nazwy, więc losują inne iteracje z tego samego
+  rozkładu: rozgrzewka ogrzewa głowę popularności, a nie dokładnie te adresy, o które zapyta pomiar.
+- Model `realistic` w skrypcie pomiaru (`warmup.js`, `saturate.js`, `steady.js`, `shop.js` ze scenariuszem `browse`)
+  wymaga puli całego katalogu albo co najmniej miliona produktów; mniejsza kończy `setup()` błędem. Milion to kompromis
+  generatora: przy Zipfie z wykładnikiem 0,9 na katalogu 10 mln produkty spoza pierwszego miliona dostają ok. 25% wizyt
+  ludzi; zawinięte na pulę rozkładają się po milionie adresów, więc przy wymaganym ruchu (W10) każdy adres dostaje z nich
+  średnio jedną wizytę na ok. 35 godzin i nie tworzą sztucznej głowy dla cache. Pula 5000 zawijałaby ten ogon na kilka
+  tysięcy stron, każdą odwiedzaną co kilka minut, i podnosiła trafienia w cache. Cały katalog 10 mln to ok. 1,2 GB map
+  strony do pobrania i parsowania w k6 i kilkaset MB puli w pamięci procesu, bez wpływu na rozkład odsłon w wynikach.
+- Koszt generatora: `pool.js` czyta najwyżej 200 porcji (ok. 240 MB XML przy 10 000 produktów w porcji) raz przed
+  przebiegiem; plik puli z milionem slugów ma kilkadziesiąt MB, a `SharedArray` trzyma go raz w procesie k6. Losowanie
+  rangi Zipfa (rejection-inversion) ma stały koszt i pamięć niezależnie od wielkości katalogu.
+- Fasety to 2000 zapytań wyszukiwania i po jednym na kategorię (`perPage=1`, po 8 naraz), raz przed rozgrzewką, więc
+  wybór filtrów w trakcie pomiaru nie wysyła do sklepu żadnego zapytania. Adres z `perPage=1` nie jest adresem, o który
+  pyta sklep, więc nie trafia do cache jego stron ani do Varnisha pod adresem sklepu; cache agregacji Elasticsearcha może
+  ogrzać, tak jak rozgrzewka, która idzie zaraz po nim. Plik puli bez faset kończy start błędem: czyta się go na nowo.
+
 - Każda iteracja ma nowy adres w `CF-Connecting-IP` z puli `2001:db8::/32` (zakres dokumentacyjny RFC 3849; API i sklep liczą adres IPv6 po prefiksie /64, więc adresy różnią się prefiksem; osobne pule dla odczytu i checkoutu, bez powtórzeń w 16 milionach iteracji scenariusza), własny
   słoik ciasteczek (nowa przeglądarka) i tagi `flow`, `kind`, w przebiegu rosnącym `step`.
 - Kolumna `cache hit` raportu to udział odpowiedzi 200 z cache wśród tych, które mają nagłówek `x-nextjs-cache` (sklep;

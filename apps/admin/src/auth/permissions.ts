@@ -14,6 +14,7 @@ const ALLOWED = {
   changeStock: ["admin", "warehouse"],
   viewOrders: ["admin", "support", "warehouse"],
   completeRefunds: ["admin", "support"],
+  exportOrders: ["admin", "support"],
   viewCustomers: ["admin", "support"],
   viewSystem: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
@@ -33,6 +34,8 @@ export const canChangeStock = (staff: StaffMe | null): boolean => allows(staff, 
 export const canViewOrders = (staff: StaffMe | null): boolean => allows(staff, "viewOrders");
 /** The menu item „Zwroty do wykonania” is theirs. */
 export const canCompleteRefunds = (staff: StaffMe | null): boolean => allows(staff, "completeRefunds");
+/** „Eksportuj CSV” of the list of orders (docs/features/admin-tools/spec.md, X2). */
+export const canExportOrders = (staff: StaffMe | null): boolean => allows(staff, "exportOrders");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
 /** „Stan systemu”. */

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
-import { documentWidths, expectControlsReachable, viewports, WCAG_TAGS } from "../support/panel-layout";
+import { documentWidths, expectControlsReachable, lineCount, viewports, WCAG_TAGS } from "../support/panel-layout";
 import { panelMenu } from "../support/panel-menu";
 import { closePanelContexts, go, inState, newPanelPage, type PanelState, signInPanelRoles, violationsOf } from "../support/panel-states";
 import { ORDERED_PRODUCT, openPanelAs, placeOrderAsJan } from "../support/panel-orders";
@@ -65,6 +65,7 @@ test("support opens the customer from an order, sees the card with that order an
 
     // The side column: the contact with mailto: and tel:, the summary, the addresses.
     await expect(page.getByTestId("contact-email")).toHaveAttribute("href", `mailto:${customerEmail}`);
+    expect(await lineCount(page.getByTestId("contact-email")), "the e-mail is not broken inside the card „Kontakt” at 1280 px").toBe(1);
     await expect(page.getByTestId("contact-phone")).toHaveAttribute("href", /^tel:\+?\d+$/);
     await expect(page.getByRole("heading", { level: 2, name: "Podsumowanie" })).toBeVisible();
     expect(Number(await page.getByTestId("summary-orders").innerText())).toBeGreaterThanOrEqual(1);

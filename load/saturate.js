@@ -11,6 +11,7 @@
 //   RAMP_VUS (100), RAMP_MAX_VUS (1000)   the virtual users k6 starts with and may use; iterations that find none are dropped
 import { SATURATION_ERRORS, SATURATION_P95_MS, number } from './lib/config.js';
 import { discover } from './lib/data.js';
+import { checkPool } from './lib/mix.js';
 import { browse, PAGE_FLOWS } from './lib/flows.js';
 import { baseOptions, expectBusinessStatuses, newContext } from './lib/http.js';
 import { counter, figures, reportOn, table } from './lib/summary.js';
@@ -38,7 +39,7 @@ for (let step = 0; step < steps; step++) {
   selectors.push(`step:${step}`);
   thresholds[`iterations_done{step:${step}}`] = [];
 }
-for (const flow of ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS]) {
+for (const flow of ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS]) {
   selectors.push(`flow:${flow}`);
 }
 reportOn(thresholds, selectors);
@@ -61,7 +62,9 @@ export const options = {
 
 export function setup() {
   expectBusinessStatuses();
-  return discover();
+  const data = discover();
+  checkPool(data);
+  return data;
 }
 
 export default function (data) {
@@ -104,7 +107,7 @@ export function handleSummary(summary) {
     scenario: figures(summary, 'scenario:ramp', seconds),
     kinds: { read: figures(summary, 'kind:read', seconds), cart: figures(summary, 'kind:cart', seconds), page: figures(summary, 'kind:page', seconds) },
     flows: Object.fromEntries(
-      ['home', 'category', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS].map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)]),
+      ['home', 'category', 'category_filtered', 'product', 'search', 'search_filtered', 'cart_add', 'cart_read', 'cart_page', ...PAGE_FLOWS].map((flow) => [flow, figures(summary, `flow:${flow}`, seconds)]),
     ),
   };
   const stepRows = perStep.map((s) => [`step ${s.step} (${s.target_iterations_per_second}/s)`, s]);

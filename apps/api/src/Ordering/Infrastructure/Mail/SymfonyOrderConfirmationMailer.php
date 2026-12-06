@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Infrastructure\Mail;
 
 use App\Ordering\Application\OrderConfirmationText;
+use App\Ordering\Application\OrderStatusLink;
 use App\Ordering\Application\Port\OrderConfirmationMailer;
 use App\Ordering\Application\View\OrderView;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -22,6 +23,7 @@ final readonly class SymfonyOrderConfirmationMailer implements OrderConfirmation
     public function __construct(
         private MailerInterface $mailer,
         private OrderConfirmationText $text,
+        private OrderStatusLink $link,
         #[Autowire('%env(MAILER_FROM)%')]
         private string $from,
     ) {
@@ -34,7 +36,7 @@ final readonly class SymfonyOrderConfirmationMailer implements OrderConfirmation
                 ->from(Address::create($this->from))
                 ->to($order->email)
                 ->subject($this->text->subject($order))
-                ->text($this->text->body($order)),
+                ->text($this->text->body($order).$this->link->paragraph($order)),
         );
     }
 }

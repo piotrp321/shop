@@ -8,10 +8,10 @@ from support import REPO, WORKLOADS, by_logical, containers, env_of, logical, na
 # case of scripts/render.sh: (demoNotice, customerAccounts, orderMail, keycloak.mail). The cases prod and ci are the
 # profiles as they are.
 SWITCHES = {
-    "prod": (True, False, "mailpit", "brevo"),
-    "prod-accounts": (True, True, "mailpit", "brevo"),
-    "prod-nodemo": (False, False, "mailpit", "brevo"),
-    "prod-order-brevo": (True, False, "brevo", "brevo"),
+    "prod": (True, True, "mailpit", "brevo"),
+    "prod-noaccounts": (True, False, "mailpit", "brevo"),
+    "prod-nodemo": (False, True, "mailpit", "brevo"),
+    "prod-order-brevo": (True, True, "brevo", "brevo"),
     "ci": (True, False, "mailpit", "mailpit"),
     "ci-accounts": (True, True, "mailpit", "mailpit"),
     "ci-keycloak-brevo": (True, False, "mailpit", "brevo"),
@@ -216,7 +216,7 @@ class SwitchJobNamesTest(unittest.TestCase):
         return {logical(d): d["metadata"]["name"] for d in of_kind(case, "Job")}
 
     def test_customer_accounts_runs_keycloak_config_again(self):
-        for old, new in (("prod", "prod-accounts"), ("ci", "ci-accounts")):
+        for old, new in (("prod-noaccounts", "prod"), ("ci", "ci-accounts")):
             self.assertNotEqual(self.names(old)["keycloak-config"], self.names(new)["keycloak-config"], new)
             self.assertEqual(self.names(old)["migrate"], self.names(new)["migrate"], new)
 

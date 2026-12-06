@@ -27,9 +27,11 @@ ingress:
 # The demo is not for search engines.
 noindex: true
 
-# The start of the demo (D10): the bar of a demo store, no customer accounts, the order mail stays in the cluster.
+# The demo (D10): the bar of a demo store and the order mail in the cluster; customer accounts are on (CUSTOMER-ACCOUNT,
+# #776: registration, login, order history, deletion in the account console), with the Cloudflare rate limit of the
+# login actions of realm shop (infra/k8s/README.md, section 4).
 demoNotice: true
-customerAccounts: false
+customerAccounts: true
 orderMail: mailpit
 
 # The Secret with the Brevo SMTP login and key (BREVO_SMTP_LOGIN, BREVO_SMTP_PASSWORD), created outside the chart.

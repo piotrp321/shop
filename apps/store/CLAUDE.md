@@ -73,7 +73,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Trasy są w `app/`, a komponenty, BFF i ładowanie danych obszaru w `src/<obszar>/` (`account`, `auth`, `cart`,
   `catalog`, `checkout`, `home`, `observability`, `seo`).
 - `src/api/` – `client.ts` (jedyne miejsce rozmowy z API i jedyne miejsce wywołań `/auth/session`, `/api/cart/*`,
-  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
+  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/orders/*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
   `schema.d.ts` (nie edytuj ręcznie).
 - `src/home/` – strona główna w stanie domyślnym listingu (patrz „Strona główna `/`”): `HomeIntro` (`Hero`
   i `DepartmentTiles`), `home-content.ts` (tekst hero i przypisanie zdjęć do działów po slugu kategorii głównej),
@@ -329,7 +329,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
   i `readOrderConfirmation`, sekret z `readAuthConfig`). Bez ciasteczka, z niepoprawnym podpisem albo treścią:
   „Nie znaleźliśmy informacji o zamówieniu.” i link „Wróć do sklepu”. Inaczej czyta status płatności (`readPaymentStatus`:
   gość tokenem z ciasteczka, klient sesją) i listę dostawców, a do Client Componentu `PaymentConfirmation`
-  przekazuje tylko numer, e-mail, kwotę, status i dostawców (nigdy `accessToken` ani `orderId`). Strona nie
+  przekazuje numer, e-mail, kwotę, status, dostawców i link strony statusu zamówienia; `orderId` i `accessToken`
+  trafiają do przeglądarki wyłącznie w tym linku, a token gościa tylko we fragmencie adresu (`#`). Strona nie
   używa zegara przeglądarki do stanów; godzinę terminu formatuje `formatDeadlineTime` jawnie w `Europe/Warsaw`.
 
 ## Logowanie
@@ -411,8 +412,11 @@ w `next.config.ts` albo etapu `build` w `Dockerfile`.
 - Widoki i odpowiedzi historii zamówień: `docs/features/order-management/spec.md`.
 - `/konto/zamowienia` i `/konto/zamowienia/[orderId]` to Server Components tylko z metadanymi (`noindex`, tytuł)
   i Client Componentem, który ładuje dane w przeglądarce: HTML strony nie zależy od sesji i nie zawiera danych zamówień.
-- BFF historii zamówień (`/api/account/orders*`, `withAuthDeps`) woła API przez `API_INTERNAL_URL` (nigdy Varnish),
-  odpowiedź `private, no-store`. Trasy i przebieg: skill `store-bff`.
+- BFF historii zamówień (`/api/account/orders*`, `withAuthDeps`) i zamówienia gościa (`/api/orders/*`) woła API przez
+  `API_INTERNAL_URL` (nigdy Varnish), odpowiedź `private, no-store`. Trasy i przebieg: skill `store-bff`.
+- Strona statusu zamówienia gościa `/zamowienie/[orderId]` ma token dostępu we fragmencie adresu, nigdy w ścieżce ani
+  w zapytaniu: przeglądarka nie wysyła fragmentu do serwera, więc token nie trafia do logów, Cloudflare ani `Referer`.
+  Przeglądarka wysyła go do BFF w nagłówku `Order-Access-Token` (wymagania: `docs/features/checkout/spec.md`, P11).
 - Front niczego nie liczy i nie porównuje z zegarem przeglądarki.
 
 ## Wygląd

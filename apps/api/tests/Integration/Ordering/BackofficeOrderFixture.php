@@ -20,6 +20,7 @@ final class BackofficeOrderFixture
     public static function noOrders(Connection $connection): void
     {
         $connection->executeStatement('DELETE FROM ordering_order_notification');
+        $connection->executeStatement('DELETE FROM ordering_order_note');
         $connection->executeStatement('DELETE FROM ordering_order_status_change');
         $connection->executeStatement('DELETE FROM ordering_order_line');
         $connection->executeStatement('DELETE FROM ordering_order');

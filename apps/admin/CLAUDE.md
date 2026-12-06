@@ -82,8 +82,8 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - `src/lib/utils.ts` – `cn` (łączenie klas) dla komponentów; `src/lib/focus.ts` – `focusAfterAction`.
 - `src/styles/tokens.css` – jedyne miejsce wyglądu: `@theme` Tailwinda z paletą (`--palette-*`, bez klas) i warstwą
   semantyczną (tokeny specyfikacji ADMIN-DESIGN i nazwy zmiennych shadcn-vue), promienie, cienie, skala tekstu,
-  `@font-face` Nunito i pierścień fokusu. Importowany w `main.ts`; w warstwie `base` ustawia też krój i kolor tekstu `body` (reguła poza warstwami wygrywałaby z Tailwindem).
-- `src/assets/fonts/` – Nunito (WOFF2, podzbiory `latin` i `latin-ext`, wagi 400–800); źródło, wersja, licencja
+  `@font-face` Hanken Grotesk i pierścień fokusu. Importowany w `main.ts`; w warstwie `base` ustawia też krój i kolor tekstu `body` (reguła poza warstwami wygrywałaby z Tailwindem).
+- `src/assets/fonts/` – Hanken Grotesk (WOFF2, podzbiory `latin` i `latin-ext`, wagi 400–700); źródło, wersja, licencja
   i SHA-256 plików w `THIRD_PARTY_NOTICES.md` (test `tests/fonts.test.ts`).
 
 ## Konfiguracja i obraz produkcyjny
@@ -198,10 +198,9 @@ Spec: `docs/features/sentry/spec.md`.
 - Reguły wyglądu (`eslint.config.js`, każdy plik `src/**/*.{ts,vue}`): kolor „na sztywno” poza `tokens.css`, klasa
   spoza tokenów, statyczny `style`, blok `<style>` i import pakietów dawnej biblioteki panelu
   (`docs/adr/admin-ui-library.md`) są błędem. Kolor złożony w `<script>` poza łańcuchem klas nie jest analizowany.
-- Krój Nunito z plików panelu, stos zapasowy `system-ui, sans-serif`. Cyfry Nunito są tabelaryczne bez cechy `tnum`
-  (podzbiory Google Fonts jej nie mają, ale każda cyfra 0–9 ma tę samą szerokość 600 jednostek przy wagach 400–800,
-  więc „111” i „888” są równej szerokości), dlatego kolumny liczbowe używają Nunito z `tabular-nums`, bez stosu
-  systemowego.
+- Krój Hanken Grotesk z plików panelu, stos zapasowy `system-ui, sans-serif`. Cyfry są tabelaryczne bez cechy `tnum`
+  (podzbiory Google Fonts jej nie mają, ale każda cyfra 0–9 ma tę samą szerokość 560 jednostek), dlatego kolumny
+  liczbowe używają tego kroju z `tabular-nums`, bez stosu systemowego.
 - Teksty interfejsu po polsku.
 
 ## Testy
@@ -218,4 +217,4 @@ Spec: `docs/features/sentry/spec.md`.
   zakresu): skill `admin-runtime`.
 - Wywołania sieci w testach idą przez wygenerowanego klienta (ESLint blokuje globalny `fetch`).
 - `tests/tokens.test.ts` czyta `tokens.css` i sprawdza kontrast każdej pary tokenów; `tests/fonts.test.ts` sprawdza
-  pliki Nunito, ich deklaracje i sumy SHA-256 w `THIRD_PARTY_NOTICES.md`.
+  pliki kroju, ich deklaracje i sumy SHA-256 w `THIRD_PARTY_NOTICES.md`.

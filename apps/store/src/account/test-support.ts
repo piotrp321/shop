@@ -5,7 +5,8 @@ import type { components } from "@/api/schema";
 import type { AuthDeps } from "@/auth/deps";
 import { testDeps } from "@/auth/test-support";
 
-export type ApiRequest = { method: string; path: string; search: string; authorization: string | null };
+/** `orderAccessToken` is there only when the request had the header `Order-Access-Token`. */
+export type ApiRequest = { method: string; path: string; search: string; authorization: string | null; orderAccessToken?: string };
 
 export const ORDER_ID = "0199a0b0-0000-7000-8000-0000000000aa";
 
@@ -22,7 +23,14 @@ export function accountTestDeps() {
         accessToken,
         fetch: async (request) => {
           const url = new URL(request.url);
-          const call = { method: request.method, path: url.pathname, search: url.search, authorization: request.headers.get("authorization") };
+          const orderAccessToken = request.headers.get("order-access-token");
+          const call: ApiRequest = {
+            method: request.method,
+            path: url.pathname,
+            search: url.search,
+            authorization: request.headers.get("authorization"),
+            ...(orderAccessToken === null ? {} : { orderAccessToken }),
+          };
           requests.push(call);
           for (const handler of handlers) {
             const response = handler(call);

@@ -51,7 +51,7 @@ const TREND_TONES: Record<KpiTrend["tone"], string> = {
     :class="['relative gap-4 p-5', to ? 'transition-shadow hover:shadow-md' : '']"
   >
     <div class="flex items-start justify-between gap-3">
-      <h2 class="text-base font-bold text-heading">
+      <h2 class="text-base font-semibold text-heading">
         <RouterLink
           v-if="to"
           :to="to"

@@ -19,7 +19,7 @@ const TRACKING_NUMBER = "/api/v1/admin/orders/{orderId}/tracking-number";
 const PAYMENT_ID = "0192f0c4-aaaa-7000-8000-000000000001";
 
 function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
-  return {
+  const built: BackofficeOrder = {
     orderId: "o-1",
     customerId: null,
     number: "R-100001",
@@ -57,8 +57,13 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     canChangeTrackingNumber: false,
     restock: null,
     canRestockReturn: false,
+    timeline: [],
     ...overrides,
   };
+  // The timeline of the API is the history of the statuses, the restock and the notes; a test that gives no notes gets
+  // the history and the restock.
+  const history = built.history.map((change) => ({ type: "status" as const, ...change }));
+  return { ...built, timeline: overrides.timeline ?? (built.restock === null ? history : [...history, { type: "restock" as const, ...built.restock }]) };
 }
 
 /** The windows are teleported to <body>, so a query through the whole document finds them. */
@@ -231,7 +236,8 @@ describe("OrderDetailView", () => {
     expect(text("contact")).toContain("+48600100200");
     const mail = wrapper.get("[data-testid=contact] a[href^='mailto:']");
     expect(mail.attributes("href")).toBe("mailto:anna.nowak@example.com");
-    expect(mail.classes()).toContain("break-all");
+    // A long address wraps only where it does not fit (`break-words`), not at any letter (`break-all`).
+    expect(mail.classes()).toContain("break-words");
     const others = wrapper.get("[data-testid=other-orders]");
     expect(others.text()).toBe("Inne zamówienia klienta");
     expect(decodeURIComponent(others.attributes("href")!)).toBe("/orders?q=anna.nowak@example.com");
@@ -1776,4 +1782,38 @@ describe("OrderDetailView", () => {
       expect(wrapper.get("h1").text()).toBe("Zamówienie");
     });
   });
+
+  describe("internal notes", () => {
+    const NOTES = "/api/v1/admin/orders/{orderId}/notes";
+    const note = { type: "note" as const, noteId: "n-1", text: "Klient dzwonił.\nProsi o dostawę po 16.", occurredAt: "2026-11-05T13:00:00+00:00", staffId: "s1", staffUsername: "ewa" };
+
+    it("shows the notes of the timeline and adds one with the form under it", async () => {
+      serve(order());
+      wrapper = await mountView();
+      const saved = order({ timeline: [...order().timeline, note] });
+      mocks.post.mockResolvedValue({ data: saved, response: { status: 201 } });
+
+      await wrapper.get("[data-testid=order-note-input]").setValue(note.text);
+      await wrapper.get("[data-testid=order-note-form]").trigger("submit");
+      await flushPromises();
+
+      expect(mocks.post).toHaveBeenCalledWith(NOTES, { params: { path: { orderId: "o-1" } }, body: { text: note.text } });
+      expect(wrapper.get("[data-testid=timeline-note-text]").element.textContent).toBe(note.text);
+      expect(wrapper.get("[data-testid=order-note-status]").text()).toBe("Notatka dodana.");
+      expect((wrapper.get("[data-testid=order-note-input]").element as HTMLTextAreaElement).value).toBe("");
+    });
+
+    it("asks before leaving the page with a draft of a note", async () => {
+      serve(order());
+      wrapper = await mountView();
+
+      await wrapper.get("[data-testid=order-note-input]").setValue("Szkic");
+      void wrapper.router.push("/orders");
+      await flushPromises();
+
+      expect(page().text()).toContain("Masz niezapisane zmiany");
+      expect(wrapper.router.currentRoute.value.path).toBe("/orders/o-1");
+    });
+  });
 });
+

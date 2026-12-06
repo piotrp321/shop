@@ -24,7 +24,7 @@ final readonly class ListBackofficeOrders
      * @param bool                     $pendingRefunds only the orders with a refund to do, sorted by its due date
      * @param string|null              $q              3 to 254 characters once trimmed, see {@see OrderSearchTerm}
      * @param string|null              $after          the `nextCursor` of the previous page of the same sort
-     * @param int                      $perPage        1 to 100
+     * @param int                      $perPage        1 or more: up to MAX_PER_PAGE from the list, ExportOrdersController::PAGE from the export
      * @param BackofficeOrderSort|null $sort           null for newest first; none with the pending refunds, which have their own
      *                                                 order; the amount takes no search term and no range of days
      * @param string|null              $placedFrom     `YYYY-MM-DD`, the first day of the range; not with the pending refunds
