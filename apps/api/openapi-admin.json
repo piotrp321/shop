@@ -2421,7 +2421,7 @@
                         }
                     },
                     "422": {
-                        "description": "The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
+                        "description": "The count is out of range, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2574,7 +2574,7 @@
                     "Inventory"
                 ],
                 "summary": "Receive stock of a product variant",
-                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
+                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
                 "operationId": "receiveStock",
                 "parameters": [
                     {
@@ -2693,7 +2693,7 @@
                         }
                     },
                     "422": {
-                        "description": "The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
+                        "description": "The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2797,6 +2797,368 @@
                     },
                     "404": {
                         "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/variants/{variantId}/stock/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Stock of a product variant in each warehouse",
+                "description": "The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.",
+                "operationId": "getVariantWarehouseStock",
+                "parameters": [
+                    {
+                        "name": "variantId",
+                        "in": "path",
+                        "description": "Variant id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The warehouses of the variant. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VariantWarehouseStockListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the warehouses",
+                "description": "Every warehouse (at most 500), by priority, then by code. Any staff role.",
+                "operationId": "listWarehouses",
+                "responses": {
+                    "200": {
+                        "description": "The warehouses.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Create a warehouse",
+                "description": "Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.",
+                "operationId": "createWarehouse",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created warehouse (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another warehouse has the code, also in another letter case (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or there are 500 warehouses already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses/{id}": {
+            "put": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Change a warehouse",
+                "description": "Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.",
+                "operationId": "changeWarehouse",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Warehouse id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The warehouse as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8, or it has an unknown key, also `code` (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such warehouse, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The warehouse changed since the given version (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -4069,7 +4431,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
+                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -8121,14 +8483,21 @@
             "CorrectStockRequest": {
                 "description": "The counted physical stock of a product variant, based on the version of the stock the staff member saw.",
                 "required": [
+                    "warehouseId",
                     "physical",
                     "version",
                     "reason",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse that was counted (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "physical": {
-                        "description": "Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.",
+                        "description": "Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.",
                         "type": "integer",
                         "example": 18,
                         "maximum": 1000000,
@@ -8201,10 +8570,17 @@
             "ReceiveStockRequest": {
                 "description": "Delivered units of a product variant.",
                 "required": [
+                    "warehouseId",
                     "quantity",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse the units come into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "quantity": {
                         "description": "Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.",
                         "type": "integer",
@@ -8236,6 +8612,65 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CreateWarehouseRequest": {
+                "description": "A new warehouse.",
+                "required": [
+                    "code",
+                    "name",
+                    "priority"
+                ],
+                "properties": {
+                    "code": {
+                        "description": "1 to 20 letters A\u2013Z, digits or \"-\" (a lower-case letter is stored upper-case), unique without regard to case; it never changes.",
+                        "type": "string",
+                        "example": "WAW-1",
+                        "maxLength": 20
+                    },
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ChangeWarehouseRequest": {
+                "description": "The name and the priority of a warehouse, based on the version seen.",
+                "required": [
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    },
+                    "version": {
+                        "description": "The `version` of the warehouse the change is based on.",
+                        "type": "integer",
+                        "example": 1
                     }
                 },
                 "type": "object"
@@ -8529,6 +8964,7 @@
                 "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
                 "required": [
                     "version",
+                    "warehouseId",
                     "note",
                     "lines"
                 ],
@@ -8539,6 +8975,12 @@
                         "example": 4,
                         "minimum": 0,
                         "exclusiveMinimum": true
+                    },
+                    "warehouseId": {
+                        "description": "The warehouse the pieces come back into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
                     },
                     "note": {
                         "description": "One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
@@ -10151,6 +10593,26 @@
                 },
                 "type": "object"
             },
+            "WarehouseStockResponse": {
+                "description": "The physical units of a product variant in one warehouse.",
+                "required": [
+                    "warehouseId",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "physical": {
+                        "description": "Units on the shelves of the warehouse.",
+                        "type": "integer",
+                        "example": 7
+                    }
+                },
+                "type": "object"
+            },
             "StockStateResponse": {
                 "description": "The stock of a product variant after a receipt or a correction, in whole units; all computed by the API.",
                 "required": [
@@ -10160,7 +10622,8 @@
                     "available",
                     "level",
                     "version",
-                    "updatedAt"
+                    "updatedAt",
+                    "warehouse"
                 ],
                 "properties": {
                     "variantId": {
@@ -10204,6 +10667,45 @@
                         "type": "string",
                         "example": "2026-11-02T12:30:00+00:00",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The units of the variant in the warehouse of the receipt or the correction.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseStockResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseRefResponse": {
+                "description": "The warehouse of a stock change.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
                     }
                 },
                 "type": "object"
@@ -10221,7 +10723,8 @@
                     "note",
                     "reference",
                     "source",
-                    "actorName"
+                    "actorName",
+                    "warehouse"
                 ],
                 "properties": {
                     "occurredAt": {
@@ -10262,7 +10765,7 @@
                         "example": 0
                     },
                     "reason": {
-                        "description": "Reason of a `correction`, null for the other types.",
+                        "description": "Reason of a `correction`, null for the other types. `migration_reconcile` is the levelling of a stock the move to many warehouses found inconsistent: count the variant.",
                         "type": "string",
                         "example": "damage",
                         "nullable": true,
@@ -10270,7 +10773,8 @@
                             "inventory_count",
                             "damage",
                             "loss",
-                            "other"
+                            "other",
+                            "migration_reconcile"
                         ]
                     },
                     "note": {
@@ -10300,6 +10804,21 @@
                         "type": "string",
                         "example": "Anna Admin",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The warehouse whose shelf changed; null for a `reservation`, a `release` and the changes recorded before the warehouses.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseRefResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -10322,6 +10841,104 @@
                         "type": "string",
                         "example": "eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0",
                         "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockResponse": {
+                "description": "The physical units of a variant in a warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "physical": {
+                        "description": "Units on the shelf of the warehouse.",
+                        "type": "integer",
+                        "example": 12,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockListResponse": {
+                "description": "The warehouses a variant has units in (a row of 0 too), by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/VariantWarehouseStockResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseResponse": {
+                "description": "A warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "description": "Code, upper-case, never changes.",
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "priority": {
+                        "description": "Shipments take units by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "version": {
+                        "description": "Version, to send with a change.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseListResponse": {
+                "description": "Every warehouse, by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WarehouseResponse"
+                        }
                     }
                 },
                 "type": "object"
