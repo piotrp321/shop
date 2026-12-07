@@ -7,7 +7,8 @@ namespace App\Configuration\Domain;
 /**
  * The business settings of the shop an administrator edits in the panel (docs/features/invoicing/spec.md,
  * "Configuration"): one of them, created by the migration, never deleted. A revision replaces every group at once and
- * raises the version, which a concurrent revision based on the same version fails on.
+ * raises the version, which a concurrent revision based on the same version fails on. A revision that changes no value
+ * stores nothing (the stored version stays), and its answer is the settings as stored.
  */
 final class ShopSettings
 {
