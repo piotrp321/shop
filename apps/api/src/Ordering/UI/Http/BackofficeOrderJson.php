@@ -45,6 +45,15 @@ final class BackofficeOrderJson
                 'city' => $order->shippingAddress->city,
                 'country' => $order->shippingAddress->country,
             ],
+            'billingDetails' => null === $order->billingDetails ? null : [
+                'type' => $order->billingDetails->type,
+                'name' => $order->billingDetails->name,
+                'nip' => $order->billingDetails->nip,
+                'street' => $order->billingDetails->street,
+                'postalCode' => $order->billingDetails->postalCode,
+                'city' => $order->billingDetails->city,
+                'country' => $order->billingDetails->country,
+            ],
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
                 'restockedQuantity' => null === $restock ? null : $restock->quantities[$line->variantId] ?? 0,

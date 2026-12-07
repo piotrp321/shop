@@ -69,16 +69,18 @@ final class Order
         private readonly int $version,
         private ?TrackingNumber $trackingNumber,
         private ?ReturnRestock $restock,
+        private readonly ?BillingDetails $billingDetails,
     ) {
     }
 
     /**
      * A new order in the status new, to be paid by PAYMENT_TIME from now; records OrderPlaced.
      *
-     * @param ?AccessToken    $accessToken of a guest order; a customer order has none
-     * @param list<OrderLine> $lines       in the order of the cart
-     * @param ?OrderDiscount  $discount    the code the order was placed with, if any
-     * @param OrderDelivery   $delivery    the chosen method and its cost; every new order has one (P19)
+     * @param ?AccessToken    $accessToken    of a guest order; a customer order has none
+     * @param list<OrderLine> $lines          in the order of the cart
+     * @param ?OrderDiscount  $discount       the code the order was placed with, if any
+     * @param OrderDelivery   $delivery       the chosen method and its cost; every new order has one (P19)
+     * @param ?BillingDetails $billingDetails other details for the invoice than the contact and the address, if given
      *
      * @throws InvalidOrder no line, more than MAX_LINES, a variant twice, a guest order without a token or
      *                      a customer order with one, line discounts that do not add up to the discount, a share
@@ -97,6 +99,7 @@ final class Order
         IdempotencyKey $idempotencyKey,
         RequestFingerprint $requestFingerprint,
         \DateTimeImmutable $now,
+        ?BillingDetails $billingDetails = null,
     ): self {
         self::assertLines($lines);
         self::assertDiscount($lines, $discount);
@@ -105,7 +108,7 @@ final class Order
             throw new InvalidOrder('A guest order has an access token, a customer order has none.');
         }
         $history = [new OrderStatusChange(null, OrderStatus::New, $now, StatusActor::customer(), null)];
-        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null);
+        $order = new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), OrderStatus::New, $idempotencyKey, $requestFingerprint, $now, $now->modify(self::PAYMENT_TIME), null, null, null, null, null, null, null, null, $history, 1, null, null, $billingDetails);
         $order->events[] = new OrderPlaced($id->toString(), $now);
 
         return $order;
@@ -147,8 +150,9 @@ final class Order
         int $version,
         ?TrackingNumber $trackingNumber = null,
         ?ReturnRestock $restock = null,
+        ?BillingDetails $billingDetails = null,
     ): self {
-        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock);
+        return new self($id, $number, $owner, $accessToken, $contact, $shippingAddress, $lines, $discount, $delivery, OrderTotals::of($lines, $delivery), $status, $idempotencyKey, $requestFingerprint, $placedAt, $paymentDeadline, $paidAt, $paymentId, $cancelledAt, $cancellationReason, $shippedAt, $deliveredAt, $returnedAt, $refund, $history, $version, $trackingNumber, $restock, $billingDetails);
     }
 
     /**
@@ -453,6 +457,14 @@ final class Order
     public function shippingAddress(): ShippingAddress
     {
         return $this->shippingAddress;
+    }
+
+    /**
+     * Other details for the invoice, given at the placement; null means the invoice names the contact and the address.
+     */
+    public function billingDetails(): ?BillingDetails
+    {
+        return $this->billingDetails;
     }
 
     /**

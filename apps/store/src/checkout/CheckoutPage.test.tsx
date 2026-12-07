@@ -3090,3 +3090,143 @@ describe("CheckoutPage discount code", () => {
     expect(screen.getByTestId("checkout-discount")).toBeTruthy();
   });
 });
+
+describe("CheckoutPage other details for the invoice", () => {
+  const STORAGE_KEY = "store-checkout-pending-order";
+  const wanted = () => screen.getByRole("checkbox", { name: "Inne dane do faktury" }) as HTMLInputElement;
+  const group = () => screen.getByRole("group", { name: "Dane do faktury" });
+  const billingField = (label: string) => within(group()).getByLabelText(label) as HTMLInputElement;
+  const typeBilling = (label: string, value: string) => fireEvent.change(billingField(label), { target: { value } });
+  const COMPANY = { type: "company", name: "Firma Żółw sp. z o.o.", nip: "526-025-02-74", street: "ul. Krótka 1", postalCode: "00-001", city: "Kraków" } as const;
+
+  function fillCompany() {
+    fireEvent.click(wanted());
+    typeBilling("Nazwa firmy", COMPANY.name);
+    typeBilling("NIP", COMPANY.nip);
+    typeBilling("Ulica i numer", COMPANY.street);
+    typeBilling("Kod pocztowy", COMPANY.postalCode);
+    typeBilling("Miejscowość", COMPANY.city);
+  }
+
+  it("shows no fields until the box is checked, and a company by default with its NIP", async () => {
+    await renderCheckout();
+
+    expect(wanted().checked).toBe(false);
+    expect(screen.queryByRole("group", { name: "Dane do faktury" })).toBeNull();
+    fireEvent.click(wanted());
+    expect((within(group()).getByRole("radio", { name: "Firma" }) as HTMLInputElement).checked).toBe(true);
+    expect(within(group()).getAllByRole("textbox").map((input) => input.getAttribute("id"))).toEqual([
+      "checkout-billing-name",
+      "checkout-billing-nip",
+      "checkout-billing-street",
+      "checkout-billing-postalCode",
+      "checkout-billing-city",
+    ]);
+  });
+
+  it("sends the details of a company as typed, with a new key", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    const before = key(keys);
+    fillCompany();
+    await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+
+    const [input, sent] = vi.mocked(placeOrder).mock.calls[0];
+    expect(input).toEqual({ ...GUEST_INPUT, billingDetails: COMPANY });
+    expect(sent).not.toBe(before);
+  });
+
+  it("sends the details of a person without a NIP, and none when the box is unchecked again", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    fillCompany();
+    fireEvent.click(within(group()).getByRole("radio", { name: "Osoba prywatna" }));
+    expect(within(group()).queryByLabelText("NIP")).toBeNull();
+    typeBilling("Imię i nazwisko", "Ewa Nowak");
+    await submit({ status: "invalid", violations: [{ propertyPath: "phone", title: "Podaj 9-cyfrowy numer telefonu." }] });
+    fireEvent.click(wanted());
+    await submit({ status: "ok", number: "R-100001", redirectUrl: null });
+
+    const inputs = vi.mocked(placeOrder).mock.calls.map(([input]) => input);
+    expect(inputs[0].billingDetails).toEqual({ type: "person", name: "Ewa Nowak", street: COMPANY.street, postalCode: COMPANY.postalCode, city: COMPANY.city });
+    expect(inputs[1]).toEqual(GUEST_INPUT);
+  });
+
+  it("shows the messages of the API at the fields of the details and moves the focus to the first of them", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    fillCompany();
+    await submit({
+      status: "invalid",
+      violations: [
+        { propertyPath: "billingDetails.city", title: "Miejscowość jest wymagana." },
+        { propertyPath: "billingDetails.nip", title: "NIP ma niepoprawną sumę kontrolną." },
+      ],
+    });
+
+    expect(billingField("NIP").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("NIP ma niepoprawną sumę kontrolną.").id).toBe(billingField("NIP").getAttribute("aria-describedby"));
+    expect(billingField("Miejscowość").getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(billingField("NIP"));
+    expect(document.getElementById("checkout-failure")).toBeNull();
+    typeBilling("NIP", "5260250274");
+    expect(billingField("NIP").getAttribute("aria-invalid")).toBeNull();
+    expect(billingField("Miejscowość").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("moves the focus to a wrong field of the contact before one of the details, which come after it", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    fillCompany();
+    await submit({
+      status: "invalid",
+      violations: [
+        { propertyPath: "billingDetails.name", title: "Nazwa albo imię i nazwisko są wymagane." },
+        { propertyPath: "phone", title: "Podaj 9-cyfrowy numer telefonu." },
+      ],
+    });
+
+    expect(document.activeElement).toBe(field("Telefon"));
+    expect(billingField("Nazwa firmy").getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("tells a violation of the whole details in the message when the box is checked", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    fillCompany();
+    await submit({ status: "invalid", violations: [{ propertyPath: "billingDetails", title: "Dane do faktury muszą być obiektem." }] });
+
+    expect(failureParagraphs()).toEqual(["Dane do faktury muszą być obiektem."]);
+  });
+
+  it("keeps the details in an uncertain attempt, locked, and shows them again after a reload", async () => {
+    await renderCheckout();
+    fillGuestForm();
+    fillCompany();
+    await submit({ status: "failed" });
+
+    const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null") as { input: unknown };
+    expect(saved.input).toEqual({ ...GUEST_INPUT, billingDetails: COMPANY });
+    expect(wanted().getAttribute("aria-disabled")).toBe("true");
+    fireEvent.click(wanted());
+    typeBilling("NIP", "1234563218");
+    expect(wanted().checked).toBe(true);
+    expect(billingField("NIP").value).toBe(COMPANY.nip);
+
+    cleanup();
+    await renderCheckout(cart(), null, { providers: PROVIDERS, pendingOrderNumber: null }, false);
+
+    expect(wanted().checked).toBe(true);
+    expect(billingField("Nazwa firmy").value).toBe(COMPANY.name);
+    expect(billingField("NIP").value).toBe(COMPANY.nip);
+    expect(billingField("NIP").readOnly).toBe(true);
+  });
+
+  it("ignores a kept attempt whose details are not the page's", async () => {
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ key: key(99), input: { ...GUEST_INPUT, billingDetails: { type: "firm", name: "X" } } }));
+    await renderCheckout();
+
+    expect(document.getElementById("checkout-failure")).toBeNull();
+    expect(wanted().checked).toBe(false);
+  });
+});

@@ -1066,6 +1066,8 @@ export interface components {
              */
             phone: string;
             shippingAddress: components["schemas"]["BackofficeOrderAddress"];
+            /** @description Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data). */
+            billingDetails: components["schemas"]["BackofficeOrderBillingDetails"] | null;
             lines: components["schemas"]["BackofficeOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["BackofficeOrderDiscount"] | null;
@@ -1129,6 +1131,28 @@ export interface components {
             timeline: (components["schemas"]["BackofficeOrderTimelineStatus"] | components["schemas"]["BackofficeOrderTimelineRestock"] | components["schemas"]["BackofficeOrderTimelineNote"])[];
         };
         BackofficeOrderAddress: {
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /** @enum {string} */
+            country: "PL";
+        };
+        BackofficeOrderBillingDetails: {
+            /** @enum {string} */
+            type: "company" | "person";
+            /**
+             * @description The name of the company or the full name of the person.
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string;
+            /**
+             * @description The 10 digits of the NIP of a company; null for a person.
+             * @example 5260250274
+             */
+            nip: string | null;
             /** @example ul. Długa 5/3 */
             street: string;
             /** @example 00-950 */

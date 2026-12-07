@@ -26,6 +26,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     fullName: "Anna Nowak",
     phone: "+48600100200",
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+    billingDetails: null,
     lines: [],
     discount: null,
     // An order placed before the delivery; the totals are those of its lines.

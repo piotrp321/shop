@@ -29,6 +29,7 @@ function order(overrides: Partial<BackofficeOrder> = {}): BackofficeOrder {
     fullName: "Anna Nowak",
     phone: "+48600100200",
     shippingAddress: { street: "ul. Długa 5/3", postalCode: "00-950", city: "Warszawa", country: "PL" },
+    billingDetails: null,
     lines: [
       { variantId: "v-1", productName: "Buty szosowe Tarvik Asfalt 200", variantLabel: "czarne, 42", quantity: 2, unitGross: 19999, grossBeforeDiscount: 39998, discountGross: 0, lineGross: 39998, promotion: null, restockedQuantity: null },
       { variantId: "v-2", productName: "Bidon", variantLabel: "", quantity: 1, unitGross: 2500, grossBeforeDiscount: 2500, discountGross: 0, lineGross: 2500, promotion: null, restockedQuantity: null },
@@ -219,12 +220,12 @@ describe("OrderDetailView", () => {
     expect(main.querySelector("h2")?.textContent).toBe("Pozycje");
   });
 
-  it("has the cards Akcje, Klient, Adres dostawy and Płatność in the side column and Pozycje, Historia and Płatności in the main one", async () => {
+  it("has the cards Akcje, Klient, Adres dostawy, Dane do faktury and Płatność in the side column and Pozycje, Historia and Płatności in the main one", async () => {
     serve(order());
     wrapper = await mountView();
 
     const names = (id: string) => wrapper!.get(`[data-testid=${id}]`).findAll("h2").map((element) => element.text());
-    expect(names("order-side")).toEqual(["Akcje", "Klient", "Adres dostawy", "Płatność"]);
+    expect(names("order-side")).toEqual(["Akcje", "Klient", "Adres dostawy", "Dane do faktury", "Płatność"]);
     expect(names("order-main")).toEqual(["Pozycje", "Historia", "Płatności"]);
   });
 
@@ -251,6 +252,26 @@ describe("OrderDetailView", () => {
     expect(wrapper.find("[data-testid=contact] a").exists()).toBe(false);
     expect(wrapper.find("[data-testid=other-orders]").exists()).toBe(false);
     expect(text("address")).toBe("Dane usunięte PL");
+  });
+
+  it("shows the details for the invoice of a company, of a person, and the buyer's when the order has none", async () => {
+    serve(order({ billingDetails: { type: "company", name: "Firma Żółw sp. z o.o.", nip: "5260250274", street: "ul. Polna 2", postalCode: "31-000", city: "Kraków", country: "PL" } }));
+    wrapper = await mountView();
+    const terms = () => wrapper!.get("[data-testid=billing]").findAll("dt").map((term) => term.text());
+    const values = () => wrapper!.get("[data-testid=billing]").findAll("dd").map((value) => value.text().replace(/\s+/g, " "));
+    expect(terms()).toEqual(["Firma", "NIP", "Adres"]);
+    expect(values()).toEqual(["Firma Żółw sp. z o.o.", "5260250274", "ul. Polna 2 31-000 Kraków PL"]);
+    wrapper.unmount();
+
+    serve(order({ billingDetails: { type: "person", name: "Ewa Wiśniewska", nip: null, street: "Polna 2", postalCode: "31-000", city: "Kraków", country: "PL" } }));
+    wrapper = await mountView();
+    expect(terms()).toEqual(["Osoba prywatna", "Adres"]);
+    expect(values()).toEqual(["Ewa Wiśniewska", "Polna 2 31-000 Kraków PL"]);
+    wrapper.unmount();
+
+    serve(order());
+    wrapper = await mountView();
+    expect(text("billing")).toBe("Dane kupującego z kontaktu i adresu dostawy.");
   });
 
   it("shows the address, the dates of the payment and the payment id in a monospace font", async () => {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Ordering\Infrastructure\Persistence\Doctrine;
 
 use App\Ordering\Domain\AccessToken;
+use App\Ordering\Domain\BillingDetails;
 use App\Ordering\Domain\CancellationReason;
 use App\Ordering\Domain\Contact;
 use App\Ordering\Domain\Currency;
@@ -212,6 +213,8 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->postalCode = $address->postalCode();
         $record->city = $address->city();
         $record->country = $address->country();
+        $billing = $order->billingDetails();
+        $record->billingDetails = null === $billing ? null : ['type' => $billing->type(), 'name' => $billing->name(), 'nip' => $billing->nip(), 'street' => $billing->street(), 'postalCode' => $billing->postalCode(), 'city' => $billing->city()];
         $record->currency = $totals->currency()->value;
         $record->totalNet = $totals->net()->amount();
         $record->totalVat = $totals->vat()->amount();
@@ -343,6 +346,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             version: $record->version,
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
             restock: self::restock($record),
+            billingDetails: null === $record->billingDetails ? null : BillingDetails::stored(...$record->billingDetails),
         );
     }
 

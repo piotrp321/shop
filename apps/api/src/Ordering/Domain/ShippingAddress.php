@@ -31,38 +31,66 @@ final readonly class ShippingAddress
      */
     public static function inPoland(string $street, string $postalCode, string $city): self
     {
-        $trimmedStreet = Text::normalize($street);
-        if ('' === $trimmedStreet) {
+        return new self(self::streetOf($street), self::postalCodeOf($postalCode), self::cityOf($city));
+    }
+
+    /**
+     * The street as stored once it passes its rule; the rules of each part apart, also for BillingDetails.
+     *
+     * @throws InvalidOrderInput
+     */
+    public static function streetOf(string $street): string
+    {
+        $trimmed = Text::normalize($street);
+        if ('' === $trimmed) {
             throw InvalidOrderInput::streetMissing();
         }
-        if (mb_strlen($trimmedStreet) > self::MAX_STREET_LENGTH) {
+        if (mb_strlen($trimmed) > self::MAX_STREET_LENGTH) {
             throw InvalidOrderInput::streetTooLong();
         }
         if (Text::hasForbiddenCharacters($street)) {
             throw InvalidOrderInput::streetCharacters();
         }
+
+        return $trimmed;
+    }
+
+    /**
+     * @throws InvalidOrderInput
+     */
+    public static function postalCodeOf(string $postalCode): string
+    {
         if (Text::hasForbiddenCharacters($postalCode)) {
             throw InvalidOrderInput::postalCode();
         }
-        $trimmedPostalCode = Text::normalize($postalCode);
-        if ('' === $trimmedPostalCode) {
+        $trimmed = Text::normalize($postalCode);
+        if ('' === $trimmed) {
             throw InvalidOrderInput::postalCodeMissing();
         }
-        if (1 !== preg_match(self::POSTAL_CODE_PATTERN, $trimmedPostalCode)) {
+        if (1 !== preg_match(self::POSTAL_CODE_PATTERN, $trimmed)) {
             throw InvalidOrderInput::postalCode();
         }
-        $trimmedCity = Text::normalize($city);
-        if ('' === $trimmedCity) {
+
+        return $trimmed;
+    }
+
+    /**
+     * @throws InvalidOrderInput
+     */
+    public static function cityOf(string $city): string
+    {
+        $trimmed = Text::normalize($city);
+        if ('' === $trimmed) {
             throw InvalidOrderInput::cityMissing();
         }
-        if (mb_strlen($trimmedCity) > self::MAX_CITY_LENGTH) {
+        if (mb_strlen($trimmed) > self::MAX_CITY_LENGTH) {
             throw InvalidOrderInput::cityTooLong();
         }
         if (Text::hasForbiddenCharacters($city)) {
             throw InvalidOrderInput::cityCharacters();
         }
 
-        return new self($trimmedStreet, $trimmedPostalCode, $trimmedCity);
+        return $trimmed;
     }
 
     /**

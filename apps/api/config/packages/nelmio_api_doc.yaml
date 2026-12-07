@@ -1214,7 +1214,7 @@ nelmio_api_doc:
                             description: >-
                                 An order with everything the panel shows of it, copies of the names and prices of its placement included.
                                 Amounts in grosze; moments in RFC 3339 and UTC, null until the status they belong to.
-                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn, timeline]
+                            required: [orderId, number, status, version, customerId, email, fullName, phone, shippingAddress, billingDetails, lines, discount, delivery, shipment, totals, placedAt, paymentDeadline, paidAt, paymentId, shippedAt, deliveredAt, cancelledAt, cancellationReason, returnedAt, history, refund, allowedTransitions, canCompleteRefund, canChangeTrackingNumber, restock, canRestockReturn, timeline]
                             properties:
                                 orderId:
                                     type: string
@@ -1246,6 +1246,11 @@ nelmio_api_doc:
                                     example: '+48600100200'
                                 shippingAddress:
                                     $ref: '#/components/schemas/BackofficeOrderAddress'
+                                billingDetails:
+                                    allOf:
+                                        - $ref: '#/components/schemas/BackofficeOrderBillingDetails'
+                                    nullable: true
+                                    description: Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data).
                                 lines:
                                     type: array
                                     items:
@@ -1358,6 +1363,34 @@ nelmio_api_doc:
                             type: object
                             required: [street, postalCode, city, country]
                             properties:
+                                street:
+                                    type: string
+                                    example: ul. Długa 5/3
+                                postalCode:
+                                    type: string
+                                    example: '00-950'
+                                city:
+                                    type: string
+                                    example: Warszawa
+                                country:
+                                    type: string
+                                    enum: [PL]
+                        BackofficeOrderBillingDetails:
+                            type: object
+                            required: [type, name, nip, street, postalCode, city, country]
+                            properties:
+                                type:
+                                    type: string
+                                    enum: [company, person]
+                                name:
+                                    type: string
+                                    description: The name of the company or the full name of the person.
+                                    example: Firma Żółw sp. z o.o.
+                                nip:
+                                    type: string
+                                    nullable: true
+                                    description: The 10 digits of the NIP of a company; null for a person.
+                                    example: '5260250274'
                                 street:
                                     type: string
                                     example: ul. Długa 5/3

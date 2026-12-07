@@ -6297,6 +6297,7 @@
                     "fullName",
                     "phone",
                     "shippingAddress",
+                    "billingDetails",
                     "lines",
                     "discount",
                     "delivery",
@@ -6359,6 +6360,15 @@
                     },
                     "shippingAddress": {
                         "$ref": "#/components/schemas/BackofficeOrderAddress"
+                    },
+                    "billingDetails": {
+                        "description": "Other details for the invoice given at the placement; null when the invoice names the contact and the shipping address (and after the retention of personal data).",
+                        "nullable": true,
+                        "allOf": [
+                            {
+                                "$ref": "#/components/schemas/BackofficeOrderBillingDetails"
+                            }
+                        ]
                     },
                     "lines": {
                         "type": "array",
@@ -6530,6 +6540,56 @@
                     "country"
                 ],
                 "properties": {
+                    "street": {
+                        "type": "string",
+                        "example": "ul. D\u0142uga 5/3"
+                    },
+                    "postalCode": {
+                        "type": "string",
+                        "example": "00-950"
+                    },
+                    "city": {
+                        "type": "string",
+                        "example": "Warszawa"
+                    },
+                    "country": {
+                        "type": "string",
+                        "enum": [
+                            "PL"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "BackofficeOrderBillingDetails": {
+                "required": [
+                    "type",
+                    "name",
+                    "nip",
+                    "street",
+                    "postalCode",
+                    "city",
+                    "country"
+                ],
+                "properties": {
+                    "type": {
+                        "type": "string",
+                        "enum": [
+                            "company",
+                            "person"
+                        ]
+                    },
+                    "name": {
+                        "description": "The name of the company or the full name of the person.",
+                        "type": "string",
+                        "example": "Firma \u017b\u00f3\u0142w sp. z o.o."
+                    },
+                    "nip": {
+                        "description": "The 10 digits of the NIP of a company; null for a person.",
+                        "type": "string",
+                        "example": "5260250274",
+                        "nullable": true
+                    },
                     "street": {
                         "type": "string",
                         "example": "ul. D\u0142uga 5/3"
