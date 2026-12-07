@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Integration\Invoicing;
 
+use App\Ordering\Application\Command\ChangeOrderStatus;
+use App\Ordering\Application\Command\ReturnLine;
+use App\Ordering\Domain\StaffTransition;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -67,6 +70,27 @@ final class InvoicingFixture
         }
 
         return $orderId;
+    }
+
+    /**
+     * The staff command of Ordering that registers the return of the order at its stored version: the given pieces by
+     * the position of the line (a line left out returns none), or the whole order without them.
+     *
+     * @param array<int, int>|null $piecesByPosition
+     */
+    public static function returnOf(Connection $connection, string $orderId, ?array $piecesByPosition = null): ChangeOrderStatus
+    {
+        $lines = null;
+        if (null !== $piecesByPosition) {
+            $lines = [];
+            foreach ($piecesByPosition as $position => $pieces) {
+                $variantId = $connection->fetchOne('SELECT variant_id FROM ordering_order_line WHERE order_id = ? AND position = ?', [$orderId, $position]);
+                \assert(\is_string($variantId));
+                $lines[] = new ReturnLine($variantId, $pieces);
+            }
+        }
+
+        return new ChangeOrderStatus($orderId, StaffTransition::Return, OrderingFixture::count($connection, 'SELECT version FROM ordering_order WHERE id = ?', [$orderId]), 'Zwrot od klienta', 'kc-staff-1', 'anna', null, $lines);
     }
 
     /**

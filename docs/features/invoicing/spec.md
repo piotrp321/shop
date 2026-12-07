@@ -415,7 +415,9 @@ Ordering zmienia status bez blokady Invoicing, więc handler czyta stan od nowa 
 zawsze kończy poprawnie, także gdy przyjdzie przed handlerem wysyłki.
 
 **Kwoty korekty:**
-- **pozycje:** zwrócone ilości z wartością przeciwną do kwoty zwrotu tej pozycji; dostawa, gdy wraca;
+- **pozycje:** zwrócone ilości z wartością przeciwną do kwoty zwrotu tej pozycji; cena jednostkowa zostaje z faktury,
+  a reszta wartości zwróconych sztuk jest rabatem; dostawa, gdy wraca;
+- **nabywca korekty zwrotu:** z ostatniej korekty danych faktury bieżącej, a bez niej z faktury bieżącej;
 - **różnica VAT per stawka:** VAT(brutto po korekcie) − VAT(brutto przed korektą), żeby suma faktury i korekt każdej
   stawki zgadzała się z jednym liczeniem od brutto;
 - **korekta danych nabywcy:** zerowe kwoty i nowa kopia nabywcy.

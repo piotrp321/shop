@@ -20,7 +20,8 @@ use Symfony\Component\Messenger\MessageBusInterface;
 /**
  * The order through Ordering's query GetOrderForInvoice on query.bus, read in the transaction of the issue after the
  * lock of the order. The line is named after the product and its variant; the delivery is a line per share of its
- * rates (D6). Removed personal data give a removed buyer.
+ * rates (D6). Removed personal data give a removed buyer. A returned line keeps its unit gross: its part of the refund
+ * is its gross and the rest of its units its discount, so the correction negates exactly the refund (D7).
  */
 final class QueryBusInvoicedOrders implements InvoicedOrders
 {
@@ -42,9 +43,19 @@ final class QueryBusInvoicedOrders implements InvoicedOrders
             static fn (OrderForInvoiceLine $line): InvoiceLine => InvoiceLine::of(self::lineName($line), $line->quantity, $line->unitGross, $line->vatRateBp, $line->discount, $line->gross),
             $order->lines,
         );
+        $returned = [];
+        foreach ($order->lines as $line) {
+            if ($line->returnedQuantity > 0) {
+                $units = $line->unitGross * $line->returnedQuantity;
+                $returned[] = InvoiceLine::of(self::lineName($line), $line->returnedQuantity, $line->unitGross, $line->vatRateBp, $units - $line->returnedGross, $line->returnedGross);
+            }
+        }
         foreach ($order->deliveryShares as $share) {
             /** @var OrderForInvoiceDeliveryShare $share */
             $lines[] = InvoiceLine::delivery($order->deliveryMethodName ?? '', $share->vatRateBp, $share->gross);
+            if ($order->deliveryReturned) {
+                $returned[] = InvoiceLine::delivery($order->deliveryMethodName ?? '', $share->vatRateBp, $share->gross);
+            }
         }
         $billing = $order->billing;
 
@@ -61,6 +72,8 @@ final class QueryBusInvoicedOrders implements InvoicedOrders
             },
             $order->personalDataRemoved ? null : $order->email,
             $lines,
+            $returned,
+            $order->refundGross,
         );
     }
 

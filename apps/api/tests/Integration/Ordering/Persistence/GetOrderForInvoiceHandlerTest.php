@@ -44,10 +44,12 @@ final class GetOrderForInvoiceHandlerTest extends KernelTestCase
         self::assertFalse($order->personalDataRemoved);
         self::assertSame(['jan@example.com', 'Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'], [$order->email, $order->fullName, $order->street, $order->postalCode, $order->city, $order->country]);
         self::assertEquals(new OrderForInvoiceBilling('company', 'Firma', '5260250274', 'Długa 2', '00-951', 'Kraków', 'PL'), $order->billing);
-        self::assertEquals([new OrderForInvoiceLine('Kubek', 'Standard', 1, 1_230, 2_300, 0, 1_230)], $order->lines);
+        self::assertEquals([new OrderForInvoiceLine('Kubek', 'Standard', 1, 1_230, 2_300, 0, 1_230, 0, 0)], $order->lines);
         self::assertSame('Kurier testowy', $order->deliveryMethodName);
         self::assertEquals([new OrderForInvoiceDeliveryShare(2_300, 1_999)], $order->deliveryShares);
         self::assertSame([3_229, 'PLN'], [$order->totalGross, $order->currency]);
+        self::assertFalse($order->deliveryReturned);
+        self::assertNull($order->refundGross);
     }
 
     public function testAnOrderAfterTheRetentionHasNoBuyer(): void

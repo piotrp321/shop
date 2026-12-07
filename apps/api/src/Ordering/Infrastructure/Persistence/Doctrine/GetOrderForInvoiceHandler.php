@@ -70,11 +70,15 @@ final readonly class GetOrderForInvoiceHandler
                 $line->unitPrice()->vatRateBp(),
                 $line->discount()->amount(),
                 $line->lineGross()->amount(),
+                $order->returnedQuantityOf($line->variantId()),
+                $order->returnedGrossOf($line),
             ), $order->lines()),
             $delivery?->methodName(),
             null === $delivery ? [] : array_map(static fn ($share): OrderForInvoiceDeliveryShare => new OrderForInvoiceDeliveryShare($share->rateBp(), $share->gross()->amount()), $delivery->shares()),
             $order->totals()->gross()->amount(),
             $order->totals()->currency()->value,
+            $order->isDeliveryReturned(),
+            $order->refund()?->amount()->amount(),
         );
     }
 }
