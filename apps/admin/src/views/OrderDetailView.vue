@@ -266,6 +266,7 @@ function closeDialog(): void {
   session++;
   dialogOpen.value = false;
   clearTimeout(quoteTimer);
+  quoteTimer = undefined;
   quoteRequest++;
 }
 
@@ -321,6 +322,7 @@ function onPiecesInput(): void {
 }
 
 async function askQuote(): Promise<void> {
+  quoteTimer = undefined;
   const request = ++quoteRequest;
   pieceErrors.value = pieceErrors.value.map(() => null);
   const lines = piecesOfLines();
@@ -416,7 +418,12 @@ async function submit(): Promise<void> {
   trackingNumberError.value = null;
   pieceErrors.value = pieceErrors.value.map(() => null);
   dialogMessage.value = null;
-  clearTimeout(quoteTimer);
+  // The refund of the pieces typed last is asked now rather than dropped: the window stays open when the change is
+  // refused, and the answer is dropped with the window when it is not.
+  if (quoteTimer !== undefined) {
+    clearTimeout(quoteTimer);
+    void askQuote();
+  }
   const lines = askingPieces.value ? piecesOfLines() : [];
   if (lines === null) {
     void focusProblem();

@@ -1854,8 +1854,36 @@ describe("OrderDetailView", () => {
       });
       expect(successToast).toHaveBeenCalledWith("Status zamówienia zmieniony: Zwrócone. Kwota zwrotu: 199,99\u00a0zł.");
       expect(page().find("[data-testid=change-dialog]").exists()).toBe(false);
-      // The debounced question of the last typing is dropped with the window.
-      expect(mocks.post.mock.calls.filter(([path]) => path === RETURN_QUOTE)).toHaveLength(1);
+      // The question of the last typing is asked with the return, and its answer is dropped with the window.
+      expect(mocks.post.mock.calls.filter(([path]) => path === RETURN_QUOTE)).toHaveLength(2);
+      expect(page().find("[data-testid=change-dialog] [data-testid=return-quote]").exists()).toBe(false);
+    });
+
+    it("still quotes the pieces typed just before a return the API refused", async () => {
+      serve(shipped());
+      wrapper = await mountView();
+      await openReturn();
+      returnAnswer = { data: undefined, error: { violations: [{ propertyPath: "note", title: "Podaj notatkę." }] }, response: { status: 422 } };
+
+      await quantities()[0]!.setValue("1");
+      await dialog("change-submit").trigger("click");
+      await settle(350);
+
+      expect(dialog("change-note-error").text()).toBe("Podaj notatkę.");
+      expect(dialog("return-quote").text().replace(/\s+/g, " ")).toBe("Kwota zwrotu: 224,99 zł");
+    });
+
+    it("still says to correct the pieces when a return is not sent for pieces out of range typed just before", async () => {
+      serve(shipped());
+      wrapper = await mountView();
+      await openReturn();
+
+      await quantities()[0]!.setValue("3");
+      await dialog("change-submit").trigger("click");
+      await settle(350);
+
+      expect(page().get("#return-quantity-0-error").text()).toBe("Wpisz liczbę sztuk od 0 do 2.");
+      expect(dialog("return-quote").text()).toBe("Popraw liczby sztuk, a policzymy kwotę zwrotu.");
     });
 
     it("puts a refusal of the API at a line at its field, with the focus there, and one of the list in the message", async () => {
