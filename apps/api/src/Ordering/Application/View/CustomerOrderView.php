@@ -8,13 +8,15 @@ use App\Ordering\Domain\Order;
 use App\Ordering\Domain\OrderStatus;
 
 /**
- * An order as its customer sees it in the history: the lines and totals, the address and the moments of the statuses.
+ * An order as its customer sees it in the history: the lines and totals, the address, the moments of the statuses and
+ * the pieces that came back by variant (null for an order not returned).
  * No history of changes, notes, data of staff, refund or payment. Amounts are in grosze.
  */
 final readonly class CustomerOrderView
 {
     /**
      * @param list<OrderLineView> $lines
+     * @param ?array<string, int> $returnedQuantities the pieces returned by variant id, only of the lines that returned any
      */
     public function __construct(
         public string $orderId,
@@ -34,6 +36,7 @@ final readonly class CustomerOrderView
         public ?\DateTimeImmutable $deliveredAt,
         public ?\DateTimeImmutable $cancelledAt,
         public ?\DateTimeImmutable $returnedAt,
+        public ?array $returnedQuantities,
     ) {
     }
 
@@ -63,6 +66,7 @@ final readonly class CustomerOrderView
             $order->deliveredAt(),
             $order->cancelledAt(),
             $order->returnedAt(),
+            $order->returnedQuantities(),
         );
     }
 }

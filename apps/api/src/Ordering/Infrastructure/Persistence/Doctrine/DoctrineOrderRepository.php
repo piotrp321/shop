@@ -259,6 +259,12 @@ final readonly class DoctrineOrderRepository implements OrderRepository
         $record->refundCompletedByStaffId = $refund?->completedBy()?->staffId();
         $record->refundCompletedByUsername = $refund?->completedBy()?->username();
         $record->refundNote = $refund?->note();
+        $returned = $order->returnedQuantities();
+        $record->returnLines = null === $returned ? null : array_map(
+            static fn (string $variantId, int $quantity): array => ['variantId' => $variantId, 'quantity' => $quantity],
+            array_keys($returned),
+            array_values($returned),
+        );
         $restock = $order->restock();
         $record->restockedAt = $restock?->restockedAt();
         $record->restockedByStaffId = $restock?->staff()->staffId();
@@ -347,6 +353,7 @@ final readonly class DoctrineOrderRepository implements OrderRepository
             trackingNumber: null === $record->trackingNumber ? null : TrackingNumber::fromString($record->trackingNumber),
             restock: self::restock($record),
             billingDetails: null === $record->billingDetails ? null : BillingDetails::stored(...$record->billingDetails),
+            returnedQuantities: null === $record->returnLines ? null : array_column($record->returnLines, 'quantity', 'variantId'),
         );
     }
 

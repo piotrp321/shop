@@ -583,7 +583,7 @@ export interface paths {
         put?: never;
         /**
          * Change the status of an order
-         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
+         * @description Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back (`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.
          */
         post: operations["changeOrderStatus"];
         delete?: never;
@@ -666,6 +666,26 @@ export interface paths {
          * @description Records how many pieces of each line of a returned order are fit for sale and receives them on the stock (a receipt of the staff member with the note "Zwrot zamówienia <number>" in the stock history of each variant). Once per order; the status, the history of statuses and the refund stay. Administrators and the warehouse only. Send the `version` of the order you saw: an order changed since then is a 409, so repeating a restock that succeeded is a 409 too.
          */
         post: operations["restockOrderReturn"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{orderId}/return-quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Quote the refund of a return
+         * @description The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register returns (administrators and support).
+         */
+        post: operations["quoteOrderReturn"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1011,7 +1031,7 @@ export interface components {
         };
         BackofficeOrderListRefund: {
             /**
-             * @description The gross total of the order, in grosze, in its currency.
+             * @description The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
              * @example 39998
              */
             amount: number;
@@ -1198,6 +1218,8 @@ export interface components {
             promotion: components["schemas"]["BackofficeOrderLinePromotion"] | null;
             /** @description The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock. */
             restockedQuantity: number | null;
+            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            returnedQuantity: number | null;
         };
         /** @description The copy of a promotion in a line of an order. */
         BackofficeOrderLinePromotion: {
@@ -1334,10 +1356,20 @@ export interface components {
             /** @example anna */
             staffUsername: string;
         };
+        /** @description The refund a return of the given pieces would make, counted as the return counts it. */
+        ReturnQuote: {
+            /**
+             * @description The refund in grosze; the cost of the delivery is in it only when every piece comes back.
+             * @example 12300
+             */
+            amount: number;
+            /** @example PLN */
+            currency: string;
+        };
         /** @description The money the order owes the customer back; made by hand outside the system, then marked made. */
         BackofficeOrderRefund: {
             /**
-             * @description The gross total of the order, in grosze.
+             * @description The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.
              * @example 39998
              */
             amount: number;
@@ -2156,6 +2188,16 @@ export interface components {
              * @example JJD0002-4455
              */
             trackingNumber: string | null;
+            /** @description The returned pieces, for `return` only: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null returns the whole order, and is the only value of the other transitions. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Returned pieces, at most the quantity of the line. */
+                quantity: number;
+            }[] | null;
         };
         /** @description The tracking number of a shipped or delivered order, based on the version of the order the staff member saw. */
         ChangeTrackingNumberRequest: {
@@ -2236,6 +2278,19 @@ export interface components {
                 /** @description Pieces fit for sale, at most the quantity of the line. */
                 quantity: number;
             }[];
+        };
+        /** @description The pieces of an order a return would take back. */
+        ReturnQuoteRequest: {
+            /** @description The returned pieces as a return takes them: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null for the whole order. At most 50 elements. */
+            lines: {
+                /**
+                 * Format: uuid
+                 * @description A variant of a line of the order (any letter case).
+                 */
+                variantId: string;
+                /** @description Returned pieces, at most the quantity of the line. */
+                quantity: number;
+            }[] | null;
         };
         PaymentRefundListQuery: {
             /**
@@ -6214,7 +6269,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, or a key is missing or of a wrong type (problem details with Polish `violations`). */
+            /** @description The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -6583,6 +6638,105 @@ export interface operations {
                 };
             };
             /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    quoteOrderReturn: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Order id (UUID). */
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReturnQuoteRequest"];
+            };
+        };
+        responses: {
+            /** @description The refund of the return. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReturnQuote"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member may not see orders, or may not register returns (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such order, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The status of the order allows no return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["BackofficeOrderConflictProblem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The key is missing, or the pieces are of a wrong shape, not of the order, over its quantities or none at all (problem details with Polish `violations` at `lines`, `lines[i].variantId` or `lines[i].quantity`). */
             422: {
                 headers: {
                     [name: string]: unknown;

@@ -3592,7 +3592,7 @@
                     "Ordering"
                 ],
                 "summary": "Change the status of an order",
-                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
+                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). A return takes the returned pieces (`lines`, null for the whole order): the refund is the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back (`return-quote` gives it beforehand). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
                 "operationId": "changeOrderStatus",
                 "parameters": [
                     {
@@ -3689,7 +3689,7 @@
                         }
                     },
                     "422": {
-                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the returned pieces are not of the order, over its quantities, none at all or given for another transition (at `lines`, `lines[i].variantId` or `lines[i].quantity`), or a key is missing or of a wrong type (problem details with Polish `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -4232,6 +4232,136 @@
                     },
                     "422": {
                         "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/orders/{orderId}/return-quote": {
+            "post": {
+                "tags": [
+                    "Ordering"
+                ],
+                "summary": "Quote the refund of a return",
+                "description": "The refund a return of the given pieces (`lines`, null for the whole order) would make, counted as the return counts it: the value of the returned pieces after the discounts, half up per line, and the cost of the delivery only when every piece comes back. Nothing is changed; the return counts it again. For the staff members who register returns (administrators and support).",
+                "operationId": "quoteOrderReturn",
+                "parameters": [
+                    {
+                        "name": "orderId",
+                        "in": "path",
+                        "description": "Order id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ReturnQuoteRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The refund of the return.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ReturnQuote"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not see orders, or may not register returns (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such order, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The status of the order allows no return (problem details with a stable `type`, see `BackofficeOrderConflictProblem`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/BackofficeOrderConflictProblem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The key is missing, or the pieces are of a wrong shape, not of the order, over its quantities or none at all (problem details with Polish `violations` at `lines`, `lines[i].variantId` or `lines[i].quantity`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -6240,7 +6370,7 @@
                 ],
                 "properties": {
                     "amount": {
-                        "description": "The gross total of the order, in grosze, in its currency.",
+                        "description": "The refund in grosze, in the currency of the order; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.",
                         "type": "integer",
                         "example": 39998
                     },
@@ -6622,7 +6752,8 @@
                     "discountGross",
                     "lineGross",
                     "promotion",
-                    "restockedQuantity"
+                    "restockedQuantity",
+                    "returnedQuantity"
                 ],
                 "properties": {
                     "variantId": {
@@ -6674,6 +6805,12 @@
                     },
                     "restockedQuantity": {
                         "description": "The pieces of the line put back on the stock after the return (0 for none fit for sale); null until the restock.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    },
+                    "returnedQuantity": {
+                        "description": "The pieces of the line that came back with the return (0 for none); null for an order not returned.",
                         "type": "integer",
                         "nullable": true,
                         "minimum": 0
@@ -6956,6 +7093,26 @@
                 },
                 "type": "object"
             },
+            "ReturnQuote": {
+                "description": "The refund a return of the given pieces would make, counted as the return counts it.",
+                "required": [
+                    "amount",
+                    "currency"
+                ],
+                "properties": {
+                    "amount": {
+                        "description": "The refund in grosze; the cost of the delivery is in it only when every piece comes back.",
+                        "type": "integer",
+                        "example": 12300,
+                        "minimum": 0
+                    },
+                    "currency": {
+                        "type": "string",
+                        "example": "PLN"
+                    }
+                },
+                "type": "object"
+            },
             "BackofficeOrderRefund": {
                 "description": "The money the order owes the customer back; made by hand outside the system, then marked made.",
                 "required": [
@@ -6970,7 +7127,7 @@
                 ],
                 "properties": {
                     "amount": {
-                        "description": "The gross total of the order, in grosze.",
+                        "description": "The refund in grosze; the gross total for a cancellation and a return of every piece, the value of the returned pieces (without the delivery) for a partial return.",
                         "type": "integer",
                         "example": 39998
                     },
@@ -8667,7 +8824,8 @@
                     "transition",
                     "version",
                     "note",
-                    "trackingNumber"
+                    "trackingNumber",
+                    "lines"
                 ],
                 "properties": {
                     "transition": {
@@ -8701,6 +8859,32 @@
                         "example": "JJD0002-4455",
                         "nullable": true,
                         "maxLength": 40
+                    },
+                    "lines": {
+                        "description": "The returned pieces, for `return` only: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null returns the whole order, and is the only value of the other transitions. At most 50 elements.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the order (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Returned pieces, at most the quantity of the line.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "nullable": true,
+                        "maxItems": 50
                     }
                 },
                 "type": "object"
@@ -8862,6 +9046,41 @@
                             },
                             "type": "object"
                         },
+                        "maxItems": 50
+                    }
+                },
+                "type": "object"
+            },
+            "ReturnQuoteRequest": {
+                "description": "The pieces of an order a return would take back.",
+                "required": [
+                    "lines"
+                ],
+                "properties": {
+                    "lines": {
+                        "description": "The returned pieces as a return takes them: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null for the whole order. At most 50 elements.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the order (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Returned pieces, at most the quantity of the line.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 0
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "nullable": true,
                         "maxItems": 50
                     }
                 },

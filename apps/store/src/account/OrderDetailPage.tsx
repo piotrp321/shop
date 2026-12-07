@@ -44,7 +44,8 @@ function stateOf(result: AccountResult<CustomerOrder>): State {
 
 /**
  * One order of the signed-in customer: its lines (valued before the discount of the code, which has its own line),
- * delivery (the method and its cost, an order placed before the delivery has none), totals (after the discount and with
+ * delivery (the method and its cost, an order placed before the delivery has none), the returned pieces of each line
+ * of a returned order, totals (after the discount and with
  * the delivery), address, the shipment (the tracking number with its link, only once staff wrote a number) and the
  * dates of its statuses, all as the API gives them. Rendered in the browser from the store's `/api/account/orders/<id>`. A session that is missing or over
  * takes the customer to the login, which brings them back to this order.
@@ -124,6 +125,11 @@ export function OrderContent({ order }: { order: CustomerOrder }) {
                   <span className="text-sm text-muted-foreground">
                     {line.quantity} × <span data-testid="unit-price">{formatPrice(line.unitGross, order.totals.currency)}</span>
                   </span>
+                  {line.returnedQuantity === null ? null : (
+                    <span data-testid="line-returned" className="text-sm text-muted-foreground">
+                      Zwrócono: {line.returnedQuantity} z {line.quantity} szt.
+                    </span>
+                  )}
                 </div>
                 <span data-testid="line-total" className="font-semibold">
                   {formatPrice(line.grossBeforeDiscount, order.totals.currency)}

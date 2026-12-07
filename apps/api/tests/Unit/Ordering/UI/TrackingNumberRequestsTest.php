@@ -48,7 +48,7 @@ final class TrackingNumberRequestsTest extends TestCase
         foreach (ChangeOrderStatusRequest::TRANSITIONS as $transition) {
             $note = \in_array($transition, ['cancel', 'return'], true) ? 'Notatka' : null;
 
-            self::assertSame([], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, $value)), $transition);
+            self::assertSame([], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, $value, null)), $transition);
         }
         self::assertSame([], $this->violations(new ChangeTrackingNumberRequest($value, 2)));
     }
@@ -67,7 +67,7 @@ final class TrackingNumberRequestsTest extends TestCase
     #[DataProvider('numbers')]
     public function testAShipmentTakesANumber(mixed $value): void
     {
-        self::assertSame([], $this->violations(new ChangeOrderStatusRequest('ship', 2, null, $value)));
+        self::assertSame([], $this->violations(new ChangeOrderStatusRequest('ship', 2, null, $value, null)));
         self::assertSame([], $this->violations(new ChangeTrackingNumberRequest($value, 2)));
     }
 
@@ -95,7 +95,7 @@ final class TrackingNumberRequestsTest extends TestCase
     #[DataProvider('refusedForAShipment')]
     public function testAShipmentRefusesAWrongValue(mixed $value, string $message): void
     {
-        self::assertSame([['trackingNumber', $message]], $this->violations(new ChangeOrderStatusRequest('ship', 2, null, $value)));
+        self::assertSame([['trackingNumber', $message]], $this->violations(new ChangeOrderStatusRequest('ship', 2, null, $value, null)));
         self::assertSame([['trackingNumber', $message]], $this->violations(new ChangeTrackingNumberRequest($value, 2)));
     }
 
@@ -122,13 +122,13 @@ final class TrackingNumberRequestsTest extends TestCase
         foreach (['deliver', 'cancel', 'return'] as $transition) {
             $note = 'deliver' === $transition ? null : 'Notatka';
 
-            self::assertSame([['trackingNumber', self::ONLY_SHIPMENT]], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, $value)), $transition);
+            self::assertSame([['trackingNumber', self::ONLY_SHIPMENT]], $this->violations(new ChangeOrderStatusRequest($transition, 2, $note, $value, null)), $transition);
         }
     }
 
     public function testAnUnknownTransitionHasItsOwnViolationOnly(): void
     {
-        self::assertSame([['transition', 'Wybierz zmianę statusu: wysłane, dostarczone, anulowanie albo zwrot.']], $this->violations(new ChangeOrderStatusRequest('fly', 2, null, 'JJD-1')));
+        self::assertSame([['transition', 'Wybierz zmianę statusu: wysłane, dostarczone, anulowanie albo zwrot.']], $this->violations(new ChangeOrderStatusRequest('fly', 2, null, 'JJD-1', null)));
     }
 
     public function testTheVersionOfTheTrackingNumberRequestIsChecked(): void

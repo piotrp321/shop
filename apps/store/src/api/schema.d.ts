@@ -1187,6 +1187,41 @@ export interface components {
             /** @description True only for a `new` order whose `paymentDeadline` has come, computed by the API; false for every other status. */
             paymentDeadlinePassed: boolean;
         };
+        /** @description A line of an order in the history of its customer, the properties of OrderLine and the returned pieces. */
+        CustomerOrderLine: {
+            /** Format: uuid */
+            variantId: string;
+            /** @example Buty szosowe Tarvik Asfalt 200 */
+            productName: string;
+            /**
+             * @description The values of the variant joined with ", "; empty for the default variant of a product without variant axes.
+             * @example czarne, 42
+             */
+            variantLabel: string;
+            quantity: number;
+            /**
+             * @description Gross price of one unit in grosze (the effective price, with a promotion if any).
+             * @example 19999
+             */
+            unitGross: number;
+            /**
+             * @description Unit gross price × quantity, in grosze, before the discount of the code.
+             * @example 39998
+             */
+            grossBeforeDiscount: number;
+            /**
+             * @description The share of the line in the discount of the code, in grosze; 0 without a code.
+             * @example 4000
+             */
+            discountGross: number;
+            /**
+             * @description The value of the line after the discount (`grossBeforeDiscount` − `discountGross`), in grosze.
+             * @example 35998
+             */
+            lineGross: number;
+            /** @description The pieces of the line that came back with the return (0 for none); null for an order not returned. */
+            returnedQuantity: number | null;
+        };
         /** @description An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment. */
         CustomerOrder: {
             /** Format: uuid */
@@ -1195,7 +1230,7 @@ export interface components {
             number: string;
             status: components["schemas"]["CustomerOrderStatus"];
             shippingAddress: components["schemas"]["OrderShippingAddress"];
-            lines: components["schemas"]["OrderLine"][];
+            lines: components["schemas"]["CustomerOrderLine"][];
             /** @description The discount code the order was placed with; null without one. */
             discount: components["schemas"]["OrderDiscount"] | null;
             /** @description The delivery method chosen at the placement and its cost; null for an order placed without one (before the delivery). */

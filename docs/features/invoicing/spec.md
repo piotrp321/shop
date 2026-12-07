@@ -342,12 +342,12 @@ Invoicing czyta ustawienia przy wystawieniu dokumentu przez zapytanie aplikacji 
   - Zamrożone przy złożeniu.
   - Wchodzi do odcisku żądania (`RequestFingerprint`) tylko wtedy, gdy jest podane.
   - Retencja usuwa je z danymi osobowymi zamówienia.
-- **Zwrot częściowy:** `Order::returnOrder` przyjmuje zwracane ilości pozycji (0 do zamówionej, co najmniej jedna
+- **Zwrot częściowy:** `Order::registerReturn` przyjmuje zwracane ilości pozycji (0 do zamówionej, co najmniej jedna
   większa od 0) i zapisuje je w zamówieniu.
   - `Refund::due` dostaje kwotę według D7.
   - `restockReturn` przyjmuje najwyżej zwrócone ilości.
-  - Endpoint zwrotu w panelu przyjmuje `lines` (brak pola = zwrot całości).
-  - Okno zwrotu w panelu pokazuje pozycje z polami ilości i wyliczoną kwotę zwrotu.
+  - Endpoint zwrotu w panelu ma wymagany klucz `lines` (`null` = zwrot całości).
+  - Okno zwrotu w panelu pokazuje pozycje z polami ilości i kwotę zwrotu z podglądu API (`return-quote`).
 - **Zdarzenia integracyjne** w `Ordering/Application/Event`, według wzorca Catalog (`IntegrationEvents::translate`):
   `OrderPlaced`, `OrderShipped` i `OrderReturned`, każde z id zamówienia.
   - Dzisiejsze handlery e-maili przechodzą na te klasy.
@@ -498,7 +498,7 @@ to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml
 | F5 | Przejście w `shipped` wystawia jedną fakturę `VAT` o numerze `FV/RRRR/MM/NNNNNN`, z kopią sprzedawcy z ustawień, nabywcy (D2), pozycji, dostawy i podsumowania (D6). Powtórzona wiadomość nie daje drugiej faktury. Zamówienie z usuniętymi danymi dostaje fakturę z „Dane usunięte” i bez e-maila. | `InvoiceTest`, `IssueInvoiceForOrderTest`, test na kernelu `test_messaging` |
 | F6 | Suma brutto faktury równa się sumie brutto zamówienia dla każdej kombinacji stawek, rabatów, promocji i dostawy. Netto i VAT per stawka są liczone funkcją Pricing. Przypadki graniczne: 1 gr, pozycja z rabatem do 0, dwie stawki z dostawą dzieloną, reszta groszowa. | `InvoiceAmountsTest` (testy tablicowe) |
 | F7 | N równoległych wystawień w jednej serii daje numery 1..N bez luk i duplikatów. Wycofana transakcja nie zużywa numeru. Seria zaczyna się od 1 w każdym miesiącu i typie. | `InvoiceNumberingConcurrencyTest` (PostgreSQL, ≥ 20 procesów) |
-| F8 | Zwrot częściowy w Ordering. Okno zwrotu przyjmuje ilości (0 do zamówionej, co najmniej jedna > 0; złe dają 422). Kwota zwrotu to wartość zwróconych pozycji, a dostawa wraca tylko przy zwrocie wszystkiego. Przyjęcie na stan jest ograniczone do zwróconych ilości. Brak `lines` oznacza zwrot całości jak dziś. | testy `Order`, `ReturnOrderEndpointTest`, testy okna w panelu |
+| F8 | Zwrot częściowy w Ordering. Okno zwrotu przyjmuje ilości (0 do zamówionej, co najmniej jedna > 0; złe dają 422). Kwota zwrotu to wartość zwróconych pozycji, a dostawa wraca tylko przy zwrocie wszystkiego. Przyjęcie na stan jest ograniczone do zwróconych ilości. `lines: null` oznacza zwrot całości jak dziś. | testy `Order`, `ChangeOrderStatusEndpointTest`, `ReturnQuoteEndpointTest`, testy okna w panelu |
 | F9 | Zwrot daje korektę `KOR/RRRR/MM/NNNNNN` faktury bieżącej, z odwołaniem do jej numeru, przyczyną „Zwrot towaru”, zwróconymi ilościami i sumą równą minus kwota zwrotu, co do grosza. Różnica VAT per stawka jest według D7. Spełnione są reguły dokumentów zamówienia, także zwrot przed automatem wysyłki i ponowienie. | `CorrectInvoiceForReturnTest`, `InvoiceAmountsTest`, test współbieżności |
 | F10 | Korekta danych nabywcy w panelu (formularz jak w kasie) według reguł dokumentów zamówienia: ten sam NIP daje korektę danych, zmiana NIP daje korektę do zera i nową fakturę. Dwa równoległe żądania dają jeden wynik i 409. | `CorrectInvoiceBuyerTest`, test współbieżności, `AdminInvoiceEndpointTest` |
 | F11 | Po wystawieniu dokumentu nabywca dostaje jeden e-mail „Faktura nr … do zamówienia …” albo „Faktura korygująca nr …” z PDF. Ponowienie nie wysyła drugiego. Bez adresu (dane usunięte) nie ma wysyłki. Seed i generator nie wysyłają e-maili. | `SendInvoiceTest`, test na kernelu `test_messaging`, Mailpit w QA |

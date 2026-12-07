@@ -216,7 +216,7 @@ describe("useOrderDetail", () => {
       expect(result).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: STATUS_CHANGES,
-        options: { params: { path: { orderId: "o-1" } }, body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null } },
+        options: { params: { path: { orderId: "o-1" } }, body: { transition: "ship", version: 2, note: "Kurier DPD", trackingNumber: null, lines: null } },
       });
       expect(detail.order.value?.status).toBe("shipped");
       expect(detail.order.value?.version).toBe(3);
@@ -230,7 +230,7 @@ describe("useOrderDetail", () => {
 
       await detail.changeStatus("ship", null, " JJD0002-4455 ");
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: " JJD0002-4455 " });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: " JJD0002-4455 ", lines: null });
     });
 
     it.each(["", "   "])("sends no number for a blank one (%j)", async (typed) => {
@@ -239,7 +239,7 @@ describe("useOrderDetail", () => {
 
       await detail.changeStatus("ship", null, typed);
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, lines: null });
     });
 
     it.each(["cancel", "return", "deliver"] as const)("never sends a number with %s, whatever it was given", async (transition) => {
@@ -248,7 +248,7 @@ describe("useOrderDetail", () => {
 
       await detail.changeStatus(transition, "Powód", "JJD-1");
 
-      expect(posted().options.body).toEqual({ transition, version: 2, note: "Powód", trackingNumber: null });
+      expect(posted().options.body).toEqual({ transition, version: 2, note: "Powód", trackingNumber: null, lines: null });
     });
 
     it("puts a 422 of the tracking number at its field, next to one of the note", async () => {
@@ -280,7 +280,7 @@ describe("useOrderDetail", () => {
 
       await detail.changeStatus("ship", "   ");
 
-      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null });
+      expect(posted().options.body).toEqual({ transition: "ship", version: 2, note: null, trackingNumber: null, lines: null });
     });
 
     it.each(["cancel", "return"] as const)("requires a note to %s and sends nothing without it", async (transition) => {
@@ -301,7 +301,7 @@ describe("useOrderDetail", () => {
       const result = await detail.changeStatus("cancel", "Klient zrezygnował");
 
       expect(result).toEqual({ status: "saved" });
-      expect(posted().options.body).toEqual({ transition: "cancel", version: 2, note: "Klient zrezygnował", trackingNumber: null });
+      expect(posted().options.body).toEqual({ transition: "cancel", version: 2, note: "Klient zrezygnował", trackingNumber: null, lines: null });
     });
 
     it("does not send a change that allowedTransitions does not list", async () => {
@@ -747,6 +747,81 @@ describe("useOrderDetail", () => {
 
       expect((await detail.restockReturn(LINES, null)).status).toBe("failed");
       expect(mocks.post).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("returning some pieces", () => {
+    const LINES = [
+      { variantId: "v-1", quantity: 1 },
+      { variantId: "v-2", quantity: 0 },
+    ];
+    const shipped = () => order({ status: "shipped", version: 3, allowedTransitions: ["deliver", "return"] });
+
+    it("sends the returned pieces with a return and drops them with any other transition", async () => {
+      const detail = await start(shipped());
+      mocks.post.mockResolvedValue({ data: order({ status: "returned", version: 4, allowedTransitions: [] }), response: { status: 200 } });
+
+      await detail.changeStatus("return", "Klient odesłał jedną parę", null, LINES);
+      expect(posted().options.body).toEqual({ transition: "return", version: 3, note: "Klient odesłał jedną parę", trackingNumber: null, lines: LINES });
+
+      detail.order.value = shipped();
+      await detail.changeStatus("deliver", null, null, LINES);
+      expect(posted(1).options.body).toEqual({ transition: "deliver", version: 3, note: null, trackingNumber: null, lines: null });
+    });
+
+    it("puts a 422 at a line at the field of that line and one at the list in the message", async () => {
+      const detail = await start(shipped());
+      mocks.post.mockResolvedValue({
+        data: undefined,
+        error: {
+          violations: [
+            { propertyPath: "lines[1].quantity", title: "Podaj liczbę sztuk od 0 do ilości z zamówienia." },
+            { propertyPath: "lines", title: "Zwróć co najmniej jedną sztukę." },
+          ],
+        },
+        response: { status: 422 },
+      });
+
+      expect(await detail.changeStatus("return", "Zwrot", null, LINES)).toEqual({
+        status: "invalid",
+        fields: { "lines[1].quantity": "Podaj liczbę sztuk od 0 do ilości z zamówienia." },
+        message: "Zwróć co najmniej jedną sztukę.",
+      });
+    });
+
+    it("asks the API for the refund of the pieces without the lock of the writes and changes nothing", async () => {
+      const detail = await start(shipped());
+      mocks.post.mockResolvedValue({ data: { amount: 12300, currency: "PLN" }, response: { status: 200 } });
+
+      expect(await detail.quoteReturn(LINES)).toEqual({ status: "quoted", amount: 12300, currency: "PLN" });
+      expect(posted()).toEqual({ path: "/api/v1/admin/orders/{orderId}/return-quote", options: { params: { path: { orderId: "o-1" } }, body: { lines: LINES } } });
+      expect(detail.order.value?.version).toBe(3);
+      expect(detail.saving.value).toBe(false);
+    });
+
+    it.each([
+      [
+        { data: undefined, error: { violations: [{ propertyPath: "lines[0].variantId", title: "Ten wariant nie należy do zamówienia." }] }, response: { status: 422 } },
+        { status: "invalid", fields: { "lines[0].variantId": "Ten wariant nie należy do zamówienia." }, message: null },
+      ],
+      [
+        { data: undefined, error: { detail: "Tej zmiany nie można wykonać w obecnym statusie zamówienia." }, response: { status: 409 } },
+        { status: "failed", message: "Tej zmiany nie można wykonać w obecnym statusie zamówienia." },
+      ],
+      [{ data: undefined, error: {}, response: { status: 403 } }, { status: "failed", message: "Nie masz uprawnień do tej zmiany." }],
+      [{ data: undefined, error: {}, response: { status: 503 } }, { status: "failed", message: "Nie udało się policzyć kwoty zwrotu (HTTP 503)." }],
+    ])("tells why the API gave no refund: %#", async (answer, expected) => {
+      const detail = await start(shipped());
+      mocks.post.mockResolvedValue(answer);
+
+      expect(await detail.quoteReturn(LINES)).toEqual(expected);
+    });
+
+    it("tells that the API could not be reached for the refund", async () => {
+      const detail = await start(shipped());
+      mocks.post.mockRejectedValue(new TypeError("Failed to fetch"));
+
+      expect(await detail.quoteReturn(LINES)).toEqual({ status: "failed", message: "Nie udało się policzyć kwoty zwrotu. Sprawdź połączenie z API." });
     });
   });
 
