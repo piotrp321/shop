@@ -1,0 +1,46 @@
+page views/s (read + rsc) 22.44
+  elasticsearch     2.84 cores   126.7 ms/it   mem avg    3669 MiB max    3798 MiB
+  api               1.31 cores    58.4 ms/it   mem avg     431 MiB max     449 MiB
+  store             1.09 cores    48.6 ms/it   mem avg     608 MiB max     712 MiB
+  store(all)        1.09 cores    48.6 ms/it   mem avg     608 MiB max     712 MiB
+  rabbitmq          0.63 cores    28.1 ms/it   mem avg     186 MiB max     302 MiB
+  postgres          0.50 cores    22.4 ms/it   mem avg    1364 MiB max    1400 MiB
+  worker-relay     -0.15 cores    -6.6 ms/it   mem avg      94 MiB max     217 MiB
+  worker-indexing   0.18 cores     8.1 ms/it   mem avg    1472 MiB max    1479 MiB
+  worker           -0.12 cores    -5.3 ms/it   mem avg     169 MiB max     213 MiB
+  varnish           0.09 cores     4.2 ms/it   mem avg     502 MiB max     507 MiB
+  worker-commands   0.09 cores     3.9 ms/it   mem avg     125 MiB max     126 MiB
+  redis             0.04 cores     1.9 ms/it   mem avg      14 MiB max      14 MiB
+  redis-cache       0.03 cores     1.5 ms/it   mem avg     267 MiB max     275 MiB
+  proc store    rss first   704 last   766 max   766 MiB  heap used first   201 last   336 max   374  heap total last   526  external last   66 MiB
+  varnish: req 19815 hit 12259 miss 3090 hitpass 0 hitmiss 68 pass 4044 hit/(hit+miss) 79.9%  objects 11133 bytes 185 MiB backend_req 7229
+  redis-cache: hits 2575 misses 3818 ratio 40.3% evicted 1075 used 243 MiB
+  next cache html all          n     907  MISS  95.7%  HIT   2.9%  STALE   1.2%  none-200   0.1%  none-500   0.1%
+  next cache html garage       n       1  none-200 100.0%
+  next cache html store        n     906  MISS  95.8%  HIT   2.9%  STALE   1.2%  none-500   0.1%
+  next cache rsc  all          n    4044  MISS  85.1%  HIT  12.9%  STALE   2.0%
+  next cache rsc  store        n    4044  MISS  85.1%  HIT  12.9%  STALE   2.0%
+  varnish api    n   12650  hit/hit  82.7%  miss/miss  17.3%  miss/hitmiss   0.0%
+  varnish html   n    3114  hit/hit  57.8%  miss/miss  26.7%  miss/synth  13.3%  miss/hitmiss   2.2%
+  varnish rsc    n    4044  miss/pass 100.0%
+  queue max depth: failed 8350, promotions 3, scheduled 4828, scheduled_due 181, outbox 31
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario read_steady  14319     47.73    76.6     3577.9   9509.8   0.03%    222    0      19.7%
+  read                  2689      8.96     1.4      2804.5   4500.2   0.04%    0      0      14.9%
+  rsc                   4044      13.48    423.8    3551.8   5420.9   0%       0      0      14.9%
+  cart                  2208      7.36     117.9    1972.2   8716.4   0.18%    222    0      63%
+  home                  745       2.48     18.9     2550.3   4415.9   0%       0      0      69.8%
+  category              1339      4.46     343      3804.7   5664.8   0%       0      0      5.8%
+  category_filtered     198       0.66     507.8    4220.1   5541.3   0%       0      0      0%
+  product               2609      8.7      42.8     2512.3   4013.6   0%       0      0      10.7%
+  search                1493      4.98     440.6    3468.4   5109.2   0%       0      0      8.5%
+  search_filtered       349       1.16     796.1    3856.4   4845.9   0.29%    0      0      0%
+  cart_add              736       2.45     181.7    3750.3   10241    0.54%    222    0      -
+  cart_read             736       2.45     92.7     566.1    713      0%       0      0      -
+  cart_page             736       2.45     72.2     2134.5   2732     0%       0      0      63%
+  page_site             2689      8.96     28.9     5260.4   10345.8  0%       0      0      -
+  page_cart_summary     2689      8.96     35.7     7753.9   10783    0%       0      0      -
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario checkout     2647      8.82     65.7     441.7    751.3    0%       320    0      -
+  verdict: NOT a measurement at the rate: the generator dropped 32 iterations of the read scenario
+  k6 exit 99

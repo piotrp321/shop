@@ -1,0 +1,26 @@
+page views/s (read + rsc) 0.00
+  elasticsearch     0.70 cores     0.0 ms/it   mem avg    2917 MiB max    2925 MiB
+  rabbitmq          0.51 cores     0.0 ms/it   mem avg     141 MiB max     141 MiB
+  store             0.40 cores     0.0 ms/it   mem avg     479 MiB max     489 MiB
+  store(all)        0.40 cores     0.0 ms/it   mem avg     479 MiB max     489 MiB
+  api               0.17 cores     0.0 ms/it   mem avg     439 MiB max     446 MiB
+  worker-indexing   0.14 cores     0.0 ms/it   mem avg    1452 MiB max    1453 MiB
+  postgres          0.11 cores     0.0 ms/it   mem avg     733 MiB max     915 MiB
+  varnish           0.06 cores     0.0 ms/it   mem avg     167 MiB max     177 MiB
+  worker-commands   0.01 cores     0.0 ms/it   mem avg     123 MiB max     123 MiB
+  redis             0.02 cores     0.0 ms/it   mem avg      13 MiB max      14 MiB
+  worker-relay      0.01 cores     0.0 ms/it   mem avg     127 MiB max     128 MiB
+  worker            0.01 cores     0.0 ms/it   mem avg     125 MiB max     126 MiB
+  proc store    rss first   165 last   517 max   540 MiB  heap used first    48 last   134 max   211  heap total last   271  external last   33 MiB
+  varnish: req 4254 hit 1607 miss 1990 hitpass 0 hitmiss 2 pass 652 hit/(hit+miss) 44.7%  objects 1717 bytes 39 MiB backend_req 2656
+  next cache html all          n     369  MISS  98.6%  none-200   1.1%  none-500   0.3%
+  next cache html garage       n       4  none-200 100.0%
+  next cache html store        n     365  MISS  99.7%  none-500   0.3%
+  next cache rsc  all          n     652  MISS  99.4%  none-500   0.6%
+  next cache rsc  store        n     652  MISS  99.4%  none-500   0.6%
+  varnish api    n    3161  miss/miss  51.3%  hit/hit  48.7%  miss/hitmiss   0.0%
+  varnish html   n     441  miss/miss  83.2%  hit/hit  15.4%  miss/synth   1.1%  miss/hitmiss   0.2%
+  varnish rsc    n     652  miss/pass 100.0%
+  queue max depth: failed 8383, outbox 2, promotions 3, scheduled 3587, scheduled_due 3
+      dropped_iterations.............: 3      0.024793/s
+  k6 exit 0

@@ -1,0 +1,24 @@
+page views/s (read + rsc) 0.00
+  elasticsearch     0.80 cores     0.0 ms/it   mem avg    3081 MiB max    3110 MiB
+  rabbitmq          0.55 cores     0.0 ms/it   mem avg     153 MiB max     158 MiB
+  store             0.46 cores     0.0 ms/it   mem avg     452 MiB max     457 MiB
+  store(all)        0.46 cores     0.0 ms/it   mem avg     452 MiB max     457 MiB
+  api               0.20 cores     0.0 ms/it   mem avg     464 MiB max     467 MiB
+  postgres          0.14 cores     0.0 ms/it   mem avg     895 MiB max    1085 MiB
+  worker-indexing   0.15 cores     0.0 ms/it   mem avg    1452 MiB max    1453 MiB
+  varnish           0.05 cores     0.0 ms/it   mem avg     124 MiB max     127 MiB
+  redis-cache       0.03 cores     0.0 ms/it   mem avg      57 MiB max      71 MiB
+  redis             0.02 cores     0.0 ms/it   mem avg      16 MiB max      16 MiB
+  worker-commands   0.01 cores     0.0 ms/it   mem avg     137 MiB max     138 MiB
+  worker-relay      0.01 cores     0.0 ms/it   mem avg     107 MiB max     107 MiB
+  worker            0.01 cores     0.0 ms/it   mem avg     202 MiB max     206 MiB
+  proc store    rss first   166 last   510 max   521 MiB  heap used first    48 last   141 max   180  heap total last   278  external last   31 MiB
+  varnish: req 2797 hit 1180 miss 1617 hitpass 0 hitmiss 0 pass 0 hit/(hit+miss) 42.2%  objects 1425 bytes 5 MiB backend_req 1630
+  redis-cache: hits 528 misses 929 ratio 36.2% evicted 0 used 62 MiB
+  next cache html all          n       4  none-200 100.0%
+  next cache html garage       n       4  none-200 100.0%
+  varnish api    n    2793  miss/miss  57.8%  hit/hit  42.2%
+  varnish html   n       4  miss/miss 100.0%
+  queue max depth: failed 8350, promotions 3, scheduled 30, scheduled_due 1
+      dropped_iterations.............: 12     0.098228/s
+  k6 exit 0
