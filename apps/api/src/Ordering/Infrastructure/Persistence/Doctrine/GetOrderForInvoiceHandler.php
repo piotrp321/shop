@@ -30,8 +30,13 @@ final readonly class GetOrderForInvoiceHandler
     public function __invoke(GetOrderForInvoice $query): ?OrderForInvoice
     {
         try {
-            $order = $this->orders->get(OrderId::fromString($query->orderId));
-        } catch (\InvalidArgumentException|OrderNotFound) {
+            $orderId = OrderId::fromString($query->orderId);
+        } catch (\InvalidArgumentException) {
+            return null;
+        }
+        try {
+            $order = $this->orders->get($orderId);
+        } catch (OrderNotFound) {
             return null;
         }
         $removed = $order->contact()->isAnonymized();

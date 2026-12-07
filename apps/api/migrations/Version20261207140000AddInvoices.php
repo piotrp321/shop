@@ -30,6 +30,7 @@ final class Version20261207140000AddInvoices extends AbstractMigration
         $this->addSql('CREATE INDEX invoicing_invoice_retention_idx ON invoicing_invoice (order_placed_at, id) WHERE ((NOT demo) AND (NOT personal_data_removed))');
         $this->addSql('CREATE UNIQUE INDEX invoicing_invoice_series_sequence_key ON invoicing_invoice (series, sequence)');
         $this->addSql('CREATE UNIQUE INDEX invoicing_invoice_number_key ON invoicing_invoice (number)');
+        $this->addSql("CREATE UNIQUE INDEX invoicing_invoice_one_invoice_key ON invoicing_invoice (order_id) WHERE ((kind)::text = 'VAT'::text)");
     }
 
     public function down(Schema $schema): void

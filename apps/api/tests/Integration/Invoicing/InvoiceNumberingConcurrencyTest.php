@@ -56,10 +56,10 @@ final class InvoiceNumberingConcurrencyTest extends KernelTestCase
             $this->orders[] = InvoicingFixture::shippedOrder($this->control);
         }
 
-        // Two issues of each order: 24 participants.
+        // Two issues of each order, the second with the id in upper case (the same order): 24 participants.
         $outcomes = ConcurrentCommands::run($this->control, array_map(
             static fn (string $orderId): IssueInvoiceForOrder => new IssueInvoiceForOrder($orderId),
-            [...$this->orders, ...$this->orders],
+            [...$this->orders, ...array_map(strtoupper(...), $this->orders)],
         ));
 
         $failures = array_filter($outcomes, static fn (Outcome $outcome): bool => Outcome::SUCCESS !== $outcome->kind);

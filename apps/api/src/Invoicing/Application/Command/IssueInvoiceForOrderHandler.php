@@ -40,9 +40,14 @@ final readonly class IssueInvoiceForOrderHandler
 
     public function __invoke(IssueInvoiceForOrder $command): void
     {
-        $this->locks->lockOrder($command->orderId);
-        $order = $this->orders->get($command->orderId);
-        if (null === $order || null === $order->shippedAt || [] !== $this->invoices->ofOrder($command->orderId)) {
+        if (!Uuid::isValid($command->orderId)) {
+            return;
+        }
+        // One spelling of the id for the lock: the same order in upper case would take another lock.
+        $orderId = Uuid::fromString($command->orderId)->toRfc4122();
+        $this->locks->lockOrder($orderId);
+        $order = $this->orders->get($orderId);
+        if (null === $order || null === $order->shippedAt || [] !== $this->invoices->ofOrder($orderId)) {
             return;
         }
         $settings = $this->settings->forIssue();

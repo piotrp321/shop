@@ -441,7 +441,8 @@ Pliki:
 - `updated_at`.
 
 Indeksy na `invoicing_invoice`:
-- unikalne `(series, sequence)` i `number`;
+- unikalne `(series, sequence)` i `number`; częściowe unikalne `(order_id) WHERE kind = 'VAT'` (jedna faktura zamówienia,
+  zabezpieczenie obok blokady zamówienia);
 - `(order_id)`, przez który idzie też filtr numeru zamówienia (panel zamienia numer na id zapytaniem Ordering);
 - `(customer_id, order_id)`;
 - listy panelu `(issued_at, id)` i `(total_gross, id)`;
