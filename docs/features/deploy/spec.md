@@ -109,7 +109,8 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
   zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
   przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
-  zmienia panel, nie rusza (`docs/features/admin-totp/spec.md`, „Job”). Nie usuwa użytkowników, haseł ani zasobów poza
+  zmienia panel, nie rusza (`docs/features/admin-totp/spec.md`, „Job”), i zakłada brakujące konta testowe panelu
+  z grupy-znacznika `panel-test-accounts`; innych kont nie zakłada ani nie zmienia. Nie usuwa użytkowników, haseł ani zasobów poza
   starszymi przepływami logowania realmu `backoffice`. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.

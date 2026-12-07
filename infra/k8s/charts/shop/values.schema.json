@@ -696,7 +696,8 @@
         "javaHeap",
         "mail",
         "mailFrom",
-        "mailFromName"
+        "mailFromName",
+        "testAccountsEnabled"
       ],
       "properties": {
         "javaHeap": {
@@ -717,6 +718,10 @@
         "mailFromName": {
           "type": "string",
           "minLength": 1
+        },
+        "testAccountsEnabled": {
+          "type": "boolean",
+          "description": "Whether the test accounts of the panel are enabled when the job keycloak-config creates them (false in prod: make test-accounts ON=1 for a window of measurement)."
         }
       }
     },

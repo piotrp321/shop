@@ -152,7 +152,9 @@ i cele diagnostyczne tego okna, które nazywa, a wdrożenie wymaga osobnego pole
 pomiar, diagnostyka i wdrożenie nie wymagają zgody: skill `night` (wyjątki N6). Na czas okna na serwerze zajmij okno
 serwera `~/.shop-server-window` według skilla `night`, krok 3 (zajęcie atomowe, własne okno wykorzystujesz dalej,
 przeterminowane cudze tylko pod blokadą sprzątania) i zwolnij je na końcu: tryb nocny innej sesji wtedy nie wdraża ani
-nie uruchamia operacji na serwerze. Najpierw lokalnie.
+nie uruchamia operacji na serwerze. Pomiar albo profilowanie z logowaniem do panelu: po zajęciu okna
+`make -C infra/k8s test-accounts ON=1`, a przed zwolnieniem `ON=0`, także po przerwanym albo nieudanym przebiegu
+(zgoda na okno to obejmuje). Najpierw lokalnie.
 
 ## Koniec pracy
 

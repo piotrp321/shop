@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset test-accounts generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -124,6 +124,16 @@ create-admin:
 otp-reset:
 	sh scripts/otp-reset.sh "$(LOGIN)"
 
+# The test accounts of the panel (test-admin, test-support, test-warehouse, test-marketing; TOTP exempt, docs/features/admin-totp/spec.md):
+# make -C infra/k8s test-accounts ON=1|0 [ROTATE=1]. ON=1 enables them, ON=0 disables them and ends their sessions; nothing else
+# changes and both may run again. In prod they are enabled only during a window of measurement: ON=1 at its start, ON=0 at its
+# end, also after a measurement that was interrupted or failed; the consent to the window covers both. ROTATE=1 first sets the
+# password PANEL_TEST_PASSWORD of the Secret shop-secrets (after a new value was sealed and deployed) and asks for the word tak:
+# only after the consent of the user in the conversation that names the operation and the host. A test account missing or outside
+# the group panel-test-accounts: exit 3, nothing changed. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
+test-accounts:
+	sh scripts/test-accounts.sh "$(ON)" "$(ROTATE)"
+
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in
 # the conversation that names the operation, the host and the profile. Checks without changes (the CronJob demo-data is suspended, no active
@@ -219,7 +229,8 @@ kubeconfig:
 
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
-# of the photo pool is left, the last log line of the newest job initialize), read over SSH:
+# of the photo pool is left, the last log line of the newest job initialize) and the test accounts of the panel (a WARNING when
+# one is enabled and no session holds ~/.shop-server-window), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
 status:
 	sh scripts/status.sh "$(HOST)"

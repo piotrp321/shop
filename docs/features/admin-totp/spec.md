@@ -27,7 +27,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 | T9 | Podgląd pracowników i operacje (wyjątek, reset TOTP, globalny obowiązek) wykonuje każdy pracownik z rolą `admin`, wobec dowolnego konta, także własnego, niezależnie od własnego wyjątku (W4); pozostałe role dostają 403, a panel nie pokazuje im modułu | testy funkcjonalne API (każda rola), testy panelu |
 | T10 | Każda operacja bezpieczeństwa zostawia wpis w logu API (kto, co, któremu kontu, wynik), bez danych uwierzytelniających | test funkcjonalny (log testowy) |
 | T11 | Niedostępny Keycloak: lista, karta i operacje dają w panelu istniejący stan błędu, API odpowiada 503 z problemem, nigdy 500; operacje są idempotentne, więc ponowienie po błędzie jest bezpieczne | testy funkcjonalne (wzór `KeycloakOutageTest`), testy panelu |
-| T12 | Konta testowe `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (rola panelu i `totp-exempt`, bez TOTP) istnieją w każdym środowisku; lokalnie, w CI i na k3d są włączone stale, na worf.pl tylko w oknie pomiarowym (`test-accounts ON=1\|0` w ramach zgody na okno, W2); w klastrze zakłada je Job `keycloak-config` i nie zmienia ich później; Job kończy się błędem, gdy konto o tej nazwie jest spoza grupy `panel-test-accounts` albo grupa ma innych członków | smoke, E2E, `test_keycloak_config.py`, testy celu |
+| T12 | Konta testowe `test-admin`, `test-support`, `test-warehouse`, `test-marketing` (rola panelu i `totp-exempt`, bez TOTP) istnieją w każdym środowisku; lokalnie, w CI i na k3d są włączone stale, na worf.pl tylko w oknie pomiarowym (`test-accounts ON=1\|0` w ramach zgody na okno, W2); w klastrze zakłada je Job `keycloak-config` i później nie zmienia ich `enabled` ani hasła; Job kończy się błędem, gdy konto o tej nazwie jest spoza grupy `panel-test-accounts` albo grupa ma innych członków | smoke, E2E, `test_keycloak_config.py`, testy celu |
 | T13 | Hasło kont testowych w klastrze jest losowe (256 bitów), tylko w Secrecie `shop-secrets` (zapieczętowane w repo); nie pojawia się w argumentach poleceń, wyjściu, logach ani kontekście agenta | testy skryptów (wyjście bez sekretu), przegląd |
 | T14 | E2E, k6 (`panel`, `writes`, `panel_mix`), `measure`, `load` na k3d i profilowanie API panelu dostają token bez udziału człowieka, także równolegle (każdy przebieg ma własną sesję), i odnawiają go w trakcie; odmowa odnowienia kończy przebieg z nazwaną przyczyną | przebieg lokalny każdego narzędzia, smoke `measure` na k3d, dwa przebiegi naraz |
 | T15 | Jedna implementacja logowania HTTP (Python), jedna obsługa odnawiania w k6, jedna sesja administracyjna Keycloaka w API; Playwright loguje się przez UI panelu | przegląd, `git grep` |
@@ -79,12 +79,17 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
    przypiętego przepływu Job nie zmienia, więc stan globalny ustawiony w panelu zostaje (T1).
 5. `CONFIGURE_TOTP`: `defaultAction=false`.
 6. Konta testowe (T12): brakujące zakłada w grupie `panel-test-accounts` z rolą panelu, `totp-exempt`, hasłem z
-   `PANEL_TEST_PASSWORD` i `enabled` z wartości chartu `keycloak.testAccountsEnabled` (`true` domyślnie, `false`
-   w `prod`). Istniejących kont testowych nie zmienia (wdrożenie nie cofa wyłączenia ani włączenia), hasła nie ustawia
-   ponownie (`passwordHistory(5)` odrzuca to samo hasło). Sprawdza, że członkowie grupy to podzbiór czterech loginów,
-   a konta o tych loginach należą do grupy; inaczej błąd bez zmian. Innych kont Job nie dotyka.
+   `PANEL_TEST_PASSWORD`, adresem e-mail i imieniem oraz nazwiskiem z pliku realmu (bez nich Keycloak po haśle żąda
+   uzupełnienia profilu, więc narzędzia nie zalogowałyby się samym hasłem) i `enabled` z wartości chartu
+   `keycloak.testAccountsEnabled` (`true` domyślnie, `false` w `prod`). Treść każdego konta renderuje chart (plik
+   `backoffice.test-account.<login>.json` ConfigMapy realmów, hasło jako placeholder). Istniejącym kontom testowym nie zmienia `enabled` (wdrożenie nie cofa wyłączenia ani włączenia) ani
+   hasła (`passwordHistory(5)` odrzuca to samo hasło); rolę panelu i `totp-exempt` dodaje każdemu przy każdym
+   przebiegu (dodanie posiadanej roli nic nie zmienia, a ponowienie po awarii między założeniem konta a nadaniem ról
+   kończy pracę). Najpierw sprawdza, że hasło jest ustawione, potem
+   że członkowie grupy to podzbiór czterech loginów, a konta o tych loginach należą do grupy; inaczej błąd bez zmian.
+   Ciało żądania z hasłem idzie do `kcadm` przez plik roboczy Joba, nigdy w argumencie. Innych kont Job nie dotyka.
 
-Zmiana zasady D9 (`docs/features/deploy/spec.md`): Job zakłada brakujące konta testowe z grupy-znacznika; innych
+Zasada D9 (`docs/features/deploy/spec.md`): Job zakłada brakujące konta testowe z grupy-znacznika; innych
 kont nie zakłada ani nie zmienia.
 
 ### API (moduł `Backoffice`)
@@ -136,9 +141,12 @@ kont nie zakłada ani nie zmienia.
 - Lokalnie i w CI: sekcja `users` pliku realmu, hasło jawne jak konta demo (stos lokalny nie jest publiczny).
 - Klaster: Job (krok 6), hasło losowe z `PANEL_TEST_PASSWORD` (lista `appendable` w `infra/scripts/init-env.sh`,
   `seal-secrets WHAT=shop`). Cel `make -C infra/k8s test-accounts ON=1|0` (wzór `profiler ON=1|0`) włącza i wyłącza
-  konta testowe, a wyłączenie kończy ich sesje (wylogowanie każdego konta); `ROTATE=1` ustawia im nową wartość hasła
-  z Secretu. `ON=1|0` uruchamia agent w ramach zgody na okno
-  pomiarowe (W2), `ROTATE=1` za zgodą jak `otp-reset`.
+  konta testowe, a wyłączenie kończy ich sesje (wylogowanie każdego konta); `ROTATE=1` (po nowej wartości
+  zapieczętowanej i wdrożonej) najpierw ustawia im hasło z Secretu, po słowie `tak`. Skrypt w kontenerze Keycloaka
+  (`scripts/test-accounts-keycloak.sh`) dostaje hasło na wejściu standardowym `kubectl exec` (wiersz przed skryptem),
+  nigdy w argumencie, a wartość spoza znaków `A-Za-z0-9._~-` odrzuca bez zmian. Każde z czterech kont musi istnieć
+  i należeć do grupy `panel-test-accounts`, inaczej cel niczego nie zmienia (kod 3). `ON=1|0` uruchamia agent
+  w ramach zgody na okno pomiarowe (W2), `ROTATE=1` za zgodą jak `otp-reset`.
 - worf.pl (W2): sesja z oknem pomiarowym (`~/.shop-server-window`, które wyklucza równoległe okna na serwerze)
   wykonuje `ON=1` na początku i `ON=0` na końcu, także po przerwanym albo nieudanym pomiarze; równoległe przebiegi
   w jednym oknie mają osobne sesje tych samych kont. Gdy okno skończy się bez `ON=0` (awaria sesji), `make -C

@@ -12,12 +12,17 @@ The files of the job keycloak-config (D9): the data of the ConfigMap keycloak-re
   <realm>.localization.<locale>.json
                             per language of localizationTexts of the realm file, set on every run: the texts of the realm
                             (an import does not change them in an existing realm), with the addresses of this environment
+  <realm>.test-account.<login>.json
+                            per test account of the panel of the realm file (group panel-test-accounts): its profile (the
+                            e-mail and the name, which Keycloak asks for after the password when missing), enabled as
+                            keycloak.testAccountsEnabled says, the password ${PANEL_TEST_PASSWORD}; the job creates a
+                            missing one from it
   <realm>.client.<id>.json  per client of the realm file, set on every run: redirectUris, webOrigins and the post-logout
                             redirect URIs (the addresses of the domain), for a confidential client its secret, and for a
                             client with a service account serviceAccountsEnabled (the update creates the account when an
                             older import did not)
 
-${STORE_CLIENT_SECRET}, ${BACKOFFICE_API_CLIENT_SECRET}, ${SMTP_USER} and ${SMTP_PASSWORD} stay placeholders: the job
+${STORE_CLIENT_SECRET}, ${BACKOFFICE_API_CLIENT_SECRET}, ${PANEL_TEST_PASSWORD}, ${SMTP_USER} and ${SMTP_PASSWORD} stay placeholders: the job
 puts in the values of the secrets, so no secret is in the ConfigMap. The argument is the top-level context.
 */}}
 {{- define "shop.keycloak.realmsData" -}}
@@ -27,6 +32,15 @@ puts in the values of the secrets, so no secret is in the ConfigMap. The argumen
 {{- $text = replace "${STORE_URL}" (include "shop.url" (dict "root" $ "sub" "")) $text }}
 {{- $text = replace "${ADMIN_URL}" (include "shop.url" (dict "root" $ "sub" "admin")) $text }}
 {{- $document := fromJson $text }}
+{{- range $user := $document.users | default list }}
+{{- if has "/panel-test-accounts" ($user.groups | default list) }}
+{{- $account := omit $user "credentials" "realmRoles" }}
+{{- $_ := set $account "enabled" $.Values.keycloak.testAccountsEnabled }}
+{{- $_ := set $account "credentials" (list (dict "type" "password" "value" "${PANEL_TEST_PASSWORD}" "temporary" false)) }}
+{{ $realm }}.test-account.{{ $user.username }}.json: |
+  {{- toPrettyJson $account | nindent 2 }}
+{{- end }}
+{{- end }}
 {{- $_ := unset $document "users" }}
 {{ $realm }}.json: |
   {{- toPrettyJson $document | nindent 2 }}

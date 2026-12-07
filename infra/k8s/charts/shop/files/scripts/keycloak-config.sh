@@ -16,13 +16,15 @@
 #      the checks that only a role given directly exempts an account from TOTP; the flow pinned, with every session of
 #      the realm ended before and after when the pinning makes TOTP stricter; the older flows removed; CONFIGURE_TOTP
 #      not a default action. The requirement of the TOTP form of the pinned flow is the switch of the panel: the job
-#      never changes it.
+#      never changes it. Then the test accounts of the panel (group panel-test-accounts): the missing ones created, the
+#      existing ones left enabled or disabled as they are, with the same password.
 # Nothing is ever deleted but the older login flows of backoffice: no user, password or other resource. The secrets (the
-# password of the administrator, the secrets of the clients, the SMTP login and key) are never arguments of a command and
-# never printed: the bodies go to kcadm on its standard input (-f -) and the password in KC_CLI_PASSWORD.
+# password of the administrator, the secrets of the clients, the password of the test accounts, the SMTP login and key)
+# are never arguments of a command and never printed: the bodies go to kcadm on its standard input (-f -) and the password in KC_CLI_PASSWORD.
 #
 # Environment: KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD, STORE_CLIENT_SECRET,
-# BACKOFFICE_API_CLIENT_SECRET, and SMTP_USER and SMTP_PASSWORD when the realms send through Brevo; KCADM, REALMS_DIR and
+# BACKOFFICE_API_CLIENT_SECRET, PANEL_TEST_PASSWORD (the password of a test account of the panel the job
+# creates), and SMTP_USER and SMTP_PASSWORD when the realms send through Brevo; KCADM, REALMS_DIR and
 # KEYCLOAK_URL default to the job's.
 set -eu
 
@@ -56,7 +58,7 @@ json_escape() {
 # be created with the placeholder as its secret.
 with_secrets() {
   text="$(cat "$1")"
-  for variable in STORE_CLIENT_SECRET BACKOFFICE_API_CLIENT_SECRET SMTP_USER SMTP_PASSWORD; do
+  for variable in STORE_CLIENT_SECRET BACKOFFICE_API_CLIENT_SECRET PANEL_TEST_PASSWORD SMTP_USER SMTP_PASSWORD; do
     placeholder="\${$variable}"
     case "$text" in *"$placeholder"*) ;; *) continue ;; esac
     eval "value=\${$variable:-}"
@@ -278,6 +280,53 @@ backoffice_totp() {
   echo "keycloak-config: realm backoffice: the TOTP of the panel is $requirement (the switch of the panel)"
 }
 
+# The test accounts of the panel (T12): the tools log in with them by the password only. They are those of the realm file,
+# one backoffice.test-account.<login>.json each (templates/_keycloak.tpl). The group is their marker: its members must be
+# some of these logins, and an account with one of these logins must be in it, or nothing changes. A missing one is created
+# from its file: in the group, with the e-mail and the name of the realm file (without them Keycloak asks for them after
+# the password), enabled as keycloak.testAccountsEnabled says, with the password PANEL_TEST_PASSWORD; an existing one keeps
+# its state and its password (make test-accounts switches them during a window of measurement). Every run gives each its
+# role of the panel and totp-exempt, which only adds a role the account lacks.
+test_group=panel-test-accounts
+
+backoffice_test_accounts() {
+  test_accounts=""
+  for file in "$work"/backoffice.test-account.*.json; do
+    [ -e "$file" ] || continue
+    account="${file#"$work/backoffice.test-account."}"
+    test_accounts="$test_accounts ${account%.json}"
+  done
+  group_id="$(kcb get "group-by-path/$test_group" --fields id --format csv --noquotes)"
+  kcb get "groups/$group_id/members" --fields username --format csv --noquotes > "$work/members"
+  while read -r member; do
+    case " $test_accounts " in
+      *" $member "*) ;;
+      *)
+        echo "keycloak-config: the group $test_group of the realm backoffice has the account $member, which is no test account; nothing changed" >&2
+        exit 1
+        ;;
+    esac
+  done < "$work/members"
+  missing=""
+  for account in $test_accounts; do
+    grep -qx "$account" "$work/members" && continue
+    if [ -n "$(kcb get users -q "username=$account" -q exact=true --fields id --format csv --noquotes)" ]; then
+      echo "keycloak-config: the account $account of the realm backoffice is not in the group $test_group, so it is no test account; nothing changed" >&2
+      exit 1
+    fi
+    missing="$missing $account"
+  done
+
+  for account in $missing; do
+    kcb create users -f - < "$work/backoffice.test-account.$account.json" > /dev/null
+    echo "keycloak-config: realm backoffice: the test account $account created"
+  done
+  for account in $test_accounts; do
+    kcb add-roles --uusername "$account" --rolename "${account#test-}" --rolename "$exempt" < /dev/null
+  done
+  echo "keycloak-config: realm backoffice: the test accounts have their roles and $exempt"
+}
+
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server "$server" --realm master \
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" >/dev/null
 
@@ -325,6 +374,7 @@ for realm in shop backoffice; do
   fi
   if [ "$realm" = backoffice ]; then
     backoffice_totp
+    backoffice_test_accounts
   fi
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"
 done

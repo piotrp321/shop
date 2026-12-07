@@ -9,7 +9,7 @@ Uruchomienie środowiska wdrożeniowego (`docs/features/deploy/spec.md`) po merg
   backup VPS-a); agent tego nie wykonuje i nie podejmuje tych decyzji.
 
 Agent wykonuje operacje na serwerze wyłącznie celami `make -C infra/k8s …` (`bootstrap`, `kubeconfig`, `status`, `rerun`,
-`create-admin`, `otp-reset`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
+`create-admin`, `otp-reset`, `test-accounts`, `failed`, `failed-retry`, `failed-remove`, `generate`, `open`, `close`, `reindex`, `seal-secrets`, `cloudflare-ips`). Nie łączy się z serwerem inaczej i nie uruchamia `kubectl` ani
 `helm` na serwerze. Wszystkie cele potrzebują tylko Dockera (oraz `ssh` na komputerze użytkownika). Opcje `ssh` (klucz, port):
 `SSH_OPTS="-i ~/.ssh/shop -p 2222"`.
 
@@ -147,19 +147,19 @@ Wszystko **użytkownik** (wymaga uprawnień administratora repo), poza części�
 
 5. **agent** – commituje certyfikat (jest publiczny) w PR do `main`; merge robi **użytkownik**.
 6. **agent** – `kubeconfig` pobiera kubeconfig klastra (dane administratora klastra, nie trafia do repo) do katalogu, z
-   którego korzystają `rerun`, `create-admin`, `otp-reset`, `generate`, `open`, `close` i `reindex` (`KUBE_DIR`). Katalog powstaje na jedną operację i znika
+   którego korzystają `rerun`, `create-admin`, `otp-reset`, `test-accounts`, `generate`, `open`, `close` i `reindex` (`KUBE_DIR`). Katalog powstaje na jedną operację i znika
    po niej:
 
    ```sh
    KUBE_DIR="$(mktemp -d)"                      # katalog udostępniony Dockerowi (cele montują go w kontenerze)
    make -C infra/k8s kubeconfig HOST=<user>@<adres> KUBE_DIR="$KUBE_DIR"
-   # tu cel z KUBE_DIR: rerun, create-admin, otp-reset, generate, open, close albo reindex
+   # tu cel z KUBE_DIR: rerun, create-admin, otp-reset, test-accounts, generate, open, close albo reindex
    rm -rf "$KUBE_DIR"
    ```
 
    - Trwałych kubeconfigów produkcji nie trzyma się w katalogach udostępnionych Dockerowi ani w katalogu domowym, bo
      kubeconfig daje administratora klastra. Przy każdej operacji pobiera się go od nowa.
-   - Słowo `tak` w `create-admin`, `otp-reset`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
+   - Słowo `tak` w `create-admin`, `otp-reset`, `test-accounts ROTATE=1`, `generate` i `reindex` podaje się na standardowym wejściu tego celu.
 
 ## 3. Sekrety
 
@@ -516,7 +516,7 @@ Zapisz wyniki w komentarzu do zgłoszenia #175.
 TOTP panelu (`docs/features/admin-totp/spec.md`) jest wymagane od każdego konta bez wyjątku. Globalny obowiązek, wyjątek
 konta i reset TOTP zmienia administrator panelu („Pracownicy”, „Ustawienia”); stan jest w Keycloaku, a wdrożenie, restart
 ani ponowny Job `keycloak-config` go nie zmieniają. Włączenie obowiązku kończy wszystkie sesje realmu `backoffice`, odebranie
-wyjątku i reset sesje konta. Cloudflare Access (punkt 3) jest opcjonalny, a domyślnie wyłączony.
+wyjątku i reset sesje konta. Cloudflare Access (punkt 4) jest opcjonalny, a domyślnie wyłączony.
 
 1. Zgubiony telefon jedynego administratora (**zgoda użytkownika**, która nazywa operację, login i host, także w nocy):
    `make -C infra/k8s otp-reset LOGIN=<login> KUBE_DIR="$KUBE_DIR"` usuwa poświadczenia OTP konta i kończy jego sesje;
@@ -530,7 +530,22 @@ wyjątku i reset sesje konta. Cloudflare Access (punkt 3) jest opcjonalny, a dom
    wykonań, a `kcadm.sh update authentication/flows/browser-totp/executions -r backoffice -b
    '{"id":"<id>","requirement":"<wymaganie>","priority":<priority>}'` ustawia wymaganie. Wymagania formularza TOTP
    (stan „Ustawień”) nie zmienia. Potem **agent** – `make -C infra/k8s rerun JOB=<Job keycloak-config>`.
-3. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
+3. Konta testowe panelu (`test-admin`, `test-support`, `test-warehouse`, `test-marketing`, bez TOTP; T12): Job
+   `keycloak-config` zakłada brakujące, w `prod` wyłączone, i potem nie zmienia ich `enabled` ani hasła. Hasło to
+   `PANEL_TEST_PASSWORD` z `shop-secrets`.
+   - **agent** w ramach zgody na okno pomiarowe (także w nocy): na początku okna, po zajęciu `~/.shop-server-window`,
+     `make -C infra/k8s test-accounts ON=1 KUBE_DIR="$KUBE_DIR"`, na końcu `ON=0` (wyłącza konta i kończy ich sesje),
+     także po przerwanym albo nieudanym pomiarze, przed usunięciem pliku okna. `ON=0` nie zmienia danych, więc
+     sesja, która zobaczy konta włączone bez zajętego okna (ostrzeżenie `status`), wyłącza je od razu. Wydany token
+     dostępu działa do wygaśnięcia (5 min); odnowienie po `ON=0` się nie udaje.
+   - Kod 3: konta brak albo jest spoza grupy `panel-test-accounts` (nic nie zmieniono); konto zakłada ponowny Job
+     `keycloak-config` (`rerun`), konto o tej nazwie spoza grupy to sprawa **użytkownika**.
+   - Nowe hasło (**zgoda użytkownika**, która nazywa operację i host): **agent** usuwa wiersz `PANEL_TEST_PASSWORD`
+     z `environments/prod/secrets/shop-secrets.yaml` i uruchamia `seal-secrets WHAT=shop` (nowa wartość losowa), PR,
+     wdrożenie, potem
+     `printf 'tak\n' | make -C infra/k8s test-accounts ON=0 ROTATE=1 KUBE_DIR="$KUBE_DIR"`. Hasło idzie do Keycloaka
+     tylko na wejściu standardowym; polityka `passwordHistory(5)` odrzuca wartość użytą wcześniej.
+4. Cloudflare Access (**użytkownik**, ręcznie, bez tokenu API): Cloudflare Zero Trust → Access → Applications →
    aplikacja `admin.<domena>` → Policies. Wyłączenie (stan domyślny): polityka z akcją Bypass i regułą Include
    „Everyone” na pierwszym miejscu. Włączenie: usunięcie tej polityki; zostaje polityka Allow z listą adresów e-mail.
    Aplikacji, domeny i listy się nie usuwa. Po zmianie sprawdź w oknie prywatnym `https://admin.<domena>/`: przy

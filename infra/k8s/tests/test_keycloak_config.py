@@ -17,7 +17,8 @@ SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/keycloak-config.sh"
 # login in $STUB_DIR/login. Answers the reads like kcadm does (pretty JSON, csv without quotes in the order of --fields).
 # $STUB_DIR/state.json is the realm backoffice: the pinned flow, the top-level flows with their executions (a subflow
 # and its executions in the list of its top-level flow, as Keycloak lists them), the configs, the roles and the groups
-# of totp-exempt. STUB_FAIL fails every call that contains it, or only the n-th of the job runs (STUB_FAIL_NTH).
+# of totp-exempt and the users (enabled, groups, realm roles; the group panel-test-accounts has the id group-test).
+# STUB_FAIL fails every call that contains it, or only the n-th of the job runs (STUB_FAIL_NTH).
 KCADM = r"""#!PYTHON
 import json, os, sys
 
@@ -140,6 +141,21 @@ elif verb == "get" and parts[0] == "roles" and parts[2] == "composites":
     csv({"name": r} for r in state["roles"][parts[1]])
 elif verb == "get" and parts[0] == "roles" and parts[2] == "groups":
     csv({"name": g} for g in state["exempt_groups"])
+elif (verb, resource) == ("get", "group-by-path/panel-test-accounts"):
+    csv([{"id": "group-test"}])
+elif (verb, resource) == ("get", "groups/group-test/members"):
+    csv({"username": u} for u, user in state["users"].items() if "/panel-test-accounts" in user["groups"])
+elif (verb, resource) == ("get", "users"):
+    queries = dict(args[i + 1].split("=", 1) for i, a in enumerate(args) if a == "-q")
+    username = queries["username"]
+    csv([{"id": "user-" + username}] if username in state["users"] else [])
+elif (verb, resource) == ("create", "users"):
+    user = json.loads(body)
+    username, credentials = user.pop("username"), user.pop("credentials")
+    state["users"][username] = {**user, "roles": [], "password": credentials[0]["value"]}
+elif verb == "add-roles" and "--cclientid" not in args:
+    roles = state["users"][option("--uusername")]["roles"]
+    roles += [args[i + 1] for i, a in enumerate(args) if a == "--rolename" and args[i + 1] not in roles]
 save()
 """
 
@@ -185,10 +201,22 @@ ROLES = {"default-roles-backoffice": ["offline_access", "uma_authorization"], "o
          "admin": [], "support": [], "warehouse": [], "marketing": [], "totp-exempt": []}
 
 
-def state(pinned="browser-totp", flows=(browser_totp(),), configs=None, roles=None, exempt_groups=()):
-    """The realm backoffice in Keycloak; by default as created from the realm file."""
+# The test accounts of the panel as the job creates them (the stub keeps the password to compare it).
+def test_users(enabled=True, password=None):
+    """The test accounts as the job creates them: the profile of the realm file (Keycloak asks an account without its e-mail
+    and name to fill them in after the password, so the tools could not log in), the state of the chart, its password."""
+    realm = json.loads((REPO / "infra/keycloak/realms/backoffice.json").read_text())
+    profile = {user["username"]: {key: user[key] for key in ("email", "emailVerified", "firstName", "lastName")}
+               for user in realm["users"] if "/panel-test-accounts" in user.get("groups", [])}
+    return {f"test-{role}": {**profile[f"test-{role}"], "enabled": enabled, "groups": ["/panel-test-accounts"],
+                             "roles": [role, "totp-exempt"], "password": password or PANEL_PASSWORD}
+            for role in ("admin", "support", "warehouse", "marketing")}
+
+
+def state(pinned="browser-totp", flows=(browser_totp(),), configs=None, roles=None, exempt_groups=(), users=None):
+    """The realm backoffice in Keycloak; by default as created from the realm file, without the users the chart drops."""
     return {"pinned": pinned, "flows": BUILT_IN | dict(flows), "configs": CONFIG if configs is None else configs,
-            "roles": ROLES if roles is None else roles, "exempt_groups": list(exempt_groups)}
+            "roles": ROLES if roles is None else roles, "exempt_groups": list(exempt_groups), "users": users or {}}
 
 
 EXPECTED_SHAPE = "0,0,auth-cookie,ALTERNATIVE\n0,1,browser-totp forms,ALTERNATIVE\n1,0,auth-username-password-form,REQUIRED\n1,1,auth-conditional-otp-form,totp-unless-exempt"
@@ -198,6 +226,7 @@ PIN = "update realms/backoffice --merge -s browserFlow=browser-totp"
 ADMIN_PASSWORD = 'admin-"pass\\word'
 STORE_SECRET = 'store-"secret\\$x'
 API_SECRET = 'api-"secret\\x'
+PANEL_PASSWORD = 'panel-"test\\password'
 SMTP_USER = "8a1b2c001@smtp-brevo.com"
 SMTP_PASSWORD = 'xsmtpsib-"key\\0'
 
@@ -239,6 +268,7 @@ class KeycloakConfigTest(unittest.TestCase):
                 "KC_BOOTSTRAP_ADMIN_PASSWORD": ADMIN_PASSWORD,
                 "STORE_CLIENT_SECRET": STORE_SECRET,
                 "BACKOFFICE_API_CLIENT_SECRET": API_SECRET,
+                "PANEL_TEST_PASSWORD": PANEL_PASSWORD,
                 **env,
             }
             for _ in range(runs):
@@ -365,7 +395,7 @@ class KeycloakConfigTest(unittest.TestCase):
             )
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(ADMIN_PASSWORD, login, "the password of the administrator is given in KC_CLI_PASSWORD")
-            for secret in (ADMIN_PASSWORD, STORE_SECRET, API_SECRET, SMTP_PASSWORD):
+            for secret in (ADMIN_PASSWORD, STORE_SECRET, API_SECRET, SMTP_PASSWORD, PANEL_PASSWORD):
                 for call in calls:
                     self.assertNotIn(secret, call)
                 self.assertNotIn(secret, result.stdout + result.stderr)
@@ -401,7 +431,7 @@ class KeycloakConfigTest(unittest.TestCase):
     def test_a_failing_call_fails_the_job(self):
         for failing in ("partialImport", "update realms/shop", "update clients/id-store", "config credentials",
                         "get authentication/flows", "add-roles --uusername", "get roles", "get realms/backoffice",
-                        "required-actions/CONFIGURE_TOTP"):
+                        "required-actions/CONFIGURE_TOTP", "create users", "add-roles --uusername test-admin"):
             result, _, _, _ = self.run_job(realms="master,shop,backoffice", STUB_FAIL=failing)
             self.assertNotEqual(0, result.returncode, failing)
         for failing in ("create authentication/flows", "create authentication/executions", "update authentication/flows",
@@ -441,7 +471,7 @@ class KeycloakConfigTest(unittest.TestCase):
     def test_the_pinned_flow_of_the_current_shape_is_left_as_it_is_with_the_switch_of_the_panel(self):
         """T1: the job never changes the requirement of the TOTP form, the state the panel sets."""
         for requirement in ("REQUIRED", "DISABLED"):
-            keycloak = state(flows=[browser_totp(requirement)])
+            keycloak = state(flows=[browser_totp(requirement)], users=test_users())
             result, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=keycloak, runs=2)
             self.assertEqual(0, result.returncode, result.stderr)
             self.assertEqual(keycloak, self.after, requirement)
@@ -564,6 +594,50 @@ class KeycloakConfigTest(unittest.TestCase):
 
     def otp(self, keycloak):
         return next(e for e in keycloak["flows"]["browser-totp"]["executions"] if e["providerId"] == "auth-conditional-otp-form")
+
+    # The test accounts of the panel (docs/features/admin-totp/spec.md, T12, Job step 6).
+
+    def test_the_missing_test_accounts_are_created_in_their_group_as_the_chart_says(self):
+        for case, enabled in (("ci", True), ("prod", False)):
+            for realms in ("master", "master,shop,backoffice"):
+                result, calls, _, _ = self.run_job(realms=realms, case=case, SMTP_USER="smtp-user", SMTP_PASSWORD="smtp-key")
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(test_users(enabled), self.after["users"], f"{case} {realms}")
+                self.assertEqual(4, len([c for c in calls if c.startswith("create users")]))
+                self.assertIn("the test account test-admin created", result.stdout)
+                # Created after the TOTP of the panel is in place.
+                pinned = max(i for i, c in enumerate(calls) if "CONFIGURE_TOTP" in c)
+                self.assertGreater(min(i for i, c in enumerate(calls) if c.startswith("create users")), pinned)
+
+    def test_an_existing_test_account_keeps_its_state_and_its_password(self):
+        """make test-accounts switches them during a window: a deployment must not undo it (T12)."""
+        users = test_users() | {"test-admin": test_users(enabled=False, password="older")["test-admin"]}
+        users["test-support"]["roles"] = []
+        result, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=state(users=users), runs=2)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual([], [c for c in calls if c.startswith("create users")])
+        self.assertEqual(test_users(), self.after["users"] | {"test-admin": test_users()["test-admin"]})
+        self.assertEqual({"enabled": False, "password": "older"},
+                         {k: self.after["users"]["test-admin"][k] for k in ("enabled", "password")})
+
+    def test_a_test_login_outside_the_group_or_another_member_of_the_group_changes_no_account(self):
+        outside = {"test-admin": {"enabled": True, "groups": [], "roles": ["admin"], "password": "own"}}
+        member = {"jan": {"enabled": True, "groups": ["/panel-test-accounts"], "roles": ["support"], "password": "own"}}
+        for where, users, message in (("outside", outside, "is not in the group panel-test-accounts"),
+                                      ("member", member, "has the account jan, which is no test account")):
+            keycloak = state(users=users)
+            result, calls, _, _ = self.run_job(realms="master,shop,backoffice", keycloak=keycloak)
+            self.assertNotEqual(0, result.returncode, where)
+            self.assertIn(message, result.stderr, where)
+            self.assertEqual(users, self.after["users"], where)
+            self.assertEqual([], [c for c in calls if c.startswith(("create users", "add-roles --uusername test-"))], where)
+
+    def test_the_settings_of_the_test_accounts_are_checked_before_any_change(self):
+        for env, message in (({"PANEL_TEST_PASSWORD": ""}, "PANEL_TEST_PASSWORD"),):
+            result, calls, _, _ = self.run_job(realms="master,shop,backoffice", **env)
+            self.assertNotEqual(0, result.returncode, env)
+            self.assertIn(message, result.stderr)
+            self.assertEqual([], [c for c in calls if c.startswith(("update ", "create ", "add-roles", "delete "))], env)
 
     def test_a_client_of_the_file_missing_in_keycloak_fails_the_job(self):
         result, _, _, _ = self.run_job(realms="master,shop,backoffice", STUB_MISSING_CLIENT="store")
