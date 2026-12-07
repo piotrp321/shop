@@ -70,9 +70,6 @@ render ci-indexing ci --set image.tag=$rev1 --set workers.indexing.replicas=4 --
 render ci-alerts ci --set image.tag=$rev1 --set alerts.enabled=true
 render ci-accounts ci --set image.tag=$rev1 --set customerAccounts=true
 render ci-keycloak-brevo ci --set image.tag=$rev1 --set keycloak.mail=brevo --set brevo.secretName=smoke-brevo
-# TOTP of the panel only for the accounts that have it set up (tests/test_switches.py).
-render ci-otp-conditional ci --set image.tag=$rev1 --set keycloak.backofficeOtp=conditional
-render ci-otp-off ci --set image.tag=$rev1 --set keycloak.backofficeOtp=off
 # The header of the client address without the allow list, confirmed (the profile of the measurement, tests/test_client_ip.py).
 render ci-client-ip ci --set image.tag=$rev1 --set clientIpHeader=CF-Connecting-IP --set clientIpHeaderWithoutAllowList=true
 # The CronJob demo-data (tests/test_demo_data.py): ci with the switch off, the profile medium with an anchor, the secret of the photo

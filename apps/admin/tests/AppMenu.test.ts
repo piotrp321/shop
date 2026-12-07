@@ -42,6 +42,14 @@ function createTestRouter() {
       { path: "/system", name: "system", component: empty },
       { path: "/exports", name: "exports", component: empty },
       {
+        path: "/staff",
+        children: [
+          { path: "", name: "staff", component: empty },
+          { path: ":staffId", name: "staff-member", component: empty },
+        ],
+      },
+      { path: "/settings/login", name: "login-settings", component: empty },
+      {
         path: "/orders",
         children: [
           { path: "", name: "orders", component: empty },
@@ -117,9 +125,12 @@ const ADMIN_LINKS = [
   ["Kody rabatowe", "/discount-codes"],
   ["Eksporty", "/exports"],
   ["Stan systemu", "/system"],
+  ["Pracownicy", "/staff"],
+  ["Ustawienia logowania", "/settings/login"],
 ];
-// What only the administrators see: the system status and the delivery methods.
-const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => label !== "Stan systemu" && label !== "Dostawa");
+// What only the administrators see: the system status, the delivery methods, the staff and the login settings.
+const ADMIN_ONLY = ["Stan systemu", "Dostawa", "Pracownicy", "Ustawienia logowania"];
+const WITHOUT_SYSTEM = ADMIN_LINKS.filter(([label]) => !ADMIN_ONLY.includes(label!));
 // What only admin and marketing see: the promotions and the discount codes.
 const WITHOUT_MARKETING = WITHOUT_SYSTEM.filter(([label]) => label !== "Promocje" && label !== "Kody rabatowe");
 
@@ -138,10 +149,12 @@ describe("AppMenu: structure and roles", () => {
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty", "Zamówienia"]);
   });
 
-  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu to %s, whose System section has Eksporty only", async (role) => {
+  it.each([["marketing"], ["support"], ["warehouse"]] as [Role][])("does not offer Stan systemu, Pracownicy nor Ustawienia logowania to %s, whose System section has Eksporty only", async (role) => {
     const { wrapper: menu } = await mountMenu("/", [role]);
 
-    expect(menu.text()).not.toContain("Stan systemu");
+    for (const label of ["Stan systemu", "Pracownicy", "Ustawienia logowania"]) {
+      expect(menu.text()).not.toContain(label);
+    }
     expect(links(menu)).toContainEqual(["Eksporty", "/exports"]);
   });
 
@@ -286,6 +299,9 @@ describe("AppMenu: the current item", () => {
     ["/delivery/0192f0c4", "Dostawa"],
     ["/system", "Stan systemu"],
     ["/exports", "Eksporty"],
+    ["/staff", "Pracownicy"],
+    ["/staff/6f1d0b8e", "Pracownicy"],
+    ["/settings/login", "Ustawienia logowania"],
   ])("marks only %s as current: %s", async (path, label) => {
     const { wrapper: menu } = await mountMenu(path, ["admin"]);
 

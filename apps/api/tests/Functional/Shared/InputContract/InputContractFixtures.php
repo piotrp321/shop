@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Backoffice\Application\Staff\StaffAccount;
 use App\Catalog\Application\Search\ProductIndexing;
 use App\Catalog\Application\Search\ReindexOutcome;
 use App\Catalog\Domain\Category\Category;
@@ -30,6 +31,7 @@ use App\Tests\Factory\ProductFactory;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\OrderingFixture;
 use App\Tests\Integration\Payment\StoredPaymentFixture;
+use App\Tests\Support\InMemory\InMemoryStaffDirectory;
 use App\Tests\Support\OriginalImages;
 use App\Tests\Support\PickingPlans;
 use App\Tests\Support\Security\TestTokenFactory;
@@ -93,6 +95,8 @@ final readonly class InputContractFixtures
             'returnedOrder' => ['orderId' => $this->returnedOrder()],
             'searchedOrder' => $this->searchedOrder(),
             'searchedCustomer' => $this->searchedCustomer(),
+            'staffDirectory' => $this->staffDirectory(),
+            'searchedStaff' => $this->searchedStaff(),
             // A payment of an unknown order paid twice: its refund is to do.
             'paymentToRefund' => ['paymentId' => StoredPaymentFixture::payment($this->entityManager->getConnection(), Uuid::v7()->toRfc4122(), refund: ['duplicate', '2026-11-05 12:20:00+00:00'])],
             default => throw new \LogicException(\sprintf('No fixture "%s".', $fixture)),
@@ -397,6 +401,36 @@ final readonly class InputContractFixtures
         );
 
         return ['customerId' => $customerId, 'customerName' => $name];
+    }
+
+    /**
+     * The staff accounts of the in-memory Keycloak of the tests, emptied and answering.
+     *
+     * @return array<string, string>
+     */
+    private function staffDirectory(): array
+    {
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $directory->reset();
+
+        return [];
+    }
+
+    /**
+     * A staff account of the in-memory Keycloak under a name no other account has, what the search of the staff list finds.
+     *
+     * @return array{staffId: string, staffName: string}
+     */
+    private function searchedStaff(): array
+    {
+        $this->staffDirectory();
+        $directory = $this->container()->get(InMemoryStaffDirectory::class);
+        \assert($directory instanceof InMemoryStaffDirectory);
+        $id = Uuid::v4()->toRfc4122();
+        $directory->add(new StaffAccount($id, 'zenobia.w', 'Zenobia', 'Wierzbięta', 'zenobia@example.com', true, ['support'], false, false, false));
+
+        return ['staffId' => $id, 'staffName' => 'Wierzbięta'];
     }
 
     private function dispatch(object $command): mixed

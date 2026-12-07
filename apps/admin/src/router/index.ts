@@ -2,7 +2,7 @@ import type { UserManager } from "oidc-client-ts";
 import { createRouter, createWebHistory, type RouterHistory } from "vue-router";
 import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
-import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canManageStaffSecurity, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
@@ -25,6 +25,9 @@ import ProductFormView from "@/views/ProductFormView.vue";
 import ProductsView from "@/views/ProductsView.vue";
 import PromotionFormView from "@/views/PromotionFormView.vue";
 import PromotionsView from "@/views/PromotionsView.vue";
+import LoginSettingsView from "@/views/LoginSettingsView.vue";
+import StaffMemberView from "@/views/StaffMemberView.vue";
+import StaffView from "@/views/StaffView.vue";
 import SystemView from "@/views/SystemView.vue";
 import WarehousesView from "@/views/WarehousesView.vue";
 
@@ -215,6 +218,32 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
               { path: "new", name: "delivery-method-new", component: DeliveryMethodFormView },
               { path: ":id", name: "delivery-method", component: DeliveryMethodFormView },
             ],
+          },
+          {
+            path: "staff",
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+            children: [
+              { path: "", name: "staff", component: StaffView },
+              { path: ":staffId", name: "staff-member", component: StaffMemberView },
+            ],
+          },
+          {
+            path: "settings/login",
+            name: "login-settings",
+            component: LoginSettingsView,
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canManageStaffSecurity(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
           },
           { path: ":pathMatch(.*)*", redirect: "/" },
         ],

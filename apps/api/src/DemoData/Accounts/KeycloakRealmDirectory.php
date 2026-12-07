@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\DemoData\Accounts;
 
+use App\Shared\Infrastructure\Keycloak\KeycloakAdminSession;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -23,7 +24,7 @@ final readonly class KeycloakRealmDirectory implements AccountDirectory
     private const int GROUPS_PAGE = 1000;
 
     public function __construct(
-        private KeycloakAdmin $admin,
+        private KeycloakAdminSession $admin,
         private string $realm,
     ) {
     }
