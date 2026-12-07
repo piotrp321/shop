@@ -1,5 +1,6 @@
 import { computed, onUnmounted, watch } from "vue";
 import { getApiClient } from "@/api/client";
+import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
@@ -12,6 +13,9 @@ export type ImportAuthor = ExportAuthor;
 export type ImportActionResult = { status: "done" } | { status: "download"; url: string } | { status: "refreshed"; message: string } | { status: "failed"; message: string };
 
 type ImportActionMiss = Extract<ImportActionResult, { message: string }>;
+
+/** An operation on the files of a job (S5): the upload started, completed or cancelled, or the report downloaded. */
+export type ImportAuditEntry = components["schemas"]["ImportAuditResponse"];
 
 const NOT_FOUND_MESSAGE = "Tego importu już nie ma – lista została odświeżona.";
 const OFFLINE = "Sprawdź połączenie z API.";
@@ -168,6 +172,19 @@ export function useImportList() {
     }
   }
 
+  /** The operations on the files of the job (S5), the administrator's, the oldest first. */
+  async function auditOf(job: ImportJob): Promise<{ status: "audit"; entries: ImportAuditEntry[] } | ImportActionMiss> {
+    try {
+      const result = await getApiClient().GET("/api/v1/admin/imports/{id}", path(job));
+      if (result.data) {
+        return { status: "audit", entries: result.data.audit ?? [] };
+      }
+      return await settle(result.response.status, NOT_FOUND_MESSAGE, "Nie udało się pobrać historii operacji");
+    } catch {
+      return { status: "failed", message: `Nie udało się pobrać historii operacji. ${OFFLINE}` };
+    }
+  }
+
   return {
     query: url.query,
     items: pager.items,
@@ -190,5 +207,6 @@ export function useImportList() {
     cancel,
     remove,
     report,
+    auditOf,
   };
 }

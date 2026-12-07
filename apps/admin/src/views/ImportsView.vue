@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ban, Check, FileWarning, Plus, Trash2 } from "lucide-vue-next";
+import { Ban, Check, FileWarning, History, Plus, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { toast } from "vue-sonner";
 import { canViewAllImports } from "@/auth/permissions";
@@ -14,11 +14,12 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { canImportAny, type ImportJob, importTypeLabel } from "@/csv/csvImport";
 import ImportForm from "@/csv/ImportForm.vue";
-import { type ImportActionResult, type ImportAuthor, isCancellable, isWorking, useImportList } from "@/csv/useImportList";
+import { type ImportActionResult, type ImportAuditEntry, type ImportAuthor, isCancellable, isWorking, useImportList } from "@/csv/useImportList";
 import { focusAfterAction } from "@/lib/focus";
 import { formatDateTime } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
@@ -81,6 +82,9 @@ function actionsOf(job: ImportJob): RowAction[] {
   }
   if (job.hasReport) {
     actions.push({ key: "report", label: "Raport błędów", icon: FileWarning, testid: "import-report" });
+  }
+  if (seesAll.value) {
+    actions.push({ key: "audit", label: "Historia operacji", icon: History, testid: "import-audit" });
   }
   if (isCancellable(job)) {
     actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "import-cancel" });
@@ -207,12 +211,40 @@ async function afterReport(result: ImportActionResult, trigger: HTMLElement): Pr
   focusAfterAction(trigger, headingElement.value);
 }
 
+// ---- The operations on the files of a job (S5), the administrator's ------------------------------------------------
+
+const AUDIT_KINDS: Record<ImportAuditEntry["kind"], string> = {
+  upload: "Wysłanie pliku rozpoczęte",
+  upload_completed: "Plik wysłany",
+  upload_cancelled: "Wysyłanie anulowane",
+  errors: "Pobranie raportu błędów",
+};
+const audit = ref<{ job: ImportJob; entries: ImportAuditEntry[] } | null>(null);
+const auditOpen = ref(false);
+
+async function showAudit(job: ImportJob): Promise<void> {
+  acting.value = true;
+  notice.value = null;
+  const result = await list.auditOf(job);
+  acting.value = false;
+  if (result.status !== "audit") {
+    await showNotice(result.message);
+    return;
+  }
+  audit.value = { job, entries: result.entries };
+  auditOpen.value = true;
+}
+
 async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Promise<void> {
   if (key === "approve" || key === "cancel" || key === "delete") {
     openConfirmation(job, key);
     return;
   }
   if (acting.value) {
+    return;
+  }
+  if (key === "audit") {
+    await showAudit(job);
     return;
   }
   acting.value = true;
@@ -410,5 +442,41 @@ async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Prom
       :fallback-focus="headingElement"
       @confirm="confirm"
     />
+
+    <Dialog v-model:open="auditOpen">
+      <DialogContent
+        data-testid="import-audit-dialog"
+        class="w-[min(32rem,calc(100vw-2rem))]"
+      >
+        <DialogHeader>
+          <DialogTitle>Historia operacji</DialogTitle>
+          <DialogDescription>
+            {{ audit ? `Plik ${audit.job.fileName}` : "" }}
+          </DialogDescription>
+        </DialogHeader>
+        <p
+          v-if="audit && audit.entries.length === 0"
+          data-testid="import-audit-empty"
+        >
+          Na plikach tego importu nie było jeszcze operacji.
+        </p>
+        <ul
+          v-else-if="audit"
+          class="flex max-h-80 flex-col gap-2 overflow-y-auto"
+        >
+          <li
+            v-for="(entry, index) in audit.entries"
+            :key="index"
+            data-testid="import-audit-entry"
+            class="flex flex-col gap-0.5 border-b border-separator pb-2 last:border-b-0"
+          >
+            <span class="font-semibold">{{ AUDIT_KINDS[entry.kind] }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ entry.staffName }} {{ formatDateTime(entry.at) }}<template v-if="entry.clientIp">, {{ entry.clientIp }}</template>
+            </span>
+          </li>
+        </ul>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

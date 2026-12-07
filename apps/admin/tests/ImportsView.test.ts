@@ -113,10 +113,39 @@ describe("ImportsView", () => {
     vi.useFakeTimers();
 
     const actions = (row: number) => wrapper!.findAll("[data-testid=import-row]")[row]!.findAll("button").map((button) => button.attributes("data-testid"));
-    expect(actions(0)).toEqual(["import-approve", "import-report", "import-cancel"]);
-    expect(actions(1)).toEqual(["import-cancel"]);
-    expect(actions(2)).toEqual(["import-report", "import-delete"]);
-    expect(actions(3)).toEqual(["import-delete"]);
+    expect(actions(0)).toEqual(["import-approve", "import-report", "import-audit", "import-cancel"]);
+    expect(actions(1)).toEqual(["import-audit", "import-cancel"]);
+    expect(actions(2)).toEqual(["import-report", "import-audit", "import-delete"]);
+    expect(actions(3)).toEqual(["import-audit", "import-delete"]);
+  });
+
+  it("shows the administrator the operations on the files of a job, and no one else the action", async () => {
+    serve([job("i-1", { status: "completed_with_errors" })]);
+    wrapper = await mountView();
+    mocks.get.mockResolvedValueOnce({
+      data: {
+        import: job("i-1"),
+        audit: [
+          { kind: "upload", staffName: "Anna Nowak", at: "2026-12-07T14:30:00+00:00", clientIp: "203.0.113.7" },
+          { kind: "errors", staffName: "Ewa Kowal", at: "2026-12-07T15:00:00+00:00", clientIp: null },
+        ],
+      },
+      response: { status: 200 },
+    });
+
+    await wrapper.get("[data-testid=import-audit]").trigger("click");
+    await flushPromises();
+    expect(mocks.get).toHaveBeenLastCalledWith("/api/v1/admin/imports/{id}", { params: { path: { id: "i-1" } } });
+    const entries = page().findAll("[data-testid=import-audit-entry]").map((entry) => entry.findAll("span").map((span) => flat(span.text())));
+    expect(entries).toEqual([
+      ["Wysłanie pliku rozpoczęte", "Anna Nowak 07.12.2026, 15:30:00, 203.0.113.7"],
+      ["Pobranie raportu błędów", "Ewa Kowal 07.12.2026, 16:00:00"],
+    ]);
+    wrapper.unmount();
+
+    serve([job("i-1", { status: "completed_with_errors" })]);
+    wrapper = await mountView(["marketing"]);
+    expect(wrapper.find("[data-testid=import-audit]").exists()).toBe(false);
   });
 
   it("reads the page again while a job is validated or run, and stops when none is", async () => {
