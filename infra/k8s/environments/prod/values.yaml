@@ -79,16 +79,6 @@ ipAllowList:
     - 2a06:98c0::/29
     - 2c0f:f248::/32
 
-# The nightly backup into a restic repository in a Cloudflare R2 bucket (docs/features/deploy-ops/spec.md, O2). Replace the
-# repository with the address of the bucket (s3:https://<account id>.r2.cloudflarestorage.com/<bucket>) before the first
-# deployment with the backups; the secret is the SealedSecret shop-backup (make -C infra/k8s seal-secrets WHAT=backup).
-# Off until both exist (README.md, section 2, step 3): without them the backup would fail every night and fire its alerts.
-backup:
-  enabled: false
-  repository: s3:https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com/shop-backups
-  s3Region: auto
-  secretName: shop-backup
-
 # The demo data in scale on the server (docs/features/demo-scale/spec.md, "Job generatora na serwerze (chart)"): the suspended CronJob
 # demo-data, whose Job only make -C infra/k8s generate creates (after the consent of the owner). The profile is server, the second step
 # after the run of medium and its analysis (U2); every run needs its own consent, and going back to medium is a PR with this value and a
@@ -211,7 +201,6 @@ resources:
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
-  backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }

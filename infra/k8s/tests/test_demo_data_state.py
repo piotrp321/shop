@@ -2,13 +2,13 @@
 shop-closed (the shop is closed), the Job demo-data-run of make generate, the active Jobs, a Secret of the photo pool that is left
 (make generate deletes it on every exit it can catch and replaces one that a KILL left) and the label app.kubernetes.io/name: demo-data of the Job of the generator.
 status runs against the stub of ssh of test_server_scripts.py, rerun against the stub of kubectl of
-test_restore_script.py; the refusals change nothing, a failing read is an error."""
+cluster_stub.py; the refusals change nothing, a failing read is an error."""
 
 import json
 import tempfile
 import unittest
 
-from test_restore_script import RERUN, ClusterStub, initial_state
+from cluster_stub import RERUN, ClusterStub, initial_state
 from test_server_scripts import ServerScripts
 
 HOST = "deploy@203.0.113.7"

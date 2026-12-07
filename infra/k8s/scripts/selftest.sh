@@ -373,16 +373,6 @@ bootstrap_accepts_only_a_secret_backup() { replace infra/k8s/scripts/server-boot
 bootstrap_applies_root_whatever_the_certificate() { replace infra/k8s/scripts/server-bootstrap.sh 'if [ -f "$payload/sealed-secrets.pem" ] && ! cmp' 'if false && ! cmp'; }
 # The rule *.pem without the exception for the certificate: it could not be committed.
 certificate_ignored_by_git() { replace .gitignore '!infra/k8s/environments/prod/sealed-secrets.pem' '# no exception'; }
-# The backup (docs/features/deploy-ops/spec.md): a repository without its password, a CronJob that may run twice at once, a
-# script that goes on after an error, an access error taken for a missing repository, the backup password asked for twice.
-backup_repository_without_password() { replace infra/k8s/charts/shop/templates/_helpers.tpl '- name: RESTIC_PASSWORD' '- name: RESTIC_PASSWORD_UNUSED'; }
-backup_cronjob_without_forbid() { replace infra/k8s/charts/shop/templates/backup.yaml 'concurrencyPolicy: Forbid' 'concurrencyPolicy: Allow'; }
-backup_inits_after_any_error() { replace infra/k8s/charts/shop/files/scripts/backup.sh '    10)' '    10 | 1)'; }
-# The verification of the backups (spec O3): a script that goes on after an error, a script that takes a stale snapshot for good,
-# a temporary Postgres that is not a sidecar (the Job would never complete), a verification that reads the production Postgres, restic without CA certificates (https).
-backup_verify_accepts_any_age() { replace infra/k8s/charts/shop/files/scripts/backup-verify.sh 'max_age_hours=26' 'max_age_hours=99999'; }
-backup_verify_postgres_not_a_sidecar() { replace infra/k8s/charts/shop/templates/backup-verify.yaml 'restartPolicy: Always' 'imagePullPolicy: IfNotPresent'; }
-backup_verify_reads_the_production_postgres() { replace infra/k8s/charts/shop/templates/backup-verify.yaml 'value: 127.0.0.1' 'value: postgres'; }
 # The monitoring (spec O5, O7): the stage that masks e-mail addresses made to match nothing, the ClusterRole of Alloy with the Secrets
 # of the cluster, the Role of the token with no name of a Secret, the events without the stages, a rule that no longer drops Mailpit;
 # the operator with the RBAC of its chart (a ClusterRole with all Secrets, bind and escalate), the operator with a Role that changes
@@ -438,9 +428,6 @@ close_rule_for_alloy_of_every_namespace() { replace infra/k8s/scripts/shop-close
 close_rule_for_traefik_on_every_port() { replace infra/k8s/scripts/shop-closed.sh '"ports":[{"protocol":"TCP","port":8080}]' '"ports":[]'; }
 monitoring_without_the_rule_of_the_values_of_postgres() { replace infra/k8s/argocd/apps/monitoring.yaml '(?:ERROR|FATAL|PANIC|WARNING):' '(?:ERRORS|FATALS):'; }
 monitoring_stages_alloy_rejects() { replace infra/k8s/argocd/apps/monitoring.yaml 'drop_counter_reason = "postgres_detail_statement"' 'drop_counter_reason ='; }
-seal_secrets_looks_for_the_backup_in_another_file() { replace infra/k8s/scripts/seal-secrets.sh '  name=shop-backup' '  name=shop-backup-other'; }
-# shellcheck disable=SC2016 # the texts are lines of the scripts, with their variables
-restore_without_confirmation() { replace infra/k8s/scripts/restore.sh '[ "$answer" = tak ] || refuse' '[ "$answer" = never ] && refuse'; }
 # The CronJob demo-data (docs/features/demo-data/spec.md, docs/features/demo-scale/spec.md): its Jobs delete the data of every module,
 # so a CronJob that is not suspended (everywhere, or only with the images of a release, the server) would run on its schedule. Its
 # script runs the generator only with DEMO_DATA_CONFIRM (here: without either check), stops it with a guard of the free space (here: no
@@ -492,7 +479,7 @@ prod_requests_over_the_node() {
 postgres_command_reads_another_file() { replace infra/k8s/charts/shop/templates/postgres.yaml '  - config_file=/etc/postgresql/postgresql.conf' '  - config_file=/etc/postgresql/another.conf'; }
 # The alert rules (docs/features/deploy-ops/spec.md, O6): the render test sees the rule without its absent, promtool sees an
 # expression that does what the scenarios do not allow.
-backup_missing_without_absent() { replace infra/k8s/charts/shop/templates/00-alerts.yaml 'absent_over_time(kube_cronjob_status_last_successful_time{namespace="{{ .ns }}", cronjob="{{ .cronjob }}"}[30m])' 'vector(0) > 1'; }
+order_expiry_missing_without_absent() { replace infra/k8s/charts/shop/templates/00-alerts.yaml 'absent_over_time(kube_cronjob_status_last_successful_time{namespace="{{ .ns }}", cronjob="{{ .cronjob }}"}[30m])' 'vector(0) > 1'; }
 # RateLimitsOff (docs/features/abuse-limits/spec.md, L12) without the branch for a metric that is gone: a deleted CronJob or a silent
 # server would be no alert (the render test sees the expression without its absent).
 # shellcheck disable=SC2016 # the texts are lines of the template, with their variables
@@ -552,13 +539,6 @@ run_case "Argo CD without the health of applications" "test_the_root_waits_for_t
 run_case "bootstrap never restarting k3s" "FAIL restart" "bootstrap" bootstrap_never_restarts_k3s
 run_case "bootstrap accepting only a plain Secret backup" "FAIL list backup" "bootstrap" bootstrap_accepts_only_a_secret_backup
 run_case "bootstrap applying root whatever the certificate" "FAIL other cert" "bootstrap" bootstrap_applies_root_whatever_the_certificate
-run_case "backup repository without its password" "test_the_repository_always_comes_with_its_password" "tests" backup_repository_without_password
-run_case "backup CronJob without concurrencyPolicy Forbid" "test_it_runs_every_night_at_three_in_warsaw_and_never_twice_at_once" "tests" backup_cronjob_without_forbid
-run_case "backup initializing a repository after any error" "test_another_error_of_access_is_an_error_and_not_an_init" "tests" backup_inits_after_any_error
-run_case "verification accepting a snapshot of any age" "test_a_snapshot_older_than_26_hours_is_an_error_that_says_so" "tests" backup_verify_accepts_any_age
-run_case "verification with the temporary Postgres that is not a sidecar" "test_the_postgres_is_a_sidecar_that_the_end_of_the_verification_stops" "tests" backup_verify_postgres_not_a_sidecar
-run_case "verification that reads the production Postgres" "test_nothing_of_the_production_database_is_reachable" "tests" backup_verify_reads_the_production_postgres
-run_case "seal-secrets looking for the existing backup secret in another file (it asks for the password again)" "test_the_backup_is_created_once_then_nothing_is_asked" "tests" seal_secrets_looks_for_the_backup_in_another_file
 run_case "monitoring masking no e-mail address" "e-mail 'jan.kowalski' came out of Alloy" "tests=test_log_masking." monitoring_without_the_email_rule
 run_case "Alloy with a ClusterRole that reads all Secrets" "with access to Secrets outside monitoring" "tests=test_monitoring." monitoring_alloy_rules_with_secrets
 run_case "Alloy Operator with the RBAC of its chart" "gives the operator rights outside the namespace monitoring" "tests=test_monitoring." monitoring_operator_with_the_rbac_of_its_chart
@@ -593,7 +573,6 @@ run_case "monitoring without the policy on Services" "test_three_policies_each_b
 run_case "monitoring Service policy letting NodePort through" "test_the_service_policy_lets_only_cluster_ips_without_external_addresses_through" "tests" monitoring_service_policy_with_node_ports
 run_case "monitoring Service policy without the external IPs" "test_the_service_policy_lets_only_cluster_ips_without_external_addresses_through" "tests" monitoring_service_policy_without_external_ips
 run_case "monitoring pod policy without the priority classes of the system" "test_no_pod_and_no_template_of_a_pod_gets_a_priority_class_of_the_system" "tests" monitoring_pods_with_priority_classes_of_the_system
-run_case "restore going on without tak" "test_without_the_word_tak_nothing_changes" "tests" restore_without_confirmation
 run_case "demo-data CronJob that is not suspended" "test_the_cronjob_is_suspended_so_that_it_never_runs_by_itself" "tests" demo_data_not_suspended
 run_case "demo-data CronJob that is not suspended in prod" "test_the_cronjob_is_suspended_so_that_it_never_runs_by_itself" "tests" \
   demo_data_not_suspended_in_prod
@@ -612,7 +591,7 @@ run_case "make reindex going on without tak" "test_reindex_without_the_word_tak_
 run_case "a transport of messenger.yaml that no worker consumes" "test_the_workers_consume_every_transport_but_failed" "tests" transport_without_consumer
 run_case "worker-indexing that does not consume the queue indexing" "test_the_workers_consume_every_transport_but_failed" "tests" indexing_worker_without_its_queue
 run_case "k6 image of the chart with another digest than load/k6.sh" "test_the_values_pin_the_image_of_the_runner_of_the_scripts" "tests" load_k6_digest_differs
-run_case "BackupMissing without the absent for a metric that is gone" "test_the_alerts_of_missing_data_have_an_absent" "tests" backup_missing_without_absent
+run_case "OrderExpiryMissing without the absent for a metric that is gone" "test_the_alerts_of_missing_data_have_an_absent" "tests" order_expiry_missing_without_absent
 run_case "RateLimitsOff without the absent for a metric that is gone" "test_the_alerts_of_missing_data_have_an_absent" "tests" rate_limits_off_without_absent
 run_case "NodeDiskFull firing at exactly 85 percent (promtool)" "alertname: NodeDiskFull" "alerts" node_disk_full_at_exactly_85_percent
 run_case "alert rule with a PromQL syntax error" "parse error" "alerts" alert_rule_with_a_syntax_error

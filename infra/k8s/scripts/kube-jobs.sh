@@ -1,9 +1,9 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # namespace is set by the script that sources this file
-# Sourced by rerun.sh, restore.sh, backups.sh, load.sh, smoke.sh and generate.sh after tools.sh: the Jobs of a cluster through kubectl
+# Sourced by rerun.sh, load.sh, generate.sh, accounts.sh and reindex.sh after tools.sh: the Jobs of a cluster through kubectl
 # (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace.
 #
-#   rerun_job <job>                        deletes a Job and creates it again under the same name (rerun, restore)
+#   rerun_job <job>                        deletes a Job and creates it again under the same name (rerun)
 #   cronjob_job <cronjob> <job> [VAR=value...]
 #                                          creates the Job <job> from the template of a CronJob (kubectl create job --from,
 #                                          the variables set in every container by kubectl set env --local); no other object
@@ -13,7 +13,7 @@
 #   wait_job <job>                         waits until the Job completes (status 0) or fails (status 1), at most its
 #                                          activeDeadlineSeconds (after it Kubernetes fails the Job anyway)
 #
-# RESTORE_POLL_SECONDS (5) is the time between two readings of a Job.
+# JOB_POLL_SECONDS (5) is the time between two readings of a Job.
 
 rerun_job() {
   rerun_manifest="$(kubectl -n "$namespace" get job "$1" -o json)" || { echo "no job '$1' in the namespace $namespace" >&2; return 1; }
@@ -80,7 +80,7 @@ wait_job() {
     # shellcheck disable=SC2046 # the state and the deadline, two words
     set -- "$1" $(kubectl -n "$namespace" get job "$1" -o json | job_state)
     if [ -z "$wait_deadline" ]; then
-      # A Job without a deadline (or not readable yet) is given the longest one of the Jobs of the chart (the restore).
+      # A Job without a deadline (or not readable yet) is given three hours.
       wait_limit="${3:-0}"
       [ "$wait_limit" -gt 0 ] || wait_limit=10800
       wait_deadline=$((wait_now + wait_limit))
@@ -93,6 +93,6 @@ wait_job() {
       echo "the Job $1 did not finish in its activeDeadlineSeconds ($wait_limit s)" >&2
       return 1
     fi
-    sleep "${RESTORE_POLL_SECONDS:-5}"
+    sleep "${JOB_POLL_SECONDS:-5}"
   done
 }

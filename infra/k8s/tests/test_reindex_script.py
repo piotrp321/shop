@@ -267,8 +267,7 @@ class ReindexScriptTest(unittest.TestCase):
         self.assert_refused(result, "cannot read the CronJob reindex")
 
     def test_an_active_job_is_refused_by_its_name(self):
-        for name, owner in (("demo-data-run", "demo-data"), ("reindex-20261125090000", "reindex"), ("migrate-9z", None),
-                            ("restore-run-20261125090000", "restore"), ("queue-check-by-hand", None)):
+        for name, owner in (("demo-data-run", "demo-data"), ("reindex-20261125090000", "reindex"), ("migrate-9z", None), ("queue-check-by-hand", None)):
             with self.subTest(job=name):
                 self.log.write_text("")
                 state = initial_state()

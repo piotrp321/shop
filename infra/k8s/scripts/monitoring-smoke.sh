@@ -12,7 +12,7 @@
 #   MONITORING_SMOKE_TIMEOUT=600                          seconds to wait for each of the phases that wait
 #
 # Phases: the cluster (k3d, the k3s of tools.sh); the namespace shop with dummy Secrets grafana-cloud, shop-exporter (a DSN of a
-# Postgres that is not there: the exporters of the databases of the manifest must not stop Alloy), shop-backup and
+# Postgres that is not there: the exporters of the databases of the manifest must not stop Alloy) and
 # shop-secrets and a pod that logs a line with a password and an e-mail address; a receiver outside the cluster, a container
 # on its Docker network (Grafana Alloy of ALLOY_IMAGE: loki.source.api and prometheus.receive_http, printed by loki.echo and
 # prometheus.echo; inside the cluster Alloy would collect the log of the receiver and send it to the receiver again); the
@@ -226,16 +226,6 @@ metadata:
   namespace: shop
 stringData:
   POSTGRES_EXPORTER_DSN: postgresql://exporter:dummy-exporter-password@postgres.shop.svc.cluster.local:5432/postgres?sslmode=disable
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: shop-backup
-  namespace: shop
-stringData:
-  RESTIC_PASSWORD: dummy-restic-password
-  BACKUP_S3_ACCESS_KEY_ID: dummy-key-id
-  BACKUP_S3_SECRET_ACCESS_KEY: dummy-secret-key
 ---
 apiVersion: v1
 kind: Secret
@@ -547,9 +537,7 @@ for account in $operator $alloy monitoring-kube-state-metrics monitoring-node-ex
   for namespace in shop kube-system; do
     for verb in get list watch create update patch delete; do can no "$account" "$verb" secrets -n "$namespace"; done
   done
-  for secret in shop-backup shop-secrets; do
-    for verb in get update delete; do can no "$account" "$verb" "secret/$secret" -n shop; done
-  done
+  for verb in get update delete; do can no "$account" "$verb" secret/shop-secrets -n shop; done
   can no "$account" list secrets --all-namespaces
   for verb in bind escalate; do
     can no "$account" "$verb" clusterroles

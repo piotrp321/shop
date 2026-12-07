@@ -472,7 +472,7 @@ class Refusals(Case):
             self.assertTrue(cluster.state()["jobs"][JOB]["previous"])
 
     def test_an_active_job_other_than_a_short_check_is_refused(self):
-        """A reindex, a restore, a migration or a Job made by hand must not run under the generator (active_jobs of shop-closed.sh)."""
+        """A reindex, a migration or a Job made by hand must not run under the generator (active_jobs of shop-closed.sh)."""
         for name, owner in (("reindex-1", None), ("migrate-9z", None), ("queue-check-123", None),
                             ("cart-purge-expired-2934", "cart-purge-expired")):
             with self.subTest(name=name):
