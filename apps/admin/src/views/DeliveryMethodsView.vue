@@ -63,7 +63,7 @@ const actionsOf = (method: DeliveryMethodItem): RowAction[] => [
         <span v-else />
         <div class="flex flex-wrap items-start gap-2">
           <CsvExportButton
-            v-if="canExport(auth.staff, 'delivery_methods')"
+            v-if="canExport(auth.staff, 'delivery_methods') && !forbidden"
             type="delivery_methods"
             :filters="noFilters"
           />

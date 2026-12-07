@@ -27,9 +27,6 @@ interface BackofficeCustomerReader
     public function page(?string $fragment, BackofficeCustomerSort $sort, ?BackofficeCustomerCursor $after, int $limit): array;
 
     /**
-     * How many customers match the fragment, counted up to $limit (at most $limit + 1 rows are read).
-     */
-    /**
      * The customers that match the fragment (as page()) whose first order was placed at or before $firstOrderUntil,
      * strictly after the customer id, the customer id ascending: the key of the export, which never changes.
      *
@@ -41,6 +38,9 @@ interface BackofficeCustomerReader
      */
     public function exportPage(?string $fragment, ?string $afterCustomerId, \DateTimeImmutable $firstOrderUntil, int $limit): array;
 
+    /**
+     * How many customers match the fragment, counted up to $limit (at most $limit + 1 rows are read).
+     */
     public function count(?string $fragment, int $limit = 10_000): BoundedCount;
 
     public function find(string $customerId): ?CustomerSummary;

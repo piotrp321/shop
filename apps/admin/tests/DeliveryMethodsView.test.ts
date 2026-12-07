@@ -211,5 +211,12 @@ describe("DeliveryMethodsView", () => {
 
       expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
     });
+
+    it("is not there when the API refuses the list to an administrator", async () => {
+      mocks.get.mockResolvedValue({ data: undefined, response: { status: 403 } });
+      wrapper = await mountView(["admin"]);
+
+      expect(wrapper.find("[data-testid=csv-export]").exists()).toBe(false);
+    });
   });
 });
