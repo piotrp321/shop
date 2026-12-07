@@ -11,6 +11,7 @@ use App\Ordering\Application\Port\StockReservations;
 use App\Ordering\Application\Port\UnpaidOrderClaims;
 use App\Ordering\Application\View\BackofficeOrderView;
 use App\Ordering\Domain\InvalidOrderInput;
+use App\Ordering\Domain\InvalidReturnQuantities;
 use App\Ordering\Domain\OrderModifiedConcurrently;
 use App\Ordering\Domain\OrderNotFound;
 use App\Ordering\Domain\OrderRepository;
@@ -53,6 +54,7 @@ final readonly class ChangeOrderStatusHandler
      * @throws OrderModifiedConcurrently the version is not the stored one
      * @throws OrderTransitionNotAllowed
      * @throws InvalidOrderInput         the note or the tracking number of a shipment breaks its rules
+     * @throws InvalidReturnQuantities   the returned pieces break the rules of the order
      */
     public function __invoke(ChangeOrderStatus $command): BackofficeOrderView
     {
@@ -77,7 +79,7 @@ final readonly class ChangeOrderStatusHandler
                 }
                 break;
             case StaffTransition::Return:
-                $order->registerReturn($staff, $command->note, $now);
+                $order->registerReturn($staff, $command->note, $now, ReturnLine::quantities($command->returnLines));
                 break;
         }
         $this->orders->save($order);

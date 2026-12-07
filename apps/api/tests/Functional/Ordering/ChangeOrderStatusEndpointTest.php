@@ -76,6 +76,120 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         self::assertSame(['returned', 5, [], true], [$returned['status'], $returned['version'], $returned['allowedTransitions'], $returned['canCompleteRefund']]);
     }
 
+    public function testAPartialReturnRefundsTheReturnedPiecesWithoutTheDeliveryAndKeepsTheirQuantities(): void
+    {
+        [$orderId, $variant] = $this->shippedOrder(1_999);
+
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot jednej pary', 'lines' => [['variantId' => strtoupper($variant), 'quantity' => 1]]], self::staff(['support']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertMatchesSchema('BackofficeOrder', $order);
+        self::assertIsArray($order['refund']);
+        self::assertSame(['returned', 12_300], [$order['status'], $order['refund']['amount']], 'one of two pieces, the delivery stays with the shop');
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertSame(1, $order['lines'][0]['returnedQuantity']);
+        $stored = $this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$orderId]);
+        self::assertIsString($stored);
+        self::assertSame([['quantity' => 1, 'variantId' => $variant]], json_decode($stored, true, flags: \JSON_THROW_ON_ERROR));
+    }
+
+    public function testAReturnOfEveryPieceRefundsTheDeliveryToo(): void
+    {
+        [$orderId, $variant] = $this->shippedOrder(1_999);
+
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['admin']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['refund']);
+        self::assertSame(24_600 + 1_999, $order['refund']['amount']);
+    }
+
+    public function testAReturnWithoutLinesReturnsTheWholeOrder(): void
+    {
+        [$orderId] = $this->shippedOrder();
+
+        $order = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => null], self::staff(['admin']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['refund']);
+        self::assertSame(24_600, $order['refund']['amount']);
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertSame(2, $order['lines'][0]['returnedQuantity']);
+    }
+
+    public function testAnOrderNotReturnedHasNoReturnedQuantities(): void
+    {
+        [$orderId] = $this->shippedOrder();
+
+        $order = $this->getJson('/api/v1/admin/orders/'.$orderId, self::staff(['admin']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertIsArray($order['lines']);
+        self::assertIsArray($order['lines'][0]);
+        self::assertNull($order['lines'][0]['returnedQuantity']);
+    }
+
+    /**
+     * @return iterable<string, array{mixed, string, string}> the lines (`VARIANT` for the variant of the order), the path and the message
+     */
+    public static function refusedReturnLines(): iterable
+    {
+        $other = '0192f0c4-7c1a-7c4e-9a6e-0000000000aa';
+        yield 'more pieces than ordered' => [[['variantId' => 'VARIANT', 'quantity' => 3]], 'lines[0].quantity', 'Podaj liczbę sztuk od 0 do ilości z zamówienia.'];
+        yield 'a variant of no line' => [[['variantId' => $other, 'quantity' => 1]], 'lines[0].variantId', 'Ten wariant nie należy do zamówienia.'];
+        yield 'a variant twice' => [[['variantId' => 'VARIANT', 'quantity' => 1], ['variantId' => 'VARIANT', 'quantity' => 1]], 'lines[1].variantId', 'Wariant może wystąpić na liście tylko raz.'];
+        yield 'no piece' => [[['variantId' => 'VARIANT', 'quantity' => 0]], 'lines', 'Zwróć co najmniej jedną sztukę.'];
+        yield 'an empty list' => [[], 'lines', 'Zwróć co najmniej jedną sztukę.'];
+        yield 'a negative quantity' => [[['variantId' => 'VARIANT', 'quantity' => -1]], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
+        yield 'a quantity as a string' => [[['variantId' => 'VARIANT', 'quantity' => '1']], 'lines[0].quantity', 'Liczba sztuk musi być liczbą całkowitą od 0 do 99.'];
+        yield 'a variant that is no UUID' => [[['variantId' => 'abc', 'quantity' => 1]], 'lines[0].variantId', 'Identyfikator wariantu musi być UUID.'];
+        yield 'an element that is no object' => [[1], 'lines[0]', 'Pozycja musi być obiektem z wariantem i liczbą sztuk.'];
+        yield 'an object instead of a list' => [['variantId' => 'VARIANT', 'quantity' => 1], 'lines', 'Lista pozycji musi być listą najwyżej 50 pozycji.'];
+        yield 'a string' => ['all', 'lines', 'Lista pozycji musi być listą najwyżej 50 pozycji.'];
+    }
+
+    #[DataProvider('refusedReturnLines')]
+    public function testRefusedReturnLinesAreA422AtTheirFieldAndChangeNothing(mixed $lines, string $path, string $message): void
+    {
+        [$orderId, $variant] = $this->shippedOrder();
+        $lines = self::withVariant($lines, $variant);
+
+        $problem = $this->change($orderId, ['transition' => 'return', 'version' => 3, 'note' => 'Zwrot', 'lines' => $lines], self::staff(['admin']));
+
+        self::assertSame([$path], $this->violationPaths(422, $problem));
+        self::assertIsArray($problem['violations']);
+        self::assertIsArray($problem['violations'][0]);
+        self::assertSame($message, $problem['violations'][0]['title'] ?? null);
+        self::assertSame(['shipped', 3], $this->stored($orderId));
+        self::assertNull($this->connection->fetchOne('SELECT return_lines FROM ordering_order WHERE id = ?', [$orderId]));
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function transitionsWithoutLines(): iterable
+    {
+        yield 'deliver' => ['deliver', 'shipped'];
+        yield 'ship' => ['ship', 'paid'];
+        yield 'cancel' => ['cancel', 'paid'];
+    }
+
+    #[DataProvider('transitionsWithoutLines')]
+    public function testOtherTransitionsTakeNoReturnLines(string $transition, string $before): void
+    {
+        [$orderId, $version] = $this->orderBefore($before);
+
+        $problem = $this->change($orderId, ['transition' => $transition, 'version' => $version, 'note' => 'Notatka', 'lines' => []], self::staff(['admin']));
+
+        self::assertSame(['lines'], $this->violationPaths(422, $problem));
+        self::assertIsArray($problem['violations']);
+        self::assertIsArray($problem['violations'][0]);
+        self::assertSame('Pozycje zwrotu można podać tylko przy zwrocie.', $problem['violations'][0]['title'] ?? null);
+        self::assertSame([$before, $version], $this->stored($orderId));
+    }
+
     /**
      * @return iterable<string, array{list<string>, string}>
      */
@@ -261,7 +375,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['transition', 'version', 'note', 'trackingNumber']);
+        return self::omittedKeys(['transition', 'version', 'note', 'trackingNumber', 'lines']);
     }
 
     /**
@@ -272,7 +386,7 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
     {
         [$orderId] = $this->paidOrder();
 
-        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null], $omitted), self::staff(['admin']), withTrackingNumber: false);
+        $problem = $this->change($orderId, self::bodyWithout(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'lines' => null], $omitted), self::staff(['admin']), withDefaults: false);
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -510,6 +624,29 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
         return [$orderId, 'shipped' === $status ? 3 : 2];
     }
 
+    /**
+     * A shipped order of a guest (version 3): one line of 2 pieces of 12 300 and a delivery of the given cost.
+     *
+     * @return array{string, string} the order and its variant
+     */
+    private function shippedOrder(int $deliveryGross = 0): array
+    {
+        [$orderId, $variant] = $this->paidOrder(deliveryGross: $deliveryGross);
+        $this->dispatch(new ChangeOrderStatus($orderId, StaffTransition::Ship, 2, null, 'kc-staff-1', 'marek'));
+        $this->entityManager->clear();
+
+        return [$orderId, $variant];
+    }
+
+    private static function withVariant(mixed $lines, string $variant): mixed
+    {
+        if (!\is_array($lines)) {
+            return $lines;
+        }
+
+        return array_map(static fn (mixed $value): mixed => 'VARIANT' === $value ? $variant : (\is_array($value) ? self::withVariant($value, $variant) : $value), $lines);
+    }
+
     public function testATokenIsRequiredAndACustomerTokenIsNotAccepted(): void
     {
         [$orderId] = $this->paidOrder();
@@ -525,11 +662,12 @@ final class ChangeOrderStatusEndpointTest extends WebTestCase
      *
      * @return array<mixed>
      */
-    private function change(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json', bool $withTrackingNumber = true): array
+    private function change(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json', bool $withDefaults = true): array
     {
-        // The key is required (W8): the bodies of the tests that are not about it say "no number" unless they set one.
-        if ($withTrackingNumber && \is_array($body)) {
-            $body += ['trackingNumber' => null];
+        // The keys are required (W8, F8): the bodies of the tests that are not about them say "no number" and "the
+        // whole order" unless they set them.
+        if ($withDefaults && \is_array($body)) {
+            $body += ['trackingNumber' => null, 'lines' => null];
         }
 
         return $this->postJson('/api/v1/admin/orders/'.$orderId.'/status-changes', $body, $token, $contentType);

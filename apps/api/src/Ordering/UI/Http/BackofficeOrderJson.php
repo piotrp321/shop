@@ -57,6 +57,7 @@ final class BackofficeOrderJson
             'lines' => array_map(static fn (OrderLineView $line): array => [
                 ...OrderLineJson::line($line),
                 'restockedQuantity' => null === $restock ? null : $restock->quantities[$line->variantId] ?? 0,
+                'returnedQuantity' => null === $order->returnedQuantities ? null : $order->returnedQuantities[$line->variantId] ?? 0,
                 'promotion' => null === $line->promotion ? null : [
                     'name' => $line->promotion->name,
                     'percentOff' => $line->promotion->percentOff,

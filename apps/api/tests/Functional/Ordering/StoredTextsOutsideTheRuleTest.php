@@ -61,7 +61,7 @@ final class StoredTextsOutsideTheRuleTest extends WebTestCase
         $this->pay($orderId);
         $this->handle(new OrderPaid($orderId, new \DateTimeImmutable()));
 
-        $this->client->request('POST', '/api/v1/admin/orders/'.$orderId.'/status-changes', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::admin()], content: json_encode(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null], \JSON_THROW_ON_ERROR));
+        $this->client->request('POST', '/api/v1/admin/orders/'.$orderId.'/status-changes', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_AUTHORIZATION' => 'Bearer '.self::admin()], content: json_encode(['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'lines' => null], \JSON_THROW_ON_ERROR));
         self::assertResponseStatusCodeSame(200);
         $this->handle(new OrderShipped($orderId, new \DateTimeImmutable()));
 

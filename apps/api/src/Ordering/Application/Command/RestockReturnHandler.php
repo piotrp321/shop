@@ -50,7 +50,7 @@ final readonly class RestockReturnHandler
 
         $order->restockReturn(
             $staff,
-            array_map(static fn (RestockReturnLine $line): ReturnedQuantity => new ReturnedQuantity(VariantId::fromString($line->variantId), $line->quantity), $command->lines),
+            ReturnLine::quantities($command->lines),
             $command->note,
             $now,
         );

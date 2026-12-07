@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Ordering\UI\Http;
 
+use App\Ordering\Application\Command\ReturnLine;
+use App\Ordering\Domain\Order;
+use App\Ordering\Domain\OrderLine;
 use App\Ordering\Domain\StaffNote;
 use App\Shared\Domain\Text;
 use App\Shared\UI\Http\Validation\TextCharacters;
@@ -15,10 +18,11 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
  * Body of POST /api/v1/admin/orders/{orderId}/status-changes. All keys are required. The values are taken as JSON
  * gives them and validated, never cast; the rules of the note are the ones of StaffNote, with its messages, so a
  * staff member sees them at the field. The tracking number is taken by a shipment only (W8 of
- * docs/features/delivery/spec.md); the key is required for every transition. The staff member is never part of the
- * body, it comes from the token.
+ * docs/features/delivery/spec.md) and the returned pieces (`lines`, the shape of ReturnLinesInput) by a return only
+ * (F8 of docs/features/invoicing/spec.md), null for the whole order; both keys are required for every transition. The
+ * staff member is never part of the body, it comes from the token.
  */
-#[OA\Schema(description: 'A change of the status of an order, based on the version of the order the staff member saw.', required: ['transition', 'version', 'note', 'trackingNumber'])]
+#[OA\Schema(description: 'A change of the status of an order, based on the version of the order the staff member saw.', required: ['transition', 'version', 'note', 'trackingNumber', 'lines'])]
 final readonly class ChangeOrderStatusRequest
 {
     /** The values of StaffTransition. */
@@ -50,7 +54,46 @@ final readonly class ChangeOrderStatusRequest
         public mixed $note,
         #[OA\Property(type: 'string', description: 'The tracking number of the shipment, for `ship` only: 1 to 40 ASCII letters, digits and hyphens once trimmed of white space. Null or nothing but white space is no number, for every transition; any other value of another transition is refused.', maxLength: 40, nullable: true, example: 'JJD0002-4455')]
         public mixed $trackingNumber,
+        #[OA\Property(
+            description: 'The returned pieces, for `return` only: each variant of the order at most once, 0 up to the quantity of its line, at least one piece in all; a line left out is 0. Null returns the whole order, and is the only value of the other transitions. At most 50 elements.',
+            type: 'array',
+            maxItems: Order::MAX_LINES,
+            nullable: true,
+            items: new OA\Items(
+                required: ['variantId', 'quantity'],
+                properties: [
+                    new OA\Property(property: 'variantId', type: 'string', format: 'uuid', description: 'A variant of a line of the order (any letter case).'),
+                    new OA\Property(property: 'quantity', type: 'integer', minimum: 0, maximum: OrderLine::MAX_QUANTITY, description: 'Returned pieces, at most the quantity of the line.'),
+                ],
+                type: 'object',
+            ),
+        )]
+        public mixed $lines,
     ) {
+    }
+
+    /**
+     * Only a return takes lines, and then of the shape of ReturnLinesInput; any value of another transition gets the
+     * message of the transition first.
+     */
+    #[Assert\Callback]
+    public function validateLines(ExecutionContextInterface $context): void
+    {
+        if (null === $this->lines || !\in_array($this->transition, self::TRANSITIONS, true)) {
+            return;
+        }
+        $violation = 'return' === $this->transition ? ReturnLinesInput::violation($this->lines) : ['lines', 'Pozycje zwrotu można podać tylko przy zwrocie.'];
+        if (null !== $violation) {
+            $context->buildViolation($violation[1])->atPath($violation[0])->addViolation();
+        }
+    }
+
+    /**
+     * @return list<ReturnLine>|null the returned pieces once validated, null for the whole order
+     */
+    public function lines(): ?array
+    {
+        return null === $this->lines ? null : ReturnLinesInput::lines($this->lines);
     }
 
     /**

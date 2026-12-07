@@ -4051,6 +4051,68 @@
                 },
                 "type": "object"
             },
+            "CustomerOrderLine": {
+                "description": "A line of an order in the history of its customer, the properties of OrderLine and the returned pieces.",
+                "required": [
+                    "variantId",
+                    "productName",
+                    "variantLabel",
+                    "quantity",
+                    "unitGross",
+                    "grossBeforeDiscount",
+                    "discountGross",
+                    "lineGross",
+                    "returnedQuantity"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "productName": {
+                        "type": "string",
+                        "example": "Buty szosowe Tarvik Asfalt 200"
+                    },
+                    "variantLabel": {
+                        "description": "The values of the variant joined with \", \"; empty for the default variant of a product without variant axes.",
+                        "type": "string",
+                        "example": "czarne, 42"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "maximum": 99,
+                        "minimum": 1
+                    },
+                    "unitGross": {
+                        "description": "Gross price of one unit in grosze (the effective price, with a promotion if any).",
+                        "type": "integer",
+                        "example": 19999
+                    },
+                    "grossBeforeDiscount": {
+                        "description": "Unit gross price \u00d7 quantity, in grosze, before the discount of the code.",
+                        "type": "integer",
+                        "example": 39998
+                    },
+                    "discountGross": {
+                        "description": "The share of the line in the discount of the code, in grosze; 0 without a code.",
+                        "type": "integer",
+                        "example": 4000,
+                        "minimum": 0
+                    },
+                    "lineGross": {
+                        "description": "The value of the line after the discount (`grossBeforeDiscount` \u2212 `discountGross`), in grosze.",
+                        "type": "integer",
+                        "example": 35998
+                    },
+                    "returnedQuantity": {
+                        "description": "The pieces of the line that came back with the return (0 for none); null for an order not returned.",
+                        "type": "integer",
+                        "nullable": true,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
             "CustomerOrder": {
                 "description": "An order of the customer with copies of the names and prices of the placement. Amounts in grosze. No history of changes, notes, data of staff, refund or payment.",
                 "required": [
@@ -4090,7 +4152,7 @@
                     "lines": {
                         "type": "array",
                         "items": {
-                            "$ref": "#/components/schemas/OrderLine"
+                            "$ref": "#/components/schemas/CustomerOrderLine"
                         }
                     },
                     "discount": {

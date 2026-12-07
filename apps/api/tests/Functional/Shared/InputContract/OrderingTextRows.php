@@ -260,7 +260,7 @@ final class OrderingTextRows
         $staff = InputCase::STAFF;
         $statusChange = 'POST /api/v1/admin/orders/{orderId}/status-changes';
         $history = TextRow::column('SELECT note FROM ordering_order_status_change WHERE order_id = :id ORDER BY position DESC LIMIT 1', ['id' => '{orderId}']);
-        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null];
+        $change = ['transition' => 'ship', 'version' => 2, 'note' => null, 'trackingNumber' => null, 'lines' => null];
 
         yield TextRow::optional($statusChange, $staff, 'paidOrder', 'note', 'Kurier DPD', $change,
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE, stored: $history);

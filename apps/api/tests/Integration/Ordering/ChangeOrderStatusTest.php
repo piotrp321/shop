@@ -11,7 +11,7 @@ use App\Ordering\Application\Command\MarkOrderPaid;
 use App\Ordering\Application\Command\PlacedOrder;
 use App\Ordering\Application\Command\PlaceOrder;
 use App\Ordering\Application\Command\RestockReturn;
-use App\Ordering\Application\Command\RestockReturnLine;
+use App\Ordering\Application\Command\ReturnLine;
 use App\Ordering\Application\Event\OrderReturned;
 use App\Ordering\Application\Event\OrderShipped;
 use App\Ordering\Application\Port\ReturnedVariantMissing;
@@ -177,7 +177,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         [$shoes, $orderId] = $this->returnedOrder();
         $outbox = $this->rows('outbox');
 
-        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], 'Jedna para zniszczona');
+        $view = $this->restock($orderId, 4, [new ReturnLine($shoes, 1)], 'Jedna para zniszczona');
 
         self::assertSame(5, $view->version);
         self::assertSame('returned', $view->status);
@@ -196,10 +196,10 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         [$shoes, $orderId] = $this->returnedOrder();
         $movements = OrderingFixture::count($this->db, 'SELECT COUNT(*) FROM inventory_stock_movement WHERE variant_id = ?', [$shoes]);
 
-        $this->expectFailure(OrderModifiedConcurrently::class, fn () => $this->restock($orderId, 3, [new RestockReturnLine($shoes, 2)], null));
-        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 0)], null);
+        $this->expectFailure(OrderModifiedConcurrently::class, fn () => $this->restock($orderId, 3, [new ReturnLine($shoes, 2)], null));
+        $view = $this->restock($orderId, 4, [new ReturnLine($shoes, 0)], null);
         $after = $this->state($orderId, $shoes);
-        $this->expectFailure(ReturnNotRestockable::class, fn () => $this->restock($orderId, 5, [new RestockReturnLine($shoes, 2)], null));
+        $this->expectFailure(ReturnNotRestockable::class, fn () => $this->restock($orderId, 5, [new ReturnLine($shoes, 2)], null));
 
         self::assertSame(5, $view->version);
         self::assertSame([3, 0], OrderingFixture::stock($this->db, $shoes));
@@ -230,8 +230,8 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
         $productName = $this->db->fetchOne('SELECT product_name FROM ordering_order_line WHERE order_id = ?', [$orderId]);
         \assert(\is_string($productName));
 
-        $missing = $this->expectFailure(ReturnedVariantMissing::class, fn () => $this->restock($orderId, 4, [new RestockReturnLine($shoes, 1)], null));
-        $view = $this->restock($orderId, 4, [new RestockReturnLine($shoes, 0)], null);
+        $missing = $this->expectFailure(ReturnedVariantMissing::class, fn () => $this->restock($orderId, 4, [new ReturnLine($shoes, 1)], null));
+        $view = $this->restock($orderId, 4, [new ReturnLine($shoes, 0)], null);
 
         self::assertSame(\sprintf('Tych produktów nie ma już w katalogu: %s. Przy tych pozycjach wpisz 0.', \sprintf($name, $productName)), $missing->getMessage());
 
@@ -254,7 +254,7 @@ final class ChangeOrderStatusTest extends MessagingKernelTestCase
     }
 
     /**
-     * @param list<RestockReturnLine> $lines
+     * @param list<ReturnLine> $lines
      */
     private function restock(string $orderId, int $version, array $lines, ?string $note): BackofficeOrderView
     {

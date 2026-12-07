@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The goods of a returned order put back on the stock (P4 of docs/features/order-management/spec.md): once, for the
- * lines of the order only, 0 to the quantity of the line, without a change of the status, the history or an event.
+ * lines of the order only, 0 to the returned pieces of the line, without a change of the status, the history or an event.
  */
 final class OrderReturnRestockTest extends TestCase
 {
@@ -104,7 +104,7 @@ final class OrderReturnRestockTest extends TestCase
      */
     public static function wrongQuantities(): iterable
     {
-        $range = 'Podaj liczbę sztuk od 0 do ilości z zamówienia.';
+        $range = 'Podaj liczbę sztuk od 0 do zwróconej ilości.';
         yield 'more than the line' => [[[self::SHOES, 3]], $range];
         yield 'below zero' => [[[self::CAP, -1]], $range];
         yield 'a variant of no line' => [[['0192f0c4-7c1a-7c4e-9a6e-000000000099', 1]], 'Ten wariant nie należy do zamówienia.'];
