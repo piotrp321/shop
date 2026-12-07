@@ -100,8 +100,9 @@ run_k6() {
   shift
   mkdir -p "$dir"
   # A new login for every run: the session of the first one does not last through the six runs of p4 (Keycloak refused the renewal in the
-  # last one), and a run that cannot renew its token measures nothing.
-XX
+  # last one), and a run that cannot renew its token measures nothing. The session stays in the private directory, mounted read-only.
+  login || fail "the test account test-admin could not log in for $dir (see above)"
+  cp "$out/mix.json" "$dir/"
   [ -z "${SHOP_URLS_FILE:-}" ] || cp "$SHOP_URLS_FILE" "$dir/shop-urls.json"
   rm -f "$dir.stop"
   snapshot > "$dir/pg-before.json" || true
@@ -110,10 +111,8 @@ XX
   code=0
   # shellcheck disable=SC2086 # the options of k6 are separate words
   k6_run "$network" "$dir" panel.js -e STORE_URL=http://store:3000 -e API_URL=http://api -e KEYCLOAK_URL=http://keycloak:8080 \
-    -e PANEL_MIX=/out/mix.json -e PANEL_TOKEN=/out/token.json -e PANEL_RATE="$run_rate" -e PANEL_SECONDS="$seconds" "$@" > "$dir/k6.txt" 2>&1 || code=$?
+    -v "$secrets:/token:ro" -e PANEL_MIX=/out/mix.json -e PANEL_TOKEN=/token/token.json -e PANEL_RATE="$run_rate" -e PANEL_SECONDS="$seconds" "$@" > "$dir/k6.txt" 2>&1 || code=$?
   touch "$dir.stop"
-  # The session is a credential (short-lived, but not for the results): it stays out of them.
-  rm -f "$dir/token.json"
   snapshot > "$dir/pg-after.json" || true
   wait "$sampler" 2> /dev/null || true
   mv "$dir.samples" "$dir/samples.txt" 2> /dev/null || true
