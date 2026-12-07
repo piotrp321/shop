@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { staff, testStaff } from "../support/accounts";
+import { demoStaff, staff, totpAccounts } from "../support/accounts";
 import { submitTotp, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -20,7 +20,7 @@ function tokenUser(token: string): string {
 }
 
 test("an account with TOTP gets the OTP step, a wrong code is rejected and the right one opens the panel", async ({ page }) => {
-  const account = staff.marketing;
+  const account = demoStaff.marketing;
   const token = waitForBearerToken(page);
   await submitPassword(page, account);
 
@@ -36,14 +36,14 @@ test("an account with TOTP gets the OTP step, a wrong code is rejected and the r
 
 test("a test account with the role totp-exempt opens the panel with the password only", async ({ page }) => {
   const token = waitForBearerToken(page);
-  await submitPassword(page, testStaff.support);
+  await submitPassword(page, staff.support);
 
-  expect(tokenUser(await token)).toBe(testStaff.support.username);
+  expect(tokenUser(await token)).toBe(staff.support.username);
   await expect(page.locator("#otp")).toHaveCount(0);
 });
 
 test("an account without an OTP credential must set up the authenticator before the panel opens", async ({ page }) => {
-  await submitPassword(page, testStaff.totpSetup);
+  await submitPassword(page, totpAccounts.setup);
 
   // The required action CONFIGURE_TOTP: the QR code and the field for the first code; the panel is not reached.
   await expect(page.locator("#totp")).toBeVisible();

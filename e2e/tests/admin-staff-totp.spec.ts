@@ -1,6 +1,6 @@
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import * as OTPAuth from "otpauth";
-import { staff, testStaff } from "../support/accounts";
+import { demoStaff, totpAccounts } from "../support/accounts";
 import { loginStaff, waitForBearerToken } from "../support/staff-login";
 import { urls } from "../support/urls";
 
@@ -10,7 +10,7 @@ import { urls } from "../support/urls";
 // state (no TOTP, no exemption); the start is also forced through the API, so a run that failed halfway does not break
 // the next one. The global switch logs everyone out, so it is checked by the smoke on k3d, not here.
 
-const account = testStaff.totpTarget;
+const account = totpAccounts.target;
 
 /** Logs totp-target in with its password in a browser of its own and sets up the authenticator Keycloak asks for. */
 async function setUpTotp(browser: Browser): Promise<Page> {
@@ -44,7 +44,7 @@ async function confirm(page: Page, action: string): Promise<void> {
 
 test("admin exempts totp-target from TOTP, ends the exemption and resets its TOTP; its sessions end", async ({ page, browser, request }) => {
   const token = waitForBearerToken(page);
-  await loginStaff(page, staff.admin);
+  await loginStaff(page, demoStaff.admin);
   const headers = { Authorization: `Bearer ${await token}` };
   // The start state: find the account, then drop a TOTP and an exemption left by an earlier run (both are idempotent).
   const found = await request.get(`${urls.api}/api/v1/admin/staff`, { headers, params: { q: account.username } });

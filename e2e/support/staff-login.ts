@@ -1,9 +1,9 @@
 import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
-import { staff } from "./accounts";
 import { totp } from "./totp";
 import { urls } from "./urls";
 
-type StaffAccount = (typeof staff)[keyof typeof staff];
+/** A test account (password only: the role totp-exempt) or a demo account with its raw TOTP secret (e2e/support/accounts.ts). */
+type StaffAccount = { readonly username: string; readonly password: string; readonly totpSecret?: string };
 
 const OTP_PERIOD_MS = 30_000;
 const REALM_COOKIE_PATH = "/realms/backoffice";
@@ -54,9 +54,9 @@ async function openWithSession(page: Page, cookies: Cookies, account: StaffAccou
 }
 
 /**
- * Opens the panel and logs in on the Keycloak page of the `backoffice` realm with the password and the TOTP code
- * of the fixed demo secret. Keycloak accepts a code once, so a second login of the same account within the same
- * 30 s window (e.g. two consecutive `make e2e` runs) is rejected: then the login waits for the next window and
+ * Opens the panel and logs in on the Keycloak page of the `backoffice` realm: a test account with the password only, a demo
+ * account also with the TOTP code of its fixed secret. Keycloak accepts a code once, so a second login of the same demo account
+ * within the same 30 s window (e.g. two consecutive `make e2e` runs) is rejected: then the login waits for the next window and
  * submits the new code. The first login of an account in a worker keeps its Keycloak session cookies; the later ones reuse
  * them and skip the form (a session that is gone shows the form, and the login goes on as the first one).
  */
@@ -68,12 +68,16 @@ export async function loginStaff(page: Page, account: StaffAccount): Promise<voi
   await page.locator("#password").fill(account.password);
   await page.locator("#kc-login").click();
 
-  if (await submitTotp(page, account.totpSecret)) {
-    const cookies = (await page.context().cookies()).filter((cookie) => cookie.path.startsWith(REALM_COOKIE_PATH));
-    if (cookies.length > 0) sessions.set(account.username, cookies);
+  if (account.totpSecret === undefined) {
+    await page.waitForURL(/^http:\/\/localhost:\d+\/(?!realms\/)/, { timeout: 15_000 }).catch((error: unknown) => {
+      throw new Error(`Keycloak did not open the panel for '${account.username}' with the password only (wrong password, the account disabled or without totp-exempt)`, { cause: error });
+    });
+  } else if (!(await submitTotp(page, account.totpSecret))) {
+    await expect(page.getByRole("heading", { name: "Pulpit" }), "the panel opens after the OTP step").toBeVisible();
     return;
   }
-  await expect(page.getByRole("heading", { name: "Pulpit" }), "the panel opens after the OTP step").toBeVisible();
+  const cookies = (await page.context().cookies()).filter((cookie) => cookie.path.startsWith(REALM_COOKIE_PATH));
+  if (cookies.length > 0) sessions.set(account.username, cookies);
 }
 
 /**

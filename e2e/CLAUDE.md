@@ -27,7 +27,7 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   ```ts
   import { test, expect, snap, checkA11y } from "../../support/agent";
   import { loginStaff, waitForBearerToken } from "../../support/staff-login";
-  import { customers, staff } from "../../support/accounts";
+  import { customers, staff, demoStaff, totpAccounts } from "../../support/accounts";
   import { urls } from "../../support/urls";
   import { waitForEmail } from "../../support/mailpit";
   ```
@@ -49,10 +49,14 @@ Weryfikacja na działającym stosie skryptami Playwrighta pisanymi poza repo (sk
   `results` na starcie każdego przebiegu: potrzebne wyniki skopiuj wcześniej.
 - Każdy test ma nowy kontekst przeglądarki, więc czysty stan to osobny test. Kontekstu z `browser.newContext()`
   fixture nie obserwuje.
-- Kod TOTP pracownika jest jednorazowy w oknie 30 s, więc `loginStaff` loguje konto formularzem raz na proces roboczy
-  Playwrighta (po odrzuceniu kodu czeka raz na następne okno i próbuje ponownie), zapamiętuje ciasteczka sesji Keycloaka
-  i kolejne logowania tego konta otwierają panel bez formularza. Test nie zakłada więc czystej sesji Keycloaka: kto jej
-  potrzebuje, używa własnego kontekstu bez `loginStaff`. Nieudanego logowania sam nie ponawiaj. Token do żądań API panelu
+- `staff` to konta testowe panelu (`test-admin`, `test-support`, `test-warehouse`, `test-marketing`; rola `totp-exempt`), które
+  logują się samym hasłem; testy i skrypty agenta używają ich, nie kont demo. `demoStaff` (konta demo z TOTP) i `totpAccounts`
+  (`totp-setup`, `totp-target`) służą tylko testom samego kroku TOTP i zarządzania nim
+  (`docs/features/admin-totp/spec.md`). `loginStaff` loguje konto formularzem raz na proces roboczy Playwrighta,
+  zapamiętuje ciasteczka sesji Keycloaka i kolejne logowania tego konta otwierają panel bez formularza, więc test nie
+  zakłada czystej sesji Keycloaka: kto jej potrzebuje, używa własnego kontekstu bez `loginStaff`. Kod TOTP konta demo jest
+  jednorazowy w oknie 30 s: po odrzuceniu kodu `loginStaff` czeka raz na następne okno i próbuje ponownie. Nieudanego
+  logowania sam nie ponawiaj. Token do żądań API panelu
   daje `waitForBearerToken(page)` wywołane przed `loginStaff`.
 - Szum, który nie jest błędem: `requestfailed` z `net::ERR_ABORTED` (przerwana nawigacja), drugi wpis konsoli
   „Failed to load resource” do tego samego zasobu, pusty `role=alert` Next.js (route announcer; zawężaj lokatory do
