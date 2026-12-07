@@ -22,6 +22,7 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
     name,
     slug: name.toLowerCase(),
     status: "published",
+    code: "P-1",
     mainCategory: { id: "c-main", name: "Sport" },
     variantCount: 1,
     image: null,

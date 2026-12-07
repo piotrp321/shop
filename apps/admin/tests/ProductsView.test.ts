@@ -34,6 +34,7 @@ function item(name: string, overrides: Partial<ProductListItem> = {}): ProductLi
     name,
     slug: name.toLowerCase(),
     status: "published",
+    code: "P-1",
     mainCategory: { id: "c-sport", name: "Sport" },
     variantCount: 1,
     image: null,
@@ -336,10 +337,13 @@ describe("ProductsView", () => {
       expect(main.get("[data-testid=line-category]").classes()).toContain("lg:hidden");
       expect(main.get("[data-testid=line-updated]").text()).toBe("Ostatnia zmiana: 01.11.2026, 13:30:00");
       expect(main.get("[data-testid=line-updated]").classes()).toContain("min-[900px]:hidden");
+      expect(main.get("[data-testid=line-code]").text()).toBe("Kod: P-1");
+      expect(main.get("[data-testid=line-code]").classes()).toContain("min-[900px]:hidden");
       const heads = wrapper.findAll("th");
-      expect(heads.map((head) => head.text())).toEqual(["Produkt", "Kategoria", "Warianty", "Status", "Ostatnia zmiana", "Akcje"]);
-      expect(heads[1]!.classes()).toContain("lg:table-cell");
-      expect(heads[4]!.classes()).toContain("min-[900px]:table-cell");
+      expect(heads.map((head) => head.text())).toEqual(["Produkt", "Kod", "Kategoria", "Warianty", "Status", "Ostatnia zmiana", "Akcje"]);
+      expect(heads[1]!.classes()).toContain("min-[900px]:table-cell");
+      expect(heads[2]!.classes()).toContain("lg:table-cell");
+      expect(heads[5]!.classes()).toContain("min-[900px]:table-cell");
     });
 
     it("scrolls in a region named by the list", async () => {
