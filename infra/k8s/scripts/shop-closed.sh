@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # usage is defined by the script that sources this file
-# Sourced by generate.sh, open.sh, close.sh, reindex.sh, accounts.sh, measure.sh, restore.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what
+# Sourced by generate.sh, open.sh, close.sh, reindex.sh, accounts.sh, measure.sh and smoke.sh after tools.sh (docs/features/demo-scale/spec.md): what
 # they read before the cluster, the cluster through kubectl (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace, the rule of a closed
 # shop and the probe of the public addresses. The caller defines usage <message> (exit 2).
 #

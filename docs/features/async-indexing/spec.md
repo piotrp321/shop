@@ -370,12 +370,6 @@ w jednej transakcji odświeża heartbeat przebiegu w etapie finalizacji (`finali
 więc kopia w drodze albo powtórzona komenda niczego nie psuje. Dla przebiegu, który przyjmuje paczki, i bez aktywnego
 przebiegu kończy się kodem 1.
 
-**Po odtworzeniu bazy z kopii** (`catalog:reindex:abort --restored`, woła go Job `restore` w trybie `reindex` przed
-synchronicznym `catalog:reindex`): kopia może mieć przebieg aktywny w chwili backupu, który zablokowałby przebudowę.
-Komenda ustawia go na `aborted` w dowolnym etapie (workery są wtedy zatrzymane, kolejki RabbitMQ wyczyszczone)
-i usuwa jego nowy indeks, jeśli nie wskazuje go alias. Jego wiadomości odtworzone z bazą (finalizacja, paczki w `failed`)
-działają tylko na przebieg niekońcowy, więc nie robią nic. Bez aktywnego przebiegu kończy się kodem 0.
-
 **Paczki a stan przebiegu (paczka w trakcie zapisu podczas abortu lub finalizacji).** Handler paczki ma stałą kolejność:
 (1) czyta przebieg bez blokady i kończy bez zapisu, gdy nie jest `producing`/`running`, a paczkę, której producent nie
 zarejestrował z tymi identyfikatorami, odrzuca do `failed` bez zapisu (rozliczenie sprawdza to jeszcze raz w swojej
@@ -398,8 +392,7 @@ transakcji; 0 zmienionych wierszy (przebieg już `aborted`, `failed` albo `final
 Testy (prawdziwy ES): abort przed i po żądaniu bulk paczki: rozliczenie bez skutku, nowy indeks nie zostaje, alias
 nietknięty; kopia rozliczonej paczki po przełączeniu: liczba dokumentów i alias bez zmian; worker zabity po zapisie,
 przed rozliczeniem: paczka liczy się raz po ponownym doręczeniu; nieudana paczka (przejściowo i trwale) i jej ponowienie:
-przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki; utracona finalizacja i `resume`; baza
-odtworzona z przebiegiem w każdym etapie.
+przebieg kończy się `succeeded`; obca paczka i produkt pominięty przez paczki; utracona finalizacja i `resume`.
 
 ### Przebieg komendy
 
@@ -451,7 +444,6 @@ odtworzona z przebiegiem w każdym etapie.
 | Worker zabity po zapisie do ES, przed rozliczeniem albo ack | Wiadomość wraca, paczka zapisuje się ponownie (wersja zewnętrzna), wiersz paczki rozlicza się raz (`documents IS NULL`), licznik rośnie raz |
 | Paczka, której producent nie wysłał (inny numer albo inne identyfikatory) | Odrzucona do `failed` bez rozliczenia; prawdziwa paczka o tym numerze rozlicza się nadal |
 | Produkt pominięty przez paczki (zapis z pominięciem blokady, błąd licznika) | `verify` porównuje z liczbą produktów katalogu: `failed`, nowy indeks usunięty, alias bez zmian |
-| Baza odtworzona z kopii z aktywnym przebiegiem | Job `restore` (tryb `reindex`) woła `catalog:reindex:abort --restored`, potem synchroniczną przebudowę |
 | Dwie kopie tej samej paczki naraz | Obie zapisują dokumenty (nieszkodliwe), rozliczenie przechodzi raz |
 | Wszystkie paczki rozliczone przed końcem produkcji | Komplet wykrywa producent w swojej końcowej transakcji i wysyła finalizację |
 | Pusty katalog | `total_batches = 0`; producent od razu finalizuje, indeks pusty, alias przełączony |
@@ -687,9 +679,8 @@ D8, D9, D10, D13 i D15.
   - Zegar procesu PHP przy replikach na kilku węzłach tego nie gwarantuje. `clock_timestamp()` Postgresa też nie:
     zegar hosta może się cofnąć, a dwa połączenia mogą dostać tę samą mikrosekundę.
   - Sekwencja (`nextval`, `CACHE 1`) jest ściśle rosnąca w kolejności wywołań.
-  - Restore, cofnięcie wersji i przejście korzystają z istniejących mechanizmów: przebudowy w Jobie `restore`,
-    procedury „Cofnięcie wersji” z runbooka i jednorazowego zatrzymania zapisów do indeksu przy wdrożeniu migracji.
-    Nowej infrastruktury nie ma.
+  - Cofnięcie wersji i przejście korzystają z istniejących mechanizmów: procedury „Cofnięcie wersji” z runbooka
+    i jednorazowego zatrzymania zapisów do indeksu przy wdrożeniu migracji. Nowej infrastruktury nie ma.
   - **Rekomendacja: sekwencja.**
 - **D11. `SEARCH_REFRESH_INTERVAL` w `prod`** (dziś 5 s, `elasticsearch.refreshInterval`; domyślnie w chartcie 1 s)
   wybiera właściciel po pomiarze W16 i W1 przy 1 s i 5 s. Budżet opóźnienia W16 („Budżet W16”) pokazuje, że przy 5 s
@@ -862,19 +853,13 @@ Projekt:
   Z `CACHE > 1` każde połączenie dostaje własną pulę i kolejność się psuje. Test schematu sprawdza `CACHE 1`.
   Wartości z wycofanych transakcji przepadają (`nextval` nie jest transakcyjne), więc luki są dozwolone. `bigint`
   wystarcza na tysiące lat przy obecnym tempie.
-- **Restore.** Odtworzona baza ma sekwencję z chwili kopii, niższą niż wersje dokumentów zapisanych później.
-  - Job `restore` przebudowuje indeks synchronicznie (`catalog:reindex` w kontenerze `api` trybu `reindex`), przy
-    zatrzymanych workerach i wyczyszczonych kolejkach RabbitMQ. Nowy indeks ma wersje z odtworzonej sekwencji.
-  - Alias przechodzi na nowy indeks, a stary jest usuwany, więc wyższe wersje sprzed odtworzenia znikają razem z nim.
-  - Wiadomości odtworzone z bazą (transporty Doctrine) czytają aktualny stan i biorą wersje z tej samej sekwencji.
-  - Test: odtworzenie kopii z niższą wartością sekwencji, potem zmiana produktu. Zmiana jest w indeksie.
 - **Cofnięcie wersji przez tę zmianę** to zmiana niezgodna. Obowiązuje procedura „Cofnięcie wersji” z runbooka:
-  starszy snapshot `deploy-images` i odtworzenie kopii z czasu tej wersji (`restore` z przebudową) albo `generate PROFILE=seed`.
+  starszy snapshot `deploy-images` i `generate` (profil danych albo `PROFILE=seed`), który odtwarza dane razem z indeksem.
   - Samo cofnięcie kodu jest niedozwolone. Stary kod pisze wersje z zegara PHP, niższe od wartości sekwencji przez
     około godzinę, więc jego zapisy przegrywają. Ponowne wdrożenie sekwencji (migracja już wykonana) dałoby wersje
     niższe od zapisanych zegarem i zgubiło zmiany.
-  - Odtworzenie kopii sprzed zmiany usuwa sekwencję. Ponowne wdrożenie wykonuje migrację od nowa, ze startem powyżej
-    zegara.
+  - Dane odtworzone generatorem po cofnięciu wersji nie mają sekwencji. Ponowne wdrożenie wykonuje migrację od nowa,
+    ze startem powyżej zegara.
   - Runbook dostaje to zdanie przy „Cofnięcie wersji” (zadanie PERF-6-3).
 - **Przejście ze starego wersjonowania** odbywa się bez przebudowy.
   - Migracja ustawia start sekwencji na bieżący czas bazy w mikrosekundach plus margines 1 h. Margines jest większy niż
@@ -886,7 +871,7 @@ Projekt:
   - Dlatego wdrożenie z migracją wersjonowania jest jednorazowo wdrożeniem z zatrzymaniem zapisów do indeksu (krok
     runbooka „zgoda użytkownika”, dodany w PERF-6-3):
     1. przed synchronizacją zatrzymane są wszystkie procesy, które piszą do indeksu: Deploymenty `worker`,
-       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex`, `generate` ani `restore`;
+       `worker-commands` i `worker-indexing`; nie trwa żaden Job `reindex` ani `generate`;
     2. migracja tworzy sekwencję;
     3. procesy startują już w nowej wersji.
   - Mechanizm kroku ustala PERF-6-3 w istniejących celach `infra/k8s` i runbooku. Ten sam przestój obsługuje
@@ -1047,8 +1032,6 @@ idzie od razu do `failed`. Przebieg zostaje wtedy niezakończony, a indeks napra
   - Przebieg zostaje wtedy niezakończony. Wznawia go `failed-retry`, a w ostateczności naprawia go `catalog:reindex`,
     jak dziś.
   - `redeliver_timeout` wynosi 300 s i trafia do `app.messaging.redeliver_timeouts`.
-- **Restore.** Paczki są w bazie, więc odtworzenie daje spójny stan przebiegu, paczek i kroku z chwili kopii. Czyszczenie
-  kolejek RabbitMQ ich nie gubi. Po przebudowie z Joba `restore` przebieg kończy się normalnie.
 - **Dwie zmiany drzewa naraz** to dwa przebiegi z osobnymi wierszami paczek (klucz `(run_id, batch)`), a oba się kończą.
 - **Kolejność obsługi.** `worker-indexing` konsumuje `indexing_finalize indexing_category indexing`, więc paczka
   kategorii nie czeka za paczkami przebudowy.
@@ -1113,7 +1096,6 @@ Wiersze oznaczone D8, D10, D15 albo „alert” opisują projekt niezrealizowany
 | Dokument bez produktu w nowym indeksie (także powyżej ostatniego identyfikatora) (D8) | `_count` większe od liczby produktów: `failed`, nowy indeks usunięty, alias bez zmian |
 | Proces finalizacji zabity w oknie (D8) | K2 znika z sesją; ponowienie `activating` powtarza okno |
 | Odczyt wykonany później niż pobranie wyższej wersji innego procesu (D10) | Stan przejściowy do własnego odświeżenia zmiany (D10, G) |
-| Restore kopii z niższą sekwencją (D10) | Przebudowa z Joba `restore` daje indeks z wersjami odtworzonej sekwencji |
 | Paczka kategorii ponowiona albo powtórzona (D15) | Zapis nieszkodliwy, rozliczenie raz |
 | Krok producenta kategorii wycofany (D15) | Paczka, wiersz rejestru i następny krok wycofane razem (transport Doctrine) |
 | API zarządzania RabbitMQ niedostępne (alert) | `queue-check` kończy się błędem, nie stanem „zdrowe” |
@@ -1135,8 +1117,8 @@ a `GetVariants` przyjmuje ich najwyżej 1000.
 - Licznik outboxa (pulpit, `app:messaging:check`) liczy wiersze, więc zdarzenie zamówienia z e-mailem liczy się dwa razy.
 - Niezrealizowane (D10): sekwencja wersji startuje powyżej dzisiejszych wersji, więc pełny reindeks nie jest
   potrzebny. W czasie tego wdrożenia wszystkie procesy piszące do indeksu są jednorazowo zatrzymane, więc stary i nowy
-  kod nie piszą naraz. Cofnięcie wersji przez D10 to zmiana niezgodna: procedura „Cofnięcie wersji” z odtworzeniem
-  kopii albo `generate PROFILE=seed`.
+  kod nie piszą naraz. Cofnięcie wersji przez D10 to zmiana niezgodna: procedura „Cofnięcie wersji” ze starszym
+  snapshotem `deploy-images` i `generate`.
 - Nie zapewniamy zgodności ze starą wersją wiadomości.
 
 ### Poza zakresem PERF-6
@@ -1164,7 +1146,6 @@ Kryteria 1, 2, 3, 8 i 9 dotyczą niezrealizowanych D8, D10, D15 i alertu zaległ
    i oknie przełączenia, poza transakcją. Testy:
    - przeplot dwóch procesów z odczytem później niż wyższa wersja: zmiana jest w indeksie po własnym odświeżeniu;
    - spóźniony odczyt z niższą wersją nie nadpisuje dokumentu;
-   - odtworzenie kopii z niższą sekwencją i przebudowa: zmiana po odtworzeniu jest w indeksie;
    - migracja startuje powyżej wersji z zegara;
    - runbook ma krok jednorazowego zatrzymania procesów piszących do indeksu przy wdrożeniu migracji.
 4. Wsad cen i stanów daje:

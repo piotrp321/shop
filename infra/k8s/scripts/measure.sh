@@ -49,7 +49,7 @@
 #   reservations that changed since the moment up to which the data is verified, which the database records (a full verification
 #   at its start, every scoped one after it at its own start). It relies on that record and refuses (exit 1: "no full verification
 #   is recorded", nothing checked) without it, so the FIRST thing of a window of measurements is a full verification of its initial
-#   state, and the LAST (and any time the state is in doubt, after a restore or a generation of the data) another one:
+#   state, and the LAST (and any time the state is in doubt, after a generation of the data) another one:
 #     make -C infra/k8s measure KUBE_DIR=<dir> MEASURE_OUT=<dir> MEASURE_STAGES=w13 MEASURE_DEMO_PROFILE=<profile> MEASURE_W13_WAIT=0
 #   The stage w13 alone runs only W13 (no measurement, no write but the record), the full one by default (MEASURE_W13=full):
 #   the checks of the data as a whole (on the server profile its stock query alone took 38.5 s on 30M variants in EXPLAIN). The scoped one checks only what the run changed, but finds it by the times of rows that have no index (the history of the orders, the payments, the reservations, the stock records and movements): it reads those tables sequentially, about 10 GB on the server profile, 3 s in EXPLAIN with the tables in the cache of the operating system, so on a cold disk it is bounded by the speed of the disk.

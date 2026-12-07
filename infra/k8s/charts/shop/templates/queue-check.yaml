@@ -3,7 +3,7 @@ The check of the queues of messages (docs/features/async-reliability/spec.md, W7
 in the image and the environment of the API every five minutes. The command reads only the database and ends with a code other than 0 when a
 message is in the transport `failed` or a queue stands (its oldest ready message is older than ten minutes); the alert MessagingUnhealthy
 (00-alerts.yaml) fires for a failed Job of this CronJob newer than its last success and goes out at the next success. It is in every profile
-and never suspended; restore.sh suspends it while it works and brings it back.
+and never suspended.
 */ -}}
 apiVersion: batch/v1
 kind: CronJob
