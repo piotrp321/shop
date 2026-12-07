@@ -1,0 +1,44 @@
+page views/s (read + rsc) 12.47
+  store             1.02 cores    82.1 ms/it   mem avg    1008 MiB max    1023 MiB
+  store(all)        1.02 cores    82.1 ms/it   mem avg    1008 MiB max    1023 MiB
+  elasticsearch     0.94 cores    75.3 ms/it   mem avg    3379 MiB max    3388 MiB
+  rabbitmq          0.53 cores    42.6 ms/it   mem avg     162 MiB max     162 MiB
+  api               0.28 cores    22.6 ms/it   mem avg     403 MiB max     403 MiB
+  worker-indexing   0.13 cores    10.6 ms/it   mem avg    1460 MiB max    1462 MiB
+  postgres          0.13 cores    10.3 ms/it   mem avg    1594 MiB max    1620 MiB
+  varnish           0.07 cores     5.3 ms/it   mem avg     254 MiB max     260 MiB
+  redis             0.02 cores     1.8 ms/it   mem avg      18 MiB max      19 MiB
+  worker-commands   0.01 cores     1.0 ms/it   mem avg     131 MiB max     131 MiB
+  worker-relay      0.01 cores     1.0 ms/it   mem avg     184 MiB max     184 MiB
+  worker            0.01 cores     0.9 ms/it   mem avg      74 MiB max      74 MiB
+  proc store    rss first  1025 last  1119 max  1119 MiB  heap used first   314 last   417 max   427  heap total last   620  external last  300 MiB
+  varnish: req 3054 hit 505 miss 1836 hitpass 0 hitmiss 27 pass 707 hit/(hit+miss) 21.6%  objects 6234 bytes 114 MiB backend_req 2562
+  next cache html all          n     365  MISS  89.0%  STALE   9.0%  HIT   1.9%
+  next cache html store        n     365  MISS  89.0%  STALE   9.0%  HIT   1.9%
+  next cache rsc  all          n     707  none-200  87.0%  HIT  13.0%
+  next cache rsc  store        n     707  none-200  87.0%  HIT  13.0%
+  varnish api    n    1864  miss/miss  79.5%  hit/hit  20.5%
+  varnish html   n     482  miss/miss  68.0%  hit/hit  25.3%  miss/hitmiss   5.6%  miss/synth   1.0%
+  varnish rsc    n     707  miss/pass 100.0%
+  queue max depth: failed 8321, promotions 3, scheduled 2255, scheduled_due 0
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  step 0 (10/s)         579       19.3     12.3     161.1    253.6    0%       0      0      26.1%
+  step 1 (20/s)         1165      38.83    31.2     401.9    1068     0%       0      0      28.9%
+  step 2 (30/s)         659       21.97    83.2     2297.5   5745.8   0%       0      0      28.3%
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  read                  419       4.66     94       4059.4   6774.4   0%       0      0      27.9%
+  rsc                   703       7.81     124.2    493.6    645.7    0%       0      0      13.1%
+  cart                  443       4.92     30.5     161.3    194.9    0%       0      0      100%
+  home                  121       1.34     4.8      142.8    240.9    0%       0      0      83.5%
+  category              199       2.21     158.8    716.1    1123.9   0%       0      0      13.1%
+  category_filtered     38        0.42     145.9    1618.4   5886.3   0%       0      0      0%
+  product               443       4.92     115.3    1668.5   5303.2   0%       0      0      5.9%
+  search                254       2.82     129.3    764.6    5187.9   0%       0      0      22%
+  search_filtered       67        0.74     296      1079.5   5200.6   0%       0      0      0%
+  cart_add              148       1.64     65.8     187.2    218.4    0%       0      0      -
+  cart_read             148       1.64     38.4     132.6    149.4    0%       0      0      -
+  cart_page             147       1.63     5.2      47.1     51.9     0%       0      0      100%
+  page_site             419       4.66     9.8      57.8     84       0%       0      0      -
+  page_cart_summary     419       4.66     12.8     79       120.6    0%       0      0      -
+  saturated: step 2 (p95); max sustained 19.83 iterations/s; steady rate 13; dropped iterations 0
+  k6 exit 99

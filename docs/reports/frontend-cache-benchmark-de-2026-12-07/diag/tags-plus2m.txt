@@ -1,0 +1,22 @@
+0 tags: rss 1379 MiB heap used 417 total 815 MiB
+100000 tags (2 s): rss 1435 MiB heap used 493 total 686 MiB
+200000 tags (4 s): rss 1434 MiB heap used 521 total 686 MiB
+300000 tags (5 s): rss 1435 MiB heap used 593 total 712 MiB
+400000 tags (7 s): rss 1434 MiB heap used 621 total 764 MiB
+500000 tags (9 s): rss 1435 MiB heap used 692 total 810 MiB
+600000 tags (10 s): rss 1434 MiB heap used 721 total 861 MiB
+700000 tags (12 s): rss 1471 MiB heap used 790 total 908 MiB
+800000 tags (13 s): rss 1523 MiB heap used 819 total 960 MiB
+900000 tags (15 s): rss 1571 MiB heap used 890 total 1006 MiB
+1000000 tags (17 s): rss 1622 MiB heap used 917 total 1058 MiB
+1100000 tags (19 s): rss 1782 MiB heap used 1097 total 1217 MiB
+1200000 tags (20 s): rss 1835 MiB heap used 1122 total 1270 MiB
+1300000 tags (22 s): rss 1881 MiB heap used 1189 total 1317 MiB
+1400000 tags (23 s): rss 1930 MiB heap used 1254 total 1364 MiB
+1500000 tags (25 s): rss 1982 MiB heap used 1276 total 1417 MiB
+1600000 tags (27 s): rss 2029 MiB heap used 1341 total 1464 MiB
+1700000 tags (28 s): rss 2077 MiB heap used 1406 total 1510 MiB
+1800000 tags (30 s): rss 2129 MiB heap used 1431 total 1563 MiB
+1900000 tags (32 s): rss 2065 MiB heap used 761 total 1498 MiB
+2000000 tags (33 s): rss 2066 MiB heap used 828 total 1498 MiB
+15 s after: rss 2066 MiB heap used 828 total 1498 MiB

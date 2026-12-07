@@ -110,7 +110,9 @@ Klient sklepu (`Customer`) i pracownik obsługujący panel (`Staff`) to dwa osob
 
 ## Cache HTTP i unieważnianie
 
-Trzy warstwy cache, każda z jasną rolą:
+Trzy warstwy cache, każda z jasną rolą. Docelowo (decyzja `docs/adr/storefront-framework.md`, do wdrożenia:
+`docs/features/frontend-cache/spec.md`) HTML stron katalogu przechodzi z ISR do Varnisha, a sklep nie ma własnego
+cache stron.
 
 | Warstwa | Co trzyma | Unieważnianie |
 |---|---|---|

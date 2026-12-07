@@ -1,0 +1,7 @@
+verdict: NO MEASUREMENT: 1 changes not seen within the freshness timeout: the percentiles of the freshness leave them out
+sample 40 variants; changes made 7230 (3621 prices, 3609 receipts, 40.17/s), sent 7230, refused 0, unanswered 0, dropped 0, late 0
+send lag of the open model: p50 1 ms, p95 3 ms, p99 6 ms, p99.9 14 ms, max 32 ms (error threshold of the generator 1000 ms); buckets le_1 4374, le_5 2715, le_20 109, le_100 2, le_1000 0, gt_1000 0
+freshness (NOT a result of W16: changes not seen within the timeout are left out):
+freshness of the price: 26 samples, p50 10125 ms, p95 64815 ms, p99 65427 ms, max 65608 ms, timeouts 0
+freshness of the availability: 3 samples, p50 62460 ms, p95 98356 ms, max 102344 ms, timeouts 1
+consistency: 0 mismatches (0 price, 0 availability), 0 variants checked against several states, consistent after 5.234 s, run errors 0
