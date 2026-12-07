@@ -45,6 +45,7 @@ final class Invoice
         private readonly ?string $correctionReason,
         private KsefStatus $ksefStatus,
         private int $version,
+        private ?KsefSubmission $ksef = null,
     ) {
     }
 
@@ -194,8 +195,73 @@ final class Invoice
         ?string $correctionReason,
         KsefStatus $ksefStatus,
         int $version,
+        ?KsefSubmission $ksef = null,
     ): self {
-        return new self($id, $kind, $number, $order, $seller, $buyer, $buyerEmail, $lines, $rates, $issuedAt, $saleDate, $paidAt, $correctedInvoiceId, $correctionKind, $correctionReason, $ksefStatus, $version);
+        return new self($id, $kind, $number, $order, $seller, $buyer, $buyerEmail, $lines, $rates, $issuedAt, $saleDate, $paidAt, $correctedInvoiceId, $correctionKind, $correctionReason, $ksefStatus, $version, $ksef);
+    }
+
+    /**
+     * The document went to KSeF under the reference of the sending (docs/features/invoicing/spec.md, "KSeF").
+     *
+     * @throws KsefTransitionNotAllowed when the document is not queued
+     */
+    public function sentToKsef(string $reference): void
+    {
+        $this->assertKsef(KsefStatus::Queued);
+        $this->moveKsef(KsefStatus::Pending, KsefSubmission::sent($reference));
+    }
+
+    /**
+     * @throws KsefTransitionNotAllowed when the document is not waiting for the answer of KSeF
+     */
+    public function acceptedInKsef(KsefNumber $number, \DateTimeImmutable $acceptedAt): void
+    {
+        $this->assertKsef(KsefStatus::Pending);
+        \assert(null !== $this->ksef);
+        $this->moveKsef(KsefStatus::Accepted, $this->ksef->accepted($number, $acceptedAt));
+    }
+
+    /**
+     * @throws KsefTransitionNotAllowed when the document is not waiting for the answer of KSeF
+     */
+    public function rejectedInKsef(KsefRejection $rejection): void
+    {
+        $this->assertKsef(KsefStatus::Pending);
+        \assert(null !== $this->ksef);
+        $this->moveKsef(KsefStatus::Rejected, $this->ksef->rejected($rejection));
+    }
+
+    /**
+     * A rejected document goes to the queue again, without the answer to its former sending.
+     *
+     * @throws KsefTransitionNotAllowed when the document is not rejected
+     */
+    public function retryInKsef(): void
+    {
+        $this->assertKsef(KsefStatus::Rejected);
+        $this->moveKsef(KsefStatus::Queued, null);
+    }
+
+    /**
+     * A correction waiting for the KSeF number of the invoice it corrects goes to the queue once that invoice is
+     * accepted; whether it moved.
+     */
+    public function queueAfter(self $corrected): bool
+    {
+        if (KsefStatus::Waiting !== $this->ksefStatus
+            || null === $this->correctedInvoiceId
+            || !$this->correctedInvoiceId->equals($corrected->id)
+            || KsefStatus::Accepted !== $corrected->ksefStatus) {
+            return false;
+        }
+        $this->moveKsef(KsefStatus::Queued, null);
+
+        return true;
+    }
+
+    public function ksef(): ?KsefSubmission
+    {
+        return $this->ksef;
     }
 
     /**
@@ -318,6 +384,23 @@ final class Invoice
     public function version(): int
     {
         return $this->version;
+    }
+
+    /**
+     * @throws KsefTransitionNotAllowed
+     */
+    private function assertKsef(KsefStatus $from): void
+    {
+        if ($from !== $this->ksefStatus) {
+            throw new KsefTransitionNotAllowed();
+        }
+    }
+
+    private function moveKsef(KsefStatus $status, ?KsefSubmission $ksef): void
+    {
+        $this->ksefStatus = $status;
+        $this->ksef = $ksef;
+        ++$this->version;
     }
 
     /**
