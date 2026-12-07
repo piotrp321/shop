@@ -10,7 +10,7 @@ Zakres:
 - `infra/k8s`: CronJob `order-expiry`;
 - `e2e`, `load`, `docs/vision.md`, `docs/features/order-management/spec.md`.
 
-Stan: decyzje D0–D14 przyjęte przez właściciela 2026-12-07, z jego ustaleniami. Implementacja idzie według `plan.md`.
+Stan: decyzje D0–D14 przyjęte przez właściciela 2026-12-07, z jego ustaleniami; moduł jest zaimplementowany.
 
 Badania źródłowe podają adres każdego twierdzenia i oddzielają obserwacje od hipotez:
 - `docs/reports/invoicing-research-platforms-2026-12-07.md`: Shopify, Magento/Adobe Commerce, Shopware, commercetools,
