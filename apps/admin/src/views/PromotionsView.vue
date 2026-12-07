@@ -18,6 +18,8 @@ import { STATUS_FILTER_OPTIONS, statusLabel, statusVariant } from "@/promotions/
 import { canManagePromotions } from "@/auth/permissions";
 import { EMPTY_MESSAGE, type PromotionListItem, type PromotionStatus, usePromotionList } from "@/promotions/usePromotionList";
 import { useAuthStore } from "@/stores/auth";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 
 const list = usePromotionList();
 const { query, filtered, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
@@ -102,11 +104,16 @@ async function clearFilters() {
             </Select>
           </div>
         </template>
-        <template
-          v-if="canAdd"
-          #actions
-        >
-          <Button as-child>
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'promotions') && !forbidden"
+            type="promotions"
+            :filters="list.exportFilters"
+          />
+          <Button
+            v-if="canAdd"
+            as-child
+          >
             <RouterLink
               data-testid="add-promotion"
               :to="{ name: 'promotion-new' }"

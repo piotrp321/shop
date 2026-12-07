@@ -44,7 +44,15 @@ final readonly class ListPromotionsHandler
             $total = null === $after ? new BoundedCount(\count($promotions), false) : null;
         }
 
-        return new PromotionList(array_map(static fn (ListedPromotion $promotion): PromotionListItem => new PromotionListItem(
+        return new PromotionList(array_map(static fn (ListedPromotion $promotion): PromotionListItem => self::item($promotion, $now), $promotions), $next, $total);
+    }
+
+    /**
+     * The promotion as an item of the list, with its status at the moment.
+     */
+    public static function item(ListedPromotion $promotion, \DateTimeImmutable $now): PromotionListItem
+    {
+        return new PromotionListItem(
             $promotion->id,
             $promotion->name,
             $promotion->percentOff,
@@ -53,6 +61,6 @@ final readonly class ListPromotionsHandler
             PromotionStatus::of(PromotionPeriod::of($promotion->startsAt, $promotion->endsAt), $now),
             $promotion->variantCount,
             $promotion->version,
-        ), $promotions), $next, $total);
+        );
     }
 }

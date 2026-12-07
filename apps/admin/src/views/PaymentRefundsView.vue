@@ -21,7 +21,11 @@ import { utf16MaxLength } from "@/lib/textLimit";
 import { providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { EMPTY_COMPLETED_MESSAGE, EMPTY_PENDING_MESSAGE, type PaymentRefundItem, type RefundState, usePaymentRefundList } from "@/payment-refunds/usePaymentRefundList";
 import { formatDateTime, formatMoney } from "@/prices/format";
+import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
+import { useAuthStore } from "@/stores/auth";
 
+const auth = useAuthStore();
 const list = usePaymentRefundList();
 const { query, state, saving, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
 
@@ -235,6 +239,13 @@ async function submit(): Promise<void> {
               </SelectContent>
             </Select>
           </div>
+        </template>
+        <template #actions>
+          <CsvExportButton
+            v-if="canExport(auth.staff, 'payment_refunds') && !forbidden"
+            type="payment_refunds"
+            :filters="list.exportFilters"
+          />
         </template>
       </ListToolbar>
 

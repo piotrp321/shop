@@ -46,4 +46,10 @@ final class InMemoryPromotionReader implements PromotionReader
 
         return $this->total;
     }
+
+    public function exportPage(?PromotionStatus $status, \DateTimeImmutable $startedAt, ?string $afterId, int $limit): array
+    {
+        // The listed items carry no creation time: the export is tested on PostgreSQL.
+        throw new \LogicException('The export is not read from the in-memory list.');
+    }
 }

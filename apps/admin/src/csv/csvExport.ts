@@ -1,14 +1,33 @@
 import { getApiClient } from "@/api/client";
 import { problemDetail, violationsOf } from "@/api/problem";
 import type { components } from "@/api/schema";
-import { canExportOrders, canExportPrices, canExportProducts, canExportStock } from "@/auth/permissions";
+import {
+  canExportCustomers,
+  canExportDeliveryMethods,
+  canExportDiscountCodes,
+  canExportOrders,
+  canExportPaymentRefunds,
+  canExportPrices,
+  canExportProducts,
+  canExportPromotions,
+  canExportStock,
+} from "@/auth/permissions";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import type { StaffMe } from "@/stores/auth";
 
 export type ExportJob = components["schemas"]["ExportResponse"];
 
 /** The grids with a CSV export (docs/features/csv-transfer/spec.md, „Gridy i kolumny”). */
-export type ExportType = "products" | "prices" | "stock" | "orders";
+export type ExportType =
+  | "products"
+  | "prices"
+  | "stock"
+  | "orders"
+  | "customers"
+  | "payment_refunds"
+  | "promotions"
+  | "discount_codes"
+  | "delivery_methods";
 
 /** The filters of a grid by the names of its query parameters, every value a text. */
 export type ExportFilters = Record<string, string>;
@@ -18,6 +37,11 @@ const TYPES: Record<ExportType, { label: string; allowed: (staff: StaffMe | null
   prices: { label: "Ceny", allowed: canExportPrices },
   stock: { label: "Stany magazynowe", allowed: canExportStock },
   orders: { label: "Zamówienia", allowed: canExportOrders },
+  customers: { label: "Klienci", allowed: canExportCustomers },
+  payment_refunds: { label: "Zwroty płatności", allowed: canExportPaymentRefunds },
+  promotions: { label: "Promocje", allowed: canExportPromotions },
+  discount_codes: { label: "Kody rabatowe", allowed: canExportDiscountCodes },
+  delivery_methods: { label: "Metody dostawy", allowed: canExportDeliveryMethods },
 };
 
 /** The Polish name of a grid; a type the panel does not know is shown as the API sent it. */
