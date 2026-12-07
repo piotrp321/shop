@@ -104,7 +104,7 @@ final class InvoiceKsefTest extends TestCase
     public function testAWaitingCorrectionIsQueuedOnceTheInvoiceItCorrectsIsAccepted(): void
     {
         $invoice = self::invoice();
-        $correction = $invoice->correctToZero(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), new \DateTimeImmutable('2026-11-06 11:00:00+00:00'), true);
+        $correction = $invoice->correctToZero(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), new \DateTimeImmutable('2026-11-06 11:00:00+00:00'), true);
         self::assertSame(KsefStatus::Waiting, $correction->ksefStatus());
         self::assertFalse($correction->queueAfter($invoice));
         $invoice->sentToKsef('ref-1');
@@ -122,7 +122,7 @@ final class InvoiceKsefTest extends TestCase
     public function testACorrectionIsNotQueuedAfterAnotherInvoice(): void
     {
         $invoice = self::invoice();
-        $correction = $invoice->correctToZero(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), new \DateTimeImmutable('2026-11-06 11:00:00+00:00'), true);
+        $correction = $invoice->correctToZero(InvoiceId::fromString(self::CORRECTION), InvoiceNumber::of('KOR/2026/11', 1), $invoice->buyer(), new \DateTimeImmutable('2026-11-06 11:00:00+00:00'), true);
         $other = self::invoice(KsefStatus::Accepted, '0192f0c4-7c1a-7c4e-9a6e-00000000f009');
 
         self::assertFalse($correction->queueAfter($other));

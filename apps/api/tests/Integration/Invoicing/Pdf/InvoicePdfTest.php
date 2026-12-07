@@ -66,7 +66,7 @@ final class InvoicePdfTest extends KernelTestCase
     public function testACorrectionOfAReturnShowsTheCorrectedInvoiceAndNegativeAmounts(): void
     {
         $invoice = self::invoice(Buyer::person('Jan Kowalski', 'Długa 1', '00-950', 'Warszawa', 'PL'));
-        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), new \DateTimeImmutable(self::AT), false);
+        $zero = $invoice->correctToZero(InvoiceId::fromString(self::id(2)), InvoiceNumber::of('KOR/2026/12', 1), $invoice->buyer(), new \DateTimeImmutable(self::AT), false);
 
         $html = $this->pdf()->html(new InvoiceDocument($zero, $invoice));
 

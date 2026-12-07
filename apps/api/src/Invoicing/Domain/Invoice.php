@@ -126,11 +126,12 @@ final class Invoice
 
     /**
      * The correction of this invoice down to zero before a new invoice to another NIP (D7): every line and sum with
-     * the opposite sign, to the buyer of this invoice.
+     * the opposite sign, to the buyer it is currently issued to (the one of its last correction of the data, else its own:
+     * OrderDocuments::currentBuyer()).
      *
      * @throws InvalidInvoice when this is no invoice or its data are removed
      */
-    public function correctToZero(InvoiceId $id, InvoiceNumber $number, \DateTimeImmutable $issuedAt, bool $ksef): self
+    public function correctToZero(InvoiceId $id, InvoiceNumber $number, Buyer $buyer, \DateTimeImmutable $issuedAt, bool $ksef): self
     {
         $this->assertCorrectable($number, $this->buyer);
 
@@ -139,7 +140,7 @@ final class Invoice
             $number,
             CorrectionKind::Zero,
             self::ZERO_REASON,
-            $this->buyer,
+            $buyer,
             array_map(static fn (InvoiceLine $line): InvoiceLine => $line->negated(), $this->lines),
             array_map(static fn (RateSummary $rate): RateSummary => new RateSummary($rate->rateBp, -$rate->gross, -$rate->net, -$rate->vat), $this->rates),
             $issuedAt,
