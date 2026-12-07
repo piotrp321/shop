@@ -1,0 +1,77 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Inventory\Application\Query;
+
+use App\Inventory\Application\Port\CatalogSnapshots;
+use App\Inventory\Application\Port\DescribedProduct;
+use App\Inventory\Application\Port\ProductDirectory;
+use App\Inventory\Application\Port\StockLevelProducts;
+use App\Inventory\Domain\Stock\AvailabilityLevel;
+use App\Inventory\Domain\Stock\ProductId;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+#[AsMessageHandler(bus: 'query.bus')]
+final readonly class ExportStockHandler
+{
+    /** The most products ProductDirectory::describe() takes at once (Catalog's ListProductVariants). */
+    private const int DESCRIBED_AT_ONCE = 100;
+
+    public function __construct(
+        private CatalogSnapshots $snapshots,
+        private ProductDirectory $products,
+        private StockLevelProducts $levels,
+        private StockListItems $items,
+    ) {
+    }
+
+    /**
+     * @throws InvalidStockList          when the level is unknown or comes with a name or a category
+     * @throws \InvalidArgumentException when the cursor is not one of a page of this export
+     */
+    public function __invoke(ExportStock $query): StockExportPage
+    {
+        if (null === $query->level) {
+            $page = $this->snapshots->read($query->term, $query->categoryId, $query->cursor, $query->limit);
+
+            return new StockExportPage($this->items->of($page->products), $page->cursor, $page->ended);
+        }
+
+        $level = AvailabilityLevel::tryFrom($query->level);
+        if (null === $level || AvailabilityLevel::InStock === $level) {
+            throw InvalidStockList::unknownLevel();
+        }
+        if (null !== $query->term || null !== $query->categoryId) {
+            throw InvalidStockList::levelWithFilters();
+        }
+        $after = self::positionOf($query->cursor);
+        $ids = $this->levels->page($level, $after, $query->limit);
+
+        $described = [];
+        foreach (array_chunk($ids, self::DESCRIBED_AT_ONCE) as $chunk) {
+            $described = [...$described, ...$this->products->describe($chunk)];
+        }
+        // A product Catalog does not have (its records are not removed with it yet) is left out.
+        $products = array_values(array_filter(array_map(static fn (ProductId $id): ?DescribedProduct => $described[$id->toString()] ?? null, $ids)));
+        $last = [] === $ids ? $after : $ids[array_key_last($ids)];
+
+        return new StockExportPage($this->items->of($products, $level), ['after' => $last?->toString()], \count($ids) < $query->limit);
+    }
+
+    /**
+     * @param array<string, mixed>|null $cursor
+     */
+    private static function positionOf(?array $cursor): ?ProductId
+    {
+        if (null === $cursor) {
+            return null;
+        }
+        $after = $cursor['after'] ?? null;
+        if (!\array_key_exists('after', $cursor) || (null !== $after && !\is_string($after))) {
+            throw new \InvalidArgumentException('The cursor is not one of a page of the export of stock by level.');
+        }
+
+        return null === $after ? null : ProductId::fromString($after);
+    }
+}

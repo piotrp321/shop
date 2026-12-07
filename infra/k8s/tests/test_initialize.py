@@ -13,6 +13,7 @@ SCRIPT = REPO / "infra/k8s/charts/shop/files/scripts/initialize.sh"
 CONSOLE = """#!/bin/sh
 # Stub of bin/console: answers the state query like dbal:run-sql does (a table), or fails.
 echo "$@" >> "$STUB_LOG"
+[ "$1" != backoffice:transfers:setup ] || exit "${STUB_SETUP_EXIT:-0}"
 [ -z "${STUB_QUERY_FAILS:-}" ] || { echo "connection refused" >&2; exit 1; }
 printf ' -------------------------------------------- \\n  state  \\n -------------------------------------------- \\n'
 printf '  %s  \\n' "$STUB_STATE"
@@ -53,6 +54,16 @@ class InitializeScriptTest(unittest.TestCase):
         self.assertEqual(0, result.returncode, result.stderr)
         self.assertEqual("seed-demo --force-reset", calls[-1])
         self.assertEqual(1, calls.count("seed-demo --force-reset"))
+
+    def test_the_cors_of_the_transfer_buckets_is_set_first(self):
+        result, calls = self.run_script(state(191, 1012, 1012))
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertEqual("backoffice:transfers:setup", calls[0])
+
+    def test_a_failed_cors_setup_fails_the_job_before_the_seed(self):
+        result, calls = self.run_script(state(), STUB_SETUP_EXIT="1")
+        self.assertNotEqual(0, result.returncode)
+        self.assertNotIn("seed-demo", calls)
 
     def test_a_loaded_database_is_left_alone(self):
         for orders in (0, 4):

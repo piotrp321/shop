@@ -29,6 +29,8 @@ final readonly class BackofficeOrderFilter
      * @param \DateTimeImmutable|null  $refundDueBefore the instant the refunds must be due before, exclusive: only the pending
      *                                                  refunds past their due date at that moment (the overdue ones)
      * @param string|null              $customerId      only the orders of this customer, newest first, with the status only
+     * @param \DateTimeImmutable|null  $placedUntil     the last instant of the orders placed, inclusive: the bound of an
+     *                                                  export to the orders placed before its start (with any filter)
      *
      * @throws \LogicException a sort other than the due date with the pending refunds, or the due date without them; the
      *                         sort by the amount, or the pending refunds, with a search by fragment or a range of days; a due
@@ -46,6 +48,7 @@ final readonly class BackofficeOrderFilter
         public ?\DateTimeImmutable $placedBefore = null,
         public ?\DateTimeImmutable $refundDueBefore = null,
         public ?string $customerId = null,
+        public ?\DateTimeImmutable $placedUntil = null,
     ) {
         if ($pendingRefunds ? (null !== $sort && BackofficeOrderSort::RefundDueDate !== $sort) : BackofficeOrderSort::RefundDueDate === $sort) {
             throw new \LogicException('The due date is the sort of the pending refunds, and only of them.');

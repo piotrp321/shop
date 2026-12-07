@@ -11,6 +11,7 @@ use App\Inventory\Application\Query\InvalidStockList;
 use App\Inventory\Application\Query\ListBackofficeStock;
 use App\Inventory\Application\Query\ListBackofficeStockHandler;
 use App\Inventory\Application\Query\StockLevelCursor;
+use App\Inventory\Application\Query\StockListItems;
 use App\Inventory\Application\Query\StockListVariant;
 use App\Inventory\Domain\Stock\AvailabilityLevel;
 use App\Inventory\Domain\Stock\ProductId;
@@ -329,7 +330,7 @@ final class ListBackofficeStockHandlerTest extends TestCase
 
     private function handler(InMemoryProductDirectory $directory, ?InMemoryStockLevelProducts $levels = null): ListBackofficeStockHandler
     {
-        return new ListBackofficeStockHandler($directory, $this->stock, $levels ?? new InMemoryStockLevelProducts());
+        return new ListBackofficeStockHandler($directory, new StockListItems($this->stock), $levels ?? new InMemoryStockLevelProducts());
     }
 
     private function product(string $id, string $name): DirectoryProduct

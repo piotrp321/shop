@@ -28,6 +28,7 @@ KUBECTL = "registry.k8s.io/kubectl:"
 # Job or CronJob -> the services its containers connect to.
 NETWORK = {
     "cart-purge-expired": {"postgres"},
+    "transfers-purge": {"postgres", "garage"},
     "order-expiry": {"postgres"},
     "queue-check": {"postgres"},
     "rate-limit-check": {"redis"},

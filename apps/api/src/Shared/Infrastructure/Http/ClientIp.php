@@ -35,7 +35,15 @@ final readonly class ClientIp
 
     public function of(Request $request): string
     {
-        return self::key($this->fromHeader($request) ?? $request->getClientIp());
+        return self::key($this->address($request));
+    }
+
+    /**
+     * The whole address of the client (for an audit), from the same source as the key; null when it is unknown.
+     */
+    public function address(Request $request): ?string
+    {
+        return $this->fromHeader($request) ?? $request->getClientIp();
     }
 
     private function fromHeader(Request $request): ?string

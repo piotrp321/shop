@@ -10,7 +10,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * Every staff member with a staff role views products; only an administrator or marketing creates, edits, publishes
+ * Every staff member with a staff role views and exports products; only an administrator or marketing creates, edits, publishes
  * and uploads images (decision K3). Decided on the staff roles of the backoffice token, through the security contract of Backoffice.
  *
  * @extends Voter<string, null>
@@ -19,12 +19,13 @@ final class ProductVoter extends Voter
 {
     public const string VIEW_PRODUCTS = 'VIEW_PRODUCTS';
     public const string MANAGE_PRODUCTS = 'MANAGE_PRODUCTS';
+    public const string EXPORT_PRODUCTS = 'EXPORT_PRODUCTS';
 
     private const array MANAGING_ROLES = ['admin', 'marketing'];
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return \in_array($attribute, [self::VIEW_PRODUCTS, self::MANAGE_PRODUCTS], true);
+        return \in_array($attribute, [self::VIEW_PRODUCTS, self::MANAGE_PRODUCTS, self::EXPORT_PRODUCTS], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
@@ -34,7 +35,7 @@ final class ProductVoter extends Voter
             return false;
         }
 
-        if (self::VIEW_PRODUCTS === $attribute) {
+        if (self::MANAGE_PRODUCTS !== $attribute) {
             return [] !== $user->staffRoles();
         }
 

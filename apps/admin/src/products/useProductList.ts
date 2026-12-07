@@ -7,7 +7,7 @@ import { DEFAULT_PRODUCT_SORT, PRODUCT_SORT_OPTIONS, type ProductSort, sortParam
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
 import { MAX_NAME_SEARCH_LENGTH, NAME_SEARCH_DEBOUNCE_MS, useNameSearch, validNameTerm } from "@/composables/useNameSearch";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
-import { type CsvExportResult, requestCsv } from "@/csv/csvExport";
+import { type ExportFilters, exportFilters } from "@/csv/csvExport";
 
 export type ProductListItem = components["schemas"]["ProductListItemResponse"];
 export type ProductStatus = ProductListItem["status"];
@@ -171,10 +171,9 @@ export function useProductList(categories?: CategoryLookup) {
     url.set({ perPage: size });
   }
 
-  /** The CSV file of the list with the search, the filters and the order it has now (docs/features/product-csv/spec.md, E1). */
-  function exportCsv(): Promise<CsvExportResult> {
-    const query = filterParams(url.query.value);
-    return requestCsv(() => getApiClient().GET("/api/v1/admin/products/export", { params: { query }, parseAs: "blob" }));
+  /** The filters of the export: the search, the filters and the order the list has now (docs/features/csv-transfer/spec.md, P1). */
+  function filtersOfExport(): ExportFilters {
+    return exportFilters(filterParams(url.query.value));
   }
 
   /** Drops the search, the filters, the order and the page size: the address is `/products` again. */
@@ -211,6 +210,6 @@ export function useProductList(categories?: CategoryLookup) {
     goNext: pager.goNext,
     goPrevious: pager.goPrevious,
     retry: pager.retry,
-    exportCsv,
+    exportFilters: filtersOfExport,
   };
 }

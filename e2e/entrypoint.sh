@@ -11,6 +11,7 @@ SERVICES=(
   "api ${API_PORT:-8000} api 80"
   "keycloak ${KEYCLOAK_PORT:-8080} keycloak 8080"
   "imgproxy ${IMGPROXY_PORT:-8081} imgproxy 8080"
+  "files ${FILES_PORT:-3900} garage 3900"
 )
 
 can_connect() {

@@ -17,7 +17,7 @@ ADMIN_DSN = "https://cccccccccccccccccccccccccccccccc@o1.ingest.de.sentry.io/3"
 API_MARKER = "SHOP_DB_HOST"
 # Containers that must get the DSN of the api, among others (the ones with the marker, which the test finds itself).
 API_WORKLOADS = {
-    "api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "cart-purge-expired", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}
+    "api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing", "migrate", "initialize", "purge-caches", "backfill", "cart-purge-expired", "transfers-purge", "rate-limit-check", "queue-check", "order-expiry", "sitemap-generate"}
 
 
 def containers_of(case):

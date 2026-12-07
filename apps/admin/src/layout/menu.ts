@@ -1,7 +1,8 @@
-import { Activity, LayoutDashboard, Package, Percent, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
+import { Activity, FileDown, LayoutDashboard, Package, Percent, ShoppingCart, Ticket, Truck, Users } from "lucide-vue-next";
 import type { Component } from "vue";
 import type { RouteLocationNormalizedLoaded, RouteLocationRaw } from "vue-router";
 import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
+import { canExportAny } from "@/csv/csvExport";
 import type { StaffMe } from "@/stores/auth";
 
 type Staff = StaffMe | null;
@@ -146,7 +147,10 @@ export const MENU: MenuSection[] = [
   {
     id: "system",
     title: "System",
-    entries: [{ kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem }],
+    entries: [
+      { kind: "leaf", id: "exports", label: "Eksporty", to: { name: "exports" }, icon: FileDown, matches: named("exports"), visible: canExportAny },
+      { kind: "leaf", id: "system", label: "Stan systemu", to: { name: "system" }, icon: Activity, matches: named("system"), visible: canViewSystem },
+    ],
   },
 ];
 

@@ -5,15 +5,12 @@ declare(strict_types=1);
 namespace App\Pricing\Application\Query;
 
 use App\Pricing\Application\Port\CategoryNotFound;
+use App\Pricing\Application\Port\DescribedProduct;
 use App\Pricing\Application\Port\DirectoryProduct;
-use App\Pricing\Application\Port\DirectoryVariant;
 use App\Pricing\Application\Port\InvalidPriceListCursor;
 use App\Pricing\Application\Port\ProductDirectory;
 use App\Pricing\Domain\Price\ProductId;
-use App\Pricing\Domain\Price\VariantPrice;
-use App\Pricing\Domain\Price\VariantPriceRepository;
 use App\Pricing\Domain\Tax\TaxClassWithoutRate;
-use App\Pricing\Domain\Tax\VatRates;
 use App\Shared\Domain\BoundedCount;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
@@ -22,8 +19,7 @@ final readonly class ListBackofficePricesHandler
 {
     public function __construct(
         private ProductDirectory $products,
-        private VariantPriceRepository $prices,
-        private VatRates $rates,
+        private PriceListItems $items,
     ) {
     }
 
@@ -52,8 +48,10 @@ final readonly class ListBackofficePricesHandler
         }
 
         $variants = $this->products->variantsOf(array_map(static fn (DirectoryProduct $product) => $product->id, $page->items));
+        // A product Catalog no longer has variants for (removed meanwhile) is listed without variants.
+        $products = array_map(static fn (DirectoryProduct $product): DescribedProduct => new DescribedProduct($product, $variants[$product->id->toString()] ?? []), $page->items);
 
-        return new PriceList($this->listed($page->items, $variants), $page->next, $page->total, $page->degraded);
+        return new PriceList($this->items->of($products), $page->next, $page->total, $page->degraded);
     }
 
     /**
@@ -70,57 +68,6 @@ final readonly class ListBackofficePricesHandler
             return new PriceList([], null, new BoundedCount(0, false));
         }
 
-        return new PriceList(
-            $this->listed([$described->product], [$productId->toString() => $described->variants]),
-            null,
-            new BoundedCount(1, false),
-        );
-    }
-
-    /**
-     * @param list<DirectoryProduct>                $products
-     * @param array<string, list<DirectoryVariant>> $variants product id => its variants
-     *
-     * @return list<PriceListItem>
-     */
-    private function listed(array $products, array $variants): array
-    {
-        $variantIds = [];
-        foreach ($variants as $ofProduct) {
-            foreach ($ofProduct as $variant) {
-                $variantIds[] = $variant->id;
-            }
-        }
-
-        $stored = [];
-        if ([] !== $variantIds) {
-            foreach ($this->prices->findMany($variantIds) as $price) {
-                $stored[$price->id()->toString()] = $price;
-            }
-        }
-
-        return array_map(fn (DirectoryProduct $product): PriceListItem => $this->item($product, $variants[$product->id->toString()] ?? [], $stored), $products);
-    }
-
-    /**
-     * @param list<DirectoryVariant>      $variants
-     * @param array<string, VariantPrice> $stored   variant id => price
-     */
-    private function item(DirectoryProduct $product, array $variants, array $stored): PriceListItem
-    {
-        return new PriceListItem(
-            $product->id->toString(),
-            $product->name,
-            $product->taxClass->toString(),
-            $this->rates->rateFor($product->taxClass)->basisPoints(),
-            array_map(
-                function (DirectoryVariant $variant) use ($stored): PriceListVariant {
-                    $price = $stored[$variant->id->toString()] ?? null;
-
-                    return new PriceListVariant($variant->id->toString(), $variant->label, null === $price ? null : ListedPrice::of($price, $this->rates), $variant->sku);
-                },
-                $variants,
-            ),
-        );
+        return new PriceList($this->items->of([$described]), null, new BoundedCount(1, false));
     }
 }

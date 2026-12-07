@@ -53,6 +53,524 @@
                 ]
             }
         },
+        "/api/v1/admin/exports": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "CSV export jobs",
+                "description": "A page of the export jobs, the newest first: the staff member's own, and an administrator's every staff member's, only of the grids the staff member may export now. Page with the opaque `nextCursor` as `after`.",
+                "operationId": "listExports",
+                "parameters": [
+                    {
+                        "name": "after",
+                        "in": "query",
+                        "description": "The `nextCursor` of the previous page.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "minLength": 1
+                        }
+                    },
+                    {
+                        "name": "perPage",
+                        "in": "query",
+                        "description": "Page size.",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 25,
+                            "maximum": 100,
+                            "minimum": 1
+                        }
+                    },
+                    {
+                        "name": "author",
+                        "in": "query",
+                        "description": "An administrator's `mine` lists only their own jobs; `all` (the default) everyone's. Other staff members see only their own either way.",
+                        "required": false,
+                        "schema": {
+                            "type": "string",
+                            "default": "all",
+                            "enum": [
+                                "mine",
+                                "all"
+                            ]
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of the list. Possibly an empty one.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Start a CSV export of a grid",
+                "description": "Starts an asynchronous export of all the records of a grid that match its filters, without a limit of rows; the worker writes the file in batches and the job shows its progress. The filters are the grid's list query parameters with the list's rules. A staff member has at most 3 jobs pending or running; the files of all exports have a limit of room. Needs the export permission of the grid.",
+                "operationId": "createExport",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateExportRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "202": {
+                        "description": "The job, pending.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member may not export this grid (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "A filter names something that does not exist, e.g. a category (problem details with a Polish `detail`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The files of the exports take all their room: old exports have to be deleted first (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "The type or the filters are missing or invalid, an unknown type, or a filter the list refuses (problem details with Polish `violations` at `type` or `filters.<name>`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "429": {
+                        "description": "The staff member has 3 exports pending or running already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}": {
+            "get": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A CSV export job",
+                "description": "The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.",
+                "operationId": "getExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportDetailsResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Delete a CSV export job",
+                "description": "Removes the job, its file and the audit of its downloads. A pending or running job has to be cancelled first. Its author or an administrator.",
+                "operationId": "deleteExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "Removed."
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is pending or running: cancel it first (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}/cancel": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "Cancel a CSV export job",
+                "description": "Cancels a pending or running job: its next batch stops and removes the part of the file written so far. Its author or an administrator.",
+                "operationId": "cancelExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The job, cancelled.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is no longer pending or running (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/exports/{id}/download": {
+            "post": {
+                "tags": [
+                    "Transfers"
+                ],
+                "summary": "A signed address of the file of a CSV export",
+                "description": "Records the download in the audit of the job and returns a GET address of its file valid for 60 seconds. Its author or an administrator, with the export permission of its grid. Only for a completed job.",
+                "operationId": "downloadExport",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The address.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ExportDownloadResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such job, or one the staff member may not see (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The job is not completed (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
         "/api/v1/admin/me": {
             "get": {
                 "tags": [
@@ -1087,138 +1605,6 @@
                     },
                     "503": {
                         "description": "The image storage (Garage) is unavailable, or the keys of the token issuer cannot be fetched (problem details without detail). Nothing was saved; the request can be repeated.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
-        "/api/v1/admin/products/export": {
-            "get": {
-                "tags": [
-                    "Catalog"
-                ],
-                "summary": "Product list as CSV",
-                "description": "The product list with the filters and sort of GET /api/v1/admin/products as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per product, at most 10 000, in the order of the list, with the texts the list does not show (brand, short description, description). Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportProducts",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "description": "Only drafts or only published products.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "draft",
-                                "published"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "images",
-                        "in": "query",
-                        "description": "`none`: only the products without images.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "none"
-                            ]
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2432,126 +2818,6 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
-        "/api/v1/admin/stock/export": {
-            "get": {
-                "tags": [
-                    "Inventory"
-                ],
-                "summary": "Stock list as CSV",
-                "description": "The stock list with the filters and sort of GET /api/v1/admin/stock as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The stock columns are empty when the variant has no stock record; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportStock",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "level",
-                        "in": "query",
-                        "description": "Only the products with a variant at the level, as in the list. Not with `q`, `category` or `sort` (a 400).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "out_of_stock",
-                                "low_stock"
-                            ]
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -4246,158 +4512,6 @@
                 ]
             }
         },
-        "/api/v1/admin/orders/export": {
-            "get": {
-                "tags": [
-                    "Ordering"
-                ],
-                "summary": "Order list as CSV",
-                "description": "The order list with the filters and sort of GET /api/v1/admin/orders as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per order, at most 10 000, in the order of the list. The moments are in Polish time (`YYYY-MM-DD HH:MM:SS`), the amounts in zloty with a decimal comma, the status is its Polish name in the panel; the refund columns are empty without a refund. The whole file is written before the response starts, so any failure is an error of the request. Administrators and support only.",
-                "operationId": "exportOrders",
-                "parameters": [
-                    {
-                        "name": "status",
-                        "in": "query",
-                        "description": "Only the orders in this status.",
-                        "required": false,
-                        "schema": {
-                            "$ref": "#/components/schemas/BackofficeOrderStatus"
-                        }
-                    },
-                    {
-                        "name": "refund",
-                        "in": "query",
-                        "description": "As in the list: `pending` or `overdue`. Neither takes `sort`, `placedFrom` or `placedTo`.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "enum": [
-                                "pending",
-                                "overdue"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "As in the list: an order number or a complete email address, otherwise a fragment of 3 to 100 characters of the number, the email or the name. Not with `sort` by the amount.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 254,
-                            "minLength": 3
-                        }
-                    },
-                    {
-                        "name": "placedFrom",
-                        "in": "query",
-                        "description": "The first day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date",
-                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        }
-                    },
-                    {
-                        "name": "placedTo",
-                        "in": "query",
-                        "description": "The last day of the range of the placement, `YYYY-MM-DD` in Europe/Warsaw, included; not before `placedFrom`.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "date",
-                            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "-placedAt",
-                            "enum": [
-                                "-placedAt",
-                                "placedAt",
-                                "-total",
-                                "total"
-                            ]
-                        }
-                    },
-                    {
-                        "name": "customerId",
-                        "in": "query",
-                        "description": "Only the orders of this customer, with `status` only.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 255,
-                            "minLength": 1
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "403": {
-                        "description": "The staff member may not export orders (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "A query of the list ran longer than its time limit, or, with a search `q`, every place of the expensive lists of the panel in this pod of the API is taken: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
         "/api/v1/admin/orders/{orderId}/return-restock": {
             "post": {
                 "tags": [
@@ -5535,113 +5649,6 @@
                     },
                     "503": {
                         "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    }
-                },
-                "security": [
-                    {
-                        "backoffice": []
-                    }
-                ]
-            }
-        },
-        "/api/v1/admin/prices/export": {
-            "get": {
-                "tags": [
-                    "Pricing"
-                ],
-                "summary": "Price list as CSV",
-                "description": "The price list with the filters and sort of GET /api/v1/admin/prices as a CSV file (UTF-8 with BOM, `;`, a text that starts like a formula gets an apostrophe): one row per variant of at most 10 000 products, in the order of the list. The gross price is in zloty with a decimal comma, empty when the variant has none; the SKU is empty when the variant has none. Every staff member may read it. A failure after the start of the file cuts it short.",
-                "operationId": "exportPrices",
-                "parameters": [
-                    {
-                        "name": "q",
-                        "in": "query",
-                        "description": "A part of the product name, 2 to 100 characters.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "maxLength": 100,
-                            "minLength": 2
-                        }
-                    },
-                    {
-                        "name": "category",
-                        "in": "query",
-                        "description": "Category id (UUID).",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "format": "uuid"
-                        }
-                    },
-                    {
-                        "name": "sort",
-                        "in": "query",
-                        "description": "The order of the products, as in the list.",
-                        "required": false,
-                        "schema": {
-                            "type": "string",
-                            "default": "name",
-                            "enum": [
-                                "name",
-                                "-name",
-                                "-updatedAt",
-                                "updatedAt"
-                            ]
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "The CSV file.",
-                        "content": {
-                            "text/csv": {
-                                "schema": {
-                                    "type": "string",
-                                    "format": "binary"
-                                }
-                            }
-                        }
-                    },
-                    "400": {
-                        "description": "Invalid query parameters or paging cursor (problem details with `violations`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "401": {
-                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "404": {
-                        "description": "The `category` filter names a category that does not exist (problem details).",
-                        "content": {
-                            "application/problem+json": {
-                                "schema": {
-                                    "$ref": "#/components/schemas/Problem"
-                                }
-                            }
-                        }
-                    },
-                    "503": {
-                        "description": "The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -7738,6 +7745,58 @@
                 },
                 "type": "object"
             },
+            "CreateExportRequest": {
+                "description": "A new CSV export of a grid of the panel.",
+                "required": [
+                    "type",
+                    "filters"
+                ],
+                "properties": {
+                    "type": {
+                        "description": "The grid: `products`, `prices`, `stock` or `orders`.",
+                        "type": "string",
+                        "example": "products"
+                    },
+                    "filters": {
+                        "description": "The filters and the search of the grid's list, by the names of its query parameters, every value a text (an empty object: no filter). An unknown name or a value that is not a text is a 422 at `filters.<name>`, as is a value the list refuses.",
+                        "type": "object",
+                        "example": {
+                            "status": "published",
+                            "q": "kurtka"
+                        },
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "ExportListQuery": {
+                "properties": {
+                    "after": {
+                        "type": "string",
+                        "nullable": true,
+                        "default": null,
+                        "maxLength": 2048,
+                        "minLength": 1
+                    },
+                    "perPage": {
+                        "type": "integer",
+                        "default": 25,
+                        "maximum": 100,
+                        "minimum": 1
+                    },
+                    "author": {
+                        "type": "string",
+                        "default": "all",
+                        "enum": [
+                            "mine",
+                            "all"
+                        ]
+                    }
+                },
+                "type": "object"
+            },
             "CreateCategoryRequest": {
                 "description": "A new category, placed at the end of its siblings.",
                 "required": [
@@ -8240,51 +8299,6 @@
                 },
                 "type": "object"
             },
-            "ProductExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "status": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "draft",
-                            "published"
-                        ]
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
-                    },
-                    "images": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "none"
-                        ]
-                    }
-                },
-                "type": "object"
-            },
             "BackofficeProductsQuery": {
                 "properties": {
                     "q": {
@@ -8606,43 +8620,6 @@
                         "example": "Inwentaryzacja roczna",
                         "nullable": true,
                         "maxLength": 500
-                    }
-                },
-                "type": "object"
-            },
-            "StockExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
-                    },
-                    "level": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "out_of_stock",
-                            "low_stock"
-                        ]
                     }
                 },
                 "type": "object"
@@ -9010,70 +8987,6 @@
                 },
                 "type": "object"
             },
-            "OrderExportQuery": {
-                "properties": {
-                    "status": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "new",
-                            "paid",
-                            "shipped",
-                            "delivered",
-                            "cancelled",
-                            "returned"
-                        ]
-                    },
-                    "refund": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "pending",
-                            "overdue"
-                        ]
-                    },
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 254,
-                        "minLength": 3
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "-placedAt",
-                            "placedAt",
-                            "-total",
-                            "total"
-                        ]
-                    },
-                    "placedFrom": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "placedTo": {
-                        "type": "string",
-                        "format": "date",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "customerId": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 255,
-                        "minLength": 1
-                    }
-                },
-                "type": "object"
-            },
             "RestockReturnRequest": {
                 "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
                 "required": [
@@ -9274,34 +9187,6 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
-                    }
-                },
-                "type": "object"
-            },
-            "PriceExportQuery": {
-                "properties": {
-                    "q": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "maxLength": 100,
-                        "minLength": 2
-                    },
-                    "category": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null
-                    },
-                    "sort": {
-                        "type": "string",
-                        "nullable": true,
-                        "default": null,
-                        "enum": [
-                            "name",
-                            "-name",
-                            "-updatedAt",
-                            "updatedAt"
-                        ]
                     }
                 },
                 "type": "object"
@@ -9925,6 +9810,182 @@
                                 "$ref": "#/components/schemas/DashboardSystemResponse"
                             }
                         ]
+                    }
+                },
+                "type": "object"
+            },
+            "ExportResponse": {
+                "description": "A CSV export job.",
+                "required": [
+                    "id",
+                    "type",
+                    "status",
+                    "staffName",
+                    "filters",
+                    "filterLabels",
+                    "createdAt",
+                    "startedAt",
+                    "finishedAt",
+                    "rows",
+                    "size",
+                    "error",
+                    "expiresAt",
+                    "fileName"
+                ],
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "type": {
+                        "description": "The grid.",
+                        "type": "string",
+                        "example": "products"
+                    },
+                    "status": {
+                        "description": "pending, running, completed, failed or cancelled.",
+                        "type": "string",
+                        "enum": [
+                            "pending",
+                            "running",
+                            "completed",
+                            "failed",
+                            "cancelled"
+                        ]
+                    },
+                    "staffName": {
+                        "description": "The staff member who started it.",
+                        "type": "string"
+                    },
+                    "filters": {
+                        "description": "The filters as they were sent (for a new job with the same filters).",
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "string"
+                        }
+                    },
+                    "filterLabels": {
+                        "description": "The filters in Polish, e.g. `Status: Opublikowany`.",
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "startedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "finishedAt": {
+                        "type": "string",
+                        "format": "date-time",
+                        "nullable": true
+                    },
+                    "rows": {
+                        "description": "The rows written so far (the progress), without the header.",
+                        "type": "integer"
+                    },
+                    "size": {
+                        "description": "The bytes of the file written so far.",
+                        "type": "integer"
+                    },
+                    "error": {
+                        "description": "Why the job failed, in Polish.",
+                        "type": "string",
+                        "nullable": true
+                    },
+                    "expiresAt": {
+                        "description": "When the job and its file are removed (a year after the creation).",
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "fileName": {
+                        "description": "The name the file is downloaded under.",
+                        "type": "string",
+                        "example": "produkty-2026-12-07-1530.csv"
+                    }
+                },
+                "type": "object"
+            },
+            "ExportListResponse": {
+                "description": "A page of the CSV export jobs, the newest first.",
+                "required": [
+                    "items",
+                    "nextCursor"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/ExportResponse"
+                        }
+                    },
+                    "nextCursor": {
+                        "description": "Opaque cursor of the next page (send it as `after`), null on the last page.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "TransferDownloadResponse": {
+                "description": "A download of the file of a transfer.",
+                "required": [
+                    "staffName",
+                    "at",
+                    "clientIp"
+                ],
+                "properties": {
+                    "staffName": {
+                        "type": "string"
+                    },
+                    "at": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "clientIp": {
+                        "description": "The address the download was requested from.",
+                        "type": "string",
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ExportDetailsResponse": {
+                "description": "A CSV export job with the downloads of its file.",
+                "required": [
+                    "export",
+                    "downloads"
+                ],
+                "properties": {
+                    "export": {
+                        "$ref": "#/components/schemas/ExportResponse"
+                    },
+                    "downloads": {
+                        "description": "Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else.",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TransferDownloadResponse"
+                        },
+                        "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "ExportDownloadResponse": {
+                "description": "A signed address of the file of an export.",
+                "required": [
+                    "url"
+                ],
+                "properties": {
+                    "url": {
+                        "description": "A GET address of the file, valid for 60 seconds; the file comes as an attachment with its name.",
+                        "type": "string",
+                        "format": "uri"
                     }
                 },
                 "type": "object"
@@ -12089,6 +12150,10 @@
         {
             "name": "Staff",
             "description": "Staff"
+        },
+        {
+            "name": "Transfers",
+            "description": "Transfers"
         },
         {
             "name": "Catalog",

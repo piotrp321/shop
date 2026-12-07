@@ -5,6 +5,7 @@ import { computed, nextTick, ref, useId } from "vue";
 import CategoryCombobox from "@/components/CategoryCombobox.vue";
 import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
 import CsvExportButton from "@/components/list/CsvExportButton.vue";
+import { canExport } from "@/csv/csvExport";
 import DegradedNotice from "@/components/list/DegradedNotice.vue";
 import ListEmpty from "@/components/list/ListEmpty.vue";
 import ListPager from "@/components/list/ListPager.vue";
@@ -166,10 +167,9 @@ function onAction(key: string, row: StockRow, trigger: HTMLElement): void {
         </template>
         <template #actions>
           <CsvExportButton
-            v-if="!forbidden"
-            :download="list.exportCsv"
-            file-name="stany.csv"
-            :total="total"
+            v-if="canExport(auth.staff, 'stock') && !forbidden"
+            type="stock"
+            :filters="list.exportFilters"
           />
         </template>
       </ListToolbar>

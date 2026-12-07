@@ -10,7 +10,7 @@ use Symfony\Component\Security\Core\Authorization\Voter\Vote;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
 /**
- * Only an administrator or the warehouse receives and corrects stock; reading needs any staff role (the firewall of
+ * Only an administrator or the warehouse receives and corrects stock; reading and exporting need any staff role (the firewall of
  * the panel). Decided on the staff roles of the backoffice token, through the security contract of Backoffice.
  *
  * @extends Voter<string, null>
@@ -18,18 +18,25 @@ use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 final class StockVoter extends Voter
 {
     public const string MANAGE_STOCK = 'MANAGE_STOCK';
+    public const string EXPORT_STOCK = 'EXPORT_STOCK';
 
     private const array ROLES = ['admin', 'warehouse'];
 
     protected function supports(string $attribute, mixed $subject): bool
     {
-        return self::MANAGE_STOCK === $attribute;
+        return \in_array($attribute, [self::MANAGE_STOCK, self::EXPORT_STOCK], true);
     }
 
     protected function voteOnAttribute(string $attribute, mixed $subject, TokenInterface $token, ?Vote $vote = null): bool
     {
         $user = $token->getUser();
 
-        return $user instanceof AuthenticatedStaffMember && [] !== array_intersect(self::ROLES, $user->staffRoles());
+        if (!$user instanceof AuthenticatedStaffMember) {
+            return false;
+        }
+
+        return self::EXPORT_STOCK === $attribute
+            ? [] !== $user->staffRoles()
+            : [] !== array_intersect(self::ROLES, $user->staffRoles());
     }
 }
