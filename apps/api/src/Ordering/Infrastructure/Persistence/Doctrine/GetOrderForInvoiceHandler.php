@@ -1,0 +1,79 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Ordering\Infrastructure\Persistence\Doctrine;
+
+use App\Ordering\Application\Query\GetOrderForInvoice;
+use App\Ordering\Application\Query\OrderForInvoice;
+use App\Ordering\Application\Query\OrderForInvoiceBilling;
+use App\Ordering\Application\Query\OrderForInvoiceDeliveryShare;
+use App\Ordering\Application\Query\OrderForInvoiceLine;
+use App\Ordering\Domain\OrderId;
+use App\Ordering\Domain\OrderLine;
+use App\Ordering\Domain\OrderNotFound;
+use App\Ordering\Domain\OrderRepository;
+use App\Shared\Domain\CursorText;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Messenger\Attribute\AsMessageHandler;
+
+/**
+ * The order read as the aggregate (its copies of the lines, the delivery and the buyer) and its `demo` flag, which only
+ * the row has.
+ */
+#[AsMessageHandler(bus: 'query.bus')]
+final readonly class GetOrderForInvoiceHandler
+{
+    public function __construct(private OrderRepository $orders, private Connection $connection)
+    {
+    }
+
+    public function __invoke(GetOrderForInvoice $query): ?OrderForInvoice
+    {
+        if (!CursorText::isUuid($query->orderId)) {
+            return null;
+        }
+        try {
+            $order = $this->orders->get(OrderId::fromString($query->orderId));
+        } catch (OrderNotFound) {
+            return null;
+        }
+        $removed = $order->contact()->isAnonymized();
+        $address = $order->shippingAddress();
+        $billing = $removed ? null : $order->billingDetails();
+        $delivery = $order->delivery();
+
+        return new OrderForInvoice(
+            $order->id()->toString(),
+            $order->number()->toString(),
+            $order->status()->value,
+            true === $this->connection->fetchOne('SELECT demo FROM ordering_order WHERE id = ?', [$query->orderId]),
+            $order->owner()->customerId(),
+            $order->placedAt(),
+            $order->paidAt(),
+            $order->shippedAt(),
+            $order->returnedAt(),
+            $removed,
+            $removed ? null : $order->contact()->email()->toString(),
+            $removed ? '' : $order->contact()->fullName(),
+            $removed ? '' : $address->street(),
+            $removed ? '' : $address->postalCode(),
+            $removed ? '' : $address->city(),
+            $address->country(),
+            null === $billing ? null : new OrderForInvoiceBilling($billing->type(), $billing->name(), $billing->nip(), $billing->street(), $billing->postalCode(), $billing->city(), $billing->country()),
+            array_map(static fn (OrderLine $line): OrderForInvoiceLine => new OrderForInvoiceLine(
+                $line->productName(),
+                $line->variantLabel(),
+                $line->quantity(),
+                $line->unitPrice()->gross()->amount(),
+                $line->unitPrice()->vatRateBp(),
+                $line->discount()->amount(),
+                $line->lineGross()->amount(),
+            ), $order->lines()),
+            $delivery?->methodName(),
+            null === $delivery ? [] : array_map(static fn ($share): OrderForInvoiceDeliveryShare => new OrderForInvoiceDeliveryShare($share->rateBp(), $share->gross()->amount()), $delivery->shares()),
+            $order->totals()->gross()->amount(),
+            $order->totals()->currency()->value,
+        );
+    }
+}
