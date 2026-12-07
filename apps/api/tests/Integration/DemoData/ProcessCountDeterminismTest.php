@@ -42,6 +42,7 @@ final class ProcessCountDeterminismTest extends KernelTestCase
         'inventory_reservation' => 't.reservation_key',
         'inventory_reservation_line' => 't.reservation_key, t.variant_id',
         'inventory_stock_movement' => 't.id',
+        'inventory_warehouse' => 't.id',
         'inventory_warehouse_stock' => 't.variant_id, t.warehouse_id',
     ];
     /** The random columns, left out of the checksum: the guest tokens and the idempotency keys. */
