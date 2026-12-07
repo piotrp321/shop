@@ -245,9 +245,11 @@ class WorkloadsTest(unittest.TestCase):
             self.fail("the resources of prod break the budget of the node (infra/k8s/environments/prod/values.yaml, header):\n - " + "\n - ".join(violations))
 
     def violations_of(self, scenario):
-        """prod and prod-indexing (prod with eight replicas of worker-indexing, the most a rebuild scales them to,
-        docs/features/async-indexing/spec.md, criterion 12), each fault with its case."""
-        return [f"{case}: {v}" for case in ("prod", "prod-indexing") for v in budget.violations(docs(case), monitoring_budget(), scenario)]
+        """prod and, but for a deployment, prod-indexing (prod with the replicas of worker-indexing a full rebuild scales them to,
+        docs/features/async-indexing/spec.md, "Kolejki i workery": a deployment during a full rebuild at the most replicas is not
+        required), each fault with its case."""
+        cases = ("prod",) if scenario == "deployment" else ("prod", "prod-indexing")
+        return [f"{case}: {v}" for case in cases for v in budget.violations(docs(case), monitoring_budget(), scenario)]
 
     def test_prod_fits_the_server(self):
         """The rule of the node (tests/budget.py: Z1 and D1) in the scenario `ordinary`: the requests of the memory of the steady pods of
@@ -405,13 +407,13 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertTrue(any(v.startswith("scenario deployment wave 1") for v in new), new)
 
     def test_the_reindex_counts_with_its_request(self):
-        """The probe of the review: the Job of make reindex at 9Gi."""
+        """The probe of the review: the Job of make reindex at 9Gi (and its sidecar indexing-scale-back, 32 MiB)."""
         def change(copy):
             resources = budget.containers(budget.find(copy, "CronJob", "reindex"))[0]["resources"]
             resources["requests"]["memory"] = resources["limits"]["memory"] = "9Gi"
-        new = self.assertCaught(change, "reindex 9.00 GiB")
+        new = self.assertCaught(change, "reindex 9.03 GiB")
         self.assertTrue(any(v.startswith("scenario reindex") for v in new), new)
-        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.00 GiB" in v], new)
+        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.03 GiB" in v], new)
 
     def test_the_starts_of_a_schedule(self):
         self.assertEqual({0, 5, 10}, set(budget.cron_starts("*/5 0 * * *")[:3]))

@@ -48,12 +48,48 @@ class ReindexCronJobTest(unittest.TestCase):
             self.assertNotIn("args", one, case)
         self.assertRegex(container("prod")["image"], DIGEST)
 
-    def test_the_pod_has_no_token_of_the_kubernetes_api_and_only_the_wait_for_the_network(self):
+    def test_only_the_containers_that_scale_worker_indexing_get_a_token_of_the_kubernetes_api(self):
         for case in CASES:
             spec = pod_spec(cronjob(case))
             self.assertIs(False, spec["automountServiceAccountToken"], case)
             self.assertIs(False, spec["enableServiceLinks"], case)
-            self.assertEqual(["network-ready"], [c["name"] for c in spec["initContainers"]], case)
+            self.assertEqual("shop-indexing-scale", spec["serviceAccountName"], case)
+            self.assertEqual(["indexing-scale-back", "indexing-scale-up", "network-ready"], [c["name"] for c in spec["initContainers"]], case)
+            with_token = [c["name"] for c in spec["initContainers"] + spec["containers"]
+                          if any(m["name"] == "kube-api-access" for m in c.get("volumeMounts", []))]
+            self.assertEqual(["indexing-scale-back", "indexing-scale-up"], with_token, case)
+
+    def test_the_rebuild_scales_worker_indexing_up_and_back_to_its_replicas_when_the_job_ends_or_fails(self):
+        # The owner's decision of 2026-12-07 (docs/features/async-indexing/spec.md, "Kolejki i workery"): 2 replicas of worker-indexing
+        # on the server, up to workers.indexing.rebuildReplicas while a Job of make reindex runs. The sidecar is started first, so its
+        # preStop scales back however the pod ends after the scale up (success, failure, activeDeadlineSeconds, a deleted Job).
+        for case, (replicas, rebuild) in {"prod": (2, 12), "ci": (1, 2), "load": (1, 2)}.items():
+            spec = pod_spec(cronjob(case))
+            back, up = spec["initContainers"][:2]
+            self.assertEqual("Always", back["restartPolicy"], case)
+            self.assertEqual(["kubectl", "scale", "deployment/worker-indexing", f"--replicas={replicas}"],
+                             back["lifecycle"]["preStop"]["exec"]["command"], case)
+            self.assertEqual(["wait", "--for=delete", "deployment/worker-indexing", "--timeout=-1s"], back["args"], case)
+            self.assertNotIn("restartPolicy", up, case)
+            self.assertEqual(["scale", "deployment/worker-indexing", f"--replicas={rebuild}"], up["args"], case)
+            deployment = by_logical(case, "Deployment")["worker-indexing"]
+            self.assertEqual(replicas, deployment["spec"]["replicas"], case)
+            self.assertLessEqual(rebuild, int(deployment["metadata"]["annotations"]["shop/max-replicas"]), case)
+            self.assertGreaterEqual(spec["terminationGracePeriodSeconds"], 30, case)
+
+    def test_its_service_account_may_only_read_and_scale_worker_indexing(self):
+        for case in CASES:
+            role = by_logical(case, "Role")["indexing-scale"]
+            for rule in role["rules"]:
+                self.assertEqual(["apps"], rule["apiGroups"], case)
+                self.assertEqual(["worker-indexing"], rule["resourceNames"], case)
+            self.assertEqual({("deployments", "get"), ("deployments", "list"), ("deployments", "watch"),
+                              ("deployments/scale", "get"), ("deployments/scale", "patch"), ("deployments/scale", "update")},
+                             {(r, v) for rule in role["rules"] for r in rule["resources"] for v in rule["verbs"]}, case)
+            binding = by_logical(case, "RoleBinding")["indexing-scale"]
+            self.assertEqual([{"kind": "ServiceAccount", "name": "shop-indexing-scale"}], binding["subjects"], case)
+            self.assertEqual("shop-indexing-scale", binding["roleRef"]["name"], case)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -180,9 +180,23 @@ IndexDocuments {
   potem `failed`. Błąd trwały (`SearchIndexError`, w tym nie zapisany dokument z bulka, nieznany typ, zła wiadomość) idzie od
   razu do `failed`. Routing: `IndexDocuments: indexing` (nie `DomainEvent`, więc poza outboxem).
 - Worker `worker-indexing` z tego samego obrazu (compose i chart): `messenger:consume indexing --time-limit=86400
-  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu to `workers.indexing.replicas` chartu;
-  na serwerze zmienia ją w każdej chwili, także w trakcie przebudowy, `make -C infra/k8s indexing-scale REPLICAS=<n>` do
-  `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`, tyle, ile mieści budżet węzła), a Argo CD tych replik nie
+  --memory-limit=...`, `prefetch_count` 1. Liczba replik przy założeniu Deploymentu i między przebudowami to
+  `workers.indexing.replicas` chartu (prod 2). Job `make -C infra/k8s reindex` skaluje Deployment na czas pełnej przebudowy:
+  kontener init `indexing-scale-up` ustawia `workers.indexing.rebuildReplicas` (prod 12, najwyżej `maxReplicas`), a natywny
+  sidecar `indexing-scale-back`, uruchomiony przed nim, w `preStop` przywraca `workers.indexing.replicas`, gdy pod Joba kończy
+  się w dowolny sposób (przebieg udany albo nieudany, `activeDeadlineSeconds`, usunięty Job). Tylko te dwa kontenery mają
+  token konta `shop-indexing-scale`, które może czytać i skalować wyłącznie `worker-indexing`. Utrata węzła w trakcie
+  przebudowy zostawia repliki przebudowy: przywraca je `indexing-scale`. Decyzja właściciela z 2026-12-07: 2 repliki na co
+  dzień, domyślnie 12 na czas pełnej przebudowy (konfigurowalne), automatyczny powrót do 2 po końcu albo błędzie,
+  natywnymi mechanizmami Kubernetesa. Budżet węzła sprawdzają testy dla 12 replik we wszystkich scenariuszach poza
+  wdrożeniem: wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane i nie jest wspierane
+  (`make reindex` mówi przed `tak`, żeby czekać z wdrożeniem do końca). Koniec Joba ustawia `workers.indexing.replicas`
+  z chwili wdrożenia chartu bez warunku, a początek `rebuildReplicas` także wtedy, gdy replik było więcej (ręczne
+  `indexing-scale`); `make reindex` po końcu Joba sprawdza, że repliki wróciły, a inaczej kończy się błędem z poleceniem
+  `indexing-scale`. Przebudowa na końcu `make generate` (`bin/generate-demo`) nie skaluje replik: biegnie na
+  `workers.indexing.replicas` (prod 2, ok. 4 h dla 10 mln przy tempie z 2026-11-29, w limicie Joba generatora 24 h);
+  szybciej, za zgodą użytkownika, po `indexing-scale` przed `generate`. Na serwerze liczbę replik zmienia w każdej chwili, także w trakcie przebudowy,
+  `make -C infra/k8s indexing-scale REPLICAS=<n>` do `workers.indexing.maxReplicas` (adnotacja `shop/max-replicas`; koniec Joba przebudowy i tak przywraca `workers.indexing.replicas`), a Argo CD tych replik nie
   przywraca (`ignoreDifferences` w `infra/k8s/argocd/apps/shop.yaml`). Wdrożenie, które obniża maksimum albo budżet
   workera, poprzedza zmniejszenie replik; `indexing-scale` po skalowaniu czyta maksimum ponownie, `make status` pokazuje
   `worker-indexing: <repliki>/<maksimum>`, a repliki ponad maksimum zgłasza alert `IndexingReplicasAboveMaximum`. Worker nie
@@ -584,8 +598,8 @@ okaże się nieosiągalne na obecnym serwerze, epik kończy się raportem z wari
     jest losowy odczyt z Postgresa (H1, mocno poparte, `docs/reports/async-indexing-measurement-2026-11-26.md`, pkt 6).
   - Lokalnie przy 1 mln dwa procesy dają 1,8×, a cztery 2,3× tempa jednego.
   - Przebudowa asynchroniczna na worf.pl przy 4 replikach: `docs/reports/async-indexing-server-2026-11-29.md`
-    (bez porównania 1 i 2 replik). Prod tworzy Deployment z 4 replikami `worker-indexing`, a `indexing-scale` podnosi
-    je do `workers.indexing.maxReplicas` 8 (`infra/k8s/environments/prod/values.yaml`).
+    (bez porównania 1 i 2 replik). Prod ma 2 repliki `worker-indexing`, a Job przebudowy podnosi je do
+    `workers.indexing.rebuildReplicas` 12 (`infra/k8s/environments/prod/values.yaml`).
 - **Z kodu:**
   - Zmianę ceny i poziomu stanu obsługują wsadowo `RefreshProductOnPriceChange` i `RefreshProductOnStockLevelChange`
     („Wsadowe odświeżanie produktów”). Promocję i produkt obsługuje się nadal po jednej wiadomości (para handlerów
@@ -725,7 +739,7 @@ D8, D9, D10, D13 i D15.
 | `worker-payments` | `payment_simulator` | `workers.payments.replicas`, domyślnie 1 |
 | `worker-scheduled` | `scheduled promotions` | `workers.scheduled.replicas`, domyślnie 1 |
 | `worker-jobs` | `jobs` | `workers.jobs.replicas`, domyślnie 1 (`prod` 2) |
-| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 4, `maxReplicas` 8) |
+| `worker-indexing` | `indexing_finalize indexing` (`indexing_category` z D15 niezrealizowane) | `workers.indexing.replicas` (prod 2; w trakcie `make reindex` `rebuildReplicas`, prod 12, `maxReplicas` 12) |
 
 - **Kolejka `notifications` dostaje zdarzenia przez routing Messengera**, bez zmiany exchange'a `events`:
   - Pięć zdarzeń zamówienia z e-mailem (`OrderPlaced`, `OrderPaid`, `OrderShipped`, `OrderCancelled`,

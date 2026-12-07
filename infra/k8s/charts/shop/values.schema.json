@@ -1045,19 +1045,26 @@
           "additionalProperties": false,
           "required": [
             "replicas",
+            "rebuildReplicas",
             "maxReplicas"
           ],
           "properties": {
             "replicas": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 16,
-              "description": "The replicas of the Deployment worker-indexing when it is created (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+              "maximum": 12,
+              "description": "The replicas of the Deployment worker-indexing when it is created and after every Job of make reindex (the batches of the rebuild of the search index); make -C infra/k8s indexing-scale changes them on the cluster."
+            },
+            "rebuildReplicas": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12,
+              "description": "The replicas of worker-indexing while a Job of make reindex runs (the parallelism of a full rebuild): the Job scales the Deployment to them at its start and back to replicas at its end or failure. Between replicas and maxReplicas."
             },
             "maxReplicas": {
               "type": "integer",
               "minimum": 1,
-              "maximum": 16,
+              "maximum": 12,
               "description": "The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas): what the budget of the node fits."
             }
           }

@@ -23,8 +23,8 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: shop
-  # The replicas of worker-indexing are set on the cluster by make -C infra/k8s indexing-scale (up to the annotation
-  # shop/max-replicas of the chart): Argo CD neither heals nor syncs them back (RespectIgnoreDifferences), and applies the value of
+  # The replicas of worker-indexing are set on the cluster by the Jobs of make reindex and by make -C infra/k8s indexing-scale (up to the
+  # annotation shop/max-replicas of the chart): Argo CD neither heals nor syncs them back (RespectIgnoreDifferences), and applies the value of
   # the chart only when it creates the Deployment. Every other field stays healed from git.
   ignoreDifferences:
     - group: apps

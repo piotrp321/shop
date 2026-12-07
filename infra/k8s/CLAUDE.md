@@ -54,13 +54,16 @@ serwera” i „Smoke test i check”).
   `worker-jobs`: `jobs`) mają repliki z `workers.payments|scheduled|jobs.replicas` (domyślnie 1, `prod` dla `jobs` 2;
   `docs/features/csv-transfer/spec.md`, W1).
 - `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to
-  jedyny worker, którego liczbę replik zmienia się na klastrze (`workers.indexing.replicas`, domyślnie 1, działa przy zakładaniu
-  Deploymentu; paczki pełnej przebudowy idą równolegle na wszystkich replikach). Rozmiar paczki to `search.indexBatchSize`
+  jedyny worker, którego liczbę replik zmienia się na klastrze (`workers.indexing.replicas`, domyślnie 1, prod 2, działa przy zakładaniu
+  Deploymentu; paczki pełnej przebudowy idą równolegle na wszystkich replikach). Job `make reindex` skaluje go na czas przebudowy
+  do `workers.indexing.rebuildReplicas` i z powrotem do `workers.indexing.replicas` (sidecar z `preStop`; jedyne konto z prawem
+  skalowania to `shop-indexing-scale`, tylko dla `worker-indexing`), a `replicas <= rebuildReplicas <= maxReplicas` pilnuje chart. Rozmiar paczki to `search.indexBatchSize`
   (`SEARCH_INDEX_BATCH_SIZE` każdego kontenera z kodem API). Zasoby jednej repliki to `resources.workerIndexing`; test
-  `test_prod_fits_the_server` pilnuje, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod`. Liczbę replik
-  na serwerze zmienia tylko `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
+  testy budżetu pilnują, że `workers.indexing.maxReplicas` replik mieści się w budżecie węzła `prod` we wszystkich scenariuszach
+  poza wdrożeniem (wdrożenie w trakcie pełnej przebudowy przy największej równoległości nie jest wymagane). Liczbę replik
+  na serwerze zmieniają tylko Job `reindex` i `indexing-scale` (do adnotacji `shop/max-replicas`); Argo CD ich nie przywraca (`ignoreDifferences`
   i `RespectIgnoreDifferences` aplikacji `shop`), a `workers.indexing.replicas` działa tylko przy
-  zakładaniu Deploymentu. Drugi i ostatni taki wyjątek to repliki diagnostycznego `api-profiler` (0 albo 1, cel
+  zakładaniu Deploymentu i na końcu Joba `reindex`. Drugi i ostatni taki wyjątek to repliki diagnostycznego `api-profiler` (0 albo 1, cel
   `profiler`). Każde inne pole i każdy inny Deployment Argo CD przywraca z gita. Wdrożenie, które obniża
   `workers.indexing.maxReplicas` albo zasoby czy budżet workera, poprzedza zmniejszenie replik (`indexing-scale REPLICAS=<najwyżej
   nowe maksimum>`, po zgodzie): po wdrożeniu repliki ponad maksimum zostają w klastrze (pilnuje tego alert
