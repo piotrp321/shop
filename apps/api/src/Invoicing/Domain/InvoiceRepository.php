@@ -25,7 +25,8 @@ interface InvoiceRepository
     public function save(Invoice $invoice): void;
 
     /**
-     * The documents of an order, oldest first.
+     * The documents of an order, oldest first, as stored, locked to the end of the transaction. Called under the lock of
+     * the order.
      *
      * @return list<Invoice>
      */

@@ -377,7 +377,8 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   `backoffLimit: 0`, `activeDeadlineSeconds: 120`, historia 1 udany i 3 nieudane, zasoby `check`, środowisko `shop.apiEnv`.
 - CronJob `order-expiry`: co 5 minut (przesunięty względem `queue-check`), `Forbid`, `startingDeadlineSeconds: 240`,
   `backoffLimit: 1`, `activeDeadlineSeconds: 600`; kontener uruchamia `ordering:expire-overdue`, `payment:close-abandoned`,
-  potem retencję danych osobowych `ordering:anonymize-expired` (`docs/features/privacy/spec.md`), zawsze wszystkie, i kończy
+  potem retencję danych osobowych `ordering:anonymize-expired` (`docs/features/privacy/spec.md`) i dokumentów
+  `invoicing:anonymize-expired` (`docs/features/invoicing/spec.md`, D10), zawsze wszystkie, i kończy
   się błędem, gdy którakolwiek się nie udała.
 - Harmonogramy i strefa w wartościach chartu, jak `cartPurge`.
 - Reguły w `00-alerts.yaml`, grupa `shop-messaging`, przy `alerts.enabled`:

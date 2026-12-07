@@ -244,6 +244,9 @@ Przy przejściu na prawdziwy KSeF implementację portu `KsefGateway` zastępuje 
 **D10. Retencja: dokumenty jak zamówienia.** Dokumenty zamówień `demo = false` tracą dane nabywcy (nazwę albo imię
 i nazwisko, NIP i adres) 30 dni od złożenia zamówienia, tym samym CronJobem `order-expiry`. Tak samo zamówienie traci
 dane do faktury. Zostają numer, daty, pozycje i kwoty, a PDF pokazuje „Dane usunięte”.
+Partia pomija dokumenty zablokowane przez polecenie na ich zamówieniu (`FOR UPDATE SKIP LOCKED`; polecenie czyta
+dokumenty zamówienia `FOR UPDATE` pod blokadą zamówienia), a podnosi ich wersję, więc korekta nabywcy z widoku sprzed
+retencji dostaje 409.
 
 Dane KSeF nie trzymają danych nabywcy: zapisane są tylko numer referencyjny, numer KSeF, czas i kod odrzucenia.
 XML i UPO powstają na żądanie z kopii, więc po retencji też nie mają danych nabywcy.
@@ -286,7 +289,7 @@ z generatora mają status KSeF „nie wysyłano”. E-maile nie są wysyłane, a
 zamówień.
 
 Reset danych demo czyści tabele faktur:
-- `DbalInvoicingReset`;
+- `DbalInvoicingReset` (polecenie `invoicing:seed-demo` w `bin/seed-demo`, po zamówieniach);
 - lista tabel resetu w `infra/k8s/scripts/demo-data-lib.sh`.
 
 Seed lokalny ma kilka faktur, korektę całkowitą, częściową i korektę danych nabywcy.

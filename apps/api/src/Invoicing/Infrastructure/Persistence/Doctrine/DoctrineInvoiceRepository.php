@@ -17,6 +17,7 @@ use App\Invoicing\Domain\OrderReference;
 use App\Invoicing\Domain\RateSummary;
 use App\Invoicing\Domain\Seller;
 use App\Invoicing\Infrastructure\Persistence\Doctrine\Record\InvoiceRecord;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Query;
 
@@ -85,7 +86,8 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
 
     public function ofOrder(string $orderId): array
     {
-        // Read under the lock of the order: a document loaded earlier in this unit of work takes the stored state.
+        // Read under the lock of the order: a document loaded earlier in this unit of work takes the stored state, and
+        // the rows stay locked to the end of the command, so the retention (DbalInvoicePersonalData) skips them.
         /** @var list<InvoiceRecord> $records */
         $records = $this->entityManager->createQueryBuilder()
             ->select('invoice')
@@ -96,6 +98,7 @@ final readonly class DoctrineInvoiceRepository implements InvoiceRepository
             ->addOrderBy('invoice.id', 'ASC')
             ->getQuery()
             ->setHint(Query::HINT_REFRESH, true)
+            ->setLockMode(LockMode::PESSIMISTIC_WRITE)
             ->getResult();
 
         return array_map(self::toDomain(...), $records);
