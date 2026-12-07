@@ -151,6 +151,8 @@
       "serviceAccountsEnabled": true,
       "redirectUris": [],
       "webOrigins": [],
+      "defaultClientScopes": ["kc-admin-api"],
+      "optionalClientScopes": [],
       "attributes": {
         "oauth2.device.authorization.grant.enabled": "false",
         "oidc.ciba.grant.enabled": "false"

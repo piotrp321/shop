@@ -45,7 +45,8 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 - Klient poufny `backoffice-api` z kontem usługi (`client_credentials`, bez logowania użytkowników, bez przepływu
   standardowego), z rolami `realm-management`: `view-users`, `query-users`, `manage-users` (lista, wyjątek, reset,
   wylogowanie konta, `logout-all`) i `manage-realm` (wyłącznie wymaganie wykonania OTP; źródło: `RealmAdminResource`,
-  `AuthenticationManagementResource` 26.8.2). Sekret klienta `BACKOFFICE_API_CLIENT_SECRET`: w compose z
+  `AuthenticationManagementResource` 26.8.2). Jedyny domyślny zakres klienta to `kc-admin-api`: Keycloak 26.8 przyjmuje
+  w admin API token konta usługi realmu tylko z jego audiencją, bez niej odpowiada 401 (eksperyment). Sekret klienta `BACKOFFICE_API_CLIENT_SECRET`: w compose z
   `init-env.sh` i placeholdera w pliku realmu, w klastrze z Secretu `shop-secrets` (lista `appendable`,
   `seal-secrets WHAT=shop`), ustawiany przez Job przy każdym uruchomieniu. Dostaje go tylko Deployment `api` (osobny
   zestaw w `shop.secretEnv`, nie zestaw `api` workerów, CronJobów, `restore`, `reindex` ani `api-profiler`; test
