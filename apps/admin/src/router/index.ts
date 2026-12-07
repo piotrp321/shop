@@ -4,6 +4,7 @@ import { LOGIN_SERVER_MESSAGE, reportLoginProblem } from "@/auth/loginProblem";
 import { getUserManager } from "@/auth/userManager";
 import { canCompleteRefunds, canManageDelivery, canManageDiscountCodes, canManageProducts, canManagePromotions, canViewCustomers, canViewOrders, canViewSystem } from "@/auth/permissions";
 import { canExportAny } from "@/csv/csvExport";
+import { canImportAny } from "@/csv/csvImport";
 import AppLayout from "@/layout/AppLayout.vue";
 import { useAuthStore } from "@/stores/auth";
 import AuthCallbackView from "@/views/AuthCallbackView.vue";
@@ -16,6 +17,7 @@ import DeliveryMethodsView from "@/views/DeliveryMethodsView.vue";
 import DiscountCodeFormView from "@/views/DiscountCodeFormView.vue";
 import DiscountCodesView from "@/views/DiscountCodesView.vue";
 import ExportsView from "@/views/ExportsView.vue";
+import ImportsView from "@/views/ImportsView.vue";
 import InventoryView from "@/views/InventoryView.vue";
 import OrderDetailView from "@/views/OrderDetailView.vue";
 import OrdersView from "@/views/OrdersView.vue";
@@ -148,6 +150,19 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
                 await auth.load();
               }
               return auth.staff === null || canExportAny(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
+            },
+          },
+          {
+            path: "imports",
+            name: "imports",
+            component: ImportsView,
+            // The staff who may import some data; the others land on the dashboard with a message (as „Eksporty”).
+            beforeEnter: async () => {
+              const auth = useAuthStore();
+              if (auth.staff === null) {
+                await auth.load();
+              }
+              return auth.staff === null || canImportAny(auth.staff) ? true : { name: "dashboard", state: { denied: true } };
             },
           },
           {

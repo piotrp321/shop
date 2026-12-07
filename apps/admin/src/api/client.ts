@@ -67,3 +67,19 @@ export function getApiClient(): ApiClient {
   });
   return instance;
 }
+
+/** How the storage answered the PUT of a part: its status and the `ETag` it gave the part (exposed by the CORS rule). */
+export interface SignedPartAnswer {
+  status: number;
+  etag: string | null;
+}
+
+/**
+ * Sends a part of an import file straight to the storage at an address the API signed (docs/features/csv-transfer/spec.md,
+ * I1, S6): no token, the SHA-256 the address was signed with in `x-amz-checksum-sha256`, so the storage refuses another
+ * content. A network failure rejects; the caller asks the API for a new address and tries again.
+ */
+export async function putSignedPart(url: string, body: ArrayBuffer, sha256: string, signal?: AbortSignal): Promise<SignedPartAnswer> {
+  const response = await fetch(url, { method: "PUT", body, headers: { "x-amz-checksum-sha256": sha256 }, signal });
+  return { status: response.status, etag: response.headers.get("ETag") };
+}

@@ -25,6 +25,8 @@ const ALLOWED = {
   exportDiscountCodes: ["admin", "marketing"],
   exportDeliveryMethods: ["admin"],
   viewAllExports: ["admin"],
+  importPrices: ["admin"],
+  viewAllImports: ["admin"],
   viewCustomers: ["admin", "support"],
   viewSystem: ["admin"],
 } as const satisfies Record<string, readonly string[]>;
@@ -59,6 +61,10 @@ export const canExportDiscountCodes = (staff: StaffMe | null): boolean => allows
 export const canExportDeliveryMethods = (staff: StaffMe | null): boolean => allows(staff, "exportDeliveryMethods");
 /** The filter „Autor” of „Eksporty”: the administrator sees the jobs of everyone, the others only their own. */
 export const canViewAllExports = (staff: StaffMe | null): boolean => allows(staff, "viewAllExports");
+/** „Nowy import” of prices (docs/features/csv-transfer/spec.md, U2): only the administrator changes prices. */
+export const canImportPrices = (staff: StaffMe | null): boolean => allows(staff, "importPrices");
+/** The filter „Autor” of „Importy”: the administrator sees the jobs of everyone, the others only their own. */
+export const canViewAllImports = (staff: StaffMe | null): boolean => allows(staff, "viewAllImports");
 /** The menu item, the route and the link „Karta klienta”. */
 export const canViewCustomers = (staff: StaffMe | null): boolean => allows(staff, "viewCustomers");
 /** „Stan systemu”. */

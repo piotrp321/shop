@@ -1,0 +1,414 @@
+<script setup lang="ts">
+import { Ban, Check, FileWarning, Plus, Trash2 } from "lucide-vue-next";
+import { computed, nextTick, ref, useId } from "vue";
+import { toast } from "vue-sonner";
+import { canViewAllImports } from "@/auth/permissions";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import DataTable, { type ListColumn } from "@/components/list/DataTable.vue";
+import ListEmpty from "@/components/list/ListEmpty.vue";
+import ListPager from "@/components/list/ListPager.vue";
+import ListToolbar from "@/components/list/ListToolbar.vue";
+import RowActions, { type RowAction } from "@/components/list/RowActions.vue";
+import PageHeader from "@/components/PageHeader.vue";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { canImportAny, type ImportJob, importTypeLabel } from "@/csv/csvImport";
+import ImportForm from "@/csv/ImportForm.vue";
+import { type ImportActionResult, type ImportAuthor, isCancellable, isWorking, useImportList } from "@/csv/useImportList";
+import { focusAfterAction } from "@/lib/focus";
+import { formatDateTime } from "@/prices/format";
+import { useAuthStore } from "@/stores/auth";
+
+const list = useImportList();
+const { query, items, loading, loaded, error, forbidden, hasPrevious, hasNext, pageNumber, range, total } = list;
+
+const auth = useAuthStore();
+const seesAll = computed(() => canViewAllImports(auth.staff));
+const mayImport = computed(() => canImportAny(auth.staff));
+
+const AUTHOR_OPTIONS: { value: ImportAuthor; label: string }[] = [
+  { value: "all", label: "Wszyscy" },
+  { value: "mine", label: "Moje" },
+];
+const authorFilterId = useId();
+const authorLabel = computed(() => AUTHOR_OPTIONS.find((option) => option.value === query.value.author)?.label);
+
+function selectAuthor(value: unknown): void {
+  const option = AUTHOR_OPTIONS.find((candidate) => candidate.value === value);
+  if (option !== undefined) {
+    list.setAuthor(option.value);
+  }
+}
+
+type BadgeVariant = "info" | "warning" | "success" | "danger" | "neutral";
+const STATUSES: Record<ImportJob["status"], { label: string; variant: BadgeVariant }> = {
+  pending: { label: "Oczekuje na plik", variant: "neutral" },
+  validating: { label: "Walidacja", variant: "info" },
+  awaiting_approval: { label: "Do zatwierdzenia", variant: "warning" },
+  running: { label: "W toku", variant: "info" },
+  completed: { label: "Zakończony", variant: "success" },
+  completed_with_errors: { label: "Zakończony z błędami", variant: "warning" },
+  failed: { label: "Nieudany", variant: "danger" },
+  cancelled: { label: "Anulowany", variant: "neutral" },
+};
+
+const number = new Intl.NumberFormat("pl-PL", { useGrouping: "always" });
+// Before the validation counted anything the counts are not known yet.
+const counted = (job: ImportJob) => job.status !== "pending" && job.status !== "validating";
+const countOf = (job: ImportJob, value: number) => (counted(job) ? number.format(value) : "—");
+const validOf = (job: ImportJob) => job.rows - job.invalidRows;
+const nameOf = (job: ImportJob) => `import ${importTypeLabel(job.type)} z ${formatDateTime(job.createdAt)}`;
+
+const columns: ListColumn<ImportJob>[] = [
+  { key: "type", header: "Typ", main: true },
+  { key: "author", header: "Autor", hideBelow: "lg", text: (job) => job.staffName },
+  { key: "createdAt", header: "Data", hideBelow: "md", text: (job) => formatDateTime(job.createdAt) },
+  { key: "status", header: "Status" },
+  { key: "rows", header: "Wiersze", align: "right", hideBelow: "md", text: (job) => countOf(job, job.rows) },
+  { key: "valid", header: "Poprawne", align: "right", hideBelow: "lg", text: (job) => countOf(job, validOf(job)) },
+  { key: "invalid", header: "Błędne", align: "right", hideBelow: "md", text: (job) => countOf(job, job.invalidRows) },
+  { key: "actions", header: "Akcje", align: "right" },
+];
+
+function actionsOf(job: ImportJob): RowAction[] {
+  const actions: RowAction[] = [];
+  if (job.status === "awaiting_approval") {
+    actions.push({ key: "approve", label: "Zatwierdź", icon: Check, testid: "import-approve" });
+  }
+  if (job.hasReport) {
+    actions.push({ key: "report", label: "Raport błędów", icon: FileWarning, testid: "import-report" });
+  }
+  if (isCancellable(job)) {
+    actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "import-cancel" });
+  } else {
+    actions.push({ key: "delete", label: "Usuń", icon: Trash2, testid: "import-delete" });
+  }
+  return actions;
+}
+
+const header = ref<InstanceType<typeof PageHeader> | null>(null);
+const headingElement = computed(() => header.value?.heading ?? null);
+
+const notice = ref<string | null>(null);
+const noticeAlert = ref<InstanceType<typeof Alert> | null>(null);
+const acting = ref(false);
+
+async function showNotice(message: string): Promise<void> {
+  notice.value = message;
+  await nextTick();
+  (noticeAlert.value?.$el as HTMLElement | undefined)?.focus();
+}
+
+// The report comes as an attachment (Content-Disposition of the object), so following the link downloads it.
+function startDownload(url: string): void {
+  const link = document.createElement("a");
+  link.href = url;
+  link.hidden = true;
+  document.body.append(link);
+  link.click();
+  link.remove();
+}
+
+// ---- „Nowy import” -------------------------------------------------------------------------------------------------
+
+const formOpen = ref(false);
+const formTrigger = ref<HTMLElement | null>(null);
+
+function openForm(event: MouseEvent): void {
+  formTrigger.value = event.currentTarget as HTMLElement;
+  formOpen.value = true;
+}
+
+async function onStarted(): Promise<void> {
+  notice.value = null;
+  toast.success("Plik wysłany. Trwa walidacja – po niej zobaczysz podsumowanie i zatwierdzisz import.");
+  await list.refresh();
+}
+
+// ---- The confirmations: „Zatwierdź” with the summary of the validation (I3), „Anuluj” and „Usuń” ----------------------
+
+type Kind = "approve" | "cancel" | "delete";
+const confirming = ref<{ job: ImportJob; kind: Kind } | null>(null);
+const dialogOpen = ref(false);
+const dialogError = ref<string | null>(null);
+
+function summaryOf(job: ImportJob): string {
+  const parts = [
+    `Wiersze: ${number.format(job.rows)}, poprawne: ${number.format(validOf(job))}, błędne: ${number.format(job.invalidRows)}.`,
+    job.type === "products" ? `Nowe: ${number.format(job.created)}, zmienione: ${number.format(job.changed)}, bez zmian: ${number.format(job.unchanged)}.` : `Zmienione: ${number.format(job.changed)}, bez zmian: ${number.format(job.unchanged)}.`,
+  ];
+  if (job.invalidRows > 0) {
+    parts.push("Błędne wiersze zostaną pominięte; ich przyczyny są w raporcie błędów.");
+  }
+  if (validOf(job) === 0) {
+    parts.push("Plik nie ma poprawnych wierszy, więc import niczego nie zmieni.");
+  }
+  return parts.join(" ");
+}
+
+const dialog = computed(() => {
+  const job = confirming.value?.job;
+  const label = job ? importTypeLabel(job.type) : "";
+  switch (confirming.value?.kind) {
+    case "approve":
+      return { title: `Zatwierdzić import „${label}”?`, description: job ? summaryOf(job) : "", confirmLabel: "Zatwierdź import", destructive: false };
+    case "delete":
+      return { title: `Usunąć import „${label}”?`, description: "Zadanie, jego plik i raport błędów zostaną usunięte. Zmienionych danych to nie cofnie.", confirmLabel: "Usuń import", destructive: true };
+    default:
+      return { title: `Anulować import „${label}”?`, description: "Import zostanie przerwany. Wiersze, które już zmienił, zostają zmienione.", confirmLabel: "Anuluj import", destructive: false };
+  }
+});
+
+const SUCCESS: Record<Kind, string> = {
+  approve: "Import zatwierdzony. Dane zmieniają się w tle.",
+  cancel: "Import anulowany.",
+  delete: "Import usunięty.",
+};
+
+function openConfirmation(job: ImportJob, kind: Kind): void {
+  confirming.value = { job, kind };
+  dialogError.value = null;
+  dialogOpen.value = true;
+}
+
+async function confirm(): Promise<void> {
+  const current = confirming.value;
+  if (current === null || acting.value) {
+    return;
+  }
+  acting.value = true;
+  dialogError.value = null;
+  const action = { approve: list.approve, cancel: list.cancel, delete: list.remove }[current.kind];
+  const result = await action(current.job);
+  acting.value = false;
+  if (result.status === "refreshed" || result.status === "failed") {
+    dialogError.value = result.message;
+    return;
+  }
+  notice.value = null;
+  toast.success(SUCCESS[current.kind]);
+  dialogOpen.value = false;
+}
+
+async function afterReport(result: ImportActionResult, trigger: HTMLElement): Promise<void> {
+  if (result.status === "download") {
+    startDownload(result.url);
+    return;
+  }
+  if (result.status === "refreshed" || result.status === "failed") {
+    await showNotice(result.message);
+    return;
+  }
+  await nextTick();
+  focusAfterAction(trigger, headingElement.value);
+}
+
+async function onAction(job: ImportJob, key: string, trigger: HTMLElement): Promise<void> {
+  if (key === "approve" || key === "cancel" || key === "delete") {
+    openConfirmation(job, key);
+    return;
+  }
+  if (acting.value) {
+    return;
+  }
+  acting.value = true;
+  notice.value = null;
+  const result = await list.report(job);
+  acting.value = false;
+  await afterReport(result, trigger);
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <PageHeader
+      ref="header"
+      title="Importy"
+      :crumbs="[{ label: 'Importy' }]"
+    />
+
+    <Alert
+      v-if="notice"
+      ref="noticeAlert"
+      data-testid="imports-notice"
+      tabindex="-1"
+    >
+      <AlertDescription>{{ notice }}</AlertDescription>
+    </Alert>
+
+    <Card class="gap-0 py-0">
+      <ListToolbar
+        :filtered="false"
+        :per-page="query.perPage"
+        @update:per-page="list.setPerPage"
+      >
+        <template
+          v-if="seesAll"
+          #filters
+        >
+          <div class="flex flex-col gap-1.5">
+            <Label :for="authorFilterId">
+              Autor
+            </Label>
+            <Select
+              :model-value="query.author"
+              @update:model-value="selectAuthor"
+            >
+              <SelectTrigger
+                :id="authorFilterId"
+                data-testid="import-author-filter"
+                class="w-44"
+              >
+                <SelectValue>{{ authorLabel }}</SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem
+                  v-for="option in AUTHOR_OPTIONS"
+                  :key="option.value"
+                  :value="option.value"
+                >
+                  {{ option.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </template>
+        <template
+          v-if="mayImport"
+          #actions
+        >
+          <Button
+            type="button"
+            data-testid="import-new"
+            @click="openForm"
+          >
+            <Plus aria-hidden="true" />
+            Nowy import
+          </Button>
+        </template>
+      </ListToolbar>
+
+      <DataTable
+        label="Lista importów"
+        :columns="columns"
+        :rows="items"
+        :row-key="(job: ImportJob) => job.id"
+        row-testid="import-row"
+        error-testid="imports-error"
+        :loading="loading"
+        :loaded="loaded"
+        :error="error"
+        :forbidden="forbidden"
+        :retry="list.retry"
+      >
+        <template #cell-type="{ row }">
+          <div class="flex min-w-0 flex-col">
+            <span
+              data-testid="import-type"
+              class="font-bold text-heading"
+            >{{ importTypeLabel(row.type) }}</span>
+            <span class="text-xs break-words text-muted-foreground">{{ row.fileName }}</span>
+          </div>
+        </template>
+        <template #cell-author="{ row }">
+          <span data-testid="import-author">{{ row.staffName }}</span>
+        </template>
+        <template #cell-createdAt="{ row }">
+          <span class="whitespace-nowrap">{{ formatDateTime(row.createdAt) }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <div class="flex min-w-0 flex-col items-start gap-1">
+            <Badge
+              data-testid="import-status"
+              :variant="STATUSES[row.status].variant"
+            >
+              {{ STATUSES[row.status].label }}
+            </Badge>
+            <span
+              v-if="isWorking(row)"
+              data-testid="import-progress"
+              class="text-xs tabular-nums text-muted-foreground"
+            >{{ row.progress }}%</span>
+            <span
+              v-if="row.error"
+              data-testid="import-error"
+              class="text-xs break-words text-status-danger"
+            >{{ row.error }}</span>
+          </div>
+        </template>
+        <template #cell-rows="{ row }">
+          <span
+            data-testid="import-rows"
+            class="whitespace-nowrap tabular-nums"
+          >{{ countOf(row, row.rows) }}</span>
+        </template>
+        <template #cell-valid="{ row }">
+          <span
+            data-testid="import-valid"
+            class="whitespace-nowrap tabular-nums"
+          >{{ countOf(row, validOf(row)) }}</span>
+        </template>
+        <template #cell-invalid="{ row }">
+          <span
+            data-testid="import-invalid"
+            class="whitespace-nowrap tabular-nums"
+          >{{ countOf(row, row.invalidRows) }}</span>
+        </template>
+        <template #cell-actions="{ row }">
+          <RowActions
+            :name="nameOf(row)"
+            :actions="actionsOf(row)"
+            @select="(key, trigger) => onAction(row, key, trigger)"
+          />
+        </template>
+        <template #empty>
+          <ListEmpty
+            :filtered="false"
+            :later-page="hasPrevious"
+            empty-text="Nie ma jeszcze importów. Dodasz je przyciskiem „Nowy import”."
+          />
+        </template>
+      </DataTable>
+
+      <div
+        v-if="loaded && (items.length > 0 || hasPrevious)"
+        class="border-t border-separator px-4 py-3"
+      >
+        <ListPager
+          :has-previous="hasPrevious"
+          :has-next="hasNext"
+          :page-number="pageNumber"
+          :range="range"
+          :total="total"
+          @previous="list.goPrevious"
+          @next="list.goNext"
+        />
+      </div>
+    </Card>
+
+    <ImportForm
+      v-model:open="formOpen"
+      :staff="auth.staff"
+      :return-focus-to="formTrigger"
+      :fallback-focus="headingElement"
+      @started="onStarted"
+    />
+
+    <ConfirmDialog
+      v-model:open="dialogOpen"
+      :title="dialog.title"
+      :description="dialog.description"
+      :confirm-label="dialog.confirmLabel"
+      :destructive="dialog.destructive"
+      :close-on-confirm="false"
+      :busy="acting"
+      :error="dialogError"
+      :fallback-focus="headingElement"
+      @confirm="confirm"
+    />
+  </div>
+</template>
