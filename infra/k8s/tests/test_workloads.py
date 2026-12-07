@@ -409,13 +409,13 @@ class BudgetRuleTest(unittest.TestCase):
         self.assertTrue(any(v.startswith("scenario deployment wave 1") for v in new), new)
 
     def test_the_reindex_counts_with_its_request(self):
-        """The probe of the review: the Job of make reindex at 9Gi."""
+        """The probe of the review: the Job of make reindex at 9Gi (and its sidecar indexing-scale-back, 32 MiB)."""
         def change(copy):
             resources = budget.containers(budget.find(copy, "CronJob", "reindex"))[0]["resources"]
             resources["requests"]["memory"] = resources["limits"]["memory"] = "9Gi"
-        new = self.assertCaught(change, "reindex 9.00 GiB")
+        new = self.assertCaught(change, "reindex 9.03 GiB")
         self.assertTrue(any(v.startswith("scenario reindex") for v in new), new)
-        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.00 GiB" in v], new)
+        self.assertFalse([v for v in new if v.startswith("scenario generator") and "reindex 9.03 GiB" in v], new)
 
     def test_the_cronjobs_that_run_at_once_follow_their_schedules(self):
         """backup (03:00, two hours) and backup-verify (05:00) follow each other: one counts, not both; at the minute 0 the checks overlap."""

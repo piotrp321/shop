@@ -130,8 +130,9 @@ postgres:
   effectiveCacheSize: 8GB
 
 # The replicas of worker-indexing: the batches of a search rebuild are written by all of them in parallel. replicas is the number
-# when the Deployment is created; make -C infra/k8s indexing-scale changes it on the cluster up to maxReplicas, what the budget of the
-# node fits (tests/budget.py counts their requests in every scenario; prod-indexing renders prod with maxReplicas).
+# when the Deployment is created and between rebuilds; a Job of make reindex scales it to rebuildReplicas and back; make -C infra/k8s
+# indexing-scale changes it on the cluster up to maxReplicas, what the budget of the node fits (tests/budget.py counts their requests in
+# every scenario; prod-indexing renders prod with maxReplicas: 12 break the memory and CPU of a deployment during a rebuild).
 workers:
   # The emails of the orders are consumed by four replicas of worker-notifications (each holds a connection to Postgres: the budget at
   # postgres in charts/shop/values.yaml).
@@ -140,9 +141,12 @@ workers:
   # Two replicas of worker-jobs: two export or import tasks run at once (docs/features/csv-transfer/spec.md, W1).
   jobs:
     replicas: 2
+  # Two replicas of worker-indexing between rebuilds; a Job of make reindex scales them to rebuildReplicas and back (the owner's
+  # decision of 2026-12-07, docs/features/async-indexing/spec.md, "Kolejki i workery").
   indexing:
-    replicas: 4
-    maxReplicas: 8
+    replicas: 2
+    rebuildReplicas: 9
+    maxReplicas: 9
 
 keycloak:
   javaHeap: -Xms512m -Xmx1g

@@ -398,6 +398,24 @@ check_reindex() {
   [ "$listed_after" = "$listed_before" ] ||
     { echo "smoke: the API lists $listed_after products after the rebuild, $listed_before before it" >&2; return 1; }
   echo "ok: the API lists $listed_after products from the rebuilt index"
+  check_rebuild_scaling
+}
+# The Job of make reindex scaled worker-indexing to workers.indexing.rebuildReplicas at its start (the init container
+# indexing-scale-up) and, once it completed, the preStop of its sidecar indexing-scale-back scaled it back to workers.indexing.replicas
+# (templates/reindex.yaml; the profile ci: 2 and 1).
+check_rebuild_scaling() {
+  rebuild_job="$(kc get jobs -o name | grep '^job.batch/reindex-' | tail -n 1)"
+  kc logs "$rebuild_job" -c indexing-scale-up 2>&1 | grep -q 'deployment.apps/worker-indexing scaled' ||
+    { echo "smoke: the Job $rebuild_job did not scale worker-indexing up:" >&2; kc logs "$rebuild_job" -c indexing-scale-up >&2 || true; return 1; }
+  scaled_back=""
+  for _ in $(seq 30); do
+    scaled_back="$(kc get deployment worker-indexing -o jsonpath='{.spec.replicas}')"
+    [ "$scaled_back" = 1 ] && break
+    sleep 2
+  done
+  [ "$scaled_back" = 1 ] ||
+    { echo "smoke: worker-indexing has $scaled_back replicas after the Job $rebuild_job, not workers.indexing.replicas (1)" >&2; return 1; }
+  echo "ok: the Job scaled worker-indexing up for the rebuild and back to 1 replica"
 }
 # ---------------------------------------------------------------------------------------------------------------
 # The rebuild of the search index that goes on while a revision is deployed (docs/features/async-indexing/spec.md): a deployment does

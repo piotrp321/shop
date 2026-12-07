@@ -139,7 +139,7 @@ class RenderTest(unittest.TestCase):
             self.assertEqual("10m", rule["for"], case)
             self.assertIn("make -C infra/k8s indexing-scale", rule["annotations"]["description"], case)
             self.assertIn(f"({maximum})", rule["annotations"]["description"], case)
-        self.assertEqual("8", [d for d in of_kind("prod-backup", "Deployment") if name(d) == "worker-indexing"][0]["metadata"]["annotations"]["shop/max-replicas"])
+        self.assertEqual("9", [d for d in of_kind("prod-backup", "Deployment") if name(d) == "worker-indexing"][0]["metadata"]["annotations"]["shop/max-replicas"])
 
 
 class WorkloadNotReadyTest(unittest.TestCase):

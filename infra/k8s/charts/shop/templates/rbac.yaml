@@ -36,3 +36,48 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: shop-wait
+---
+{{- /* The containers of the CronJob reindex that scale worker-indexing for a full rebuild (templates/reindex.yaml): only that Deployment,
+only its scale and the reading that kubectl scale and kubectl wait need. */}}
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: shop-indexing-scale
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "indexing-scale") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-2" | nindent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: shop-indexing-scale
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "indexing-scale") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-2" | nindent 4 }}
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["worker-indexing"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments/scale"]
+    resourceNames: ["worker-indexing"]
+    verbs: ["get", "patch", "update"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: shop-indexing-scale
+  labels:
+    {{- include "shop.labels" (dict "root" . "name" "indexing-scale") | nindent 4 }}
+  annotations:
+    {{- include "shop.wave" "-2" | nindent 4 }}
+subjects:
+  - kind: ServiceAccount
+    name: shop-indexing-scale
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: shop-indexing-scale

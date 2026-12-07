@@ -87,6 +87,13 @@ do_schema() {
     expect_failure "no domain" "/global/domain" $prod --set image.tag=$rev $digests --set global.domain=
     expect_failure "bad scheme" "/global/scheme" $prod --set image.tag=$rev $digests --set global.scheme=ftp
     expect_failure "ipAllowList without ranges" "/ipAllowList" $prod --set image.tag=$rev $digests --set 'ipAllowList.sourceRange=null'
+    # A Job of make reindex scales worker-indexing up to rebuildReplicas and back to replicas, never above maxReplicas (the budget).
+    expect_failure "rebuildReplicas above maxReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.rebuildReplicas=10
+    expect_failure "replicas above rebuildReplicas" "replicas <= rebuildReplicas <= maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.replicas=3 --set workers.indexing.rebuildReplicas=2
+    expect_failure "more than 12 replicas of worker-indexing" "/workers/indexing/maxReplicas" $prod --set image.tag=$rev $digests \
+      --set workers.indexing.maxReplicas=13
     # garage-init mounts the binary of Garage from its image (a volume of type image): stable since Kubernetes 1.36.
     expect_failure "Kubernetes 1.35" "kubeVersion" $prod --set image.tag=$rev $digests --kube-version 1.35.9
     expect_failure "secret created without values" "/secrets" -f environments/ci/values.yaml --set image.tag=$rev \

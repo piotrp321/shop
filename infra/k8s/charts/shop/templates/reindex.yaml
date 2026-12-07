@@ -5,7 +5,12 @@ catalog:reindex --async --wait with the image, the environment and the secrets o
 the Job only starts the run and waits for its end, the batches are written by the Deployment worker-indexing (make reindex refuses
 without a ready replica of it, and --wait gives up without progress). The run builds a new index, checks it and only then moves the alias,
 so the shop is served by the old index until the new one is ready and a failed run leaves the alias where it was (exit code 1; 2 when the
-state of the alias is unknown). A failed run is reported, never repeated. The pod has no token of the Kubernetes API.
+state of the alias is unknown). A failed run is reported, never repeated.
+The Job scales worker-indexing for the rebuild (docs/features/async-indexing/spec.md, "Kolejki i workery"): the native sidecar
+indexing-scale-back starts first and only waits; the init container indexing-scale-up scales the Deployment to
+workers.indexing.rebuildReplicas; when the pod ends in any way after that (the run done or failed, activeDeadlineSeconds, a deleted Job),
+the kubelet stops the sidecar after the container reindex and its preStop scales the Deployment back to workers.indexing.replicas.
+Only these two containers get the token of the service account shop-indexing-scale (templates/rbac.yaml); the container reindex has none.
 */ -}}
 apiVersion: batch/v1
 kind: CronJob
@@ -34,7 +39,36 @@ spec:
           restartPolicy: Never
           enableServiceLinks: false
           automountServiceAccountToken: false
+          serviceAccountName: shop-indexing-scale
+          # The preStop of indexing-scale-back is one kubectl scale.
+          terminationGracePeriodSeconds: 30
+          volumes:
+            {{- include "shop.kubeApiAccessVolume" . | nindent 12 }}
           initContainers:
+            - name: indexing-scale-back
+              image: {{ .Values.images.kubectl }}
+              restartPolicy: Always
+              # The image has no shell: kubectl waits as long as the Deployment exists, which is the whole Job.
+              args: ["wait", "--for=delete", "deployment/worker-indexing", "--timeout=-1s"]
+              lifecycle:
+                preStop:
+                  exec:
+                    command: ["kubectl", "scale", "deployment/worker-indexing", "--replicas={{ int .Values.workers.indexing.replicas }}"]
+              volumeMounts:
+                - name: kube-api-access
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+              resources:
+                {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 16 }}
+            - name: indexing-scale-up
+              image: {{ .Values.images.kubectl }}
+              args: ["scale", "deployment/worker-indexing", "--replicas={{ int .Values.workers.indexing.rebuildReplicas }}"]
+              volumeMounts:
+                - name: kube-api-access
+                  mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+                  readOnly: true
+              resources:
+                {{- include "shop.resources" (dict "root" . "resources" "init") | nindent 16 }}
             {{- include "shop.networkReady" (dict "root" . "services" (list "postgres" "elasticsearch" "rabbitmq")) | nindent 12 }}
           containers:
             - name: reindex

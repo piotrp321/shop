@@ -277,12 +277,16 @@ workers:
     replicas: 1
   indexing:
     # The replicas of worker-indexing, which write the batches of a rebuild in parallel (the demand on Postgres and Elasticsearch
-    # grows with them: the measurement of the rebuild compares 1, 2 and 4). The finalization of a run is one message, so it is
-    # handled by one of them. Argo CD applies them only when it creates the Deployment (argocd/apps/shop.yaml ignores them);
+    # grows with them). The finalization of a run is one message, so it is handled by one of them. Argo CD applies them only when it
+    # creates the Deployment (argocd/apps/shop.yaml ignores them); every Job of make reindex sets them again at its end, and
     # make -C infra/k8s indexing-scale changes them on the cluster.
     replicas: 1
-    # The most replicas make -C infra/k8s indexing-scale sets (the annotation shop/max-replicas of the Deployment): as many as the
-    # budget of the node fits with the resources of one replica (resources.workerIndexing; test_prod_fits_the_server renders prod with them).
+    # The replicas while a Job of make reindex runs (the parallelism of a full rebuild): the Job scales worker-indexing to them at its
+    # start and back to replicas when it ends or fails (templates/reindex.yaml). At most maxReplicas.
+    rebuildReplicas: 2
+    # The most replicas of worker-indexing (the annotation shop/max-replicas of the Deployment, the limit of make indexing-scale): as many
+    # as the budget of the node fits with the resources of one replica (resources.workerIndexing; test_prod_fits_the_server renders prod
+    # with them). At most 12.
     maxReplicas: 4
 
 # The suspended CronJob reindex: its Jobs (make -C infra/k8s reindex) rebuild the search index with catalog:reindex of the deployed
@@ -304,9 +308,9 @@ reindex:
 # The budget of the connections (max_connections 150 in infra/postgres/postgresql.conf, superuser_reserved_connections 3 of them): the API 32 (a
 # persistent connection per thread of an HTTP request, the 32 threads of the worker and classic modes of apps/api/docker/frankenphp/php-*.caddy,
 # kept for the life of the pod, not only while a request runs; docs/features/api-runtime/spec.md, R5, R7), the workers 10 (worker-relay 1,
-# worker 1, worker-notifications 4, worker-payments 1, worker-scheduled 1, worker-jobs 2), worker-indexing 8 (workers.indexing.maxReplicas of prod),
+# worker 1, worker-notifications 4, worker-payments 1, worker-scheduled 1, worker-jobs 2), worker-indexing 9 (workers.indexing.maxReplicas of prod, during make reindex),
 # the cron jobs 3, a reindex or the generator 4, the backup 1, the exporter of Alloy 1, Keycloak 20 (KC_DB_POOL_MAX_SIZE), the reserve of the
-# superuser 3: 82 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 114 of 150, the margin of 36 is a job
+# superuser 3: 83 of 150. While the API is rolled out the old and the new pod hold their 32 each, 2 x 32: 115 of 150, the margin of 35 is a job
 # that runs besides. Another
 # replica or worker adds its connections here; the sum with a rollout stays under max_connections. The processes of the connections
 # (about 2.5 MB each, 384 MB at max_connections) are in the memory of the pod below.
