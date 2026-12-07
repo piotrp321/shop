@@ -1,6 +1,6 @@
 #!/bin/sh
 # shellcheck disable=SC2154 # namespace is set by the script that sources this file
-# Sourced by rerun.sh, load.sh, smoke.sh and generate.sh after tools.sh: the Jobs of a cluster through kubectl
+# Sourced by rerun.sh, load.sh, generate.sh, accounts.sh and reindex.sh after tools.sh: the Jobs of a cluster through kubectl
 # (KUBE_DIR, KUBE_NETWORK) in the namespace $namespace.
 #
 #   rerun_job <job>                        deletes a Job and creates it again under the same name (rerun)
