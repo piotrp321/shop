@@ -35,7 +35,8 @@ final class PickingPlanController
         summary: 'Picking plan of an active reservation',
         description: 'Which warehouses the shipment of an active reservation takes each line from, by the rule of the '
             .'shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are '
-            .'now. A preview: the shipment splits again under lock, so a change of stock meanwhile can change it. The '
+            .'now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it '
+            .'no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The '
             .'reservation key of an order is its id. Every staff member may read it.',
         tags: ['Inventory'],
         parameters: [
