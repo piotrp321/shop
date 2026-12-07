@@ -222,6 +222,11 @@ final class ImportsEndpointTest extends WebTestCase
         self::assertStringContainsString('/imports-test/'.self::text($import['id']), $first);
         self::assertStringContainsString('partNumber=1', $first);
         self::assertStringContainsString('X-Amz-Expires=60', $first);
+
+        // A number past the parts of the file is refused, so the upload holds no more than the declared size.
+        $problem = $this->send('POST', self::PATH.'/'.self::text($import['id']).'/parts', ['parts' => [['number' => 3, 'sha256' => ImportUploads::sha256('c')], ['number' => 4, 'sha256' => ImportUploads::sha256('d')]]]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSame([['propertyPath' => 'parts[1].number', 'title' => 'Numer części musi wynosić od 1 do 3, bo tyle części ma plik.']], $this->violations($problem));
     }
 
     /**

@@ -864,7 +864,7 @@
                         }
                     },
                     "422": {
-                        "description": "The list of parts is missing or invalid (Polish `violations` at `parts`).",
+                        "description": "The list of parts is missing or invalid, or a number is past the parts of the file (Polish `violations` at `parts`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -1400,8 +1400,7 @@
                         "in": "path",
                         "required": true,
                         "schema": {
-                            "type": "string",
-                            "pattern": "[a-z_]{1,40}"
+                            "type": "string"
                         },
                         "example": "prices"
                     }

@@ -17,6 +17,7 @@ final readonly class ImportPartsRequest
     public const int MAX_PARTS = 100;
     private const string PARTS = 'Lista części musi mieć od 1 do 100 części.';
     private const string SHA256 = 'Suma kontrolna musi być SHA-256 zapisanym w base64.';
+    private const string BEYOND = 'Numer części musi wynosić od 1 do %d, bo tyle części ma plik.';
 
     public function __construct(
         #[OA\Property(
@@ -43,6 +44,24 @@ final readonly class ImportPartsRequest
         if (null !== $violation) {
             $context->buildViolation($violation[1])->atPath($violation[0])->addViolation();
         }
+    }
+
+    /**
+     * The first part numbered past the parts of the file (I1), so the upload holds no more than the declared size.
+     *
+     * @return array{string, string}|null the path and the message of the violation, null for none
+     */
+    public function beyond(int $partCount): ?array
+    {
+        \assert(\is_array($this->parts));
+        foreach ($this->parts as $index => $part) {
+            \assert(\is_array($part) && \is_int($part['number']));
+            if ($part['number'] > $partCount) {
+                return ['parts['.$index.'].number', \sprintf(self::BEYOND, $partCount)];
+            }
+        }
+
+        return null;
     }
 
     /**

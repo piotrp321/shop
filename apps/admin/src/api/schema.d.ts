@@ -4747,7 +4747,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The list of parts is missing or invalid (Polish `violations` at `parts`). */
+            /** @description The list of parts is missing or invalid, or a number is past the parts of the file (Polish `violations` at `parts`). */
             422: {
                 headers: {
                     [name: string]: unknown;

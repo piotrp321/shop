@@ -115,7 +115,7 @@ final class ImportsController
         $this->handle(new CreateImport($id, $request->type, Text::normalize($request->fileName), $request->size, $staffMember->id(), $staffMember->username(), $this->clientIp->address($httpRequest)));
 
         return new JsonResponse(
-            new CreateImportResponse(ImportResponse::of($this->job($id)), $this->partBytes, intdiv($request->size + $this->partBytes - 1, $this->partBytes)),
+            new CreateImportResponse(ImportResponse::of($this->job($id)), $this->partBytes, $this->partCount($request->size)),
             Response::HTTP_CREATED,
         );
     }
@@ -137,14 +137,17 @@ final class ImportsController
             new ProblemResponse(404, 'No such job, or one the staff member may not see (problem details).'),
             new ProblemResponse(409, 'The file of the job was sent already, or the job ended (problem details).'),
             new ProblemResponse(415, ProblemResponse::NOT_JSON),
-            new ProblemResponse(422, 'The list of parts is missing or invalid (Polish `violations` at `parts`).'),
+            new ProblemResponse(422, 'The list of parts is missing or invalid, or a number is past the parts of the file (Polish `violations` at `parts`).'),
             new ProblemResponse(503, ProblemResponse::ISSUER_UNAVAILABLE),
         ],
     )]
     #[IsGranted('ROLE_STAFF')]
     public function parts(string $id, #[RequiredKeysBody] ImportPartsRequest $request, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        $this->visible($id, $staffMember);
+        $beyond = $request->beyond($this->partCount($this->visible($id, $staffMember)->job->size));
+        if (null !== $beyond) {
+            throw self::unprocessable($request, $beyond[0], $beyond[1], null);
+        }
         $urls = $this->handle(new IssueImportPartUrls($id, $request->parts()));
         \assert(\is_array($urls));
 
@@ -388,6 +391,11 @@ final class ImportsController
         }
 
         return $details;
+    }
+
+    private function partCount(int $size): int
+    {
+        return intdiv($size + $this->partBytes - 1, $this->partBytes);
     }
 
     private function job(string $id): ImportJob
