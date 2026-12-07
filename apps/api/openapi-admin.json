@@ -7591,7 +7591,6 @@
                         "minItems": 1
                     },
                     "code": {
-                        "title": "The code as written, empty when absent; only after the body was validated.",
                         "description": "The code of the product, its key in the files of export and import: letters A-Z (small ones are turned into capitals), digits and the signs - _ . /, from 1 to 40 characters, the first one a letter or a digit. Absent or empty: the 32 hexadecimal digits of the id of the product in capitals. Unique among all the products (a taken one is a 409 product-code-taken); it never changes.",
                         "type": "string",
                         "example": "NAMIOT-HALNY",

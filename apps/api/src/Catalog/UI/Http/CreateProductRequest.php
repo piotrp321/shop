@@ -56,9 +56,8 @@ final readonly class CreateProductRequest
     ) {
     }
 
-    /**
-     * The code as written, empty when absent; only after the body was validated.
-     */
+    // The code as written, empty when absent; only after the body was validated. A comment, not a docblock: Nelmio
+    // would take a docblock of this accessor as the title of the property `code` in the OpenAPI document.
     public function code(): string
     {
         \assert(null === $this->code || \is_string($this->code));
