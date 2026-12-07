@@ -315,8 +315,8 @@ Reguły i decyzje: `docs/features/delivery/spec.md` (W8, W8a, P9, P18).
 - Metoda agregatu `restockReturn(StaffActor, quantities, ?note, now)`: tylko zamówienie `returned` bez wcześniejszego
   przyjęcia, inaczej `ReturnNotRestockable` (409, `TypedProblem` `return-not-restockable`, „Towar tego zamówienia nie
   czeka na przyjęcie na stan.”). `quantities` to liczba sztuk do sprzedaży dla wariantów zamówienia: każdy wariant
-  najwyżej raz, liczba całkowita od 0 do ilości z linii; wariant pominięty to 0; wariant spoza zamówienia, powtórzony
-  albo liczba poza zakresem: `InvalidOrderInput` (422, „Podaj liczbę sztuk od 0 do ilości z zamówienia.” albo „Ten
+  najwyżej raz, liczba całkowita od 0 do zwróconej ilości linii; wariant pominięty to 0; wariant spoza zamówienia,
+  powtórzony albo liczba poza zakresem: `InvalidOrderInput` (422, „Podaj liczbę sztuk od 0 do zwróconej ilości.” albo „Ten
   wariant nie należy do zamówienia.”). Same zera są dozwolone: przyjęcie zapisuje, że nic nie nadaje się do sprzedaży,
   i zamyka proces. Notatka opcjonalna (`StaffNote`).
 - Skutek: `ReturnRestock {restockedAt, staff, note, quantities}` w zamówieniu (liczba przyjętych sztuk każdej linii,
