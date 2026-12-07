@@ -343,6 +343,58 @@ export type BillingDetailsInput = {
 
 export type OrderViolation = NonNullable<components["schemas"]["Problem"]["violations"]>[number];
 
+/** The remembered billing details of the signed-in customer, as the API gives them. */
+export type BillingDetails = components["schemas"]["BillingDetailsResponse"];
+
+/** For the browser: the remembered billing details from the store's `/api/account/billing-details`; `not_found` is none. Never rejects. */
+export const loadBillingDetails = () => callAccount<BillingDetails>("/api/account/billing-details");
+
+/** How a save of the billing details ended; `detail` and `violations` are the Polish texts of the API. */
+export type SaveBillingDetailsResult =
+  | { status: "ok"; data: BillingDetails }
+  | { status: "invalid"; detail?: string; violations: OrderViolation[] }
+  | { status: "unauthorized" | "failed" };
+
+/** For the browser: saves the billing details through the store's `/api/account/billing-details`. Never rejects. */
+export async function saveBillingDetails(input: BillingDetailsInput): Promise<SaveBillingDetailsResult> {
+  try {
+    const response = await fetch("/api/account/billing-details", {
+      method: "PUT",
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    const body = (await response.json().catch(() => null)) as { detail?: unknown; violations?: unknown } | null;
+    switch (response.status) {
+      case 200:
+        return body === null ? { status: "failed" } : { status: "ok", data: body as BillingDetails };
+      case 401:
+        return { status: "unauthorized" };
+      case 422:
+        return {
+          status: "invalid",
+          detail: typeof body?.detail === "string" ? body.detail : undefined,
+          violations: Array.isArray(body?.violations) ? (body.violations as OrderViolation[]) : [],
+        };
+      default:
+        return { status: "failed" };
+    }
+  } catch {
+    return { status: "failed" };
+  }
+}
+
+/** For the browser: forgets the billing details through the store's `/api/account/billing-details`. Never rejects. */
+export async function removeBillingDetails(): Promise<{ status: "ok" | "unauthorized" | "failed" }> {
+  try {
+    const response = await fetch("/api/account/billing-details", { method: "DELETE", credentials: "same-origin", cache: "no-store" });
+    return { status: response.status === 204 ? "ok" : response.status === 401 ? "unauthorized" : "failed" };
+  } catch {
+    return { status: "failed" };
+  }
+}
+
 /**
  * How a call to the store's `/api/checkout` ended. `detail` and `violations` are the Polish texts of the API. The cause
  * of a conflict is told by the `type` of the problem (`reason`), never by its text.

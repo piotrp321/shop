@@ -73,7 +73,7 @@ Klienta API generuje `make api-client` z katalogu głównego.
 - Trasy są w `app/`, a komponenty, BFF i ładowanie danych obszaru w `src/<obszar>/` (`account`, `auth`, `cart`,
   `catalog`, `checkout`, `home`, `observability`, `seo`).
 - `src/api/` – `client.ts` (jedyne miejsce rozmowy z API i jedyne miejsce wywołań `/auth/session`, `/api/cart/*`,
-  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/orders/*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
+  `/api/checkout`, `/api/checkout/payment`, `/api/account/orders*`, `/api/account/billing-details`, `/api/orders/*`, `/api/site` i `/api/menu` z przeglądarki) i wygenerowany
   `schema.d.ts` (nie edytuj ręcznie).
 - `src/home/` – strona główna w stanie domyślnym listingu (patrz „Strona główna `/`”): `HomeIntro` (`Hero`
   i `DepartmentTiles`), `home-content.ts` (tekst hero i przypisanie zdjęć do działów po slugu kategorii głównej),

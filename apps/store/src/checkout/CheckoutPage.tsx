@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type FormEvent, type KeyboardEvent, type MouseEvent, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type FormEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   type AccountSession,
   type BillingDetailsInput,
   type CartView,
   loadAccountSession,
+  loadBillingDetails,
   loadCart,
   type PlaceOrderInput,
   type PlaceOrderResult,
@@ -23,10 +24,12 @@ import { useSiteSwitches } from "@/components/SiteSwitches";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { BLOCKED_BUTTON, BLOCKED_CHOICE, BLOCKED_FIELD, blockedRadio, TextField } from "@/components/LockableFields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
+import { BillingFields, type BillingField, billingFieldId, billingFocusOrder, type BillingForm, billingFormOf, billingInputOf, emptyBillingForm } from "./BillingFields";
 import { GUEST_BUYER } from "./buyer";
 import { cartChanges } from "./cart-changes";
 import { navigateTo } from "./navigate";
@@ -46,9 +49,7 @@ type FieldName = keyof Form;
  * Other details for the invoice than the contact and the address (docs/features/invoicing/spec.md, D2): sent only when
  * `wanted`; a person has no NIP field.
  */
-type Billing = { wanted: boolean; type: BillingDetailsInput["type"]; name: string; nip: string; street: string; postalCode: string; city: string };
-type BillingField = "type" | "name" | "nip" | "street" | "postalCode" | "city";
-type BillingText = Exclude<BillingField, "type">;
+type Billing = BillingForm & { wanted: boolean };
 
 /** The refusals after which the checkout reads the cart and tells what changed (#852). */
 type ChangeReason = "cart_changed" | "total_changed";
@@ -72,25 +73,8 @@ const FIELDS: { name: FieldName; label: string; type: string; autoComplete: stri
   { name: "city", label: "Miejscowość", type: "text", autoComplete: "address-level2" },
 ];
 
-/** The fields of the other details for the invoice, in the order of the page; the NIP only for a company. */
-const BILLING_FIELDS: { name: BillingText; label: (type: Billing["type"]) => string; autoComplete: (type: Billing["type"]) => string }[] = [
-  {
-    name: "name",
-    label: (type) => (type === "company" ? "Nazwa firmy" : "Imię i nazwisko"),
-    autoComplete: (type) => (type === "company" ? "billing organization" : "billing name"),
-  },
-  { name: "nip", label: () => "NIP", autoComplete: () => "off" },
-  { name: "street", label: () => "Ulica i numer", autoComplete: () => "billing street-address" },
-  { name: "postalCode", label: () => "Kod pocztowy", autoComplete: () => "billing postal-code" },
-  { name: "city", label: () => "Miejscowość", autoComplete: () => "billing address-level2" },
-];
-const BILLING_TYPES: { type: Billing["type"]; label: string }[] = [
-  { type: "company", label: "Firma" },
-  { type: "person", label: "Osoba prywatna" },
-];
 const BILLING_ID_PREFIX = "checkout-billing-";
 const BILLING_WANTED_ID = "checkout-billing-wanted";
-const BILLING_TYPE_ERROR_ID = "checkout-billing-type-error";
 /** The prefix of the violations of the other details for the invoice: `billingDetails.<field>`. */
 const BILLING_PATH = "billingDetails.";
 
@@ -131,8 +115,6 @@ const LOAD_FAILED = "Nie udało się wczytać kasy";
 const LOADING = "Wczytywanie…";
 /** What the status region says from the order being sent to its refusal, or to leaving the page after a success. */
 const PLACING = "Składamy zamówienie…";
-/** The keys that change the choice of a radio of a group: the arrows move it, Space chooses the focused one. */
-const CHOICE_KEYS = new Set(["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
 const LOGIN_HREF = `/auth/login?returnTo=${encodeURIComponent("/checkout")}`;
 
 const CODE_INPUT_ID = "checkout-discount-code";
@@ -157,7 +139,7 @@ type PreviewRead = Extract<Preview, { status: "ok" }>;
 type CheckoutRead = { status: "ok"; preview: PreviewRead; session: AccountSession } | { status: "unauthorized" } | { status: "failed" };
 
 const emptyForm: Form = { email: "", fullName: "", phone: "", street: "", postalCode: "", city: "" };
-const emptyBilling: Billing = { wanted: false, type: "company", name: "", nip: "", street: "", postalCode: "", city: "" };
+const emptyBilling: Billing = { wanted: false, ...emptyBillingForm };
 
 /** The key of one order attempt; sent again on a retry, so that a repeated request never places a second order. */
 const newIdempotencyKey = () => crypto.randomUUID();
@@ -235,6 +217,14 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
   // The first read, an effect event so that it shows the read as `retry` does.
   const showFirstRead = useEffectEvent(showPageRead);
 
+  // The remembered billing details fill the other details for the invoice, checked, only while the customer has not
+  // touched them and nothing of the form is locked: a new attempt, with a new key.
+  const offerBilling = useEffectEvent((remembered: BillingForm) => {
+    if (formLocked() || billing !== emptyBilling) return;
+    setBilling({ wanted: true, ...remembered });
+    renewKey();
+  });
+
   useEffect(() => {
     let active = true;
     // Read here, not in the first render: the server renders no storage.
@@ -250,6 +240,12 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
           setPending(saved);
           setIdempotencyKey(saved.key);
           moveFocusTo(FAILURE_ID);
+        } else if (read.status === "ok" && read.session !== null) {
+          // The remembered billing details of the account (docs/features/invoicing/spec.md, F3); without them, or when
+          // they cannot be read, the checkout stays as it is.
+          void loadBillingDetails().then((result) => {
+            if (active && result.status === "ok") offerBilling(billingFormOf(result.data));
+          });
         }
       });
     return () => {
@@ -622,7 +618,7 @@ export function CheckoutPage({ providers, pendingOrderNumber }: { providers: Pay
         const first = FIELDS.find((candidate) => errors[candidate.name]);
         if (first) return `${FIELD_ID_PREFIX}${first.name}`;
         const firstBilling = billingFocusOrder(billing).find((field) => billingFieldErrors[field]);
-        if (firstBilling) return billingFieldId(firstBilling, billing.type);
+        if (firstBilling) return billingFieldId(BILLING_ID_PREFIX, firstBilling, billing.type);
         return providerMessage !== null && providers?.length ? `${PROVIDER_ID_PREFIX}${providers[0].code}` : FAILURE_ID;
       }
       case "conflict": {
@@ -811,27 +807,6 @@ async function loadPreview(code: string | null): Promise<Preview> {
 function focusInCode(): boolean {
   const focused = document.activeElement;
   return focused === null || focused === document.body || document.getElementById(CODE_SECTION_ID)?.contains(focused) === true;
-}
-
-/** The look of a field or a button blocked with `aria-disabled`: `disabled` would drop the keyboard focus. */
-const BLOCKED_FIELD = "aria-disabled:cursor-not-allowed aria-disabled:border-border aria-disabled:bg-muted aria-disabled:text-muted-foreground";
-const BLOCKED_BUTTON = "aria-disabled:cursor-not-allowed aria-disabled:opacity-50";
-const BLOCKED_CHOICE = "cursor-not-allowed text-muted-foreground";
-
-/**
- * What a radio of a choice gets while the form is locked: `aria-disabled`, not `disabled` (which drops the focus), and
- * no change of the choice by a click, a tap, the arrows or Space. A cancelled click leaves the browser's choice as it
- * was; the handler of the change ignores it too.
- */
-function blockedRadio(locked: boolean) {
-  if (!locked) return {};
-  return {
-    "aria-disabled": true,
-    onClick: (event: MouseEvent<HTMLInputElement>) => event.preventDefault(),
-    onKeyDown: (event: KeyboardEvent<HTMLInputElement>) => {
-      if (CHOICE_KEYS.has(event.key)) event.preventDefault();
-    },
-  } as const;
 }
 
 type DeliveryOption = NonNullable<CartView["delivery"]>["options"][number];
@@ -1307,63 +1282,9 @@ function BillingDetails({
         />
         Inne dane do faktury
       </Label>
-      {billing.wanted ? (
-        <fieldset
-          aria-invalid={errors.type ? true : undefined}
-          aria-describedby={errors.type ? BILLING_TYPE_ERROR_ID : undefined}
-          className="flex min-w-0 flex-col gap-4"
-        >
-          <legend className="mb-1 text-ui font-semibold">Dane do faktury</legend>
-          <div role="radiogroup" aria-label="Faktura na" className="flex flex-wrap gap-x-6 gap-y-1">
-            {BILLING_TYPES.map(({ type, label }) => (
-              <Label key={type} htmlFor={`${BILLING_ID_PREFIX}type-${type}`} className={cn("min-h-11 gap-3 text-ui font-normal", locked && BLOCKED_CHOICE)}>
-                <input
-                  id={`${BILLING_ID_PREFIX}type-${type}`}
-                  type="radio"
-                  name="billingType"
-                  value={type}
-                  checked={billing.type === type}
-                  onChange={() => onChange({ type })}
-                  {...blockedRadio(locked)}
-                  className="size-5 accent-foreground"
-                />
-                {label}
-              </Label>
-            ))}
-          </div>
-          {errors.type ? (
-            <p id={BILLING_TYPE_ERROR_ID} className="text-sm text-destructive">
-              {errors.type}
-            </p>
-          ) : null}
-          {BILLING_FIELDS.filter((field) => field.name !== "nip" || billing.type === "company").map((field) => (
-            <TextField
-              key={field.name}
-              id={billingFieldId(field.name, billing.type)}
-              name={`billing-${field.name}`}
-              label={field.label(billing.type)}
-              type="text"
-              autoComplete={field.autoComplete(billing.type)}
-              value={billing[field.name]}
-              error={errors[field.name]}
-              locked={locked}
-              onChange={(value) => onChange({ [field.name]: value })}
-            />
-          ))}
-        </fieldset>
-      ) : null}
+      {billing.wanted ? <BillingFields idPrefix={BILLING_ID_PREFIX} billing={billing} errors={errors} locked={locked} onChange={onChange} /> : null}
     </div>
   );
-}
-
-/** The id of a field of the other details for the invoice, or of the first radio of the type. */
-function billingFieldId(field: BillingField, type: Billing["type"]): string {
-  return field === "type" ? `${BILLING_ID_PREFIX}type-${type}` : `${BILLING_ID_PREFIX}${field}`;
-}
-
-/** The fields of the other details for the invoice in the order of the page, as shown for the type. */
-function billingFocusOrder(billing: Billing): BillingField[] {
-  return ["type", ...BILLING_FIELDS.map((field) => field.name).filter((name) => name !== "nip" || billing.type === "company")];
 }
 
 /** The field of the page a violation of the API belongs to, when it is one of the details for the invoice shown. */
@@ -1375,9 +1296,7 @@ function billingFieldOf(path: string, billing: Billing): BillingField | null {
 
 /** What the order sends: nothing when other details are not wanted; a person sends no NIP. Texts as typed. */
 function billingInput(billing: Billing): BillingDetailsInput | null {
-  if (!billing.wanted) return null;
-  const { type, name, nip, street, postalCode, city } = billing;
-  return { type, name, ...(type === "company" ? { nip } : {}), street, postalCode, city };
+  return billing.wanted ? billingInputOf(billing) : null;
 }
 
 /** The form of the details an attempt sent: unchecked without them. */
@@ -1421,53 +1340,6 @@ function FormField({
   );
 }
 
-/** A labelled text field with its error, read-only with `aria-disabled` while the form is locked. */
-function TextField({
-  id,
-  name,
-  label,
-  type,
-  autoComplete,
-  value,
-  error,
-  locked,
-  onChange,
-}: {
-  id: string;
-  name: string;
-  label: string;
-  type: string;
-  autoComplete: string;
-  value: string;
-  error?: string;
-  locked: boolean;
-  onChange: (value: string) => void;
-}) {
-  const errorId = `${id}-error`;
-  return (
-    <div className="flex flex-col gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        name={name}
-        type={type}
-        autoComplete={autoComplete}
-        value={value}
-        readOnly={locked}
-        aria-disabled={locked ? true : undefined}
-        aria-invalid={error ? true : undefined}
-        aria-describedby={error ? errorId : undefined}
-        className={BLOCKED_FIELD}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {error ? (
-        <p id={errorId} className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : null}
-    </div>
-  );
-}
 
 type CodeState = { input: string; applied: boolean; error: string | null; status: string; busy: boolean };
 

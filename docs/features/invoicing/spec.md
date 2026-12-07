@@ -110,8 +110,9 @@ W kasie można zaznaczyć „Inne dane do faktury” i podać:
 
 Klient z kontem ma jeden zapamiętany zestaw danych do faktury:
 - zapisuje się sam, gdy klient poda inne dane w kasie;
-- klient edytuje go i usuwa w koncie;
-- przy kolejnych zakupach kasa wypełnia nim pola „Inne dane do faktury”.
+- klient edytuje go i usuwa w koncie (`/konto/dane-do-faktury`, link na stronie zamówień);
+- przy kolejnych zakupach kasa zaznacza „Inne dane do faktury” i wypełnia nim pola, jeśli klient ich jeszcze nie
+  ruszył; brak danych albo błąd odczytu zostawia kasę bez zmian.
 
 Gość podaje dane przy każdym zamówieniu.
 
@@ -471,7 +472,7 @@ to około 55 GB. Wartości mierzy PR generatora (W4) i wpisuje do `profiles.yaml
 | F1 | Złożenie zamówienia (gość i klient) przyjmuje opcjonalne `billingDetails` z polami `type`, `name`, `nip`, `street`, `postalCode`, `city`. NIP jest normalizowany do 10 cyfr. 422 z polem i polskim komunikatem dają: zła długość NIP, zła suma kontrolna, NIP przy `person`, brak NIP przy `company` i każde pole złe według reguł adresu dostawy. | testy `BillingDetails` i `Nip`, `GuestOrderEndpointTest`, `CustomerOrderEndpointTest` |
 | F2 | `billingDetails` wchodzi do odcisku żądania tylko wtedy, gdy jest podane; zamówienia bez niego mają ten sam odcisk co przed zmianą. | `RequestFingerprintTest` |
 | F3 | Kasa: pole „Inne dane do faktury”, przełącznik „Firma / Osoba prywatna” i pola zależne od typu. Klient z kontem ma pola wypełnione zapamiętanymi danymi. Błędy z API są przy polach, a fokus trafia na pierwsze błędne pole. Działa z klawiatury i na 375 px. BFF przekazuje pole (`GUEST_ORDER_FIELDS`, `CUSTOMER_ORDER_FIELDS`). | `CheckoutPage.test.tsx`, testy BFF, E2E kasy |
-| F4 | Zapamiętane dane do faktury: zamówienie klienta z `billingDetails` zapisuje je na koncie. `GET`, `PUT` i `DELETE /api/v1/me/billing-details` pozwalają je czytać, zmieniać i usuwać, z tą samą walidacją co F1 (`PUT` zwraca zapisane dane, `DELETE` jest idempotentne, `GET` bez danych to 404). Strona konta ma formularz. Cudze dane są niedostępne, bo klucz to `sub` tokenu. | `RememberBillingDetailsTest`, `BillingDetailsEndpointTest`, testy sklepu |
+| F4 | Zapamiętane dane do faktury: zamówienie klienta z `billingDetails` zapisuje je na koncie. `GET`, `PUT` i `DELETE /api/v1/me/billing-details` pozwalają je czytać, zmieniać i usuwać, z tą samą walidacją co F1 (`PUT` zwraca zapisane dane, `DELETE` jest idempotentne, `GET` bez danych to 404). Strona konta ma formularz. Cudze dane są niedostępne, bo klucz to `sub` tokenu. | `RememberBillingDetailsTest`, `BillingDetailsEndpointTest`, `BillingDetailsPage.test.tsx`, `billing-details/route.test.ts` |
 | F5 | Przejście w `shipped` wystawia jedną fakturę `VAT` o numerze `FV/RRRR/MM/NNNNNN`, z kopią sprzedawcy z ustawień, nabywcy (D2), pozycji, dostawy i podsumowania (D6). Powtórzona wiadomość nie daje drugiej faktury. Zamówienie z usuniętymi danymi dostaje fakturę z „Dane usunięte” i bez e-maila. | `InvoiceTest`, `IssueInvoiceForOrderTest`, test na kernelu `test_messaging` |
 | F6 | Suma brutto faktury równa się sumie brutto zamówienia dla każdej kombinacji stawek, rabatów, promocji i dostawy. Netto i VAT per stawka są liczone funkcją Pricing. Przypadki graniczne: 1 gr, pozycja z rabatem do 0, dwie stawki z dostawą dzieloną, reszta groszowa. | `InvoiceAmountsTest` (testy tablicowe) |
 | F7 | N równoległych wystawień w jednej serii daje numery 1..N bez luk i duplikatów. Wycofana transakcja nie zużywa numeru. Seria zaczyna się od 1 w każdym miesiącu i typie. | `InvoiceNumberingConcurrencyTest` (PostgreSQL, ≥ 20 procesów) |

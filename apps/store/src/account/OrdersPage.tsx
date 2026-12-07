@@ -6,6 +6,7 @@ import { type AccountResult, type CustomerOrderList, type CustomerOrderListItem,
 import { formatPrice } from "@/catalog/format-price";
 import { ScreenMain } from "@/components/ScreenLayout";
 import { AccountTitle, LoadFailedAlert } from "./AccountScreen";
+import { BILLING_DETAILS_PATH } from "./BillingDetailsPage";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -121,6 +122,11 @@ export function OrdersPage() {
           Pokaż więcej
         </Button>
       ) : null}
+      {state.signedOut ? null : (
+        <Link href={BILLING_DETAILS_PATH} className="self-start text-link underline underline-offset-4">
+          Dane do faktury
+        </Link>
+      )}
       {state.signedOut ? null : (
         // A full load: /auth/account sends the browser on to the account console of Keycloak.
         <Button asChild variant="link" className="self-start px-0 underline">
