@@ -332,6 +332,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Remembered billing details of the customer
+         * @description The one set of billing details the account keeps: written by the last order of the customer with other billing details and by the account.
+         */
+        get: operations["getBillingDetails"];
+        /**
+         * Set the remembered billing details of the customer
+         * @description Replaces the details by the rules of `billingDetails` of an order; an order placed before the change and processed after it does not undo it.
+         */
+        put: operations["changeBillingDetails"];
+        post?: never;
+        /**
+         * Remove the remembered billing details of the customer
+         * @description Idempotent: a customer without details gets 204 too. Nothing personal is kept; an order placed before the removal and processed after it does not bring the details back.
+         */
+        delete: operations["removeBillingDetails"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/orders": {
         parameters: {
             query?: never;
@@ -1372,6 +1400,45 @@ export interface components {
             /** @default 24 */
             perPage: number;
         };
+        /** @description Billing details to remember: a company with a NIP or a person without one, in Poland. */
+        BillingDetailsRequest: {
+            /**
+             * @description A company (with a NIP) or a person (without one).
+             * @default null
+             * @enum {string|null}
+             */
+            type: "company" | "person" | null;
+            /**
+             * @description The name of the company or the full name of the person, 1 to 200 characters once trimmed by the rule of texts.
+             * @default null
+             * @example Firma Żółw sp. z o.o.
+             */
+            name: string | null;
+            /**
+             * @description The NIP of a company: 10 digits with a valid checksum, spaces and hyphens allowed and dropped; required for a company, none (`null`, empty or no key) for a person.
+             * @default null
+             * @example 526-025-02-74
+             */
+            nip: string | null;
+            /**
+             * @description Street and number, 1 to 100 characters once trimmed by the rule of texts.
+             * @default null
+             * @example ul. Długa 5/3
+             */
+            street: string | null;
+            /**
+             * @description Polish postal code NN-NNN.
+             * @default null
+             * @example 00-950
+             */
+            postalCode: string | null;
+            /**
+             * @description City in Poland, 1 to 60 characters once trimmed by the rule of texts.
+             * @default null
+             * @example Warszawa
+             */
+            city: string | null;
+        };
         /** @description The contact and the address of an order of the cart of the customer, the total and the lines the customer saw, the delivery method chosen and the discount code applied. */
         PlaceCustomerOrderRequest: {
             /**
@@ -1704,6 +1771,32 @@ export interface components {
              * @example Jan Kowalski
              */
             name: string;
+        };
+        /** @description The remembered billing details of the customer, which the checkout fills its other billing details with. */
+        BillingDetailsResponse: {
+            /**
+             * @example company
+             * @enum {string}
+             */
+            type: "company" | "person";
+            /** @example Firma Żółw sp. z o.o. */
+            name: string;
+            /**
+             * @description Ten digits for a company, null for a person.
+             * @example 5260250274
+             */
+            nip: string | null;
+            /** @example ul. Długa 5/3 */
+            street: string;
+            /** @example 00-950 */
+            postalCode: string;
+            /** @example Warszawa */
+            city: string;
+            /**
+             * @description Always PL.
+             * @example PL
+             */
+            country: string;
         };
     };
     responses: never;
@@ -2843,6 +2936,158 @@ export interface operations {
                 };
             };
             /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The details. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponse"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The customer has no remembered billing details (problem details with a Polish `detail`). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillingDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description The details as remembered. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponse"];
+                };
+            };
+            /** @description The body is not valid JSON (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field breaks its rule (problem details with `violations` at the keys). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    removeBillingDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid access token, also one of the `backoffice` realm (problem details, `WWW-Authenticate: Bearer`). */
             401: {
                 headers: {
                     [name: string]: unknown;

@@ -558,6 +558,9 @@ deptrac:
       - Native
       - Invoicing_Application
       - Invoicing_Domain
+      # The remembered billing details of the account take the owner from AuthenticatedCustomer (the `sub` of the
+      # token), the security contract of Customer.
+      - Customer_Application
       - Shared_Domain
       - Shared_Infrastructure
       - Shared_UI
