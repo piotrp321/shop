@@ -1,0 +1,7 @@
+
+shaker-lunvar-rafa-500-214866 1499->1498 store:3000 1.7s  store-2:3000 1.7s  varnish 1.8s
+bielizna-termoaktywna-kallaten-wydma-250-7219758 9998->9997 store:3000 1.4s  store-2:3000 1.5s  varnish 1.5s
+koszulka-rowerowa-sorotar-turnia-800-plus-2505758 13998->13997 store:3000 1.7s  store-2:3000 1.7s  varnish 1.7s
+baton-proteinowy-emvek-kanion-100-pro-2699161 998->997 store:3000 1.7s  store-2:3000 1.7s  varnish 1.7s
+kaseta-rowerowa-arnanor-ostoja-500-6542671 11998->11997 store:3000 1.7s  store-2:3000 1.7s  varnish 1.7s
+wiazania-snowboardowe-dalkoren-finisz-450-9323282 42498->42497 store:3000 1.4s  store-2:3000 1.4s  varnish 1.4s

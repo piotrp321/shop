@@ -1,0 +1,81 @@
+busy 37.0 s of 90.3 s; % of busy
+ 51.9% incl  0.3% self  processTicksAndRejections | task_queues
+ 46.8% incl  1.4% self  runMicrotasks | 
+ 19.1% incl  0.1% self  processImmediate | timers
+ 12.9% incl  0.0% self  runInAsyncScope | node:async_hooks
+ 11.9% incl  0.0% self  runMicrotask | task_queues
+  8.5% incl  0.2% self  emit | node:events
+  8.4% incl  0.0% self  runNextTicks | task_queues
+  7.5% incl  0.1% self  Socket._writeGeneric | node:net
+  6.0% incl  0.1% self  Socket._write | node:net
+  5.9% incl  1.7% self  writeGeneric | stream_base_commons
+  5.0% incl  0.1% self  clearBuffer | writable
+  5.0% incl  0.0% self  doWrite | writable
+  4.9% incl  0.0% self  Writable.uncork | writable
+  4.6% incl  0.0% self  bounded | cache-handler.mjs
+  4.3% incl  0.1% self  Writable.write | writable
+  4.2% incl  0.0% self  _write | writable
+  4.2% incl  0.1% self  writeOrBuffer | writable
+  3.9% incl  0.1% self  trace | tracer.js
+  3.2% incl  0.0% self  emitReadable_ | readable
+  3.2% incl  0.0% self  #write | index.js
+  3.2% incl  0.0% self  write | socket.js
+  3.0% incl  0.0% self  readMore | undici
+  3.0% incl  0.0% self  onHttpSocketReadable | undici
+  2.9% incl  0.1% self  execute | undici
+  2.8% incl  0.0% self  js-to-wasm:iii:i | 00034eea
+  2.8% incl  2.8% self  writeUtf8String | 
+  2.7% incl  0.2% self  wasm-function[20] | 00034eea
+  2.7% incl  0.0% self  writableStreamDefaultControllerAdvanceQueueIfNeeded | writablestream
+  2.7% incl  0.7% self  _Request | undici
+  2.6% incl  0.1% self  wasm-to-js | 
+  2.6% incl  0.3% self  handleRequestImpl | base-server.js
+  2.3% incl  0.0% self  write | undici
+  2.2% incl  0.1% self  a.s.detail | src_cart_bff_ts_1c-dzf0yudli2._.js
+  2.2% incl  0.0% self  fetch | exposed-window-or-worker
+  2.2% incl  0.0% self  fetch | undici
+  2.1% incl  0.1% self  fetch2 | undici
+  2.1% incl  0.0% self  pipe | app-page-turbo.runtime.prod.js
+  2.0% incl  0.1% self  resume | undici
+  2.0% incl  0.0% self  onAllReady | app-page-turbo.runtime.prod.js
+  2.0% incl  0.0% self  Client.<computed> | undici
+  2.0% incl  0.0% self  forwardChunk | readablestream
+  2.0% incl  0.1% self  _resume | undici
+  1.9% incl  0.3% self  prepareImpl | app-route-turbo.runtime.prod.js
+  1.9% incl  0.1% self  trace | node_modules_next_dist_1ikxu-7vpkh_a._.js
+  1.9% incl  0.0% self  POST | src_api_client_ts_0rb5h-ctfge1e._.js
+  1.8% incl  1.8% self  write | 
+  1.8% incl  0.1% self  writableStreamDefaultControllerProcessWrite | writablestream
+  1.8% incl  0.1% self  readAllBytes | undici
+  1.8% incl  0.0% self  wasm-function[10] | 00034eea
+  1.8% incl  0.0% self  onHeadersComplete | undici
+  1.8% incl  0.0% self  with | node_modules_0nr1nt7b92-li._.js
+  1.8% incl  0.2% self  renderToResponseWithComponentsImpl | base-server.js
+  1.7% incl  0.0% self  runWithActiveSpan | node_modules_next_dist_1ikxu-7vpkh_a._.js
+  1.7% incl  0.5% self  decode | encoding
+  1.7% incl  0.0% self  startActiveSpan | node_modules_0nr1nt7b92-li._.js
+  1.6% incl  0.3% self  onHeaders | undici
+  1.6% incl  0.0% self  writableStreamDefaultWriterWriteWithRequest | writablestream
+  1.6% incl  0.0% self  writableStreamDefaultControllerWrite | writablestream
+  1.6% incl  0.0% self  ZlibBase._transform | node:zlib
+  1.6% incl  0.0% self  processChunk | node:zlib
+  1.6% incl  0.0% self  Socket._writev | node:net
+  1.6% incl  0.0% self  flushHeaders | node:_http_outgoing
+  1.5% incl  0.0% self  write | [root-of-the-server]__1cftuj8xtta7t._.js
+  1.5% incl  0.0% self  Readable.push | readable
+  1.5% incl  0.1% self  renderPageComponent | base-server.js
+  1.5% incl  0.1% self  writevGeneric | stream_base_commons
+  1.5% incl  0.1% self  parserOnHeadersComplete | node:_http_common
+  1.5% incl  0.0% self  _send | node:_http_outgoing
+  1.5% incl  0.0% self  Transform._write | transform
+  1.5% incl  0.0% self  _writeRaw | node:_http_outgoing
+  1.4% incl  0.2% self  httpNetworkFetch | undici
+  1.4% incl  0.0% self  writeH1 | undici
+  1.4% incl  0.1% self  readableAddChunkPushByteMode | readable
+  1.4% incl  0.1% self  mainFetch | undici
+  1.4% incl  0.0% self  addChunk | readable
+  1.4% incl  0.1% self  getIncrementalCache | next-server.js
+  1.4% incl  1.4% self  writev | 
+  1.4% incl  0.2% self  Readable.read | readable
+  1.3% incl  1.3% self  writeLatin1String | 
+store cgroup CPU during the profile: 683 ms per s
