@@ -238,7 +238,7 @@ Wszystko **użytkownik**.
    ```
 
    Wypisuje, co zrobi, i działa dopiero po słowie `tak`. Zakłada użytkownika z rolą `admin` bez hasła i wysyła mu e-mail
-   (Brevo) z akcjami „ustaw hasło” i „skonfiguruj TOTP” (link ważny 12 h). Hasło i TOTP ustawia **użytkownik** w
+   (Brevo) z akcją „ustaw hasło” (link ważny 12 h). Hasło ustawia **użytkownik** w
    przeglądarce.
 4. **użytkownik** – włącza automatyczny backup VPS-a w panelu OVH. To dodatkowa kopia całego serwera; klaster sam
    kopii nie robi (dane demo odtwarza `generate`), a repo nie zna stanu backupu OVH.

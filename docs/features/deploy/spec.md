@@ -329,7 +329,7 @@ w chartcie w tym samym PR.
 - Realmy bez użytkowników demo, aktualizowane addytywnie (D9).
 - Pierwszy administrator: `make -C infra/k8s create-admin LOGIN=… EMAIL=…` (po zgodzie użytkownika; może go uruchomić
   agent). Zakłada użytkownika w realmie `backoffice` z rolą `admin` bez hasła i wysyła mu przez SMTP Brevo e-mail
-  z akcjami „ustaw hasło” i „skonfiguruj TOTP” (`execute-actions-email`, link ważny 12 h). Hasło i TOTP ustawia
+  z akcją „ustaw hasło” (`execute-actions-email`, link ważny 12 h); TOTP konfiguruje przepływ logowania. Hasło ustawia
   administrator w przeglądarce, więc nie trafiają do repo, skryptów, logów ani kontekstu agenta. Istniejący login albo
   e-mail: błąd (kod 3) bez zmian; błąd po założeniu użytkownika usuwa go, więc polecenie można powtórzyć.
 - Konta klientów: `customerAccounts: true` w `prod` włącza rejestrację w realmie `shop` i link „Zaloguj się” w sklepie
