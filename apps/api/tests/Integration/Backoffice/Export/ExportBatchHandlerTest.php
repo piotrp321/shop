@@ -117,6 +117,28 @@ final class ExportBatchHandlerTest extends KernelTestCase
         self::assertSame([], $this->jobsTransport()->getSent(), 'The chain ends.');
     }
 
+    public function testACancellationBetweenThePagesOfABatchStopsItBeforeTheNextPageAndThePart(): void
+    {
+        // The first batch is one page (the header and 2 rows fill a part); the second would read 2 pages.
+        $id = $this->create(['count' => '9']);
+        $this->handleNext();
+        NumbersExportSource::$afterPage = function (int $first) use ($id): void {
+            if (3 === $first) {
+                $this->commandBus()->dispatch(new CancelExport($id));
+            }
+        };
+
+        $this->handleNext();
+
+        self::assertSame([1, 3], NumbersExportSource::$pages, 'The renewal after the page sees the cancellation: no next page.');
+        $job = $this->row($id);
+        self::assertSame(ExportStatus::Cancelled->value, $job['status']);
+        self::assertNull($job['upload_id']);
+        self::assertSame([], $this->uploadsOf($id), 'The upload is aborted.');
+        self::assertCount(1, NumbersExportSource::$closed);
+        self::assertSame([], $this->jobsTransport()->getSent(), 'The chain ends.');
+    }
+
     public function testASecondCopyOfABatchUnderALiveLeaseDoesNothing(): void
     {
         $id = $this->create(['count' => '9']);

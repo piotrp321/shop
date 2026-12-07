@@ -239,6 +239,74 @@ describe("ExportsView", () => {
       expect(followed).toEqual(["https://files.example/e-1.csv?sig=x"]);
     });
 
+    describe("history of the downloads (S5)", () => {
+      const DETAILS = "/api/v1/admin/exports/{id}";
+      function serveDetails(answer: { downloads: components["schemas"]["TransferDownloadResponse"][] } | number) {
+        const list = mocks.get.getMockImplementation()!;
+        mocks.get.mockImplementation(async (path: string, options: unknown) => {
+          if (path !== DETAILS) {
+            return list(path, options);
+          }
+          if (typeof answer === "number") {
+            return { data: undefined, error: {}, response: { status: answer } };
+          }
+          return { data: { export: job("e-1"), downloads: answer.downloads }, response: { status: 200 } };
+        });
+      }
+
+      it("shows the administrator who downloaded the file and when", async () => {
+        serve([job("e-1"), job("e-2", { status: "running" })]);
+        serveDetails({ downloads: [{ staffName: "Ewa Kowalska", at: "2026-12-07T14:40:00+00:00", clientIp: "203.0.113.7" }, { staffName: "Jan Nowak", at: "2026-12-07T15:00:00+00:00", clientIp: null }] });
+        wrapper = await mountView(["admin"]);
+
+        const actions = (row: number) => wrapper!.findAll("[data-testid=export-row]")[row]!.findAll("button").map((button) => button.attributes("data-testid"));
+        expect(actions(0)).toEqual(["export-download", "export-audit", "export-repeat", "export-delete"]);
+        expect(actions(1)).toEqual(["export-cancel"]);
+        await wrapper.get("[data-testid=export-audit]").trigger("click");
+        await flushPromises();
+
+        expect(mocks.get).toHaveBeenCalledWith(DETAILS, { params: { path: { id: "e-1" } } });
+        const entries = page().findAll("[data-testid=export-audit-entry]").map((entry) => entry.findAll("span").map((part) => flat(part.text())));
+        expect(entries).toEqual([
+          ["Ewa Kowalska", `${formatDateTime("2026-12-07T14:40:00+00:00")}, 203.0.113.7`],
+          ["Jan Nowak", formatDateTime("2026-12-07T15:00:00+00:00")],
+        ]);
+        expect(page().get("[data-testid=export-audit-dialog]").text()).toContain("produkty-2026-12-07-1530.csv");
+      });
+
+      it("says when nobody downloaded the file yet", async () => {
+        serve([job("e-1")]);
+        serveDetails({ downloads: [] });
+        wrapper = await mountView(["admin"]);
+
+        await wrapper.get("[data-testid=export-audit]").trigger("click");
+        await flushPromises();
+
+        expect(page().get("[data-testid=export-audit-empty]").text()).toBe("Nikt jeszcze nie pobrał tego pliku.");
+      });
+
+      it("reads the list again when the job is gone, with the focus on the notice", async () => {
+        serve([job("e-1")], []);
+        serveDetails(404);
+        wrapper = await mountView(["admin"]);
+
+        await wrapper.get("[data-testid=export-audit]").trigger("click");
+        await flushPromises();
+
+        const notice = wrapper.get("[data-testid=exports-notice]");
+        expect(notice.text()).toBe("Tego eksportu już nie ma – lista została odświeżona.");
+        expect(document.activeElement).toBe(notice.element);
+        expect(page().find("[data-testid=export-audit-dialog]").exists()).toBe(false);
+      });
+
+      it.each([["marketing"], ["support"], ["warehouse"]] as const)("is not offered to %s", async (role) => {
+        serve([job("e-1")]);
+        wrapper = await mountView([role]);
+
+        expect(wrapper.find("[data-testid=export-audit]").exists()).toBe(false);
+      });
+    });
+
     it("reads the list again and says so when the file is not ready (409)", async () => {
       serve([job("e-1")], [job("e-1", { status: "failed" })]);
       mocks.post.mockResolvedValue({ data: undefined, error: {}, response: { status: 409 } });

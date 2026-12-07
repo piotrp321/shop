@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Ban, Download, RotateCw, Trash2 } from "lucide-vue-next";
+import { Ban, Download, History, RotateCw, Trash2 } from "lucide-vue-next";
 import { computed, nextTick, ref, useId } from "vue";
 import { toast } from "vue-sonner";
 import { canViewAllExports } from "@/auth/permissions";
@@ -13,10 +13,11 @@ import PageHeader from "@/components/PageHeader.vue";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { type ExportJob, exportTypeLabel } from "@/csv/csvExport";
-import { type ExportActionResult, type ExportAuthor, isActive, useExportList } from "@/csv/useExportList";
+import { type ExportActionResult, type ExportAuthor, type ExportDownload, isActive, useExportList } from "@/csv/useExportList";
 import { focusAfterAction } from "@/lib/focus";
 import { formatDateTime } from "@/prices/format";
 import { useAuthStore } from "@/stores/auth";
@@ -79,6 +80,9 @@ function actionsOf(job: ExportJob): RowAction[] {
   const actions: RowAction[] = [];
   if (job.status === "completed") {
     actions.push({ key: "download", label: "Pobierz", icon: Download, testid: "export-download" });
+    if (seesAll.value) {
+      actions.push({ key: "audit", label: "Historia pobrań", icon: History, testid: "export-audit" });
+    }
   }
   if (isActive(job)) {
     actions.push({ key: "cancel", label: "Anuluj", icon: Ban, testid: "export-cancel" });
@@ -178,12 +182,34 @@ async function confirm(): Promise<void> {
   dialogOpen.value = false;
 }
 
+// ---- The audit of the downloads (S5), the administrator's ---------------------------------------------------------
+
+const audit = ref<{ job: ExportJob; downloads: ExportDownload[] } | null>(null);
+const auditOpen = ref(false);
+
+async function showAudit(job: ExportJob): Promise<void> {
+  acting.value = true;
+  notice.value = null;
+  const result = await list.downloadsOf(job);
+  acting.value = false;
+  if (result.status !== "audit") {
+    await showNotice(result.message);
+    return;
+  }
+  audit.value = { job, downloads: result.downloads };
+  auditOpen.value = true;
+}
+
 async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Promise<void> {
   if (key === "cancel" || key === "delete") {
     openConfirmation(job, key);
     return;
   }
   if (acting.value) {
+    return;
+  }
+  if (key === "audit") {
+    await showAudit(job);
     return;
   }
   acting.value = true;
@@ -355,5 +381,41 @@ async function onAction(job: ExportJob, key: string, trigger: HTMLElement): Prom
       :fallback-focus="headingElement"
       @confirm="confirm"
     />
+
+    <Dialog v-model:open="auditOpen">
+      <DialogContent
+        data-testid="export-audit-dialog"
+        class="w-[min(32rem,calc(100vw-2rem))]"
+      >
+        <DialogHeader>
+          <DialogTitle>Historia pobrań</DialogTitle>
+          <DialogDescription>
+            {{ audit ? `Plik ${audit.job.fileName}` : "" }}
+          </DialogDescription>
+        </DialogHeader>
+        <p
+          v-if="audit && audit.downloads.length === 0"
+          data-testid="export-audit-empty"
+        >
+          Nikt jeszcze nie pobrał tego pliku.
+        </p>
+        <ul
+          v-else-if="audit"
+          class="flex max-h-80 flex-col gap-2 overflow-y-auto"
+        >
+          <li
+            v-for="(entry, index) in audit.downloads"
+            :key="index"
+            data-testid="export-audit-entry"
+            class="flex flex-wrap justify-between gap-x-4 border-b border-separator pb-2 last:border-b-0"
+          >
+            <span class="font-semibold">{{ entry.staffName }}</span>
+            <span class="text-sm text-muted-foreground">
+              {{ formatDateTime(entry.at) }}<template v-if="entry.clientIp">, {{ entry.clientIp }}</template>
+            </span>
+          </li>
+        </ul>
+      </DialogContent>
+    </Dialog>
   </div>
 </template>

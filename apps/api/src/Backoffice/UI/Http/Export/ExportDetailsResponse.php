@@ -13,21 +13,21 @@ use OpenApi\Attributes as OA;
 final readonly class ExportDetailsResponse
 {
     /**
-     * @param list<TransferDownloadResponse> $downloads
+     * @param list<TransferDownloadResponse>|null $downloads
      */
     public function __construct(
         #[OA\Property(ref: new Model(type: ExportResponse::class))]
         public ExportResponse $export,
-        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: TransferDownloadResponse::class)), description: 'Who downloaded the file and when, the oldest first.')]
-        public array $downloads,
+        #[OA\Property(type: 'array', items: new OA\Items(ref: new Model(type: TransferDownloadResponse::class)), nullable: true, description: 'Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else.')]
+        public ?array $downloads,
     ) {
     }
 
-    public static function of(ExportDetails $details): self
+    public static function of(ExportDetails $details, bool $withAudit): self
     {
         return new self(
             ExportResponse::of($details->job),
-            array_map(static fn (TransferAuditEntry $entry): TransferDownloadResponse => new TransferDownloadResponse($entry->staffName, $entry->at->format(\DATE_ATOM), $entry->clientIp), $details->audit),
+            !$withAudit ? null : array_map(static fn (TransferAuditEntry $entry): TransferDownloadResponse => new TransferDownloadResponse($entry->staffName, $entry->at->format(\DATE_ATOM), $entry->clientIp), $details->audit),
         );
     }
 }

@@ -159,7 +159,7 @@ final class ExportsController
     #[OA\Get(
         operationId: 'getExport',
         summary: 'A CSV export job',
-        description: 'The job with the downloads of its file. Its author or an administrator, with the export permission of its grid.',
+        description: 'The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.',
         tags: ['Transfers'],
         parameters: [new OA\Parameter(name: 'id', in: 'path', required: true, schema: new OA\Schema(type: 'string', format: 'uuid'))],
         responses: [
@@ -172,7 +172,8 @@ final class ExportsController
     #[IsGranted('ROLE_STAFF')]
     public function show(string $id, #[CurrentUser] AuthenticatedStaffMember $staffMember): JsonResponse
     {
-        return new JsonResponse(ExportDetailsResponse::of($this->visible($id, $staffMember)));
+        // The audit of the downloads is the administrator's (S5).
+        return new JsonResponse(ExportDetailsResponse::of($this->visible($id, $staffMember), $this->access->isAdmin($staffMember)));
     }
 
     #[Route('/api/v1/admin/exports/{id}/cancel', name: 'backoffice_cancel_export', requirements: ['id' => self::UUID], methods: ['POST'])]

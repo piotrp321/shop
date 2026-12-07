@@ -1,5 +1,6 @@
 import { computed, onUnmounted, watch } from "vue";
 import { getApiClient } from "@/api/client";
+import type { components } from "@/api/schema";
 import { OVERLOAD_MESSAGE } from "@/composables/listOverload";
 import { type PageRequest, type PageResult, useCursorPager } from "@/composables/useCursorPager";
 import { type ListParam, useListUrlState } from "@/composables/useListUrlState";
@@ -16,6 +17,11 @@ export const POLL_INTERVAL_MS = 3000;
 
 /** How an action on a job ended: `refreshed` when the list was read again because the job was not as shown. */
 export type ExportActionResult = { status: "done" } | { status: "download"; url: string } | { status: "refreshed"; message: string } | { status: "failed"; message: string };
+
+/** An action that did not happen: the list read again, or the reason. */
+type ExportActionMiss = Extract<ExportActionResult, { message: string }>;
+
+export type ExportDownload = components["schemas"]["TransferDownloadResponse"];
 
 const NOT_FOUND_MESSAGE = "Tego eksportu już nie ma – lista została odświeżona.";
 
@@ -109,7 +115,7 @@ export function useExportList() {
   }
 
   /** The answers every action shares: a job that is gone, or that changed (409), loads the page again. */
-  async function settle(status: number, conflict: string, failure: string): Promise<ExportActionResult> {
+  async function settle(status: number, conflict: string, failure: string): Promise<ExportActionMiss> {
     switch (status) {
       case 404:
         await pager.refresh();
@@ -167,6 +173,19 @@ export function useExportList() {
     }
   }
 
+  /** The audit of the downloads of the file (S5), the administrator's: who downloaded it and when, the oldest first. */
+  async function downloadsOf(job: ExportJob): Promise<{ status: "audit"; downloads: ExportDownload[] } | ExportActionMiss> {
+    try {
+      const result = await getApiClient().GET("/api/v1/admin/exports/{id}", { params: { path: { id: job.id } } });
+      if (result.data) {
+        return { status: "audit", downloads: result.data.downloads ?? [] };
+      }
+      return await settle(result.response.status, NOT_FOUND_MESSAGE, "Nie udało się pobrać historii pobrań");
+    } catch {
+      return { status: "failed", message: `Nie udało się pobrać historii pobrań. ${OFFLINE}` };
+    }
+  }
+
   /** „Ponów”: a new job of the same grid with the same filters (E9). */
   async function repeat(job: ExportJob): Promise<ExportActionResult> {
     const result = await createExport(job.type, job.filters);
@@ -195,6 +214,7 @@ export function useExportList() {
     goPrevious: pager.goPrevious,
     retry: pager.retry,
     download,
+    downloadsOf,
     cancel,
     remove,
     repeat,

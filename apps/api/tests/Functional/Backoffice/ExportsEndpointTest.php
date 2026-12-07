@@ -155,7 +155,10 @@ final class ExportsEndpointTest extends WebTestCase
         $export = self::map($details['export'] ?? null);
         self::assertSame('completed', $export['status']);
         self::assertSame(3, $export['rows']);
-        $downloads = self::map($details['downloads'] ?? null);
+        // The audit is the administrator's (S5): the author sees the job without it.
+        self::assertArrayHasKey('downloads', $details);
+        self::assertNull($details['downloads']);
+        $downloads = self::map($this->send('GET', self::PATH.'/'.$id, null, self::staff(['admin'], self::OTHER_STAFF))['downloads'] ?? null);
         self::assertCount(1, $downloads);
         $download = self::map($downloads[0]);
         self::assertSame('ewa', $download['staffName']);

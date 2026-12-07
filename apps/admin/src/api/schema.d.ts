@@ -57,7 +57,7 @@ export interface paths {
         };
         /**
          * A CSV export job
-         * @description The job with the downloads of its file. Its author or an administrator, with the export permission of its grid.
+         * @description The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.
          */
         get: operations["getExport"];
         put?: never;
@@ -2530,8 +2530,8 @@ export interface components {
         /** @description A CSV export job with the downloads of its file. */
         ExportDetailsResponse: {
             export: components["schemas"]["ExportResponse"];
-            /** @description Who downloaded the file and when, the oldest first. */
-            downloads: components["schemas"]["TransferDownloadResponse"][];
+            /** @description Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else. */
+            downloads: components["schemas"]["TransferDownloadResponse"][] | null;
         };
         /** @description A signed address of the file of an export. */
         ExportDownloadResponse: {

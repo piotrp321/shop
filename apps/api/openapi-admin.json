@@ -280,7 +280,7 @@
                     "Transfers"
                 ],
                 "summary": "A CSV export job",
-                "description": "The job with the downloads of its file. Its author or an administrator, with the export permission of its grid.",
+                "description": "The job, and for an administrator the downloads of its file (the audit). Its author or an administrator, with the export permission of its grid.",
                 "operationId": "getExport",
                 "parameters": [
                     {
@@ -9419,11 +9419,12 @@
                         "$ref": "#/components/schemas/ExportResponse"
                     },
                     "downloads": {
-                        "description": "Who downloaded the file and when, the oldest first.",
+                        "description": "Who downloaded the file and when, the oldest first; only for an administrator, `null` for everyone else.",
                         "type": "array",
                         "items": {
                             "$ref": "#/components/schemas/TransferDownloadResponse"
-                        }
+                        },
+                        "nullable": true
                     }
                 },
                 "type": "object"

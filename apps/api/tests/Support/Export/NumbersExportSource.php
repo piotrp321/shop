@@ -26,10 +26,14 @@ final class NumbersExportSource implements ExportSource
     /** @var list<int> the pages read, by their first number */
     public static array $pages = [];
 
+    /** @var (\Closure(int): void)|null called with the first number of each page after it is read */
+    public static ?\Closure $afterPage = null;
+
     public static function reset(): void
     {
         self::$closed = [];
         self::$pages = [];
+        self::$afterPage = null;
     }
 
     public function type(): string
@@ -82,6 +86,10 @@ final class NumbersExportSource implements ExportSource
         for ($number = $next; $number <= $count && \count($rows) < $limit; ++$number) {
             // 28 digits and CRLF: 30 bytes.
             $rows[] = [str_pad((string) $number, 28, '0', \STR_PAD_LEFT)];
+        }
+
+        if (null !== self::$afterPage) {
+            (self::$afterPage)($next);
         }
 
         return new ExportPage($rows, ['snapshot' => 'open', 'next' => $next + \count($rows), 'page' => $page + 1], \count($rows) < $limit);
