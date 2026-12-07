@@ -18,9 +18,9 @@ Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.gith
 
 - Procesy workera z tego samego obrazu, w compose i w chartcie: workery RabbitMQ (`worker-relay` `outbox`, `worker`
   `events`, `worker-notifications` `notifications`; docs/features/async-indexing/spec.md, „Kolejki i workery”) i
-  `worker-commands` (komendy w Postgresie: `payment_simulator scheduled promotions jobs`, webhooki symulatora przed
-  anulowaniami). Komendy działają przy niedostępnym RabbitMQ.
-- `--time-limit` i `--memory-limit` dla obu workerów.
+  workery komend w Postgresie: `worker-payments` (`payment_simulator`), `worker-scheduled` (`scheduled promotions`)
+  i `worker-jobs` (`jobs`; docs/features/csv-transfer/spec.md, W1). Komendy działają przy niedostępnym RabbitMQ.
+- `--time-limit` i `--memory-limit` dla wszystkich workerów.
 - Ponowienia transportu `events` liczone w minutach (około 26 minut zamiast 13 s); relay outboxa ponawia przez około
   3 godziny zamiast 25 minut.
 - Pominięcie reindeksacji i unieważniania cache sklepu po zmianie ceny ze źródła `tax_reconciliation` (brutto się nie
@@ -45,18 +45,19 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   - (a) Uzupełnia (rekomendacja): `ExpireUnpaidOrder` z `DelayStamp` zostaje głównym mechanizmem (dokładny moment,
     działa w compose, gdzie nie ma harmonogramów), a komenda co 5 minut wygasza zamówienia przeterminowane o ponad
     10 minut. Wygaszanie jest idempotentne i zaczyna od blokady zamówienia, więc oba mechanizmy mogą się spotkać.
-    Koszt: gdy `worker-commands` stoi dłużej niż karencja, CronJob anuluje także zamówienie, którego webhook opłacenia
-    w terminie czeka w kolejce symulatora (patrz „Ryzyka”).
+    Koszt: gdy webhook opłacenia w terminie czeka w zatorze `worker-payments` dłużej niż okno webhooków (5 minut),
+    anulowanie (wiadomość na `worker-scheduled`, a później CronJob) przychodzi przed nim (patrz „Ryzyka”).
   - (b) Zastępuje: jeden mechanizm, ale wygaśnięcie o okres CronJoba później (rezerwacja dłużej zajęta), compose bez
     wygaszania (brak harmonogramów), a zgodność wersji wymagałaby jeszcze obsługi wiadomości już w kolejce.
-- **D2. Podział transportów: workery RabbitMQ osobno, `worker-commands` = `payment_simulator scheduled promotions jobs`.**
-  - (a) Dwa workery (rekomendacja): transporty Doctrine nie zależą od brokera; w `worker-commands` worker Symfony po
-    każdej wiadomości wraca na początek listy, więc dostępne webhooki symulatora idą przed dostępnymi anulowaniami.
-    Gwarancja kolejności dotyczy jednego procesu: przy kilku replikach `worker-commands` to tylko pierwszeństwo, nie
-    gwarancja. Pełna gwarancja „opłacone w terminie nigdy nie jest anulowane” wymaga uzgodnienia z Payment przed
-    anulowaniem (R3, epik PAYMENTS-REAL).
-  - (b) Worker na każdy transport: pełna izolacja, ale sześć Deploymentów i brak pierwszeństwa webhooków.
-  - (c) Jeden worker z inną kolejnością: bez kosztu, ale awaria RabbitMQ dalej zatrzymuje komendy.
+- **D2. Podział transportów: workery RabbitMQ osobno, transporty Doctrine w workerach komend bez brokera.**
+  - Transporty Doctrine nie zależą od brokera, więc ich workery nie łączą się z RabbitMQ. Od CSV-TRANSFER (W1) każda
+    grupa komend ma własny proces skalowany replikami: `worker-payments` (`payment_simulator`), `worker-scheduled`
+    (`scheduled promotions`) i `worker-jobs` (`jobs`); długi łańcuch partii nie opóźnia webhooków ani anulowań.
+  - Webhooki symulatora i anulowania nie mają między sobą kolejności (osobne procesy). Opłacone w terminie zamówienie
+    chroni karencja D1; pełna gwarancja „opłacone w terminie nigdy nie jest anulowane” wymaga uzgodnienia z Payment
+    przed anulowaniem (R3, epik PAYMENTS-REAL).
+  - Odrzucone: jeden worker komend z kolejnością transportów (pierwszeństwo webhooków tylko w jednym procesie, a łańcuch
+    partii `jobs` wstrzymywał webhooki i anulowania) i jeden worker na wszystko (awaria RabbitMQ zatrzymuje komendy).
 - **D3. Serializer wiadomości (R13): serializer PHP na transportach Doctrine zostaje; test „złotych” serializacji
   i zasada „nowy kształt to nowa klasa”.**
   - (a) Bez zmiany serializera (rekomendacja na ten epik): zero zmian w działającym systemie i zero ryzyka przy wymianie
@@ -207,7 +208,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 | Scenariusz | Dziś | Po epiku |
 |---|---|---|
-| RabbitMQ niedostępny | worker pada na odbiorze `events` i restartuje się w pętli; anulowania, webhooki symulatora, granice promocji i partie zadań stoją; po powrocie anulowania idą przed webhookami | `worker-commands` działa dalej (nie łączy się z brokerem i na niego nie czeka); `worker` restartuje się w pętli (`WorkloadNotReady` po 10 min); zdarzenia czekają w outboxie przez około 3 godziny ponowień; dłuższa awaria: wpisy outboxa w `failed` (alert, ponowienie) |
+| RabbitMQ niedostępny | worker pada na odbiorze `events` i restartuje się w pętli; anulowania, webhooki symulatora, granice promocji i partie zadań stoją; po powrocie anulowania idą przed webhookami | workery komend działają dalej (nie łączą się z brokerem i na niego nie czeka); `worker` restartuje się w pętli (`WorkloadNotReady` po 10 min); zdarzenia czekają w outboxie przez około 3 godziny ponowień; dłuższa awaria: wpisy outboxa w `failed` (alert, ponowienie) |
 | Elasticsearch, Varnish, SMTP albo sklep niedostępne dłużej niż 13 s | zdarzenia z tego okna w `failed`, nikt o tym nie wie | ponowienia `events` przez około 26 minut; dłuższa przerwa: `failed`, alert w ciągu 15 minut |
 | Duża seria zdarzeń (`pricing:reconcile-tax --apply`, masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; uzgodnienie VAT nie reindeksuje ani nie unieważnia cache |
 | `ExpireUnpaidOrder` w `failed` (błąd logiczny, błąd nowej wersji) | zamówienie `new` na zawsze, towar i kod zajęte, brak sygnału | CronJob `order-expiry` wygasza zamówienie najpóźniej około 15 minut po terminie wygaśnięcia; wiadomość w `failed` daje alert; trwały błąd wygaszania daje alert `OrderExpiryFailed` |
@@ -215,45 +216,39 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 | CronJob `order-expiry` nie startuje (wstrzymany po przerwanym `restore`, ręcznie) | — | alert `OrderExpiryMissing` po 30 minutach bez udanego przebiegu |
 | Porzucona płatność (klient zamknął stronę dostawcy) | `pending` na zawsze | `cancelled` (albo `failed`, gdy dostawca odrzucił) po wygaśnięciu zamówienia; opłacona u dostawcy zostaje do webhooka |
 | Worker zawieszony albo zatrzymany | nic nie sygnalizuje (proces żyje, sonda gotowości przechodzi) | najstarsza gotowa wiadomość kolejki starsza niż 10 minut: alert `MessagingUnhealthy` |
-| `worker-commands` stoi dłużej niż karencja | — | CronJob wygasza zamówienia po terminie, także te, których webhook opłacenia czeka w `payment_simulator` (zamówienie anulowane, płatność do zwrotu); alert `MessagingUnhealthy` po 10 minutach zatoru |
+| `worker-payments` stoi dłużej niż okno webhooków (5 minut) | — | `ExpireUnpaidOrder` na `worker-scheduled` (a po 10 minutach karencji także CronJob) wygasza zamówienia po terminie, także te, których webhook opłacenia czeka w `payment_simulator` (zamówienie anulowane, płatność do zwrotu); alert `MessagingUnhealthy` po 10 minutach zatoru |
 | Wyciek pamięci workera | proces rośnie do limitu kontenera, OOM, restart w trakcie wiadomości | worker kończy się łagodnie po wiadomości, gdy przekroczy 192 MB, i jest uruchamiany od nowa |
 | Wdrożenie zmieniające pola wiadomości | wiadomości starej wersji mogą trafić do `failed` albo zostać odrzucone (R13) | test zgodności nie przechodzi, dopóki zmiana nie jest nową klasą |
 
 ## Wymagane zachowanie
 
-### W1. Dwa workery
+### W1. Workery RabbitMQ i workery komend
 
-- Compose: wspólna definicja workera (kotwica YAML: `build`, jeden obraz dla obu usług, środowisko z własnym
-  `APP_CACHE_DIR` w katalogu kontenera, wolumeny, `restart`); usługi `worker-relay`, `worker` i
-  `worker-notifications` uruchamiają `messenger:consume` swojego transportu (+ limity z W2) i czekają na `api` i `rabbitmq`; nowa usługa `worker-commands` uruchamia
-  `messenger:consume payment_simulator scheduled promotions jobs` (+ limity) i czeka tylko na `api`. Healthcheck każdej
-  usługi sprawdza jej listę transportów w PID 1. `make up` startuje obie na końcu (dziś `LAST := worker`, `Makefile:27`)
-  i obie tworzy od nowa. CI nie buduje drugiego obrazu: obie usługi używają obrazu oznaczanego dziś dla `worker`
-  (`.github/workflows/ci.yml`, tagi `shop-api shop-worker`).
-- Chart: Deploymenty `worker-relay`, `worker` i `worker-notifications` z initContainerami (migracje, RabbitMQ);
-  nowy Deployment `worker-commands` (fala 1, `shop.deployment`, ten sam obraz `api`, `shop.apiEnv`, sekret) z listą komend,
-  initContainer tylko `wait-for-migrate` (bez czekania na RabbitMQ), sonda gotowości jak `worker` z własną listą; jeden
-  sparametryzowany szablon kontenera workera. Zasoby: osobne klucze w `resources` (`worker`, `workerCommands`) we
-  wszystkich profilach; w `prod` i `load` suma requestów obu workerów i suma ich limitów pamięci nie przekraczają
-  dzisiejszego jednego workera (500m, 512Mi, limit 1Gi), np. `worker` 300m/320Mi/640Mi i `workerCommands`
-  200m/192Mi/384Mi; budżet węzła z `make -C infra/k8s check` przechodzi.
+- Compose: wspólna definicja workera (kotwica YAML: `build`, jeden obraz, środowisko z własnym `APP_CACHE_DIR`
+  w katalogu kontenera, wolumeny, `restart`); `worker-relay`, `worker` i `worker-notifications` uruchamiają
+  `messenger:consume` swojego transportu (+ limity z W2) i czekają na `api` i `rabbitmq`; `worker-payments`,
+  `worker-scheduled` i `worker-jobs` uruchamiają swoje transporty Doctrine i czekają tylko na `api`. Healthcheck każdej
+  usługi sprawdza jej linię komendy w PID 1. `make up` startuje workery na końcu (`LAST` w `Makefile`) i tworzy je od
+  nowa. CI nie buduje osobnego obrazu: wszystkie używają obrazu oznaczanego dla `worker`.
+- Chart: Deploymenty workerów RabbitMQ z initContainerami (migracje, RabbitMQ); workery komend (fala 1,
+  `shop.deployment`, obraz `api`, `shop.apiEnv`, sekret) z initContainerem tylko `wait-for-migrate`, repliki
+  `workers.payments|scheduled|jobs.replicas`; jeden sparametryzowany szablon kontenera workera. Zasoby: osobne klucze
+  w `resources` (`worker`, `workerPayments`, `workerScheduled`, `workerJobs`) we wszystkich profilach; budżet węzła
+  z `make -C infra/k8s check` przechodzi.
 - Test `test_worker_consumes_the_transports_of_compose` porównuje komendy workerów z compose (`prod` i `ci`) i ich
   sondy; zbiór transportów wszystkich workerów razem (także `worker-indexing`, `docs/features/async-indexing/spec.md`) to
   wszystkie transporty z `messenger.yaml` poza `failed` (nowy transport bez workera kończy test błędem).
-- Wszędzie, gdzie skrypty i szablony wymieniają `worker`, dochodzi `worker-commands`: oczekiwanie na rollout w Jobach
-  `initialize` i `backfill` (`templates/jobs.yaml:157-158,218`), skalowanie do zera i przywracanie w `restore.sh`
-  (`:67,255,309,317`; `worker-commands` zapisuje w bazie, więc odtworzenie musi go zatrzymać), listy podów w teście dymnym
-  (`smoke.sh:773,783`) i faza nieudanej migracji (`smoke.sh:953-963`: stary pod obu workerów obsługuje, nowy nie jest
-  gotowy), DSN Sentry api (`tests/test_sentry.py`), rejestr workloadów `WorkloadNotReady` (z `shop.deployment`, bez zmian
-  w regule), lista workloadów wdrażanych planowanego hypercare (`docs/features/oncall/spec.md`, K1–K3).
-- Kolejność w `worker-commands` daje pierwszeństwo webhookom symulatora (D2). `worker` relayuje outbox przed `events`.
-- Obie listy razem obsługują te same transporty co dziś, więc wymiana wersji jest bezpieczna: przez chwilę stary
-  `worker` (wszystkie transporty) i nowy `worker-commands` biorą wiadomości z tych samych tabel; transport Doctrine
-  pobiera wiersz z blokadą (E6), więc wiadomość obsługuje jeden z nich.
+- Każdy worker jest na listach skryptów i szablonów: oczekiwanie na rollout w Jobach `initialize` i `backfill`,
+  skalowanie do zera i przywracanie w `restore.sh` (workery komend zapisują w bazie, więc odtworzenie musi je
+  zatrzymać), listy podów i faza nieudanej migracji w teście dymnym, DSN Sentry api (`tests/test_sentry.py`), rejestr
+  workloadów `WorkloadNotReady` (z `shop.deployment`), lista workloadów wdrażanych hypercare
+  (`docs/features/oncall/spec.md`, K1–K3).
+- `worker` relayuje outbox przed `events`. Transport Doctrine pobiera wiersz z blokadą (E6), więc przy kilku replikach
+  albo przy wymianie wersji wiadomość obsługuje jeden proces.
 
 ### W2. Limity czasu i pamięci
 
-- Oba workery (compose i chart) mają `--time-limit=86400 --memory-limit=192M`. 192 MB to 75% `memory_limit` PHP
+- Wszystkie workery (compose i chart) mają `--time-limit=86400 --memory-limit=192M`. 192 MB to 75% `memory_limit` PHP
   (256M), poniżej limitu kontenera każdego profilu. Worker sprawdza limity po każdej wiadomości i kończy się kodem 0
   (E3); compose (`restart: unless-stopped`) i Kubernetes uruchamiają go od nowa.
 - Limit czasu to doba, nie godzina: restart kontenera liczy się w `kube_pod_container_status_restarts_total`, a planowany
@@ -411,10 +406,10 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 ### W10. Cele make dla `failed` i runbook
 
 - `make -C infra/k8s failed HOST=…` (tylko odczyt): `messenger:failed:show --stats`, potem lista (identyfikator, klasa,
-  błąd, data) z `--max=200`, przez `kubectl exec` w `deploy/worker-commands`.
+  błąd, data) z `--max=200`, przez `kubectl exec` w `deploy/worker-scheduled`.
 - `make -C infra/k8s failed-retry HOST=… [ID=…]`: z `ID` ponowienie jednej wiadomości (`messenger:failed:retry <ID>
   --force`), bez `ID` ponowienie zbiorcze `app:messaging:failed-retry` (W12), w procesie uruchomionym w podzie
-  `worker-commands` z `php -d memory_limit=128M`, żeby drugi proces PHP nie przekroczył limitu kontenera obok workera.
+  `worker-scheduled` z `php -d memory_limit=128M`, żeby drugi proces PHP nie przekroczył limitu kontenera obok workera.
   Wypisuje raport komendy; ID wiadomości zachowanej po nieudanej próbie jest nowe.
 - `make -C infra/k8s failed-remove HOST=… ID=…`: usunięcie jednej wiadomości; wypisuje ją i działa dopiero po słowie `tak`
   (jak `restore`).
@@ -423,7 +418,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 - Runbook `infra/k8s/README.md`, „Eksploatacja”: reakcja na `MessagingUnhealthy` (przegląd, przyczyna, ponowienie albo
   usunięcie, sprawdzenie w „Stanie systemu”; webhooka płatności się nie usuwa), `OrderExpiryFailed` (log Joba, zamówienie
   albo płatność z błędem, decyzja właściciela) i `OrderExpiryMissing` (wstrzymany CronJob, `suspend`, przerwany
-  `restore`); przy zatorze `worker-commands` dłuższym niż karencja: sprawdzenie zamówień anulowanych z płatnością do zwrotu.
+  `restore`); przy zatorze `worker-payments` dłuższym niż okno webhooków (5 minut): sprawdzenie zamówień anulowanych z płatnością do zwrotu.
 
 ### W11. Zgodność wersji wiadomości (R13)
 
@@ -493,8 +488,9 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 - Kształt żadnej wiadomości się nie zmienia; serializer też nie. `ExpireOverdueOrder` nie ma trasy, więc nie trafia do
   żadnej kolejki.
-- Deployment `worker` zachowuje nazwę, więc Argo CD wymienia jego pod jak przy każdym wdrożeniu; `worker-commands`
-  powstaje w tej samej fali. Do końca wymiany stary pod obsługuje także transporty komend.
+- Deployment `worker` zachowuje nazwę, więc Argo CD wymienia jego pod jak przy każdym wdrożeniu; workery komend
+  są w tej samej fali, a transport Doctrine pobiera wiersz z blokadą, więc stary i nowy pod nie obsłużą jednej
+  wiadomości dwa razy.
 - Ponowienia `events` i `outbox` dotyczą wiadomości ponawianych po wdrożeniu; kolejki opóźnień RabbitMQ nowych długości
   powstają same.
 - CronJoby ruszają po synchronizacji; pierwsze `order-expiry` wygasza zaległe zamówienia i zamyka zaległe płatności,
@@ -502,12 +498,11 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 
 ## Skutki operacyjne
 
-- **Zasoby.** Drugi proces PHP (około 60–100 MB RSS w spoczynku); requesty i limity obu workerów razem jak dziś jeden
-  (W1). CronJoby: dwa krótkie pody co 5 minut (start obrazu `api` i jedno zapytanie albo pusta partia), w szczycie dwa
+- **Zasoby.** Każdy worker komend to proces PHP (około 60–100 MB RSS w spoczynku); requesty i limity w profilach
+  (W1, budżet węzła w `make -C infra/k8s check`). CronJoby: dwa krótkie pody co 5 minut (start obrazu `api` i jedno zapytanie albo pusta partia), w szczycie dwa
   pody po zasobach `job`; historia Jobów ograniczona.
-- **Skalowanie.** Oba workery można zwiększyć replikami po R6: `worker` konkuruje o wiadomości RabbitMQ i wiersze outboxa,
-  `worker-commands` o wiersze transportów Doctrine; przy kilku replikach `worker-commands` pierwszeństwo webhooków jest
-  „najlepszym wysiłkiem” (D2). Komendy CronJobów idą keysetem i partiami, więc ich koszt zależy od liczby zamówień `new`
+- **Skalowanie.** Workery zwiększa się replikami po R6: `worker` konkuruje o wiadomości RabbitMQ i wiersze outboxa,
+  workery komend o wiersze swoich transportów Doctrine. Komendy CronJobów idą keysetem i partiami, więc ich koszt zależy od liczby zamówień `new`
   i płatności `pending`, nie od rozmiaru bazy.
 - **Dyżurny widzi:** e-mail `MessagingUnhealthy`, `OrderExpiryFailed` albo `OrderExpiryMissing` z opisem; w panelu
   „Stan systemu”: liczba nieudanych wiadomości, kolejki z wiekiem i stanem; na serwerze `make -C infra/k8s failed`
@@ -536,7 +531,7 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
   porzucone `pending`) (W1, W5, W6), `docs/features/demo-data/spec.md` („`new` wygasa tylko przez wiadomość”) (W5),
   `docs/features/product-page/spec.md` (ponowienia `events`) i `docs/features/pricing/spec.md` (konsumenci zdarzenia ceny
   i źródła, które potwierdzają bez pracy) (W3, W4).
-- `README.md` (`docker compose restart worker` → oba workery) (W1).
+- `README.md` (`docker compose restart worker` → wszystkie workery) (W1).
 
 ## Kryteria akceptacji
 
@@ -545,8 +540,8 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
    (natychmiastowa odmowa) obsługuje gotowe `ExpireUnpaidOrder` (zamówienie `cancelled`, rezerwacja zwolniona,
    `OrderCancelled` w outboxie) i `DeliverSimulatedWebhook`; proces `outbox events` z tym samym adresem kończy się błędem
    (stan oczekiwany, opisany w scenariuszach awarii).
-2. **Pierwszeństwo webhooków.** Test integracyjny: dostępne naraz webhook opłacenia (płatność w terminie) i anulowanie
-   tego samego zamówienia; jeden proces z listą `worker-commands` kończy z zamówieniem `paid`.
+2. **Workery komend.** Test integracyjny (`CommandWorkerTest`): każdy worker komend z listą transportów z compose
+   obsługuje swoje gotowe wiadomości bez RabbitMQ.
 3. **Komendy bez brokera (k3d).** Faza awarii testu dymnego: zamówienie z terminem przesuniętym w przeszłość (SQL)
    i gotową wiadomością, RabbitMQ zeskalowany do zera, CronJob `order-expiry` wstrzymany na czas tej części; zamówienie
    jest `cancelled` w ciągu 2 minut; po przywróceniu brokera wszystkie workloady wracają do gotowości.
@@ -582,10 +577,10 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
    `1000+`, „Brak”, „Zator”, etykiety, format wieku, `null`; E2E: sekcja na stosie (asercja strukturalna).
 10. **Zgodność wiadomości.** Test złotych serializacji przechodzi; celowo dodane pole w klasie wiadomości, usunięte pole
     i nowa klasa bez zapisu kończą go błędem (sprawdzone w zadaniu, wynik w raporcie).
-11. **Chart.** `make -C infra/k8s check`: oba workery z komendami jak w compose i limitami z W2, `worker-commands` bez
-    czekania na RabbitMQ, oba CronJoby z parametrami z W9, budżet węzła, Sentry `worker-commands`, `worker-commands`
+11. **Chart.** `make -C infra/k8s check`: workery z komendami jak w compose i limitami z W2, workery komend bez
+    czekania na RabbitMQ, oba CronJoby z parametrami z W9, budżet węzła, Sentry workerów, workery komend
     i oba CronJoby w `restore.sh` (testy na atrapach, także ścieżka błędu i aktywny Job CronJoba sprawdzającego).
-    `make -C infra/k8s smoke` przechodzi z fazą awarii (kryteria 3–5) i fazą nieudanej migracji obu workerów.
+    `make -C infra/k8s smoke` przechodzi z fazą awarii (kryteria 3–5) i fazą nieudanej migracji workerów.
 12. **Cele `failed*`.** Testy na atrapach: `failed` tylko czyta; `failed-retry` z `ID` i bez; `failed-remove` bez `tak`,
     bez `ID`, bez `HOST` i przy błędzie `ssh`/`kubectl` niczego nie zmienia.
 13. **Całość.** `make check`, `make test` i `make e2e` przechodzą na stosie compose z dwoma workerami.
@@ -602,14 +597,12 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
 
 ## Ryzyka i ograniczenia
 
-- **Kolejność webhooków przed anulowaniami nie jest gwarancją domeny.** Webhook ponawiany po błędzie (opóźniony) albo
-  druga replika `worker-commands` może przegrać z anulowaniem; z prawdziwym operatorem webhook omija worker. Zamyka to
-  dopiero uzgodnienie z Payment przed anulowaniem (PAYMENTS-REAL).
-- **CronJob omija pierwszeństwo webhooków przy stojącym `worker-commands`.** Gdy `worker-commands` stoi dłużej niż
-  karencja (10 minut), `order-expiry` anuluje zamówienia po terminie, także opłacone w terminie, których webhook czeka
-  w `payment_simulator`; płatność dostaje potem oznaczenie zwrotu. Dotyczy tylko symulatora (prawdziwy operator nie
-  przechodzi przez worker); zator daje wcześniej `MessagingUnhealthy`, a runbook każe sprawdzić takie zamówienia.
-  Droższe warianty (dłuższa karencja, pominięcie przebiegu przy zatorze `payment_simulator`) nie są potrzebne przy demo.
+- **Webhook i anulowanie nie mają kolejności.** Osobne procesy `worker-payments` i `worker-scheduled` (D2): webhook
+  opłacenia w terminie, który czeka w zatorze albo ponowieniach `worker-payments` dłużej niż okno webhooków (5 minut),
+  przegrywa z `ExpireUnpaidOrder` na `worker-scheduled` (a po 10 minutach karencji także z CronJobem `order-expiry`):
+  zamówienie jest anulowane, a płatność dostaje potem oznaczenie zwrotu. Dotyczy tylko symulatora (prawdziwy operator
+  nie przechodzi przez worker); zator daje `MessagingUnhealthy` po 10 minutach, a runbook każe sprawdzić takie
+  zamówienia. Zamyka to dopiero uzgodnienie z Payment przed anulowaniem (PAYMENTS-REAL).
 - **Długa awaria RabbitMQ.** Po około 3 godzinach wpisy outboxa trafiają do `failed`; alert i ponowienie po powrocie
   brokera. Zdarzenia (e-maile, indeks, cache) czekają przez całą awarię.
 - **Wywołanie dostawcy w transakcji** przy zamykaniu płatności (jak dziś w `StartPayment`, D18 w specyfikacji

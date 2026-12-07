@@ -50,7 +50,9 @@ serwera” i „Smoke test i check”).
 - Workery `worker-relay` (`outbox`), `worker` (`events`) i `worker-notifications` (`notifications`) mają repliki z ustawień
   chartu `workers.relay|events|notifications.replicas` (domyślnie 1, `prod` i `load` dla `notifications` 4, a compose ma 4 repliki `worker-notifications`; `docs/features/async-indexing/spec.md`, „Kolejki
   i workery”), które Argo CD przywraca z gita jak każde inne pole; każda replika trzyma połączenie z Postgresem (budżet
-  połączeń w komentarzu `postgres` w `charts/shop/values.yaml`). `worker-commands` ma jedną replikę.
+  połączeń w komentarzu `postgres` w `charts/shop/values.yaml`). Workery komend w Postgresie (`worker-payments`: `payment_simulator`, `worker-scheduled`: `scheduled promotions`,
+  `worker-jobs`: `jobs`) mają repliki z `workers.payments|scheduled|jobs.replicas` (domyślnie 1, `prod` dla `jobs` 2;
+  `docs/features/csv-transfer/spec.md`, W1).
 - `worker-indexing` (transporty `indexing_finalize indexing`, finalizacja pierwsza; `docs/features/async-indexing/spec.md`) to
   jedyny worker, którego liczbę replik zmienia się na klastrze (`workers.indexing.replicas`, domyślnie 1, działa przy zakładaniu
   Deploymentu; paczki pełnej przebudowy idą równolegle na wszystkich replikach). Rozmiar paczki to `search.indexBatchSize`
@@ -154,7 +156,7 @@ serwera” i „Smoke test i check”).
     (usuwa regułę `shop-closed` i sprawdza sondą, że sklep odpowiada; bez warunków wstępnych) i `close` (zakłada regułę
     `shop-closed` i usuwa pody Traefika, bo reguła nie przerywa jego otwartych połączeń: Keycloak, panel i imgproxy przez Traefika na 8080 odpowiadają, sklep i API zostają zamknięte); żaden
     nie rusza danych ani Jobów.
-  - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-commands`), `backups` i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
+  - Agent uruchamia sam: `status`, `failed` (wiadomości transportu `failed` w podzie `worker-scheduled`), `backups` i `pg-top` bez `RESET` (tylko odczyt), `kubeconfig` oraz `rerun` Joba wersji, czyli Joba
     z `charts/shop/templates/jobs.yaml` o nazwie `<job>-<hash>` (`garage-init`, `migrate`, `keycloak-config`,
     `initialize`, `purge-caches`, `backfill`). Te same Joby uruchamia każde wdrożenie nowej rewizji, więc ponowienie
     nie robi nic, czego nie zrobiłoby kolejne wdrożenie; `initialize` przy stanie mieszanym kończy się błędem bez zmian.

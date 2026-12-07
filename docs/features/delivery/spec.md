@@ -156,7 +156,7 @@ Założenia architektoniczne:
   kolumn, więc nowe kolumny dostają wartości domyślne. `OrdersVerifier` (`DemoData/Verify/OrdersVerifier.php:67-68`)
   wymaga sumy zamówienia = suma linii − rabat. `make seed` uruchamia `bin/seed-demo`; reset Ordering:
   `Ordering/Infrastructure/Demo/DbalOrderingReset.php:23`.
-- **Wdrożenie.** `api`, `worker` (z `worker-commands` po ASYNC-RELIABILITY), `admin` i `store` są w fali Argo 1
+- **Wdrożenie.** `api`, `worker` (z workerami komend `worker-payments`, `worker-scheduled` i `worker-jobs`), `admin` i `store` są w fali Argo 1
   (`infra/k8s/charts/shop/templates/api.yaml:156,161,168`, `admin.yaml:30`, `store.yaml:49`); migracje biegną przed nią.
   PostgreSQL 18 (`infra/docker-compose.yml:13`).
 
@@ -472,7 +472,7 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
 
 - Migracje są zgodne wstecz: stary kod nie zna nowych kolumn, więc zapisuje zamówienia z wartościami domyślnymi
   (bez metody, dostawa 0), które spełniają nowe CHECK.
-- `api`, `worker`, `worker-commands`, `admin` i `store` są w tej samej fali Argo; w trakcie wymiany podów:
+- `api`, `worker`, workery komend, `admin` i `store` są w tej samej fali Argo; w trakcie wymiany podów:
   - stara strona kasy (także karta otwarta przed wdrożeniem i użyta długo po nim) albo stary BFF sklepu (lista pól
     bez `deliveryMethodId`) z nowym API: 422 z komunikatem P15 nad formularzem; klient odświeża stronę (stara karta nie dostaje przycisku odświeżenia). Odświeżenie gubi wpisane
     dane i kod rabatowy („Stan obecny”); po wymianie podów `store` strona ma wybór metody;
@@ -481,16 +481,16 @@ Wszystkie trasy w `openapi-admin.json`, firewall `backoffice`, tylko rola `admin
     sumy towarów daje 409 `OrderTotalChanged`, więc nie powstaje zamówienie z kwotą inną niż widziana. Przy
     darmowej dostawie (suma z dostawą = suma towarów) stare API przyjmuje zamówienie bez metody, z kosztem dostawy 0;
   - stara karta panelu: wysyłka dostaje 422 przy `trackingNumber` do przeładowania karty (P15).
-- Stary kod (poprzednia wersja `api`, `worker`, `worker-commands`) nie zna kolumn dostawy: zamówienie z kosztem
+- Stary kod (poprzednia wersja `api`, `worker` i workerów komend) nie zna kolumn dostawy: zamówienie z kosztem
   dostawy odczytałby z sumą bez dostawy (e-mail z potwierdzeniem, kwota płatności, zwrot, suma klienta). Takie
   zamówienie nie może powstać w oknie wymiany podów, bo na serwerze po wdrożeniu nie ma żadnej metody dostawy, a bez
   aktywnej metody nowe API nie składa zamówień (W5). Dlatego administrator dodaje metody w panelu „Dostawa” dopiero
   po zakończeniu rolloutu, gdy jednocześnie: przebieg `deploy.yml` się zakończył; aplikacja Argo `shop` ma
   `operationState.phase` `Succeeded`, a `syncResult.revision` i `sync.revision` są równe nowemu snapshotowi
   `deploy-images` (polecenie w runbooku `infra/k8s/README.md`, sekcja 7, „Sprawdzenie”); aplikacje są `Synced`
-  i `Healthy`; pody `api`, `worker` i `worker-commands` należą wyłącznie do nowych ReplicaSetów i żaden nie jest
+  i `Healthy`; pody `api`, `worker` i workerów komend należą wyłącznie do nowych ReplicaSetów i żaden nie jest
   `Terminating` (`ssh <user>@<adres> 'sudo k3s kubectl -n shop get pods -l "app.kubernetes.io/name in
-  (api,worker,worker-commands)" -o custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image,DELETING:.metadata.deletionTimestamp'`:
+  (api,worker,worker-payments,worker-scheduled,worker-jobs)" -o custom-columns=POD:.metadata.name,IMAGE:.spec.containers[0].image,DELETING:.metadata.deletionTimestamp'`:
   każdy obraz to digest `api` z `values-images.yaml` nowego snapshotu, a `DELETING` to `<none>`). Ta chwila jest też `:koniec_wdrozenia` w zapytaniu kontrolnym niżej. W trakcie rolloutu nie biegnie żaden
   seed (`make -C infra/k8s generate`). Ta kolejność dotyczy tylko wydania tego
   epiku: kolejne wersje znają dostawę.

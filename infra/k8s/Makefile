@@ -247,12 +247,12 @@ kubeconfig:
 status:
 	sh scripts/status.sh "$(HOST)"
 
-# The messages of the transport failed (the statistics and the first 200: id, class, error, date), read in the pod of worker-commands
+# The messages of the transport failed (the statistics and the first 200: id, class, error, date), read in the pod of worker-scheduled
 # over SSH; only reads: make -C infra/k8s failed HOST=<user>@<address>.
 failed:
 	@sh scripts/failed.sh "$$HOST"
 
-# Retries the messages of the transport failed in the pod of worker-commands (php -d memory_limit=128M): with ID one message, without it
+# Retries the messages of the transport failed in the pod of worker-scheduled (php -d memory_limit=128M): with ID one message, without it
 # app:messaging:failed-retry (the oldest MAX, 1 to 1000, 200 by default; prints its report): make -C infra/k8s failed-retry
 # HOST=<user>@<address> [ID=<id> | MAX=<n>]. A message kept after a failed attempt has a new id. Needs the consent of the user.
 failed-retry:

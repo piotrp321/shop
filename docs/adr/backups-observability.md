@@ -47,7 +47,7 @@ Prometheus i Loki to usługi do utrzymania na tym samym serwerze, więc nie poma
   ponowione Joby `migrate` i `keycloak-config`. Przed odtworzeniem powstaje snapshot `pre-restore` stanu bieżącego (jego
   błąd zatrzymuje odtworzenie, chyba że `PRE_RESTORE=skip`), a na czas odtworzenia wyłączona jest automatyczna
   synchronizacja Argo CD (`root`, potem `shop`), wstrzymane CronJoby `cart-purge-expired`, `backup`, `rate-limit-check`, `queue-check` i `order-expiry` (potem odtworzenie czeka na Job, który zdążył wystartować po
-  pierwszym sprawdzeniu, bo działałby na tym samym wolumenie `backup-work`), a `api`, `worker`, `worker-commands`, `worker-indexing`, `store` i `keycloak`
+  pierwszym sprawdzeniu, bo działałby na tym samym wolumenie `backup-work`), a `api`, `worker`, `worker-payments`, `worker-scheduled`, `worker-jobs`, `worker-indexing`, `store` i `keycloak`
   zeskalowane do zera. Odtworzenie danych: `restic restore` na wolumen `backup-work` (`--delete`: lustro
   obiektów staje się stanem snapshotu), `DROP DATABASE … WITH (FORCE)` i `CREATE DATABASE` z właścicielami jak w
   `10-create-databases.sh`, `pg_restore --role=<właściciel>`, `rclone sync` do bucketu (obiekty spoza snapshotu znikają),

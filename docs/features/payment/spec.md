@@ -47,7 +47,7 @@ Decyzje użytkownika:
 | P7 | Powrót ze strony dostawcy bez decyzji: link „Wróć do sklepu” na stronie symulatora, a pusta kasa z ciasteczkiem potwierdzenia pokazuje link „Opłać zamówienie R-…” na stronę potwierdzenia. |
 | A1 | Nowy bounded context Payment z agregatem `Payment` (jedna próba płatności zamówienia), zapis przez rekordy Doctrine według ogólnej zasady. Ordering pozostaje właścicielem statusu zamówienia. |
 | A2 | Payment zależy od Ordering przez jawne porty w jednym kierunku: zapytanie `GetOrderForPayment` przy rozpoczęciu płatności i odczycie statusu, zapytanie `GetOrderPayability` przy zamykaniu porzuconych płatności (`payment:close-abandoned`) oraz komenda `MarkOrderPaid` w transakcji webhooka (zagnieżdżony dispatch, jak `PlaceOrder` → Cart i Inventory). Bez zdarzeń między Payment i Ordering: opłacenie i zmiana statusu zamówienia są atomowe. Opłacenie i anulowanie szereguje wersja agregatu `Order` (optimistic locking, przegrany jest ponawiany): nie ma przejścia `cancelled → paid` ani zwolnienia rezerwacji opłaconego zamówienia. Potwierdzona płatność anulowanego zamówienia jest zapisana z oznaczeniem do zwrotu i kończy dostawę webhooka (bez ponowień). |
-| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów). Adaptery demo Payment wołają go w procesie, bez HTTP (decyzja właściciela 2026-12-04: wywołanie HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i przy równoległych rozpoczęciach płatności blokowało API): założenie i anulowanie sesji to zwykłe wywołania serwisu `Sessions` w transakcji wywołującego. Webhooki symulator wysyła dalej przez HTTP (`worker-commands`), jak zewnętrzny dostawca. Integracja z prawdziwym operatorem to nowy adapter portu `PaymentProvider`, który woła go przez HTTP (`app.payment_http_client`). |
+| A3 | Symulator dostawców jako osobny moduł `PaymentSimulator` w `apps/api` (poza `/api/v1`, bez zależności od contextów). Adaptery demo Payment wołają go w procesie, bez HTTP (decyzja właściciela 2026-12-04: wywołanie HTTP do tego samego kontenera zajmowało drugi wątek FrankenPHP i przy równoległych rozpoczęciach płatności blokowało API): założenie i anulowanie sesji to zwykłe wywołania serwisu `Sessions` w transakcji wywołującego. Webhooki symulator wysyła dalej przez HTTP (`worker-payments`), jak zewnętrzny dostawca. Integracja z prawdziwym operatorem to nowy adapter portu `PaymentProvider`, który woła go przez HTTP (`app.payment_http_client`). |
 | A4 | Anulowanie nieopłaconego zamówienia przez opóźnioną wiadomość `ExpireUnpaidOrder` (`DelayStamp`) na nowym transporcie Doctrine `scheduled`, zapisaną atomowo z zamówieniem w transakcji złożenia, na tym samym połączeniu. Handler jest idempotentny i zawsze sprawdza aktualny stan i termin zamówienia. Bez nowej zależności (Symfony Scheduler) i bez crona. Dostawy webhooków symulatora idą osobnym transportem Doctrine `payment_simulator`. |
 | A5 | Gość ma dostęp do swojego zamówienia (rozpoczęcie płatności, odczyt statusu) przez losowy token dostępu zwracany przy złożeniu (`accessToken`), jak id koszyka gościa; klient zalogowany przez `sub` z tokena. Regułę dostępu sprawdza Ordering (`GetOrderForPayment` z danymi dostępu zwraca `null` przy braku dostępu); token nie opuszcza Ordering. |
 | A6 | Przejścia statusu zamówienia (`new → paid`, `new → cancelled` i przejścia pracownika z ORDER-MANAGEMENT) jako metody agregatu `Order` z tabelą dozwolonych przejść w czystym PHP, bez Symfony Workflow (`docs/features/order-management/spec.md`, A1). |
@@ -256,7 +256,7 @@ płatność bez zmian.
 - Adresy (nie sekrety, w `infra/docker-compose.yml` dla `api` i obu workerów, w `phpunit.dist.xml` dla testów):
   - `PAYMENT_SIMULATOR_PUBLIC_URL=http://localhost:${API_PORT:-8000}`: adres strony płatności dla przeglądarki,
     z którego symulator buduje adres zwracany przy założeniu sesji;
-  - `PAYMENT_WEBHOOK_BASE_URL=http://api`: dokąd symulator (`worker-commands`) wysyła webhooki
+  - `PAYMENT_WEBHOOK_BASE_URL=http://api`: dokąd symulator (`worker-payments`) wysyła webhooki
     (`<base>/api/v1/payments/webhooks/<provider>`).
 - `returnUrl` (jeden dla obu dostawców i każdego wyniku) buduje API: `STORE_URL` + `/checkout/confirmation`. Sklep nie podaje
   adresu powrotu (brak open redirect).
@@ -489,13 +489,13 @@ liczy oczekujące.
   `…queue_name=payment_simulator…`, `use_notify: false`, `redeliver_timeout=300` (jak `outbox`: wiadomość
   pobrana przez worker, który padł przed potwierdzeniem, wraca po 5 minutach, nie po domyślnej godzinie),
   w istniejącej tabeli `messenger_messages` (jak `outbox` i `failed`); `DelayStamp` zapisuje `available_at`.
-  Wiadomość czeka w bazie, więc restart albo przestój workera `worker-commands` przed terminem tylko opóźnia anulowanie.
+  Wiadomość czeka w bazie, więc restart albo przestój workera `worker-scheduled` przed terminem tylko opóźnia anulowanie.
 - Routing: `ExpireUnpaidOrder` → `scheduled` (ponowienia: 5 prób, 1 s, ×3); `DeliverSimulatedWebhook` →
   `payment_simulator` (ponowienia: 5 prób, 1 s, ×3, około 2 minut, potem `failed`).
 - Workery (`infra/docker-compose.yml`, także healthcheck z linią komendy; CI uruchamia stos przez compose): workery
-  RabbitMQ (`worker-relay`, `worker`, `worker-notifications`) i `worker-commands` (`messenger:consume payment_simulator scheduled promotions
-  jobs`), oba z `--time-limit=86400 --memory-limit=192M`. Komendy w Postgresie nie zależą od RabbitMQ, a po każdej
-  wiadomości worker wraca na początek listy, więc dostępne webhooki symulatora idą przed dostępnymi anulowaniami.
+  RabbitMQ (`worker-relay`, `worker`, `worker-notifications`) i workery komend `worker-payments` (`payment_simulator`), `worker-scheduled` (`scheduled promotions`) i `worker-jobs`
+  (`jobs`), wszystkie z `--time-limit=86400 --memory-limit=192M`. Komendy w Postgresie nie zależą od RabbitMQ; webhooki
+  symulatora i anulowania obsługują osobne procesy (docs/features/csv-transfer/spec.md, W1).
 
 ## Testy wywołań HTTP symulatora
 
@@ -786,8 +786,8 @@ przekierowanie, link „Opłać zamówienie” przy pustym koszyku i ciasteczku)
 - `ExpireUnpaidOrder` po wyczerpaniu ponowień trafia do `failed` i zostaje tam do decyzji operatora; zamówienie wygasza
   `ordering:expire-overdue` (CronJob `order-expiry`) około 10–15 minut po terminie wygaśnięcia, a jego płatność `pending`
   zamyka `payment:close-abandoned`. Lokalnie (compose bez harmonogramów) obie komendy uruchamia się ręcznie.
-- `worker-commands` obsługuje transporty po kolei (`payment_simulator scheduled promotions jobs`): długa kolejka webhooków
-  symulatora opóźnia anulowania, a sklep po 30 s pokazuje „Nie mamy jeszcze potwierdzenia płatności.”. Zdarzenia
+- Webhooki symulatora i anulowania idą osobnymi workerami bez kolejności między sobą: anulowanie może przyjść przed
+  zaległym webhookiem (webhook czekający dłużej niż okno 5 minut przegrywa z `ExpireUnpaidOrder`; docs/features/async-reliability/spec.md, „Ryzyka”), a sklep po 30 s pokazuje „Nie mamy jeszcze potwierdzenia płatności.”. Zdarzenia
   (`worker`) nie opóźniają ani webhooków, ani anulowań.
 - Gość traci możliwość zapłaty po utracie ciasteczka potwierdzenia (inne urządzenie, wylogowanie); zamówienie
   wygasa.

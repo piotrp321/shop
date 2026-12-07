@@ -70,7 +70,7 @@ class JobCommandsTest(unittest.TestCase):
             self.assertEqual(["bin/console", "app:backfill"], containers(job)[0]["command"], case)
             self.assertNotIn("--force", command_line(job), case)
             self.assertEqual("prod", env_of(containers(job)[0])["APP_ENV"], case)
-            for worker in ("worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing"):
+            for worker in ("worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing"):
                 self.assertGreater(wave(job), wave(by_logical(case, "Deployment")[worker]), f"{case} {worker}")
             self.assertEqual(21600, job["spec"]["activeDeadlineSeconds"], case)
             self.assertEqual(1800, jobs["purge-caches"]["spec"]["activeDeadlineSeconds"], case)

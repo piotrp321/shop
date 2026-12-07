@@ -28,13 +28,15 @@ final class FailedConsumeBlockTest extends MessagingKernelTestCase
 {
     /**
      * The commands of the workers in compose (infra/docker-compose.yml) and the chart (the worker-relay, worker,
-     * worker-notifications, worker-commands and worker-indexing Deployments), argument for argument.
+     * worker-notifications, worker-payments, worker-scheduled, worker-jobs and worker-indexing Deployments), argument for argument.
      */
     private const array WORKER_COMMANDS = [
         'worker-relay' => ['outbox', '--time-limit=86400', '--memory-limit=192M'],
         'worker' => ['events', '--time-limit=86400', '--memory-limit=192M'],
         'worker-notifications' => ['notifications', '--time-limit=86400', '--memory-limit=192M'],
-        'worker-commands' => ['payment_simulator', 'scheduled', 'promotions', 'jobs', '--time-limit=86400', '--memory-limit=192M'],
+        'worker-payments' => ['payment_simulator', '--time-limit=86400', '--memory-limit=192M'],
+        'worker-scheduled' => ['scheduled', 'promotions', '--time-limit=86400', '--memory-limit=192M'],
+        'worker-jobs' => ['jobs', '--time-limit=86400', '--memory-limit=192M'],
         'worker-indexing' => ['indexing_finalize', 'indexing', '--time-limit=86400', '--memory-limit=192M'],
     ];
 

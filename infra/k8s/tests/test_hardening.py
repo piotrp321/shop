@@ -17,7 +17,7 @@ class RolloutWaitTest(unittest.TestCase):
     def test_jobs_wait_for_the_rollout_of_what_they_need(self):
         for case in ("prod", "ci"):
             jobs = by_logical(case, "Job")
-            for job, needs in (("initialize", ("api", "varnish", "store", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing")), ("purge-caches", ("api", "varnish", "store", "store-checkout")), ("backfill", ("api", "worker-relay", "worker", "worker-notifications", "worker-commands", "worker-indexing"))):
+            for job, needs in (("initialize", ("api", "varnish", "store", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing")), ("purge-caches", ("api", "varnish", "store", "store-checkout")), ("backfill", ("api", "worker-relay", "worker", "worker-notifications", "worker-payments", "worker-scheduled", "worker-jobs", "worker-indexing"))):
                 waits = init_containers(jobs[job])
                 for need in needs:
                     container = waits[f"wait-for-{need}"]

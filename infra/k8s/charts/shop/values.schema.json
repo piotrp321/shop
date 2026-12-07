@@ -829,7 +829,9 @@
         "workerRelay",
         "worker",
         "workerNotifications",
-        "workerCommands",
+        "workerPayments",
+        "workerScheduled",
+        "workerJobs",
         "workerIndexing",
         "store",
         "storeCheckout",
@@ -877,7 +879,13 @@
         "workerNotifications": {
           "$ref": "#/definitions/resources"
         },
-        "workerCommands": {
+        "workerPayments": {
+          "$ref": "#/definitions/resources"
+        },
+        "workerScheduled": {
+          "$ref": "#/definitions/resources"
+        },
+        "workerJobs": {
           "$ref": "#/definitions/resources"
         },
         "store": {
@@ -1031,6 +1039,9 @@
         "relay",
         "events",
         "notifications",
+        "payments",
+        "scheduled",
+        "jobs",
         "indexing"
       ],
       "properties": {
@@ -1073,6 +1084,48 @@
               "type": "integer",
               "minimum": 1,
               "description": "The replicas of the Deployment worker-notifications (the emails of the orders)."
+            }
+          }
+        },
+        "payments": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-payments (the webhook deliveries of the payment simulator)."
+            }
+          }
+        },
+        "scheduled": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-scheduled (the delayed expiry of unpaid orders and the promotion boundaries)."
+            }
+          }
+        },
+        "jobs": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "replicas"
+          ],
+          "properties": {
+            "replicas": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "The replicas of the Deployment worker-jobs (the batch chains of background jobs: category reindex, CSV exports and imports); each runs one batch at a time."
             }
           }
         },

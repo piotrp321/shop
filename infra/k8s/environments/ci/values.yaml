@@ -105,7 +105,9 @@ resources:
   workerRelay: { requests: { cpu: 20m, memory: 64Mi } }
   worker: { requests: { cpu: 50m, memory: 128Mi } }
   workerNotifications: { requests: { cpu: 20m, memory: 64Mi } }
-  workerCommands: { requests: { cpu: 20m, memory: 64Mi } }
+  workerPayments: { requests: { cpu: 20m, memory: 64Mi } }
+  workerScheduled: { requests: { cpu: 20m, memory: 64Mi } }
+  workerJobs: { requests: { cpu: 20m, memory: 64Mi } }
   workerIndexing: { requests: { cpu: 50m, memory: 128Mi } }
   store: { requests: { cpu: 50m, memory: 128Mi } }
   storeCheckout: { requests: { cpu: 20m, memory: 64Mi } }

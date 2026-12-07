@@ -33,12 +33,13 @@ class WorkerIndexingTest(unittest.TestCase):
             self.assertEqual("RollingUpdate", indexing(case)["spec"]["strategy"]["type"], case)
             self.assertEqual(0, indexing(case)["spec"]["strategy"]["rollingUpdate"]["maxUnavailable"], case)
 
-    def test_prod_and_load_give_each_replica_the_memory_of_a_php_process_that_ends_at_192_megabytes(self):
-        # --memory-limit=192M ends the process after a message: the limit of the container leaves room above it, as the commands worker has.
+    def test_prod_and_load_give_each_replica_room_for_a_php_process_that_ends_at_192_megabytes_and_request_its_measured_peak(self):
+        # --memory-limit=192M ends the process after a message: the limit of the container leaves room above it, as the workers of the
+        # commands have. The request is the measured peak of a replica in a rebuild (59 MiB, prod values) with a margin.
         for case in ("prod", "load"):
             resources = containers(indexing(case))[0]["resources"]
             self.assertGreater(quantity_bytes(resources["limits"]["memory"]), 192 * 2**20, case)
-            self.assertGreaterEqual(quantity_bytes(resources["requests"]["memory"]), 192 * 2**20, case)
+            self.assertGreater(quantity_bytes(resources["requests"]["memory"]), 59 * 2**20, case)
 
 
 class BatchSizeTest(unittest.TestCase):
