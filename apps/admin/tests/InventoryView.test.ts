@@ -223,7 +223,7 @@ describe("InventoryView", () => {
     wrapper = await mountView(["admin"]);
 
     expect(page().get("[data-testid=product-row]").findAll("button, a")).toHaveLength(0);
-    expect(page().findAll("[data-testid=stock-row]").map((row) => row.findAll("button").length)).toEqual([3, 3]);
+    expect(page().findAll("[data-testid=stock-row]").map((row) => row.findAll("button").length)).toEqual([4, 4]);
   });
 
   it("shows a dash in the numbers and no level label for a variant without a stock record", async () => {

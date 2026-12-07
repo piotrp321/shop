@@ -7,7 +7,7 @@ with the same selector as the rule shop-closed of scripts/generate.sh. smoke-too
 test (scripts/smoke.sh); the server has none. perf-measure-w13 is the Job of W13 of scripts/measure.sh: a pod of the image of the
 api created by the script, not by the chart, so it is added to $api here. Varnish reaches only the web endpoint of Garage (3902), where it reads the sitemap.
 */ -}}
-{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-commands" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
+{{- $api := list "api" "api-profiler" "worker-relay" "worker" "worker-notifications" "worker-payments" "worker-scheduled" "worker-jobs" "worker-indexing" "migrate" "initialize" "purge-caches" "backfill" "cart-purge-expired" "order-expiry" "queue-check" "rate-limit-check" "reindex" "sitemap-generate" "demo-data" "perf-measure-w13" -}}
 {{- $services := list
   (dict "name" "postgres" "clients" (concat $api (list "keycloak")) "metrics" 5432)
   (dict "name" "redis" "clients" (concat $api (list "store" "store-checkout")) "metrics" 6379)

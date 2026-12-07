@@ -9,6 +9,7 @@ use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineCategoryRepository;
 use App\Catalog\Infrastructure\Persistence\Doctrine\DoctrineProductRepository;
 use App\Inventory\Application\Demo\DemoStockSeeder;
 use App\Inventory\Application\StockRecords\StockRecordSync;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Demo\DbalInventoryReset;
 use App\Inventory\Infrastructure\Demo\YamlDemoStockSource;
 use App\Inventory\UI\Console\SeedDemoStockCommand;
@@ -99,6 +100,38 @@ final class SeedDemoStockTest extends KernelTestCase
         self::assertStringContainsString('stock records written: 4', $tester->getDisplay());
     }
 
+    public function testTheDeclaredWarehousesAreCreatedAndAVariantGetsItsUnitsInEachAndAnEarlierWarehouseGoes(): void
+    {
+        $krakow = '0193a000-0000-7000-8000-000000000002';
+        [$tent] = $this->catalogVariants('namiot-turystyczny-norvane-biwak-2-zielony');
+        [$map] = $this->catalogVariants('mapa-turystyczna-tarvik-press-gorce-1-40-000-skladana');
+        // A warehouse an earlier seed or a staff member created goes with the stock.
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'STARY', 'Stary magazyn', 5, 1)", [(string) Uuid::v7()]);
+
+        $tester = $this->tester(
+            "\"namiot-*\": {GLOWNY: 30, krakow: 18}\n\"mapa-*\": {KRAKOW: 0}\n",
+            "warehouses:\n  - {id: {$krakow}, code: KRAKOW, name: Magazyn Kraków, priority: 2}\n",
+        );
+
+        self::assertSame(Command::SUCCESS, $tester->execute([]), $tester->getDisplay());
+        self::assertSame(
+            [[Warehouse::MAIN_ID, 'GLOWNY', 1], [$krakow, 'KRAKOW', 2]],
+            $this->connection->fetchAllNumeric('SELECT id, code, priority FROM inventory_warehouse ORDER BY priority'),
+        );
+        self::assertSame(
+            [[$tent, 48, 0], [$map, 0, 0]],
+            $this->connection->fetchAllNumeric('SELECT variant_id, physical, reserved FROM inventory_stock_item ORDER BY physical DESC'),
+        );
+        self::assertSame(
+            [[Warehouse::MAIN_ID, 30], [$krakow, 18]],
+            $this->connection->fetchAllNumeric('SELECT warehouse_id, physical FROM inventory_warehouse_stock WHERE variant_id = ? ORDER BY physical DESC', [$tent]),
+        );
+        self::assertSame(
+            [['seed:'.$tent, Warehouse::MAIN_ID, 30], ['seed:'.$tent.':KRAKOW', $krakow, 18]],
+            $this->connection->fetchAllNumeric('SELECT reference, warehouse_id, physical_delta FROM inventory_stock_movement ORDER BY physical_after'),
+        );
+    }
+
     public function testVariantWithoutPatternFailsAndLeavesTheDataUnchanged(): void
     {
         [$tent] = $this->catalogVariants('namiot-turystyczny-norvane-biwak-2-zielony');
@@ -120,11 +153,15 @@ final class SeedDemoStockTest extends KernelTestCase
         self::assertSame(1, $this->connection->fetchOne('SELECT COUNT(*) FROM inventory_reservation_line'));
     }
 
-    private function tester(string $stock): CommandTester
+    /**
+     * @param string $stock      the lines of the section `stock`
+     * @param string $warehouses the section `warehouses`, if any
+     */
+    private function tester(string $stock, string $warehouses = ''): CommandTester
     {
         $this->file ??= tempnam(sys_get_temp_dir(), 'stock') ?: null;
         self::assertIsString($this->file);
-        file_put_contents($this->file, $stock);
+        file_put_contents($this->file, $warehouses."stock:\n".preg_replace('/^/m', '  ', rtrim($stock))."\n");
         $kernel = self::bootKernel();
         $seeder = self::getContainer()->get(DemoStockSeeder::class);
         self::assertInstanceOf(DemoStockSeeder::class, $seeder);

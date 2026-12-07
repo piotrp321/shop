@@ -1,0 +1,43 @@
+# B/inval
+page views/s (read + rsc) 22.54
+  elasticsearch     2.73 cores   121.3 ms/it   mem avg    4368 MiB max    4784 MiB
+  api               1.35 cores    59.9 ms/it   mem avg     392 MiB max     410 MiB
+  store             0.96 cores    42.6 ms/it   mem avg     745 MiB max     771 MiB
+  postgres          0.56 cores    24.6 ms/it   mem avg    1748 MiB max    1777 MiB
+  rabbitmq          0.52 cores    23.3 ms/it   mem avg     163 MiB max     231 MiB
+  worker-indexing   0.16 cores     7.0 ms/it   mem avg    1399 MiB max    1438 MiB
+  worker-relay     -0.05 cores    -2.2 ms/it   mem avg     141 MiB max     208 MiB
+  worker           -0.08 cores    -3.6 ms/it   mem avg     136 MiB max     223 MiB
+  worker-commands   0.14 cores     6.1 ms/it   mem avg     121 MiB max     124 MiB
+  varnish           0.06 cores     2.6 ms/it   mem avg     522 MiB max     537 MiB
+  redis             0.05 cores     2.2 ms/it   mem avg      37 MiB max      38 MiB
+  varnish: req 22673 hit 14954 miss 3081 hitpass 0 hitmiss 1 pass 4059 hit/(hit+miss) 82.9%  purges 0 obj purged 0 objects 12134 bytes 186 MiB backend_req 7235
+  queue max depth: failed 8295, outbox 42, promotions 3, scheduled 7715, scheduled_due 10
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario read_steady  14385     47.95    20.7     311.5    620.2    0.01%    519    0      0%
+  read                  2702      9.01     1        381.8    692.1    0%       0      0      0%
+  rsc                   4059      13.53    87.8     478.4    827.1    0.02%    0      0      0%
+  cart                  2220      7.4      32.6     131.1    281.7    0%       519    0      0%
+  home                  746       2.49     35.7     255.3    525.8    0%       0      0      0%
+  category              1345      4.48     117.6    564.5    849      0%       0      0      0%
+  category_filtered     198       0.66     123.1    818.1    2102.7   0.51%    0      0      0%
+  product               2621      8.74     22.2     241.6    445      0%       0      0      0%
+  search                1500      5        109.9    494.1    786.9    0%       0      0      0%
+  search_filtered       351       1.17     221.5    807.7    1505.9   0%       0      0      0%
+  cart_add              740       2.47     47.6     142.7    244.8    0%       519    0      -
+  cart_read             740       2.47     17.3     63.2     109.1    0%       0      0      -
+  cart_page             740       2.47     36.6     179.1    356.2    0%       0      0      0%
+  page_site             2702      9.01     4.9      36.7     83.8     0%       0      0      -
+  page_cart_summary     2702      9.01     7        48.1     111.4    0%       0      0      -
+                        requests  req/s    p50 ms   p95 ms   p99 ms   5xx/net  409    429    cache hit
+  scenario checkout     7517      25.06    32.1     93.2     156      0%       2482   0      -
+  verdict: a measurement at the rate
+  k6 exit 0
+## writes
+verdict: a measurement at the rate, the index consistent
+sample 40 variants; changes made 7308 (3795 prices, 3513 receipts, 40.6/s), sent 7308, refused 0, unanswered 0, dropped 0, late 0
+rate: planned 40/s, sent 40.00/s on average; writes in the 180 windows of 1 s: min 40, p5 40, p50 40, p95 40, max 40, 0 below and 0 above the band 36-44; catch-up writes (later than the stall tolerance of 100 ms) 0, at most 0 in a window
+freshness:
+freshness of the price: 104 samples, p50 5078 ms, p95 7335 ms, p99 8225 ms, max 8392 ms, timeouts 0
+freshness of the availability: 4 samples, p50 6217 ms, p95 7931 ms, max 8067 ms, timeouts 0
+consistency: 0 mismatches (0 price, 0 availability), 0 variants checked against several states, consistent after 4.972 s, run errors 0

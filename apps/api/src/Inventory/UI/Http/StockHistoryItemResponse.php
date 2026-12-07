@@ -5,9 +5,10 @@ declare(strict_types=1);
 namespace App\Inventory\UI\Http;
 
 use App\Inventory\Application\Query\StockHistoryItem;
+use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 
-#[OA\Schema(description: 'One recorded stock change: what changed and the stock right after it, in whole units.', required: ['occurredAt', 'type', 'physicalDelta', 'reservedDelta', 'physicalAfter', 'reservedAfter', 'reason', 'note', 'reference', 'source', 'actorName'])]
+#[OA\Schema(description: 'One recorded stock change: what changed and the stock right after it, in whole units.', required: ['occurredAt', 'type', 'physicalDelta', 'reservedDelta', 'physicalAfter', 'reservedAfter', 'reason', 'note', 'reference', 'source', 'actorName', 'warehouse'])]
 final readonly class StockHistoryItemResponse
 {
     public function __construct(
@@ -33,6 +34,8 @@ final readonly class StockHistoryItemResponse
         public string $source,
         #[OA\Property(description: 'The staff member who made a `staff` change, null for the other sources.', nullable: true, example: 'Anna Admin')]
         public ?string $actorName,
+        #[OA\Property(description: 'The warehouse whose shelf changed; null for a `reservation` and a `release`.', nullable: true, oneOf: [new OA\Schema(ref: new Model(type: WarehouseRefResponse::class))])]
+        public ?WarehouseRefResponse $warehouse,
     ) {
     }
 
@@ -50,6 +53,7 @@ final readonly class StockHistoryItemResponse
             $item->reference,
             $item->source,
             $item->actorName,
+            null === $item->warehouse ? null : WarehouseRefResponse::of($item->warehouse),
         );
     }
 }

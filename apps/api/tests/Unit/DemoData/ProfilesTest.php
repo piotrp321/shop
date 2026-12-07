@@ -42,9 +42,9 @@ final class ProfilesTest extends TestCase
         // full 249.7 GB extrapolated from it) plus the estimated growth from the content fields and the SKU index
         // (1.78 GB, 17.85 GB, 17.85 GB), rounded up to a whole GB (docs/features/demo-data/spec.md, "Rozmiar i czas pól
         // treści produktów").
-        self::assertSame(23, $profiles->get('medium')->diskPeakGb);
-        self::assertSame(131, $profiles->get('server')->diskPeakGb);
-        self::assertSame(268, $profiles->get('full')->diskPeakGb);
+        self::assertSame(25, $profiles->get('medium')->diskPeakGb);
+        self::assertSame(149, $profiles->get('server')->diskPeakGb);
+        self::assertSame(287, $profiles->get('full')->diskPeakGb);
         self::assertGreaterThan(0, $profiles->get('small')->diskPeakGb);
     }
 

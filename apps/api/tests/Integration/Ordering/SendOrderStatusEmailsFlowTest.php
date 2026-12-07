@@ -22,6 +22,7 @@ use App\Ordering\Infrastructure\SystemClock;
 use App\Tests\Integration\Cart\CartFixture;
 use App\Tests\Integration\Ordering\Mail\MailpitInbox;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
+use App\Tests\Support\PickingPlans;
 use App\Tests\Unit\Ordering\FixedOrderingClock;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -202,7 +203,7 @@ final class SendOrderStatusEmailsFlowTest extends MessagingKernelTestCase
 
     private function changeStatus(string $orderId, StaffTransition $transition, int $version, ?string $note, ?string $trackingNumber = null): void
     {
-        $this->bus()->dispatch(new ChangeOrderStatus($orderId, $transition, $version, $note, 'kc-staff-1', 'anna', $trackingNumber));
+        $this->bus()->dispatch(new ChangeOrderStatus($orderId, $transition, $version, $note, 'kc-staff-1', 'anna', $trackingNumber, StaffTransition::Ship === $transition ? PickingPlans::of(self::getContainer(), $orderId) : []));
     }
 
     /**

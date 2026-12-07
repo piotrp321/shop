@@ -1,0 +1,84 @@
+total sampled 90.3 s
+
+== self time by module
+ 59.0% ((idle))
+  9.0% next/next-server
+  3.7% app:.next/server/chunks/ssr/
+  3.6% node:internal/deps/undici/undici
+  2.1% next/server
+  1.9% file:///app/cache-handler.mjs
+  1.8% ((garbage collector))
+  1.4% app:.next/server/chunks/
+  1.1% (writeUtf8String)
+  1.0% ((program))
+  0.8% node:internal/stream_base_commons
+  0.8% (write)
+  0.6% node:internal/encoding
+  0.6% node:internal/webstreams/readablestream
+  0.6% node:internal/process/task_queues
+  0.6% (writev)
+  0.6% (runMicrotasks)
+  0.6% node:internal/streams/readable
+  0.6% (writeLatin1String)
+  0.5% (native)
+  0.5% (decodeUTF8)
+  0.5% node:events
+
+== self time by function
+ 59.0% (idle) | ((idle))
+  1.8% (garbage collector) | ((garbage collector))
+  1.8% (anonymous) | app:.next/server/chunks/ssr/
+  1.7% set | file:///app/cache-handler.mjs
+  1.1% writeUtf8String | (writeUtf8String)
+  1.0% (program) | ((program))
+  0.9% e | next/next-server
+  0.8% (anonymous) | next/next-server
+  0.8% write | (write)
+  0.7% writeGeneric | node:internal/stream_base_commons
+  0.6% ex | next/next-server
+  0.6% writev | (writev)
+  0.6% runMicrotasks | (runMicrotasks)
+  0.6% writeLatin1String | (writeLatin1String)
+  0.5% (anonymous) | app:.next/server/chunks/
+  0.5% eK | next/next-server
+  0.5% (anonymous) | node:internal/deps/undici/undici
+  0.5% e4 | next/next-server
+  0.5% (anonymous) | (native)
+  0.5% decodeUTF8 | (decodeUTF8)
+  0.4% F | next/next-server
+  0.4% nextTick | node:internal/process/task_queues
+  0.4% parseJSONFromBytes | node:internal/deps/undici/undici
+  0.4% W | next/next-server
+  0.4% parse | (parse)
+  0.3% structuredClone | node:internal/worker/js_transferable
+  0.3% _Request | node:internal/deps/undici/undici
+  0.2% DOMException | node:internal/per_context/domexception
+  0.2% encode | node:internal/encoding
+  0.2% utf8Write | node:internal/buffer
+
+== inclusive time by module
+100.0% ((root))
+ 59.0% ((idle))
+ 23.3% node:internal/process/task_queues
+ 19.2% (runMicrotasks)
+ 14.7% next/next-server
+  8.1% node:internal/timers
+  7.4% app:.next/server/chunks/ssr/
+  7.0% node:internal/deps/undici/undici
+  5.5% node:async_hooks
+  5.2% app:.next/server/chunks/
+  4.8% node:internal/streams/writable
+  4.5% next/server
+  3.7% node:events
+  3.4% node:internal/stream_base_commons
+  3.3% node:net
+  3.3% node:internal/streams/readable
+  2.3% node:internal/webstreams/readablestream
+  2.1% file:///app/cache-handler.mjs
+  1.9% @fortedigital/nextjs-cache-handler
+  1.8% ((garbage collector))
+  1.7% node:internal/async_local_storage/async_context_frame
+  1.6% node:internal/webstreams/util
+  1.6% node:_http_outgoing
+  1.6% @redis/client
+  1.5% node:buffer

@@ -192,20 +192,34 @@ its own, so that a backlog here never delays the relay of the outbox or an email
   "initContainers" (print (include "shop.api.waitMigrations" .) "\n" (include "shop.wait" (dict "root" . "name" "rabbitmq" "check" "nc -z -w 2 rabbitmq 5672")))
   "container" (include "shop.worker.container" (dict "root" . "transports" (list "notifications")))) }}
 ---
-{{- /* The commands that wait in Postgres: the webhook deliveries of the payment simulator come before the cancellations of
-unpaid orders (the worker starts from the first transport after every message), then the promotion boundaries and the
-batches of background jobs. It does not wait for RabbitMQ and does not need it. */}}
-{{ include "shop.deployment" (dict "root" . "name" "worker-commands" "resources" "workerCommands" "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+{{- /* The commands that wait in Postgres, a worker each so that a backlog of one never delays the others and each scales apart
+(docs/features/csv-transfer/spec.md, W1). None waits for RabbitMQ or needs it. worker-payments: the webhook deliveries of the
+payment simulator. */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker-payments" "resources" "workerPayments" "replicas" .Values.workers.payments.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "initContainers" (include "shop.api.waitMigrations" .)
-  "container" (include "shop.worker.container" (dict "root" . "transports" (list "payment_simulator" "scheduled" "promotions" "jobs")))) }}
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "payment_simulator")))) }}
+---
+{{- /* worker-scheduled: the messages delayed to a moment of a schedule, the expiry of unpaid orders and the promotion boundaries
+(promotions is a queue of its own only because ordering:seed-demo clears scheduled). */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker-scheduled" "resources" "workerScheduled" "replicas" .Values.workers.scheduled.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+  "initContainers" (include "shop.api.waitMigrations" .)
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "scheduled" "promotions")))) }}
+---
+{{- /* worker-jobs: the batch chains of background jobs (the reindex of category subtrees, the CSV exports and imports). A chain is
+serial, so one task occupies at most one replica at a time and more replicas run more tasks at once. */}}
+{{ include "shop.deployment" (dict "root" . "name" "worker-jobs" "resources" "workerJobs" "replicas" .Values.workers.jobs.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
+  "initContainers" (include "shop.api.waitMigrations" .)
+  "container" (include "shop.worker.container" (dict "root" . "transports" (list "jobs")))) }}
 ---
 {{- /* The batches of the rebuild of the search index and its finalization (docs/features/async-indexing/spec.md): the finalization
 (Postgres) goes first, so that it never waits behind the batches (RabbitMQ). A worker of its own, so that the events of the shop
-(worker, worker-relay, worker-notifications) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas when the Deployment is created, and
+(worker, worker-relay, worker-notifications) never wait behind a rebuild; the replicas are the setting workers.indexing.replicas when the Deployment is created
+and after every Job of make reindex, which scales them to workers.indexing.rebuildReplicas while it runs (templates/reindex.yaml);
 make -C infra/k8s indexing-scale changes them on the cluster (Argo CD ignores them: argocd/apps/shop.yaml) up to the annotation
 shop/max-replicas, workers.indexing.maxReplicas. Needs the broker. */}}
-{{- if gt (int .Values.workers.indexing.replicas) (int .Values.workers.indexing.maxReplicas) }}
-{{- fail (printf "workers.indexing.replicas %v is above workers.indexing.maxReplicas %v" .Values.workers.indexing.replicas .Values.workers.indexing.maxReplicas) }}
+{{- $indexing := .Values.workers.indexing }}
+{{- if or (gt (int $indexing.replicas) (int $indexing.rebuildReplicas)) (gt (int $indexing.rebuildReplicas) (int $indexing.maxReplicas)) }}
+{{- fail (printf "workers.indexing needs replicas <= rebuildReplicas <= maxReplicas, got %v, %v and %v" $indexing.replicas $indexing.rebuildReplicas $indexing.maxReplicas) }}
 {{- end }}
 {{ include "shop.deployment" (dict "root" . "name" "worker-indexing" "resources" "workerIndexing" "replicas" .Values.workers.indexing.replicas "wave" "1" "image" (include "shop.appImage" (dict "root" . "app" "api"))
   "annotations" (dict "shop/max-replicas" (toString .Values.workers.indexing.maxReplicas))

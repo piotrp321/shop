@@ -2,7 +2,7 @@
 docs/features/async-reliability/spec.md, W9 and the criteria 3 to 5):
 
   - RabbitMQ scaled to zero with the CronJob order-expiry suspended: an order past its deadline with its ready message is cancelled by
-    worker-commands within two minutes; the broker comes back and every workload is ready again (the pods of `worker-relay`, `worker`, `worker-notifications` and `worker-indexing` are deleted, as they
+    worker-scheduled within two minutes; the broker comes back and every workload is ready again (the pods of `worker-relay`, `worker`, `worker-notifications` and `worker-indexing` are deleted, as they
     wait in a back-off);
   - a message in `failed`: a Job from the CronJob queue-check fails, a Job from order-expiry cancels the order, and after the message is
     removed a Job from queue-check succeeds.

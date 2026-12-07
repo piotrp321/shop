@@ -9,6 +9,7 @@ use App\Inventory\Domain\Stock\StockMovement;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -40,8 +41,30 @@ final class StockMovementReceiptTest extends TestCase
     public function testTheStoredNoteIsComparedByTheRuleOfTexts(?string $stored, ?string $sent, bool $same): void
     {
         $variantId = VariantId::fromString(self::ID);
-        $receipt = new StockMovement($variantId, StockMovementType::Receipt, 12, 0, 12, 0, null, $stored, 'delivery-1', StockChangeOrigin::staff('sub-1', 'Wanda'), new \DateTimeImmutable('2026-11-24T10:00:00Z'));
+        $receipt = new StockMovement($variantId, StockMovementType::Receipt, 12, 0, 12, 0, null, $stored, 'delivery-1', StockChangeOrigin::staff('sub-1', 'Wanda'), new \DateTimeImmutable('2026-11-24T10:00:00Z'), TestWarehouses::main());
 
-        self::assertSame($same, $receipt->isReceiptOf($variantId, 12, StockNote::fromNullable($sent)));
+        self::assertSame($same, $receipt->isReceiptOf($variantId, TestWarehouses::main(), 12, StockNote::fromNullable($sent)));
+    }
+
+    /**
+     * @return iterable<string, array{callable(): \App\Inventory\Domain\Warehouse\WarehouseId, callable(): \App\Inventory\Domain\Warehouse\WarehouseId, bool}>
+     */
+    public static function warehouses(): iterable
+    {
+        yield 'the same warehouse' => [TestWarehouses::second(...), TestWarehouses::second(...), true];
+        yield 'another warehouse' => [TestWarehouses::main(...), TestWarehouses::second(...), false];
+    }
+
+    /**
+     * @param callable(): \App\Inventory\Domain\Warehouse\WarehouseId $stored
+     * @param callable(): \App\Inventory\Domain\Warehouse\WarehouseId $sent
+     */
+    #[DataProvider('warehouses')]
+    public function testTheWarehouseOfTheReceiptMustBeTheSame(callable $stored, callable $sent, bool $same): void
+    {
+        $variantId = VariantId::fromString(self::ID);
+        $receipt = new StockMovement($variantId, StockMovementType::Receipt, 12, 0, 12, 0, null, null, 'delivery-1', StockChangeOrigin::staff('sub-1', 'Wanda'), new \DateTimeImmutable('2026-11-24T10:00:00Z'), $stored());
+
+        self::assertSame($same, $receipt->isReceiptOf($variantId, $sent(), 12, StockNote::none()));
     }
 }

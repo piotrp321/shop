@@ -13,6 +13,6 @@ final class PhysicalStockLimitExceeded extends \DomainException implements Inval
 {
     public function __construct()
     {
-        parent::__construct('Stan fizyczny nie może przekroczyć 1 000 000 szt.');
+        parent::__construct('Stan fizyczny we wszystkich magazynach nie może przekroczyć 1 000 000 szt.');
     }
 }

@@ -652,7 +652,7 @@ czyszczenia; mediana 2–3 powtórzeń, jedna kopia indeksu naraz, host bez inny
   jest trwale odrzucany, więc wiadomości reindeksacji z tego czasu trafiają do `failed`; do nowego indeksu trafiają przez
   alias przebudowy. Nawet gdy stary indeks obsługuje zapytania nowej wersji (np. nowe pole tylko z `unmapped_type`),
   listing pokazuje ceny, dostępność i treść produktów z chwili wdrożenia aż do przepięcia aliasu, więc okno trwa tyle co
-  przebudowa (10 mln: ok. 7,3 h jednym procesem, krócej z `indexing-scale`). Mechanizm nie ma drogi bez tego okna:
+  przebudowa (10 mln: ok. 7,3 h jednym procesem, krócej z replikami `worker-indexing`, które Job przebudowy skaluje). Mechanizm nie ma drogi bez tego okna:
   przebudowa buduje definicję kodu, który ją uruchamia, więc nowej definicji nie da się zbudować przed wdrożeniem,
   a wdrożenie niezgodne w trakcie przebudowy `setup` odrzuca. Koszyk i kasa liczą z bazy, więc okno nie dotyczy kwot
   zamówień. Po przebudowie: `make -C infra/k8s failed-retry`, kontrola `smoke`. Stara i nowa wersja nie są ze

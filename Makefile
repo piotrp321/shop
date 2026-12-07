@@ -24,7 +24,7 @@ RUN ?= docker compose exec
 ONESHOT := rabbitmq-init
 # Started last: the workers (relay, events, notifications, commands and indexing) need the tables that `init` creates.
 # They are recreated on every `make up`, so that they always run the code (and handler wiring) as of that moment.
-LAST := worker-relay worker worker-notifications worker-commands worker-indexing
+LAST := worker-relay worker worker-notifications worker-payments worker-scheduled worker-jobs worker-indexing
 
 up:
 	sh infra/scripts/init-env.sh

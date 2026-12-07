@@ -79,6 +79,10 @@ final readonly class OrdersVerifier
                  WHERE s.reserved <> coalesce(a.quantity, 0) ORDER BY s.variant_id"),
             ...$this->listed('The last movement of a variant is not its stock (variants)',
                 $last.' WHERE (l.physical_after, l.reserved_after) IS DISTINCT FROM (s.physical, s.reserved) ORDER BY s.variant_id'),
+            // S1 of docs/features/warehouses/spec.md: the warehouses of a variant hold its physical stock (CHECK keeps each ≥ 0).
+            ...$this->listed('The warehouses of a variant do not hold its physical stock (variants)',
+                'SELECT s.variant_id, count(*) OVER () FROM '.$items.' s LEFT JOIN LATERAL (SELECT sum(w.physical) AS physical FROM inventory_warehouse_stock w WHERE w.variant_id = s.variant_id) w ON true
+                 WHERE s.physical <> coalesce(w.physical, 0) ORDER BY s.variant_id'),
             ...$this->listed('A paid order has no active reservation',
                 "SELECT o.number, count(*) OVER () FROM $orders o WHERE o.status = 'paid' AND NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = o.id::text AND r.status = 'active') ORDER BY o.number"),
             // The totals of an order are its lines with its delivery (0 for the generated orders, without a method).

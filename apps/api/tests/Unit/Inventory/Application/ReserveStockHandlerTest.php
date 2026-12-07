@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Inventory\Application;
 
 use App\Inventory\Application\Command\CommitReservation;
 use App\Inventory\Application\Command\InsufficientStock;
+use App\Inventory\Application\Command\PickedUnits;
 use App\Inventory\Application\Command\ReleaseReservation;
 use App\Inventory\Application\Command\ReservationKeyReused;
 use App\Inventory\Application\Command\ReservationLineView;
@@ -23,6 +24,7 @@ use App\Inventory\Domain\Stock\StockMovementType;
 use App\Tests\Unit\Inventory\InMemoryReservationRepository;
 use App\Tests\Unit\Inventory\InMemoryStockItemRepository;
 use App\Tests\Unit\Inventory\InMemoryTransaction;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -145,7 +147,7 @@ final class ReserveStockHandlerTest extends TestCase
     {
         $this->stock->store(self::A, 10);
         $this->reserve('order-1', [self::A => 2]);
-        $this->transaction->run(fn () => $this->transitions->commit(new CommitReservation('order-1')));
+        $this->transaction->run(fn () => $this->transitions->commit(new CommitReservation('order-1', [new PickedUnits(self::A, TestWarehouses::MAIN, 2)])));
         $movements = \count($this->stock->movements);
 
         $repeat = $this->reserve('order-1', [self::A => 2]);
