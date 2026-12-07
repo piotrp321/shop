@@ -151,6 +151,22 @@ export function stockRowOf(page: Page, productName: string, variantLabel: string
  * Receives stock for one variant of a product in the stock screen of the panel (the staff member is logged in already).
  * Resolves when the panel shows the received quantity as the physical stock.
  */
+/** The warehouse the API creates with a fixed id, first by priority in the demo data (apps/api/fixtures). */
+export const MAIN_WAREHOUSE_LABEL = "GLOWNY — Magazyn główny";
+
+/**
+ * Picks a warehouse in the „Magazyn” combobox of a stock dialog: typing filters by code and name, the option is named
+ * „KOD — nazwa”.
+ */
+export async function chooseWarehouse(dialog: Locator, label: string): Promise<void> {
+  const field = dialog.getByRole("combobox", { name: "Magazyn" });
+  await expect(field, "the warehouses did not load in the dialog").toBeEnabled();
+  await field.click();
+  await field.fill(label.split(" — ")[0]!);
+  await dialog.page().getByRole("option", { name: label, exact: true }).click();
+  await expect(field).toHaveValue(label);
+}
+
 export async function receiveStockInPanel(page: Page, productName: string, variantLabel: string, quantity: number): Promise<void> {
   await openMenuItem(page, "Stany magazynowe", "Katalog");
   await page.getByRole("searchbox", { name: "Szukaj po nazwie produktu" }).fill(productName);
@@ -160,6 +176,7 @@ export async function receiveStockInPanel(page: Page, productName: string, varia
   await expect(row).toHaveCount(1);
   await row.getByTestId("receive-stock").click();
   const dialog = page.getByTestId("receive-dialog");
+  await chooseWarehouse(dialog, MAIN_WAREHOUSE_LABEL);
   await dialog.getByLabel("Przyjęta ilość (szt.)").fill(String(quantity));
   await dialog.getByTestId("receive-submit").click();
   await expect(dialog, "the receipt was rejected (validation, permission or API error)").toBeHidden();

@@ -456,6 +456,7 @@ w etapie. Ścieżki bez prefiksu `/api/v1`.
 | `variants[n].ean` | `POST /admin/products`, `PUT /admin/products/{id}` | format cyfr z cyfrą kontrolną GS1 (8, 12, 13 albo 14) z własnym przycinaniem w tej samej kolejności (T1, T2, format); liczba JSON to „Kod EAN musi być tekstem.” (`product-data`) |
 | `code` (kod produktu) | `POST /admin/products` | zamknięty alfabet SKU z jego przycinaniem i wielkimi literami; tekst bez znaku widocznego to kod z identyfikatora (`csv-transfer`, K1) |
 | `code` (kod rabatowy) | `POST /admin/discount-codes` | format z własnym przycinaniem (`discount-codes`) |
+| `code` (kod magazynu) | `POST /admin/warehouses` | zamknięty alfabet z własnym przycinaniem (`warehouses`) |
 | `trackingNumber` | `POST /admin/orders/{orderId}/status-changes`, `PUT /admin/orders/{orderId}/tracking-number` | format z własnym przycinaniem (`order-management`) |
 | `trackingUrlTemplate` | `POST /admin/delivery-methods`, `PUT /admin/delivery-methods/{id}` | format z własnym przycinaniem (`delivery`) |
 | `discountCode` (treść zamówienia) | `POST /orders`, `POST /me/orders` | tekst pusty to złożenie bez kodu, a zły kod jest odrzuceniem kodu, nie błędem wejścia |

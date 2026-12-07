@@ -26,6 +26,7 @@ import ProductsView from "@/views/ProductsView.vue";
 import PromotionFormView from "@/views/PromotionFormView.vue";
 import PromotionsView from "@/views/PromotionsView.vue";
 import SystemView from "@/views/SystemView.vue";
+import WarehousesView from "@/views/WarehousesView.vue";
 
 type SessionManager = Pick<UserManager, "getUser" | "signinRedirect">;
 
@@ -119,6 +120,8 @@ export function createAppRouter(userManager: SessionManager = getUserManager(), 
             ],
           },
           { path: "inventory", name: "inventory", component: InventoryView },
+          // Every staff member with a role reads the warehouses; the actions are hidden for the others and the API checks who changes them.
+          { path: "warehouses", name: "warehouses", component: WarehousesView },
           {
             path: "system",
             name: "system",

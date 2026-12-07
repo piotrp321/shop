@@ -38,6 +38,7 @@ function createTestRouter() {
         ],
       },
       { path: "/inventory", name: "inventory", component: empty },
+      { path: "/warehouses", name: "warehouses", component: empty },
       { path: "/system", name: "system", component: empty },
       { path: "/exports", name: "exports", component: empty },
       {
@@ -106,6 +107,7 @@ const ADMIN_LINKS = [
   ["Kategorie", "/categories"],
   ["Ceny", "/prices"],
   ["Stany magazynowe", "/inventory"],
+  ["Magazyny", "/warehouses"],
   ["Lista zamówień", "/orders"],
   ["Zwroty do wykonania", "/orders?refund=pending"],
   ["Zwroty płatności", "/payment-refunds"],
@@ -238,6 +240,7 @@ describe("AppMenu: structure and roles", () => {
       ["Kategorie", "/categories"],
       ["Ceny", "/prices"],
       ["Stany magazynowe", "/inventory"],
+      ["Magazyny", "/warehouses"],
     ]);
     expect(groupButtons(menu).map(([label]) => label)).toEqual(["Katalog", "Produkty"]);
   });
@@ -261,6 +264,7 @@ describe("AppMenu: the current item", () => {
     ["/categories", "Kategorie"],
     ["/prices", "Ceny"],
     ["/inventory", "Stany magazynowe"],
+    ["/warehouses", "Magazyny"],
     ["/promotions", "Promocje"],
     ["/promotions/new", "Promocje"],
     ["/promotions/0192f0c4", "Promocje"],
@@ -338,6 +342,7 @@ describe("AppMenu: groups", () => {
     ["/products/new", ["true", "true", "false"]],
     ["/prices", ["true", "false", "false"]],
     ["/inventory", ["true", "false", "false"]],
+    ["/warehouses", ["true", "false", "false"]],
     ["/orders/0192f0c4", ["false", "false", "true"]],
     ["/orders?refund=pending", ["false", "false", "true"]],
     ["/promotions", ["false", "false", "false"]],

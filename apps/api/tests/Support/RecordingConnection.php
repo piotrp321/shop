@@ -20,6 +20,9 @@ final class RecordingConnection extends Connection
     /** @var list<array{string, array<int<0, max>|string, mixed>, array<int<0, max>|string, ArrayParameterType|ParameterType|Type|string>}> */
     public array $queries = [];
 
+    /** @var list<string> the statements that change data (executeStatement), in the order they ran */
+    public array $statements = [];
+
     /** @var list<string> `begin`, `commit` and `rollback` in the order this connection did them */
     public array $transactionEvents = [];
 
@@ -39,6 +42,13 @@ final class RecordingConnection extends Connection
         }
 
         return parent::executeQuery($sql, $params, $types, $qcp);
+    }
+
+    public function executeStatement(string $sql, array $params = [], array $types = []): int|string
+    {
+        $this->statements[] = $sql;
+
+        return parent::executeStatement($sql, $params, $types);
     }
 
     public function beginTransaction(): void

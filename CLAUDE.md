@@ -108,7 +108,8 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
 - Etap demo (`docs/vision.md`, „Wymagania niefunkcjonalne”): przestój, zmiana niezgodna z poprzednią wersją
   i odtworzenie danych demo (reset i seed) są dopuszczalne. Nie projektuj bezprzerwowych wdrożeń, migracji
   zachowujących dane ani zgodności ze starszą wersją wyłącznie dla ciągłości działania; wybierz proste wdrożenie,
-  jeśli spełnia wymagania zadania. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
+  jeśli spełnia wymagania zadania. Zmiana struktury danych ma migrację wyłącznie schematu, bez przenoszenia,
+  synchronizacji i naprawy istniejących danych: po wdrożeniu dane demo odtwarza generator albo seed. Poprawność zwykłego działania sklepu (zamówienia, płatności, bezpieczeństwo,
   formularze) obowiązuje bez zmian. To nie jest zgoda na kasowanie danych ani wdrożenie i nie jest powodem
   przebudowy istniejącego kodu.
 

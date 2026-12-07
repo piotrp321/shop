@@ -727,10 +727,23 @@ chunk_stock_sql() {
   SELECT CASE WHEN valid THEN (j ->> 'f')::uuid ELSE ('not a chunk key ' || k)::uuid END AS f,
     CASE WHEN valid THEN (j ->> 't')::uuid ELSE ('not a chunk key ' || k)::uuid END AS t
   FROM checked
-)
-UPDATE inventory_stock_item s SET physical = s.physical + 100000, version = s.version + 1, updated_at = now()
+), $(raised_stock_sql 'UPDATE inventory_stock_item s SET physical = s.physical + 100000, version = s.version + 1, updated_at = now()
 FROM catalog_product_variant v, ranges r
-WHERE v.id = s.variant_id AND s.physical > 0 AND (r.f IS NULL OR v.product_id >= r.f) AND (r.t IS NULL OR v.product_id < r.t)"
+WHERE v.id = s.variant_id AND s.physical > 0 AND (r.f IS NULL OR v.product_id >= r.f) AND (r.t IS NULL OR v.product_id < r.t)')"
+}
+
+# The CTE raised of the variants that the UPDATE of inventory_stock_item in $1 raises by 100 000 (it ends without RETURNING),
+# then the UPDATE that raises the first warehouse of each of them (by priority, then code) by as much, in one statement, so
+# the warehouses of a variant still hold its physical stock (docs/features/warehouses/spec.md, S1, X4). Its answer is
+# UPDATE <n> with n the raised variants: a variant with a physical stock above 0 has a row in a warehouse.
+raised_stock_sql() {
+  printf '%s' "raised AS ($1
+RETURNING s.variant_id)
+UPDATE inventory_warehouse_stock w SET physical = w.physical + 100000
+FROM (SELECT DISTINCT ON (ws.variant_id) ws.variant_id, ws.warehouse_id FROM inventory_warehouse_stock ws
+  JOIN raised r ON r.variant_id = ws.variant_id JOIN inventory_warehouse h ON h.id = ws.warehouse_id
+  ORDER BY ws.variant_id, h.priority, h.code) f
+WHERE w.variant_id = f.variant_id AND w.warehouse_id = f.warehouse_id"
 }
 
 # ---------------------------------------------------------------------------------------------------------------
@@ -797,7 +810,7 @@ products="$(kc exec statefulset/postgres -- psql -U shop -d shop -tAc 'SELECT co
 # Not a pipe into tr: the exit code of a pipe is the last one, and a failed psql must end the measurement (a checkout on
 # the stocks of the demo data would use them up and skew the share of 409 in the results).
 if [ "$LOAD_DATA" = seed ]; then
-  stock_sql='UPDATE inventory_stock_item SET physical = physical + 100000, version = version + 1, updated_at = now() WHERE physical > 0'
+  stock_sql="WITH $(raised_stock_sql 'UPDATE inventory_stock_item s SET physical = s.physical + 100000, version = s.version + 1, updated_at = now() WHERE s.physical > 0')"
   stock_scope="every variant"
 else
   choose_chunks

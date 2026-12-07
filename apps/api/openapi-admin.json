@@ -2807,7 +2807,77 @@
                         }
                     },
                     "422": {
-                        "description": "The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
+                        "description": "The count is out of range, the warehouses would hold more than 1 000 000 units together, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/reservations/{reservationKey}/picking-plan": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Picking plan of an active reservation",
+                "description": "Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. The shipment sends this plan as `picking` and takes exactly it under lock; when the stocks changed so that it no longer fits, the shipment answers 409 `picking-plan-changed` and the plan is read again. The reservation key of an order is its id. Every staff member may read it.",
+                "operationId": "getPickingPlan",
+                "parameters": [
+                    {
+                        "name": "reservationKey",
+                        "in": "path",
+                        "description": "Reservation key (the order id for an order).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z0-9._:-]+$",
+                            "maxLength": 100
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The plan, a line per reserved variant.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PickingPlanResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such reservation, the reservation is released or committed, or the key is malformed (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -2840,7 +2910,7 @@
                     "Inventory"
                 ],
                 "summary": "Receive stock of a product variant",
-                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
+                "description": "Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.",
                 "operationId": "receiveStock",
                 "parameters": [
                     {
@@ -2959,7 +3029,7 @@
                         }
                     },
                     "422": {
-                        "description": "The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
+                        "description": "The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3063,6 +3133,368 @@
                     },
                     "404": {
                         "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/variants/{variantId}/stock/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Stock of a product variant in each warehouse",
+                "description": "The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.",
+                "operationId": "getVariantWarehouseStock",
+                "parameters": [
+                    {
+                        "name": "variantId",
+                        "in": "path",
+                        "description": "Variant id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The warehouses of the variant. Possibly none.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/VariantWarehouseStockListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such variant, or the id is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses": {
+            "get": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "List the warehouses",
+                "description": "Every warehouse (at most 500), by priority, then by code. Any staff role.",
+                "operationId": "listWarehouses",
+                "responses": {
+                    "200": {
+                        "description": "The warehouses.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseListResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The token has no staff role (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Create a warehouse",
+                "description": "Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.",
+                "operationId": "createWarehouse",
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/CreateWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The created warehouse (`Location` names it).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Another warehouse has the code, also in another letter case (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or there are 500 warehouses already (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "The keys of the token issuer cannot be fetched (problem details without detail).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "backoffice": []
+                    }
+                ]
+            }
+        },
+        "/api/v1/admin/warehouses/{id}": {
+            "put": {
+                "tags": [
+                    "Inventory"
+                ],
+                "summary": "Change a warehouse",
+                "description": "Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.",
+                "operationId": "changeWarehouse",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "description": "Warehouse id (UUID).",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/ChangeWarehouseRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The warehouse as saved.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/WarehouseResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "The staff member is neither an administrator nor in the warehouse (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "No such warehouse, also an id that is not a UUID (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "The warehouse changed since the given version (problem details). Nothing is changed.",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "415": {
+                        "description": "The body is not JSON (problem details).",
+                        "content": {
+                            "application/problem+json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/Problem"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "A field is invalid, a key is missing or of a wrong type (problem details with `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3696,7 +4128,7 @@
                     "Ordering"
                 ],
                 "summary": "Change the status of an order",
-                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none). Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
+                "description": "Ships (the reserved units leave the stock), delivers, cancels (a new or a paid order; the reservation is released, for a paid order a refund of the gross total is due in 14 days, for a new one the usage of its discount code is released as by its expiry and nothing is refunded) or registers the return of an order (shipped or delivered; a refund is due in 14 days, the stock stays). Administrators and the warehouse ship and deliver, administrators and support cancel and register returns. A note is required to cancel and to register a return. A shipment takes an optional tracking number (`trackingNumber`, null or blank for none; the other transitions take none) and the picking plan of the order as the staff member saw it (`picking`, null for the other transitions): the units leave exactly the warehouses of the plan. Send the `version` of the order you saw: an order changed since then is a 409 and nothing is changed, so repeating a change that succeeded is a 409 too. The history entry names the staff member of the token. The customer gets an email about a shipment (with the tracking number and its link, if there is one), a cancellation and a return.",
                 "operationId": "changeOrderStatus",
                 "parameters": [
                     {
@@ -3773,7 +4205,7 @@
                         }
                     },
                     "409": {
-                        "description": "The order changed since the given version, or its status does not allow the change (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
+                        "description": "The order changed since the given version, its status does not allow the change, or the picking plan of a shipment no longer fits the stock (problem details with a stable `type`, see `BackofficeOrderConflictProblem`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -3793,7 +4225,7 @@
                         }
                     },
                     "422": {
-                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, or a key is missing or of a wrong type (problem details with Polish `violations`).",
+                        "description": "The transition is unknown, the version is not an integer of at least 1, the note breaks its rules or is missing to cancel or register a return, the picking plan is malformed (or given for another transition than a shipment), or a key is missing or of a wrong type (problem details with Polish `violations`).",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -4183,7 +4615,7 @@
                         }
                     },
                     "422": {
-                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
+                        "description": "A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed.",
                         "content": {
                             "application/problem+json": {
                                 "schema": {
@@ -6828,7 +7260,7 @@
                 "type": "object"
             },
             "BackofficeOrderConflictProblem": {
-                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
+                "description": "A 409 of the order endpoints of the panel. `type` names the cause (the `detail` is Polish text for people and may change): the status of the order does not allow the change, the order has no refund to do, the order is neither shipped nor delivered so its tracking number cannot change, the goods of the order do not wait to be restocked (not returned, or restocked already), the order has 500 notes already, the picking plan of a shipment no longer fits the stock (reload the order and its plan), or (`about:blank`) the order changed since the `version` sent, also when a change that succeeded is sent again. Nothing is changed.",
                 "required": [
                     "type",
                     "title",
@@ -6844,6 +7276,7 @@
                             "tag:piotrp321.github.io,2026:shop/problems/tracking-number-not-changeable",
                             "tag:piotrp321.github.io,2026:shop/problems/return-not-restockable",
                             "tag:piotrp321.github.io,2026:shop/problems/order-note-limit",
+                            "tag:piotrp321.github.io,2026:shop/problems/picking-plan-changed",
                             "about:blank"
                         ]
                     },
@@ -8144,14 +8577,21 @@
             "CorrectStockRequest": {
                 "description": "The counted physical stock of a product variant, based on the version of the stock the staff member saw.",
                 "required": [
+                    "warehouseId",
                     "physical",
                     "version",
                     "reason",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse that was counted (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "physical": {
-                        "description": "Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.",
+                        "description": "Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.",
                         "type": "integer",
                         "example": 18,
                         "maximum": 1000000,
@@ -8187,10 +8627,17 @@
             "ReceiveStockRequest": {
                 "description": "Delivered units of a product variant.",
                 "required": [
+                    "warehouseId",
                     "quantity",
                     "note"
                 ],
                 "properties": {
+                    "warehouseId": {
+                        "description": "The warehouse the units come into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
                     "quantity": {
                         "description": "Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.",
                         "type": "integer",
@@ -8222,6 +8669,65 @@
                         "default": 25,
                         "maximum": 100,
                         "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "CreateWarehouseRequest": {
+                "description": "A new warehouse.",
+                "required": [
+                    "code",
+                    "name",
+                    "priority"
+                ],
+                "properties": {
+                    "code": {
+                        "description": "1 to 20 letters A\u2013Z, digits or \"-\" (a lower-case letter is stored upper-case), unique without regard to case; it never changes.",
+                        "type": "string",
+                        "example": "WAW-1",
+                        "maxLength": 20
+                    },
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "ChangeWarehouseRequest": {
+                "description": "The name and the priority of a warehouse, based on the version seen.",
+                "required": [
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "name": {
+                        "description": "1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.",
+                        "type": "string",
+                        "example": "Magazyn Warszawa",
+                        "maxLength": 100
+                    },
+                    "priority": {
+                        "description": "Shipments take units from the warehouses of a variant by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 10,
+                        "maximum": 10000,
+                        "minimum": 1
+                    },
+                    "version": {
+                        "description": "The `version` of the warehouse the change is based on.",
+                        "type": "integer",
+                        "example": 1
                     }
                 },
                 "type": "object"
@@ -8361,7 +8867,8 @@
                     "transition",
                     "version",
                     "note",
-                    "trackingNumber"
+                    "trackingNumber",
+                    "picking"
                 ],
                 "properties": {
                     "transition": {
@@ -8395,6 +8902,39 @@
                         "example": "JJD0002-4455",
                         "nullable": true,
                         "maxLength": 40
+                    },
+                    "picking": {
+                        "description": "The picking plan of the shipment, for `ship` only (null for the other transitions): the units of every line of the order by warehouse, as the picking plan of the order gave them (`GET /api/v1/admin/reservations/{reservationKey}/picking-plan`). Each variant and warehouse at most once. A plan that no longer fits the stock (another variant or number of units than the lines, or more than a warehouse holds) is a 409 `picking-plan-changed` and nothing is changed.",
+                        "type": "array",
+                        "items": {
+                            "required": [
+                                "variantId",
+                                "warehouseId",
+                                "quantity"
+                            ],
+                            "properties": {
+                                "variantId": {
+                                    "description": "A variant of a line of the order (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "warehouseId": {
+                                    "description": "The warehouse the units leave (any letter case).",
+                                    "type": "string",
+                                    "format": "uuid"
+                                },
+                                "quantity": {
+                                    "description": "Units of the variant taken from the warehouse.",
+                                    "type": "integer",
+                                    "maximum": 99,
+                                    "minimum": 1
+                                }
+                            },
+                            "type": "object"
+                        },
+                        "nullable": true,
+                        "maxItems": 4950,
+                        "minItems": 1
                     }
                 },
                 "type": "object"
@@ -8451,6 +8991,7 @@
                 "description": "The pieces of a returned order fit for sale, put back on the stock, based on the version of the order the staff member saw.",
                 "required": [
                     "version",
+                    "warehouseId",
                     "note",
                     "lines"
                 ],
@@ -8461,6 +9002,12 @@
                         "example": 4,
                         "minimum": 0,
                         "exclusiveMinimum": true
+                    },
+                    "warehouseId": {
+                        "description": "The warehouse the pieces come back into (UUID).",
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
                     },
                     "note": {
                         "description": "One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.",
@@ -10233,6 +10780,26 @@
                 },
                 "type": "object"
             },
+            "WarehouseStockResponse": {
+                "description": "The physical units of a product variant in one warehouse.",
+                "required": [
+                    "warehouseId",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "physical": {
+                        "description": "Units on the shelves of the warehouse.",
+                        "type": "integer",
+                        "example": 7
+                    }
+                },
+                "type": "object"
+            },
             "StockStateResponse": {
                 "description": "The stock of a product variant after a receipt or a correction, in whole units; all computed by the API.",
                 "required": [
@@ -10242,7 +10809,8 @@
                     "available",
                     "level",
                     "version",
-                    "updatedAt"
+                    "updatedAt",
+                    "warehouse"
                 ],
                 "properties": {
                     "variantId": {
@@ -10286,6 +10854,118 @@
                         "type": "string",
                         "example": "2026-11-02T12:30:00+00:00",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The units of the variant in the warehouse of the receipt or the correction.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseStockResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanWarehouseResponse": {
+                "description": "The units of a line to take from a warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "quantity"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "quantity": {
+                        "type": "integer",
+                        "example": 2,
+                        "minimum": 1
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanLineResponse": {
+                "description": "A reserved variant and the warehouses to take it from.",
+                "required": [
+                    "variantId",
+                    "quantity",
+                    "warehouses"
+                ],
+                "properties": {
+                    "variantId": {
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "quantity": {
+                        "description": "Reserved units of the variant.",
+                        "type": "integer",
+                        "example": 5,
+                        "minimum": 1
+                    },
+                    "warehouses": {
+                        "description": "The warehouses in the order the shipment takes from them (priority, then code). Their quantities sum up to the line, unless the warehouses hold less now (then empty or short).",
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PickingPlanWarehouseResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "PickingPlanResponse": {
+                "description": "The picking plan of an active reservation, by variant id.",
+                "required": [
+                    "lines"
+                ],
+                "properties": {
+                    "lines": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/PickingPlanLineResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseRefResponse": {
+                "description": "The warehouse of a stock change.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
                     }
                 },
                 "type": "object"
@@ -10303,7 +10983,8 @@
                     "note",
                     "reference",
                     "source",
-                    "actorName"
+                    "actorName",
+                    "warehouse"
                 ],
                 "properties": {
                     "occurredAt": {
@@ -10382,6 +11063,21 @@
                         "type": "string",
                         "example": "Anna Admin",
                         "nullable": true
+                    },
+                    "warehouse": {
+                        "description": "The warehouse whose shelf changed; null for a `reservation` and a `release`.",
+                        "oneOf": [
+                            {
+                                "$ref": "#/components/schemas/WarehouseRefResponse"
+                            },
+                            {
+                                "type": "object",
+                                "nullable": true,
+                                "enum": [
+                                    null
+                                ]
+                            }
+                        ]
                     }
                 },
                 "type": "object"
@@ -10404,6 +11100,104 @@
                         "type": "string",
                         "example": "eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0",
                         "nullable": true
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockResponse": {
+                "description": "The physical units of a variant in a warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "physical"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "example": "0193a000-0000-7000-8000-000000000001"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "physical": {
+                        "description": "Units on the shelf of the warehouse.",
+                        "type": "integer",
+                        "example": 12,
+                        "minimum": 0
+                    }
+                },
+                "type": "object"
+            },
+            "VariantWarehouseStockListResponse": {
+                "description": "The warehouses a variant has units in (a row of 0 too), by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/VariantWarehouseStockResponse"
+                        }
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseResponse": {
+                "description": "A warehouse.",
+                "required": [
+                    "warehouseId",
+                    "code",
+                    "name",
+                    "priority",
+                    "version"
+                ],
+                "properties": {
+                    "warehouseId": {
+                        "description": "Warehouse id (UUID).",
+                        "type": "string",
+                        "format": "uuid"
+                    },
+                    "code": {
+                        "description": "Code, upper-case, never changes.",
+                        "type": "string",
+                        "example": "GLOWNY"
+                    },
+                    "name": {
+                        "type": "string",
+                        "example": "Magazyn g\u0142\u00f3wny"
+                    },
+                    "priority": {
+                        "description": "Shipments take units by ascending priority, then by code.",
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "version": {
+                        "description": "Version, to send with a change.",
+                        "type": "integer",
+                        "example": 1
+                    }
+                },
+                "type": "object"
+            },
+            "WarehouseListResponse": {
+                "description": "Every warehouse, by priority, then by code.",
+                "required": [
+                    "items"
+                ],
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/WarehouseResponse"
+                        }
                     }
                 },
                 "type": "object"

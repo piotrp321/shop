@@ -264,7 +264,7 @@ wariantów z etykietą wariantu („Wariant domyślny” dla pustej etykiety).
     R-100002?”, „Oznaczyć zwrot pieniędzy za R-100002 jako wykonany?”), pole „Notatka” z fokusem po otwarciu (wymagane
     przy anulowaniu i przyjęciu zwrotu, 500 znaków), przy wysyłce także opcjonalne pole „Numer przesyłki (opcjonalnie)”
     z podpowiedzią „Litery, cyfry i myślniki, do 40 znaków” (puste pole to brak numeru; żądanie niesie `trackingNumber`
-    tylko przy wysyłce, przy innych zmianach `null`), przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
+    tylko przy wysyłce, przy innych zmianach `null`; wysyłka niesie też plan z sekcji „Kompletacja”, `docs/features/warehouses/spec.md`, P5), przycisk skutku (czerwony przy anulowaniu i zwrocie) i „Wróć”. 422
     przy polu notatki albo numeru przesyłki (z fokusem w polu i `aria-describedby`), 403 i inne błędy w komunikacie okna z fokusem na nim (#260 F8), 409 zamyka okno, pokazuje
     komunikat `conflict` (`tabindex="-1"`) z fokusem na nim i wczytuje zamówienie ponownie. Po udanej akcji toast
     „Status zamówienia zmieniony: Wysłane.” (polska etykieta pola `status` z odpowiedzi API na zmianę statusu, ta sama

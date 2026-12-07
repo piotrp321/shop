@@ -14,13 +14,18 @@ import { variantName } from "@/lib/variantName";
 import { formatDateTime } from "@/prices/format";
 import { formatDelta, movementReasonLabel, movementSourceLabel, movementTypeLabel } from "./format";
 import { parseCount } from "./parseCount";
-import type { CorrectStockRequest, StockChange } from "./stockChange";
+import type { CorrectionInput, ReceiptInput, StockChange } from "./stockChange";
 import type { StockRow } from "./stockPage";
 import { type StockHistoryItem, useStockHistory } from "./useStockHistory";
+import { useVariantWarehouseStock, type VariantWarehouseStock } from "./useVariantWarehouseStock";
+import WarehouseField from "./WarehouseField.vue";
+import { useWarehouses } from "./warehouses";
 
 /**
- * The windows of a stock: „Przyjęcie”, „Korekta” and „Historia stanu”, shared by the stock list and the card of a
- * product. A window follows its row by variant id in `rows`, so a reload shows the current stock in it. `receiveStock`
+ * The windows of a stock: „Przyjęcie”, „Korekta”, „Magazyny” and „Historia stanu”, shared by the stock list and the card
+ * of a product. A window follows its row by variant id in `rows`, so a reload shows the current stock in it. A receipt
+ * and a correction are made in one warehouse chosen in the window (docs/features/warehouses/spec.md, P2): the list of
+ * warehouses is read each time one of them opens and a single warehouse is chosen at once. `receiveStock`
  * and `correctStock` are the requests of the view (they keep the saved stock and reload after a conflict) and
  * `fallbackFocus` gives the element that takes the focus when the button that opened a window is gone.
  */
@@ -28,15 +33,40 @@ export type StockDialogRow = Pick<StockRow, "variantId" | "name" | "label" | "st
 
 const props = defineProps<{
   rows: StockDialogRow[];
-  receiveStock: (variantId: string, input: { quantity: number; note: string | null; key: string }) => Promise<StockChange>;
-  correctStock: (
-    variantId: string,
-    input: { physical: number; reason: CorrectStockRequest["reason"]; note: string | null; version: number | null },
-  ) => Promise<StockChange>;
+  receiveStock: (variantId: string, input: ReceiptInput) => Promise<StockChange>;
+  correctStock: (variantId: string, input: CorrectionInput) => Promise<StockChange>;
   fallbackFocus: () => HTMLElement | null;
 }>();
 
 const history = useStockHistory();
+const warehouses = useWarehouses();
+
+const WAREHOUSE_MISSING = "Wybierz magazyn.";
+
+function warehouseCode(warehouseId: string): string {
+  return warehouses.items.value.find((warehouse) => warehouse.warehouseId === warehouseId)?.code ?? "";
+}
+
+// The list of warehouses is read each time a receipt or a correction opens (also by „Spróbuj ponownie”). With a single
+// warehouse there is nothing to choose: an open window that has none chosen yet takes it.
+async function loadWarehouses(): Promise<void> {
+  await warehouses.load();
+  const items = warehouses.items.value;
+  const only = items.length === 1 ? items[0]!.warehouseId : null;
+  if (only === null) {
+    return;
+  }
+  if (receivingId.value !== null && receiptWarehouseId.value === null) {
+    receiptWarehouseId.value = only;
+  }
+  if (correctingId.value !== null && correctionWarehouseId.value === null) {
+    correctionWarehouseId.value = only;
+  }
+}
+
+function focusById(id: string): void {
+  document.getElementById(id)?.focus();
+}
 
 const REASONS = [
   { label: "Inwentaryzacja", value: "inventory_count" },
@@ -59,6 +89,8 @@ let correctionSession = 0;
 const receivingId = ref<string | null>(null);
 const receivingName = ref("");
 const receiving = computed(() => props.rows.find((row) => row.variantId === receivingId.value) ?? null);
+const receiptWarehouseId = ref<string | null>(null);
+const receiptWarehouseError = ref<string | null>(null);
 const quantityText = ref("");
 const receiptNote = ref("");
 // The idempotency key of the receipt, made when the window opens: repeating the same receipt (e.g. after the answer was
@@ -95,6 +127,9 @@ function openReceipt(row: StockDialogRow, trigger: HTMLElement): void {
   receiptOpener = trigger;
   receivingId.value = row.variantId;
   receivingName.value = variantName(row);
+  receiptWarehouseId.value = null;
+  receiptWarehouseError.value = null;
+  void loadWarehouses();
   quantityText.value = "";
   receiptNote.value = "";
   quantityError.value = null;
@@ -119,19 +154,23 @@ async function saveReceipt(): Promise<void> {
   if (item === null || receiptSaving.value) {
     return;
   }
+  receiptWarehouseError.value = null;
   quantityError.value = null;
   receiptNoteError.value = null;
   receiptMessage.value = null;
+  const warehouseId = receiptWarehouseId.value;
   const count = parseCount(quantityText.value, "Podaj ilość przyjętych sztuk.");
-  if (!count.ok) {
-    quantityError.value = count.message;
+  if (warehouseId === null || !count.ok) {
+    receiptWarehouseError.value = warehouseId === null ? WAREHOUSE_MISSING : null;
+    quantityError.value = count.ok ? null : count.message;
     await focusReceiptProblem();
     return;
   }
   receiptSaving.value = true;
   const session = receiptSession;
   const name = variantName(item);
-  const result = await props.receiveStock(item.variantId, { quantity: count.value, note: receiptNote.value, key: receiptKey });
+  const code = warehouseCode(warehouseId);
+  const result = await props.receiveStock(item.variantId, { warehouseId, quantity: count.value, note: receiptNote.value, key: receiptKey });
   if (session !== receiptSession) {
     // The list has taken the outcome (the saved stock); this window is not the one that asked.
     return;
@@ -139,9 +178,10 @@ async function saveReceipt(): Promise<void> {
   receiptSaving.value = false;
   if (result.status === "saved") {
     closeReceipt();
-    toast.success(`Przyjęto ${count.value} szt.: ${name}`);
+    toast.success(`Przyjęto ${count.value} szt. do magazynu ${code}: ${name}`);
     return;
   }
+  receiptWarehouseError.value = result.status === "invalid" ? (result.fields.warehouseId ?? null) : null;
   quantityError.value = result.status === "invalid" ? (result.fields.quantity ?? null) : null;
   receiptNoteError.value = result.status === "invalid" ? (result.fields.note ?? null) : null;
   receiptMessage.value = result.message;
@@ -151,15 +191,25 @@ async function saveReceipt(): Promise<void> {
 // After a failed save the focus goes to what says why: the field that the API names, otherwise the message.
 async function focusReceiptProblem(): Promise<void> {
   await nextTick();
+  if (receiptWarehouseError.value !== null) {
+    focusById("receive-warehouse");
+    return;
+  }
   const target = quantityError.value !== null ? quantityInput.value : receiptNoteError.value !== null ? receiptNoteInput.value : receiptAlert.value;
   elementOf(target)?.focus();
 }
 
-// Correction. The version sent is the one of the row at the moment of saving, so after a conflict reloads the row the
-// next attempt is based on the current stock.
+// Correction. The count is the one of the chosen warehouse, and the window shows the units of that warehouse (not of the
+// whole variant) to compare it with. The version sent is the one of the row at the moment of saving, so after a conflict
+// reloads the row the next attempt is based on the current stock; the units of the warehouses are then read again too.
 const correctingId = ref<string | null>(null);
 const correctingName = ref("");
 const correcting = computed(() => props.rows.find((row) => row.variantId === correctingId.value) ?? null);
+const correctionWarehouseId = ref<string | null>(null);
+const correctionWarehouseError = ref<string | null>(null);
+const correctionStock = useVariantWarehouseStock();
+const chosenWarehouseCode = computed(() => (correctionWarehouseId.value === null ? "" : warehouseCode(correctionWarehouseId.value)));
+const chosenWarehousePhysical = computed(() => (correctionWarehouseId.value === null ? null : correctionStock.physicalIn(correctionWarehouseId.value)));
 const countedText = ref("");
 const reason = ref<Reason>("inventory_count");
 const reasonName = computed(() => REASONS.find((option) => option.value === reason.value)?.label ?? "");
@@ -187,6 +237,7 @@ const correctionOpen = computed({
 
 function closeCorrection(): void {
   correctionSession++;
+  correctionStock.close();
   correctingId.value = null;
   correctionSaving.value = false;
 }
@@ -197,6 +248,10 @@ function openCorrection(row: StockDialogRow, trigger: HTMLElement): void {
   correctionOpener = trigger;
   correctingId.value = row.variantId;
   correctingName.value = variantName(row);
+  correctionWarehouseId.value = null;
+  correctionWarehouseError.value = null;
+  void loadWarehouses();
+  void correctionStock.open(row.variantId);
   countedText.value = "";
   reason.value = "inventory_count";
   correctionNote.value = "";
@@ -205,6 +260,13 @@ function openCorrection(row: StockDialogRow, trigger: HTMLElement): void {
   correctionNoteError.value = null;
   correctionConflict.value = null;
   correctionMessage.value = null;
+}
+
+// „Spróbuj ponownie” goes away while the units are read again; the focus then goes to the count field.
+async function retryCorrectionStock(trigger: HTMLElement): Promise<void> {
+  await correctionStock.reload();
+  await nextTick();
+  focusAfterAction(trigger, elementOf(countedInput.value) ?? null);
 }
 
 function focusCounted(event: Event): void {
@@ -223,14 +285,17 @@ async function saveCorrection(): Promise<void> {
   if (item === null || correctionSaving.value) {
     return;
   }
+  correctionWarehouseError.value = null;
   countedError.value = null;
   reasonError.value = null;
   correctionNoteError.value = null;
   correctionConflict.value = null;
   correctionMessage.value = null;
+  const warehouseId = correctionWarehouseId.value;
   const count = parseCount(countedText.value, "Podaj stan policzony.");
-  if (!count.ok) {
-    countedError.value = count.message;
+  if (warehouseId === null || !count.ok) {
+    correctionWarehouseError.value = warehouseId === null ? WAREHOUSE_MISSING : null;
+    countedError.value = count.ok ? null : count.message;
     await focusCorrectionProblem();
     return;
   }
@@ -243,7 +308,9 @@ async function saveCorrection(): Promise<void> {
   correctionSaving.value = true;
   const session = correctionSession;
   const name = variantName(item);
+  const code = warehouseCode(warehouseId);
   const result = await props.correctStock(item.variantId, {
+    warehouseId,
     physical: count.value,
     reason: reason.value,
     note: correctionNote.value,
@@ -255,8 +322,11 @@ async function saveCorrection(): Promise<void> {
   correctionSaving.value = false;
   if (result.status === "saved") {
     closeCorrection();
-    toast.success(`Stan skorygowany: ${name}`);
+    toast.success(`Stan skorygowany w magazynie ${code}: ${name}`);
     return;
+  }
+  if (result.status === "conflict") {
+    void correctionStock.reload();
   }
   showCorrectionFailure(result);
   await focusCorrectionProblem();
@@ -265,6 +335,7 @@ async function saveCorrection(): Promise<void> {
 function showCorrectionFailure(result: Exclude<StockChange, { status: "saved" }>): void {
   switch (result.status) {
     case "invalid":
+      correctionWarehouseError.value = result.fields.warehouseId ?? null;
       countedError.value = result.fields.physical ?? null;
       reasonError.value = result.fields.reason ?? null;
       correctionNoteError.value = result.fields.note ?? null;
@@ -281,6 +352,10 @@ function showCorrectionFailure(result: Exclude<StockChange, { status: "saved" }>
 
 async function focusCorrectionProblem(): Promise<void> {
   await nextTick();
+  if (correctionWarehouseError.value !== null) {
+    focusById("correct-warehouse");
+    return;
+  }
   const target =
     countedError.value !== null
       ? countedInput.value
@@ -333,6 +408,7 @@ const historyRows = computed<HistoryRow[]>(() => history.items.value.map((entry,
 const historyColumns: ListColumn<HistoryRow>[] = [
   { key: "occurredAt", header: "Data", main: true },
   { key: "type", header: "Rodzaj" },
+  { key: "warehouse", header: "Magazyn", hideBelow: "lg", text: (row) => row.warehouse?.code ?? "—" },
   { key: "physicalDelta", header: "Zmiana fizycznego", align: "right" },
   { key: "physicalAfter", header: "Stan fizyczny po zmianie", align: "right" },
   { key: "reservedDelta", header: "Zmiana zarezerwowanego", align: "right", hideBelow: "lg", text: (row) => formatDelta(row.reservedDelta) },
@@ -344,9 +420,41 @@ const historyColumns: ListColumn<HistoryRow>[] = [
   { key: "actor", header: "Pracownik", hideBelow: "lg", text: (row) => row.actorName ?? "—" },
 ];
 
+// „Magazyny”: the units of the variant in each warehouse that has them (S5). Like the history, its name is kept from the
+// moment it was opened.
+const warehouseStock = useVariantWarehouseStock();
+const warehouseStockName = ref("");
+let warehouseStockOpener: HTMLElement | null = null;
+const warehouseStockOpen = computed({
+  get: () => warehouseStock.variantId.value !== null,
+  set: (open: boolean) => {
+    if (!open) {
+      warehouseStock.close();
+    }
+  },
+});
+
+function openWarehouses(row: StockDialogRow, trigger: HTMLElement): void {
+  warehouseStockName.value = variantName(row);
+  warehouseStockOpener = trigger;
+  void warehouseStock.open(row.variantId);
+}
+
+function returnWarehouseStockFocus(event: Event): void {
+  event.preventDefault();
+  focusAfterAction(warehouseStockOpener, props.fallbackFocus());
+  warehouseStockOpener = null;
+}
+
+const warehouseStockColumns: ListColumn<VariantWarehouseStock>[] = [
+  { key: "code", header: "Kod", main: true },
+  { key: "name", header: "Nazwa" },
+  { key: "physical", header: "Fizycznie", align: "right" },
+];
+
 const DIALOG_CLASS = "max-h-[calc(100dvh-2rem)] max-w-none overflow-y-auto sm:max-w-none";
 
-defineExpose({ openReceipt, openCorrection, openHistory });
+defineExpose({ openReceipt, openCorrection, openWarehouses, openHistory });
 </script>
 
 <template>
@@ -369,6 +477,17 @@ defineExpose({ openReceipt, openCorrection, openHistory });
       >
         Stan fizyczny: {{ receiving.stock?.physical ?? 0 }}. Nowy stan wyliczy API.
       </p>
+      <WarehouseField
+        v-model="receiptWarehouseId"
+        control-id="receive-warehouse"
+        :warehouses="warehouses.items.value"
+        :loading="warehouses.loading.value"
+        :loaded="warehouses.loaded.value"
+        :error="warehouses.error.value"
+        :retry="loadWarehouses"
+        :errors="receiptWarehouseError ? [receiptWarehouseError] : []"
+        error-testid="receive-warehouse-error"
+      />
       <Alert
         v-if="receiptMessage"
         ref="receiptAlert"
@@ -454,7 +573,48 @@ defineExpose({ openReceipt, openCorrection, openHistory });
         v-if="correcting"
         class="text-sm text-muted-foreground"
       >
-        Stan fizyczny: {{ correcting.stock?.physical ?? 0 }}, zarezerwowany: {{ correcting.stock?.reserved ?? 0 }}.
+        Razem we wszystkich magazynach: fizyczny {{ correcting.stock?.physical ?? 0 }}, zarezerwowany {{ correcting.stock?.reserved ?? 0 }}.
+      </p>
+      <WarehouseField
+        v-model="correctionWarehouseId"
+        control-id="correct-warehouse"
+        :warehouses="warehouses.items.value"
+        :loading="warehouses.loading.value"
+        :loaded="warehouses.loaded.value"
+        :error="warehouses.error.value"
+        :retry="loadWarehouses"
+        :errors="correctionWarehouseError ? [correctionWarehouseError] : []"
+        error-testid="correct-warehouse-error"
+      />
+      <Alert
+        v-if="correctionWarehouseId !== null && correctionStock.error.value"
+        data-testid="correct-warehouse-stock-error"
+        variant="destructive"
+        class="flex flex-wrap items-center gap-3"
+      >
+        <AlertDescription>{{ correctionStock.error.value }}</AlertDescription>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          data-testid="correct-warehouse-stock-retry"
+          @click="retryCorrectionStock($event.currentTarget as HTMLElement)"
+        >
+          Spróbuj ponownie
+        </Button>
+      </Alert>
+      <p
+        v-else-if="correctionWarehouseId !== null"
+        role="status"
+        data-testid="correct-warehouse-stock"
+        class="text-sm text-muted-foreground"
+      >
+        <template v-if="chosenWarehousePhysical === null">
+          Wczytywanie stanu magazynu…
+        </template>
+        <template v-else>
+          Stan w magazynie {{ chosenWarehouseCode }}: {{ chosenWarehousePhysical }} szt.
+        </template>
       </p>
       <Alert
         v-if="correctionConflict"
@@ -658,6 +818,12 @@ defineExpose({ openReceipt, openCorrection, openHistory });
         <template #cell-actor="{ row }">
           <span data-testid="history-actor">{{ row.actorName ?? "—" }}</span>
         </template>
+        <template #cell-warehouse="{ row }">
+          <span
+            data-testid="history-warehouse"
+            :title="row.warehouse?.name"
+          >{{ row.warehouse?.code ?? "—" }}</span>
+        </template>
         <template #empty>
           <p
             data-testid="history-empty"
@@ -684,6 +850,69 @@ defineExpose({ openReceipt, openCorrection, openHistory });
           variant="interface"
           data-testid="close-history"
           @click="historyOpen = false"
+        >
+          Zamknij
+        </Button>
+      </DialogFooter>
+    </DialogContent>
+  </Dialog>
+
+  <Dialog v-model:open="warehouseStockOpen">
+    <DialogContent
+      data-testid="warehouses-dialog"
+      :class="`${DIALOG_CLASS} w-[min(36rem,calc(100vw-2rem))]`"
+      @close-auto-focus="returnWarehouseStockFocus"
+    >
+      <DialogHeader>
+        <DialogTitle>Magazyny</DialogTitle>
+        <DialogDescription class="font-semibold text-foreground">
+          {{ warehouseStockName }}
+        </DialogDescription>
+      </DialogHeader>
+      <DataTable
+        label="Stan w magazynach"
+        class="min-w-0"
+        :columns="warehouseStockColumns"
+        :rows="warehouseStock.items.value"
+        :row-key="(row: VariantWarehouseStock) => row.warehouseId"
+        row-testid="warehouse-stock-row"
+        error-testid="warehouses-error"
+        :loading="warehouseStock.loading.value"
+        :loaded="warehouseStock.loaded.value"
+        :error="warehouseStock.error.value"
+        :forbidden="false"
+        :retry="warehouseStock.reload"
+      >
+        <template #cell-code="{ row }">
+          <span data-testid="warehouse-stock-code">{{ row.code }}</span>
+        </template>
+        <template #cell-name="{ row }">
+          <span
+            data-testid="warehouse-stock-name"
+            class="break-words"
+          >{{ row.name }}</span>
+        </template>
+        <template #cell-physical="{ row }">
+          <span
+            data-testid="warehouse-stock-physical"
+            class="whitespace-nowrap tabular-nums"
+          >{{ row.physical }}</span>
+        </template>
+        <template #empty>
+          <p
+            data-testid="warehouses-empty"
+            class="px-4 py-8 text-center text-sm text-muted-foreground"
+          >
+            Wariant nie ma sztuk w żadnym magazynie.
+          </p>
+        </template>
+      </DataTable>
+      <DialogFooter>
+        <Button
+          type="button"
+          variant="interface"
+          data-testid="close-warehouses"
+          @click="warehouseStockOpen = false"
         >
           Zamknij
         </Button>

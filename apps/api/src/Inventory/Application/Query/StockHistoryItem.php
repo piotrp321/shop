@@ -11,12 +11,13 @@ namespace App\Inventory\Application\Query;
 final readonly class StockHistoryItem
 {
     /**
-     * @param string      $id        the id of the history entry (UUID); within one second the later entry has the greater id
-     * @param string      $type      `receipt`, `correction`, `reservation`, `release` or `commit`
-     * @param string|null $reason    the reason of a correction, null for every other type
-     * @param string|null $reference the receipt key or the reservation key
-     * @param string      $source    `staff`, `seed` or `system`
-     * @param string|null $actorName the staff member of a `staff` change, null for the other sources
+     * @param string            $id        the id of the history entry (UUID); within one second the later entry has the greater id
+     * @param string            $type      `receipt`, `correction`, `reservation`, `release` or `commit`
+     * @param string|null       $reason    the reason of a correction, null for every other type
+     * @param string|null       $reference the receipt key or the reservation key
+     * @param string            $source    `staff`, `seed` or `system`
+     * @param string|null       $actorName the staff member of a `staff` change, null for the other sources
+     * @param WarehouseRef|null $warehouse the warehouse whose shelf changed; null for a reservation and a release
      */
     public function __construct(
         public string $id,
@@ -31,6 +32,7 @@ final readonly class StockHistoryItem
         public ?string $reference,
         public string $source,
         public ?string $actorName,
+        public ?WarehouseRef $warehouse = null,
     ) {
     }
 }
