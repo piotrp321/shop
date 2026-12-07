@@ -16,7 +16,7 @@ audit:
 	$(RUN) api composer audit --locked --no-dev --abandoned=report
 
 phpstan:
-	$(RUN) api vendor/bin/phpstan analyse --memory-limit=1G --no-progress
+	$(RUN) api vendor/bin/phpstan analyse --memory-limit=2G --no-progress
 
 deptrac:
 	$(RUN) api vendor/bin/deptrac analyse --no-progress
