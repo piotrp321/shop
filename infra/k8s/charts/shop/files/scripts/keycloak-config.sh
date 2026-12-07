@@ -4,18 +4,26 @@
 #   1. a realm that does not exist is created from <realm>.json; in an existing one, partialImport with
 #      ifResourceExists=SKIP adds the clients, roles and groups that are missing and leaves the existing ones as they are;
 #   2. then, on every run, the values of the configuration are set: <realm>.settings.json (registration, e-mail
-#      verification, password policy, SMTP, the login flow), <realm>.client.<clientId>.json (addresses of the domain, the
-#      secret of the store), <realm>.otp-form.json (the requirement of the OTP form of the flow browser-otp) and
-#      <realm>.localization.<locale>.json (the texts of the realm in that language: added or replaced, the others kept);
+#      verification, password policy, SMTP), <realm>.client.<clientId>.json (addresses of the domain, the secrets of the
+#      confidential clients, the service account) and <realm>.localization.<locale>.json (the texts of the realm in that
+#      language: added or replaced, the others kept);
 #   3. in the realm shop, on every run: the account console deletes the account (CUSTOMER-ACCOUNT), so the required
 #      action delete_account is enabled and the role delete-account of the client account is in the default roles
-#      (partialImport sets neither in an existing realm; the realm file has them for a new one).
-# Nothing is ever deleted: no user, password or resource. The secrets (the password of the administrator, the secret of
-# the store client, the SMTP login and key) are never arguments of a command and never printed: the bodies go to kcadm
-# on its standard input (-f -) and the password in KC_CLI_PASSWORD.
+#      (partialImport sets neither in an existing realm; the realm file has them for a new one);
+#   4. in the realm backoffice, on every run, the TOTP of the panel (docs/features/admin-totp/spec.md, "Job"): the roles
+#      of the service account of backoffice-api; the login flow $FLOW built when it is missing or incomplete (partialImport
+#      does not import flows), with the requirement of its TOTP form taken over from the pinned flow of an older shape;
+#      the checks that only a role given directly exempts an account from TOTP; the flow pinned, with every session of
+#      the realm ended before and after when the pinning makes TOTP stricter; the older flows removed; CONFIGURE_TOTP
+#      not a default action. The requirement of the TOTP form of the pinned flow is the switch of the panel: the job
+#      never changes it.
+# Nothing is ever deleted but the older login flows of backoffice: no user, password or other resource. The secrets (the
+# password of the administrator, the secrets of the clients, the SMTP login and key) are never arguments of a command and
+# never printed: the bodies go to kcadm on its standard input (-f -) and the password in KC_CLI_PASSWORD.
 #
-# Environment: KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD, STORE_CLIENT_SECRET, and SMTP_USER and
-# SMTP_PASSWORD when the realms send through Brevo; KCADM, REALMS_DIR and KEYCLOAK_URL default to the job's.
+# Environment: KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD, STORE_CLIENT_SECRET,
+# BACKOFFICE_API_CLIENT_SECRET, and SMTP_USER and SMTP_PASSWORD when the realms send through Brevo; KCADM, REALMS_DIR and
+# KEYCLOAK_URL default to the job's.
 set -eu
 
 kcadm="${KCADM:-/opt/keycloak/bin/kcadm.sh}"
@@ -44,10 +52,11 @@ json_escape() {
 }
 
 # with_secrets <file>: prints the file with the placeholders replaced by the JSON-escaped values of the variables. A
-# placeholder whose variable is not set stops the job before any change.
+# placeholder whose variable is not set, or any other placeholder ${NAME} left, stops the job before any change: a client must never
+# be created with the placeholder as its secret.
 with_secrets() {
   text="$(cat "$1")"
-  for variable in STORE_CLIENT_SECRET SMTP_USER SMTP_PASSWORD; do
+  for variable in STORE_CLIENT_SECRET BACKOFFICE_API_CLIENT_SECRET SMTP_USER SMTP_PASSWORD; do
     placeholder="\${$variable}"
     case "$text" in *"$placeholder"*) ;; *) continue ;; esac
     eval "value=\${$variable:-}"
@@ -69,28 +78,205 @@ with_secrets() {
     done
     text="$replaced$text"
   done
+  # A placeholder of a variable is in capitals; ${role_...} are message keys of Keycloak.
+  if printf '%s' "$text" | grep -q '[$]{[A-Z][A-Z0-9_]*}'; then
+    echo "keycloak-config: $1 has a placeholder of a variable the job does not fill" >&2
+    return 1
+  fi
   printf '%s' "$text"
-}
-
-# otp_requirement <file>: the requirement of <realm>.otp-form.json, REQUIRED or DISABLED; anything else stops the job.
-otp_requirement() {
-  value="$(tr -d ' \n' < "$1")"
-  value="${value#'{"requirement":"'}"
-  value="${value%'"}'}"
-  case "$value" in
-    REQUIRED | DISABLED) printf '%s' "$value" ;;
-    *) echo "keycloak-config: $1 has no requirement REQUIRED or DISABLED" >&2; return 1 ;;
-  esac
 }
 
 # Every body is prepared before the first change, so a missing secret changes nothing.
 for file in "$realms_dir"/*.json; do
   with_secrets "$file" > "$work/${file##*/}"
 done
-for file in "$work"/*.otp-form.json; do
-  [ -e "$file" ] || continue
-  otp_requirement "$file" > /dev/null
-done
+
+# The TOTP of the panel in the realm backoffice (docs/features/admin-totp/spec.md). The login flow of the current shape:
+# a change of the shape in the repository gets a new alias (browser-totp-2), which the job builds with the requirement
+# of the TOTP form of the pinned older one and pins, so the switch of the panel survives it.
+flow=browser-totp
+forms="$flow forms"
+exempt=totp-exempt
+config_alias=totp-unless-exempt
+# The roles of the service account of backoffice-api (the user service-account-backoffice-api of the realm file, which
+# the chart drops with the other users): the staff accounts, and the requirement of the TOTP form.
+service_roles="view-users query-users manage-users manage-realm"
+# The shape of the flow: level,index,step,requirement per execution (the step is the provider, or the alias of a
+# subflow); the TOTP form without its requirement, which is the switch of the panel, and with the alias of its config.
+expected_shape="0,0,auth-cookie,ALTERNATIVE
+0,1,$forms,ALTERNATIVE
+1,0,auth-username-password-form,REQUIRED
+1,1,auth-conditional-otp-form,$config_alias"
+
+kcb() {
+  "$kcadm" "$@" -r backoffice
+}
+
+# path <alias>: the alias as a segment of a path (the built-in flows have spaces).
+path() {
+  printf '%s' "$1" | sed 's/ /%20/g'
+}
+
+# shape <alias>: prints the shape of the flow; the requirement of its TOTP form goes to $work/otp and the id of the
+# config of that form to $work/otp-config (both empty without a TOTP form).
+shape() {
+  kcb get "authentication/flows/$(path "$1")/executions" \
+    --fields level,index,providerId,displayName,requirement,alias,authenticationConfig --format csv --noquotes \
+    > "$work/executions"
+  : > "$work/otp"
+  : > "$work/otp-config"
+  while IFS=, read -r level index provider display requirement alias config; do
+    case "$provider" in
+      auth-conditional-otp-form)
+        echo "$level,$index,$provider,$alias"
+        printf '%s' "$requirement" > "$work/otp"
+        printf '%s' "$config" > "$work/otp-config"
+        ;;
+      "") echo "$level,$index,$display,$requirement" ;;
+      *) echo "$level,$index,$provider,$requirement" ;;
+    esac
+  done < "$work/executions"
+}
+
+# config_ok <id>: the config of a TOTP form skips it for the role totp-exempt only and asks every other account.
+config_ok() {
+  [ -n "$1" ] || return 1
+  kcb get "authentication/config/$1" < /dev/null > "$work/config" || return 1
+  grep -q "\"skipOtpRole\" : \"$exempt\"" "$work/config" && grep -q '"defaultOtpOutcome" : "force"' "$work/config" &&
+    [ "$(grep -c '^    "' "$work/config")" -eq 2 ]
+}
+
+# flow_id <alias>: the id of the top-level flow, empty when there is none.
+flow_id() {
+  kcb get authentication/flows --fields alias,id --format csv --noquotes < /dev/null | sed -n "s/^$1,//p"
+}
+
+# build_flow <requirement>: the flow $flow from nothing, its TOTP form with the requirement.
+build_flow() {
+  kcb create authentication/flows -s alias="$flow" -s providerId=basic-flow -s topLevel=true -s builtIn=false \
+    -s "description=Browser login: an existing SSO session, or a password followed by a one-time code unless the account is exempt"
+  kcb create "authentication/flows/$flow/executions/execution" -s provider=auth-cookie
+  kcb create "authentication/flows/$flow/executions/flow" -s "alias=$forms" -s type=basic-flow \
+    -s "description=Username and password, then a one-time code unless the account has the role $exempt"
+  kcb create "authentication/flows/$(path "$forms")/executions/execution" -s provider=auth-username-password-form
+  kcb create "authentication/flows/$(path "$forms")/executions/execution" -s provider=auth-conditional-otp-form
+  kcb get "authentication/flows/$flow/executions" --fields id,level,index,priority --format csv --noquotes > "$work/built"
+  otp=""
+  while IFS=, read -r id level index priority; do
+    case "$level,$index" in
+      0,0 | 0,1) requirement=ALTERNATIVE ;;
+      1,0) requirement=REQUIRED ;;
+      1,1) requirement="$1" otp="$id" ;;
+      *) echo "keycloak-config: the new flow $flow has an unexpected execution $level,$index" >&2; exit 1 ;;
+    esac
+    # The update sets the priority too (0 when missing), so the one Keycloak gave stays.
+    printf '{"id":"%s","requirement":"%s","priority":%s}' "$id" "$requirement" "$priority" \
+      | kcb update "authentication/flows/$flow/executions" -f -
+  done < "$work/built"
+  printf '{"alias":"%s","config":{"skipOtpRole":"%s","defaultOtpOutcome":"force"}}' "$config_alias" "$exempt" \
+    | kcb create "authentication/executions/$otp/config" -f -
+  echo "keycloak-config: realm backoffice: the flow $flow built, its TOTP form $1"
+}
+
+backoffice_totp() {
+  roles=""
+  for role in $service_roles; do roles="$roles --rolename $role"; done
+  # shellcheck disable=SC2086 # one --rolename per role
+  kcb add-roles --uusername service-account-backoffice-api --cclientid realm-management $roles
+  echo "keycloak-config: realm backoffice: the service account of backoffice-api has $service_roles"
+
+  pinned="$("$kcadm" get realms/backoffice --fields browserFlow --format csv --noquotes)"
+  # The requirement of the TOTP form of the pinned older shape of this flow; none for another flow.
+  previous=""
+  case "$pinned" in
+    "$flow") ;;
+    browser-totp*)
+      shape "$pinned" > /dev/null
+      previous="$(cat "$work/otp")"
+      ;;
+  esac
+
+  if [ -n "$(flow_id "$flow")" ]; then
+    found="$(shape "$flow")"
+    if [ "$found" != "$expected_shape" ] || ! config_ok "$(cat "$work/otp-config")"; then
+      if [ "$pinned" = "$flow" ]; then
+        {
+          echo "keycloak-config: the pinned login flow $flow of the realm backoffice is not of the shape of the repository;"
+          echo "nothing changed. Restore it as infra/k8s/README.md says (7., TOTP of the panel). Expected:"
+          echo "$expected_shape"
+          echo "found:"
+          echo "$found"
+        } >&2
+        exit 1
+      fi
+      # Left incomplete by an interrupted run: built again.
+      kcb delete "authentication/flows/$(flow_id "$flow")"
+      echo "keycloak-config: realm backoffice: the incomplete flow $flow removed"
+      build_flow "$( [ "$previous" = DISABLED ] && echo DISABLED || echo REQUIRED )"
+    fi
+  else
+    build_flow "$( [ "$previous" = DISABLED ] && echo DISABLED || echo REQUIRED )"
+  fi
+  shape "$flow" > /dev/null
+  requirement="$(cat "$work/otp")"
+
+  # Only a role given directly exempts an account (T5): totp-exempt in no composite role and in no group, and every TOTP
+  # form of the realm with the config of this flow (whether an account must set up TOTP looks at every config).
+  kcb get roles --fields name,composite --format csv --noquotes > "$work/roles"
+  while IFS=, read -r role composite; do
+    [ "$composite" = true ] || continue
+    kcb get "roles/$(path "$role")/composites" --fields name --format csv --noquotes < /dev/null > "$work/composites"
+    if grep -qx "$exempt" "$work/composites"; then
+      echo "keycloak-config: the role $role of the realm backoffice contains $exempt: only an account may have it; nothing pinned" >&2
+      exit 1
+    fi
+  done < "$work/roles"
+  kcb get "roles/$exempt/groups" --fields name --format csv --noquotes > "$work/groups"
+  if [ -s "$work/groups" ]; then
+    echo "keycloak-config: the role $exempt is given to groups of the realm backoffice ($(tr '\n' ' ' < "$work/groups")): only an account may have it; nothing pinned" >&2
+    exit 1
+  fi
+  kcb get authentication/flows --fields alias --format csv --noquotes > "$work/flows"
+  while read -r alias; do
+    kcb get "authentication/flows/$(path "$alias")/executions" --fields providerId,authenticationConfig --format csv \
+      --noquotes < /dev/null > "$work/forms"
+    while IFS=, read -r provider config; do
+      [ "$provider" = auth-conditional-otp-form ] || continue
+      if ! config_ok "$config"; then
+        echo "keycloak-config: the flow $alias of the realm backoffice has a TOTP form with another config than $config_alias; nothing pinned" >&2
+        exit 1
+      fi
+    done < "$work/forms"
+  done < "$work/flows"
+
+  # Pinning a stricter flow (TOTP required where it was not) ends every session of the realm before and after, so no
+  # session made without TOTP outlives it; a failed first logout stops the job before the change.
+  if [ "$pinned" != "$flow" ]; then
+    if [ "$requirement" = REQUIRED ] && [ "$previous" != REQUIRED ]; then
+      kcb create logout-all
+      "$kcadm" update realms/backoffice --merge -s "browserFlow=$flow"
+      kcb create logout-all
+      echo "keycloak-config: realm backoffice: the flow $flow pinned (TOTP $requirement), every session ended"
+    else
+      "$kcadm" update realms/backoffice --merge -s "browserFlow=$flow"
+      echo "keycloak-config: realm backoffice: the flow $flow pinned (TOTP $requirement)"
+    fi
+  fi
+  while read -r alias; do
+    case "$alias" in
+      "$flow") ;;
+      browser-otp | browser-totp*)
+        kcb delete "authentication/flows/$(flow_id "$alias")" < /dev/null
+        echo "keycloak-config: realm backoffice: the older flow $alias removed"
+        ;;
+    esac
+  done < "$work/flows"
+
+  # The flow alone asks an account without TOTP to set it up, in the login session only; a default action would be
+  # saved on every new account and asked even of an exempt one.
+  kcb update authentication/required-actions/CONFIGURE_TOTP --merge -s defaultAction=false
+  echo "keycloak-config: realm backoffice: the TOTP of the panel is $requirement (the switch of the panel)"
+}
 
 KC_CLI_PASSWORD="$KC_BOOTSTRAP_ADMIN_PASSWORD" "$kcadm" config credentials --server "$server" --realm master \
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" >/dev/null
@@ -125,19 +311,6 @@ for realm in shop backoffice; do
     "$kcadm" update "clients/$id" -r "$realm" --merge -f - < "$file"
     clients="$clients $client"
   done
-  if [ -e "$work/$realm.otp-form.json" ]; then
-    requirement="$(otp_requirement "$work/$realm.otp-form.json")"
-    # The update sets the priority too (0 when missing, which would put the form before the password), so it is kept.
-    execution="$("$kcadm" get authentication/flows/browser-otp/executions -r "$realm" --fields id,providerId,priority \
-      --format csv --noquotes | sed -n 's/^\([^,]*\),auth-otp-form,\([0-9][0-9]*\)$/\1 \2/p')"
-    if [ -z "$execution" ]; then
-      echo "keycloak-config: the flow browser-otp of the realm $realm has no OTP form" >&2
-      exit 1
-    fi
-    printf '{"id":"%s","requirement":"%s","priority":%s}' "${execution% *}" "$requirement" "${execution#* }" \
-      | "$kcadm" update authentication/flows/browser-otp/executions -r "$realm" -f -
-    echo "keycloak-config: realm $realm: the OTP form of the flow browser-otp is $requirement"
-  fi
   for file in "$work/$realm".localization.*.json; do
     [ -e "$file" ] || continue
     locale="${file#"$work/$realm.localization."}"
@@ -149,6 +322,9 @@ for realm in shop backoffice; do
     "$kcadm" update authentication/required-actions/delete_account -r "$realm" --merge -s enabled=true
     "$kcadm" add-roles -r "$realm" --rname "default-roles-$realm" --cclientid account --rolename delete-account
     echo "keycloak-config: realm $realm: the deletion of the account in the account console is enabled"
+  fi
+  if [ "$realm" = backoffice ]; then
+    backoffice_totp
   fi
   echo "keycloak-config: realm $realm: the values of $realm.settings.json set, and those of the clients:${clients:- none}"
 done

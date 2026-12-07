@@ -50,7 +50,7 @@ zachowaj istniejący `CLAUDE.md` w jej katalogu.
   w rozmowie, które nazywa operację i host. Pomiar na serwerze wymaga zgody na okno pomiarowe; jedna zgoda obejmuje wszystkie przebiegi i cele
   diagnostyczne okna, które nazywa (`docs/features/performance-program/plan.md`). W trybie nocnym (23:00–10:00, skill
   `night`) zgodę na cele za zgodą, okno pomiarowe i kroki runbooka „zgoda użytkownika” zastępuje potrzeba pracy sesji;
-  bez zgody w rozmowie zostają `generate`, `accounts`, `create-admin`, `otp-remove` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
+  bez zgody w rozmowie zostają `generate`, `accounts`, `create-admin`, `otp-reset` i `bootstrap` (`docs/features/night-mode/spec.md`, N6). Co
   uruchamia sam i czego nie ponawia przez `rerun`: `infra/k8s/CLAUDE.md`, „Cele Makefile”. Wdrożenie
   (`gh workflow run deploy.yml --ref main`) uruchamia tylko na wyraźne polecenie użytkownika w rozmowie albo w trybie nocnym (23:00–10:00, sesja,
   która potrzebuje swojej zmiany albo operacji na serwerze: skill `night`, `docs/features/night-mode/spec.md`); środowisko `production` nie wymaga zatwierdzenia, więc tę granicę pilnuje ta

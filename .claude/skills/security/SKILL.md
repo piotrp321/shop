@@ -46,6 +46,12 @@ Reguły: `apps/api/CLAUDE.md`, „API” (firewalle, votery, `ROLE_STAFF`, wła�
 - Nowa rola personelu: `StaffUser::STAFF_ROLES`, `infra/keycloak/realms/backoffice.json`, voter i chart w tym samym PR
   (główny `CLAUDE.md`, „Sposób pracy”, punkt o chartcie). Istniejącego klienta albo roli Job `keycloak-config` w klastrze
   nie zmieni (`infra/k8s/CLAUDE.md`, „Chart a compose”): taka zmiana wymaga kroku w Jobie i decyzji właściciela.
+- TOTP panelu (`docs/features/admin-totp/spec.md`): z kodu zwalnia tylko rola `totp-exempt` nadana kontu
+  bezpośrednio; nigdy przez grupę, rolę złożoną ani rolę domyślną (Job `keycloak-config` kończy się wtedy błędem), bo
+  Conditional OTP Form sprawdza `hasRole` ze wszystkimi tymi drogami. Nowy formularz OTP w realmie dostaje tę samą
+  konfigurację `totp-unless-exempt`. Warunek z `negate` na roli (brak roli = brak TOTP) jest zakazany: po usunięciu roli
+  otwiera logowanie bez kodu wszystkim. Uprawnienie do kont personelu i stanu TOTP ma tylko konto usługi
+  `backoffice-api`, którego sekret dostaje wyłącznie Deployment `api`.
 - Klient: tożsamość tylko z `#[CurrentUser]` (`AuthenticatedCustomer`, `AuthenticatedStaffMember`). Gość ma dwa klucze:
   losowy id koszyka gościa i `Order-Access-Token` zamówienia (`Ordering\Domain\AccessToken`, `Payment\Application\
   PaymentAccess`). Koszyk klienta użyty jako koszyk gościa to 404. Nowy zasób gościa dostaje taki klucz, nie numer.

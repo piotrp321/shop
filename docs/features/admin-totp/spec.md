@@ -20,7 +20,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
 | T2 | Przy wymaganym TOTP konto bez wyjątku podaje kod; konto bez TOTP i bez wyjątku (także nowo założone) musi je skonfigurować przy logowaniu | E2E `staff-totp`, smoke |
 | T3 | Konto z wyjątkiem loguje się samym hasłem przy wymaganym TOTP, także gdy ma poświadczenie TOTP; poświadczenie zostaje | E2E `staff-totp`, smoke |
 | T4 | Przy wyłączonym TOTP żadne konto nie podaje kodu (W1); poświadczenia zostają; ponowne włączenie przywraca kod kontom, które go mają, i konfigurację pozostałym | smoke, E2E ustawień |
-| T5 | Brak roli `totp-exempt` w realmie nie zwalnia nikogo (fail-closed); wyjątek ma tylko konto, któremu rolę nadano bezpośrednio: Job kończy się błędem, gdy `totp-exempt` jest w roli złożonej, w rolach domyślnych albo w grupie, albo gdy realm ma inną niż jedna konfigurację Conditional OTP Form; API nadaje rolę wyłącznie bezpośrednio | `test_keycloak_config.py`, smoke (usunięta rola, rola w `default-roles-backoffice`) |
+| T5 | Brak roli `totp-exempt` w realmie nie zwalnia nikogo (fail-closed); wyjątek ma tylko konto, któremu rolę nadano bezpośrednio: Job kończy się błędem, gdy `totp-exempt` jest w roli złożonej, w rolach domyślnych albo w grupie, albo gdy któryś Conditional OTP Form realmu ma inną konfigurację niż `totp-unless-exempt`; API nadaje rolę wyłącznie bezpośrednio | `test_keycloak_config.py`, smoke (usunięta rola, rola w `default-roles-backoffice`) |
 | T6 | Włączenie globalnego TOTP kończy wszystkie sesje realmu `backoffice` (także sesję administratora, który je włączył), a awaria w trakcie zostawia stan „wyłączony” albo tylko sesje z ostatnich sekund, więc ponowienie z panelu jest możliwe i bezpieczne; odebranie wyjątku i reset TOTP kończą sesje tego konta; wyłączenie kont testowych kończy ich sesje; pierwsza migracja ze słabszej polityki też kończy wszystkie sesje, odpornie na ponowienie Joba. Zakończenie sesji blokuje odnowienie tokenu; wydany token dostępu działa do swojego wygaśnięcia (W5) | testy API, `test_keycloak_config.py` (atrapa `kcadm` odrzucająca pierwszy `logout-all`), smoke (odnowienie tokenu po zmianie się nie udaje) |
 | T7 | Reset TOTP usuwa poświadczenia OTP konta w każdym stanie globalnym i nie zmienia wyjątku; nadanie i odebranie wyjątku nie zmienia poświadczeń; nadanie zdejmuje z konta zapisaną akcję `CONFIGURE_TOTP` | testy API, smoke |
 | T8 | Lista i karta pracownika w panelu pokazują: login, imię i nazwisko, e-mail, aktywność, role panelu, stan TOTP (skonfigurowane / nieskonfigurowane), wyjątek, oznaczenie konta testowego; stany loading, empty, error; ekran 375 px | testy widoków (Vitest), E2E, skill `ui` |
@@ -50,7 +50,7 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
   `seal-secrets WHAT=shop`), ustawiany przez Job przy każdym uruchomieniu. Dostaje go tylko Deployment `api` (osobny
   zestaw w `shop.secretEnv`, nie zestaw `api` workerów, CronJobów, `restore`, `reindex` ani `api-profiler`; test
   renderu chartu). Podmiana placeholderów w Jobie (`with_secrets`) kończy się błędem, gdy w pliku realmu zostaje
-  jakikolwiek `${…}`, więc klient nie powstanie ze znanym z repo sekretem.
+  jakikolwiek placeholder zmiennej (`${NAZWA}`; klucze komunikatów Keycloaka `${role_…}` zostają), więc klient nie powstanie ze znanym z repo sekretem.
 - `create-admin` bez zmian: e-mail z akcjami „ustaw hasło” i „skonfiguruj TOTP”.
 
 ### Job `keycloak-config` (przy każdym uruchomieniu)
@@ -59,18 +59,18 @@ lokalnie, w CI i na serwerze (tam w oknie pomiarowym).
    Sekret klienta, jego role konta usługi i lokalizacje ustawione zawsze.
    `browserFlow` znika z `backoffice.settings.json`: ustawia go dopiero krok 4, gdy przepływ jest gotowy.
 2. Przepływ `browser-totp` i konfiguracja `totp-unless-exempt` (`partialImport` nie importuje przepływów, sprawdzone).
-   Job porównuje kształt istniejącego przepływu z oczekiwanym (wykonania, ich kolejność i `priority`, wymagania poza
-   wykonaniem OTP, konfiguracja); wymaganie wykonania OTP nie należy do kształtu, bo to stan T1. Brak przepływu albo
+   Job porównuje kształt istniejącego przepływu z oczekiwanym (wykonania i ich kolejność, wymagania poza wykonaniem
+   OTP, konfiguracja); wymaganie wykonania OTP nie należy do kształtu, bo to stan T1. Brak przepływu albo
    nieprzypięty przepływ o złym kształcie (np. po przerwanym przebiegu, `backoffLimit: 3`): usunięcie i zbudowanie od
    nowa z wymaganiem OTP przepisanym z przypiętego przepływu, jeśli to poprzednia wersja `browser-totp`, a w każdym
    innym przypadku `REQUIRED`. Przypięty przepływ o złym kształcie (ręczna zmiana w konsoli, zmiana po aktualizacji
    Keycloaka): błąd Joba z nazwaną różnicą; runbook ma krok naprawy (przywrócenie kształtu w konsoli). Zmiana
    kształtu z repo idzie nowym aliasem (`browser-totp-2`): Job buduje go z wymaganiem OTP przepisanym z przypiętego
    przepływu i przepina (krok 4), więc stan ustawiony w panelu zostaje.
-3. Kontrola niezmienników (T5) zapytaniami `kcadm`: złożenia `default-roles-backoffice` i ról `admin`, `support`,
-   `warehouse`, `marketing` bez `totp-exempt`, `roles/totp-exempt/groups` puste, jedna konfiguracja Conditional OTP
-   Form w realmie. Naruszenie: błąd Joba przed zmianą przepływu. Inne role złożone realmu nie powstają (rola spoza
-   listy w pliku realmu nie przejdzie testu realmu).
+3. Kontrola niezmienników (T5) zapytaniami `kcadm`: żadna rola złożona realmu (także `default-roles-backoffice`) nie
+   zawiera `totp-exempt`, `roles/totp-exempt/groups` puste, każdy Conditional OTP Form w realmie ma konfigurację
+   równą `totp-unless-exempt` (`isOTPRequired` czyta wszystkie). Naruszenie: błąd Joba przed przypięciem i usunięciem
+   starszych przepływów.
 4. Gdy `browserFlow` nie wskazuje bieżącego aliasu (pierwsza migracja z `browser-otp` albo `browser`, nowy alias):
    jeśli nowy stan jest ostrzejszy od poprzedniego (inny przepływ niż `browser-totp` albo `DISABLED` → `REQUIRED`),
    `logout-all`, przypięcie, drugie `logout-all` (sesje założone w tych sekundach); inaczej samo przypięcie.
@@ -124,7 +124,7 @@ kont nie zakłada ani nie zmienia.
 
 ### Operacje awaryjne (`infra/k8s/Makefile`)
 
-- `otp-reset LOGIN=<login>` (wzór `create-admin`: `KUBE_DIR`, słowo `tak`, `ao-guard`, `kcadm` w podzie): usuwa
+- `otp-reset LOGIN=<login>` (wzór `create-admin`: `KUBE_DIR`, słowo `tak`, `kcadm` w podzie): usuwa
   poświadczenia OTP i kończy sesje konta, gdy panel jest niedostępny dla jedynego administratora (zgubiony telefon).
   Agent uruchamia go tylko po zgodzie w rozmowie, która nazywa operację, login i host, także w trybie nocnym.
 - `otp-remove` i wartość chartu `keycloak.backofficeOtp` z `BACKOFFICE_*` w compose znikają (jedno źródło prawdy).
@@ -222,7 +222,7 @@ kont nie zakłada ani nie zmienia.
 | `passwordHistory(5)` odrzuca ustawienie hasła równego bieżącemu | źródło (`HistoryPasswordPolicyProvider`, 26.8.2); potwierdzić na k3d |
 | Pełna reprezentacja konta na liście (`briefRepresentation=false`) ma pole `totp`; lista bez filtrów pomija konta usług | źródło (`ModelToRepresentation`, `UsersResource`, 26.8.2); test integracyjny adaptera |
 | `manage-realm` wystarcza do zmiany wymagania wykonania, `manage-users` do `logout-all`, mapowań ról, usuwania poświadczeń i wylogowania konta | źródło (26.8.2); test integracyjny adaptera na Keycloaku stosu |
-| Token `offline_access` personelu nie przeżywa `logout-all` (usuwa sesje zwykłe i offline) ani wylogowania konta (`notBefore`) | źródło (`UserSessionProvider`, `UserResource`, 26.8.2); potwierdzić w smoke |
+| Token `offline_access` personelu nie przeżywa `logout-all` ani wylogowania konta (odnowienie: `invalid_grant`, „Stale token”) | sprawdzone (eksperyment na Keycloaku stosu, konto z rolą `offline_access` z ról domyślnych, jak konta z `create-admin`; konta importowane z realmu tej roli nie mają i tokenu offline nie dostają) |
 | Na worf.pl żadne konto nie ma zapisanego `CONFIGURE_TOTP` poza nieukończonym `create-admin` | do sprawdzenia odczytem przed wdrożeniem; takie konto bez wyjątku i tak konfiguruje TOTP |
 
 ## Decyzje właściciela (2026-12-07)

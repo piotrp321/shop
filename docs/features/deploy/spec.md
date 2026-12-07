@@ -105,9 +105,12 @@ Zakres: `infra/k8s`, `infra/elasticsearch`, `.github/workflows/deploy.yml`, `.gi
   `users` i z podstawionymi adresami (Helm `fromJson`). Job `keycloak-config` (obraz Keycloaka, `kcadm`) zakłada realm,
   gdy go nie ma, a gdy jest, robi `partialImport` z `ifResourceExists=SKIP` (dodaje brakujące klienty, role i grupy,
   niczego nie nadpisuje). Potem zawsze ustawia wartości sterowane konfiguracją: sekret klienta `store`, `redirectUris`
-  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP oraz przepływ logowania
-  i wymaganie formularza OTP realmu `backoffice` z `keycloak.backofficeOtp` oraz teksty realmu z `localizationTexts`
-  pliku realmu (dodane albo zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). Nie usuwa użytkowników, haseł ani zasobów. Pliki
+  i `webOrigins` z domeny, rejestrację, `verifyEmail`, politykę haseł z pliku realmu, SMTP, sekret klienta
+  `backoffice-api` i role jego konta usługi oraz teksty realmu z `localizationTexts` pliku realmu (dodane albo
+  zastąpione, inne zostają; `docs/features/legal-content/spec.md`, L7). W realmie `backoffice` buduje brakujący
+  przepływ logowania `browser-totp`, sprawdza niezmienniki wyjątku od TOTP i przypina przepływ; wymagania TOTP, które
+  zmienia panel, nie rusza (`docs/features/admin-totp/spec.md`, „Job”). Nie usuwa użytkowników, haseł ani zasobów poza
+  starszymi przepływami logowania realmu `backoffice`. Pliki
   realmów w repo (publicznym) mają konta demo z hasłami i sekretami TOTP, więc w klastrze nie trafiają do realmów.
   Lokalny `--import-realm` z kontami demo działa jak w compose.
 - **D10. Ograniczenia startowe są wartościami chartu** (`environments/prod/values.yaml`): `demoNotice`, `noindex`,
@@ -128,7 +131,7 @@ Domena bazowa jest parametrem wartości chartu (`global.domain`); użytkownik po
 | `<domena>` | store | publiczny; `X-Robots-Tag: noindex`, gdy `noindex` |
 | `admin.<domena>` | admin | logowanie realmu `backoffice` (hasło, TOTP); opcjonalnie Cloudflare Access z listą e-maili, domyślnie wyłączony polityką Bypass |
 | `api.<domena>` | api | publiczny; API panelu (token realmu `backoffice` i role) i strona płatności symulatora; sklep i webhooki symulatora wołają API wewnątrz klastra |
-| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP i blokada brute force; `keycloak.backofficeOtp: conditional` (TOTP tylko od konta, które je ma, i `make -C infra/k8s otp-remove`) i `off` (bez TOTP dla nikogo, poświadczenia OTP zostają) to tryby wyłącznie na czas testów i pomiarów, po których sesje testowe się kończy (`infra/k8s/README.md`, 7.); domyślny i docelowy jest `required` |
+| `auth.<domena>` | keycloak | tylko `/realms/shop/`, `/realms/backoffice/` i `/resources/`; realm `master` i konsola administracyjna niedostępne z zewnątrz; bez Access (panel wymienia kod na token zapytaniem z innego originu), realm `backoffice` chronią hasło, TOTP (wymagane, wyjątek konta i globalne wyłączenie tylko z panelu: `docs/features/admin-totp/spec.md`) i blokada brute force |
 | `img.<domena>` | imgproxy | publiczny; reguła cache Cloudflare dla całego hosta |
 
 Argo CD, RabbitMQ, Mailpit, Garage, Elasticsearch i Postgres nie mają publicznego adresu; dostęp przez
@@ -408,7 +411,7 @@ Specyfikacja: `docs/features/deploy-ops/spec.md`; decyzja: `docs/vision.md`, „
     `argocd-cm` ma standardową customizację zdrowia `Application`, więc `root` czeka na aplikacje-dzieci w falach, oraz
     customizację zdrowia PVC: `Bound` zdrowy, `Lost` zdegradowany, `Pending` zdrowy tylko z adnotacją
     `shop/bound-by-first-pod: "true"` (PVC wiązany przez pierwszy pod, np. wolumen profilera API), inny `Pending` w toku.
-  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-remove`,
+  - `kubeconfig`: kubeconfig klastra do katalogu poza repo (`KUBE_DIR`), dla `rerun`, `create-admin`, `otp-reset`,
     `generate`, `open` i `reindex`.
     `KUBE_DIR` powstaje na jedną operację (`mktemp -d`) i jest usuwany po niej; trwałych kubeconfigów produkcji nie
     trzyma się w katalogach udostępnionych Dockerowi.

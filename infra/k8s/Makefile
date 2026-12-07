@@ -1,4 +1,4 @@
-.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-remove generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
+.PHONY: close pg-top profiler profiler-forward search-slowlog node-inspect check selftest smoke monitoring-smoke load rerun create-admin otp-reset generate accounts open reindex measure seal-secrets bootstrap kubeconfig status failed failed-retry failed-remove search-cache-clear indexing-scale cloudflare-ips
 
 # Static checks of the chart (lint, render, schema, kubeconform, shellcheck, actionlint of the workflows, tests of the
 # render; git does not ignore the certificate of Sealed Secrets). The render also covers the application monitoring: the chart
@@ -115,12 +115,14 @@ rerun:
 create-admin:
 	sh scripts/create-admin.sh "$(LOGIN)" "$(EMAIL)"
 
-# TOTP off for one account of the panel, for tests and measurements: make -C infra/k8s otp-remove LOGIN=<login>. Says what it
-# will do and asks for the word tak; then removes the OTP credentials of the user in the realm backoffice. Refuses without
-# changes unless the chart has keycloak.backofficeOtp: conditional (exit 4) or when there is no such user (exit 3).
-# TOTP comes back with keycloak.backofficeOtp: required. KUBE_DIR (required), KUBE_NETWORK and KUBE_NAMESPACE as for rerun.
-otp-remove:
-	sh scripts/otp-remove.sh "$(LOGIN)"
+# The reset of the TOTP of one account of the panel when the panel cannot do it (the only administrator lost the phone):
+# make -C infra/k8s otp-reset LOGIN=<login>. Says what it will do and asks for the word tak; then removes the OTP
+# credentials of the user in the realm backoffice and ends its sessions; the exemption from TOTP stays, so an account
+# without it sets up TOTP at its next login. No such user: exit 3 without changes. Only after the consent of the user in
+# the conversation that names the operation, the login and the host, also at night. KUBE_DIR (required), KUBE_NETWORK and
+# KUBE_NAMESPACE as for rerun.
+otp-reset:
+	sh scripts/otp-reset.sh "$(LOGIN)"
 
 # Replaces the data of the shop with the demo data of a profile, or with the seed again (docs/features/demo-scale/spec.md):
 # make -C infra/k8s generate PROFILE=<seed|profile of the CronJob demo-data> KUBE_DIR=<directory>. Only after the consent of the user in

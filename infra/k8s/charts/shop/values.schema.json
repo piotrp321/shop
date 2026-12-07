@@ -373,7 +373,8 @@
               "PAYMENT_DEMO_CARD_WEBHOOK_SECRET",
               "EXPORTER_DB_PASSWORD",
               "REDIS_PASSWORD",
-              "REDIS_CACHE_PASSWORD"
+              "REDIS_CACHE_PASSWORD",
+              "BACKOFFICE_API_CLIENT_SECRET"
             ],
             "additionalProperties": {
               "type": "string",
@@ -695,8 +696,7 @@
         "javaHeap",
         "mail",
         "mailFrom",
-        "mailFromName",
-        "backofficeOtp"
+        "mailFromName"
       ],
       "properties": {
         "javaHeap": {
@@ -717,15 +717,6 @@
         "mailFromName": {
           "type": "string",
           "minLength": 1
-        },
-        "backofficeOtp": {
-          "type": "string",
-          "enum": [
-            "required",
-            "conditional",
-            "off"
-          ],
-          "description": "TOTP at the login to the panel: required for every account, or (tests only) only for an account that has it set up, or not asked at all."
         }
       }
     },

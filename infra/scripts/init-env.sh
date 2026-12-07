@@ -27,8 +27,10 @@ STORE_REVALIDATE_SECRET - 32'
 
 # The keys that may be appended to an existing file: the webhook secrets of the payment simulator, and the
 # password of the metrics role of Postgres (infra/postgres/init/20-monitoring.sh sets it on every `make up`, also in an existing database),
-# and the passwords of both Redis (the server takes it at its start, its data does not hold it).
-appendable='EXPORTER_DB_PASSWORD - 16
+# the passwords of both Redis (the server takes it at its start, its data does not hold it), and the secret of the client
+# backoffice-api (the realm backoffice of a stack older than the client lacks the client anyway: make keycloak-reset).
+appendable='BACKOFFICE_API_CLIENT_SECRET - 32
+EXPORTER_DB_PASSWORD - 16
 PAYMENT_DEMO_TRANSFER_WEBHOOK_SECRET - 32
 PAYMENT_DEMO_CARD_WEBHOOK_SECRET - 32
 REDIS_PASSWORD - 16

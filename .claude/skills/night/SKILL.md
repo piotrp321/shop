@@ -27,7 +27,7 @@ bywa czyszczony), żeby przerwana praca też go zostawiła.
   Makefile”: `KUBE_DIR` na jedną operację, `reindex` nie w trakcie wdrożenia, gotowa replika `worker-indexing`, pełna
   weryfikacja W13 przed pierwszym i po ostatnim pomiarze okna, wyłączenie diagnostyki na końcu okna). Pomiar: skill
   `perf` (sprawdzenie obciążenia hosta, przebieg spod obciążenia jest porównawczy).
-- Nie wolno bez zgody w rozmowie: `generate`, `accounts`, `create-admin`, `otp-remove`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
+- Nie wolno bez zgody w rozmowie: `generate`, `accounts`, `create-admin`, `otp-reset`, `bootstrap`, kroki runbooka „użytkownik”, zmiana ustawień GitHuba i VPS-a, bypass
   rulesetów (`--admin`, API, przeglądarka), merge bez wymaganych zielonych checków, merge cudzych PR-ów i hotfixów.
   Przed krokiem, który usuwa albo zastępuje dane demo, raport mówi jednym zdaniem, co zniknie i ile trwa odtworzenie.
 
