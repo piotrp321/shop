@@ -4,19 +4,13 @@ declare(strict_types=1);
 
 namespace App\Catalog\Domain\Product;
 
-use App\Shared\Domain\Text;
-
 /**
- * The optional SKU of a variant, the code the seller gives it: after the rule of texts (T1 on the value as it came, T2
- * trims the ends, a text without a visible character is no code) and the letters turned into capitals (ASCII only),
- * 1 to 40 characters of A-Z, 0-9 and - _ . / that start with a letter or a digit. Unique among all the variants of all
+ * The optional SKU of a variant, the code the seller gives it, by the rule of CodeText. Unique among all the variants of all
  * the products: the handler asks before the write, the unique index of the table decides.
  */
 final readonly class Sku
 {
-    public const int MAX_LENGTH = 40;
-
-    private const string FORMAT = '/^[A-Z0-9][A-Z0-9\-_.\/]{0,39}$/D';
+    public const int MAX_LENGTH = CodeText::MAX_LENGTH;
 
     private function __construct(private string $value)
     {
@@ -29,20 +23,9 @@ final readonly class Sku
      */
     public static function optional(string $text): ?self
     {
-        if (Text::hasForbiddenCharacters($text)) {
-            throw new \InvalidArgumentException('Sku must not contain forbidden characters.');
-        }
-        $text = Text::normalize($text);
-        if ('' === $text) {
-            return null;
-        }
-        // strtoupper() turns only the ASCII letters into capitals, whatever the locale.
-        $value = strtoupper($text);
-        if (1 !== preg_match(self::FORMAT, $value)) {
-            throw new \InvalidArgumentException('Sku must have from 1 to '.self::MAX_LENGTH.' characters: A-Z, 0-9 and - _ . / and start with a letter or a digit.');
-        }
+        $value = CodeText::optional($text, 'Sku');
 
-        return new self($value);
+        return null === $value ? null : new self($value);
     }
 
     /**
