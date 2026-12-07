@@ -285,7 +285,7 @@ Wymagania obowiązują cały projekt. Wdrażamy je razem z funkcjami, których d
   nagłówkami między procesami; próbkowanie 0,1). Zdarzenia są filtrowane po stronie SDK: bez danych osobowych klientów,
   tokenów, ciasteczek, treści żądań, query stringów i parametrów SQL. SDK działa tylko przy DSN z konfiguracji wdrożenia, więc
   lokalny stos i testy nie wysyłają niczego. Mapy źródeł sklepu i panelu są wysyłane przy budowaniu obrazów produkcyjnych
-  (`docs/features/sentry/spec.md`, `docs/adr/backups-observability.md`). Logi i metryki klastra są w Grafana Cloud (niżej,
+  (`docs/features/sentry/spec.md`, `docs/adr/observability.md`). Logi i metryki klastra są w Grafana Cloud (niżej,
   środowisko wdrożeniowe).
 
 **Bezpieczeństwo**
@@ -384,7 +384,7 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
 4. Konto klienta i obsługa: trwały link do statusu zamówienia gościa, włączenie istniejących kont klientów (edycja
    i usunięcie konta w natywnej konsoli Keycloaka), notatki i eksport zamówień w panelu.
 5. Wiele magazynów: stany i rezerwacje w więcej niż jednym magazynie, po domknięciu procesów z punktów 1–4.
-6. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, kopie zapasowe, osłony operacji, izolacja
+6. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, osłony operacji, izolacja
    sekretów i sieci.
 
 Wymagania wydajności i dużych wolumenów z sekcji „Wymagania niefunkcjonalne” pozostają celem; prace nad nimi są
@@ -417,19 +417,17 @@ Specyfikacja: `docs/features/deploy/spec.md`, uruchomienie krok po kroku: `infra
   wczytuje idempotentny Job.
 - **Brzeg sieci**: Cloudflare (proxy, „Full (strict)” z certyfikatem Origin CA, cache obrazów z imgproxy, Access przed
   panelem, opcjonalny i domyślnie wyłączony); serwer przyjmuje HTTP(S) tylko od Cloudflare.
-- **Kopie zapasowe**: codzienna, szyfrowana (restic) kopia baz PostgreSQL i obiektów Garage do bucketu Cloudflare R2,
-  poza serwerem; retencja 7 dni; hasło restic u właściciela.
+- **Kopie zapasowe**: brak; dane demo nie mają wartości biznesowej, a po utracie serwera albo dysku odtwarza je generator.
 - **Logi i metryki**: Grafana Cloud (darmowy plan, stos w regionie UE, logi 14 dni), bez własnego Prometheusa i Lokiego.
   Grafana Alloy (chart `k8s-monitoring`, aplikacja Argo CD `monitoring` po `shop`) wysyła logi podów wszystkich przestrzeni,
   zdarzenia klastra i metryki z listy dozwolonych. Logi są maskowane w Alloy przed wysłaniem (hasła, tokeny, nagłówki
   `Authorization` i ciasteczka, adresy e-mail i IP, parametry zapytań Doctrine; linie `DETAIL` i `STATEMENT` Postgresa
   odrzucone), a Mailpit nie jest zbierany. Alloy czyta z klastra tylko sekret z tokenami Grafana Cloud.
-- **Alerty**: dwanaście reguł `PrometheusRule` w chartcie (tylko `prod`), które Alloy synchronizuje do Grafana Cloud jako reguły
+- **Alerty**: osiem reguł `PrometheusRule` w chartcie (tylko `prod`), które Alloy synchronizuje do Grafana Cloud jako reguły
   zarządzane przez Grafanę (powiadomienia e-mailem):
-  nieudana albo brakująca kopia, nieudana albo brakująca weryfikacja kopii, wyłączone limitery tras (Redis, który nie przyjmuje
+  wyłączone limitery tras (Redis, który nie przyjmuje
   zapisu), wiadomość w transporcie `failed` albo stojąca kolejka (CronJob `queue-check`), nieudane albo brakujące wygaszanie
-  zamówień po terminie i zamykanie porzuconych płatności (CronJob `order-expiry`), zajęty dysk węzła, brak sygnału z klastra, niegotowy workload sklepu i repliki `worker-indexing` ponad maksimum. Kopie są codziennie weryfikowane, a odtworzenie sprawdza test dymny; prawdziwe dane
-  i publiczny start dopiero po ćwiczeniu odtworzenia z runbooka na serwerze.
+  zamówień po terminie i zamykanie porzuconych płatności (CronJob `order-expiry`), zajęty dysk węzła, brak sygnału z klastra, niegotowy workload sklepu i repliki `worker-indexing` ponad maksimum.
 - **Poczta**: Brevo SMTP dla Keycloaka i (za przełącznikiem) potwierdzeń zamówień; SPF, DKIM, DMARC w Cloudflare.
 - **Świadomie bez Ranchera**: przy jednym klastrze to narzut bez korzyści.
 

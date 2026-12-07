@@ -9,7 +9,7 @@ nad kolejkami z alertem i procedurą oraz test zgodności wersji wiadomości.
 
 Issues: #768
 Zakres: `apps/api`, `apps/admin`, `infra/docker-compose.yml`, `Makefile`, `.github/workflows/ci.yml`, `.github/scripts`,
-`infra/k8s`, `e2e/tests/staff-dashboard.spec.ts`, `docs/vision.md`, `docs/adr/backups-observability.md`,
+`infra/k8s`, `e2e/tests/staff-dashboard.spec.ts`, `docs/vision.md`, `docs/adr/observability.md`,
 `docs/features/payment/spec.md`, `docs/features/product-page/spec.md`, `docs/features/pricing/spec.md`,
 `docs/features/deploy/spec.md`, `docs/features/deploy-ops/spec.md`, `docs/features/admin-features/spec.md`,
 `docs/features/oncall/spec.md`, `docs/features/demo-data/spec.md`, `README.md`
@@ -73,7 +73,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
     przydaje się w obu wariantach.
 - **D4. Alert na `failed` przez CronJob sprawdzający kolejki, nie przez metrykę.** Reguły alertów widzą dziś tylko
   metryki klastra (kube-state-metrics). CronJob `queue-check` co 5 minut kończy się błędem, gdy `failed` nie jest puste
-  albo kolejka stoi, a reguła łapie nieudany Job (wzorzec `BackupFailed`, z jedną instancją alertu na CronJob). Każda
+  albo kolejka stoi, a reguła łapie nieudany Job (z jedną instancją alertu na CronJob). Każda
   wiadomość w `failed` jest alertem, dopóki operator jej nie ponowi albo nie usunie. Alternatywa: eksporter metryk
   aplikacji (nowa usługa, APP-OBSERVABILITY) albo tylko Sentry (już dziś, poza repo, bez procedury).
 - **D5. Płatność `pending` (B3) zamyka komenda Payment w CronJobie, nie odbiorca `OrderCancelled`.** Komenda zamyka
@@ -187,9 +187,6 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   (`:15-31`) daje osobną instancję alertu na każdy nieudany Job. Ostatnia nieudana próba daje zdarzenie Sentry
   (`apps/api/config/packages/sentry.yaml:36-37`). `messenger:failed:*` nie występuje w celach make ani w runbooku;
   jedyna wzmianka to `docs/features/payment/spec.md:651-652`.
-- **Odtworzenie.** `restore.sh` odmawia, gdy w przestrzeni jest aktywny Job poza Jobem `rate-limit-check` (`:129-140`), skaluje do zera `api worker
-  store keycloak` (`:68`) i wstrzymuje CronJoby `cart-purge-expired`, `backup` i `rate-limit-check`; test dymny sprawdza te CronJoby
-  (`smoke.sh:864`).
 - **Reindeksacja przy uzgodnieniu VAT.** Konsumenci zmiany ceny pomijali tylko źródło `seed`; `pricing:reconcile-tax --apply` i zmiana klasy podatkowej (`reprice`, to samo brutto,
   źródło `tax_reconciliation`) dają po jednej reindeksacji i jednym unieważnieniu na cenę. Odpowiedzi katalogu sklepu
   (`/api/v1/products`, `/api/v1/products/{slug}`, `/api/v1/product-offers`) i dokument indeksu nie mają stawki ani netto,
@@ -212,7 +209,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
 | Duża seria zdarzeń (`pricing:reconcile-tax --apply`, masowe zmiany) | e-maile, anulowania i webhooki czekają za reindeksacją | komendy w osobnym procesie; uzgodnienie VAT nie reindeksuje ani nie unieważnia cache |
 | `ExpireUnpaidOrder` w `failed` (błąd logiczny, błąd nowej wersji) | zamówienie `new` na zawsze, towar i kod zajęte, brak sygnału | CronJob `order-expiry` wygasza zamówienie najpóźniej około 15 minut po terminie wygaśnięcia; wiadomość w `failed` daje alert; trwały błąd wygaszania daje alert `OrderExpiryFailed` |
 | Wiadomość opóźniona utracona (zamówienie sprzed migracji, ręczne czyszczenie kolejki) | zamówienie `new` na zawsze | jak wyżej, CronJob |
-| CronJob `order-expiry` nie startuje (wstrzymany po przerwanym `restore`, ręcznie) | — | alert `OrderExpiryMissing` po 30 minutach bez udanego przebiegu |
+| CronJob `order-expiry` nie startuje (wstrzymany ręcznie) | — | alert `OrderExpiryMissing` po 30 minutach bez udanego przebiegu |
 | Porzucona płatność (klient zamknął stronę dostawcy) | `pending` na zawsze | `cancelled` (albo `failed`, gdy dostawca odrzucił) po wygaśnięciu zamówienia; opłacona u dostawcy zostaje do webhooka |
 | Worker zawieszony albo zatrzymany | nic nie sygnalizuje (proces żyje, sonda gotowości przechodzi) | najstarsza gotowa wiadomość kolejki starsza niż 10 minut: alert `MessagingUnhealthy` |
 | `worker-commands` stoi dłużej niż karencja | — | CronJob wygasza zamówienia po terminie, także te, których webhook opłacenia czeka w `payment_simulator` (zamówienie anulowane, płatność do zwrotu); alert `MessagingUnhealthy` po 10 minutach zatoru |
@@ -241,8 +238,7 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   sondy; zbiór transportów wszystkich workerów razem (także `worker-indexing`, `docs/features/async-indexing/spec.md`) to
   wszystkie transporty z `messenger.yaml` poza `failed` (nowy transport bez workera kończy test błędem).
 - Wszędzie, gdzie skrypty i szablony wymieniają `worker`, dochodzi `worker-commands`: oczekiwanie na rollout w Jobach
-  `initialize` i `backfill` (`templates/jobs.yaml:157-158,218`), skalowanie do zera i przywracanie w `restore.sh`
-  (`:67,255,309,317`; `worker-commands` zapisuje w bazie, więc odtworzenie musi go zatrzymać), listy podów w teście dymnym
+  `initialize` i `backfill` (`templates/jobs.yaml:157-158,218`), listy podów w teście dymnym
   (`smoke.sh:773,783`) i faza nieudanej migracji (`smoke.sh:953-963`: stary pod obu workerów obsługuje, nowy nie jest
   gotowy), DSN Sentry api (`tests/test_sentry.py`), rejestr workloadów `WorkloadNotReady` (z `shop.deployment`, bez zmian
   w regule), lista workloadów wdrażanych planowanego hypercare (`docs/features/oncall/spec.md`, K1–K3).
@@ -394,15 +390,11 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
     Job CronJoba nowszy niż jego ostatni sukces, jak `cronjobFailed`, ale jedna instancja alertu na CronJob niezależnie od
     liczby nieudanych Jobów (agregacja bez `job_name`; przy trwałym `failed` co 5 minut dochodzi nowy nieudany Job);
   - `OrderExpiryMissing` (`critical`): brak udanego przebiegu `order-expiry` od 30 minut albo brak jego metryki
-    (`cronjobMissing` z progiem jako parametrem; `BackupMissing` i `BackupVerifyMissing` zostają przy 26 h).
+    (`cronjobMissing` z progiem jako parametrem).
   - Opisy po polsku mówią, co sprawdzić (`make -C infra/k8s failed`, ekran „Stan systemu”, `make -C infra/k8s status`)
     i odsyłają do runbooka. Metryki są już na liście dozwolonych. `MessagingUnhealthy` i `OrderExpiryFailed` milkną po
     pierwszym udanym Jobie po naprawie.
-- Reguł jest dwanaście (w `prod` przy wyłączonych kopiach osiem).
-- Odtworzenie: `restore.sh` nie odmawia z powodu aktywnych Jobów tych dwóch CronJobów (krótkie limity czasu); wstrzymuje
-  je razem z `cart-purge-expired` i `backup`, czeka na ich aktywne Joby (najwyżej ich `activeDeadlineSeconds`) przed
-  skalowaniem do zera i przywraca je jak pozostałe (także po przerwanej próbie). Test dymny sprawdza je w pętli CronJobów
-  odmowy odtworzenia (`smoke.sh:790`).
+- Reguł jest osiem.
 - Dane demo i indeks: `generate`, `open` i `reindex` też nie odmawiają z powodu aktywnych Jobów tych dwóch CronJobów
   i `rate-limit-check` (Job rozpoznany po właścicielu, `active_jobs` w `infra/k8s/scripts/shop-closed.sh`), a CronJobów
   nie wstrzymują: generator nie zapisuje zamówień `new` ani płatności `pending` (`docs/features/demo-scale/spec.md`).
@@ -417,13 +409,12 @@ Specyfikacja przyjmuje rekomendacje poniżej. Kolejność od najważniejszej.
   `worker-commands` z `php -d memory_limit=128M`, żeby drugi proces PHP nie przekroczył limitu kontenera obok workera.
   Wypisuje raport komendy; ID wiadomości zachowanej po nieudanej próbie jest nowe.
 - `make -C infra/k8s failed-remove HOST=… ID=…`: usunięcie jednej wiadomości; wypisuje ją i działa dopiero po słowie `tak`
-  (jak `restore`).
+  (jak `generate`).
 - `failed-retry` i `failed-remove` to w runbooku kroki „zgoda użytkownika”. Cele kończą się błędem bez `HOST`, bez `ID`
   (`failed-remove`) i przy błędzie `ssh` albo `kubectl`, bez zmian. Testy na atrapach `ssh` i `docker` jak `status`.
 - Runbook `infra/k8s/README.md`, „Eksploatacja”: reakcja na `MessagingUnhealthy` (przegląd, przyczyna, ponowienie albo
   usunięcie, sprawdzenie w „Stanie systemu”; webhooka płatności się nie usuwa), `OrderExpiryFailed` (log Joba, zamówienie
-  albo płatność z błędem, decyzja właściciela) i `OrderExpiryMissing` (wstrzymany CronJob, `suspend`, przerwany
-  `restore`); przy zatorze `worker-commands` dłuższym niż karencja: sprawdzenie zamówień anulowanych z płatnością do zwrotu.
+  albo płatność z błędem, decyzja właściciela) i `OrderExpiryMissing` (wstrzymany CronJob, `suspend`); przy zatorze `worker-commands` dłuższym niż karencja: sprawdzenie zamówień anulowanych z płatnością do zwrotu.
 
 ### W11. Zgodność wersji wiadomości (R13)
 
@@ -526,10 +517,9 @@ i w kodzie; zadania nie dopisują go do `CLAUDE.md` aplikacji ani obszaru (zasad
 
 Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie, które je zmienia:
 
-- `infra/k8s/README.md`: odtworzenie (Deploymenty i CronJoby), alerty (liczba reguł, nowe severity), reakcja na nowe
+- `infra/k8s/README.md`: alerty (liczba reguł, nowe severity), reakcja na nowe
   alerty i cele `failed*` (W1, W9, W10).
-- `docs/vision.md` („Alerty”), `docs/adr/backups-observability.md` (lista reguł; lista skalowanych do zera przy
-  odtworzeniu), `docs/features/deploy-ops/spec.md` (alerty, Deploymenty odtworzenia), `docs/features/deploy/spec.md`
+- `docs/vision.md` („Alerty”), `docs/adr/observability.md` (lista reguł), `docs/features/deploy-ops/spec.md` (alerty), `docs/features/deploy/spec.md`
   (worker, fale, oczekiwanie na rollout, nieudana migracja), `docs/features/admin-features/spec.md` (transport `jobs`
   w workerze, `backfill` po rolloucie), `docs/features/oncall/spec.md` (workloady wdrażane, planowany) (W1, W9).
 - `docs/features/payment/spec.md` („Ryzyka i ograniczenia”: kolejność transportów, `ExpireUnpaidOrder` w `failed`,
@@ -584,7 +574,7 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
     i nowa klasa bez zapisu kończą go błędem (sprawdzone w zadaniu, wynik w raporcie).
 11. **Chart.** `make -C infra/k8s check`: oba workery z komendami jak w compose i limitami z W2, `worker-commands` bez
     czekania na RabbitMQ, oba CronJoby z parametrami z W9, budżet węzła, Sentry `worker-commands`, `worker-commands`
-    i oba CronJoby w `restore.sh` (testy na atrapach, także ścieżka błędu i aktywny Job CronJoba sprawdzającego).
+    (testy na atrapach, także ścieżka błędu i aktywny Job CronJoba sprawdzającego).
     `make -C infra/k8s smoke` przechodzi z fazą awarii (kryteria 3–5) i fazą nieudanej migracji obu workerów.
 12. **Cele `failed*`.** Testy na atrapach: `failed` tylko czyta; `failed-retry` z `ID` i bez; `failed-remove` bez `tak`,
     bez `ID`, bez `HOST` i przy błędzie `ssh`/`kubectl` niczego nie zmienia.
@@ -616,8 +606,7 @@ Dokumenty, które dziś podają zachowanie zmieniane przez epik, zmienia zadanie
   hardening); przy symulatorze bez znaczenia, przy prawdziwym operatorze do przeniesienia w PAYMENTS-REAL.
 - **Alert na każdą wiadomość w `failed`.** Wiadomość, której nie da się obsłużyć, trzyma alert do decyzji operatora
   (usunięcie). To zamierzone: każda taka wiadomość to utracony skutek.
-- **Wstrzymany `queue-check`** (np. po przerwanym `restore`) nie daje sygnału; `restore.sh` przywraca CronJoby także po
-  przerwanej próbie, a runbook odtworzenia każe sprawdzić `suspend`.
+- **Wstrzymany `queue-check`** (ręcznie) nie daje sygnału; runbook każe sprawdzić `suspend`.
 - **Zawieszony worker** (pętla w handlerze, zawieszone połączenie) widać dopiero po 10 minutach wieku kolejki i nikt go
   nie restartuje automatycznie (liveness: OPS-GUARDS).
 - **Restarty z `--memory-limit`** będą się liczyć w K2 planowanego `/oncall`; wyciek, który restartuje worker częściej

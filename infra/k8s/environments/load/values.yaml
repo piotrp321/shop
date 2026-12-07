@@ -12,11 +12,6 @@
 clientIpHeader: CF-Connecting-IP
 clientIpHeaderWithoutAllowList: true
 
-# No backups: the cluster has no repository to take them to (the profile ci takes them into a Garage of its own, which the smoke test
-# starts), and the measurement never restores. The CronJobs backup, backup-verify and restore are not rendered.
-backup:
-  enabled: false
-
 # The heaps of the prod profile (they size the pods together with the resources below).
 elasticsearch:
   javaOpts: -Xms2g -Xmx2g
@@ -94,7 +89,6 @@ resources:
   imgproxy: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 512Mi } }
   # VARNISH_SIZE 256M of the cache (the request holds it and 64 MiB of the threads and the VCL: a full cache cannot be reclaimed); 0.9 MB were used.
   varnish: { requests: { cpu: 100m, memory: 320Mi }, limits: { memory: 512Mi } }
-  backup: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   job: { requests: { cpu: 100m, memory: 256Mi }, limits: { memory: 1Gi } }
   check: { requests: { cpu: 20m, memory: 64Mi }, limits: { memory: 256Mi } }
   init: { requests: { cpu: 10m, memory: 32Mi }, limits: { memory: 128Mi } }
