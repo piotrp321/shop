@@ -1,7 +1,7 @@
 import { computed, onScopeDispose, ref, shallowRef } from "vue";
 import { getApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
-import { type CorrectStockRequest, requestCorrection, requestReceipt, type StockChange } from "@/inventory/stockChange";
+import { type CorrectionInput, type ReceiptInput, requestCorrection, requestReceipt, type StockChange } from "@/inventory/stockChange";
 import { type PriceChange, requestPriceChange } from "@/prices/priceChange";
 
 type ListedPrice = components["schemas"]["ListedPriceResponse"];
@@ -128,13 +128,13 @@ export function useProductPriceStock(productId: () => string) {
     savedStocks.value = new Map(savedStocks.value).set(variantId, stock);
   }
 
-  function receiveStock(variantId: string, input: { quantity: number; note: string | null; key: string }): Promise<StockChange> {
+  function receiveStock(variantId: string, input: ReceiptInput): Promise<StockChange> {
     return requestReceipt(variantId, input, { save: saveStock, refresh: load });
   }
 
   function correctStock(
     variantId: string,
-    input: { physical: number; reason: CorrectStockRequest["reason"]; note: string | null; version: number | null },
+    input: CorrectionInput,
   ): Promise<StockChange> {
     return requestCorrection(variantId, input, {
       save: saveStock,
