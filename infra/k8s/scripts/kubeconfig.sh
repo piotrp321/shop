@@ -18,13 +18,32 @@ if [ -z "${KUBE_DIR:-}" ]; then
   echo "kubeconfig: set KUBE_DIR to the directory for the kubeconfig (outside the repository)" >&2
   exit 2
 fi
+# The nearest existing ancestor of KUBE_DIR, resolved (symlinks), plus the rest with "." and ".." removed: a path that
+# reaches the repository through "..", or a symlink, is inside it too.
 case "$KUBE_DIR" in
-  /*) absolute="$KUBE_DIR" ;;
-  *) absolute="$PWD/$KUBE_DIR" ;;
+  /*) probe="$KUBE_DIR" ;;
+  *) probe="$PWD/$KUBE_DIR" ;;
 esac
-while [ "$absolute" != / ] && [ "${absolute%/}" != "$absolute" ]; do absolute="${absolute%/}"; done
+rest=""
+while [ ! -d "$probe" ]; do
+  rest="/$(basename "$probe")$rest"
+  probe="$(dirname "$probe")"
+done
+resolved="$(cd "$probe" && pwd -P)$rest"
+# Only a not yet existing remainder can still hold "..": resolve it textually.
+while :; do
+  case "$resolved" in
+    */./*) resolved="${resolved%%/./*}/${resolved#*/./}" ;;
+    */..|*/../*)
+      before="${resolved%%/..*}"
+      after="${resolved#"$before"/..}"
+      resolved="$(dirname "$before")$after"
+      ;;
+    *) break ;;
+  esac
+done
 repo_real="$(cd "$TOOLS_REPO" && pwd -P)"
-case "$absolute/" in
+case "$resolved/" in
   "$TOOLS_REPO"/* | "$repo_real"/*) echo "kubeconfig: KUBE_DIR is inside the repository; the credentials must stay outside it" >&2; exit 2 ;;
 esac
 

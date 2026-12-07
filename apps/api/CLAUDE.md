@@ -36,8 +36,8 @@ Uruchamiaj z katalogu głównego przez `make -C apps/api <cel>`:
 Dane demo:
 - `make seed` (główny `Makefile`) uruchamia `bin/seed-demo`: seedy `*:seed-demo` wszystkich modułów, potem
   `catalog:reindex`, `storefront:cache:purge-all` i `app:backfill --force`. Błąd dowolnego kroku przerywa skrypt
-  z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` dodaje go tylko przy
-  `APP_ENV=prod`). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
+  z niezerowym kodem. Każda komenda `*:seed-demo` w `prod` wymaga `--force-reset` (`bin/seed-demo` przekazuje go seedom, gdy sam go
+  dostanie; nie dodaje go sam). Seed sprawdza pliki `fixtures/*.yaml` przed resetem: błąd w pliku kończy seed bez zmian w danych.
   Kolejność i zawartość seedów: `bin/seed-demo` i specyfikacje modułów.
 - Testy E2E nie realizują ani nie zmieniają kodów rabatowych demo (`fixtures/discount-codes.yaml`), tworzą własne przez
   API panelu; lista kodów demo nie może być pusta (`admin-design.spec.ts` otwiera formularz pierwszego kodu z listy).

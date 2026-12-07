@@ -20,7 +20,7 @@ printf ' -------------------------------------------- \\n'
 """
 
 SEED = """#!/bin/sh
-echo "seed-demo" >> "$STUB_LOG"
+echo "seed-demo $*" >> "$STUB_LOG"
 [ -z "${STUB_SEED_FAILS:-}" ] || exit 3
 """
 
@@ -51,43 +51,43 @@ class InitializeScriptTest(unittest.TestCase):
     def test_an_empty_database_gets_the_demo_data(self):
         result, calls = self.run_script(state())
         self.assertEqual(0, result.returncode, result.stderr)
-        self.assertEqual("seed-demo", calls[-1])
-        self.assertEqual(1, calls.count("seed-demo"))
+        self.assertEqual("seed-demo --force-reset", calls[-1])
+        self.assertEqual(1, calls.count("seed-demo --force-reset"))
 
     def test_a_loaded_database_is_left_alone(self):
         for orders in (0, 4):
             result, calls = self.run_script(state(191, 1012, 1012, orders))
             self.assertEqual(0, result.returncode, result.stderr)
-            self.assertNotIn("seed-demo", calls)
+            self.assertNotIn("seed-demo --force-reset", calls)
 
     def test_no_products_but_orders_is_an_error_without_changes(self):
         result, calls = self.run_script(state(0, 1012, 1012, 3))
         self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("seed-demo", calls)
+        self.assertNotIn("seed-demo --force-reset", calls)
         self.assertIn("products=0", result.stderr)
         self.assertIn("orders=3", result.stderr)
 
     def test_orders_alone_are_not_empty(self):
         result, calls = self.run_script(state(orders=1))
         self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("seed-demo", calls)
+        self.assertNotIn("seed-demo --force-reset", calls)
 
     def test_an_interrupted_initialization_is_an_error(self):
         for mixed in (state(191, 0, 0, 0), state(191, 1012, 0, 0), state(0, 5, 0, 0), state(0, 0, 5, 0)):
             result, calls = self.run_script(mixed)
             self.assertNotEqual(0, result.returncode, mixed)
-            self.assertNotIn("seed-demo", calls, mixed)
+            self.assertNotIn("seed-demo --force-reset", calls, mixed)
             self.assertIn(mixed.split()[0], result.stderr)
 
     def test_a_failing_query_stops_without_seeding(self):
         result, calls = self.run_script(state(), STUB_QUERY_FAILS="1")
         self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("seed-demo", calls)
+        self.assertNotIn("seed-demo --force-reset", calls)
 
     def test_an_unreadable_answer_stops_without_seeding(self):
         result, calls = self.run_script("something else")
         self.assertNotEqual(0, result.returncode)
-        self.assertNotIn("seed-demo", calls)
+        self.assertNotIn("seed-demo --force-reset", calls)
 
     def test_a_failing_seed_fails_the_job(self):
         result, calls = self.run_script(state(), STUB_SEED_FAILS="1")
