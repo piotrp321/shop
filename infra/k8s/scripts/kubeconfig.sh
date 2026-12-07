@@ -18,13 +18,11 @@ if [ -z "${KUBE_DIR:-}" ]; then
   echo "kubeconfig: set KUBE_DIR to the directory for the kubeconfig (outside the repository)" >&2
   exit 2
 fi
-case "$KUBE_DIR" in
-  /*) absolute="$KUBE_DIR" ;;
-  *) absolute="$PWD/$KUBE_DIR" ;;
-esac
-while [ "$absolute" != / ] && [ "${absolute%/}" != "$absolute" ]; do absolute="${absolute%/}"; done
+# Resolved after mkdir, so "..", "." and symlinks are gone: a path that reaches the repository any way is inside it.
+mkdir -p "$KUBE_DIR"
+resolved="$(cd "$KUBE_DIR" && pwd -P)"
 repo_real="$(cd "$TOOLS_REPO" && pwd -P)"
-case "$absolute/" in
+case "$resolved/" in
   "$TOOLS_REPO"/* | "$repo_real"/*) echo "kubeconfig: KUBE_DIR is inside the repository; the credentials must stay outside it" >&2; exit 2 ;;
 esac
 
@@ -35,7 +33,6 @@ if ! remote_root cat /etc/rancher/k3s/k3s.yaml > "$tmp"; then
   exit 1
 fi
 grep -q '^clusters:' "$tmp" || { echo "kubeconfig: what $host gave is not a kubeconfig" >&2; exit 1; }
-mkdir -p "$KUBE_DIR"
 (umask 077 && sed "s#https://127.0.0.1:6443#https://$address:6443#" "$tmp" > "$KUBE_DIR/config.new" && mv "$KUBE_DIR/config.new" "$KUBE_DIR/config")
 chmod 600 "$KUBE_DIR/config"
 echo "kubeconfig: $KUBE_DIR/config points at https://$address:6443"
