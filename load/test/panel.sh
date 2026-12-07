@@ -1,7 +1,6 @@
 #!/bin/sh
-# make load-panel-check: the tools of the panel scenario (load/panel.sh, panel_token.py, panel_mix.py, panel_report.py, panel.js)
-# on the paths of failure and on what can be computed without a stack: the one-time code against the test vector of RFC 6238,
-# a wrong mode, no stack, no Keycloak, a missing token file, an API that does not answer, a missing or malformed mix file (also in k6),
+# make load-panel-check: the tools of the panel scenario (load/panel.sh, panel_mix.py, panel_report.py, panel.js)
+# on the paths of failure and on what can be computed without a stack: a wrong mode, no stack, a missing token file (also in k6), an API that does not answer, a missing or malformed mix file (also in k6),
 # an empty directory of results, and the report on a result written by hand (median, spread, verdict). Needs python3 and
 # docker (the k6 image of load/k6.sh); no stack. Exit code: 0 when every case passes, 1 when one fails.
 set -u
@@ -32,16 +31,8 @@ expect() {
   fi
 }
 
-# The test vector of RFC 6238 (SHA-1, the secret 12345678901234567890, 59 s): the 6 digits of 94287082.
-expect "totp vector of RFC 6238" 0 "287082" -- python3 -I -c "
-import sys
-sys.path.insert(0, '$load')
-import panel_token
-print(panel_token.totp('12345678901234567890', 59))"
-
 expect "wrong mode" 2 "the mode is w7, p4 or shop" -- sh "$load/panel.sh" nonsense
 expect "no stack" 2 "the API of the stack is not running" -- env COMPOSE_PROJECT_NAME=load-panel-check-no-such-stack sh "$load/panel.sh" w7
-expect "no Keycloak" 2 "is unreachable" -- python3 -I "$load/panel_token.py" --keycloak http://127.0.0.1:9 --admin-url http://127.0.0.1:9
 expect "token file missing" 2 "cannot read the token" -- python3 -I "$load/panel_mix.py" --api http://127.0.0.1:9 --store http://127.0.0.1:9 --token-file "$work/none.json" --out "$work/mix.json"
 printf '{"access_token":"a","refresh_token":"r","token_url":"http://127.0.0.1:9/token"}' > "$work/token.json"
 expect "API down" 2 "could not be renewed" -- python3 -I "$load/panel_mix.py" --api http://127.0.0.1:9 --store http://127.0.0.1:9 --token-file "$work/token.json" --out "$work/mix.json"
@@ -129,6 +120,7 @@ expect "P4 D7: +15 ms p95 is not within the noise" 0 "not met: shop listings p95
 if command -v docker > /dev/null 2>&1; then
   printf '{}' > "$work/empty.json"
   k6_failure() { k6_run bridge "$work" panel.js -e STORE_URL=http://127.0.0.1:9 -e API_URL=http://127.0.0.1:9 -e KEYCLOAK_URL=http://127.0.0.1:9 "$@"; }
+  expect "k6: token file missing" 107 "/out/no-token.json" -- k6_failure -e PANEL_MIX=/out/mix.json -e PANEL_TOKEN=/out/no-token.json
   expect "k6: mix file missing" 107 "/out/none.json" -- k6_failure -e PANEL_MIX=/out/none.json -e PANEL_TOKEN=/out/token.json
   expect "k6: mix without classes" 107 "no classes of requests" -- k6_failure -e PANEL_MIX=/out/empty.json -e PANEL_TOKEN=/out/token.json
   expect "k6: the cart scenario raises only variants with at least 2 available units" 0 "cart variants: checked" -- k6_run bridge "" test/cart-variants.js -e STORE_URL=http://127.0.0.1:9 -e API_URL=http://127.0.0.1:9

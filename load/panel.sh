@@ -1,10 +1,10 @@
 #!/bin/sh
 # make load-panel: W7 (the panel under the load of its users) and P4 (what the panel costs the shop) of the performance program
 # (PERF-7), against the running stack of docker compose (make up first, the data of the profile loaded: make seed-scale).
-# One command: log in as the administrator (panel_token.py), draw the mix of requests from the data (panel_mix.py, once per
+# One command: log in with the test account test-admin of the panel (e2e/support/kc_login.py), draw the mix of requests from the data (panel_mix.py, once per
 # output directory; PANEL_MIX reuses a file, so that the same mix is run before and after a change) and run k6 (panel.js)
-# PANEL_RUNS times (default 3: the result is the median, the spread of the runs is reported next to it). The mix, the token's
-# lifetime and every result are written together to PANEL_OUT.
+# PANEL_RUNS times (default 3: the result is the median, the spread of the runs is reported next to it). The mix and every
+# result are written together to PANEL_OUT; the session of the account never is.
 #
 #   sh load/panel.sh w7   the mix at PANEL_RATE requests per second (default 5, approved by the owner,
 #                         spec decision D4) for PANEL_SECONDS (default 300), PANEL_RUNS times
@@ -16,8 +16,7 @@
 #                         the load of PostgreSQL and of the containers is sampled and written next to every run
 #
 # Settings (environment): PANEL_OUT (default a new directory in $TMPDIR), PANEL_MIX, PANEL_RUNS, PANEL_RATE, PANEL_SECONDS,
-# PANEL_WORST_VUS, SHOP_LISTING_RATE, SHOP_CART_RATE, PANEL_USER / PANEL_PASSWORD / PANEL_TOTP_SECRET (the demo
-# administrator by default), PANEL_PAUSE (seconds between two runs, default 60; the caches of listings expire in it).
+# PANEL_WORST_VUS, SHOP_LISTING_RATE, SHOP_CART_RATE, PANEL_PAUSE (seconds between two runs, default 60; the caches of listings expire in it).
 # Exit codes: 0 done; 2 the setup is wrong (no stack, no token, no mix file, wrong mode); k6's own code otherwise (99: a check
 # failed, 108: the run was aborted, e.g. the token could not be renewed).
 set -eu
@@ -59,15 +58,20 @@ seconds="${PANEL_SECONDS:-300}"
 rate="${PANEL_RATE:-5}"
 pause="${PANEL_PAUSE:-60}"
 
-# The account of the panel: the token and the way to renew it (the access token lives 5 minutes).
-python3 -I "$here/panel_token.py" --keycloak "$keycloak_host" --admin-url "$admin_url" > "$out/token.json" || fail "no token of the administrator (see above)"
+# The session of the test account (the access token lives 5 minutes, the refresh token renews it): a credential, kept in a private
+# directory outside the results and removed at the end, also of an interrupted run.
+secrets="$(mktemp -d)" || fail "cannot create a temporary directory"
+trap 'rm -rf "$secrets"' EXIT
+trap 'exit 130' INT TERM
+login() { python3 -I "$here/../e2e/support/kc_login.py" staff --json --account test-admin --keycloak "$keycloak_host" --admin "$admin_url" > "$secrets/token.json"; }
+login || fail "the test account test-admin could not log in (see above; the stack seeded with make seed?)"
 
 # The mix: drawn once and kept with the results; a given file is used as it is.
 if [ -n "${PANEL_MIX:-}" ]; then
   [ -r "$PANEL_MIX" ] || fail "the mix file $PANEL_MIX does not exist or cannot be read"
   cp "$PANEL_MIX" "$out/mix.json"
 elif [ ! -s "$out/mix.json" ]; then
-  python3 -I "$here/panel_mix.py" --api "$api_host" --store "$store_host" --token-file "$out/token.json" --out "$out/mix.json" || fail "the mix could not be drawn (see above)"
+  python3 -I "$here/panel_mix.py" --api "$api_host" --store "$store_host" --token-file "$secrets/token.json" --out "$out/mix.json" || fail "the mix could not be drawn (see above)"
 fi
 
 psql() { docker compose exec -T postgres psql -U postgres -d shop -At "$@"; }
@@ -97,8 +101,7 @@ run_k6() {
   mkdir -p "$dir"
   # A new login for every run: the session of the first one does not last through the six runs of p4 (Keycloak refused the renewal in the
   # last one), and a run that cannot renew its token measures nothing.
-  python3 -I "$here/panel_token.py" --keycloak "$keycloak_host" --admin-url "$admin_url" > "$out/token.json" || fail "no token of the administrator for $dir (see above)"
-  cp "$out/mix.json" "$out/token.json" "$dir/"
+XX
   [ -z "${SHOP_URLS_FILE:-}" ] || cp "$SHOP_URLS_FILE" "$dir/shop-urls.json"
   rm -f "$dir.stop"
   snapshot > "$dir/pg-before.json" || true
@@ -109,7 +112,7 @@ run_k6() {
   k6_run "$network" "$dir" panel.js -e STORE_URL=http://store:3000 -e API_URL=http://api -e KEYCLOAK_URL=http://keycloak:8080 \
     -e PANEL_MIX=/out/mix.json -e PANEL_TOKEN=/out/token.json -e PANEL_RATE="$run_rate" -e PANEL_SECONDS="$seconds" "$@" > "$dir/k6.txt" 2>&1 || code=$?
   touch "$dir.stop"
-  # The token is a credential of the administrator (short-lived, but not for the results): it stays out of them.
+  # The session is a credential (short-lived, but not for the results): it stays out of them.
   rm -f "$dir/token.json"
   snapshot > "$dir/pg-after.json" || true
   wait "$sampler" 2> /dev/null || true
