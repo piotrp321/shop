@@ -239,7 +239,7 @@ kubeconfig:
 # The applications of Argo CD, the pods and the jobs of the shop, the replicas of worker-indexing against their maximum (a WARNING above it), the logs of the failed jobs and the state of the demo data (whether
 # the shop is closed, the Job demo-data-run and its state, the active Jobs, whether the Secret
 # of the photo pool is left, the last log line of the newest job initialize) and the test accounts of the panel (a WARNING when
-# one is enabled and no session holds ~/.shop-server-window), read over SSH:
+# one is enabled and no session holds an open window in ~/.shop-server-window: a window whose last "do HH:MM" has passed is none), read over SSH:
 # make -C infra/k8s status HOST=<user>@<address>.
 status:
 	sh scripts/status.sh "$(HOST)"

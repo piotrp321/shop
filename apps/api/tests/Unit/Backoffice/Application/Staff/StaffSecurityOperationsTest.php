@@ -59,11 +59,11 @@ final class StaffSecurityOperationsTest extends TestCase
         self::assertSame(['totpRequired', 'endAllSessions', 'requireTotp true', 'endAllSessions'], $this->directory->calls);
     }
 
-    public function testTurningTheRequirementOffEndsNoSession(): void
+    public function testTurningTheRequirementOffEndsNoSessionButClearsThePendingTotpSetupOfEveryAccount(): void
     {
         $this->setTotpRequired(false);
 
-        self::assertSame(['totpRequired', 'requireTotp false'], $this->directory->calls);
+        self::assertSame(['totpRequired', 'requireTotp false', 'clearPendingTotpSetup'], $this->directory->calls);
         self::assertFalse($this->directory->totpRequired());
     }
 
@@ -141,7 +141,7 @@ final class StaffSecurityOperationsTest extends TestCase
 
     private function setTotpRequired(bool $required): void
     {
-        new SetTotpRequiredHandler($this->directory, new StaffSecurityLog($this->logger))(new SetTotpRequired(self::ACTOR, $required));
+        new SetTotpRequiredHandler($this->directory, $this->directory, new StaffSecurityLog($this->logger))(new SetTotpRequired(self::ACTOR, $required));
     }
 
     private function expectFailure(\Closure $operation): void

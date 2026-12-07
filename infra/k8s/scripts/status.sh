@@ -161,6 +161,16 @@ else
   failed=1
 fi
 
+# server_window_open: the file ~/.shop-server-window holds a window that has not ended. Its last "do HH:MM" is the end (the
+# rule of the skill night); a file without such an hour is a window held (the former rule), no file or an ended one is none.
+server_window_open() {
+  window="$HOME/.shop-server-window"
+  [ -e "$window" ] || return 1
+  end="$(sed -n 's/.* do \([0-9][0-9]:[0-9][0-9]\).*/\1/p' "$window" | tail -n 1)"
+  [ -n "$end" ] || return 0
+  [ "$(date +%H%M)" -le "$(printf '%s' "$end" | tr -d :)" ]
+}
+
 # The test accounts of the panel (docs/features/admin-totp/spec.md, T12): in prod enabled only during a window of measurement, which
 # its session holds in ~/.shop-server-window. Enabled without that file: a window ended without test-accounts ON=0.
 printf '\n== test accounts of the panel (enabled only during a window of measurement)\n'
@@ -171,7 +181,7 @@ if accounts="$(remote_root k3s kubectl -n shop exec -i deploy/keycloak -c keyclo
     failed=1
   else
     printf '%s\n' "$accounts"
-    if printf '%s\n' "$accounts" | grep -q 'enabled=true$' && [ ! -e "$HOME/.shop-server-window" ]; then
+    if printf '%s\n' "$accounts" | grep -q 'enabled=true$' && ! server_window_open; then
       echo "WARNING: test accounts of the panel are enabled and no session holds a window of the server (~/.shop-server-window): make -C infra/k8s test-accounts ON=0 KUBE_DIR=<directory>"
     fi
   fi
