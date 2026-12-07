@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { BUILD_PLACEHOLDER } from "@/catalog/cache-life";
 import { loadProductForRequest } from "@/catalog/load-product";
 import { buildBreadcrumbJsonLd, buildProductJsonLd, serializeJsonLd } from "@/catalog/product-json-ld";
 import { buildProductMetadata } from "@/catalog/product-metadata";
@@ -7,10 +8,9 @@ import { ProductDetailsView } from "@/catalog/ProductDetailsView";
 
 // ISR: the HTML is kept for an hour at most; a change of the product revalidates it earlier by the cache tags of the
 // reads (see `loadProduct`). Products are rendered at the first visit, none at build time.
-export const revalidate = 3600;
 
 export async function generateStaticParams() {
-  return [];
+  return [{ slug: BUILD_PLACEHOLDER }];
 }
 
 function storeUrl(): string {

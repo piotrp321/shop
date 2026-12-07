@@ -13,6 +13,9 @@ import { loadCatalogForRequest } from "@/catalog/load-catalog";
 import { buildCategoryMetadata } from "@/catalog/page-metadata";
 import { serializeJsonLd } from "@/catalog/product-json-ld";
 
+// Variants D and E (Cache Components): a request-time page, allowed to block (no Suspense fallback).
+export const instant = false;
+
 function storeUrl(): string {
   const url = process.env.STORE_URL;
   if (!url) {

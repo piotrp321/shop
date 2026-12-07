@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CONTACT_EMAIL, OPERATOR } from "@/legal/operator";
-import PrivacyPolicy, { metadata, revalidate } from "./page";
+import PrivacyPolicy, { metadata } from "./page";
 
 const html = () => renderToStaticMarkup(<PrivacyPolicy />);
 const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -56,7 +56,4 @@ describe("the privacy policy", () => {
     expect(content).toContain("Prezesa Urzędu Ochrony Danych Osobowych");
   });
 
-  it("is regenerated at most once an hour, so the menu of the layout comes back after a restart of the store", () => {
-    expect(revalidate).toBe(3600);
-  });
 });

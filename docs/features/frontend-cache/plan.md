@@ -51,3 +51,9 @@ zapisuje), zatrzymanym `redis-cache` i `VARNISH_SIZE=512M`. Wariant A to obecny 
 Sesja pomiarowa dostaje commity A, B i C. Przełączanie wariantu: checkout commitu, `STORE_MODE=production make up`
 (build), ten sam `make seed`/profil danych, k6 z `STORE_URL=http://varnish` dla B i C (A: `http://store:3000`).
 Szczegóły uruchomienia są w wiadomości do sesji i w opisie PR wariantu.
+
+D i E (`perf/frontend-cache-d`): `STORE_MODE=production`, zatrzymany `redis-cache`, k6 zawsze z
+`STORE_URL=http://varnish`; E dodatkowo `VARNISH_STORE_HTML_CACHE=off`. Repliki: `--profile replicas2` albo `replicas4`,
+`VARNISH_STORE_BACKENDS=store-2` albo `store-4`, `STORE_INTERNAL_URLS` z adresami wszystkich replik (np.
+`http://store:3000,http://store-2:3000`); Varnish uruchamia się dopiero po zdrowych replikach (rozwiązuje nazwy przy
+ładowaniu VCL).

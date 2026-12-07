@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { browserSentryConfig } from "@/observability/config";
 
 /**
@@ -10,7 +11,6 @@ import { browserSentryConfig } from "@/observability/config";
  */
 
 // Reads the environment at request time, never at build time.
-export const dynamic = "force-dynamic";
 
 function flag(value: string | undefined, fallback: boolean): boolean {
   switch (value?.trim().toLowerCase()) {
@@ -23,7 +23,8 @@ function flag(value: string | undefined, fallback: boolean): boolean {
   }
 }
 
-export function GET(): Response {
+export async function GET(): Promise<Response> {
+  await connection();
   return Response.json(
     {
       demoNotice: flag(process.env.STORE_DEMO_NOTICE, false),

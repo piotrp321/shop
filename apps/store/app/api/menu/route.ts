@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { loadMenuTree } from "@/catalog/category-tree";
 
 /**
@@ -8,11 +9,9 @@ import { loadMenuTree } from "@/catalog/category-tree";
  * a minute. A failure is a 503 that the menu shows as an error with a retry, never a cached empty menu.
  */
 
-// Run on every request (the build has no API), with the data cache, not a prerendered response, keeping the tree.
-// `revalidate = 0` keeps the read's own time limit; `dynamic = "force-dynamic"` would turn it into `no-store`.
-export const revalidate = 0;
-
 export async function GET(): Promise<Response> {
+  // Run on every request (the build has no API); the tree comes from the `use cache` cache.
+  await connection();
   try {
     return Response.json(await loadMenuTree(), { headers: { "Cache-Control": "public, max-age=60" } });
   } catch (error) {

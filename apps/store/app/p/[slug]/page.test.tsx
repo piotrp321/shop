@@ -24,9 +24,8 @@ afterEach(() => {
 const ok = (details = makeDetails(1), offer = makeOffer(1)) => ({ kind: "ok" as const, details, offer });
 
 describe("route configuration", () => {
-  it("is regenerated at most once an hour and prerenders no product at build time", async () => {
-    expect(route.revalidate).toBe(3600);
-    expect(await route.generateStaticParams()).toEqual([]);
+  it("prerenders only the placeholder at build time", async () => {
+    expect(await route.generateStaticParams()).toEqual([{ slug: "__build__" }]);
   });
 });
 

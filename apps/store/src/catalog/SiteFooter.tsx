@@ -1,3 +1,4 @@
+import { cacheLife } from "next/cache";
 import Link from "next/link";
 import type { components } from "@/api/schema";
 import { STORE_NAME } from "@/site";
@@ -19,6 +20,13 @@ const INFO_LINKS = [
  * screen has the wordmark on the left and the links on the right; a phone has the wordmark above the links, which are
  * 44 px tall, as are the links of the information pages.
  */
+/** The year of the copyright, cached for a day (Cache Components do not prerender `new Date()` outside `use cache`). */
+async function CopyrightYear() {
+  "use cache";
+  cacheLife("days");
+  return new Date().getFullYear();
+}
+
 export function SiteFooter({ categories }: { categories: CategoryNode[] | null }) {
   return (
     <footer data-surface="inverse" className="bg-inverse pt-7 pb-4 text-inverse-foreground lg:pt-9 lg:pb-4.5">
@@ -43,7 +51,7 @@ export function SiteFooter({ categories }: { categories: CategoryNode[] | null }
       <div className="mx-auto max-w-content px-gutter">
         <div className="flex flex-col gap-1 border-t border-inverse-border pt-2 text-xs leading-snug text-inverse-muted lg:flex-row lg:items-center lg:justify-between lg:gap-6">
           <p className="py-1.5">
-            © {new Date().getFullYear()} {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
+            © <CopyrightYear /> {STORE_NAME} <span aria-hidden="true">·</span> Zdjęcia: Unsplash
           </p>
           <nav aria-label="Informacje">
             <ul className="flex flex-wrap gap-x-5">

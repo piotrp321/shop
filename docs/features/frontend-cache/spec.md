@@ -12,8 +12,10 @@ dopóki benchmark nie wybierze wariantu; zmiana ADR jest ostatnim krokiem planu.
 | A (obecny) | ISR w Redisie cache | ISR w Redisie cache | tak |
 | B | Varnish | renderowane przy każdym żądaniu | wyłączony (`STORE_ISR_CACHE=off`) |
 | C (hybryda) | Varnish | ISR w Redisie cache, jak dziś | tak |
+| D | Varnish | Cache Components, lokalny cache Next każdej repliki | nie |
+| E | lokalny cache Next każdej repliki (Varnish tylko rozkłada ruch) | jak D | nie |
 
-Framework i App Router bez zmian, bez łatek Next.js. Dynamiczne odpowiedzi RSC nie trafiają do Varnisha w żadnym
+Framework i App Router bez zmian, bez łatek Next.js (w D i E też bez własnego handlera cache). Dynamiczne odpowiedzi RSC nie trafiają do Varnisha w żadnym
 wariancie: przy awarii API render RSC potrafi dać 200 z błędem w treści (PoC E9–E12), a ISR takiego wyniku nie zapisuje.
 
 ## Wymagania
@@ -56,3 +58,22 @@ Wspólne dla wariantów: te same dane, scenariusze k6 (`load/`), limity CPU i ł
 `redis-cache` 256 MB + Varnish 256 MB; B: Varnish 512 MB), te same wymagania świeżości. Mierzone: CPU i RAM usług,
 hit ratio Varnisha i ISR, p50/p95/p99, przepustowość, nawigacja RSC, koszt unieważniania przy 35–50 zmianach produktów na
 sekundę. Najpierw krótkie przebiegi, długie i soak tylko przy obiecujących wynikach. Instrukcja: `plan.md`, „Benchmark”.
+
+## Warianty D i E (Cache Components, wersja do benchmarku)
+
+Gałąź `perf/frontend-cache-d` (od C): minimalna wersja do pomiaru, nie migracja produkcyjna. D i E to ten sam commit;
+różni je tylko `VARNISH_STORE_HTML_CACHE` (`off` w E).
+
+| ID | Wymaganie |
+|---|---|
+| CC1 | `cacheComponents: true`, bez `cacheHandler`, `cacheHandlers`, Redisa cache i łatki; tylko stabilne API (`use cache`, `cacheLife`, `cacheTag`, `revalidateTag`, `instant`, `connection`). `partialPrefetching` wyłączone: `params` są czytane poza `<Suspense>`, więc pierwszy adres czeka na render i dostaje własny wpis ISR (jak `fallback: 'blocking'`). |
+| CC2 | Każda replika ma dwa cache w pamięci: strony (ISR, HTML i RSC) i `use cache` (dane), każdy do `STORE_CACHE_MAX_MEMORY_MB` (128 MB), bez zapisu na dysk. Budżet D i E: Varnish 256M i 2 × 128 MB na replikę (przy jednej replice jak A). |
+| CC3 | Odczyty strony produktu i drzewa: `use cache`, `cacheLife` 1 h (`expire` 30 dni), tagi `catalog`, `product-slug-<slug>`, `product-<id>`. Listingi (`app/listing-cache/`): `cacheLife` 4 s, `expire` 5 min, bez tagów, jak ISR w A; lista bez produktów albo ofert jest rzucana, więc nie trafia do cache. |
+| CC4 | `POST /api/revalidate` woła `revalidateTag(tag, { expire: 0 })` w swojej replice; API wysyła rewalidację równolegle do każdej repliki z `STORE_INTERNAL_URL` (lista po przecinku) i ponawia całość, gdy któraś odpowie błędem. |
+| CC5 | Strony zależne od żądania (`/`, `/szukaj`, `/c/...` bez cache, kasa, konto, zamówienie, slot wyszukiwarki) mają `instant = false`; trasy mapy i `/api/site`, `/api/menu` wołają `connection()`. Trasy dynamiczne mają w `generateStaticParams` zaślepkę `__build__` (404 bez API), bo Cache Components wymagają co najmniej jednego parametru. |
+| CC6 | Repliki w compose: profile `replicas2` (`store`, `store-2`) i `replicas4` (do `store-4`), wszystkie `next start` na jednym `.next`. Varnish rozkłada ruch round-robin (`VARNISH_STORE_BACKENDS=store-2` albo `store-4`), w E w trybie `pass`. |
+
+Odstępstwa wersji do benchmarku: `robots.txt` jest prerenderowany w buildzie; `make -C apps/store check` nie przechodzi
+(reguła ESLint zakazuje `revalidateTag`, bo Next trzyma w procesie każdy rewalidowany tag), a testy jednostkowe layoutu,
+listingów i strony produktu padają (`cacheLife` poza runtime Next). Pomiar pamięci przy zapisach sprawdza ryzyko tej
+reguły.

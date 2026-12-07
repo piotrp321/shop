@@ -12,6 +12,10 @@ export function markCachedListingRender(): void {
   flag().cached = true;
 }
 
+export function isCachedListingRender(): boolean {
+  return flag().cached;
+}
+
 export function refuseDegradedCachedListing(reason: string): void {
   if (flag().cached) throw new Error(`The listing is not cached when ${reason}.`);
 }

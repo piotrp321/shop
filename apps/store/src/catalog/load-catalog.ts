@@ -1,6 +1,9 @@
+import { cacheLife } from "next/cache";
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
+import { LISTING_LIFE } from "./cache-life";
+import { isCachedListingRender } from "./cached-render";
 import { isProductOffer, isProductPage } from "./listing-contract";
 import type { ApiListQuery } from "./listing-query";
 
@@ -140,7 +143,21 @@ export async function loadCatalog(params: ApiListQuery): Promise<CatalogResult> 
   throw new Error(`GET /api/v1/products failed with status ${status}.`);
 }
 
-const loadCatalogByKey = cache((key: string) => loadCatalog(JSON.parse(key) as ApiListQuery));
+const loadCatalogByKey = cache((key: string) => (isCachedListingRender() ? loadCatalogCached(key) : loadCatalog(JSON.parse(key) as ApiListQuery)));
+
+/**
+ * The list of a cached listing route in the `use cache` cache of the replica. A list without its products or offers is
+ * thrown, so neither this cache nor the page keeps it (docs/features/frontend-cache/spec.md, F12).
+ */
+async function loadCatalogCached(key: string): Promise<CatalogResult> {
+  "use cache";
+  cacheLife(LISTING_LIFE);
+  const result = await loadCatalog(JSON.parse(key) as ApiListQuery);
+  if (result.kind === "unavailable" || (result.kind === "ok" && result.offersFailed)) {
+    throw new Error(`The listing is not cached when its ${result.kind === "ok" ? "offers" : "products"} are unavailable.`);
+  }
+  return result;
+}
 
 /**
  * `loadCatalog` shared by `generateMetadata` and the page within one request, so entering the page calls the API

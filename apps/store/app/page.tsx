@@ -14,6 +14,9 @@ import { HomeIntro } from "@/home/HomeIntro";
 import { buildHomeJsonLd } from "@/seo/home-json-ld";
 import { readStoreUrl } from "@/seo/store-url";
 
+// Variants D and E (Cache Components): a request-time page, allowed to block (no Suspense fallback).
+export const instant = false;
+
 // A repeated parameter (?page=1&page=2) counts as its first value.
 const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
 

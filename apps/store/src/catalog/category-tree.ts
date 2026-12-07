@@ -1,6 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
+import { CATALOG_LIFE } from "./cache-life";
 import { CATALOG_TAG } from "./isr-tags";
 import { type MenuCategory, menuTree } from "./menu";
 
@@ -32,7 +34,15 @@ export async function loadCategoryTree(revalidate?: number): Promise<CategoryNod
  * The tree shared by the layout (the menu), `generateMetadata` and the page within one request: it is read once.
  * The call has no arguments, so every caller gets the same promise.
  */
-export const loadCategoryTreeForRequest = cache(() => loadCategoryTree());
+export const loadCategoryTreeForRequest = cache(() => loadCategoryTreeCached());
+
+/** The tree in the `use cache` cache of the replica under `catalog`; a failure is thrown, so it is not kept. */
+async function loadCategoryTreeCached(): Promise<CategoryNode[]> {
+  "use cache";
+  cacheLife(CATALOG_LIFE);
+  cacheTag(CATALOG_TAG);
+  return loadCategoryTree();
+}
 
 /**
  * The tree for the menu in the header. A failure is logged on the server and gives `null`: the header renders without
@@ -48,11 +58,6 @@ export async function loadMenuCategories(): Promise<CategoryNode[] | null> {
   }
 }
 
-/**
- * How long the menu route keeps the tree in the data cache at most: like the ISR limit of the product page, it bounds
- * a missed revalidation of `catalog` and a cached answer that is not a tree.
- */
-const MENU_TREE_REVALIDATE_SECONDS = 3600;
 
 /**
  * The menu tree for `GET /api/menu`. The tree is read into the Next.js data cache with the `catalog` tag, so the route
@@ -60,5 +65,5 @@ const MENU_TREE_REVALIDATE_SECONDS = 3600;
  * out. Throws like `loadCategoryTree`.
  */
 export async function loadMenuTree(): Promise<MenuCategory[]> {
-  return menuTree(await loadCategoryTree(MENU_TREE_REVALIDATE_SECONDS));
+  return menuTree(await loadCategoryTreeCached());
 }

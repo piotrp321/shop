@@ -118,12 +118,27 @@ final readonly class HttpStorefrontCache implements StorefrontCache
      */
     private function revalidate(array $tags): void
     {
-        $this->send('store revalidation', 'POST', rtrim($this->storeUrl, '/').'/api/revalidate', [
-            'auth_bearer' => $this->revalidateSecret,
-            'json' => ['tags' => $tags],
-            'timeout' => $this->storeTimeout,
-            'max_duration' => $this->storeTimeout,
-        ]);
+        // Variants D and E of docs/features/frontend-cache/spec.md: each replica of the store keeps its own cache, so
+        // the revalidation goes to every replica (a comma-separated STORE_INTERNAL_URL) at once, and fails when any fails.
+        $responses = [];
+        foreach (explode(',', $this->storeUrl) as $url) {
+            $responses[] = $this->httpClient->request('POST', rtrim(trim($url), '/').'/api/revalidate', [
+                'auth_bearer' => $this->revalidateSecret,
+                'json' => ['tags' => $tags],
+                'timeout' => $this->storeTimeout,
+                'max_duration' => $this->storeTimeout,
+            ]);
+        }
+        foreach ($responses as $response) {
+            try {
+                $status = $response->getStatusCode();
+            } catch (ExceptionInterface $e) {
+                throw new StorefrontCacheFailure(\sprintf('The store revalidation failed: %s', $e->getMessage()), previous: $e);
+            }
+            if (200 !== $status) {
+                throw new StorefrontCacheFailure(\sprintf('The store revalidation failed: HTTP %d.', $status));
+            }
+        }
     }
 
     /**

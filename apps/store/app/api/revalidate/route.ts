@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { nextCacheTagOf } from "@/catalog/isr-tags";
 import { isProductSlug } from "@/catalog/load-product";
 import { BODY_TOO_LARGE, readBodyText } from "@/cart/json-body";
-import { revalidateSharedCache } from "../../../cache-handler.mjs";
+import { revalidateTag } from "next/cache";
 
 /**
  * On-demand revalidation of the ISR pages, called by the API worker after it purged Varnish (StorefrontCache in the
@@ -65,12 +65,8 @@ export async function POST(request: Request): Promise<Response> {
   const tags = tagsOf(body);
   if (tags === null) return answer(400, { detail: `The body must be { tags } with 1 to ${MAX_TAGS} known tags.` });
 
-  try {
-    await revalidateSharedCache([...new Set(tags.map(nextCacheTagOf))]);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "unknown error";
-    console.error(`The shared cache did not confirm the revalidation of ${tags.length} tags, answering 503 (${reason}).`);
-    return answer(503, { detail: "The shared cache did not confirm the revalidation." });
-  }
+  // The caches of this replica only (variants D and E): the API sends the revalidation to every replica. `expire: 0`:
+  // the next request renders again instead of getting the stale entry.
+  for (const tag of new Set(tags.map(nextCacheTagOf))) revalidateTag(tag, { expire: 0 });
   return answer(200, { revalidated: tags.length });
 }

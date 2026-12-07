@@ -12,6 +12,9 @@ import { PaymentConfirmation, type StatusView } from "@/checkout/PaymentConfirma
 import { ScreenMain } from "@/components/ScreenLayout";
 import { Button } from "@/components/ui/button";
 
+// Variants D and E (Cache Components): a request-time page, allowed to block (no Suspense fallback).
+export const instant = false;
+
 // A personal page: nothing in it belongs in a search index.
 export const metadata: Metadata = {
   title: "Potwierdzenie zamówienia",

@@ -20,11 +20,11 @@ const nextConfig: NextConfig = {
   output: process.env.STORE_STANDALONE === "1" ? "standalone" : undefined,
   // Stops `next dev` from generating AGENTS.md. Its guidance lives in CLAUDE.md.
   agentRules: false,
-  // The incremental cache (pages, 404 pages included, and the fetch cache) is shared by the replicas in the cache Redis
-  // (cache-handler.mjs; spec: docs/features/product-page/spec.md, "Cache ISR"): a revalidation through one replica
-  // reaches all. No cache of one process in front of it, and never the disk of the pod.
-  cacheHandler: createRequire(__filename).resolve("./cache-handler.mjs"),
-  cacheMaxMemorySize: 0,
+  // Variants D and E of docs/features/frontend-cache/spec.md (benchmark): Cache Components with the default caches of
+  // Next.js in the memory of each replica, no handler. The incremental cache (pages) and the `use cache` cache get this
+  // size each (STORE_CACHE_MAX_MEMORY_MB, read when the server starts); never the disk (`isrFlushToDisk`).
+  cacheComponents: true,
+  cacheMaxMemorySize: Number(process.env.STORE_CACHE_MAX_MEMORY_MB ?? "128") * 1024 * 1024,
   // Cloudflare compresses the responses for the browser (docs/adr/k3s-argo-cd.md); gzip here cost about 1.35 ms of CPU
   // per listing page. Without Cloudflare in front, compression has to be switched back on in the server.
   compress: false,

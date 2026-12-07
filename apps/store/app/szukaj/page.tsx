@@ -11,6 +11,9 @@ import { invalidFilterExit, isShortPhrase, listingHref, type ListingState, readL
 import { type CatalogResult, loadCatalogForRequest } from "@/catalog/load-catalog";
 import { buildSearchMetadata } from "@/catalog/page-metadata";
 
+// Variants D and E (Cache Components): a request-time page, allowed to block (no Suspense fallback).
+export const instant = false;
+
 type CategoryNode = components["schemas"]["CategoryNode"];
 
 type Search =

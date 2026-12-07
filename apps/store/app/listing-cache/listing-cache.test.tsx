@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("next/navigation", async (importOriginal) => ({ ...(await importOriginal<typeof import("next/navigation")>()), useRouter: () => ({ push: vi.fn() }) }));
 
 import { EMPTY_FACETS, TREE, makeOffer, makeProduct } from "@/catalog/fixtures";
-import { LISTING_CACHE_PREFIX, LISTING_HTML_REVALIDATE_SECONDS, listingCachePath } from "@/catalog/listing-cache";
+import { LISTING_CACHE_PREFIX, listingCachePath } from "@/catalog/listing-cache";
 import Home, { generateMetadata as homeMetadata } from "../page";
 import SearchPage, { generateMetadata as searchMetadata } from "../szukaj/page";
 import SearchSlot from "../@search/szukaj/page";
@@ -100,12 +100,4 @@ describe("a listing rendered for the HTML cache", () => {
     expect(requested.some((path) => path.includes("redirect"))).toBe(false);
   });
 
-  // `force-static` makes cookies() and headers() empty, so no entry shared by every visitor holds anything of one of them;
-  // the revalidation bounds the age of the HTML (W16).
-  it("is static, the same for every visitor, and kept for the lifetime of a listing", () => {
-    for (const route of [cachedHome, cachedSearch, cachedCategory]) {
-      expect(route.dynamic).toBe("force-static");
-      expect(route.revalidate).toBe(LISTING_HTML_REVALIDATE_SECONDS);
-    }
-  });
 });

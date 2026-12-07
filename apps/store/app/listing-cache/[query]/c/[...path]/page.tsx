@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { BUILD_PLACEHOLDER } from "@/catalog/cache-life";
 import { markCachedListingRender } from "@/catalog/cached-render";
 import type { Metadata } from "next";
 import { resolveCategoryPath } from "@/catalog/category-path";
@@ -7,11 +9,9 @@ import CategoryPage, { generateMetadata as categoryMetadata } from "../../../../
 
 // A category listing `/c/<path>` with the parameters of its address, kept in the HTML cache (src/catalog/listing-cache.ts).
 // The same page for every visitor (`force-static`: no cookies, no headers).
-export const dynamic = "force-static";
-export const revalidate = 4;
 
 export async function generateStaticParams() {
-  return [];
+  return [{ query: BUILD_PLACEHOLDER, path: [BUILD_PLACEHOLDER] }];
 }
 
 /**
@@ -22,6 +22,7 @@ export async function generateStaticParams() {
  */
 async function categoryProps({ params }: PageProps<"/listing-cache/[query]/c/[...path]">): Promise<PageProps<"/c/[...path]">> {
   const { query, path } = await params;
+  if (query === BUILD_PLACEHOLDER) notFound();
   if (resolveCategoryPath(await loadCategoryTreeForRequest(), path).length === 0) {
     throw new Error(`The category path ${path.join("/")} is not in the current tree.`);
   }

@@ -1,6 +1,8 @@
+import { cacheLife, cacheTag } from "next/cache";
 import { cache } from "react";
 import { CATALOG_READ_TIMEOUT_MS, createApiClient } from "@/api/client";
 import type { components } from "@/api/schema";
+import { CATALOG_LIFE } from "./cache-life";
 import { CATALOG_TAG, type NextCacheTag, nextCacheTagOf } from "./isr-tags";
 
 type ProductDetails = components["schemas"]["ProductDetails"];
@@ -104,4 +106,13 @@ export async function loadProduct(slug: string): Promise<ProductResult> {
 }
 
 /** `loadProduct` shared by `generateMetadata` and the page within one request: the product is read once. */
-export const loadProductForRequest = cache((slug: string) => loadProduct(slug));
+export const loadProductForRequest = cache((slug: string) => loadProductCached(slug));
+
+/** `loadProduct` in the `use cache` cache of the replica, tagged with the names `/api/revalidate` takes. A failure is thrown, so it is not kept. */
+async function loadProductCached(slug: string): Promise<ProductResult> {
+  "use cache";
+  cacheLife(CATALOG_LIFE);
+  const result = await loadProduct(slug);
+  cacheTag(CATALOG_TAG, nextCacheTagOf(`product-slug-${slug}`), ...(result.kind === "ok" ? [nextCacheTagOf(`product-${result.details.id.toLowerCase()}`)] : []));
+  return result;
+}

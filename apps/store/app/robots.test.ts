@@ -1,14 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import robots, { dynamic } from "./robots";
+import robots from "./robots";
 
 beforeEach(() => vi.stubEnv("STORE_URL", "http://store.test"));
 afterEach(() => vi.unstubAllEnvs());
 
 describe("robots.txt", () => {
-  it("is rendered on every request, so STORE_URL is the one of the running store and not of the build", () => {
-    expect(dynamic).toBe("force-dynamic");
-  });
-
   it("has the rules of the shop and the sitemap index from STORE_URL", () => {
     expect(robots()).toEqual({
       rules: { userAgent: "*", disallow: ["/cart", "/checkout", "/konto", "/auth/", "/api/"] },

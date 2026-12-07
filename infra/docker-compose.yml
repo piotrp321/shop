@@ -343,7 +343,8 @@ services:
       # The caches of the store invalidated after a price or stock change (StorefrontCache): PURGE to Varnish with
       # VARNISH_PURGE_SECRET, then POST /api/revalidate to the store server with STORE_REVALIDATE_SECRET (.env.local).
       VARNISH_URL: http://varnish
-      STORE_INTERNAL_URL: http://store:3000
+      # Comma-separated: each replica of the store gets the revalidation (variants D and E, docs/features/frontend-cache/spec.md).
+      STORE_INTERNAL_URL: ${STORE_INTERNAL_URLS:-http://store:3000}
       # The payment simulator (two fake providers inside the API, called in the process, see docs/features/payment/spec.md),
       # addresses only; the webhook secrets are PAYMENT_DEMO_* in .env.local. The browser opens its payment page at
       # PAYMENT_SIMULATOR_PUBLIC_URL, and the worker delivers its webhooks to PAYMENT_WEBHOOK_BASE_URL.
@@ -392,8 +393,12 @@ services:
     environment:
       # The malloc storage of the cache (the image reads it; the default is 100M); the same value as the chart.
       VARNISH_SIZE: ${VARNISH_SIZE:-256M}
+      # `off`: variant E, the HTML of the store is not kept (Varnish only balances the replicas).
+      VARNISH_STORE_HTML_CACHE: ${VARNISH_STORE_HTML_CACHE:-on}
     volumes:
       - ./infra/varnish/default.vcl:/etc/varnish/default.vcl:ro
+      # The backends of the store replicas: store-backends (one, default), store-2 (profile replicas2) or store-4 (replicas4).
+      - ./infra/varnish/${VARNISH_STORE_BACKENDS:-store-backends}.vcl:/etc/varnish/store-backends.vcl:ro
     healthcheck:
       # The child process runs and has loaded the VCL.
       test: ["CMD-SHELL", "varnishadm status | grep -q running"]
@@ -565,8 +570,9 @@ services:
       # The shared incremental cache of the production server (cache-handler.mjs); `next dev` does not use it, the
       # store's integration tests do.
       REDIS_CACHE_URL: redis://redis-cache:6379
-      # `off`: variant B of docs/features/frontend-cache/spec.md (benchmark only), no ISR cache at all.
-      STORE_ISR_CACHE: ${STORE_ISR_CACHE:-on}
+      # Variants D and E of docs/features/frontend-cache/spec.md: the size of each of the two in-memory caches of Next.js
+      # (pages and `use cache`) per replica, in MB.
+      STORE_CACHE_MAX_MEMORY_MB: ${STORE_CACHE_MAX_MEMORY_MB:-128}
       # Login starts per client address per 10 minutes. High here: in the development stack and in the E2E run all
       # requests come from one address. The chart does not set it, so production uses the default (30).
       STORE_LOGIN_RATE_LIMIT: "100000"
@@ -604,7 +610,7 @@ services:
   # K5) send the cart and the checkout here (`CHECKOUT_URL` in load/lib/config.js). It starts only with the profile
   # `checkout` and only with STORE_MODE=production: it runs `next start` on the `.next` that `store` has built (two
   # `next dev` or `next build` on one `.next` would overwrite each other), so it waits until `store` is healthy.
-  store-checkout:
+  store-checkout: &store-replica
     profiles: ["checkout"]
     build:
       context: ./apps/store
@@ -632,6 +638,18 @@ services:
       timeout: 5s
       retries: 10
       start_period: 60s
+
+  # More replicas of the same build for the benchmark of variants D and E (docs/features/frontend-cache/spec.md): two
+  # with the profile replicas2 (store, store-2), four with replicas4. Varnish reaches them with VARNISH_STORE_BACKENDS.
+  store-2:
+    <<: *store-replica
+    profiles: ["replicas2", "replicas4"]
+  store-3:
+    <<: *store-replica
+    profiles: ["replicas4"]
+  store-4:
+    <<: *store-replica
+    profiles: ["replicas4"]
 
   admin:
     build:

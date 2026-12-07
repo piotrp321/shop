@@ -20,14 +20,11 @@ backend garage {
     .port = "3902";
 }
 
-# The store. A fetch never takes longer than the second purge of an invalidation waits (STOREFRONT_SECOND_PURGE_DELAY_MS
-# of the API, 30 s) minus the age of a listing ISR entry (6 s): docs/features/frontend-cache/spec.md, "Świeżość".
-backend store {
-    .host = "store";
-    .port = "3000";
-    .first_byte_timeout = 15s;
-    .between_bytes_timeout = 5s;
-}
+# The store: one backend per replica and `sub store_backend` that picks one (store-backends.vcl: one replica; store-2.vcl, store-4.vcl
+# mounted as store-backends.vcl by VARNISH_STORE_BACKENDS in compose; benchmark of docs/features/frontend-cache/spec.md).
+# A fetch never takes longer than the second purge of an invalidation waits (STOREFRONT_SECOND_PURGE_DELAY_MS of the
+# API, 30 s) minus the age of a listing ISR entry (6 s): "Świeżość" of the spec.
+include "./store-backends.vcl";
 
 # Senders allowed to PURGE: the private ranges (the subnet of the compose network differs between projects) and
 # localhost. Inside the compose network it admits every service; the token is the real check.
@@ -40,6 +37,7 @@ acl purgers {
 }
 
 sub vcl_init {
+    call store_init;
     # The PURGE token. Without it the VCL does not load, so Varnish does not start.
     if (!std.getenv("VARNISH_PURGE_SECRET") || std.getenv("VARNISH_PURGE_SECRET") == "") {
         return (fail("VARNISH_PURGE_SECRET is not set"));
@@ -47,6 +45,8 @@ sub vcl_init {
 }
 
 sub vcl_recv {
+    # Set only for the store below, so a client cannot send a response of the API through the rules of the store.
+    unset req.http.X-Store;
     if (req.method == "PURGE") {
         # Never reaches the API. client.ip is the address from the PROXY protocol on the image's PROXY listener,
         # remote.ip the peer of the connection: both must be allowed.
@@ -100,8 +100,13 @@ sub vcl_recv {
 # here only; anything else and every RSC request of the client router goes to the store as it is.
 sub store_recv {
     unset req.http.X-Page;
-    set req.backend_hint = store;
+    set req.http.X-Store = "1";
+    call store_backend;
     if (req.method != "GET" && req.method != "HEAD") {
+        return (pass);
+    }
+    # Variant E: Varnish only balances the replicas, no HTML of the store is kept.
+    if (std.getenv("VARNISH_STORE_HTML_CACHE") == "off") {
         return (pass);
     }
     if (req.http.RSC || req.http.Next-Router-Prefetch || req.http.Next-Router-State-Tree || req.http.Next-Router-Segment-Prefetch || req.url ~ "[?&]_rsc=") {
@@ -159,7 +164,7 @@ sub vcl_backend_response {
     # The HTML of a catalog page is kept only when it is a whole page of the ISR cache: 200, text/html, no cookie, and
     # x-nextjs-cache HIT or MISS (an entry or a render that the ISR cache stored); STALE, a dynamic render (no header:
     # an error page, or a render whose error is in the body) and anything else go through once (F1, F12).
-    if (bereq.backend == store) {
+    if (bereq.http.X-Store) {
         if (bereq.uncacheable) {
             return (deliver);
         }

@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CONTACT_EMAIL, OPERATOR } from "@/legal/operator";
-import AboutDemo, { metadata, revalidate } from "./page";
+import AboutDemo, { metadata } from "./page";
 
 const html = () => renderToStaticMarkup(<AboutDemo />);
 const text = (markup: string) => markup.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
@@ -26,7 +26,4 @@ describe("the page about the demo", () => {
     expect(markup).toContain('href="/polityka-prywatnosci"');
   });
 
-  it("is regenerated at most once an hour, so the menu of the layout comes back after a restart of the store", () => {
-    expect(revalidate).toBe(3600);
-  });
 });
