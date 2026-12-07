@@ -8,8 +8,8 @@ use Symfony\Component\Validator\Constraint;
 
 /**
  * The body of PUT /api/v1/me/billing-details (docs/features/invoicing/spec.md, F4): `type`, `name`, `nip`, `street`,
- * `postalCode` and `city`, each checked by the rules of BillingProfile (applied, not copied), each field with at most
- * one violation at its key, as `billingDetails` of an order (F1).
+ * `postalCode` and `city`, checked by the rules of `billingDetails` of an order (F1, applied by Ordering): the first
+ * field that breaks its rule gets one violation at its key.
  */
 #[\Attribute(\Attribute::TARGET_CLASS)]
 final class BillingDetailsBody extends Constraint

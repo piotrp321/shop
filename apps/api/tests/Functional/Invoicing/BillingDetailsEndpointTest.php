@@ -13,7 +13,7 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 /**
  * The remembered billing details of the customer of the token (/api/v1/me/billing-details,
  * docs/features/invoicing/spec.md, F4) on PostgreSQL (shop_test, rolled back after each test). The rules are those of
- * the billing details of an order (BillingProfileTest); the texts beyond the cases here are in the contract of texts
+ * the billing details of an order, applied by Ordering (QueryBusBillingRules); the texts beyond the cases here are in the contract of texts
  * (InvoicingTextRows).
  */
 final class BillingDetailsEndpointTest extends WebTestCase
@@ -130,13 +130,12 @@ final class BillingDetailsEndpointTest extends WebTestCase
         self::assertSame(0, $this->profiles());
     }
 
-    public function testAnEmptyObjectHasAViolationAtEveryRequiredField(): void
+    public function testAnEmptyObjectHasAViolationAtTheFirstField(): void
     {
         $problem = $this->send('PUT', []);
 
         $this->assertProblem(422, $problem);
-        self::assertIsArray($problem['violations']);
-        self::assertSame(['type', 'name', 'street', 'postalCode', 'city'], array_column($problem['violations'], 'propertyPath'));
+        self::assertSame([['propertyPath' => 'type', 'title' => 'Wybierz firmę albo osobę prywatną.']], $problem['violations']);
     }
 
     /**

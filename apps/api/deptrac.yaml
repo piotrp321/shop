@@ -552,6 +552,9 @@ deptrac:
       - Shared_Infrastructure
       - Vendor
       - Ordering_Application
+      # QueryBusBillingRules catches the refusal of Ordering's ValidateBillingDetails (InvalidBillingDetails) to keep
+      # its field for the violation of the remembered billing details.
+      - Ordering_Domain
       - Configuration_Application
       - Pricing_Application
     Invoicing_UI:

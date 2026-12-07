@@ -52,7 +52,7 @@ final class RememberBillingDetailsTest extends KernelTestCase
     public function testAnOrderProcessedLateDoesNotUndoAChangeOrRemovalInTheAccount(): void
     {
         $orderId = $this->order(self::COMPANY, '2026-12-01 10:00:00+00');
-        $this->profiles()->remember(self::CUSTOMER, BillingProfile::of('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:01+00'));
+        $this->profiles()->remember(self::CUSTOMER, BillingProfile::stored('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:01+00'));
 
         $this->placed($orderId);
         self::assertSame('Ewa Konto', $this->profiles()->find(self::CUSTOMER)?->name);
@@ -72,14 +72,14 @@ final class RememberBillingDetailsTest extends KernelTestCase
         $this->placed($orderId);
         self::assertNull($this->profiles()->find(self::CUSTOMER));
 
-        $this->profiles()->remember(self::CUSTOMER, BillingProfile::of('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:00+00'));
+        $this->profiles()->remember(self::CUSTOMER, BillingProfile::stored('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-12-01 10:00:00+00'));
         $this->placed($orderId);
         self::assertSame('Ewa Konto', $this->profiles()->find(self::CUSTOMER)?->name);
     }
 
     public function testAGuestAnOrderWithoutOtherDetailsAnOrderWithRemovedDataAndAnUnknownOneRememberNothing(): void
     {
-        $this->profiles()->remember(self::CUSTOMER, BillingProfile::of('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-11-01 10:00:00+00'));
+        $this->profiles()->remember(self::CUSTOMER, BillingProfile::stored('person', 'Ewa Konto', null, 'Nowa 1', '00-001', 'Warszawa'), new \DateTimeImmutable('2026-11-01 10:00:00+00'));
         $connection = $this->connection();
         $guest = OrderingFixture::order($connection, placedAt: '2026-12-01 10:00:00+00');
         $connection->executeStatement('UPDATE ordering_order SET billing_details = CAST(? AS jsonb) WHERE id = ?', [self::COMPANY, $guest]);

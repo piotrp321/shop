@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Invoicing\UI\Http\Validation;
 
-use App\Invoicing\Domain\BillingProfile;
+use App\Invoicing\Application\Port\BillingRules;
 use App\Invoicing\Domain\InvalidBillingProfile;
 use App\Invoicing\UI\Http\BillingDetailsRequest;
 use Symfony\Component\Validator\Constraint;
@@ -13,12 +13,16 @@ use Symfony\Component\Validator\Exception\UnexpectedTypeException;
 use Symfony\Component\Validator\Exception\UnexpectedValueException;
 
 /**
- * A missing key or `null` gets the message of a missing value (for `nip`: no NIP), a value of another type than a
- * string the message of a missing value, except the postal code and the NIP, whose wrong type is a wrong format, as
- * in the billing details of an order. The type is checked first; the NIP only once the type is known.
+ * The body by the rules of the checkout (BillingRules, Ordering's): the first field that breaks its rule is one
+ * violation at its key. A missing key or `null` is a missing value (for `nip`: no NIP), a value of another type than
+ * a string a missing value, except the postal code and the NIP, whose wrong type is a wrong format.
  */
 final class BillingDetailsBodyValidator extends ConstraintValidator
 {
+    public function __construct(private readonly BillingRules $rules)
+    {
+    }
+
     public function validate(mixed $value, Constraint $constraint): void
     {
         if (!$constraint instanceof BillingDetailsBody) {
@@ -28,15 +32,17 @@ final class BillingDetailsBodyValidator extends ConstraintValidator
             throw new UnexpectedValueException($value, BillingDetailsRequest::class);
         }
 
-        $type = $value->type;
-        $knownType = $this->check('type', static fn (): string => BillingProfile::typeOf(\is_string($type) ? $type : ''));
-        $this->check('name', static fn (): string => BillingProfile::nameOf(self::text($value->name, '')));
-        $this->check('street', static fn (): string => BillingProfile::streetOf(self::text($value->street, '')));
-        $this->check('postalCode', static fn (): string => BillingProfile::postalCodeOf(self::text($value->postalCode, '?')));
-        $this->check('city', static fn (): string => BillingProfile::cityOf(self::text($value->city, '')));
-        $nip = $value->nip;
-        if ($knownType && \is_string($type)) {
-            $this->check('nip', static fn (): ?string => null === $nip || \is_string($nip) ? BillingProfile::nipOf($type, $nip) : throw InvalidBillingProfile::nipFormat());
+        try {
+            $this->rules->profileOf(
+                self::text($value->type, ''),
+                self::text($value->name, ''),
+                null === $value->nip ? null : self::text($value->nip, '?'),
+                self::text($value->street, ''),
+                self::text($value->postalCode, '?'),
+                self::text($value->city, ''),
+            );
+        } catch (InvalidBillingProfile $refused) {
+            $this->context->buildViolation($refused->getMessage())->atPath($refused->field)->addViolation();
         }
     }
 
@@ -50,21 +56,5 @@ final class BillingDetailsBodyValidator extends ConstraintValidator
             null === $value => '',
             default => $wrongType,
         };
-    }
-
-    /**
-     * @param \Closure(): mixed $rule
-     */
-    private function check(string $field, \Closure $rule): bool
-    {
-        try {
-            $rule();
-
-            return true;
-        } catch (InvalidBillingProfile $refused) {
-            $this->context->buildViolation($refused->getMessage())->atPath($field)->addViolation();
-
-            return false;
-        }
     }
 }
