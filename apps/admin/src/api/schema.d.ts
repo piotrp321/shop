@@ -3162,11 +3162,11 @@ export interface components {
              */
             reservedAfter: number;
             /**
-             * @description Reason of a `correction`, null for the other types. `migration_reconcile` is the levelling of a stock the move to many warehouses found inconsistent: count the variant.
+             * @description Reason of a `correction`, null for the other types.
              * @example damage
              * @enum {string|null}
              */
-            reason: "inventory_count" | "damage" | "loss" | "other" | "migration_reconcile" | null;
+            reason: "inventory_count" | "damage" | "loss" | "other" | null;
             /**
              * @description Note of the staff member, if any.
              * @example Dostawa od dostawcy
@@ -3188,7 +3188,7 @@ export interface components {
              * @example Anna Admin
              */
             actorName: string | null;
-            /** @description The warehouse whose shelf changed; null for a `reservation`, a `release` and the changes recorded before the warehouses. */
+            /** @description The warehouse whose shelf changed; null for a `reservation` and a `release`. */
             warehouse: components["schemas"]["WarehouseRefResponse"] | (never | null);
         };
         /** @description A page of the stock history of a product variant, newest entry first. */

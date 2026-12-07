@@ -154,7 +154,7 @@ describe("InventoryView: stock history", () => {
             warehouse: { warehouseId: "w-2", code: "POZNAN", name: "Magazyn Poznań" },
           }),
           entry({ occurredAt: "2026-11-02T09:00:00+00:00", type: "reservation", physicalDelta: 0, reservedDelta: 4, physicalAfter: 20, reservedAfter: 4, reference: "order-1", source: "system", actorName: null }),
-          entry({ occurredAt: "2026-11-01T09:00:00+00:00", type: "receipt", physicalDelta: 20, physicalAfter: 20, reference: "seed:p", source: "seed", actorName: null }),
+          entry({ occurredAt: "2026-11-01T09:00:00+00:00", type: "receipt", physicalDelta: 20, physicalAfter: 20, reference: "seed:p", source: "seed", actorName: null, warehouse: { warehouseId: "w-1", code: "GLOWNY", name: "Magazyn główny" } }),
         ],
         next: null,
       },
@@ -171,8 +171,8 @@ describe("InventoryView: stock history", () => {
     expect(cells("history-reason")).toEqual(["Uszkodzenie", "—", "—"]);
     expect(cells("history-source")).toEqual(["Pracownik", "System", "Dane demo"]);
     expect(cells("history-actor")).toEqual(["Jan Kowalski", "—", "—"]);
-    // A reservation has no warehouse, and neither has a change recorded before the warehouses (null): a dash.
-    expect(cells("history-warehouse")).toEqual(["POZNAN", "—", "—"]);
+    // A reservation has no warehouse (null): a dash.
+    expect(cells("history-warehouse")).toEqual(["POZNAN", "—", "GLOWNY"]);
     expect(cells("history-physical-delta")).toEqual(["−3", "0", "+20"]);
     expect(cells("history-reserved-delta")).toEqual(["0", "+4", "0"]);
     expect(cells("history-physical-after")).toEqual(["17", "20", "20"]);

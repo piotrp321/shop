@@ -103,8 +103,8 @@ final class ReceiveStockEndpointTest extends WebTestCase
     {
         $variantId = $this->variant();
         $this->connection->executeStatement(
-            "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at) VALUES (?, ?, 'receipt', 12, 0, 17, 0, ?, ?, 'staff', ?, 'admin', now())",
-            [Uuid::v7()->toRfc4122(), $variantId, "\u{A0}Dostawa\u{200B}", self::KEY, TestTokenFactory::STAFF_ID],
+            "INSERT INTO inventory_stock_movement (id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at) VALUES (?, ?, ?, 'receipt', 12, 0, 17, 0, ?, ?, 'staff', ?, 'admin', now())",
+            [Uuid::v7()->toRfc4122(), $variantId, Warehouse::MAIN_ID, "\u{A0}Dostawa\u{200B}", self::KEY, TestTokenFactory::STAFF_ID],
         );
 
         foreach ([["\u{A0}Dostawa\u{200B}"], ['Dostawa']] as [$note]) {

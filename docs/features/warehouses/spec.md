@@ -5,7 +5,10 @@ Issue: #684. Punkt 5 „Zakresu po MVP” w `docs/vision.md`. Sumy stanu, rezerw
 
 Decyzje D1–D7 przyjął właściciel 2026-12-06 (D3: wariant B), z uwagami: rezerwacja i zwolnienie bez dodatkowych
 zapytań, jasne miejsce, w którym pracownik widzi magazyny wysyłki, przesunięcia poza zakresem, prostsza i bezpieczna
-migracja, pomiar narzutu na rezerwację i zatwierdzenie oraz czasu migracji na danych `server`.
+migracja, pomiar narzutu na rezerwację i zatwierdzenie na danych `server`.
+
+Migracja (2026-12-07): właściciel zdecydował, że migracja zmienia tylko schemat, a dane demo są po wdrożeniu odtwarzane
+generatorem (D4, zasada etapu demo w `docs/vision.md`).
 
 Plan kompletacji (2026-12-07, wariant B): wysyłka niesie plan pobrania, który widział pracownik, a zatwierdzenie
 zdejmuje sztuki dokładnie według niego albo odmawia (R6). Właściciel: bez dalszego komplikowania modelu kompletacji
@@ -99,17 +102,15 @@ Poza zakresem (dopiero osobna potrzeba):
 - *Odrzucone dla obu wariantów:* jeden magazyn na linię albo na zamówienie. Sklep pokazywałby sumę, której nie da
   się kupić, np. 2 + 2 sztuki w dwóch magazynach przy zamówieniu 4.
 
-**D4. Persystencja i migracja 30 mln stanów**
-- *Rekomendacja:* nowa tabela `inventory_warehouse_stock (variant_id, warehouse_id, physical)` z PK
+**D4. Persystencja i migracja**
+- *Decyzja:* nowa tabela `inventory_warehouse_stock (variant_id, warehouse_id, physical)` z PK
   `(variant_id, warehouse_id)` i `warehouse_id` (null) w ruchu historii.
-- Migracja zakłada magazyn „Magazyn główny” (stały UUID, kod `GLOWNY`, priorytet 1). Kopiuje do niego każdy stan
-  z `physical > 0`: ok. 28 mln wierszy, ok. 3,7 GB.
-- Kopia idzie jednym `INSERT … SELECT` na migawce, bez blokady tabeli i bez zamykania sklepu. Krok `app:backfill` po
-  rolloucie ustawia „Magazyn główny” na `physical − Σ innych magazynów` w wariantach, które stara wersja zmieniła
-  w trakcie, w obie strony (G2–G3).
-- Odtworzenie danych serwera z generatorem 100 magazynów to osobna operacja za zgodą (D7).
-- *Odrzucone:* odtworzenie danych zamiast migracji. To godziny generowania, a wymagałoby zgody i zamkniętego sklepu
-  przy każdym wdrożeniu.
+- Migracja zmienia tylko schemat i zakłada „Magazyn główny” (stały UUID, kod `GLOWNY`, priorytet 1), na który wskazują
+  seed i testy. Istniejących stanów nie kopiuje i nie ma kroku, który by je naprawiał.
+- Po wdrożeniu dane demo są odtwarzane: generator od razu zapisuje stany w wielu magazynach (D7, X2), `make seed`
+  w trzech (X1). Odtworzenie na serwerze to osobna operacja za zgodą.
+- *Odrzucone:* kopia stanów do magazynu głównego z krokiem wyrównania po rolloucie. Etap demo pozwala odtworzyć dane
+  (`docs/vision.md`), a kopia i wyrównanie były kodem utrzymywanym tylko dla jednego wdrożenia.
 
 **D5. Dostępność w API i sklepie**
 - *Rekomendacja:* sklep i API sklepu bez zmian. Oferta, koszyk i indeks czytają sumy (`GetStockLevels`). Liczba sztuk
@@ -200,7 +201,7 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 | S3 | Ponowione przyjęcie z tym samym kluczem i treścią w tym samym magazynie daje 200 bez zmiany. Ten sam klucz w innym magazynie daje 409, jak inna treść. | test handlera, C4 |
 | S4 | Korekta, po której suma byłaby poniżej zarezerwowanego, daje 409. Korekta jednego magazynu do 0 przy wystarczającym stanie innych magazynów przechodzi. Wersja wariantu działa jak dziś (`expectedVersion`). | testy domeny i endpointu |
 | S5 | `GET /api/v1/admin/variants/{variantId}/stock/warehouses` zwraca magazyny z wierszem stanu wariantu `{warehouseId, code, name, physical}` po `(priority, code)`. Nieznany wariant: 404. Wariant bez stanu: pusta lista. | `VariantWarehouseStockEndpointTest` |
-| S6 | Historia (`…/stock-history`) ma przy każdym wpisie `warehouse {warehouseId, code, name} \| null`. `null` mają rezerwacje, zwolnienia i ruchy sprzed migracji. | `StockHistoryEndpointTest`, test migracji |
+| S6 | Historia (`…/stock-history`) ma przy każdym wpisie `warehouse {warehouseId, code, name} \| null`. `null` mają rezerwacje i zwolnienia. | `StockHistoryEndpointTest` |
 | S8 | Rezerwacja (`ReserveStock`) i zwolnienie (`ReleaseReservation`) wysyłają do bazy dokładnie te same instrukcje co przed zmianą: nie czytają ani nie piszą wierszy magazynów. | test listy zapytań obu handlerów (`RecordingConnection`) |
 | S7 | Usunięcie wariantu (`SyncStockRecords`) usuwa jego wiersze magazynów z `physical = 0` razem z pustym rekordem sumy. Wiersz magazynu ze stanem blokuje usunięcie jak dziś (fakty z sum). | `StockRecordsOfProductsTest` |
 
@@ -225,10 +226,9 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | ID | Wymaganie | Sprawdzenie |
 |---|---|---|
-| G1 | Po migracji jest jeden magazyn „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID). Każdy rekord stanu z `physical > 0` ma w nim wiersz z tą samą liczbą. Rekordy z `physical = 0` nie dostają wiersza, bo brak wiersza oznacza 0. Ruchy dostają kolumnę `warehouse_id` (null, bez przepisywania tabeli). | `WarehouseMigrationTest` na danych sprzed migracji |
-| G2 | Schemat (tabele, magazyn główny, `ADD COLUMN` w ruchach z krótką blokadą `ACCESS EXCLUSIVE`) idzie w pierwszej migracji, a kopia w drugiej, osobnej transakcji, żeby blokada tabeli ruchów nie trwała przez kopię i nie wstrzymywała zapisów stanów. Kopia to jeden `INSERT … SELECT`, bez blokady tabeli stanów: kopia odpowiada migawce z początku instrukcji, a stara wersja pracuje dalej. Sklep zostaje otwarty. Wariant, który stara wersja zmieniła po migawce, ma sumę różną od wierszy magazynów: do czasu kroku G3 jego przyjęcie, korekta i zatwierdzenie dają 500 strażnika (S1), a rezerwacja i zwolnienie działają (S8). | test migracji |
-| G3 | Krok `app:backfill` `inventory:warehouse-stock:reconcile` (po rolloucie, gdy stara wersja już nie pisze) znajduje warianty z `physical ≠ Σ magazynów` (także bez żadnego wiersza magazynu: `LEFT JOIN` z `coalesce(…, 0)`) jednym przebiegiem bez blokady, potem każdy z nich blokuje i ustawia upsertem „Magazyn główny” na `physical − Σ innych magazynów`, czyli wyrównuje różnicę w obie strony. Wynik ujemny (inne magazyny mają razem więcej niż suma, np. korekta starej wersji po przyjęciu nowej do innego magazynu) daje „Magazyn główny” 0 i sumę `physical` równą sumie magazynów, z ruchem korekty o powodzie `migration_reconcile` w historii wariantu; krok wypisuje takie warianty, żeby pracownik je policzył. Wariant nigdy nie zostaje z niespójną sumą. Drugi przebieg niczego nie zmienia; krok raportuje liczbę wyrównanych wariantów. | test kroku: różnica dodatnia, ujemna, ujemna poniżej zera, brak wiersza, drugi przebieg |
-| G4 | Czas migracji i przebiegu G3 na danych `server` jest zmierzony lokalnie (wynik niżej, „Pomiary”). Przed wdrożeniem wolne miejsce na worf.pl jest sprawdzone w Grafanie: zapas ≥ 10 GB na tabelę, indeks i WAL. | „Pomiary”, kontrola przed wdrożeniem |
+| G1 | Migracja `Version20261206150000AddWarehouses` zakłada tabele magazynów i wierszy stanu, „Magazyn główny” (`GLOWNY`, priorytet 1, stały UUID) i kolumnę `warehouse_id` (null) w ruchach, bez przepisywania tabeli. Istniejących stanów nie przenosi. | testy na bazie po migracjach (`WarehousesEndpointTest`) |
+| G2 | Po wdrożeniu dane są odtwarzane (`generate` na serwerze, `make seed` lokalnie). Do tego czasu warianty ze stanem sprzed migracji nie mają wierszy magazynów, więc ich przyjęcie, korekta i wysyłka dają 500 strażnika (S1), a rezerwacja i zwolnienie działają (S8). Mechanizmu naprawy starych danych nie ma. | opis wdrożenia w PR |
+| G3 | Przed odtworzeniem danych wolne miejsce na worf.pl jest sprawdzone w Grafanie: wiersze magazynów generatora `server` to ok. 5,6 GB („Rozmiar”), zapas ≥ 10 GB. | kontrola przed odtworzeniem |
 
 ### Panel
 
@@ -303,31 +303,16 @@ Każde wymaganie ma test albo sprawdzenie. Nazwy testów są robocze.
 
 | Dane | Wiersze magazynów | Rozmiar |
 |---|---|---|
-| worf.pl po migracji (ok. 92% z 30 mln wariantów ma stan, `StockLoader::EMPTY_PERCENT` = 8) | ok. 28 mln | ok. 3,7 GB |
 | generator `server` z D7 (średnio 1,5 magazynu na wariant ze stanem) | ok. 42 mln | ok. 5,6 GB |
 
 ### Pomiary
-
-**Migracja (G4), 2026-12-06.** Lokalny stos `perf-server` (profil `server`, rewizja danych z `develop` 8c2aa218):
-30 076 881 rekordów stanu, z tego 27 760 232 z `physical > 0`. SQL migracji w transakcji wycofanej na końcu, więc dane
-stosu się nie zmieniły. PostgreSQL 18.7, `shared_buffers` 1280 MB, `max_wal_size` 8 GB.
-
-| Krok | Czas | Wynik |
-|---|---|---|
-| tabele, magazyn główny, kolumna ruchów (`ADD COLUMN` bez przepisania) | < 40 ms | |
-| `INSERT … SELECT` 27,76 mln wierszy do tabeli z PK | 2 min 32 s (powtórzenia: 2 min 20 s, 2 min 1 s) | 3,1 GB (tabela i PK) |
-| skan wyrównania G3 (różnice sum i wierszy magazynów) | 30 s | 0 różnic |
-
-Host pracował wtedy pod obciążeniem innych stosów (średnie obciążenie ok. 4,5), więc wynik jest porównawczy: rząd
-wielkości, nie budżet. Migracja nie blokuje stanów (G2), więc jej czas nie jest przestojem sklepu; Job `migrate` musi
-się zmieścić w swoim limicie czasu, co zapas kilkukrotny pokrywa.
 
 **Narzut na rezerwację i zatwierdzenie, 2026-12-06.** Rezerwacja i zwolnienie wykonują te same instrukcje co przed
 zmianą (S8, test listy zapytań), więc nie mają narzutu z konstrukcji. Zatwierdzenie robi jedno zapytanie więcej na
 całe zatwierdzenie (wiersze magazynów jego wariantów, jeden indeks PK) i jeden zapis na każdy zmieniony magazyn.
 
-Pomiar na tym samym stosie i danych, w jednej transakcji wycofanej na końcu. Najpierw migracja: 27,76 mln wierszy
-magazynu, 2 min 1 s. Potem 3000 losowych wariantów ze stanem, rozgrzanych w buforach. Pętla PL/pgSQL wykonuje część
+Pomiar na lokalnym stosie `perf-server` (profil `server`, 30 mln rekordów stanu), w jednej transakcji wycofanej na
+końcu. Najpierw wiersze magazynów: każdy wariant ze stanem w jednym magazynie, 27,76 mln wierszy. Potem 3000 losowych wariantów ze stanem, rozgrzanych w buforach. Pętla PL/pgSQL wykonuje część
 zatwierdzenia dotyczącą stanu, bez podróży do klienta, w 10 przebiegach. „Przed”: blokada wiersza sumy, `UPDATE`
 i wpis historii. „Po”: dodatkowo odczyt wierszy magazynów i zapis wiersza magazynu. Kolejność wariantów zmienia się
 na przemian.
@@ -347,8 +332,7 @@ budżet. Zatwierdzenie nie jest gorącą ścieżką sklepu: wykonuje je pracowni
 
 **Odczyty wierszy magazynów przy 3 magazynach na wariant, 2026-12-07.** Ten sam stos `perf-server`, w transakcji
 wycofanej na końcu: schemat migracji, 101 magazynów i najgorszy przypadek generatora, czyli każdy wariant ze stanem
-w 3 magazynach (83,28 mln wierszy; wstawienie trwało 37 min pod obciążeniem hosta ok. 10–12, więc nie jest to czas
-migracji), potem `ANALYZE` i 10 losowych wariantów ze stanem. `EXPLAIN (ANALYZE, BUFFERS)`:
+w 3 magazynach (83,28 mln wierszy), potem `ANALYZE` i 10 losowych wariantów ze stanem. `EXPLAIN (ANALYZE, BUFFERS)`:
 
 | Odczyt | Plan | Czas |
 |---|---|---|
@@ -382,7 +366,7 @@ Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) id�
 
 - **Domena i aplikacja (TDD):** `Warehouse`; zatwierdzenie z podziałem (R1); korekta magazynu względem sumy
   zarezerwowanych (S4); strażnik sum; idempotencja przyjęcia w innym magazynie (S3).
-- **Integracyjne:** repozytoria DBAL; C7–C8; migracja (G1); krok wyrównania (G3); `SyncStockRecords` (S7); seed (X1);
+- **Integracyjne:** repozytoria DBAL; C7–C8; `SyncStockRecords` (S7); seed (X1);
   kroki generatora i weryfikator (X2–X3).
 - **Funkcjonalne:** endpointy M1–M4, S2, S5, S6, Z1 z przypadkami 400, 401, 403, 404, 409, 415 i 422.
 - **Vitest panelu:** P1–P4.
@@ -393,4 +377,4 @@ Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) id�
 
 - **Popularny wariant** nadal szereguje operacje na jednym wierszu, tak jak dziś.
 - **Zatwierdzenie podzielone na kilka magazynów** daje kilka ruchów historii.
-- **Dane worf.pl po migracji** mają jeden magazyn. 100 magazynów pojawi się dopiero po odtworzeniu danych (D7, zgoda).
+- **Między wdrożeniem a odtworzeniem danych** stany worf.pl nie przyjmują zmian (G2); odtworzenie wymaga zgody.

@@ -31,7 +31,6 @@ const reasonLabels: Record<MovementReason, string> = {
   damage: "Uszkodzenie",
   loss: "Zaginięcie",
   other: "Inne",
-  migration_reconcile: "Wyrównanie po migracji",
 };
 
 const sourceLabels: Record<MovementSource, string> = {

@@ -234,6 +234,10 @@ Wymagania obowiązują cały projekt. Wdrażamy je razem z funkcjami, których d
   wiadomości, kontrakt) i odtworzenie danych demo (reset i seed albo generator) są dopuszczalne.
 - Nie projektujemy bezprzerwowych wdrożeń, migracji zachowujących dane ani zgodności ze starszą wersją wyłącznie dla
   ciągłości działania. Wybieramy proste wdrożenie i odtworzenie danych, jeśli spełniają wymagania zadania.
+- Zmiana struktury danych (schemat, model, podział danych) ma migrację wyłącznie schematu. Istniejących danych nie
+  przenosimy, nie synchronizujemy ani nie naprawiamy osobnym mechanizmem (kopią, krokiem wyrównania, zgodnością ze
+  starym kształtem): po wdrożeniu dane demo odtwarza generator albo seed, które od razu zapisują je w nowym kształcie.
+  Opis PR podaje, co do odtworzenia nie działa.
 - Poprawność zwykłego działania sklepu jest wymagana w pełni: zamówienia, płatności, stany magazynowe, bezpieczeństwo
   i formularze, także przy równoległych żądaniach.
 - Zasada nie jest zgodą na operację: kasowanie albo zastępowanie danych na serwerze i wdrożenie wymagają zgody
