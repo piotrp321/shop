@@ -394,6 +394,3 @@ Eksport OpenAPI i klienci TS (`make -C apps/api openapi`, `make api-client`) id�
 - **Popularny wariant** nadal szereguje operacje na jednym wierszu, tak jak dziś.
 - **Zatwierdzenie podzielone na kilka magazynów** daje kilka ruchów historii.
 - **Dane worf.pl po migracji** mają jeden magazyn. 100 magazynów pojawi się dopiero po odtworzeniu danych (D7, zgoda).
-- **Wariant A z D3:** jeśli właściciel go wybierze, dochodzą przydziały w `Reservation`, zmiana PK
-  `inventory_reservation_line` z migracją linii, blokada korekty magazynu z rezerwacjami i wymaganie, że kolejność
-  zapisu linii rezerwacji idzie po `lockMany`. Specyfikacja i plan zmienią się wtedy przed implementacją.
