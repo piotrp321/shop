@@ -1,0 +1,10 @@
+idle 5 s: 126 ms, N=20 SEED=21
+product-html-first fg 67 bg 7 ms_cpu/req  96 ms_wall/req  74 KiB   20 200 MISS ;
+product-html-second fg 6 bg 5 ms_cpu/req  27 ms_wall/req  74 KiB   20 200 HIT ;
+product-rsc-first fg 63 bg 8 ms_cpu/req  77 ms_wall/req  19 KiB   20 200 ;
+product-rsc-second fg 9 bg 4 ms_cpu/req  32 ms_wall/req  32 KiB   20 200 HIT ;
+product-rsc-after-html fg 6 bg 4 ms_cpu/req  28 ms_wall/req  32 KiB   20 200 HIT ;
+category-html-first fg 85 bg 4 ms_cpu/req  153 ms_wall/req  146 KiB   20 200 MISS ;
+category-html-second fg 59 bg 14 ms_cpu/req  50 ms_wall/req  146 KiB   20 200 STALE ;
+category-rsc-first fg 108 bg 5 ms_cpu/req  186 ms_wall/req  77 KiB   20 200 ;
+category-rsc-second fg 96 bg 8 ms_cpu/req  87 ms_wall/req  77 KiB   20 200 ;

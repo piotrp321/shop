@@ -83,7 +83,7 @@ final class SeedDemoStockCommandTest extends TestCase
 
     public function testInvalidStockFileFailsBeforeAnyChange(): void
     {
-        $tester = $this->tester(self::STOCKED, "\"namiot-*\": -5\n");
+        $tester = $this->tester(self::STOCKED, "stock:\n  \"namiot-*\": -5\n");
 
         $exitCode = $tester->execute([]);
 
@@ -138,7 +138,7 @@ final class SeedDemoStockCommandTest extends TestCase
     /**
      * @param array<string, string> $variants variant id => key
      */
-    private function tester(array $variants, string $stock = "\"namiot-*\": 30\n\"mapa-*\": 0\n", string $environment = 'test'): CommandTester
+    private function tester(array $variants, string $stock = "stock:\n  \"namiot-*\": 30\n  \"mapa-*\": 0\n", string $environment = 'test'): CommandTester
     {
         $this->file = tempnam(sys_get_temp_dir(), 'stock');
         file_put_contents($this->file, $stock);

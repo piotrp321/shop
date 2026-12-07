@@ -12,6 +12,8 @@ use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockLevelChanged;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Tests\Integration\Inventory\StockFixture;
 use App\Tests\Integration\Shared\Messaging\MessagingKernelTestCase;
@@ -102,7 +104,7 @@ final class StockLevelChangeOutboxTest extends MessagingKernelTestCase
     private function receive(string $variantId, int $quantity): void
     {
         $item = $this->stocks->lockOrCreate(VariantId::fromString($variantId));
-        $item->receive($quantity, ReceiptKey::fromString('receipt-'.bin2hex(random_bytes(6))), StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
+        $item->receive(WarehouseId::fromString(Warehouse::MAIN_ID), $quantity, ReceiptKey::fromString('receipt-'.bin2hex(random_bytes(6))), StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
         $this->stocks->save($item);
     }
 

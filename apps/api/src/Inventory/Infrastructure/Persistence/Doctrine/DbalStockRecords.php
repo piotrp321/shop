@@ -78,21 +78,31 @@ final readonly class DbalStockRecords implements StockRecords
      * `physical - reserved = 0` is the predicate of the out-of-stock index by product, so the records of the products
      * are found through it; physical = reserved = 0 is the condition. Its row locks do not follow the order of
      * lockMany(): a reservation of the removed variant at the same moment may deadlock with it, which PostgreSQL
-     * detects by failing one of the two transactions (the event is retried, the backfill run again).
+     * detects by failing one of the two transactions (the event is retried, the backfill run again). The warehouse
+     * rows of a removed record go with it in the same statement: its sum is 0, so each of them holds 0.
      */
     public function removeEmptyOfRemovedVariants(array $variantsByProduct): int
     {
         [$variants] = self::pairs($variantsByProduct);
 
-        return (int) $this->connection->executeStatement(
-            'DELETE FROM inventory_stock_item s
-             USING unnest(CAST(:products AS uuid[])) AS p(id)
-             WHERE s.product_id = p.id
-               AND s.physical - s.reserved = 0
-               AND s.physical = 0 AND s.reserved = 0
-               AND s.variant_id <> ALL(CAST(:variants AS uuid[]))',
+        $removed = $this->connection->fetchOne(
+            'WITH removed AS (
+                 DELETE FROM inventory_stock_item s
+                 USING unnest(CAST(:products AS uuid[])) AS p(id)
+                 WHERE s.product_id = p.id
+                   AND s.physical - s.reserved = 0
+                   AND s.physical = 0 AND s.reserved = 0
+                   AND s.variant_id <> ALL(CAST(:variants AS uuid[]))
+                 RETURNING s.variant_id
+             ), shelves AS (
+                 DELETE FROM inventory_warehouse_stock w USING removed r WHERE w.variant_id = r.variant_id
+             )
+             SELECT count(*) FROM removed',
             ['products' => self::array(array_map(strval(...), array_keys($variantsByProduct))), 'variants' => self::array($variants)],
         );
+        \assert(\is_int($removed));
+
+        return $removed;
     }
 
     /**

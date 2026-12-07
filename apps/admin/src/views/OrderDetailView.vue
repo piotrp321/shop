@@ -21,7 +21,10 @@ import { canCompleteRefunds, canViewCustomers } from "@/auth/permissions";
 import { cancellationReasonLabel, noteRequired, type OrderTransition, statusLabel, transitionLabel } from "@/orders/format";
 import OrderNoteForm from "@/orders/OrderNoteForm.vue";
 import OrderTimeline from "@/orders/OrderTimeline.vue";
-import { type OrderChange, useOrderDetail } from "@/orders/useOrderDetail";
+import { type OrderChange, PICKING_PLAN_CHANGED_MESSAGE, useOrderDetail } from "@/orders/useOrderDetail";
+import { usePickingPlan } from "@/orders/usePickingPlan";
+import WarehouseCombobox from "@/inventory/WarehouseCombobox.vue";
+import { useWarehouses } from "@/inventory/warehouses";
 import { useOrderPayments } from "@/orders/useOrderPayments";
 import { paymentStatusLabel, providerLabel, refundReasonLabel } from "@/payment-refunds/format";
 import { formatDateTime, formatMoney } from "@/prices/format";
@@ -60,6 +63,33 @@ const {
   () => String(route.params.orderId),
   () => order.value?.version ?? null,
 );
+// The picking plan of an order that may still be shipped (docs/features/warehouses/spec.md, R5, R6, P5): read with the
+// order, shown in „Kompletacja” and sent as it is shown with the shipment; without it the shipment is not offered.
+const {
+  lines: planLines,
+  loading: planLoading,
+  error: planError,
+  picking,
+  reload: reloadPlan,
+} = usePickingPlan(
+  () => String(route.params.orderId),
+  () => order.value?.status === "paid",
+  () => order.value?.version ?? null,
+);
+// While the plan is read again (after a conflict, a new version or „Spróbuj ponownie”) the old one is not sent.
+const planBlocksShipment = computed(() => picking.value === null || planLoading.value);
+function lineName(variantId: string): string {
+  const line = order.value?.lines.find((candidate) => candidate.variantId === variantId);
+  if (line === undefined) {
+    return variantId;
+  }
+  return line.variantLabel ? `${line.productName} (${line.variantLabel})` : line.productName;
+}
+// The warehouse a return goes back to (P4): required, the first by priority unless the staff member picks another.
+const warehouses = useWarehouses();
+const restockWarehouseId = ref<string | null>(null);
+const restockWarehouseError = ref<string | null>(null);
+
 // The refunds of payments are completed on their own screen, which only the staff who complete them open.
 const showPaymentRefundsLink = computed(() => canCompleteRefunds(auth.staff));
 // The link to the card of the customer: only for an order of a store account (a guest has no card) and for the staff who may open it.
@@ -78,6 +108,7 @@ watch(
 const header = ref<InstanceType<typeof PageHeader> | null>(null);
 const actionsCard = ref<InstanceType<typeof FormSection> | null>(null);
 const historyCard = ref<InstanceType<typeof FormSection> | null>(null);
+const planCard = ref<InstanceType<typeof FormSection> | null>(null);
 const retryButton = ref<InstanceType<typeof Button> | null>(null);
 
 // The text of an error is the colour of the status „danger” (#446): the contrast of the default one is lower on the card.
@@ -278,8 +309,35 @@ function open(next: Pending, trigger: EventTarget | null): void {
   // 0 for every line, so that the staff member types what they checked.
   restockQuantities.value = lines.map(() => "0");
   restockErrors.value = lines.map(() => null);
+  restockWarehouseId.value = null;
+  restockWarehouseError.value = null;
   dialogMessage.value = null;
   dialogOpen.value = true;
+  if (next.kind === "restock") {
+    void loadRestockWarehouses();
+  }
+}
+
+// „Spróbuj ponownie” of the plan and of the warehouses: the button goes while the list is read, so the focus goes back
+// to it when the read failed again, else to the heading of the plan or to the field „Magazyn” (never to the body).
+async function retryPlan(): Promise<void> {
+  await reloadPlan();
+  await nextTick();
+  focusAfterAction(document.getElementById("picking-plan-retry"), planCard.value?.heading ?? null);
+}
+
+async function retryRestockWarehouses(): Promise<void> {
+  await loadRestockWarehouses();
+  await nextTick();
+  focusAfterAction(document.getElementById("restock-warehouses-retry"), document.getElementById("restock-warehouse"));
+}
+
+async function loadRestockWarehouses(): Promise<void> {
+  const openedIn = session;
+  await warehouses.load();
+  if (openedIn === session && restockWarehouseId.value === null) {
+    restockWarehouseId.value = warehouses.items.value[0]?.warehouseId ?? null;
+  }
 }
 
 function restockField(index: number): HTMLElement | null {
@@ -324,7 +382,9 @@ function focusDoneTarget(): void {
 async function focusProblem(): Promise<void> {
   await nextTick();
   const firstQuantity = restockErrors.value.findIndex((message) => message !== null);
-  if (firstQuantity >= 0) {
+  if (restockWarehouseError.value !== null) {
+    document.getElementById("restock-warehouse")?.focus();
+  } else if (firstQuantity >= 0) {
     restockField(firstQuantity)?.focus();
   } else if (noteError.value !== null) {
     elementOf(noteInput.value)?.focus();
@@ -343,9 +403,13 @@ async function submit(): Promise<void> {
   noteError.value = null;
   trackingNumberError.value = null;
   restockErrors.value = restockErrors.value.map(() => null);
+  restockWarehouseError.value = null;
   dialogMessage.value = null;
   const lines = current.kind === "restock" ? restockLines() : [];
-  if (lines === null) {
+  if (current.kind === "restock" && restockWarehouseId.value === null) {
+    restockWarehouseError.value = "Wybierz magazyn, na który wraca towar.";
+  }
+  if (lines === null || restockWarehouseError.value !== null) {
     void focusProblem();
     return;
   }
@@ -362,9 +426,9 @@ async function submit(): Promise<void> {
 function send(current: Pending, lines: { variantId: string; quantity: number }[]): Promise<OrderChange> {
   switch (current.kind) {
     case "status":
-      return changeStatus(current.transition, note.value, trackingNumber.value);
+      return changeStatus(current.transition, note.value, trackingNumber.value, picking.value);
     case "restock":
-      return restockReturn(lines, note.value);
+      return restockReturn(lines, note.value, restockWarehouseId.value ?? "");
     default:
       return completeRefund(note.value);
   }
@@ -411,6 +475,10 @@ function applyResult(result: OrderChange, sent: Pending): void {
       conflict.value = result.message;
       afterClose = "conflict";
       closeDialog();
+      // The order is the same, the stock of its warehouses is not: the plan is read again as well.
+      if (result.message === PICKING_PLAN_CHANGED_MESSAGE) {
+        void reloadPlan();
+      }
       break;
     case "invalid":
       noteError.value = result.fields.note ?? null;
@@ -637,6 +705,7 @@ function statusName(status: string | undefined): string {
               type="button"
               :variant="action.transition === 'cancel' ? 'destructive' : 'interface'"
               :data-testid="`action-${action.transition}`"
+              :disabled="action.transition === 'ship' && planBlocksShipment"
               @click="open({ kind: 'status', transition: action.transition }, $event.currentTarget)"
             >
               {{ action.label }}
@@ -1021,6 +1090,76 @@ function statusName(status: string | undefined): string {
         </FormSection>
 
         <FormSection
+          v-if="order.status === 'paid'"
+          ref="planCard"
+          title="Kompletacja"
+          data-testid="picking-plan"
+        >
+          <p class="mb-3 text-sm text-muted-foreground">
+            Z tych magazynów pobierz towar do wysyłki. „Oznacz jako wysłane” zdejmuje sztuki dokładnie według tego planu.
+          </p>
+          <Skeleton
+            v-if="planLoading && planLines === null"
+            data-testid="picking-plan-loading"
+            class="h-16 w-full"
+          />
+          <Alert
+            v-else-if="planError"
+            data-testid="picking-plan-error"
+            :class="ERROR_ALERT"
+          >
+            <AlertDescription class="flex flex-wrap items-center gap-2">
+              {{ planError }}
+              <Button
+                id="picking-plan-retry"
+                type="button"
+                variant="outline"
+                size="sm"
+                data-testid="picking-plan-retry"
+                @click="retryPlan()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </AlertDescription>
+          </Alert>
+          <ul
+            v-else-if="planLines"
+            class="flex flex-col gap-3"
+            aria-live="polite"
+          >
+            <li
+              v-for="line in planLines"
+              :key="line.variantId"
+              data-testid="picking-plan-line"
+              class="text-sm"
+            >
+              <span class="font-semibold break-words">{{ lineName(line.variantId) }}</span>
+              <span class="tabular-nums"> – {{ line.quantity }} szt.</span>
+              <ul
+                v-if="line.warehouses.length > 0"
+                class="mt-1 ml-4 list-disc"
+              >
+                <li
+                  v-for="part in line.warehouses"
+                  :key="part.warehouseId"
+                  data-testid="picking-plan-warehouse"
+                  class="wrap-anywhere"
+                >
+                  {{ part.code }} — {{ part.name }}: <span class="tabular-nums">{{ part.quantity }} szt.</span>
+                </li>
+              </ul>
+              <p
+                v-else
+                data-testid="picking-plan-empty"
+                class="mt-1 text-status-danger"
+              >
+                Brak w magazynach.
+              </p>
+            </li>
+          </ul>
+        </FormSection>
+
+        <FormSection
           ref="historyCard"
           title="Historia"
         >
@@ -1279,6 +1418,42 @@ function statusName(status: string | undefined): string {
           <legend class="mb-1 text-sm">
             Wpisz, ile sztuk każdej pozycji nadaje się do sprzedaży: te sztuki wrócą na stan.
           </legend>
+          <div class="flex flex-col gap-1.5">
+            <WarehouseCombobox
+              id="restock-warehouse"
+              v-model="restockWarehouseId"
+              data-testid="restock-warehouse"
+              :warehouses="warehouses.items.value"
+              :disabled="statusSending || warehouses.loading.value"
+              :invalid="restockWarehouseError !== null"
+              :described-by="restockWarehouseError !== null ? 'restock-warehouse-error' : undefined"
+            />
+            <p
+              v-if="warehouses.error.value"
+              data-testid="restock-warehouses-error"
+              class="flex flex-wrap items-center gap-2 text-sm text-status-danger"
+            >
+              {{ warehouses.error.value }}
+              <Button
+                id="restock-warehouses-retry"
+                type="button"
+                variant="outline"
+                size="sm"
+                @click="retryRestockWarehouses()"
+              >
+                Spróbuj ponownie
+              </Button>
+            </p>
+            <p
+              v-if="restockWarehouseError"
+              id="restock-warehouse-error"
+              data-testid="restock-warehouse-error"
+              data-form-error
+              class="text-sm text-status-danger"
+            >
+              {{ restockWarehouseError }}
+            </p>
+          </div>
           <div
             v-for="(line, index) in order?.lines ?? []"
             :key="line.variantId"

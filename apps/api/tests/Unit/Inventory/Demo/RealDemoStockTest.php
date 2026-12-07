@@ -8,6 +8,8 @@ use App\Catalog\Domain\Product\VariantKey;
 use App\Catalog\Domain\Product\VariantValues;
 use App\Catalog\Infrastructure\Demo\DemoCatalogDefinition;
 use App\Catalog\Infrastructure\Demo\DemoCatalogExpander;
+use App\Inventory\Application\Demo\DemoWarehouse;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Inventory\Infrastructure\Demo\YamlDemoStockSource;
 use PHPUnit\Framework\TestCase;
 
@@ -24,18 +26,28 @@ final class RealDemoStockTest extends TestCase
     private const string RECEIVED_VARIANT = 'kajak-turystyczny-vilmar-rzeka-2/zielony';
     /** The products of the e2e price change: a default variant with stock. */
     private const string DUMBBELLS_PREFIX = 'hantle-regulowane-';
+    /** Prefixes of the keys of the products the e2e tests use (the header of fixtures/stock.yaml). */
+    private const array E2E_PRODUCTS = [
+        'kajak-turystyczny-vilmar-rzeka-2/', 'hantle-regulowane-', 'buty-szosowe-', 'buty-trailowe-', 'mata-', 'mapa-',
+    ];
 
     /** @var array<string, int|null> variant key => quantity */
     private array $quantities = [];
+    /** @var array<string, array<string, int>|null> variant key => units by warehouse id */
+    private array $units = [];
+    /** @var list<DemoWarehouse> */
+    private array $warehouses = [];
 
     protected function setUp(): void
     {
         $stock = new YamlDemoStockSource(self::FIXTURES.'/stock.yaml')->load();
+        $this->warehouses = $stock->warehouses();
         $catalog = new DemoCatalogExpander()->expand(DemoCatalogDefinition::fromFile(self::FIXTURES.'/catalog.yaml'), self::FIXTURES.'/images');
         foreach ($catalog->products as $product) {
             foreach ($product->variants as $variant) {
                 $key = VariantKey::of($product->slug, VariantValues::fromList($variant['values']));
                 $this->quantities[$key] = $stock->quantityFor($key);
+                $this->units[$key] = $stock->unitsFor($key);
             }
         }
     }
@@ -96,6 +108,34 @@ final class RealDemoStockTest extends TestCase
         );
 
         self::assertNotSame([], $mixed);
+    }
+
+    /**
+     * The demo shows the warehouses (docs/features/warehouses/spec.md, X1): two besides the main one, a variant with
+     * units in two warehouses and one with units only outside the main one.
+     */
+    public function testTheDemoHasThreeWarehousesAndVariantsSplitAmongThem(): void
+    {
+        self::assertCount(2, $this->warehouses);
+        /** @param array<string, int>|null $units */
+        $stocked = static fn (?array $units): array => array_keys(array_filter($units ?? []));
+
+        self::assertNotSame([], array_filter($this->units, static fn (?array $units): bool => \count($stocked($units)) >= 2), 'a variant in two warehouses');
+        self::assertNotSame([], array_filter($this->units, static fn (?array $units): bool => [] !== $stocked($units) && !\in_array(Warehouse::MAIN_ID, $stocked($units), true)), 'a variant only outside the main warehouse');
+    }
+
+    /**
+     * The e2e tests receive, correct, order and ship in the main warehouse only, so their products have nothing elsewhere.
+     */
+    public function testTheProductsOfTheE2eTestsAreOnlyInTheMainWarehouse(): void
+    {
+        foreach (self::E2E_PRODUCTS as $prefix) {
+            $units = array_filter($this->units, static fn (?array $units, string $key): bool => str_starts_with($key, $prefix), \ARRAY_FILTER_USE_BOTH);
+            self::assertNotSame([], $units, $prefix);
+            foreach ($units as $key => $byWarehouse) {
+                self::assertSame([Warehouse::MAIN_ID], array_keys($byWarehouse ?? []), $key);
+            }
+        }
     }
 
     /**

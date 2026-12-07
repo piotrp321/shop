@@ -375,7 +375,7 @@ sklepu się nie zmienia.
 |---|---|---|---|
 | `GET /api/v1/admin/orders?status=&refund=&q=&placedFrom=&placedTo=&sort=&customerId=&after=&perPage=` | `VIEW_ORDERS` | 200 `{items, nextCursor, total}` | 400 parametry, 401, 403, 503 |
 | `GET /api/v1/admin/orders/{orderId}` | `VIEW_ORDERS` | 200 `BackofficeOrder` | 401, 403, 404, 503 |
-| `POST /api/v1/admin/orders/{orderId}/status-changes`, body `{transition, version, note}` | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla przejścia | 200 `BackofficeOrder` | 400 zły JSON, 401, 403, 404, 409 (przejście, wersja), 415, 422, 503 |
+| `POST /api/v1/admin/orders/{orderId}/status-changes`, body `{transition, version, note, trackingNumber, picking}` (wszystkie klucze wymagane; `picking` to plan kompletacji wysyłki, `null` przy innych przejściach: `docs/features/warehouses/spec.md`, R6) | `VIEW_ORDERS` i `CHANGE_ORDER_STATUS` dla przejścia | 200 `BackofficeOrder` | 400 zły JSON, 401, 403, 404, 409 (przejście, wersja, `picking-plan-changed`), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/refund-completion`, body `{version, note}` | `COMPLETE_REFUND` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`refund-not-pending`, wersja), 415, 422, 503 |
 | `POST /api/v1/admin/orders/{orderId}/return-restock`, body `{version, note, lines: [{variantId, quantity}]}` | `RESTOCK_RETURN` | 200 `BackofficeOrder` | 400, 401, 403, 404, 409 (`return-not-restockable`, wersja), 415, 422, 503 |
 

@@ -62,7 +62,7 @@ Narzędzia uruchamiane świadomie (nie wywołuje ich `make init`, `make up` ani 
 cały katalog w Varnishu i w sklepie. `ordering:read-models:rebuild` i `inventory:stock-records:sync` są krokami
 `app:backfill` (niżej).
 
-`app:backfill [--force]` (`Shared_UI`; w klastrze Job `backfill` po rolloucie `api`, `worker` i `worker-commands`, lokalnie koniec
+`app:backfill [--force]` (`Shared_UI`; w klastrze Job `backfill` po rolloucie `api` i workerów, lokalnie koniec
 `bin/seed-demo`) wypełnia dane, dla których migracje dodały tylko schemat (wzorzec nieobowiązkowy na etapie demo:
 „Infrastruktura”, punkt o migracjach) (`docs/features/admin-features/spec.md`,
 „Wdrożenie: schemat w migracjach, wypełnienie po rolloucie”). Nowy krok implementuje `Shared\Infrastructure\Backfill\BackfillStep` w warstwie Infrastructure modułu
@@ -441,7 +441,7 @@ publicznej, wejścia albo limitów.
     kopię.
   - Api nie przekazuje trace'a dalej: wywołania wychodzące nie niosą `sentry-trace` ani `baggage`
     (`trace_propagation_targets: []`).
-- Workery Messengera: pięć z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
+- Workery Messengera: siedem z jednego obrazu (compose i chart, komenda i healthcheck albo sonda z tej samej listy).
   Każdy transport poza `failed` konsumuje któryś z workerów (test chartu). Nowy transport: compose i chart w tym samym
   PR (`infra/k8s/CLAUDE.md`). Transporty, przydział do workerów, outbox, ponowienia, `failed`, idempotentni konsumenci
   i testy na kernelu `test_messaging`: skill `messaging`; wczytaj przed zmianą wiadomości, handlera, transportu albo
@@ -458,8 +458,10 @@ publicznej, wejścia albo limitów.
   przy swoich wzorcach). Przebieg wzorca (wiersz przebiegu, blokada, `next_batch`, `cursor`): skill `messaging`.
 - Nigdy nie edytuj migracji, która jest już w repo. Utwórz nową.
 - Migracje nie wołają kodu aplikacji. Na etapie demo („Zgodność wersji” niżej) migracja może zmieniać schemat
-  niezgodnie z poprzednią wersją i wypełniać dane w tej samej wersji; przestój i blokada tabeli w jej trakcie są
-  dopuszczalne, a przy zmianie, której prostszym przejściem jest odtworzenie danych demo, wybierz odtworzenie.
+  niezgodnie z poprzednią wersją; przestój i blokada tabeli w jej trakcie są dopuszczalne. Zmiana struktury danych
+  ma migrację wyłącznie schematu (z danymi referencyjnymi, których schemat wymaga, np. wiersz magazynu głównego), bez
+  kopii, synchronizacji ani kroku naprawy istniejących danych: po wdrożeniu dane demo odtwarza generator albo seed
+  (`docs/vision.md`, „Etap demo”).
   Trzy wzorce ciągłości działania (dane wypełniane po rolloucie krokiem `app:backfill`, indeks `CONCURRENTLY`, CHECK `NOT VALID`
   z osobnym `VALIDATE`) służą ciągłości działania i nie są obowiązkowe: stosuj je, gdy zwykła migracja na dużej
   tabeli (`ordering_order`, `catalog_product`, `inventory_stock_item`) trwałaby na danych serwera demo dłużej, niż

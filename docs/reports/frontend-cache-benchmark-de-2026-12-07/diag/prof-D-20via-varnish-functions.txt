@@ -1,0 +1,81 @@
+busy 67.2 s of 90.6 s; % of busy
+ 50.8% incl  1.2% self  runMicrotasks | 
+ 38.1% incl  0.0% self  runNextTicks | task_queues
+ 34.3% incl  0.2% self  processTicksAndRejections | task_queues
+ 25.0% incl  0.0% self  processTimers | timers
+ 24.5% incl  0.1% self  listOnTimeout | timers
+ 24.1% incl  0.0% self  runInAsyncScope | node:async_hooks
+ 21.0% incl  0.1% self  runMicrotask | task_queues
+ 17.6% incl  0.1% self  processImmediate | timers
+  9.0% incl  0.0% self  reject | app-page-turbo.runtime.prod.js
+  8.8% incl  0.0% self  onError | app-page-turbo.runtime.prod.js
+  7.8% incl  1.6% self  DetermineComponentFrameRoot | app-page-turbo.runtime.prod.js
+  5.7% incl  0.2% self  emit | node:events
+  4.6% incl  0.0% self  handleRevalidate | app-page-turbo.runtime.prod.js
+  3.1% incl  0.1% self  Socket._writeGeneric | node:net
+  2.7% incl  0.0% self  bound | node:async_hooks
+  2.7% incl  0.0% self  Writable.write | writable
+  2.6% incl  0.0% self  performWork | fast-set-immediate.external.js
+  2.6% incl  0.0% self  _write | writable
+  2.6% incl  0.1% self  writeOrBuffer | writable
+  2.4% incl  0.0% self  readableByteStreamControllerCallPullIfNeeded | readablestream
+  2.4% incl  0.0% self  readableStreamDefaultReaderRead | readablestream
+  2.3% incl  0.1% self  trace | tracer.js
+  2.3% incl  0.0% self  emitReadable_ | readable
+  2.3% incl  0.0% self  readableByteStreamControllerPullSteps | readablestream
+  2.1% incl  0.0% self  readMore | undici
+  2.1% incl  0.0% self  onHttpSocketReadable | undici
+  2.1% incl  0.0% self  execute | undici
+  2.1% incl  0.0% self  js-to-wasm:iii:i | 00034eea
+  2.0% incl  0.9% self  wasm-function[20] | 00034eea
+  2.0% incl  0.0% self  Socket._write | node:net
+  1.9% incl  0.2% self  writeGeneric | stream_base_commons
+  1.9% incl  0.0% self  pull | app-page-turbo.runtime.prod.js
+  1.8% incl  0.0% self  writableStreamDefaultControllerAdvanceQueueIfNeeded | writablestream
+  1.7% incl  0.1% self  prepareStackTraceCallback | errors
+  1.7% incl  0.0% self  clearBuffer | writable
+  1.7% incl  0.0% self  doWrite | writable
+  1.7% incl  0.0% self  Writable.uncork | writable
+  1.5% incl  0.0% self  forwardChunk | readablestream
+  1.5% incl  0.0% self  pullWithDefaultReader | readablestream
+  1.4% incl  0.0% self  pull2Algorithm | readablestream
+  1.3% incl  0.4% self  _Request | undici
+  1.2% incl  0.2% self  handleRequestImpl | base-server.js
+  1.2% incl  0.0% self  writableStreamDefaultWriterWriteWithRequest | writablestream
+  1.2% incl  0.0% self  writableStreamDefaultControllerWrite | writablestream
+  1.2% incl  0.0% self  writableStreamDefaultControllerProcessWrite | writablestream
+  1.2% incl  0.0% self  Readable.push | readable
+  1.2% incl  0.0% self  a.s.detail | src_cart_bff_ts_1c-dzf0yudli2._.js
+  1.2% incl  0.0% self  write | app-page-turbo.runtime.prod.js
+  1.2% incl  0.0% self  Socket._writev | node:net
+  1.1% incl  0.0% self  write | undici
+  1.1% incl  0.0% self  abort | abort_controller
+  1.1% incl  0.2% self  prepareImpl | app-route-turbo.runtime.prod.js
+  1.1% incl  0.0% self  wasm-to-js | 
+  1.1% incl  0.0% self  writevGeneric | stream_base_commons
+  1.1% incl  0.3% self  decode | encoding
+  1.1% incl  0.0% self  fetch | exposed-window-or-worker
+  1.1% incl  0.0% self  fetch | undici
+  1.1% incl  1.1% self  writev | 
+  1.1% incl  0.1% self  resume | undici
+  1.1% incl  0.0% self  fetch2 | undici
+  1.1% incl  0.8% self  encode | encoding
+  1.0% incl  0.0% self  Client.<computed> | undici
+  1.0% incl  0.8% self  structuredClone | js_transferable
+  1.0% incl  0.1% self  _resume | undici
+  1.0% incl  0.0% self  addChunk | readable
+  1.0% incl  0.0% self  Transform._write | transform
+  1.0% incl  0.0% self  parserOnHeadersComplete | node:_http_common
+  1.0% incl  0.1% self  readableAddChunkPushByteMode | readable
+  1.0% incl  1.0% self  writeUtf8String | 
+  1.0% incl  0.0% self  value | node_modules_next_dist_1siufpjy2bzed._.js
+  1.0% incl  0.0% self  _send | node:_http_outgoing
+  1.0% incl  0.1% self  trace | [root-of-the-server]__0k_bj70ukszq8._.js
+  0.9% incl  0.0% self  _writeRaw | node:_http_outgoing
+  0.9% incl  0.0% self  flushHeaders | node:_http_outgoing
+  0.9% incl  0.0% self  write | [root-of-the-server]__12uj0887q1ayr._.js
+  0.9% incl  0.0% self  parserOnIncoming | node:_http_server
+  0.9% incl  0.1% self  read | readablestream
+  0.9% incl  0.9% self  write | 
+  0.9% incl  0.0% self  POST | src_api_client_ts_0rb5h-ctfge1e._.js
+store cgroup CPU during the profile: 1105 ms per s

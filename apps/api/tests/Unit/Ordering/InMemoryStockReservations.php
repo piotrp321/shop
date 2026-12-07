@@ -69,7 +69,7 @@ final class InMemoryStockReservations implements StockReservations
         $this->released[] = $orderId->toString();
     }
 
-    public function commit(OrderId $orderId): void
+    public function commit(OrderId $orderId, array $picking): void
     {
         $this->journal->record('commit');
         if (null !== $this->commitFailure) {

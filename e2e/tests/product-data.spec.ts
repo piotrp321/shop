@@ -48,7 +48,7 @@ async function priceAndStock(page: Page, request: APIRequestContext, productId: 
     await putJson(request, `${urls.api}/api/v1/admin/variants/${variant.variantId}/price`, headers, { gross: 10000 + index * 500, version: null });
     const receipt = await request.post(`${urls.api}/api/v1/admin/variants/${variant.variantId}/stock/receipts`, {
       headers: { ...headers, "Idempotency-Key": `zz-e2e-product-data-${variant.variantId}` },
-      data: { quantity: 5, note: null },
+      data: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: null },
     });
     expect(receipt.status(), `the receipt of ${variant.variantId}: ${await receipt.text()}`).toBeLessThan(300);
   }

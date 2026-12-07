@@ -112,7 +112,7 @@ final class OrderStepsTest extends KernelTestCase
         $first = $this->orderChecksums();
         $secrets = $this->secrets();
 
-        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_stock_item');
+        $this->connection()->executeStatement('TRUNCATE ordering_unpaid_order_claim, ordering_order_notification, ordering_order_note, ordering_order_status_change, ordering_order_line, ordering_order_delivery_vat, ordering_order, payment_payment, pricing_discount_code_usage, inventory_reservation_line, inventory_reservation, inventory_stock_movement, inventory_warehouse_stock, inventory_stock_item');
         $this->orderSteps();
 
         self::assertSame($first, $this->orderChecksums());
@@ -275,13 +275,58 @@ final class OrderStepsTest extends KernelTestCase
         // Ended reservations and movements only for the orders of the last 90 days, with the keys and sources of the application.
         self::assertSame(0, $this->int($connection->fetchOne('SELECT count(*) FROM inventory_reservation r JOIN ordering_order o ON o.id::text = r.reservation_key WHERE o.placed_at < '.$window, [self::ANCHOR])));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type <> 'receipt' AND (source <> 'system' OR NOT EXISTS (SELECT 1 FROM inventory_reservation r WHERE r.reservation_key = reference))")));
-        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type = 'receipt' AND (source <> 'seed' OR reference <> 'opening:' || variant_id::text OR occurred_at <> ".$window.')', [self::ANCHOR])));
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM inventory_stock_movement m JOIN inventory_warehouse w ON w.id = m.warehouse_id
+             WHERE m.type = 'receipt' AND (m.source <> 'seed' OR m.reference NOT IN ('opening:' || m.variant_id::text, 'opening:' || m.variant_id::text || ':' || w.code) OR m.occurred_at <> ".$window.')',
+            [self::ANCHOR],
+        )));
         self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_reservation r WHERE NOT EXISTS (SELECT 1 FROM ordering_order o WHERE o.id::text = r.reservation_key AND r.status = CASE WHEN o.status = 'paid' THEN 'active' WHEN o.status = 'cancelled' THEN 'released' ELSE 'committed' END)")));
         // The opening balance is the final stock and what was committed in the window.
         self::assertSame(0, $this->int($connection->fetchOne(
-            "SELECT count(*) FROM inventory_stock_item s JOIN inventory_stock_movement o ON o.variant_id = s.variant_id AND o.type = 'receipt'
-             WHERE o.physical_delta <> s.physical + coalesce((SELECT -sum(m.physical_delta) FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'commit'), 0)",
+            "SELECT count(*) FROM inventory_stock_item s
+             WHERE coalesce((SELECT sum(o.physical_delta) FROM inventory_stock_movement o WHERE o.variant_id = s.variant_id AND o.type = 'receipt'), 0)
+                <> s.physical + coalesce((SELECT -sum(m.physical_delta) FROM inventory_stock_movement m WHERE m.variant_id = s.variant_id AND m.type = 'commit'), 0)",
         )));
+        $this->assertTheStockIsSpreadOverTheWarehouses();
+    }
+
+    /**
+     * X2 of docs/features/warehouses/spec.md: 100 warehouses MAG-001 to MAG-100 with the priorities 1 to 100; a variant
+     * with units lies in 1, 2 or 3 of them (60/30/10), each opening with its own receipt; the commits of the window take
+     * from the first of them by priority, so every warehouse holds what its movements add up to (S1 and the rule R1).
+     */
+    private function assertTheStockIsSpreadOverTheWarehouses(): void
+    {
+        $connection = $this->connection();
+        self::assertSame(100, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_warehouse WHERE code ~ '^MAG-[0-9]{3}$' AND priority = CAST(substr(code, 5) AS int)")));
+        self::assertSame(0, $this->int($connection->fetchOne(
+            'SELECT count(*) FROM inventory_stock_item s WHERE s.physical <> coalesce((SELECT sum(w.physical) FROM inventory_warehouse_stock w WHERE w.variant_id = s.variant_id), 0)',
+        )), 'S1: the warehouses of a variant hold its physical stock');
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_warehouse_stock s JOIN inventory_warehouse w ON w.id = s.warehouse_id WHERE s.physical <= 0 OR w.code !~ '^MAG-'")));
+        // Each warehouse of a variant holds the sum of the movements that name it.
+        self::assertSame(0, $this->int($connection->fetchOne(
+            'SELECT count(*) FROM (SELECT variant_id, warehouse_id, sum(physical_delta) AS physical FROM inventory_stock_movement WHERE warehouse_id IS NOT NULL GROUP BY variant_id, warehouse_id) m
+             FULL JOIN inventory_warehouse_stock s ON s.variant_id = m.variant_id AND s.warehouse_id = m.warehouse_id
+             WHERE coalesce(m.physical, 0) <> coalesce(s.physical, 0)',
+        )));
+        // Receipts and commits name a warehouse, reservations and releases none; the commits the first warehouse of the variant by priority.
+        self::assertSame(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE (warehouse_id IS NULL) = (type IN ('receipt', 'commit'))")));
+        self::assertSame(0, $this->int($connection->fetchOne(
+            "SELECT count(*) FROM inventory_stock_movement m JOIN inventory_warehouse w ON w.id = m.warehouse_id
+             WHERE m.type = 'commit' AND w.priority <> (SELECT min(f.priority) FROM inventory_stock_movement r JOIN inventory_warehouse f ON f.id = r.warehouse_id WHERE r.variant_id = m.variant_id AND r.type = 'receipt')",
+        )));
+        self::assertGreaterThan(0, $this->int($connection->fetchOne("SELECT count(*) FROM inventory_stock_movement WHERE type = 'commit'")));
+        // The share of the variants with units by the number of their warehouses.
+        $shares = [];
+        foreach ($connection->fetchAllNumeric('SELECT n, count(*) FROM (SELECT count(*) AS n FROM inventory_warehouse_stock GROUP BY variant_id) t GROUP BY n') as [$n, $count]) {
+            $shares[$this->int($n)] = $this->int($count);
+        }
+        ksort($shares);
+        self::assertSame([1, 2, 3], array_keys($shares));
+        $all = array_sum($shares);
+        foreach ([1 => 60, 2 => 30, 3 => 10] as $n => $percent) {
+            self::assertEqualsWithDelta($percent, 100 * $shares[$n] / $all, 4, \sprintf('%d warehouses', $n));
+        }
     }
 
     public function testAnOrderPlacedAtTheStartOfTheWindowLeavesNoMovementBeforeTheOpeningBalance(): void

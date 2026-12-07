@@ -1,0 +1,84 @@
+total sampled 90.6 s
+
+== self time by module
+ 26.7% next/next-server
+ 25.8% ((idle))
+ 12.2% app:.next/server/chunks/ssr/
+  5.6% next/server
+  3.9% ((garbage collector))
+  3.2% node:internal/deps/undici/undici
+  1.6% app:.next/server/chunks/
+  1.2% node:internal/encoding
+  1.1% node:internal/webstreams/readablestream
+  0.9% node:internal/process/task_queues
+  0.9% (runMicrotasks)
+  0.9% ((program))
+  0.8% (writev)
+  0.8% node:internal/worker/js_transferable
+  0.7% (writeUtf8String)
+  0.7% wasm://wasm/00034eea
+  0.6% (write)
+  0.6% node:internal/streams/readable
+  0.5% (decodeUTF8)
+  0.5% node:internal/per_context/domexception
+  0.5% (writeLatin1String)
+  0.5% node:events
+
+== self time by function
+ 25.8% (idle) | ((idle))
+  4.9% (anonymous) | app:.next/server/chunks/ssr/
+  3.9% (garbage collector) | ((garbage collector))
+  3.6% e | next/next-server
+  2.9% set | next/server
+  2.3% e4 | next/next-server
+  1.9% eK | next/next-server
+  1.8% ay | app:.next/server/chunks/ssr/
+  1.6% (anonymous) | next/next-server
+  1.5% ex | next/next-server
+  1.2% nV | next/next-server
+  1.2% DetermineComponentFrameRoot | next/next-server
+  0.9% runMicrotasks | (runMicrotasks)
+  0.9% (program) | ((program))
+  0.8% a | app:.next/server/chunks/ssr/
+  0.8% writev | (writev)
+  0.7% writeUtf8String | (writeUtf8String)
+  0.7% wasm-function[20] | wasm://wasm/00034eea
+  0.7% eU | next/next-server
+  0.6% write | (write)
+  0.6% nextTick | node:internal/process/task_queues
+  0.6% structuredClone | node:internal/worker/js_transferable
+  0.6% encode | node:internal/encoding
+  0.6% (anonymous) | app:.next/server/chunks/
+  0.5% decodeUTF8 | (decodeUTF8)
+  0.5% DOMException | node:internal/per_context/domexception
+  0.5% writeLatin1String | (writeLatin1String)
+  0.5% W | next/next-server
+  0.5% (anonymous) | node:internal/deps/undici/undici
+  0.5% af | next/next-server
+
+== inclusive time by module
+100.0% ((root))
+ 47.6% node:internal/process/task_queues
+ 44.2% next/next-server
+ 37.7% (runMicrotasks)
+ 31.7% node:internal/timers
+ 25.8% ((idle))
+ 18.3% node:async_hooks
+ 18.3% app:.next/server/chunks/ssr/
+ 11.1% next/server
+  6.6% node:internal/deps/undici/undici
+  5.2% app:.next/server/chunks/
+  5.0% node:internal/async_local_storage/async_context_frame
+  4.7% node:internal/webstreams/readablestream
+  4.4% node:events
+  4.1% node:internal/streams/writable
+  3.9% node:internal/streams/readable
+  3.9% ((garbage collector))
+  3.3% node:internal/webstreams/util
+  2.7% node:net
+  2.5% node:internal/stream_base_commons
+  2.2% node:_http_outgoing
+  2.0% node:internal/encoding
+  1.5% wasm://wasm/00034eea
+  1.5% node:internal/webstreams/writablestream
+  1.4% node:internal/errors
