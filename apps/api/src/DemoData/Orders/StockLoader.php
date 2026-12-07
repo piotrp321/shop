@@ -89,7 +89,7 @@ final readonly class StockLoader
                 'INSERT INTO inventory_warehouse (id, code, name, priority, version)
                  SELECT '.\sprintf(self::WAREHOUSE_ID, 'c.n').", 'MAG-' || lpad(CAST(c.n AS text), 3, '0'), 'Magazyn ' || c.city, c.n, 1
                  FROM unnest(CAST(:cities AS text[])) WITH ORDINALITY AS c(city, n)
-                 ON CONFLICT DO NOTHING",
+                 ON CONFLICT (id) DO NOTHING",
                 ['cities' => '{'.implode(',', array_map(static fn (string $city): string => '"'.$city.'"', self::CITIES)).'}'],
             );
 

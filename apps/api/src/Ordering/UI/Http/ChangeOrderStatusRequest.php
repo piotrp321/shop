@@ -31,7 +31,7 @@ final readonly class ChangeOrderStatusRequest
     private const array NOTE_REQUIRED = ['cancel', 'return'];
     /** At most one element per unit of a full order: every unit of every line from another warehouse. */
     public const int MAX_PICKING = Order::MAX_LINES * OrderLine::MAX_QUANTITY;
-    private const string PICKING = 'Plan kompletacji musi być niepustą listą najwyżej 4950 pozycji.';
+    private const string PICKING = 'Plan kompletacji musi być niepustą listą najwyżej '.self::MAX_PICKING.' pozycji.';
     private const string PICKING_ONLY_WITH_SHIPMENT = 'Plan kompletacji podaje się tylko przy wysyłce.';
     private const string PICKED = 'Pozycja planu musi być obiektem z wariantem, magazynem i liczbą sztuk.';
     private const string VARIANT_ID = 'Identyfikator wariantu musi być UUID.';
