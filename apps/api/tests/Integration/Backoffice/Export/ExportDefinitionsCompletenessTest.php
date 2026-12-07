@@ -37,6 +37,7 @@ final class ExportDefinitionsCompletenessTest extends KernelTestCase
         '/api/v1/admin/me' => 'the signed-in staff member',
         '/api/v1/admin/product-images/limits' => 'the limits of the photo upload',
         '/api/v1/admin/tax-classes' => 'a fixed dictionary of the product form',
+        '/api/v1/admin/warehouses' => 'the warehouses: their export is stage 8 of docs/features/csv-transfer/plan.md',
     ];
 
     public function testEveryListOfThePanelIsAGridWithAnExportOrNamedAsNotAGrid(): void
