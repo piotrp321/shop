@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { staff } from "../support/accounts";
-import { stockRowOf } from "../support/catalog-admin";
+import { chooseWarehouse, stockRowOf } from "../support/catalog-admin";
 import { openMenuItem } from "../support/panel-menu";
 import { loginStaff } from "../support/staff-login";
 
@@ -19,16 +19,6 @@ const WAREHOUSE_NAME = "Magazyn testu E2E";
 const WAREHOUSE_LABEL = `${WAREHOUSE_CODE} — ${WAREHOUSE_NAME}`;
 // More than the low stock threshold, so the level after the receipt is "Dostępny" and not "Ostatnie sztuki".
 const RECEIVED_QUANTITY = 10;
-
-/** Picks the warehouse of this run in the „Magazyn” combobox of a stock dialog (typing filters by the code). */
-async function chooseWarehouse(dialog: Locator): Promise<void> {
-  const field = dialog.getByRole("combobox", { name: "Magazyn" });
-  await expect(field, "the warehouses did not load in the dialog").toBeEnabled();
-  await field.click();
-  await field.fill(WAREHOUSE_CODE);
-  await dialog.page().getByRole("option", { name: WAREHOUSE_LABEL }).click();
-  await expect(field).toHaveValue(WAREHOUSE_LABEL);
-}
 
 /**
  * Opens the product page until it shows the level of the product (before a variant is chosen); the level event of the
@@ -84,7 +74,7 @@ test("a warehouse added in the panel takes a stock receipt that makes the produc
   try {
     await row.getByTestId("receive-stock").click();
     const receiveDialog = page.getByTestId("receive-dialog");
-    await chooseWarehouse(receiveDialog);
+    await chooseWarehouse(receiveDialog, WAREHOUSE_LABEL);
     await receiveDialog.getByLabel("Przyjęta ilość (szt.)").fill(String(RECEIVED_QUANTITY));
     await receiveDialog.getByTestId("receive-submit").click();
     await expect(receiveDialog, "the receipt was rejected (validation, permission or API error)").toBeHidden();
@@ -107,7 +97,7 @@ test("a warehouse added in the panel takes a stock receipt that makes the produc
     if (received) {
       await row.getByTestId("correct-stock").click();
       const correctDialog = page.getByTestId("correct-dialog");
-      await chooseWarehouse(correctDialog);
+      await chooseWarehouse(correctDialog, WAREHOUSE_LABEL);
       await expect(correctDialog.getByTestId("correct-warehouse-stock")).toHaveText(`Stan w magazynie ${WAREHOUSE_CODE}: ${RECEIVED_QUANTITY} szt.`);
       await correctDialog.getByLabel("Stan policzony (szt.)").fill("0");
       await correctDialog.getByTestId("correct-submit").click();
