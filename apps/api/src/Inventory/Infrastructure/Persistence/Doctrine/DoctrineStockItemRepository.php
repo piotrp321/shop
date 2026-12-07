@@ -13,6 +13,8 @@ use App\Inventory\Domain\Stock\StockItemRepository;
 use App\Inventory\Domain\Stock\StockMovement;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Stock\WarehouseStock;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\Record\StockMovementRecord;
 use App\Shared\Domain\Event\DomainEventPublisher;
 use Doctrine\DBAL\Connection;
@@ -59,6 +61,34 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
     }
 
     /**
+     * lockMany(), then one read of the warehouse rows of the locked variants by the primary key, with the order of
+     * the warehouses. The rows are changed only by a transaction holding the lock of their variant, so under READ
+     * COMMITTED this read sees them as the previous holder of the lock left them; no lock of their own is needed.
+     */
+    public function lockManyWithWarehouses(array $ids): array
+    {
+        $locked = $this->lockMany($ids);
+        if ([] === $locked) {
+            return [];
+        }
+
+        $warehouses = [];
+        foreach ($this->connection->fetchAllAssociative(
+            'SELECT s.variant_id, s.warehouse_id, s.physical FROM inventory_warehouse_stock s JOIN inventory_warehouse w ON w.id = s.warehouse_id
+             WHERE s.variant_id = ANY(CAST(:ids AS uuid[])) ORDER BY s.variant_id, w.priority, w.code',
+            ['ids' => self::uuidArray(array_map(static fn (StockItem $item): VariantId => $item->id(), $locked))],
+        ) as $row) {
+            \assert(\is_string($row['variant_id']) && \is_string($row['warehouse_id']) && \is_int($row['physical']));
+            $warehouses[$row['variant_id']][] = new WarehouseStock(WarehouseId::fromString($row['warehouse_id']), $row['physical']);
+        }
+
+        return array_map(
+            static fn (StockItem $item): StockItem => StockItem::reconstitute($item->id(), $item->physical(), $item->reserved(), $item->version(), $item->updatedAt(), $warehouses[$item->id()->toString()] ?? []),
+            $locked,
+        );
+    }
+
+    /**
      * INSERT … ON CONFLICT DO NOTHING of a row with zeros at version 0, then SELECT … FOR UPDATE. PostgreSQL makes an
      * insert of a key that another, uncommitted transaction inserted wait for it; once that one ends, the insert
      * either adds the row (the other rolled back) or skips it, and the lock reads the row as the other committed it.
@@ -72,7 +102,7 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
             ['now' => Types::DATETIMETZ_IMMUTABLE],
         );
 
-        return $this->lockMany([$id])[0] ?? throw new \LogicException('A stock just created or found is not stored.');
+        return $this->lockManyWithWarehouses([$id])[0] ?? throw new \LogicException('A stock just created or found is not stored.');
     }
 
     /**
@@ -81,7 +111,7 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
     public function findReceipt(ReceiptKey $key): ?StockMovement
     {
         $row = $this->connection->fetchAssociative(
-            "SELECT variant_id, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at FROM inventory_stock_movement WHERE type = 'receipt' AND reference = :reference",
+            "SELECT variant_id, warehouse_id, physical_delta, reserved_delta, physical_after, reserved_after, note, reference, source, actor_id, actor_name, occurred_at FROM inventory_stock_movement WHERE type = 'receipt' AND reference = :reference",
             ['reference' => $key->toString()],
         );
         if (false === $row) {
@@ -91,6 +121,7 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
         \assert(\is_int($row['physical_delta']) && \is_int($row['reserved_delta']) && \is_int($row['physical_after']) && \is_int($row['reserved_after']));
         \assert((null === $row['note'] || \is_string($row['note'])) && \is_string($row['reference']));
         \assert((null === $row['actor_id'] || \is_string($row['actor_id'])) && (null === $row['actor_name'] || \is_string($row['actor_name'])));
+        \assert(null === $row['warehouse_id'] || \is_string($row['warehouse_id']));
 
         return new StockMovement(
             VariantId::fromString($row['variant_id']),
@@ -108,6 +139,7 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
                 StockChangeSource::System => StockChangeOrigin::system(),
             },
             new \DateTimeImmutable($row['occurred_at']),
+            null === $row['warehouse_id'] ? null : WarehouseId::fromString($row['warehouse_id']),
         );
     }
 
@@ -161,6 +193,13 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
             throw new \LogicException('The stock is not stored at the version it was read with: it was changed without holding its lock.');
         }
 
+        foreach ($item->releaseWarehouseChanges() as $warehouse) {
+            $this->connection->executeStatement(
+                'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical) VALUES (:variant_id, :warehouse_id, :physical)
+                 ON CONFLICT (variant_id, warehouse_id) DO UPDATE SET physical = excluded.physical',
+                ['variant_id' => $item->id()->toString(), 'warehouse_id' => $warehouse->warehouseId->toString(), 'physical' => $warehouse->physical],
+            );
+        }
         foreach ($movements as $movement) {
             $this->append($movement);
         }
@@ -186,12 +225,13 @@ final readonly class DoctrineStockItemRepository implements StockItemRepository
     private function insert(StockMovement $movement): void
     {
         $this->connection->executeStatement(
-            'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at) '
-            .'VALUES (:id, :variant_id, :type, :physical_delta, :reserved_delta, :physical_after, :reserved_after, :reason, :note, :reference, :source, :actor_id, :actor_name, :occurred_at)',
+            'INSERT INTO inventory_stock_movement (id, variant_id, warehouse_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at) '
+            .'VALUES (:id, :variant_id, :warehouse_id, :type, :physical_delta, :reserved_delta, :physical_after, :reserved_after, :reason, :note, :reference, :source, :actor_id, :actor_name, :occurred_at)',
             [
                 // Time-ordered, so the movements of one second keep their order in the history.
                 'id' => Uuid::v7()->toRfc4122(),
                 'variant_id' => $movement->variantId()->toString(),
+                'warehouse_id' => $movement->warehouseId()?->toString(),
                 'type' => $movement->type()->value,
                 'physical_delta' => $movement->physicalDelta(),
                 'reserved_delta' => $movement->reservedDelta(),

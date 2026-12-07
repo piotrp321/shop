@@ -736,7 +736,7 @@ describe("useOrderDetail", () => {
       expect(await detail.restockReturn(LINES, "  ")).toEqual({ status: "saved" });
       expect(posted()).toEqual({
         path: "/api/v1/admin/orders/{orderId}/return-restock",
-        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, note: null, lines: LINES } },
+        options: { params: { path: { orderId: "o-1" } }, body: { version: 4, warehouseId: "0193a000-0000-7000-8000-000000000001", note: null, lines: LINES } },
       });
       expect(detail.canRestockReturn.value).toBe(false);
     });

@@ -13,6 +13,7 @@ use App\Inventory\Domain\Stock\StockChangeSource;
 use App\Inventory\Domain\Stock\StockItem;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -124,7 +125,7 @@ final class StockItemLevelChangeTest extends TestCase
 
     private function item(int $physical, int $reserved): StockItem
     {
-        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, 1, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'));
+        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, 1, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'), TestWarehouses::allInMain($physical));
     }
 
     /**
@@ -133,7 +134,7 @@ final class StockItemLevelChangeTest extends TestCase
     private static function receive(int $quantity, ?StockChangeOrigin $origin = null): \Closure
     {
         return static function (StockItem $item) use ($quantity, $origin): void {
-            $item->receive($quantity, ReceiptKey::fromString('receipt-'.bin2hex(random_bytes(4))), StockNote::none(), $origin ?? StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
+            $item->receive(TestWarehouses::main(), $quantity, ReceiptKey::fromString('receipt-'.bin2hex(random_bytes(4))), StockNote::none(), $origin ?? StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
         };
     }
 
@@ -143,7 +144,7 @@ final class StockItemLevelChangeTest extends TestCase
     private static function correct(int $counted): \Closure
     {
         return static function (StockItem $item) use ($counted): void {
-            $item->correct($counted, CorrectionReason::InventoryCount, StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
+            $item->correct(TestWarehouses::main(), $counted, CorrectionReason::InventoryCount, StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
         };
     }
 

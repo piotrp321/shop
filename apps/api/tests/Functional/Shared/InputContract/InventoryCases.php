@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Shared\InputContract;
 
 use App\Inventory\Application\Query\StockHistoryCursor;
 use App\Inventory\Application\Query\StockHistoryItem;
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Tests\Support\InputConformance\InputValues;
 use Symfony\Component\Uid\Uuid;
 
@@ -52,6 +53,6 @@ final class InventoryCases
         yield from ValidatorRows::after(self::HISTORY, $staff, 'variant', $cursor);
         yield InputCase::query(self::HISTORY, $staff, 'variant', 'after', 'after=abc', 'after='.$cursor, 'after=abc', [['after', self::BAD_CURSOR]]);
 
-        yield from IdempotencyKeyRows::of('POST /api/v1/admin/variants/{variantId}/stock/receipts', $staff, 'variant', '{"quantity":5,"note":null}');
+        yield from IdempotencyKeyRows::of('POST /api/v1/admin/variants/{variantId}/stock/receipts', $staff, 'variant', '{"warehouseId":"'.Warehouse::MAIN_ID.'","quantity":5,"note":null}');
     }
 }

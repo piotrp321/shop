@@ -44,6 +44,7 @@ function state(overrides: Partial<StockState> = {}): StockState {
     level: "in_stock",
     version: 4,
     updatedAt: "2026-11-02T13:00:00+00:00",
+    warehouse: null,
     ...overrides,
   };
 }
@@ -168,7 +169,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, {
         params: { path: { variantId: "var-A" }, header: { "Idempotency-Key": "11111111-1111-4111-8111-111111111111" } },
-        body: { quantity: 5, note: "Dostawa" },
+        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: "Dostawa" },
       });
     });
 
@@ -376,7 +377,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "v-green" } },
-        body: { physical: 6, reason: "inventory_count", note: null, version: 7 },
+        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", physical: 6, reason: "inventory_count", note: null, version: 7 },
       });
       expect([physicalOfRow(0), physicalOfRow(1)]).toEqual(["6", "10"]);
     });
@@ -392,7 +393,7 @@ describe("InventoryView: receipts and corrections", () => {
 
       expect(mocks.post).toHaveBeenCalledWith(CORRECTIONS, {
         params: { path: { variantId: "var-A" } },
-        body: { physical: 15, reason: "damage", note: "Pęknięte opakowania", version: 3 },
+        body: { warehouseId: "0193a000-0000-7000-8000-000000000001", physical: 15, reason: "damage", note: "Pęknięte opakowania", version: 3 },
       });
     });
 
@@ -452,7 +453,7 @@ describe("InventoryView: receipts and corrections", () => {
       await fillCorrection("15", "loss");
       await submitCorrection();
 
-      expect(mocks.post.mock.calls[0]![1].body).toEqual({ physical: 15, reason: "loss", note: null, version: 3 });
+      expect(mocks.post.mock.calls[0]![1].body).toEqual({ warehouseId: "0193a000-0000-7000-8000-000000000001", physical: 15, reason: "loss", note: null, version: 3 });
     });
 
     it("shows the stock the API answered with in the row and closes", async () => {

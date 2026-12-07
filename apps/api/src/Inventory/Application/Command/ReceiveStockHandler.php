@@ -17,6 +17,9 @@ use App\Inventory\Domain\Stock\StockItemRepository;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
 use App\Inventory\Domain\Stock\VariantNotFound;
+use App\Inventory\Domain\Warehouse\UnknownWarehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
+use App\Inventory\Domain\Warehouse\WarehouseRepository;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 
 #[AsMessageHandler(bus: 'command.bus')]
@@ -25,6 +28,7 @@ final readonly class ReceiveStockHandler
     public function __construct(
         private StockItemRepository $stock,
         private VariantCatalog $catalog,
+        private WarehouseRepository $warehouses,
     ) {
     }
 
@@ -37,6 +41,7 @@ final readonly class ReceiveStockHandler
      * @throws InvalidReceiptKey
      * @throws InvalidStockNote
      * @throws VariantNotFound
+     * @throws UnknownWarehouse
      * @throws ReceiptKeyReused
      * @throws InvalidStockQuantity
      * @throws PhysicalStockLimitExceeded
@@ -54,21 +59,25 @@ final readonly class ReceiveStockHandler
         if (!$this->catalog->exists($variantId)) {
             throw new VariantNotFound();
         }
+        $warehouseId = WarehouseId::fromString($command->warehouseId);
+        if (!$this->warehouses->exists($warehouseId)) {
+            throw new UnknownWarehouse();
+        }
 
         $item = $this->stock->lockOrCreate($variantId);
 
         $receipt = $this->stock->findReceipt($key);
         if (null !== $receipt) {
-            if (!$receipt->isReceiptOf($variantId, $command->quantity, $note)) {
+            if (!$receipt->isReceiptOf($variantId, $warehouseId, $command->quantity, $note)) {
                 throw new ReceiptKeyReused();
             }
 
-            return new ReceiveStockResult(StockView::of($item), true);
+            return new ReceiveStockResult(StockView::of($item, $warehouseId), true);
         }
 
-        $item->receive($command->quantity, $key, $note, $origin);
+        $item->receive($warehouseId, $command->quantity, $key, $note, $origin);
         $this->stock->save($item);
 
-        return new ReceiveStockResult(StockView::of($item), false);
+        return new ReceiveStockResult(StockView::of($item, $warehouseId), false);
     }
 }

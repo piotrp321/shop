@@ -16,12 +16,14 @@ use App\Ordering\Domain\StaffActor;
 interface ReturnedStock
 {
     /**
-     * Receives every line or none: a receipt of the staff member per variant, keyed by the order and the variant,
-     * with a note naming the order. Any failure of Inventory is thrown as it is.
+     * Receives every line or none into the chosen warehouse: a receipt of the staff member per variant, keyed by the
+     * order and the variant, with a note naming the order. Any failure of Inventory is thrown as it is.
      *
-     * @param non-empty-list<ReturnedQuantity> $lines each variant once, each with a quantity above 0
+     * @param string                 $warehouseId the warehouse of Inventory the goods come back into
+     * @param list<ReturnedQuantity> $lines       each variant once, each with a quantity above 0; empty checks only the warehouse
      *
-     * @throws ReturnedVariantMissing a variant is no longer in the catalogue; nothing is received
+     * @throws ReturnedWarehouseMissing the warehouse does not exist; nothing is received
+     * @throws ReturnedVariantMissing   a variant is no longer in the catalogue; nothing is received
      */
-    public function receive(OrderId $orderId, OrderNumber $number, array $lines, StaffActor $staff): void;
+    public function receive(OrderId $orderId, OrderNumber $number, string $warehouseId, array $lines, StaffActor $staff): void;
 }

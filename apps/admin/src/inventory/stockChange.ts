@@ -2,6 +2,7 @@ import { getApiClient } from "@/api/client";
 import { fieldMessages, problemDetail, splitViolations } from "@/api/problem";
 import type { components } from "@/api/schema";
 import type { ListedStock } from "./stockPage";
+import { MAIN_WAREHOUSE_ID } from "./warehouses";
 
 type StockState = components["schemas"]["StockStateResponse"];
 type ReceiveStockRequest = components["schemas"]["ReceiveStockRequest"];
@@ -74,7 +75,7 @@ export async function requestReceipt(
   input: { quantity: number; note: string | null; key: string },
   hooks: StockChangeHooks & { refresh: () => Promise<void> },
 ): Promise<StockChange> {
-  const body: ReceiveStockRequest = { quantity: input.quantity, note: blankToNull(input.note) };
+  const body: ReceiveStockRequest = { warehouseId: MAIN_WAREHOUSE_ID, quantity: input.quantity, note: blankToNull(input.note) };
   try {
     const result = await getApiClient().POST("/api/v1/admin/variants/{variantId}/stock/receipts", {
       params: { path: { variantId }, header: { "Idempotency-Key": input.key } },
@@ -111,6 +112,7 @@ export async function requestCorrection(
   hooks: StockChangeHooks & { reread: () => Promise<{ version: number | null } | null> },
 ): Promise<StockChange> {
   const body: CorrectStockRequest = {
+    warehouseId: MAIN_WAREHOUSE_ID,
     physical: input.physical,
     reason: input.reason,
     note: blankToNull(input.note),

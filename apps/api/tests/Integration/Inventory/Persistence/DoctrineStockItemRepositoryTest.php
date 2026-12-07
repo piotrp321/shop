@@ -91,7 +91,7 @@ final class DoctrineStockItemRepositoryTest extends KernelTestCase
         $id = StockFixture::stock($this->connection, 10, 1, 3);
 
         $this->connection->transactional(function () use ($id): void {
-            $item = $this->repository->lockMany([VariantId::fromString($id)])[0];
+            $item = $this->repository->lockManyWithWarehouses([VariantId::fromString($id)])[0];
             $item->reserve(4, ReservationKey::fromString('order-1'));
             $item->commit(2, ReservationKey::fromString('order-0'));
             $this->repository->save($item);

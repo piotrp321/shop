@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Shared\InputContract;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Domain\OrderNote;
 
 /**
@@ -198,7 +199,7 @@ final class OrderingTextRows
         yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/refund-completion', $staff, 'cancelledOrder', 'note', 'Przelew wysłany', ['version' => 3, 'note' => null],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT refund_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
-        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'note' => null, 'lines' => []],
+        yield TextRow::optional('POST /api/v1/admin/orders/{orderId}/return-restock', $staff, 'returnedOrder', 'note', 'Jedna para zniszczona', ['version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []],
             noValue: null, forbidden: self::NOTE, wrongType: self::NOTE_TYPE,
             stored: TextRow::column('SELECT restock_note FROM ordering_order WHERE id = :id', ['id' => '{orderId}']));
         // An internal note, several lines allowed (docs/features/admin-tools/spec.md, N2); the last one added.

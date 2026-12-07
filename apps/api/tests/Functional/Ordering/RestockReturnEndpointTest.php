@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Ordering;
 
+use App\Inventory\Domain\Warehouse\Warehouse;
 use App\Ordering\Application\Command\ChangeOrderStatus;
 use App\Ordering\Domain\StaffTransition;
 use App\Tests\Functional\Shared\RequiredKeyViolationsTrait;
@@ -26,6 +27,7 @@ final class RestockReturnEndpointTest extends WebTestCase
 
     private const string UNKNOWN_ORDER = '0192f0c4-7c1a-7c4e-9a6e-0000000000ff';
     private const string OTHER_VARIANT = '0192f0c4-7c1a-7c4e-9a6e-0000000000ee';
+    private const string UNKNOWN_WAREHOUSE = '0192f0c4-7c1a-7c4e-9a6e-0000000000dd';
     private const string CONFLICT_PREFIX = 'tag:piotrp321.github.io,2026:shop/problems/';
 
     public function testTheWarehouseRestocksPartOfTheReturnedPieces(): void
@@ -81,6 +83,20 @@ final class RestockReturnEndpointTest extends WebTestCase
         self::assertSame($orderId, $order['orderId']);
         self::assertIsArray($order['lines']);
         self::assertSame([2], array_column($order['lines'], 'restockedQuantity'));
+    }
+
+    public function testThePiecesComeBackIntoTheChosenWarehouse(): void
+    {
+        [$orderId, $variant] = $this->returnedOrder();
+        $second = '0193a000-0000-7000-8000-0000000000a2';
+        $this->connection->executeStatement("INSERT INTO inventory_warehouse (id, code, name, priority, version) VALUES (?, 'T-ZWROT', 'Magazyn zwrotów', 2, 1)", [$second]);
+
+        $this->restock($orderId, ['version' => 4, 'warehouseId' => strtoupper($second), 'note' => null, 'lines' => [['variantId' => $variant, 'quantity' => 2]]], self::staff(['warehouse']));
+
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([5, 0], OrderingFixture::stock($this->connection, $variant));
+        self::assertSame(2, $this->connection->fetchOne('SELECT physical FROM inventory_warehouse_stock WHERE variant_id = ? AND warehouse_id = ?', [$variant, $second]));
+        self::assertSame([[$second, 'return:'.$orderId.':'.$variant]], $this->connection->fetchAllNumeric("SELECT warehouse_id, reference FROM inventory_stock_movement WHERE variant_id = ? AND type = 'receipt' AND source <> 'seed'", [$variant]));
     }
 
     /**
@@ -214,6 +230,11 @@ final class RestockReturnEndpointTest extends WebTestCase
         yield 'a fractional quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => 1.5]]] + $body, 'lines[0].quantity'];
         yield 'a negative quantity' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => -1]]] + $body, 'lines[0].quantity'];
         yield 'a quantity over 99' => [['lines' => [['variantId' => self::OTHER_VARIANT, 'quantity' => 100]]] + $body, 'lines[0].quantity'];
+        yield 'a null warehouse' => [['warehouseId' => null, 'lines' => []] + $body, 'warehouseId'];
+        yield 'a warehouse id that is no UUID' => [['warehouseId' => 'GLOWNY', 'lines' => []] + $body, 'warehouseId'];
+        yield 'a warehouse id that is no text' => [['warehouseId' => 1, 'lines' => []] + $body, 'warehouseId'];
+        yield 'an unknown warehouse' => [['warehouseId' => self::UNKNOWN_WAREHOUSE, 'lines' => [['variantId' => '{variant}', 'quantity' => 1]]] + $body, 'warehouseId'];
+        yield 'an unknown warehouse with nothing to restock' => [['warehouseId' => self::UNKNOWN_WAREHOUSE, 'lines' => []] + $body, 'warehouseId'];
     }
 
     /**
@@ -223,6 +244,9 @@ final class RestockReturnEndpointTest extends WebTestCase
     public function testAnInvalidBodyIsA422WithItsViolation(array $body, string $path): void
     {
         [$orderId, $variant] = $this->returnedOrder();
+        if (\is_array($body['lines'] ?? null)) {
+            $body['lines'] = array_map(static fn (mixed $line): mixed => \is_array($line) && '{variant}' === ($line['variantId'] ?? null) ? ['variantId' => $variant] + $line : $line, $body['lines']);
+        }
 
         self::assertSame([$path], $this->violationPaths(422, $this->restock($orderId, $body, self::staff(['warehouse']))));
         $this->assertNothingRestocked($orderId, $variant);
@@ -233,7 +257,7 @@ final class RestockReturnEndpointTest extends WebTestCase
      */
     public static function omittedBodyKeys(): iterable
     {
-        return self::omittedKeys(['version', 'note', 'lines']);
+        return self::omittedKeys(['version', 'warehouseId', 'note', 'lines']);
     }
 
     /**
@@ -244,7 +268,7 @@ final class RestockReturnEndpointTest extends WebTestCase
     {
         [$orderId, $variant] = $this->returnedOrder();
 
-        $problem = $this->restock($orderId, self::bodyWithout(['version' => 4, 'note' => null, 'lines' => []], $omitted), self::staff(['warehouse']));
+        $problem = $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', self::bodyWithout(['version' => 4, 'warehouseId' => Warehouse::MAIN_ID, 'note' => null, 'lines' => []], $omitted), self::staff(['warehouse']));
 
         $this->assertProblem(422, $problem);
         self::assertRequiredAt($omitted, $problem['violations'] ?? null);
@@ -296,6 +320,11 @@ final class RestockReturnEndpointTest extends WebTestCase
      */
     private function restock(string $orderId, array|string $body, ?string $token, string $contentType = 'application/json'): array
     {
+        // The main warehouse, unless the body names one.
+        if (\is_array($body) && !\array_key_exists('warehouseId', $body)) {
+            $body = ['warehouseId' => Warehouse::MAIN_ID] + $body;
+        }
+
         return $this->postJson('/api/v1/admin/orders/'.$orderId.'/return-restock', $body, $token, $contentType);
     }
 }

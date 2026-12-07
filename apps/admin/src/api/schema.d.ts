@@ -408,6 +408,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/reservations/{reservationKey}/picking-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Picking plan of an active reservation
+         * @description Which warehouses the shipment of an active reservation takes each line from, by the rule of the shipment (warehouses by priority, then code, each giving what it holds) applied to the stocks as they are now. A preview: the shipment splits again under lock, so a change of stock meanwhile can change it. The reservation key of an order is its id. Every staff member may read it.
+         */
+        get: operations["getPickingPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/variants/{variantId}/stock/receipts": {
         parameters: {
             query?: never;
@@ -419,7 +439,7 @@ export interface paths {
         put?: never;
         /**
          * Receive stock of a product variant
-         * @description Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
+         * @description Adds delivered units to the physical stock. Administrators and the warehouse only. The `Idempotency-Key` identifies the receipt: sending it again with the same variant, warehouse, quantity and note adds nothing and answers 200 with the current stock, so a receipt can be retried safely; the same key with other content or another variant is a 409. The history entry names the staff member of the token.
          */
         post: operations["receiveStock"];
         delete?: never;
@@ -441,6 +461,70 @@ export interface paths {
          */
         get: operations["getStockHistory"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/variants/{variantId}/stock/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stock of a product variant in each warehouse
+         * @description The physical units of a product variant in each warehouse it has units in, by the priority of the warehouse, then by its code; their sum is the physical stock of the variant. Every staff member may read it. A variant that exists but has no stock has an empty list.
+         */
+        get: operations["getVariantWarehouseStock"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the warehouses
+         * @description Every warehouse (at most 500), by priority, then by code. Any staff role.
+         */
+        get: operations["listWarehouses"];
+        put?: never;
+        /**
+         * Create a warehouse
+         * @description Administrators and the warehouse only. The code is unique without regard to case and never changes; there are at most 500 warehouses and a warehouse is never deleted.
+         */
+        post: operations["createWarehouse"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/warehouses/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Change a warehouse
+         * @description Changes the name and the priority, based on the `version` seen. Administrators and the warehouse only. The code never changes.
+         */
+        put: operations["changeWarehouse"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1923,7 +2007,13 @@ export interface components {
         /** @description The counted physical stock of a product variant, based on the version of the stock the staff member saw. */
         CorrectStockRequest: {
             /**
-             * @description Units counted on the shelf, from 0 to 1 000 000; not less than is reserved.
+             * Format: uuid
+             * @description The warehouse that was counted (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /**
+             * @description Units counted on the shelf of the warehouse, from 0 to 1 000 000; the physical stock of the variant after the correction is not less than is reserved.
              * @example 18
              */
             physical: number;
@@ -1963,6 +2053,12 @@ export interface components {
         /** @description Delivered units of a product variant. */
         ReceiveStockRequest: {
             /**
+             * Format: uuid
+             * @description The warehouse the units come into (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /**
              * @description Units received, from 1 to 100 000. The physical stock may not exceed 1 000 000.
              * @example 24
              */
@@ -1978,6 +2074,42 @@ export interface components {
             after: string | null;
             /** @default 25 */
             perPage: number;
+        };
+        /** @description A new warehouse. */
+        CreateWarehouseRequest: {
+            /**
+             * @description 1 to 20 letters A–Z, digits or "-" (a lower-case letter is stored upper-case), unique without regard to case; it never changes.
+             * @example WAW-1
+             */
+            code: string;
+            /**
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Magazyn Warszawa
+             */
+            name: string;
+            /**
+             * @description Shipments take units from the warehouses of a variant by ascending priority, then by code.
+             * @example 10
+             */
+            priority: number;
+        };
+        /** @description The name and the priority of a warehouse, based on the version seen. */
+        ChangeWarehouseRequest: {
+            /**
+             * @description 1 to 100 characters once trimmed of white space and invisible characters at the ends, with a visible character, without control characters or line separators.
+             * @example Magazyn Warszawa
+             */
+            name: string;
+            /**
+             * @description Shipments take units from the warehouses of a variant by ascending priority, then by code.
+             * @example 10
+             */
+            priority: number;
+            /**
+             * @description The `version` of the warehouse the change is based on.
+             * @example 1
+             */
+            version: number;
         };
         /** @description An internal note on an order, seen only by staff. */
         AddOrderNoteRequest: {
@@ -2124,6 +2256,12 @@ export interface components {
              * @example 4
              */
             version: number;
+            /**
+             * Format: uuid
+             * @description The warehouse the pieces come back into (UUID).
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
             /**
              * @description One line, at most 500 characters once trimmed of white space and invisible characters at the ends, without control characters or line separators; null or a text without a visible character for none.
              * @example Jedna para zniszczona
@@ -2879,6 +3017,19 @@ export interface components {
             /** @description The products were read from the database because the search index could not answer: the order and the filters are the same, but it is slower and may miss the changes the index has not seen yet. */
             degraded: boolean;
         };
+        /** @description The physical units of a product variant in one warehouse. */
+        WarehouseStockResponse: {
+            /**
+             * Format: uuid
+             * @description Warehouse id (UUID).
+             */
+            warehouseId: string;
+            /**
+             * @description Units on the shelves of the warehouse.
+             * @example 7
+             */
+            physical: number;
+        };
         /** @description The stock of a product variant after a receipt or a correction, in whole units; all computed by the API. */
         StockStateResponse: {
             /**
@@ -2917,6 +3068,50 @@ export interface components {
              * @example 2026-11-02T12:30:00+00:00
              */
             updatedAt: string | null;
+            /** @description The units of the variant in the warehouse of the receipt or the correction. */
+            warehouse: components["schemas"]["WarehouseStockResponse"] | (never | null);
+        };
+        /** @description The units of a line to take from a warehouse. */
+        PickingPlanWarehouseResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /** @example 2 */
+            quantity: number;
+        };
+        /** @description A reserved variant and the warehouses to take it from. */
+        PickingPlanLineResponse: {
+            /** Format: uuid */
+            variantId: string;
+            /**
+             * @description Reserved units of the variant.
+             * @example 5
+             */
+            quantity: number;
+            /** @description The warehouses in the order the shipment takes from them (priority, then code). Their quantities sum up to the line, unless the warehouses hold less now (then empty or short). */
+            warehouses: components["schemas"]["PickingPlanWarehouseResponse"][];
+        };
+        /** @description The picking plan of an active reservation, by variant id. */
+        PickingPlanResponse: {
+            lines: components["schemas"]["PickingPlanLineResponse"][];
+        };
+        /** @description The warehouse of a stock change. */
+        WarehouseRefResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
         };
         /** @description One recorded stock change: what changed and the stock right after it, in whole units. */
         StockHistoryItemResponse: {
@@ -2952,11 +3147,11 @@ export interface components {
              */
             reservedAfter: number;
             /**
-             * @description Reason of a `correction`, null for the other types.
+             * @description Reason of a `correction`, null for the other types. `migration_reconcile` is the levelling of a stock the move to many warehouses found inconsistent: count the variant.
              * @example damage
              * @enum {string|null}
              */
-            reason: "inventory_count" | "damage" | "loss" | "other" | null;
+            reason: "inventory_count" | "damage" | "loss" | "other" | "migration_reconcile" | null;
             /**
              * @description Note of the staff member, if any.
              * @example Dostawa od dostawcy
@@ -2978,6 +3173,8 @@ export interface components {
              * @example Anna Admin
              */
             actorName: string | null;
+            /** @description The warehouse whose shelf changed; null for a `reservation`, a `release` and the changes recorded before the warehouses. */
+            warehouse: components["schemas"]["WarehouseRefResponse"] | (never | null);
         };
         /** @description A page of the stock history of a product variant, newest entry first. */
         StockHistoryResponse: {
@@ -2987,6 +3184,56 @@ export interface components {
              * @example eyJ0IjoiMjAyNi0xMS0wMVQxMjozMDowMC4wMDAwMDArMDA6MDAiLCJpIjoiMDE5MmYwYzQtN2MxYS03YzRlLTlhNmUtM2YxZDJiNGM1YTYwIn0
              */
             next: string | null;
+        };
+        /** @description The physical units of a variant in a warehouse. */
+        VariantWarehouseStockResponse: {
+            /**
+             * Format: uuid
+             * @example 0193a000-0000-7000-8000-000000000001
+             */
+            warehouseId: string;
+            /** @example GLOWNY */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /**
+             * @description Units on the shelf of the warehouse.
+             * @example 12
+             */
+            physical: number;
+        };
+        /** @description The warehouses a variant has units in (a row of 0 too), by priority, then by code. */
+        VariantWarehouseStockListResponse: {
+            items: components["schemas"]["VariantWarehouseStockResponse"][];
+        };
+        /** @description A warehouse. */
+        WarehouseResponse: {
+            /**
+             * Format: uuid
+             * @description Warehouse id (UUID).
+             */
+            warehouseId: string;
+            /**
+             * @description Code, upper-case, never changes.
+             * @example GLOWNY
+             */
+            code: string;
+            /** @example Magazyn główny */
+            name: string;
+            /**
+             * @description Shipments take units by ascending priority, then by code.
+             * @example 1
+             */
+            priority: number;
+            /**
+             * @description Version, to send with a change.
+             * @example 1
+             */
+            version: number;
+        };
+        /** @description Every warehouse, by priority, then by code. */
+        WarehouseListResponse: {
+            items: components["schemas"]["WarehouseResponse"][];
         };
         /** @description The contact of the newest order of the customer. */
         BackofficeCustomerContactResponse: {
@@ -5237,7 +5484,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The count is out of range, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`). */
+            /** @description The count is out of range, the warehouses would hold more than 1 000 000 units together, the warehouse does not exist, the reason unknown, the note too long or missing for `other`, or a key is missing or of a wrong type (problem details with `violations`). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5312,6 +5559,56 @@ export interface operations {
                 };
             };
             /** @description The search index cannot answer and the places of the fallback to the database are taken, or a query ran longer than its time limit: problem details with a Polish `detail`; `Retry-After` tells the seconds to wait. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getPickingPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Reservation key (the order id for an order). */
+                reservationKey: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The plan, a line per reserved variant. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PickingPlanResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such reservation, the reservation is released or committed, or the key is malformed (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -5413,7 +5710,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description The quantity or the note is out of range, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details). */
+            /** @description The quantity or the note is out of range, the warehouse does not exist, a key is missing or of a wrong type (problem details with `violations`), or the physical stock would exceed 1 000 000 (problem details). */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -5479,6 +5776,289 @@ export interface operations {
             };
             /** @description No such variant, or the id is not a UUID (problem details). */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getVariantWarehouseStock: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Variant id (UUID). */
+                variantId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses of the variant. Possibly none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VariantWarehouseStockListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such variant, or the id is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    listWarehouses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The warehouses. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseListResponse"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The token has no staff role (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    createWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateWarehouseRequest"];
+            };
+        };
+        responses: {
+            /** @description The created warehouse (`Location` names it). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Another warehouse has the code, also in another letter case (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`), or there are 500 warehouses already (problem details). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The keys of the token issuer cannot be fetched (problem details without detail). */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeWarehouse: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Warehouse id (UUID). */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChangeWarehouseRequest"];
+            };
+        };
+        responses: {
+            /** @description The warehouse as saved. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WarehouseResponse"];
+                };
+            };
+            /** @description The body is not valid JSON, also a text that is not valid UTF-8 (problem details). Unknown keys, also `code`, are ignored. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Missing or invalid access token (problem details, `WWW-Authenticate: Bearer`). */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The staff member is neither an administrator nor in the warehouse (problem details). */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such warehouse, also an id that is not a UUID (problem details). */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The warehouse changed since the given version (problem details). Nothing is changed. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The body is not JSON (problem details). */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A field is invalid, a key is missing or of a wrong type (problem details with `violations`). */
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6305,7 +6885,7 @@ export interface operations {
                     "application/problem+json": components["schemas"]["Problem"];
                 };
             };
-            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
+            /** @description A key is missing or of a wrong type, the note breaks its rules (Polish `violations`), a variant is not of the order or given twice, a quantity is over the line, the warehouse does not exist (a violation at `warehouseId`), or a variant to restock is no longer in the catalogue (problem details with a Polish `detail`). Nothing is changed. */
             422: {
                 headers: {
                     [name: string]: unknown;

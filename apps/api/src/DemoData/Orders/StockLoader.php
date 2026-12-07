@@ -29,15 +29,22 @@ use Doctrine\DBAL\Connection;
  * as its opening receipt, or, for about 8% of them, an empty record without movements (like CreateEmptyStock). Every
  * variant without a stock record gets one, with its product.
  *
+ * All the physical stock is in the main warehouse the migration creates (docs/features/warehouses/spec.md, D7 waits
+ * for the 100 warehouses of the generator): a variant with units has its row there, the opening receipt and the commits
+ * name it, a reservation and a release name no warehouse.
+ *
  * Ids of movements are UUID v7 of their moment with bits from md5 of the seed, the kind, the reference and the variant.
  *
- * Tables written: inventory_reservation, inventory_reservation_line, inventory_stock_movement, inventory_stock_item.
+ * Tables written: inventory_reservation, inventory_reservation_line, inventory_stock_movement, inventory_stock_item,
+ * inventory_warehouse_stock.
  */
 final readonly class StockLoader
 {
     public const int WINDOW_DAYS = 90;
     /** Of every 100 variants without orders in the window, this many have no stock. */
     public const int EMPTY_PERCENT = 8;
+    /** The main warehouse of Inventory (Warehouse::MAIN_ID), created by its migration; DemoData does not import Inventory. */
+    public const string MAIN_WAREHOUSE = '0193a000-0000-7000-8000-000000000001';
     /** An order of the generator (alias `o`): its number index, the number less the first number, is from 0 to below the orders of the profile. */
     private const string GENERATED = '(CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' >= 0 AND CAST(substr(o.number, 3) AS bigint) - '.OrderNumber::FIRST.' < :orders)';
 
@@ -53,6 +60,7 @@ final readonly class StockLoader
     public function load(RunContext $context): array
     {
         $parameters = [
+            'main' => self::MAIN_WAREHOUSE,
             'orders' => $context->profile->orders,
             'start' => $context->anchor->modify(\sprintf('-%d days', self::WINDOW_DAYS))->format('Y-m-d H:i:sP'),
             'seed' => $context->namespace,
@@ -117,19 +125,19 @@ final readonly class StockLoader
 
             // The opening receipt: the stock at the end and what the window committed.
             $openings = (int) $this->connection->executeStatement(
-                'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
+                'INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at)
                  SELECT '.self::uuidV7('CAST(:start AS timestamptz)', 'k.h').", variant_id, 'receipt',
-                        greatest(peak, drawn) + committed, 0, greatest(peak, drawn) + committed, 0, NULL, NULL, 'opening:' || variant_id::text, 'seed', NULL, NULL, CAST(:start AS timestamptz)
+                        greatest(peak, drawn) + committed, 0, greatest(peak, drawn) + committed, 0, NULL, NULL, 'opening:' || variant_id::text, 'seed', NULL, NULL, CAST(:main AS uuid), CAST(:start AS timestamptz)
                  FROM demo_stock_variant
                  CROSS JOIN LATERAL (SELECT md5(CAST(:seed AS text) || ':receipt:opening:' || variant_id::text) AS h) k
                  WHERE movements > 0 OR drawn > 0",
                 $parameters,
             );
             $movements = (int) $this->connection->executeStatement(
-                "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, occurred_at)
+                "INSERT INTO inventory_stock_movement (id, variant_id, type, physical_delta, reserved_delta, physical_after, reserved_after, reason, note, reference, source, actor_id, actor_name, warehouse_id, occurred_at)
                  SELECT e.id, e.variant_id, e.type, e.physical_delta, e.reserved_delta,
                         greatest(v.peak, v.drawn) + v.committed + e.physical_running, e.reserved_running,
-                        NULL, NULL, e.reference, 'system', NULL, NULL, e.occurred_at
+                        NULL, NULL, e.reference, 'system', NULL, NULL, CASE WHEN e.type = 'commit' THEN CAST(:main AS uuid) END, e.occurred_at
                  FROM demo_stock_event e JOIN demo_stock_variant v ON v.variant_id = e.variant_id",
                 $parameters,
             );
@@ -138,6 +146,11 @@ final readonly class StockLoader
                  SELECT variant_id, product_id, CASE WHEN movements > 0 OR drawn > 0 THEN greatest(peak, drawn) ELSE 0 END, reserved,
                         CASE WHEN movements > 0 OR drawn > 0 THEN movements + 1 ELSE 0 END, coalesce(last_at, CAST(:start AS timestamptz))
                  FROM demo_stock_variant',
+                $parameters,
+            );
+            $this->connection->executeStatement(
+                'INSERT INTO inventory_warehouse_stock (variant_id, warehouse_id, physical)
+                 SELECT variant_id, CAST(:main AS uuid), greatest(peak, drawn) FROM demo_stock_variant WHERE (movements > 0 OR drawn > 0) AND greatest(peak, drawn) > 0',
                 $parameters,
             );
             $this->connection->executeStatement('DROP TABLE demo_stock_line, demo_stock_event, demo_stock_variant');

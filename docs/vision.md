@@ -383,7 +383,7 @@ wykorzystujemy i domykamy to, co istnieje, zamiast budować kolejne mechanizmy. 
    i anonimizacja danych osobowych zamówień rzeczywistych odwiedzających po 30 dniach (wygenerowane dane demo zostają).
 4. Konto klienta i obsługa: trwały link do statusu zamówienia gościa, włączenie istniejących kont klientów (edycja
    i usunięcie konta w natywnej konsoli Keycloaka), notatki i eksport zamówień w panelu.
-5. Wiele magazynów: stany i rezerwacje w więcej niż jednym magazynie, po domknięciu procesów z punktów 1–4.
+5. Wiele magazynów: stany w więcej niż jednym magazynie; rezerwacja zostaje per wariant, a magazyn wybiera wysyłka (`docs/features/warehouses/spec.md`).
 6. Odporność publicznego serwera: limity nadużyć, przetwarzanie w tle, kopie zapasowe, osłony operacji, izolacja
    sekretów i sieci.
 

@@ -14,6 +14,8 @@ use App\Inventory\Domain\Stock\StockItem;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\StockNote;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Inventory\Domain\Warehouse\Warehouse;
+use App\Inventory\Domain\Warehouse\WarehouseId;
 use App\Inventory\Infrastructure\Persistence\Doctrine\DoctrineStockItemRepository;
 use App\Tests\Integration\Inventory\IndependentConnections;
 use App\Tests\Integration\Inventory\StockFixture;
@@ -107,7 +109,7 @@ final class DoctrineStockItemRepositoryReceiptsTest extends KernelTestCase
 
         $this->connection->transactional(function () use ($id): void {
             $item = $this->repository->lockOrCreate(VariantId::fromString($id));
-            $item->receive(12, ReceiptKey::fromString('delivery-1'), StockNote::fromNullable('Dostawa'), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
+            $item->receive(WarehouseId::fromString(Warehouse::MAIN_ID), 12, ReceiptKey::fromString('delivery-1'), StockNote::fromNullable('Dostawa'), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
             $this->repository->save($item);
         });
 
@@ -127,7 +129,7 @@ final class DoctrineStockItemRepositoryReceiptsTest extends KernelTestCase
 
         $this->connection->transactional(function () use ($id): void {
             $item = $this->repository->lockOrCreate(VariantId::fromString($id));
-            $item->correct(7, CorrectionReason::Damage, StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
+            $item->correct(WarehouseId::fromString(Warehouse::MAIN_ID), 7, CorrectionReason::Damage, StockNote::none(), StockChangeOrigin::staff('sub-1', 'Wanda Magazyn'));
             $this->repository->save($item);
         });
 
@@ -151,7 +153,7 @@ final class DoctrineStockItemRepositoryReceiptsTest extends KernelTestCase
         self::assertSame([5, 0, 5, 0], [$receipt->physicalDelta(), $receipt->reservedDelta(), $receipt->physicalAfter(), $receipt->reservedAfter()]);
         self::assertSame(['Dostawa', 'delivery-1', null], [$receipt->note(), $receipt->reference(), $receipt->reason()]);
         self::assertSame([StockChangeSource::Staff, 'sub-1', 'Wanda Magazyn'], [$receipt->origin()->source(), $receipt->origin()->actorId(), $receipt->origin()->actorName()]);
-        self::assertTrue($receipt->isReceiptOf(VariantId::fromString($id), 5, StockNote::fromNullable('Dostawa')));
+        self::assertTrue($receipt->isReceiptOf(VariantId::fromString($id), WarehouseId::fromString(Warehouse::MAIN_ID), 5, StockNote::fromNullable('Dostawa')));
 
         $seeded = $this->repository->findReceipt(ReceiptKey::fromString('delivery-2'));
         self::assertNotNull($seeded);
@@ -211,7 +213,7 @@ final class DoctrineStockItemRepositoryReceiptsTest extends KernelTestCase
     {
         $this->connection->transactional(function () use ($variantId, $key, $quantity, $note, $origin): void {
             $item = $this->repository->lockOrCreate(VariantId::fromString($variantId));
-            $item->receive($quantity, ReceiptKey::fromString($key), StockNote::fromNullable($note), $origin);
+            $item->receive(WarehouseId::fromString(Warehouse::MAIN_ID), $quantity, ReceiptKey::fromString($key), StockNote::fromNullable($note), $origin);
             $this->repository->save($item);
         });
     }

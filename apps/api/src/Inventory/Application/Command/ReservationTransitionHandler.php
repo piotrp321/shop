@@ -39,7 +39,7 @@ final readonly class ReservationTransitionHandler
     {
         $reservation = $this->locked($command->reservationKey);
         if ($reservation->release()) {
-            $this->applyToStock($reservation, static fn (StockItem $item, int $quantity) => $item->release($quantity, $reservation->key()));
+            $this->applyToStock($reservation, false, static fn (StockItem $item, int $quantity) => $item->release($quantity, $reservation->key()));
         }
 
         return ReservationView::of($reservation);
@@ -55,7 +55,7 @@ final readonly class ReservationTransitionHandler
     {
         $reservation = $this->locked($command->reservationKey);
         if ($reservation->commit()) {
-            $this->applyToStock($reservation, static fn (StockItem $item, int $quantity) => $item->commit($quantity, $reservation->key()));
+            $this->applyToStock($reservation, true, static fn (StockItem $item, int $quantity) => $item->commit($quantity, $reservation->key()));
         }
 
         return ReservationView::of($reservation);
@@ -71,12 +71,16 @@ final readonly class ReservationTransitionHandler
     }
 
     /**
+     * A release changes no shelf, so it locks the sums alone (docs/features/warehouses/spec.md, S8); a commit takes
+     * units out of the warehouses, so it reads them too.
+     *
      * @param \Closure(StockItem, int): void $change
      */
-    private function applyToStock(Reservation $reservation, \Closure $change): void
+    private function applyToStock(Reservation $reservation, bool $withWarehouses, \Closure $change): void
     {
+        $ids = array_map(static fn (ReservationLine $line): VariantId => $line->variantId(), $reservation->lines());
         $items = [];
-        foreach ($this->stock->lockMany(array_map(static fn (ReservationLine $line): VariantId => $line->variantId(), $reservation->lines())) as $item) {
+        foreach ($withWarehouses ? $this->stock->lockManyWithWarehouses($ids) : $this->stock->lockMany($ids) as $item) {
             $items[$item->id()->toString()] = $item;
         }
         foreach ($reservation->lines() as $line) {

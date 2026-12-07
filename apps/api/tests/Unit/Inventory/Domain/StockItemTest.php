@@ -12,6 +12,7 @@ use App\Inventory\Domain\Stock\StockMovement;
 use App\Inventory\Domain\Stock\StockMovementType;
 use App\Inventory\Domain\Stock\StockShortage;
 use App\Inventory\Domain\Stock\VariantId;
+use App\Tests\Unit\Inventory\TestWarehouses;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -219,7 +220,7 @@ final class StockItemTest extends TestCase
 
     private function item(int $physical, int $reserved, int $version = 1): StockItem
     {
-        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, $version, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'));
+        return StockItem::reconstitute(VariantId::fromString(self::ID), $physical, $reserved, $version, new \DateTimeImmutable('2026-11-01 10:00:00+00:00'), TestWarehouses::allInMain($physical));
     }
 
     private function onlyMovement(StockItem $item): StockMovement

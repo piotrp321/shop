@@ -42,6 +42,7 @@ function entry(overrides: Partial<HistoryEntry> = {}): HistoryEntry {
     reference: null,
     source: "staff",
     actorName: "Anna Admin",
+    warehouse: null,
     ...overrides,
   };
 }

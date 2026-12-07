@@ -277,7 +277,7 @@ describe("the card „Ceny i stany” of the product form", () => {
       byTestid("receive-submit")!.click();
       await flushPromises();
 
-      expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, expect.objectContaining({ params: { path: { variantId: "v-1" }, header: { "Idempotency-Key": expect.any(String) } }, body: { quantity: 5, note: null } }));
+      expect(mocks.post).toHaveBeenCalledWith(RECEIPTS, expect.objectContaining({ params: { path: { variantId: "v-1" }, header: { "Idempotency-Key": expect.any(String) } }, body: { warehouseId: "0193a000-0000-7000-8000-000000000001", quantity: 5, note: null } }));
       expect(text(rowsOf()[0]!, "physical")).toBe("15");
       expect(text(rowsOf()[0]!, "available")).toBe("11");
       expect(successToast).toHaveBeenCalledWith("Przyjęto 5 szt.: Buty biegowe / czarne");
